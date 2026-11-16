@@ -1658,6 +1658,64 @@ def test_a_word_the_pdf_broke_in_two_is_the_same_bullet():
     assert with_parsers_reading(model, parsed)[0].bullets == ["Designed the robot's logo"]
 
 
+def test_a_job_the_parser_gave_the_wrong_company_is_not_added_again():
+    # KAN-888: on a WorkIt PDF the parser took the job above's title as the
+    # company; four of six name words shared fell short of three in four,
+    # so the job was added a second time beside the model's
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_parsers_reading
+
+    model = [
+        DraftEntry(section="experience", title="Lab Research Assistant", organization="Hillcrest State University",
+                   bullets=["Built a REST API for 3 labs"]),
+        DraftEntry(section="experience", title="Information Technology Support Specialist",
+                   organization="Riverside State University", bullets=["Kept 200 printers running"]),
+    ]
+    parsed = [
+        DraftEntry(section="experience", title="Lab Research Assistant", bullets=["Built a REST API for 3 labs"]),
+        DraftEntry(section="experience", title="Information Technology Support Specialist",
+                   organization="Lab Research Assistant", bullets=["Kept 200 printers running"]),
+    ]
+    merged = with_parsers_reading(model, parsed)
+    assert [(d.title, d.organization) for d in merged] == [
+        ("Lab Research Assistant", "Hillcrest State University"),
+        ("Information Technology Support Specialist", "Riverside State University")]
+
+
+def test_a_project_with_a_one_word_title_is_one_project():
+    # KAN-888: "Gitlytics" shares one word with the model's "Gitlytics",
+    # and the words rule needs two, so the parser's copy was added too
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_parsers_reading
+
+    model = [DraftEntry(section="projects", title="Gitlytics", bullets=["Charted 40 repositories' commits"])]
+    parsed = [DraftEntry(section="projects", title="Gitlytics", link="https://github.com/jr/gitlytics",
+                         bullets=["Charted 40 repositories' commits"])]
+    merged = with_parsers_reading(model, parsed)
+    assert [(d.title, d.link, d.bullets) for d in merged] == [
+        ("Gitlytics", "https://github.com/jr/gitlytics", ["Charted 40 repositories' commits"])]
+
+
+def test_two_jobs_with_one_title_stay_two_when_the_model_read_one():
+    # KAN-888: the title rule is off for a title the parser read twice, so a
+    # job the model left out is still added
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_parsers_reading
+
+    model = [DraftEntry(section="experience", title="Teaching Assistant", organization="Hillcrest State University",
+                        bullets=["Graded 120 lab reports a week"])]
+    parsed = [
+        DraftEntry(section="experience", title="Teaching Assistant", organization="Hillcrest State University",
+                   bullets=["Graded 120 lab reports a week"]),
+        DraftEntry(section="experience", title="Teaching Assistant", organization="Riverside Community College",
+                   bullets=["Led 2 review sessions a week"]),
+    ]
+    merged = with_parsers_reading(model, parsed)
+    assert [(d.organization, d.bullets) for d in merged] == [
+        ("Hillcrest State University", ["Graded 120 lab reports a week"]),
+        ("Riverside Community College", ["Led 2 review sessions a week"])]
+
+
 async def test_a_line_the_parser_misread_as_a_bullet_is_not_added():
     # The model reads "Stony Brook University" as the project's organization;
     # the parser saved it as the project's bullet.
