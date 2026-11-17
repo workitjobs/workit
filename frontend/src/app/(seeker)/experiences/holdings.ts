@@ -132,6 +132,7 @@ function searcher(query: string) {
 type Searched = {
   title: string;
   organization: string | null;
+  organization_note?: string | null;
   location: string | null;
   degree: string | null;
   field_of_study: string | null;
@@ -151,6 +152,7 @@ export function rowMatches<T extends Searched>(row: BankRow<T>, query: string): 
     [row.entry, ...row.copies].flatMap((e) => [
       e.title,
       e.organization,
+      e.organization_note,
       e.location,
       e.degree,
       e.field_of_study,

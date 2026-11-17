@@ -158,6 +158,10 @@ class ViewEntry:
     # The dates given as a year alone (KAN-808), printed as the year
     year_only: tuple[str, ...] = ()
     bullets: tuple[ViewBullet, ...] = ()
+    # The organization's description (KAN-893), printed after its name in
+    # brackets (`fields.organization`). Last, and left out of a sent
+    # resume's hash while empty, so a resume sent before it still repeats.
+    organization_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -302,6 +306,7 @@ def build_view(bank: Any, choices: Choices) -> ResumeView:
                 # A row from before the column, or a test's, reads as none
                 year_only=tuple(getattr(row, "year_only", None) or ()),
                 bullets=tuple(_bullet(b, choices.bullets[b.id].text) for b in bullets),
+                organization_note=getattr(row, "organization_note", None),
             ))
         if entries:
             sections.append(ViewSection(section, tuple(entries), label, layout))
@@ -395,6 +400,7 @@ def view_from_reading(entries: Iterable[Any], skills: Iterable[tuple[str, str | 
             link_on_title=bool(getattr(d, "link_on_title", False)), tools=tuple(d.tools), issuer=d.issuer,
             award_date=d.award_date, year_only=tuple(d.year_only),
             bullets=tuple(ViewBullet(next(ids), text) for text in d.bullets),
+            organization_note=getattr(d, "organization_note", None),
         ))
     return ResumeView(
         (*(ViewSection(s, tuple(by_section[s])) for s in SECTIONS if s in by_section),

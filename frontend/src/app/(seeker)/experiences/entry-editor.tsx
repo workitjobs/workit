@@ -14,7 +14,15 @@ import { FIELD_CONTROL, FIELD_LABEL, TextField } from "@/components/ui/text-fiel
 import type { BankEntry, EndKind, EntrySection } from "@/lib/bank-actions";
 import { cn } from "@/lib/cn";
 
-import { holdsTools, savable, sectionOf, splitList, TOOL_COMMA, type EntryDraft } from "./sections";
+import {
+  holdsTools,
+  offersOrganizationNote,
+  savable,
+  sectionOf,
+  splitList,
+  TOOL_COMMA,
+  type EntryDraft,
+} from "./sections";
 import { useSkillCatalog } from "./skill-catalog";
 
 /**
@@ -27,7 +35,9 @@ import { useSkillCatalog } from "./skill-catalog";
  * Projects its tools (KAN-738, `holdsTools`) and a link, with Put Link on
  * Title (KAN-892: the resume prints the title as the link, no address after
  * the bar); Certifications an issuer; Awards one date in place of the start
- * and end.
+ * and end. A company or club has an optional description under its name
+ * (KAN-893, `offersOrganizationNote`), which the resume prints after the
+ * name in brackets and a form never gets.
  *
  * Only the title is required, so a student can save an entry with a section
  * and a title and add the rest later. The API checks everything again.
@@ -235,6 +245,22 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
             placeholder="City, State"
             value={draft.location ?? ""}
             onChange={(e) => set({ location: text(e.target.value) })}
+          />
+        </div>
+      )}
+      {/* Under the organization: what the resume says about it in brackets
+          ("Series A Fintech Startup"), printed after its name (KAN-893). */}
+      {offersOrganizationNote(draft) && (
+        <div className="col-span-2 @lg/main:col-span-1 @lg/main:col-start-1">
+          <TextField
+            id={field("organization-note")}
+            label={
+              draft.section === "experience" ? "Company Description" : "Organization Description"
+            }
+            maxLength={200}
+            placeholder="Seed-stage robotics startup"
+            value={draft.organization_note ?? ""}
+            onChange={(e) => set({ organization_note: text(e.target.value) })}
           />
         </div>
       )}

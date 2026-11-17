@@ -2090,11 +2090,24 @@ go then. A change needs to work on Cloudflare only.
   moves each minor and specialization joined into a school's
   `field_of_study` out to them (the parser's rule, tested against it in
   `tests/test_minors.py`). The old code then reads the major alone and
-  ignores the new columns, so applying it early is safe. It sits on
-  `36d339a2d6b4`; KAN-892, KAN-893 and KAN-898 add migrations on the same
-  head, so the group's merge chains them (one head, `alembic/CLAUDE.md`).
+  ignores the new columns, so applying it early is safe. **The resume
+  reading group's four migrations are one line** (KAN-888 to KAN-898,
+  written in parallel on `36d339a2d6b4` and chained when merged, since two
+  heads fail `upgrade head`): `74b507514e4a` (KAN-898), then this one, then
+  `e4bac6ea0c32` (KAN-892), then `a9d4c2e7f893` (KAN-893). All four go to
+  `main` in their own PR first, then are applied with one `uv run alembic
+  upgrade head`, then the code merges.
   `models/bank.py` changed, so the bank job needs a pull and a restart
   after the merge (below); its old code ignores the columns.
+- **Apply `a9d4c2e7f893` (`bank_entries.organization_note`, KAN-893)
+  before the deploy that maps it.** Every entry INSERT names the column
+  and every bank read selects it, so deployed first, uploads, Import
+  Again, Add, the Experiences page, Generate and every resume answer 500.
+  It only adds a nullable column, so applying it early is safe. It sits on
+  `e4bac6ea0c32` (KAN-892), the last of the resume reading group's line
+  (above). `models/bank.py` changed, so the bank job needs a pull and a
+  restart after the merge (below); its old code never reads the column, so
+  the order between the two is free once the migration is on.
 - **Apply `f4c7a2d9b318` (`bank_entries.tools`, KAN-738) before the deploy
   that maps it.** Every entry INSERT names the column and every bank read
   selects it, so deployed first, uploads, Import Again, Add, the
@@ -2111,8 +2124,10 @@ go then. A change needs to work on Cloudflare only.
   deployed first, uploads, Import Again, Add, the Experiences page,
   Generate and every resume answer 500. It only adds a boolean with a
   default of false, so applying it early is safe and every resume prints
-  as before. `models/bank.py` changed, so the bank job needs a pull and a
-  restart after the merge (below); its old code ignores the column.
+  as before. It sits on `d0f6c68dae1d` (KAN-891), in the resume reading
+  group's line (above). `models/bank.py` changed, so the bank job needs a
+  pull and a restart after the merge (below); its old code ignores the
+  column.
 - **Apply `7b59d19d13a8` (`job_applications.apply_by`) and `0d8dd3b7d8fd`
   (`application_events.ends_at`), KAN-429's two, before the deploy that
   maps them.** The models select each column with every row, so deployed
@@ -2193,7 +2208,8 @@ go then. A change needs to work on Cloudflare only.
 - **Apply `74b507514e4a` (`resume_readings`, KAN-898) before the deploy
   that writes it.** Every upload, parse preview, Import Updated Resume and
   Import Again adds a row, so deployed first, each answers 500. It only
-  adds a table, so applying it early is safe. It sits on `36d339a2d6b4`.
+  adds a table, so applying it early is safe. It sits on `36d339a2d6b4`,
+  first in the resume reading group's line (`d0f6c68dae1d`, above).
   The bank job runs none of the reading code and never reads the table,
   so it needs no pull or restart for it.
 - **Apply `e6a2c8f4b015` (`bank_skills.position`, KAN-816) before the

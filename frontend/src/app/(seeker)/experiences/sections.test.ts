@@ -15,6 +15,7 @@ import {
   holdsTools,
   isFixed,
   minorsText,
+  offersOrganizationNote,
   rowGaps,
   splitList,
   TOOL_COMMA,
@@ -37,6 +38,24 @@ test("only a project holds tools", () => {
   assert.equal(holdsTools("projects"), true);
   assert.equal(holdsTools("experience"), false);
   assert.equal(holdsTools("education"), false);
+});
+
+test("a company or club always offers a description; another section only once it has one", () => {
+  assert.equal(offersOrganizationNote({ section: "experience", organization_note: null }), true);
+  assert.equal(offersOrganizationNote({ section: "leadership", organization_note: null }), true);
+  assert.equal(offersOrganizationNote({ section: "projects", organization_note: null }), false);
+  assert.equal(offersOrganizationNote({ section: "awards" }), false);
+  assert.equal(
+    offersOrganizationNote({ section: "projects", organization_note: "Research group" }),
+    true,
+  );
+});
+
+test("an edit sends the organization's description with the other fields", () => {
+  const draft = { ...emptyDraft("experience"), title: "Engineer", organization: "Lakeside Labs" };
+  draft.organization_note = "Series A Fintech Startup";
+  assert.equal(changesOf(draft).organization_note, "Series A Fintech Startup");
+  assert.equal(changesOf(emptyDraft("experience")).organization_note, null);
 });
 
 test("a typed list splits at commas, trimmed, with no empty items", () => {
@@ -65,6 +84,7 @@ test("the tools line is the list as the resume prints it, or nothing", () => {
 const PATCH_FIELDS = [
   "title",
   "organization",
+  "organization_note",
   "location",
   "start_month",
   "end_month",

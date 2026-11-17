@@ -480,6 +480,42 @@ would read "Marketing - May 2026" as a range.
   (`_twin` needs two shared), but both copies are the same entry word for
   word, so `tidy_drafts` keeps one.
 
+### An organization's description (KAN-893)
+
+"Lakeside Labs (Series A Fintech Startup)" was saved whole as the company,
+by the model (five live readings of five: its prompt copies names as
+written) and by this parser, so every form got the description as part of
+the company's name. `split_organization_note` splits it into the name and
+`organization_note`, which the bank keeps beside the organization. Both
+readings use it: this parser's roles and awards (`bank_import._role`,
+`_organization`), and the model's every entry (`bank_import._with_note`).
+A resume still prints the two together (`resume_render/CLAUDE.md`).
+
+**The rule is conservative**, since a bracket can be part of a name. The
+bracket is a description only when all of these hold; otherwise the text
+stays the name, whole:
+
+- it ends the text, with a name before it, and neither part holds another
+  bracket ("Lakeside (Series A) Labs" and "Acme (LL) (Series A Startup)"
+  stay);
+- it holds no comma or semicolon: a list in brackets is tools ("(React,
+  Firebase)", `split_tools`) or a place ("(Riverside, CA)");
+- it holds two words or more: one word is an acronym, a parent company or
+  an old name, so "brightwell (Lakeside)" and
+  "Association for Computing Machinery (ACM)" stay;
+- two plain capitalized words read as a name ("Signal Lab (Riverside State)"),
+  unless one says what kind of organization it is (`_KIND_WORDS`: "(Series
+  A)", "(Stealth Startup)"); three words or more, a word in lower case
+  ("acquired by Initech") or one with a digit ("YC W24", "Fortune 500")
+  describe it.
+
+A wrong split costs little: the page prints the two together again, and
+only a form gets the shorter name. A missed one is the old bug, for that
+entry. Known ceilings: a three-word proper name in brackets ("(Lakeside
+Labs Cloud)") is read as a description, and a description after a dash
+("Lakeside Labs – Series A Fintech Startup") stays in the name. Tests:
+`tests/test_organization_note.py`.
+
 ### Clean-up
 
 - A run of spaces inside a bullet is a PDF gap (after a bold phrase), not
@@ -719,6 +755,17 @@ Rules:
     reach the skills. A project whose title is one word ("Robot") twins
     by its title (KAN-888); until then it had no twin, and the parser's
     copy was added beside the model's.
+  - **An organization's description is a field of its own** (KAN-893,
+    "An organization's description" above): the prompt asks for it as
+    `organization_note`, and it must be on the resume (`_backed`), as any
+    field. Gemini 3.5 Flash-Lite gave it apart in five live readings of five
+    (2026-11-16, KAN-893's made-up resume); a reply that still copies the
+    name whole is split by this parser's rule (`_with_note`);
+    one it copied into both fields comes off the name, and one with no
+    organization left goes. The parser's description fills a twin's empty
+    one only when both name the same organization (`_fill_blanks`), and
+    `_twin` and `_is_header` read the two together, since one reading may
+    split them and the other not.
   - **An award's giver is its organization** (`with_award_givers`): "Dean's
     List – Riverside State University" splits as this parser's
     "Award – Issuer" does.

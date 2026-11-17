@@ -645,6 +645,50 @@ def split_tools(text: str) -> tuple[str, list[str]]:
     return text, []
 
 
+# "Lakeside Labs (Series A Fintech Startup)": a name, then one pair of round
+# brackets that ends the text, with no other bracket in either part
+_NOTE_RE = re.compile(r"^(?P<name>[^()]*?\w[^()]*?)\s*\((?P<note>[^()]*\w[^()]*)\)$")
+# Words that say what kind of organization it is, so a two-word bracket that
+# holds one describes it: "(Series A)", "(Stealth Startup)", "(Fortune 500)"
+_KIND_WORDS = frozenset({
+    "startup", "startups", "company", "firm", "agency", "nonprofit", "series", "seed", "stealth", "fortune",
+    "subsidiary", "acquired", "formerly", "consultancy", "incubator", "accelerator",
+})
+
+
+def split_organization_note(text: str | None) -> tuple[str | None, str | None]:
+    """An organization's name and the description the resume writes in
+    brackets after it (KAN-893): "Lakeside Labs (Series A Fintech Startup)"
+    is "Lakeside Labs" and "Series A Fintech Startup". Conservative, since a
+    bracket can be part of a name; the bracket is a description only when
+    all of these hold, and otherwise the text stays the name, whole:
+
+    - it ends the text, with a name before it, and neither part holds
+      another bracket;
+    - it holds no comma or semicolon: a list in brackets is tools ("(React,
+      Firebase)", `split_tools`) or a place ("(Riverside, CA)");
+    - it holds two words or more: one word is an acronym, a parent company
+      or an old name, part of the name ("brightwell (Lakeside)", "Association
+      for Computing Machinery (ACM)");
+    - two words that are both capitalized and plain read as a name
+      ("(Riverside State)"), unless one says what kind of organization it
+      is ("(Series A)", "(Stealth Startup)"); three words or more, a word
+      in lower case ("acquired by Initech") or a number ("YC W24") make it
+      a description.
+
+    A wrong split costs little: the page prints the two together again, and
+    only a form gets the shorter name."""
+    if not text or not (m := _NOTE_RE.match(text.strip())):
+        return text, None
+    name, note = m["name"].strip(), " ".join(m["note"].split())
+    words = re.findall(r"[^\W_]+", note)
+    if re.search(r"[,;]", note) or len(words) < 2:
+        return text, None
+    described = (len(words) >= 3 or any(w[0].islower() or re.search(r"\d", w) for w in words)
+                 or any(w.casefold() in _KIND_WORDS for w in words))
+    return (name, note) if described else (text, None)
+
+
 def _split_title_company(text: str) -> tuple[str, str] | None:
     """'Title | Company' or 'Company | Title' — the role keyword decides
     which side is the title; with no keyword on either side, title first."""

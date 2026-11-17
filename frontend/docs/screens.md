@@ -2959,6 +2959,15 @@ in Docs (suggested answers in the chat, not a banner).
   disabled until there is a link, and clearing the link keeps it. An
   upload turns it on for a project titled by its site ("budgetbuddy.app |
   Personal Finance Tracker"), which gets that site as its link.
+  **A company or club has an optional description** (KAN-893): Company
+  Description (Organization Description on a club role) sits under the
+  organization, in the organization's column where the form is wide. It is
+  what the resume says in brackets after the name ("Series A Fintech
+  Startup"), saved as the entry's `organization_note`: the resume prints it
+  after the name in brackets, and a form gets the name alone. A job and a
+  club role always show it; any other section only when the entry has one
+  (an upload may read one), by `sections.ts`'s `offersOrganizationNote`.
+  The Experiences search finds an entry by it too.
   **Bullets read as the list they make** (KAN-249): each is a box with its
   bullet mark drawn in, and under them a dashed box of the same size, Add
   Bullet Point, whose + sits under the marks. The box it makes takes the

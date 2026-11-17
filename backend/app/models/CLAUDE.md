@@ -335,6 +335,17 @@ change here must keep:
   one (`resume_render/CLAUDE.md`). The model has `default=False` beside the
   server default, as `job_alerts_enabled` needed (notifications, below).
   Apply the migration before the deploy: every entry INSERT names it.
+- **`organization_note` is what the resume says about the organization**
+  (KAN-893, `a9d4c2e7f893`): the description written in brackets after its
+  name ("Series A Fintech Startup"), nullable text. `organization` holds
+  the name alone, so every reader that sends a company somewhere (the
+  Fill engine's employer, the connector's headings, `find_duplicate`,
+  `copy_key`) reads the name as before. Not a section field: any section
+  that has an organization may hold one, and a resume prints it after the
+  name only when the name is there (`resume_render/fields.organization`).
+  An upload read before it keeps the description in its organization until
+  it is read again. Apply the migration before the deploy: the model maps
+  it, so every entry insert names it.
 - **`bank_skills.position` is the student's order of their skills**
   (KAN-816, `e6a2c8f4b015`): nullable, null for a skill never ordered (a
   reading's, and every row before the migration), which lists after the

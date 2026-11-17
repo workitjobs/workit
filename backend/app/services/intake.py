@@ -331,7 +331,8 @@ _GENERIC = frozenset(
 
 # A matched entry's facts, each group only into a card that lacks all of it.
 # The dates go as one, like _keep_filled's.
-_FROM_BANK = (("organization",), ("location",), _DATES, ("bullets",))
+# The organization lends its description with it (KAN-893), as one group
+_FROM_BANK = (("organization", "organization_note"), ("location",), _DATES, ("bullets",))
 
 # Asked after a bank match, in place of the model's line: the model wrote it
 # before the copy and may ask for what the card now holds.
@@ -392,6 +393,7 @@ def _from_bank(draft: IntakeDraft, entry: Entry, card: IntakeDraft | None) -> In
     robot" for "autonomous maze navigation robot")."""
     lent = {
         "organization": entry.row.organization,
+        "organization_note": entry.row.organization_note,
         "location": entry.row.location,
         "start_month": entry.row.start_month,
         "end_month": entry.row.end_month,

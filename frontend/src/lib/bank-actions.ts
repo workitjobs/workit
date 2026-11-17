@@ -40,6 +40,11 @@ export type EntryFields<S extends EntrySection = EntrySection> = {
   custom_section_id: string | null;
   title: string;
   organization: string | null;
+  /** What the resume says about the organization in brackets after its
+   *  name ("Series A Fintech Startup", KAN-893). A resume prints it after
+   *  the name; a form gets the name alone. Optional, so a bank read from
+   *  an API before the field still types. */
+  organization_note?: string | null;
   location: string | null;
   start_month: string | null;
   end_month: string | null;
