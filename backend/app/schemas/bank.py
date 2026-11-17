@@ -411,6 +411,10 @@ class ResumePreview(BaseModel):
     skills: list[PreviewSkill]
     duplicate_of: PreviewDuplicate | None = None
     read_by: Literal["parser", "model"] = "parser"
+    # The resume's lines no saved field holds, header block and headings
+    # aside (KAN-897, `services/not_saved.py`), for the student to add by
+    # hand. Shown only: a confirm never sends them back.
+    not_saved: list[str] = []
 
 
 class ImportResponse(ImportResult):

@@ -17,7 +17,10 @@ file with `?replace=matching`, which also deletes those rows in the
 upload's transaction (`bank.import_upload`), and sends the preview's
 reading back as the form field `reading` (`ConfirmedReading`): the confirm
 saves that, checked as an Add is, without reading the file again, so one
-resume costs one AI reading. The skills the student took out of the
+resume costs one AI reading. The preview's `not_saved` lists the resume's
+lines whose words no field of the reading holds, header block and headings
+aside (KAN-897, `services/not_saved.py`), for the student to add by hand;
+a confirm never sends them back. The skills the student took out of the
 preview (× on a tag) come as form fields `removed_skills`: they are not
 saved and are remembered as removed (KAN-369). A preview never lists a
 skill the student removed.
@@ -104,6 +107,7 @@ from app.services import (
     stored_files,
 )
 from app.services.models import get_llm
+from app.services.not_saved import not_saved_lines
 from app.services.resume_reading import read_upload
 from app.services.stored_files import BUCKET
 from app.services.text_extraction import UploadRejected
@@ -189,6 +193,9 @@ async def preview_resume(
         duplicate_of=None if same is None else PreviewDuplicate(
             resume_id=same.id, name=same.original_filename or "Uploaded resume"),
         read_by=reading.read_by,
+        # Checked against the whole reading: a skill the student removed
+        # before is theirs to leave out, never a lost line (KAN-897)
+        not_saved=not_saved_lines(raw_text, reading.entries, reading.skills),
     )
     if reading.read_by == "model":
         # The AI reading is spent whether or not the student confirms.
