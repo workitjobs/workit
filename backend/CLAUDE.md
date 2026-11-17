@@ -1458,6 +1458,10 @@ Find files with a directory listing; these are the rules for where code goes.
   For the same reason a blank list item (`"bullets": [""]`) is dropped, and
   an `end_kind` of `month` or `expected` with no `end_month` becomes no
   end: "summer 2024" got both.
+  **A minor or a concentration the model writes into the major goes to its
+  own field** (`_study_apart`, KAN-891, the upload's rule:
+  `resume_parser.split_study`), so a school's card keeps the major alone,
+  which a form's Discipline asks for.
   **The code reads a month the model drops** (`_fill_dates`, for sections
   that need dates): when the card still lacks its dates after the reply, a
   month and year in the student's latest line ("August 2023", "Aug 2025",
@@ -2078,6 +2082,19 @@ go then. A change needs to work on Cloudflare only.
   either way: their applied-job filter names only the stages before applied
   (`dto.BEFORE_APPLIED`, the models' CLAUDE.md). Merge the migration to
   `main` in its own PR first, then apply it, then test the branch.
+- **Apply `d0f6c68dae1d` (`bank_entries.minors` and `.concentration`,
+  KAN-891) before the deploy that maps them.** Every entry INSERT names the
+  columns and every bank read selects them, so deployed first, uploads,
+  Import Again, Add, the Experiences page, Generate and every resume answer
+  500. It adds a list with a default, a nullable column and a CHECK, and
+  moves each minor and specialization joined into a school's
+  `field_of_study` out to them (the parser's rule, tested against it in
+  `tests/test_minors.py`). The old code then reads the major alone and
+  ignores the new columns, so applying it early is safe. It sits on
+  `36d339a2d6b4`; KAN-892, KAN-893 and KAN-898 add migrations on the same
+  head, so the group's merge chains them (one head, `alembic/CLAUDE.md`).
+  `models/bank.py` changed, so the bank job needs a pull and a restart
+  after the merge (below); its old code ignores the columns.
 - **Apply `f4c7a2d9b318` (`bank_entries.tools`, KAN-738) before the deploy
   that maps it.** Every entry INSERT names the column and every bank read
   selects it, so deployed first, uploads, Import Again, Add, the

@@ -2905,6 +2905,16 @@ in Docs (suggested answers in the chat, not a banner).
   form had been one column of up to thirteen boxes, with the college and
   location ahead of the dates intake was asking about. A GPA has no spin
   arrows.
+  **A school has Minors and Concentration beside its major** (KAN-891):
+  under Degree and Field of Study, as a pair. Field of Study is the major
+  alone, which a form's Discipline gets; a second major stays in it
+  ("Computer Science and Economics"). Minors is picked as Coursework is
+  (below), each minor typed and added as a pill, since there is no list of
+  minors. Concentration keeps the resume's word ("Concentration in
+  Finance"); the subject alone prints as "Concentration in X". The bank
+  row's degree line and the onboarding review (the same row and form) show
+  both as the resume prints them (`sections.ts`'s `degreeLine`,
+  `minorsText`, `concentrationText`, the API's `resume_render/fields.py`).
   **Coursework and Tools are picked from a search list, each pick a pill
   with a ×** (KAN-894): the Jobs filters' `SearchPicker` in its `typed`
   mode (`ListPicker` in `entry-editor.tsx`), drawn as the form's field

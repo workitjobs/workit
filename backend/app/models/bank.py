@@ -87,6 +87,11 @@ class Bank_Entry(BaseModel):
             "year_only <@ ARRAY['start_month', 'end_month', 'award_date']::text[]",
             name="bank_entries_year_only_check",
         ),
+        # Only a school holds minors or a concentration (KAN-891)
+        CheckConstraint(
+            "section = 'education' OR (minors = '{}' AND concentration IS NULL)",
+            name="bank_entries_study_check",
+        ),
     )
 
     id: Mapped[_uuid.UUID] = mapped_column(
@@ -108,7 +113,14 @@ class Bank_Entry(BaseModel):
     end_kind: Mapped[entry_end_kind | None]
     # Education
     degree: Mapped[str | None]
+    # The major alone (KAN-891); a second major stays in it ("Computer
+    # Science and Economics")
     field_of_study: Mapped[str | None]
+    # Each minor's name, in the resume's order ("Economics"), and the
+    # concentration with the resume's own word ("Concentration in HCI",
+    # "Specialization in AI/ML"). A form's Discipline gets the major alone.
+    minors: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    concentration: Mapped[str | None]
     gpa: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     gpa_scale: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     coursework: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))

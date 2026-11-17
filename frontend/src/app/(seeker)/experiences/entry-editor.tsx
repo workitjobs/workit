@@ -22,7 +22,8 @@ import { useSkillCatalog } from "./skill-catalog";
  * edits a draft and hands the whole draft to `onSave`; the caller decides
  * whether that is a new entry or an edit, so intake and import can reuse it
  * with drafts that were never saved. Each section shows its own fields:
- * Education its degree, field of study, GPA and scale, coursework and honors;
+ * Education its degree, field of study, minors and concentration (KAN-891),
+ * GPA and scale, coursework and honors;
  * Projects its tools (KAN-738, `holdsTools`) and a link; Certifications an
  * issuer; Awards one date in place of the start and end.
  *
@@ -145,7 +146,7 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
   // What is typed in Coursework or Tools and not yet a pill. Save keeps it,
   // as the comma box saved every word typed, and `onChange` reports it, so
   // intake's card and the form's unsaved-changes question see it too
-  const typing = useRef({ coursework: "", tools: "" });
+  const typing = useRef({ coursework: "", tools: "", minors: "" });
   const latest = useRef(draft);
   // A list is touched only when something is typed in it: a draft from an
   // older API may have no `tools` at all (`toolsLine`)
@@ -159,11 +160,14 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
       splitList,
     );
     const moreTools = pendingNames(typing.current.tools, tools, named(skills), splitTools);
-    if (moreCourses.length === 0 && moreTools.length === 0) return d;
+    const minors = d.minors ?? [];
+    const moreMinors = pendingNames(typing.current.minors, minors, named([]), splitList);
+    if (moreCourses.length === 0 && moreTools.length === 0 && moreMinors.length === 0) return d;
     return {
       ...d,
       ...(moreCourses.length > 0 ? { coursework: [...coursework, ...moreCourses] } : {}),
       ...(moreTools.length > 0 ? { tools: [...tools, ...moreTools] } : {}),
+      ...(moreMinors.length > 0 ? { minors: [...minors, ...moreMinors] } : {}),
     };
   };
   const set = (changes: Partial<EntryDraft<S>>) => {
@@ -172,7 +176,7 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
     setDraft(next);
     onChange?.(withTyped(next));
   };
-  function typingIn(list: "coursework" | "tools", text: string) {
+  function typingIn(list: "coursework" | "tools" | "minors", text: string) {
     typing.current[list] = text;
     onChange?.(withTyped(latest.current));
   }
@@ -306,9 +310,32 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
             <TextField
               id={field("field-of-study")}
               label="Field of Study"
+              placeholder="Computer Science"
               maxLength={200}
               value={draft.field_of_study ?? ""}
               onChange={(e) => set({ field_of_study: text(e.target.value) })}
+            />
+            {/* Apart from the major (KAN-891), so a form's Discipline gets the
+                major alone. Picked as Coursework is (KAN-894): there is no
+                list of minors, so each is typed and added as a pill. */}
+            <ListPicker
+              label="Minors"
+              items="Minors"
+              placeholder="Add a minor, like Economics"
+              empty="Type a minor and press Enter to add it."
+              names={[]}
+              maxLength={200}
+              value={draft.minors ?? []}
+              onChange={(minors) => set({ minors })}
+              onTyping={(text) => typingIn("minors", text)}
+            />
+            <TextField
+              id={field("concentration")}
+              label="Concentration"
+              placeholder="Concentration in Finance"
+              maxLength={200}
+              value={draft.concentration ?? ""}
+              onChange={(e) => set({ concentration: text(e.target.value) })}
             />
           </>
         )}

@@ -442,6 +442,18 @@ def _entry(section, title, **fields):
     return {"section": section, "title": title, "bullets": [], **fields}
 
 
+def test_a_schools_minors_and_concentration_follow_its_major():
+    # KAN-891: each has a field of its own, apart from the major
+    bank = {"entries": [_entry(
+        "education", "Riverside State University", degree="B.S.", field_of_study="Computer Science",
+        minors=["Economics"], concentration="Concentration in Human-Computer Interaction",
+        end_month="2027-05", end_kind="expected",
+    )]}
+    line = ("B.S. in Computer Science, minor in Economics, Concentration in Human-Computer Interaction"
+            " at Riverside State University (expected 2027)")
+    assert bank_facts(bank, has_upload=True).education == [line]
+
+
 def test_bank_facts_carry_every_section_and_the_original_bullets():
     bank = {
         "skills": [{"name": "Python", "group": "Languages"}],

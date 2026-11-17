@@ -186,7 +186,13 @@ export const sizeOf = (role: TextRole, page: PageSettings) => page[role.key] ?? 
 export const degreeLeads = (entry: BankEntry, page: PageSettings) =>
   page.education_first === "degree" &&
   entry.section === "education" &&
-  Boolean(entry.degree || entry.field_of_study || entry.organization);
+  Boolean(
+    entry.degree ||
+    entry.field_of_study ||
+    entry.minors?.length ||
+    entry.concentration ||
+    entry.organization,
+  );
 
 /** Which kind of text a line is. A one-row entry (a project) sets its title in
  *  body type, and Education's location sits on its title's row. `degreeFirst`

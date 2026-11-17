@@ -305,7 +305,11 @@ builds it: `dist/engine.js` is committed in the engine repo.
 - **The profile adapter gives only what WorkIt holds.** Name, email,
   phone, home, links, the default resume, the transcript, the latest school and the jobs from the
   bank, and the nine autofill answers, in the words the engine's rules
-  read. The home is the profile's free-text location (KAN-372) as the
+  read. A school's `majors` is its `field_of_study`, the major alone since
+  KAN-891 (a form's Discipline once got "Computer Science, minor in
+  Economics"), and its `minors` the bank's minors, only when it names some:
+  an empty list tells the engine "none", which a bank read before KAN-891
+  can't say. The concentration has no engine fact yet. The home is the profile's free-text location (KAN-372) as the
   engine's `homePlace` reads it: a city with a US state ("Stony Brook, NY")
   or a city, region and country; anything less certain is left out, so the
   form's location questions and phone country stay the student's. Never

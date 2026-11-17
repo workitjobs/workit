@@ -325,9 +325,30 @@ would read "Marketing - May 2026" as a range.
   nothing between ("B.S. Computer Science", the conditional `(?(abbr)...)`).
   A date after the degree is no field ("B.S. Expected May 2027"). Before,
   the field was empty for "B.S. Computer Science" and "Bachelor's in X".
-- **A specialization follows the major** as a minor does (`SPECIALIZATION_RE`:
-  Specialization, Concentration or Emphasis, "in" or ":"): "Computer
-  Science, specialization in Artificial Intelligence".
+- **The minors and the concentration have fields of their own** (KAN-891,
+  `split_study`, `Education.minors` and `.concentration`), so the field of
+  study holds the major alone, which a form's Discipline asks for. A part
+  starts at its word (Minor, Minors, Double Minor, Concentration,
+  Specialization, Emphasis, Track) with "in" or ":", with what joins it to
+  the text before (", ", "|", "(", "with a", "and a"); the text before the
+  first part is the major. Each is read from the major's own text ("B.S. in
+  Biology with a Minor in Chemistry") and from every field of the entry's
+  lines (`_STUDY_FIELDS_RE`: PDF gaps, "|", ";", spaced dashes, line ends,
+  "GPA"), a bullet's too; a bullet that only states one ("• Minor in
+  Chemistry") is no bullet, since the degree line prints it. A minor list
+  splits at commas, and a plural or double one ("Minors in Art and Music")
+  at "and" too; a singular one keeps "and" ("Minor in Science and
+  Society"). The concentration keeps the resume's word, capitalized, as
+  "<Word> in <subject>" ("Specialization in AI/ML", "Track in Systems").
+  Honors written after a part stay with the major (KAN-813). **A second
+  major stays in the field of study** ("Computer Science and Economics"):
+  the team chose separate fields for the minors and the concentration over
+  one line (2026-11-16), and Majors as a list is out of scope. Until KAN-891
+  the minor and a specialization were joined into the field of study
+  ("Computer Science, minor in Writing & Rhetoric"), and a form got the
+  whole line; migration `d0f6c68dae1d` moved the bank's old rows out by the
+  same rule, in Postgres's regex syntax (`_PART` there): change the two
+  together.
 - **Honors written after the major stay in it** (`DEGREE_HONOR_RE`):
   "Computer Science, Honors", "Biology, magna cum laude". The comma ended
   the field, and they were dropped (KAN-813). "Honors:" starts a label
@@ -359,10 +380,6 @@ would read "Marketing - May 2026" as a range.
   ("Honors:", "Awards:") starts a line of its own (`_EDUCATION_LABEL_RE`).
 - The field of study ends at a PDF gap or "GPA": "Bachelor of Science,
   Computer Science  GPA: 3.81/4.00" gives "Computer Science".
-- **A minor follows the major in the field of study** ("Minor in Writing &
-  Rhetoric" or "Minor: Chemistry", `MINOR_RE`): "Computer Science, minor in
-  Writing & Rhetoric". An entry has no field of its own for a minor, so it
-  was dropped. The AI prompt asks for the same form.
 - `GPA_RE` reads the scale too: "3.81/4.00" fills `Education.gpa_scale`.
 - A plain line after a coursework or bullet line that ends in a comma, or that
   starts lowercase, is that line wrapped by the PDF and joins it. Before
@@ -540,9 +557,19 @@ Rules:
   resume word for word** (case and spacing aside, `_degree_key`): the word
   check passed "Bachelor's" for "Bachelor of Science" ("bachelor" and "s"
   are on most resumes) and "BS" for "B.S."; dropped, the parser's reading
-  fills it (2026-11-12 audit). **A minor in a phrase of its own stays as
-  written** ("with a Minor in", "(Minor in", "Double Minor"): joined, it
-  read "with a, minor in". **"Expected" is a school's word**: any other
+  fills it (2026-11-12 audit). **A minor or a concentration the model
+  left in the major goes to its own field** (KAN-891, `split_study`, as
+  this parser reads it), as written or joined ("with a Minor in", "|
+  Minor in", "(Minor in", "Double Minor"). The prompt asks for `minors` (each
+  name) and `concentration` (with its word); a minor item that holds its word
+  ("Minor in Economics") is the name alone (`_minors`), and a concentration
+  the model gives as its subject alone takes the word the resume writes
+  before it (`_concentration`: "Genetics" from "Specialization in Genetics").
+  Each minor and the concentration must be on the resume (`_backed`), and an
+  entry that is no school holds neither: a role's would fail the entry
+  schema and drop the whole role. The live AI dropped both in 5 of 5
+  readings of a "B.S. in X | Minor in Y | Concentration in Z" line
+  (2026-11-16); the parser's fill them then (`_fill_blanks`). **"Expected" is a school's word**: any other
   entry keeps it only where the resume writes Expected before that date
   (`_says_expected`), since "Expected Aug 2025" printed on a finished
   internship. A degree's honors the model put in `honors` ("magna cum
@@ -621,7 +648,7 @@ Rules:
     - **A twin: the parser fills only its empty fields** (`_fill_blanks`):
       the dates when the model gave none (a paper's year), a start the model
       left out of the same span, the award date, location, link, degree,
-      field, GPA and courses, and each bullet no model entry holds (three in
+      field, minors, concentration, GPA and courses, and each bullet no model entry holds (three in
       four of its words), except a line that only lists tools and one that
       repeats an entry's name (this parser saved a project's "Stony Brook
       University" line as its bullet; the model read it as the

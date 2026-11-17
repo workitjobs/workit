@@ -45,7 +45,15 @@ export type EntryFields<S extends EntrySection = EntrySection> = {
   end_month: string | null;
   end_kind: EndKind | null;
   degree: string | null;
+  /** The major alone (KAN-891): a form's Discipline gets it as it is. A
+   *  second major stays in it ("Computer Science and Economics"). */
   field_of_study: string | null;
+  /** Each minor's name ("Economics"), in the resume's order. */
+  minors: string[];
+  /** With the resume's word: "Concentration in Human-Computer Interaction",
+   *  "Specialization in AI/ML". The subject alone prints as "Concentration
+   *  in ..." (`concentrationText`). */
+  concentration: string | null;
   gpa: number | null;
   gpa_scale: number | null;
   coursework: string[];

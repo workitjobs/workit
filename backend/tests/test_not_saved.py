@@ -44,7 +44,6 @@ React, Tailwind CSS
 """
 
 HEADER = ["JORDAN RIVERA", "jordan@example.com", "(555) 010-0142", "jordanr.dev", "linkedin.com/in/jordan-rivera"]
-MINOR = "B.S. in Computer Science | Minor in Economics | Concentration in Human-Computer Interaction"
 # A line no reader saves: the skills catalog holds no soft skill, for either
 # reading (`bank_import.skill_pairs`)
 STRENGTHS = "Strengths: Teamwork, Mentoring, Public Speaking"
@@ -117,11 +116,13 @@ async def test_a_full_reading_lists_no_line():
 
 
 @pytest.mark.anyio
-async def test_a_minor_the_reading_dropped_lists_its_line():
-    # Every live reading kept only the major
+async def test_a_minor_the_reading_dropped_is_saved_from_the_parsers():
+    # Every live reading kept only the major; the parser reads the minor and
+    # the concentration into their own fields since KAN-891 and fills the
+    # twin's empty ones, so the line is saved
     reply = copy.deepcopy(FULL_REPLY)
     reply["entries"][0]["field_of_study"] = "Computer Science"
-    assert await _lines(reply) == [MINOR]
+    assert await _lines(reply) == []
 
 
 @pytest.mark.anyio

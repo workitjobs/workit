@@ -26,8 +26,8 @@ EXPECTED = {
     # Google Docs export: pipes in the school line, a second role with no company line
     "google_docs_single_column.txt": {
         "education": [
-            # the minor follows the major: an entry has no field of its own for it
-            ("Stony Brook University", "B.S.", "Computer Science, minor in Writing & Rhetoric", None, "2026-12-01"),
+            # the major alone: the minor has a field of its own (KAN-891)
+            ("Stony Brook University", "B.S.", "Computer Science", None, "2026-12-01"),
         ],
         "experience": [
             ("Pulp Internet Corporation (Seed-Stage AI Startup)", "Product Designer & Engineer",
@@ -187,7 +187,7 @@ EXPECTED = {
     # company, and the school had no graduation date.
     "dash_separated_one_line.txt": {
         "education": [
-            ("Illinois State University", "B.S.", "Computer Science, minor in Mathematics", 3.7, "2028-05-01"),
+            ("Illinois State University", "B.S.", "Computer Science", 3.7, "2028-05-01"),
         ],
         "experience": [
             ("Example Logistics", "Software Engineering Intern", None, "2026-06-01", "2026-08-01", 2),
@@ -561,9 +561,21 @@ def test_a_bullet_with_commas_is_not_a_tools_line():
     assert is_tools_line("Figma, Next.js, TypeScript, Tailwind CSS")
 
 
-def test_a_minor_follows_the_major():
+def test_a_minor_has_a_field_of_its_own():
+    # KAN-891: it followed the major in the field of study ("Biology, minor
+    # in Chemistry"), which a form's Discipline got whole
     parsed = parse_resume("EDUCATION\nHillcrest State University  May 2027\nB.S. in Biology, Minor: Chemistry\n")
-    assert parsed.education[0].field_of_study == "Biology, minor in Chemistry"
+    school = parsed.education[0]
+    assert (school.field_of_study, school.minors, school.concentration) == ("Biology", ["Chemistry"], None)
+
+
+@pytest.mark.parametrize("fixture, minors", [
+    ("google_docs_single_column.txt", ["Writing & Rhetoric"]),
+    ("dash_separated_one_line.txt", ["Mathematics"]),
+])
+def test_a_fixtures_minor_is_read_into_its_own_field(fixture, minors):
+    parsed = parse_resume((FIXTURES / fixture).read_text(encoding="utf-8"))
+    assert parsed.education[0].minors == minors
 
 
 # --- Text the parser read wrong in real uploads (2026-11-12 audit) ----------
@@ -583,8 +595,8 @@ def test_an_abbreviated_degree_keeps_its_last_period(degree):
     ("Bachelor of Business Administration in Finance", "Bachelor of Business Administration", "Finance"),
     ("Bachelor of Computer Science", "Bachelor of Computer Science", None),
     ("Associate of Arts in Liberal Studies", "Associate of Arts", "Liberal Studies"),
-    ("B.S. in Computer Science, Specialization in Artificial Intelligence",
-     "B.S.", "Computer Science, specialization in Artificial Intelligence"),
+    # the specialization has a field of its own (KAN-891)
+    ("B.S. in Computer Science, Specialization in Artificial Intelligence", "B.S.", "Computer Science"),
 ])
 def test_the_major_is_kept_in_every_degree_form(line, degree, field):
     parsed = parse_resume(f"EDUCATION\nHillcrest State University  Expected May 2027\n{line}\n")

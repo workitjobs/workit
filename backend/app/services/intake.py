@@ -20,7 +20,7 @@ from workit_scout.schemas import ChatMessage
 from app.models.dto import bank_section
 from app.schemas.intake import IntakeDraft, IntakeReply
 from app.services.bank import Bank, Entry, copy_key
-from app.utils.resume_parser import is_degree_level
+from app.utils.resume_parser import is_degree_level, split_study
 
 # Follow-up questions for each entry (spec). Counted from the chat the browser
 # sends, which starts afresh with every entry; the opening question is not
@@ -88,7 +88,9 @@ no end_month) or "expected" (an expected end, such as graduation).
 ("Built", "Led"), or a present-tense one for something ongoing. At most five. \
 Write them as soon as the student says what they did or what came of it, the \
 first answer included, rather than asking for a bullet.
-- Education only: degree, field_of_study, gpa, gpa_scale, coursework, honors. \
+- Education only: degree, field_of_study (the major alone), minors (each \
+minor's name, as a list), concentration (with its word, such as \
+"Concentration in Finance"), gpa, gpa_scale, coursework, honors. \
 Projects only: link, and tools (the tools the student names for the project, \
 each as said, such as "React, FastAPI"). Certifications only: issuer. Awards only: award_date, in \
 place of start and end. Leave other sections' fields empty.
@@ -201,6 +203,24 @@ def _keep_filled(new: IntakeDraft, old: IntakeDraft | None) -> IntakeDraft:
     if all(_empty(getattr(new, name)) for name in _DATES):
         fixes.update({name: getattr(old, name) for name in _DATES})
     return new.model_copy(update=fixes) if fixes else new
+
+
+def _study_apart(draft: IntakeDraft) -> IntakeDraft:
+    """A minor or a concentration the model wrote into the major goes to its
+    own field (KAN-891), as an upload's reading does: "Computer Science,
+    minor in Economics" is the major "Computer Science" and the minor
+    "Economics", so a form's Discipline gets the major alone."""
+    if draft.section is not bank_section.education:
+        return draft
+    study = split_study(draft.field_of_study)
+    if study.major == draft.field_of_study:
+        return draft
+    seen = {m.casefold() for m in draft.minors}
+    return draft.model_copy(update={
+        "field_of_study": study.major,
+        "minors": [*draft.minors, *(m for m in study.minors if m.casefold() not in seen)],
+        "concentration": draft.concentration or study.concentration,
+    })
 
 
 _MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
@@ -439,7 +459,7 @@ async def turn(
     if answer.draft.section != section:
         # Validated as some other kind of entry: the card cannot take it.
         raise InvalidReply(INVALID)
-    answer.draft = _keep_filled(_keep_withheld(answer.draft, draft), draft)
+    answer.draft = _study_apart(_keep_filled(_keep_withheld(answer.draft, draft), draft))
     # The code reads a month or a role the model dropped from the student's
     # line, and then writes the next question itself: the model's line asked
     # for it again. So does a model line asking for dates the card holds.

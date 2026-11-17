@@ -204,6 +204,8 @@ export function emptyDraft<S extends EntrySection>(
     end_kind: null,
     degree: null,
     field_of_study: null,
+    minors: [],
+    concentration: null,
     gpa: null,
     gpa_scale: null,
     coursework: [],
@@ -288,12 +290,39 @@ function gpaScale(gpa: number, scale: number | null): string {
   return `/${scale.toFixed(Math.max(places(gpa), places(scale)))}`;
 }
 
-/** "B.S. in Computer Science · GPA 3.81/4.00": a school's degree, field and
- *  GPA on one line, or null when it has none of them. */
+/** "Minor in Economics", "Minors in Art, Music and Film": the resume's
+ *  words for a school's minors (KAN-891), as `resume_render/fields.py`'s
+ *  `minors_text` prints them. Empty for none. */
+export function minorsText(minors: readonly string[] | undefined): string {
+  const names = (minors ?? []).filter(Boolean);
+  if (names.length === 0) return "";
+  const listed =
+    names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `${names.length === 1 ? "Minor" : "Minors"} in ${listed}`;
+}
+
+const CONCENTRATION_WORD = /\b(?:concentration|specialization|emphasis|track)\b/i;
+
+/** A concentration as the resume prints it (`concentration_text`): with its
+ *  own word, or "Concentration in X" for the subject alone. */
+export function concentrationText(concentration: string | null | undefined): string {
+  const value = concentration?.trim() ?? "";
+  if (!value) return "";
+  return CONCENTRATION_WORD.test(value)
+    ? value[0].toUpperCase() + value.slice(1)
+    : `Concentration in ${value}`;
+}
+
+/** "B.S. in Computer Science, Minor in Economics · GPA 3.81/4.00": a
+ *  school's degree, field, minors, concentration and GPA on one line, or
+ *  null when it has none of them. */
 export function degreeLine(entry: EntryFields): string | null {
   const degree = [entry.degree, entry.field_of_study].filter(Boolean).join(" in ");
+  const study = [degree, minorsText(entry.minors), concentrationText(entry.concentration)]
+    .filter(Boolean)
+    .join(", ");
   const gpa = entry.gpa != null ? `GPA ${entry.gpa}${gpaScale(entry.gpa, entry.gpa_scale)}` : null;
-  return [degree, gpa].filter(Boolean).join(" · ") || null;
+  return [study, gpa].filter(Boolean).join(" · ") || null;
 }
 
 /** The lines under an entry's title and place: degree and GPA, coursework,

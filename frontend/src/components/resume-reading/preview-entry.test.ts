@@ -15,6 +15,8 @@ const CLUB: PreviewEntry = {
   end_kind: "present",
   degree: null,
   field_of_study: null,
+  minors: [],
+  concentration: null,
   gpa: null,
   gpa_scale: null,
   coursework: [],

@@ -119,6 +119,32 @@ class Heading:
     tag: str = ""
 
 
+# The words a concentration is written with (KAN-891)
+_CONCENTRATION_WORD = re.compile(r"\b(?:concentration|specialization|emphasis|track)\b", re.IGNORECASE)
+
+
+def minors_text(minors: tuple[str, ...] | list[str]) -> str:
+    '''"Minor in Economics", "Minors in Economics and Mathematics", "Minors
+    in Art, Music and Film"; empty for none.'''
+    names = [m for m in minors if m]
+    if not names:
+        return ""
+    listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    return f"{'Minor' if len(names) == 1 else 'Minors'} in {listed}"
+
+
+def concentration_text(concentration: str | None) -> str:
+    '''A concentration as it prints: with the resume's own word as stored
+    ("Specialization in AI/ML"), its first letter capitalized, or "Concentration
+    in X" when the student typed the subject alone.'''
+    value = (concentration or "").strip()
+    if not value:
+        return ""
+    if _CONCENTRATION_WORD.search(value):
+        return value[0].upper() + value[1:]
+    return f"Concentration in {value}"
+
+
 def _degree_line(entry: ViewEntry) -> str:
     # A field the degree already names prints once: "B.S. in Computer
     # Science" with "Computer Science" read "in Computer Science in Computer
@@ -127,7 +153,11 @@ def _degree_line(entry: ViewEntry) -> str:
     if field and entry.degree and field.lower() in entry.degree.lower():
         field = None
     degree = " in ".join(x for x in (entry.degree, field) if x)
-    return ", ".join(x for x in (degree, entry.organization) if x)
+    # The minors and the concentration follow the major (KAN-891): "B.S. in
+    # Computer Science, Minor in Economics, Concentration in HCI". Empty, the
+    # line is what it printed before them.
+    study = (minors_text(entry.minors), concentration_text(entry.concentration))
+    return ", ".join(x for x in (degree, *study, entry.organization) if x)
 
 
 def degree_leads(entry: ViewEntry, education_first: str) -> bool:

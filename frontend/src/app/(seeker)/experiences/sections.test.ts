@@ -5,13 +5,16 @@ import type { BankEntry, EntryFields } from "@/lib/bank-actions";
 
 import {
   changesOf,
+  concentrationText,
   coursesOf,
+  degreeLine,
   draftOf,
   emptyDraft,
   emptyLine,
   formatDates,
   holdsTools,
   isFixed,
+  minorsText,
   rowGaps,
   splitList,
   TOOL_COMMA,
@@ -68,6 +71,8 @@ const PATCH_FIELDS = [
   "end_kind",
   "degree",
   "field_of_study",
+  "minors",
+  "concentration",
   "gpa",
   "gpa_scale",
   "coursework",
@@ -92,6 +97,8 @@ const saved: BankEntry = {
   end_kind: "month",
   degree: null,
   field_of_study: null,
+  minors: [],
+  concentration: null,
   gpa: null,
   gpa_scale: null,
   coursework: [],
@@ -209,4 +216,36 @@ test("Coursework suggests the courses of the student's other schools, each once"
     "Linear Algebra",
   ]);
   assert.deepEqual(coursesOf([]), []);
+});
+
+// KAN-891: the minors and the concentration have fields of their own, and
+// show on the degree line as the resume prints them (resume_render/fields.py)
+test("a school's degree line names its minors and concentration as the resume prints them", () => {
+  const school = {
+    ...emptyDraft("education"),
+    title: "Riverside State University",
+    degree: "B.S.",
+    field_of_study: "Computer Science",
+    minors: ["Economics"],
+    concentration: "Concentration in Human-Computer Interaction",
+    gpa: 3.8,
+    gpa_scale: 4,
+  };
+  assert.equal(
+    degreeLine(school),
+    "B.S. in Computer Science, Minor in Economics, Concentration in Human-Computer Interaction · GPA 3.8/4.0",
+  );
+  assert.equal(
+    degreeLine({ ...school, minors: [], concentration: null, gpa: null }),
+    "B.S. in Computer Science",
+  );
+});
+
+test("two minors or more are listed, and a subject alone is a concentration", () => {
+  assert.equal(minorsText([]), "");
+  assert.equal(minorsText(["Art", "Music"]), "Minors in Art and Music");
+  assert.equal(minorsText(["Art", "Music", "Film"]), "Minors in Art, Music and Film");
+  assert.equal(concentrationText("Finance"), "Concentration in Finance");
+  assert.equal(concentrationText("specialization in AI/ML"), "Specialization in AI/ML");
+  assert.equal(concentrationText(null), "");
 });

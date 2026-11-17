@@ -29,7 +29,13 @@ from workit_scout.identity import PLACEHOLDERS, Identity, placeholders_in
 from workit_scout.llm import LLM, InvalidReply
 
 from app.models.dto import Experience, ParsedResume, bank_section, entry_end_kind
-from app.schemas.bank import SECTION_FIELDS, YEAR_DATES, DraftEntry, ModelReading
+from app.schemas.bank import (
+    MAX_MINORS,
+    SECTION_FIELDS,
+    YEAR_DATES,
+    DraftEntry,
+    ModelReading,
+)
 from app.services import skill_catalog
 from app.utils.resume_parser import (
     DEGREE_HONOR_RE,
@@ -41,6 +47,7 @@ from app.utils.resume_parser import (
     major_gpas,
     parse_resume,
     section_of,
+    split_study,
     split_tools,
     tool_items,
     url_key,
@@ -52,11 +59,8 @@ _COURSEWORK_RE = re.compile(r"^(?:Relevant\s+)?(?:Coursework|Courses)\s*:?\s*", 
 _GPA_LINE_RE = re.compile(r"^(?:(?:cumulative|overall|major|in-major|departmental)\s+)?GPA\b", re.IGNORECASE)
 _YEAR_ALONE_RE = re.compile(r"\d{4}")
 _LINK_TAIL_RE = re.compile(r"[\s,;:|–—-]*\[link\]\s*$")
-_MINOR_JOIN_RE = re.compile(r"\s*[|;,–—-]?\s*\b(minors?)\s*(?:in\b|:)\s*", re.IGNORECASE)
-# A minor in a phrase of its own, kept as written: "with a Minor in X",
-# "(Minor in X)", "Double Minor in X". Joined, they read "with a, minor in"
-_MINOR_AS_WRITTEN_RE = re.compile(r"\b(?:with|plus|and)\s+(?:an?\s+)?(?:double\s+)?minors?\b|\(\s*minors?\b|"
-                                  r"\bdouble\s+minors?\b", re.IGNORECASE)
+# The words a concentration is written with (KAN-891)
+_CONCENTRATION_WORD_RE = re.compile(r"\b(?:concentration|specialization|emphasis|track)\b", re.IGNORECASE)
 # How a degree is compared with the resume's text: case, spacing and the
 # apostrophe's form aside
 _DEGREE_FORM_RE = re.compile(r"\s+")
@@ -103,6 +107,38 @@ def _tools(items: list[str]) -> list[str]:
             seen.add(tool.casefold())
             out.append(tool)
     return out[:30]
+
+
+def _minors(items: list[str]) -> list[str]:
+    """Each minor clipped and kept once (ignoring case), at most MAX_MINORS.
+    An item holding its word ("Minor in Economics", as the model may copy
+    it) is read as the name alone."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        study = split_study(item)
+        for name in (study.minors if study.major is None and study.minors else (item,)):
+            name = _clip(name)
+            if name and name.casefold() not in seen:
+                seen.add(name.casefold())
+                out.append(name)
+    return out[:MAX_MINORS]
+
+
+def _concentration(value: str | None, text: str | None) -> str | None:
+    """The model's concentration with the resume's word (KAN-891): "HCI"
+    from a resume that writes "Specialization in HCI" is "Specialization in
+    HCI", and "Concentration: HCI" is "Concentration in HCI", as the parser
+    writes it. A subject the resume gives no word for stays as it is; it
+    prints as "Concentration in ..." (`resume_render.fields`)."""
+    value = _clip(value)
+    if not value:
+        return None
+    if _CONCENTRATION_WORD_RE.search(value):
+        return split_study(f"x, {value}").concentration or value[0].upper() + value[1:]
+    said = text and re.search(
+        rf"\b(concentration|specialization|emphasis|track)\s*(?:in\b|:)\s*{re.escape(value)}", text, re.IGNORECASE)
+    return f"{said[1].capitalize()} in {value}" if said else value
 
 
 # The parser's names for a year-alone date (`dto` "start_date", "end_date",
@@ -179,6 +215,8 @@ def _raw_drafts(parsed: ParsedResume, today: datetime.date) -> list[dict]:
             "location": _clip(school.location),
             "degree": _clip(school.degree),
             "field_of_study": _clip(school.field_of_study),
+            "minors": _minors(school.minors),
+            "concentration": _clip(school.concentration),
             "gpa": school.gpa,
             "gpa_scale": school.gpa_scale,
             "coursework": coursework[:40],
@@ -342,10 +380,14 @@ it. Education: the school is the title.
 no end_month) or "expected" (an expected end, such as graduation). Only a \
 school's end is "expected", unless the resume writes Expected before the date.
 - bullets: the resume's bullet lines for that entry, one per item, unchanged.
-- Education only: degree, field_of_study, gpa, gpa_scale, coursework, honors. \
-field_of_study is the major, with any minor after it as the resume writes it \
-("Computer Science, minor in Writing & Rhetoric"), and honors written after \
-the major stay in it as written ("Computer Science, Honors"). gpa and \
+- Education only: degree, field_of_study, minors, concentration, gpa, \
+gpa_scale, coursework, honors. field_of_study is the major alone, as written \
+("Computer Science"; a second major stays in it: "Computer Science and \
+Economics"), and honors written after the major stay in it as written \
+("Computer Science, Honors"). minors: each minor's name, never in \
+field_of_study ("Minor in Economics" is ["Economics"]). concentration: a \
+concentration, specialization, track or emphasis, with the resume's word \
+("Concentration in Human-Computer Interaction"), never in field_of_study. gpa and \
 gpa_scale are the overall GPA; a major's GPA stays a bullet as written. \
 Projects only: tools, the list of tools the resume names for the project, \
 after its name, in parentheses or on a line of their own under it \
@@ -410,10 +452,18 @@ def checked_drafts(reading: ModelReading, text: str | None = None) -> tuple[list
         # the parser leaves out an organization that repeats the title.
         if raw["organization"] and raw["title"] and _title_key(raw["organization"]) == _title_key(raw["title"]):
             raw["organization"] = None
-        # "Computer Science | Minor in Writing & Rhetoric", copied as written,
-        # reads as the parser writes it: "Computer Science, minor in ...".
-        if raw["field_of_study"] and not _MINOR_AS_WRITTEN_RE.search(raw["field_of_study"]):
-            raw["field_of_study"] = _MINOR_JOIN_RE.sub(lambda m: f", {m[1].lower()} in ", raw["field_of_study"], count=1)
+        # A minor or a concentration the model left in the major ("Computer
+        # Science | Minor in Economics") goes to its own field, as the
+        # parser reads it (KAN-891): a form's Discipline gets the major alone
+        if raw["section"] is bank_section.education:
+            study = split_study(raw["field_of_study"])
+            raw["field_of_study"] = _clip(study.major)
+            raw["minors"] = _minors([m for m in raw["minors"] if not _withheld(m)] + list(study.minors))
+            raw["concentration"] = _concentration(raw["concentration"] or study.concentration, text)
+        else:
+            # Only a school holds them: a role's would fail the entry schema
+            # and drop the whole role, as its tools would
+            raw.update(minors=[], concentration=None)
         raw["honors"] = _clip(raw["honors"], _LONG)
         raw["coursework"] = [c for c in (_clip(x) for x in raw["coursework"] if not _withheld(x)) if c][:40]
         # Only a project holds tools (KAN-738): a role's would fail the
@@ -518,7 +568,7 @@ MODEL_WAIT_SECONDS = 45
 _TOP_LINES = 12
 # Too common to show that a field is the resume's own words.
 _COMMON = frozenset({"a", "an", "and", "the", "of", "in", "on", "at", "for", "to", "with", "by", "as", "or", "from"})
-_TEXT_FIELDS = ("title", "organization", "location", "degree", "field_of_study", "issuer", "honors")
+_TEXT_FIELDS = ("title", "organization", "location", "degree", "field_of_study", "concentration", "issuer", "honors")
 
 
 @dataclass
@@ -778,7 +828,7 @@ def _twin(entry: DraftEntry, drafts: list[DraftEntry], by_title: bool = True) ->
     return twin
 
 
-_BLANKS = ("location", "link", "degree", "field_of_study", "issuer", "honors")
+_BLANKS = ("location", "link", "degree", "field_of_study", "concentration", "issuer", "honors")
 _SECTION_ONLY = {f for fields in SECTION_FIELDS.values() for f in fields}
 
 
@@ -787,7 +837,8 @@ def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
     filled: the dates when the model gave none (a paper's year), a start the
     model left out of the same span, the whole span when the model's one
     date is where it starts, the award date, the location, link,
-    degree, field, GPA and courses. A fill that breaks the entry's rules (an
+    degree, field, minors, concentration, GPA and courses. A fill that
+    breaks the entry's rules (an
     end before the start) is skipped. Never the title or organization: on a
     layout the parser misreads, those are where its mistakes are."""
     fill: dict = {f: getattr(entry, f) for f in _BLANKS if not getattr(twin, f) and getattr(entry, f)}
@@ -795,6 +846,8 @@ def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
         fill.update(gpa=entry.gpa, gpa_scale=entry.gpa_scale)
     if not twin.coursework and entry.coursework:
         fill["coursework"] = entry.coursework
+    if not twin.minors and entry.minors:
+        fill["minors"] = entry.minors
     if not twin.tools and entry.tools:
         fill["tools"] = entry.tools
     if twin.award_date is None and entry.award_date is not None:
@@ -885,17 +938,17 @@ def _number_backed(value: float, words: set[str]) -> bool:
 
 def _backed_fields(raw: dict, words: set[str]) -> tuple[dict, int]:
     """The model's entry less what the resume's words do not back: a title,
-    organization, location, bullet or course, all of the entry's dates when
-    one names a year the resume lacks, and a GPA it lacks with its scale.
-    Also how many it dropped: each field, bullet, course and tool, each
-    date the entry had, and a GPA."""
+    organization, location, bullet, course or minor, all of the entry's
+    dates when one names a year the resume lacks, and a GPA it lacks with
+    its scale. Also how many it dropped: each field, bullet, course, minor
+    and tool, each date the entry had, and a GPA."""
     raw = {**raw}
     dropped = 0
     for field in _TEXT_FIELDS:
         if raw[field] and not _backed(raw[field], words):
             raw[field] = None
             dropped += 1
-    for field in ("bullets", "coursework", "tools"):
+    for field in ("bullets", "coursework", "minors", "tools"):
         kept = [item for item in raw[field] if _backed(item, words)]
         dropped += len(raw[field]) - len(kept)
         raw[field] = kept
