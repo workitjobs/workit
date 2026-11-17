@@ -5,7 +5,7 @@ import { useState, type RefObject } from "react";
 import { EntryDialog, type SaveOutcome } from "@/app/(seeker)/experiences/entry-dialog";
 import { editSteps } from "@/app/(seeker)/experiences/entry-save";
 import { usedIn } from "@/app/(seeker)/experiences/holdings";
-import { emptyDraft, NOUNS, type EntryDraft } from "@/app/(seeker)/experiences/sections";
+import { coursesOf, emptyDraft, NOUNS, type EntryDraft } from "@/app/(seeker)/experiences/sections";
 import { createEntry, type Bank, type BankEntry, type EntrySection } from "@/lib/bank-actions";
 import type { Choices } from "@/lib/built-resume-actions";
 
@@ -113,6 +113,7 @@ export function OutlineEntryDialog({
     <EntryDialog
       title={`${target ? "Edit" : "Add"} ${noun}`}
       initial={initial}
+      courses={coursesOf(bank.entries, target?.id)}
       resumeMode={target !== null}
       resumeSwitches={
         target?.section === "education" && row

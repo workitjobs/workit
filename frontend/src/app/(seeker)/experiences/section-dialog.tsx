@@ -39,7 +39,7 @@ export type SectionAction = {
 /** What the entry form needs from the page, for an entry or a new one. */
 export type PaneSetup = Pick<
   Parameters<typeof EntryPane>[0],
-  "initial" | "lines" | "note" | "save" | "description"
+  "initial" | "lines" | "note" | "save" | "description" | "courses"
 > & { remove?: Omit<EntryRemoval, "onDeleted"> };
 
 /** The list, or the form for an entry (or a new one), with the pencil the

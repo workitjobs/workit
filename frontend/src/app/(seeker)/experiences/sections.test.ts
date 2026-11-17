@@ -5,6 +5,7 @@ import type { BankEntry, EntryFields } from "@/lib/bank-actions";
 
 import {
   changesOf,
+  coursesOf,
   draftOf,
   emptyDraft,
   emptyLine,
@@ -188,4 +189,24 @@ test("a date given as a year alone shows as the year (KAN-808)", () => {
     year_only: ["award_date"],
   } as EntryFields;
   assert.equal(formatDates(award), "2024");
+});
+
+test("Coursework suggests the courses of the student's other schools, each once", () => {
+  const school = (id: string, coursework: string[]) => ({
+    ...emptyDraft("education"),
+    id,
+    coursework,
+  });
+  const entries = [
+    school("hillcrest", ["Data Structures", "Compilers"]),
+    { ...emptyDraft("projects"), id: "maze", coursework: [] },
+    school("riverside", [" data structures ", "Linear Algebra"]),
+    school("editing", ["Operating Systems"]),
+  ];
+  assert.deepEqual(coursesOf(entries, "editing"), [
+    "Data Structures",
+    "Compilers",
+    "Linear Algebra",
+  ]);
+  assert.deepEqual(coursesOf([]), []);
 });

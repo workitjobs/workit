@@ -159,7 +159,10 @@ minimum; a posting matches when its own range overlaps it, compared as yearly
 figures in USD.
 
 Location, Role and Start Date in the panel are one picker (SearchPicker in
-components/filter-controls.tsx, shared with onboarding; Role's specialties indented under their category, as a
+components/filter-controls.tsx, shared with onboarding and, in its `typed` mode,
+with the entry editor's Coursework and Tools, KAN-894, Experiences below; that
+mode changes nothing here: no add row, and a pick keeps the search; Role's
+specialties indented under their category, as a
 country's states are, and named whole, "Mechanical Engineering", since a search
 lists them alone): a search field whose checklist opens only from the field and
 floats over the panel like a dropdown (it never pushes the sections down; it
@@ -2890,18 +2893,46 @@ in Docs (suggested answers in the chat, not a banner).
   page). A school leads with its degree, dates and GPA and ends with its
   optional college, location, coursework and honors. In Scout's panel the
   form had been one column of up to thirteen boxes, with the college and
-  location ahead of the dates intake was asking about. Coursework is a
-  `TextAreaField` that grows with its text (`grow`) and turns a line break
-  into a comma (a one-line field cut the list off), and a GPA has no spin
+  location ahead of the dates intake was asking about. A GPA has no spin
   arrows.
-  **A project lists its tools** (KAN-738): Tools, under the dates, is a
-  comma list as Coursework is, saved as the entry's `tools` in the order
-  typed. A comma inside parentheses stays in its tool ("Supabase
-  (PostgreSQL, pgvector)"), as the API splits a tools line typed on a
-  resume. Which sections hold tools is `sections.ts`'s `holdsTools`, the
-  same list as the API's `SECTION_FIELDS`: the field shows only there, and
-  the API refuses tools on any other section (422). Each tool is at most 60
-  characters and an entry holds at most 30; the API checks both.
+  **Coursework and Tools are picked from a search list, each pick a pill
+  with a ×** (KAN-894): the Jobs filters' `SearchPicker` in its `typed`
+  mode (`ListPicker` in `entry-editor.tsx`), drawn as the form's field
+  (`field`: a field label over a `TextField`'s box). Each was one box
+  typed with commas. The list suggests; it never limits what is saved:
+  - **Tools** offers WorkIt's skills list (`backend/data/skills.txt`,
+    `GET /skills/catalog` through `app/api/skills`, kept a day in the
+    browser, read once per page load by `skill-catalog.ts`, and only by a
+    form with Tools). **Coursework** offers the courses of the student's
+    other schools (`coursesOf`, every resume's on the bank page and in
+    the resume editor's form, the other read schools in onboarding's
+    review), since there is no course list.
+  - A name the list lacks is added as typed: "Add “…”" is the list's last
+    row, and Enter takes the active row, with the list shut too (after
+    Escape), so Enter in the field never submits the form. A search lists
+    the name typed whole first, then names that start with it ("go" leads
+    with Go, not Django). A typed name an option already is ignoring case
+    picks the option. A pick clears the search for the next name and keeps
+    the list open; a × hands the focus back to the field.
+  - **What is typed is never dropped**: a name typed and not added stays in
+    the box and is saved with the entry (`withTyped` in the editor,
+    `pendingNames`), as the comma box saved every word typed, and the
+    editor's `onChange` reports it (intake's card, Discard Your Changes?).
+    It is not made a pill when focus leaves: the pill row grew the dialog,
+    moved Save from under the pointer, and the click was lost.
+  - **The lists saved are the ones the comma box saved**: trimmed names in
+    the student's spelling and in the order picked, never checked against
+    the list (the API stores `bank_entries.tools` as sent). A pasted comma
+    list adds one pill per item, split as the box split it; a comma inside
+    parentheses stays in its tool ("Supabase (PostgreSQL, pgvector)"), as
+    the API splits a tools line typed on a resume. The rules are
+    `components/pick-list.ts`, tested.
+  **A project lists its tools** (KAN-738), under the dates, saved as the
+  entry's `tools`. Which sections hold tools is `sections.ts`'s
+  `holdsTools`, the same list as the API's `SECTION_FIELDS`: the field
+  shows only there, and the API refuses tools on any other section (422).
+  Each tool is at most 60 characters (the field stops typing there) and an
+  entry holds at most 30; the API checks both.
   **Bullets read as the list they make** (KAN-249): each is a box with its
   bullet mark drawn in, and under them a dashed box of the same size, Add
   Bullet Point, whose + sits under the marks. The box it makes takes the

@@ -1409,8 +1409,13 @@ screen's own `<input>`, `<textarea>` or `FIELD_CONTROL` string:
   Profile's Contact & Links, onboarding's Location) is the bare box,
   `<TextInput>`, under its heading.
 - A multi-line box is `<TextAreaField>`, with `grow` for one that grows with
-  its text (a written answer, coursework). A box a question names (Written
-  Answers' fact box) is the bare `<TextArea>`.
+  its text (a written answer). A box a question names (Written Answers' fact
+  box) is the bare `<TextArea>`.
+- A list the student writes (a school's coursework, a project's tools, a
+  minor) is `SearchPicker` with `typed` and `field`
+  (`components/filter-controls.tsx`, KAN-894): a field label over a
+  `TextField`'s box, the picks as removable chips under it, any typed name
+  added. Never a box typed with commas.
 - A one-pick list is `ui/radio-row.tsx`: `<RadioRow>` for a bordered answer
   row (the uninstall survey, Written Answers), `OPTION_ROW` for the same row
   holding a checkbox, and `<Radio>` inside a richer card (the resume

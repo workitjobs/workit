@@ -57,6 +57,7 @@ import {
 } from "./holdings";
 import { Intake, type IntakeFocus } from "./intake";
 import {
+  coursesOf,
   draftOf,
   emptyDraft,
   emptyLine,
@@ -424,6 +425,9 @@ export function BankScreen({
           ? { ...info!.blank(), title: name, bullets: [{ text: "" }] }
           : (info?.blank() ?? emptyDraft("custom")),
       lines,
+      // A school's Coursework suggests the courses of the student's other
+      // schools, every resume's
+      courses: coursesOf(bank.entries, target?.id),
       note: target && others.length > 0 && (
         <AlsoChanges resumes={others} onShow={(id) => showResume(id, target.id)} />
       ),

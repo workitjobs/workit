@@ -6,7 +6,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { EntryDialog } from "@/app/(seeker)/experiences/entry-dialog";
 import { EntryRow } from "@/app/(seeker)/experiences/entry-row";
 import { SectionMark } from "@/app/(seeker)/experiences/section-icons";
-import { NOUNS, SECTIONS } from "@/app/(seeker)/experiences/sections";
+import { coursesOf, NOUNS, SECTIONS } from "@/app/(seeker)/experiences/sections";
 import { SkillGroups } from "@/app/(seeker)/experiences/skill-groups";
 import { CheckIcon, FileIcon } from "@/components/icons";
 import { ResumeUpload } from "@/components/resume-upload";
@@ -343,6 +343,8 @@ function Reading({
           key={editing}
           title={`Edit ${NOUNS[open.section][0]}`}
           initial={draftOfPreview(open)}
+          // The reading's other schools' courses
+          courses={coursesOf(entries.filter((_, i) => i !== editing))}
           returnTo={returnTo}
           onClose={() => onEditEntry(null)}
           // Nothing is saved yet: a save changes the reading in the browser

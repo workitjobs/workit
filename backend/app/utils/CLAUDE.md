@@ -408,7 +408,10 @@ would read "Marketing - May 2026" as a range.
   once per catalog skill ("ReactJS" then "React" keeps "ReactJS"). A real
   skill the catalog lacks is left out as well: add its line to
   `data/skills.txt`. The clean-up script checks only skills read from an
-  upload; one the student typed is never removed.
+  upload; one the student typed is never removed. The entry editor's Tools
+  field offers the catalog's names (`GET /skills/catalog`,
+  `routers/skills.py`, KAN-894) and saves a tool the catalog lacks as typed:
+  `bank_entries.tools` is never checked against it.
 - **A skills line that ends in a comma** continues on the next line, which
   keeps its group. Before this, a wrapped "Concepts:" list lost its group.
 - **A skills list splits at commas, semicolons, bars and bullets, never

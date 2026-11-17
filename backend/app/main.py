@@ -48,6 +48,7 @@ from app.routers.resumes import router as resume_router
 from app.routers.rules_anomalies import router as rules_anomalies_router
 from app.routers.scout import router as scout_router
 from app.routers.sent_resumes import router as sent_resumes_router
+from app.routers.skills import router as skills_router
 from app.routers.tailor import router as tailor_router
 from app.routers.tracker import router as tracker_router
 from app.routers.uninstall_answers import router as uninstall_answers_router
@@ -115,6 +116,7 @@ app.include_router(company_jobs_router)
 app.include_router(scout_router)
 app.include_router(profile_router)
 app.include_router(bank_router)
+app.include_router(skills_router)
 app.include_router(intake_router)
 app.include_router(built_resumes_router)
 app.include_router(sent_resumes_router)
