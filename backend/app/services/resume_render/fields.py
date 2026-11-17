@@ -119,6 +119,16 @@ class Heading:
     tag: str = ""
 
 
+def organization(entry: ViewEntry) -> str:
+    '''The organization as the resume wrote it: its name, then its
+    description in brackets ("Lakeside Labs (Series A Fintech Startup)",
+    KAN-893). The bank keeps the two apart so forms get the name alone; the
+    page prints them as the upload did. A description with no name prints
+    nothing.'''
+    name = entry.organization or ""
+    return f"{name} ({entry.organization_note})" if name and entry.organization_note else name
+
+
 def _degree_line(entry: ViewEntry) -> str:
     # A field the degree already names prints once: "B.S. in Computer
     # Science" with "Computer Science" read "in Computer Science in Computer
@@ -127,7 +137,7 @@ def _degree_line(entry: ViewEntry) -> str:
     if field and entry.degree and field.lower() in entry.degree.lower():
         field = None
     degree = " in ".join(x for x in (entry.degree, field) if x)
-    return ", ".join(x for x in (degree, entry.organization) if x)
+    return ", ".join(x for x in (degree, organization(entry)) if x)
 
 
 def degree_leads(entry: ViewEntry, education_first: str) -> bool:
@@ -143,13 +153,13 @@ def heading(entry: ViewEntry, date_format: str = "short", education_first: str =
             return Heading(_degree_line(entry), entry.location or "", entry.title, when)
         return Heading(entry.title, entry.location or "", _degree_line(entry), when)
     if entry.section in TWO_ROW:
-        return Heading(entry.title, when, entry.organization or "", entry.location or "")
+        return Heading(entry.title, when, organization(entry), entry.location or "")
     if entry.section == "certifications":
-        tag = entry.issuer or entry.organization or ""
+        tag = entry.issuer or organization(entry)
     else:  # projects, awards, and a custom section's entries (KAN-498)
         # the link as the header prints one ("github.com/jd/robot"), not its
         # whole address; the PDF makes it clickable (`jakes._entry`)
-        tag = " | ".join(x for x in (entry.organization, entry.link and link_text(entry.link)) if x)
+        tag = " | ".join(x for x in (organization(entry), entry.link and link_text(entry.link)) if x)
     return Heading(entry.title, when, tag=tag, subtitle=tools(entry))
 
 

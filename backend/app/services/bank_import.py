@@ -37,6 +37,7 @@ from app.utils.resume_parser import (
     major_gpas,
     parse_resume,
     section_of,
+    split_organization_note,
     split_tools,
     tool_items,
 )
@@ -117,13 +118,21 @@ def _span(start: datetime.date | None, end: datetime.date | None, year_only: lis
     return {"start_month": start, "end_month": None, "end_kind": entry_end_kind.present if start else None, **years}
 
 
+def _organization(value: str | None) -> dict:
+    """An organization as its name and the description in brackets after
+    it (`split_organization_note`, KAN-893): "Lakeside Labs (Series A
+    Fintech Startup)" went to every form as the company's name."""
+    name, note = split_organization_note(_clip(value))
+    return {"organization": name, "organization_note": note}
+
+
 def _role(section: bank_section, role: Experience) -> dict:
     title = _clip(role.title) or _clip(role.company_name)
-    organization = _clip(role.company_name)
+    organization = _organization(role.company_name) if _clip(role.company_name) != title else {}
     return {
         "section": section,
         "title": title,
-        "organization": organization if organization != title else None,
+        **organization,
         "location": _clip(role.location),
         **_span(role.start_date, role.end_date, role.year_only),
         "bullets": _bullets(role.description),
@@ -199,7 +208,7 @@ def _raw_drafts(parsed: ParsedResume, today: datetime.date) -> list[dict]:
         drafts.append({
             "section": bank_section.awards,
             "title": _clip(award.title),
-            "organization": _clip(award.issuer),
+            **_organization(award.issuer),
             "award_date": award.date,
             "year_only": _years(award.year_only),
         })
@@ -333,6 +342,11 @@ A publication or paper is "projects", with its whole citation as the title.
 - title: the role, school, project, award or certification name. \
 organization: the company or group, and for an award the group that gives \
 it. Education: the school is the title.
+- organization_note: what the resume says about the organization in \
+brackets after its name, as written: "Acme Robotics (Seed-Stage Hardware \
+Startup)" is organization "Acme Robotics" and organization_note "Seed-Stage \
+Hardware Startup". A bracket that is part of the name, such as an acronym \
+("(ACM)"), stays in the organization.
 - Months are "YYYY-MM". end_kind is "month" (ended), "present" (still going, \
 no end_month) or "expected" (an expected end, such as graduation). Only a \
 school's end is "expected", unless the resume writes Expected before the date.
@@ -388,7 +402,7 @@ def model_drafts(reading: ModelReading, text: str | None = None) -> list[DraftEn
         # link is the parser's (`with_links`); the title keeps the rest.
         raw["title"] = _LINK_TAIL_RE.sub("", raw["title"] or "")
         raw = {k: None if _withheld(v) else v for k, v in raw.items()}
-        for field in ("title", "organization", "location", "degree", "field_of_study", "issuer"):
+        for field in ("title", "organization", "organization_note", "location", "degree", "field_of_study", "issuer"):
             raw[field] = _clip(raw[field])
         # The school as its own organization ("Stony Brook University" twice):
         # the parser leaves out an organization that repeats the title.
@@ -444,9 +458,29 @@ def model_drafts(reading: ModelReading, text: str | None = None) -> list[DraftEn
         # reading of it fills the field, word for word.
         if text is not None and raw["degree"] and _degree_key(raw["degree"]) not in _degree_key(text):
             raw["degree"] = None
+        raw["organization"], raw["organization_note"] = _with_note(raw["organization"], raw["organization_note"])
         if draft := _valid(raw):
             drafts.append(draft)
     return drafts
+
+
+def _with_note(organization: str | None, note: str | None) -> tuple[str | None, str | None]:
+    """The model's organization and its description, as the parser splits
+    them (KAN-893). Before the field, five live readings of five kept the
+    description in the name, since the prompt copies names as written; with
+    it, Gemini 3.5 Flash-Lite gave it apart in five of five (2026-11-16). A
+    reply that still copies the name whole is split by the parser's rule.
+    One copied into both fields comes off the name. A description with no
+    organization left (the text did not back it) goes too: it describes
+    nothing."""
+    if not organization:
+        return organization, None
+    if not note:
+        return split_organization_note(organization)
+    tail = re.search(r"\s*\(([^()]*)\)\s*$", organization)
+    if tail and organization[:tail.start()].strip() and _title_key(tail[1]) == _title_key(note):
+        return organization[:tail.start()].strip(), note
+    return organization, note
 
 
 def role_tools(reading: ModelReading, text: str | None = None) -> list[str]:
@@ -482,7 +516,8 @@ MODEL_WAIT_SECONDS = 45
 _TOP_LINES = 12
 # Too common to show that a field is the resume's own words.
 _COMMON = frozenset({"a", "an", "and", "the", "of", "in", "on", "at", "for", "to", "with", "by", "as", "or", "from"})
-_TEXT_FIELDS = ("title", "organization", "location", "degree", "field_of_study", "issuer", "honors")
+_TEXT_FIELDS = ("title", "organization", "organization_note", "location", "degree", "field_of_study", "issuer",
+                "honors")
 
 
 @dataclass
@@ -633,8 +668,14 @@ _DATE_WORDS = frozenset(
     | {"sept", "present", "current", "now", "expected", "anticipated"})
 
 
+def _org_text(entry: DraftEntry) -> str:
+    # The organization with its description (KAN-893): one reading may split
+    # them and the other not, so both are compared as the resume wrote them
+    return f"{entry.organization or ''} {entry.organization_note or ''}"
+
+
 def _header_words(entry: DraftEntry) -> set[str]:
-    return set(_words(f"{entry.title} {entry.organization or ''} {entry.location or ''}")) - _COMMON
+    return set(_words(f"{entry.title} {_org_text(entry)} {entry.location or ''}")) - _COMMON
 
 
 def _is_header(bullet: str, headers: list[set[str]]) -> bool:
@@ -647,7 +688,7 @@ def _is_header(bullet: str, headers: list[set[str]]) -> bool:
 
 
 def _name_words(entry: DraftEntry) -> set[str]:
-    return set(_words(f"{entry.title} {entry.organization or ''}")) - _COMMON
+    return set(_words(f"{entry.title} {_org_text(entry)}")) - _COMMON
 
 
 # What an entry is, whatever its section: one role may be filed in two
@@ -657,7 +698,7 @@ _KINDS = {bank_section.experience: "role", bank_section.leadership: "role", bank
 
 
 def _role_words(entry: DraftEntry) -> set[str]:
-    return set(_words(entry.title)) - set(_words(entry.organization or "")) - _COMMON
+    return set(_words(entry.title)) - set(_words(_org_text(entry))) - _COMMON
 
 
 def _same_word(a: str, b: str) -> bool:
@@ -709,7 +750,8 @@ def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
     """The twin's empty fields from the parser's entry, never one the model
     filled: the dates when the model gave none (a paper's year), a start the
     model left out of the same span, the award date, the location, link,
-    degree, field, GPA and courses. A fill that breaks the entry's rules (an
+    degree, field, GPA and courses, and the organization's description when
+    both name the same organization. A fill that breaks the entry's rules (an
     end before the start) is skipped. Never the title or organization: on a
     layout the parser misreads, those are where its mistakes are."""
     fill: dict = {f: getattr(entry, f) for f in _BLANKS if not getattr(twin, f) and getattr(entry, f)}
@@ -719,6 +761,11 @@ def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
         fill["coursework"] = entry.coursework
     if not twin.tools and entry.tools:
         fill["tools"] = entry.tools
+    # The description of the same organization (KAN-893), never of another:
+    # the organization itself is never filled
+    if (not twin.organization_note and entry.organization_note and twin.organization
+            and _title_key(twin.organization) == _title_key(entry.organization or "")):
+        fill["organization_note"] = entry.organization_note
     if twin.award_date is None and entry.award_date is not None:
         fill["award_date"] = entry.award_date
     if twin.start_month is None and twin.end_month is None and twin.end_kind is None:

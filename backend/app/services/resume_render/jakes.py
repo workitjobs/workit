@@ -36,6 +36,7 @@ from app.services.resume_render.fields import (
     heading_fields,
     link_text,
     one_row,
+    organization,
     phone_text,
     skill_lines,
 )
@@ -161,7 +162,7 @@ def _entry(entry: ViewEntry, marks: bool, printed: Printed, page: PageSettings) 
         # A project's link is clickable, as the header's are
         if name == "tag" and entry.link and entry.section not in TWO_ROW and entry.section != "certifications":
             shown = link_text(entry.link)
-            org = escape(entry.organization) + r" $|$ " if entry.organization else ""
+            org = escape(organization(entry)) + r" $|$ " if entry.organization else ""
             latex = org + rf"\href{{{escape_url(entry.link)}}}{{\underline{{{escape(shown)}}}}}"
         return _marked(entry.id, kinds[name], latex, text, marks, printed)
 

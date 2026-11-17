@@ -102,6 +102,10 @@ class Bank_Entry(BaseModel):
         ForeignKey("bank_custom_sections.id", ondelete="CASCADE"), index=True)
     title: Mapped[str]
     organization: Mapped[str | None]
+    # What the resume says about the organization in brackets after its name
+    # ("Series A Fintech Startup", KAN-893): kept apart, so a form gets the
+    # name alone; a resume prints it after the name, as the upload did.
+    organization_note: Mapped[str | None]
     location: Mapped[str | None]
     start_month: Mapped[datetime.date | None]
     end_month: Mapped[datetime.date | None]

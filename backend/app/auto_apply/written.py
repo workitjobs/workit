@@ -574,7 +574,10 @@ def _entry_texts(entry: Entry) -> list[str]:
     """One entry's fields, its dates and its bullets, as text."""
     row = entry.row
     return [str(v) for v in (
-        row.title, row.organization, row.location, row.degree, row.field_of_study, row.gpa, row.gpa_scale,
+        # The description is the student's fact too (KAN-893); the heading
+        # and `places` keep the name alone, as a form does
+        row.title, row.organization, getattr(row, "organization_note", None), row.location, row.degree,
+        row.field_of_study, row.gpa, row.gpa_scale,
         row.honors, row.issuer, *(row.coursework or ()), *(row.tools or ()), _dates(row.start_month, row.end_month),
         f"{row.award_date:%B %Y}" if row.award_date else None,
     ) if v is not None] + [b.text for b in entry.bullets]

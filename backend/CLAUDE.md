@@ -2043,6 +2043,14 @@ go then. A change needs to work on Cloudflare only.
   either way: their applied-job filter names only the stages before applied
   (`dto.BEFORE_APPLIED`, the models' CLAUDE.md). Merge the migration to
   `main` in its own PR first, then apply it, then test the branch.
+- **Apply `a9d4c2e7f893` (`bank_entries.organization_note`, KAN-893)
+  before the deploy that maps it.** Every entry INSERT names the column
+  and every bank read selects it, so deployed first, uploads, Import
+  Again, Add, the Experiences page, Generate and every resume answer 500.
+  It only adds a nullable column, so applying it early is safe.
+  `models/bank.py` changed, so the bank job needs a pull and a restart
+  after the merge (above); its old code never reads the column, so the
+  order between the two is free once the migration is on.
 - **Apply `f4c7a2d9b318` (`bank_entries.tools`, KAN-738) before the deploy
   that maps it.** Every entry INSERT names the column and every bank read
   selects it, so deployed first, uploads, Import Again, Add, the

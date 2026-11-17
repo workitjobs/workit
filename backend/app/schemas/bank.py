@@ -74,6 +74,10 @@ class EntryFields(BaseModel):
     section: bank_section
     title: Text
     organization: Text | None = None
+    # A description of the organization (KAN-893), printed after its name in
+    # brackets; forms get the name alone. Any section that has an
+    # organization may hold one, and it prints only beside one.
+    organization_note: Text | None = None
     location: Text | None = None
     start_month: Month | None = None
     end_month: Month | None = None
@@ -193,6 +197,7 @@ class EntryUpdate(BaseModel):
 
     title: Text | None = None
     organization: Text | None = None
+    organization_note: Text | None = None
     location: Text | None = None
     start_month: Month | None = None
     end_month: Month | None = None
@@ -427,6 +432,7 @@ class ModelEntry(BaseModel):
     section: bank_section
     title: str = ""
     organization: str | None = None
+    organization_note: str | None = None
     location: str | None = None
     start_month: str | None = Field(None, description="YYYY-MM")
     end_month: str | None = Field(None, description="YYYY-MM")

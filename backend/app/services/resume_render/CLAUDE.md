@@ -257,6 +257,16 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   toggle on a built resume: emptying the project's tools takes the line
   off every resume that shows it. Fit to One Page never cuts the line; it
   is part of its entry's height.
+- **An organization prints with its description, as the upload wrote it**
+  (KAN-893, `fields.organization`): "Lakeside Labs (Series A Fintech
+  Startup)", the PDF, LaTeX and Word alike, wherever the organization
+  prints (a job's second row, a degree line, a project's or award's tag).
+  The bank keeps the two apart (`organization_note`) so a form gets the
+  name alone. A description with no name prints nothing. The box's kind
+  stays `organization` and its text is the joined line; a line typed
+  there is split again by the upload's rule (`../resume_lines.py`). An
+  empty `organization_note` stays out of `content_hash`, so a resume sent
+  before the field still repeats.
 - **A two-row heading with nothing at the left of its second row prints
   as one row** (KAN-503, `fields.one_row`): a school with no degree line,
   a job or club role with no organization. Drawn as two rows, the second

@@ -113,6 +113,19 @@ export function isFixed(entry: BankEntry): entry is BankEntry<Section> {
   return entry.section !== "custom";
 }
 
+/** The sections whose form always offers a description of the organization
+ *  (KAN-893): a company or a club, the organization a form asks for by
+ *  name. Every section may hold one, since the API takes it beside any
+ *  organization, so another section's form shows the field only when the
+ *  entry has one, as an upload may read it. */
+const NOTE_SECTIONS = new Set<EntrySection>(["experience", "leadership"]);
+
+export function offersOrganizationNote(
+  entry: Pick<EntryFields, "section" | "organization_note">,
+): boolean {
+  return NOTE_SECTIONS.has(entry.section) || Boolean(entry.organization_note);
+}
+
 /** The sections whose entries list the tools they used (KAN-738): a
  *  project's stack, which a resume prints in italic on its own line under
  *  the heading. The API's `SECTION_FIELDS` keeps the same list and refuses
@@ -175,6 +188,7 @@ export function emptyDraft<S extends EntrySection>(
     custom_section_id: customSectionId,
     title: "",
     organization: null,
+    organization_note: null,
     location: null,
     start_month: null,
     end_month: null,

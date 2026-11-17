@@ -2894,6 +2894,15 @@ in Docs (suggested answers in the chat, not a banner).
   `TextAreaField` that grows with its text (`grow`) and turns a line break
   into a comma (a one-line field cut the list off), and a GPA has no spin
   arrows.
+  **A company or club has an optional description** (KAN-893): Company
+  Description (Organization Description on a club role) sits under the
+  organization, in the organization's column where the form is wide. It is
+  what the resume says in brackets after the name ("Series A Fintech
+  Startup"), saved as the entry's `organization_note`: the resume prints it
+  after the name in brackets, and a form gets the name alone. A job and a
+  club role always show it; any other section only when the entry has one
+  (an upload may read one), by `sections.ts`'s `offersOrganizationNote`.
+  The Experiences search finds an entry by it too.
   **A project lists its tools** (KAN-738): Tools, under the dates, is a
   comma list as Coursework is, saved as the entry's `tools` in the order
   typed. A comma inside parentheses stays in its tool ("Supabase

@@ -313,6 +313,17 @@ change here must keep:
   section: a list's empty value is `[]`, never NULL, and a PATCH that sends
   null clears it to `[]`. A project's tools are the student's words for its
   stack, in order, kept beside the skills, never in place of them.
+- **`organization_note` is what the resume says about the organization**
+  (KAN-893, `a9d4c2e7f893`): the description written in brackets after its
+  name ("Series A Fintech Startup"), nullable text. `organization` holds
+  the name alone, so every reader that sends a company somewhere (the
+  Fill engine's employer, the connector's headings, `find_duplicate`,
+  `copy_key`) reads the name as before. Not a section field: any section
+  that has an organization may hold one, and a resume prints it after the
+  name only when the name is there (`resume_render/fields.organization`).
+  An upload read before it keeps the description in its organization until
+  it is read again. Apply the migration before the deploy: the model maps
+  it, so every entry insert names it.
 - **`bank_skills.position` is the student's order of their skills**
   (KAN-816, `e6a2c8f4b015`): nullable, null for a skill never ordered (a
   reading's, and every row before the migration), which lists after the

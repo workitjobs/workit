@@ -149,6 +149,18 @@ test("a search finds a project by a tool it lists", () => {
   assert.equal(rowMatches(row, "django"), false);
 });
 
+test("a search finds a job by its company's description", () => {
+  const row = {
+    entry: entry("1", {
+      organization: "Lakeside Labs",
+      organization_note: "Series A Fintech Startup",
+    }),
+    copies: [],
+  };
+  assert.equal(rowMatches(row, "fintech"), true);
+  assert.equal(rowMatches(row, "healthcare"), false);
+});
+
 test("a skill matches by its name or its group", () => {
   const figma = { name: "Figma", group: "Design" };
   assert.equal(skillMatches(figma, "fig"), true);
