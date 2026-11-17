@@ -1,0 +1,12 @@
+SKILLS
+Engineering: TypeScript, React, Python, PostgreSQL
+Design: Prototyping, User Research
+Tools: Figma, Storybook, Vercel
+Certificates: AWS Certified Cloud Practitioner, Google UX Design Certificate
+PROJECTS
+Budget Buddy | Personal Finance Tracker  September 2025 - Present
+Next.js, TypeScript, Supabase (PostgreSQL)
+• Lead a 3-person team building a budgeting app with 200 weekly users.
+Signal Lab Website | Research Group Site  2024
+React, Tailwind CSS
+• Rebuilt the lab's site, cutting page load time from 4 s to 1 s.
