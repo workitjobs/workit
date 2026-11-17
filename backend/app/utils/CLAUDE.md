@@ -535,6 +535,15 @@ Rules:
     shared three name words with, and "Teaching Assistant" twinned the
     model's "Research Assistant" at one university, so the job was lost
     and its bullets joined the other entry.
+    **The same title word for word is a twin first** (KAN-888), whatever
+    the organization, when only one model entry of that kind has it and
+    this parser read that title once. On a WorkIt PDF this parser gave a
+    job the job above's title as its company (four of six name words
+    shared, short of three in four), and a project titled "Gitlytics"
+    shares one word, so each was added a second time beside the model's
+    correct entry. Two jobs with one title (two "Teaching Assistant"
+    roles) still go by the words rule, so a role the model left out is
+    added.
     - **No twin: the entry is added whole.** The model left out both papers
       under "Publications"; the prompt names where a paper goes too.
     - **A twin: the parser fills only its empty fields** (`_fill_blanks`):
@@ -573,9 +582,9 @@ Rules:
     model gives an entry that is not a project are cleared before the entry
     schema, which would refuse the whole role for them, and become skills
     when the resume backs them (`role_tools`). Every project's tools also
-    reach the skills. A known gap from KAN-732: a project whose title is
-    one word ("Robot") has no twin (`_twin` needs two shared words), so
-    the parser's copy is added beside the model's.
+    reach the skills. A project whose title is one word ("Robot") twins
+    by its title (KAN-888); until then it had no twin, and the parser's
+    copy was added beside the model's.
   - **An award's giver is its organization** (`with_award_givers`): "Dean's
     List – Riverside State University" splits as this parser's
     "Award – Issuer" does.

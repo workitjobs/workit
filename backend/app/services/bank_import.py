@@ -19,6 +19,7 @@ import datetime
 import logging
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from typing import Literal
 
@@ -599,8 +600,9 @@ def with_parsers_reading(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> 
     # University" under a project) as a bullet.
     held = [_bullet_words(b) for d in drafts for b in d.bullets] + [_name_words(d) for d in drafts]
     headers = [_header_words(d) for d in drafts]
+    titles = Counter(_title_key(entry.title) for entry in parsed)
     for entry in parsed:
-        twin = _twin(entry, drafts)
+        twin = _twin(entry, drafts, by_title=titles[_title_key(entry.title)] == 1)
         if twin is None:
             out.append(entry)
             held += [_bullet_words(b) for b in entry.bullets]
@@ -674,7 +676,7 @@ def _one_role(entry: DraftEntry, own: set[str], draft: DraftEntry, theirs: set[s
         sum(any(_same_word(w, t) for t in other) for w in role) * 4 >= len(role) * 3 for role, other in pairs)
 
 
-def _twin(entry: DraftEntry, drafts: list[DraftEntry]) -> DraftEntry | None:
+def _twin(entry: DraftEntry, drafts: list[DraftEntry], by_title: bool = True) -> DraftEntry | None:
     """The model's entry for the same thing as the parser's `entry`: at least
     two words of its title and organization shared, and three in four of the
     shorter one's. The shorter, since the parser's title can hold the whole
@@ -684,13 +686,23 @@ def _twin(entry: DraftEntry, drafts: list[DraftEntry]) -> DraftEntry | None:
     section. Never an entry of another kind (`_KINDS`), and never another
     role at the same organization (`_one_role`): a TA job matched the school
     it shared three name words with, and "Teaching Assistant" the model's
-    "Research Assistant" at one university, and the job was lost (KAN-805)."""
+    "Research Assistant" at one university, and the job was lost (KAN-805).
+
+    Before that, the same title word for word is the twin, whatever the
+    organization, when only one model entry of the kind has it and
+    `by_title` (the parser read that title once): on a WorkIt PDF the
+    parser gave a job the job above's title as its company, and a project
+    titled "Gitlytics" shares one word, so each was added a second time
+    beside the model's (KAN-888). Two jobs titled alike stay apart."""
+    kinds = [d for d in drafts if _KINDS.get(d.section, d.section) == _KINDS.get(entry.section, entry.section)]
+    if by_title:
+        same = [d for d in kinds if _title_key(d.title) == _title_key(entry.title)]
+        if len(same) == 1:
+            return same[0]
     own = _name_words(entry)
     best: tuple[int, bool] = (0, False)
     twin = None
-    for draft in drafts:
-        if _KINDS.get(draft.section, draft.section) != _KINDS.get(entry.section, entry.section):
-            continue
+    for draft in kinds:
         theirs = _name_words(draft)
         shared = len(own & theirs)
         if shared < 2 or shared * 4 < min(len(own), len(theirs)) * 3 or not _one_role(entry, own, draft, theirs):
