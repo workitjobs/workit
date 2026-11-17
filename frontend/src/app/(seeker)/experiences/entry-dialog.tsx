@@ -313,6 +313,7 @@ export function EntryPane({
   remove,
   resumeMode = false,
   resumeSwitches,
+  courses,
 }: {
   ref?: Ref<EntryPaneHandle>;
   title: string;
@@ -334,6 +335,8 @@ export function EntryPane({
   /** A school's GPA and coursework switches for that resume
    *  (`EntryEditor`'s `resumeSwitches`). */
   resumeSwitches?: Parameters<typeof EntryEditor>[0]["resumeSwitches"];
+  /** A school's Coursework suggestions (`EntryEditor`'s `courses`). */
+  courses?: readonly string[];
 }) {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -434,6 +437,7 @@ export function EntryPane({
           lines={lines}
           resumeMode={resumeMode}
           resumeSwitches={resumeSwitches}
+          courses={courses}
           onChange={() => setDirty(true)}
           onSave={(draft) => submit(draft)}
           onSaveAsNew={(draft) => submit(draft, true)}

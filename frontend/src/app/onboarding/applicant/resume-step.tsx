@@ -3,7 +3,7 @@
 import { useRef } from "react";
 
 import { EntryDialog } from "@/app/(seeker)/experiences/entry-dialog";
-import { NOUNS } from "@/app/(seeker)/experiences/sections";
+import { coursesOf, NOUNS } from "@/app/(seeker)/experiences/sections";
 import { CheckIcon, FileIcon } from "@/components/icons";
 import { draftOfPreview, previewOfDraft } from "@/components/resume-reading/preview-entry";
 import {
@@ -199,6 +199,8 @@ function Reading({
           key={editing}
           title={`Edit ${NOUNS[open.section][0]}`}
           initial={draftOfPreview(open)}
+          // The reading's other schools' courses
+          courses={coursesOf(entries.filter((_, i) => i !== editing))}
           returnTo={returnTo}
           onClose={() => onEditEntry(null)}
           // Nothing is saved yet: a save changes the reading in the browser

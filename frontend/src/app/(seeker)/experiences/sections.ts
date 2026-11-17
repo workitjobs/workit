@@ -136,6 +136,29 @@ export function splitList(text: string, separator: RegExp | string = ","): strin
     .filter(Boolean);
 }
 
+/** The courses the entry editor's Coursework suggests (KAN-894): every
+ *  course of the student's other schools, `entries` read in order, each
+ *  name once ignoring case. There is no course catalog, so these are the
+ *  only names it offers; any other is typed. `except` is the entry being
+ *  edited, whose own courses are its picks. */
+export function coursesOf(
+  entries: readonly (Pick<EntryFields, "section" | "coursework"> & { id?: string })[],
+  except?: string | null,
+): string[] {
+  const courses: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (entry.section !== "education" || (except != null && entry.id === except)) continue;
+    for (const course of entry.coursework ?? []) {
+      const key = course.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      courses.push(course.trim());
+    }
+  }
+  return courses;
+}
+
 /** "Next.js, TypeScript, FastAPI": a project's tools as the resume prints
  *  them, or null when it lists none. Every row reads it, so it reads a
  *  missing list as none: deploy.yml ships the web and the API side by side,

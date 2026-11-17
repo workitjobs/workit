@@ -10,9 +10,18 @@ import {
   type ReactNode,
 } from "react";
 
-import { CheckIcon, ChevronDownIcon, SearchIcon } from "@/components/icons";
+import { CheckIcon, ChevronDownIcon, PlusIcon, SearchIcon } from "@/components/icons";
+import {
+  addLabel,
+  hasName,
+  namesToAdd,
+  ranked,
+  toggledName,
+  withPicked,
+} from "@/components/pick-list";
 import { Chip, RemovableChip } from "@/components/ui/chip";
 import { SegmentedToggle } from "@/components/ui/segmented-control";
+import { FIELD_LABEL } from "@/components/ui/text-field";
 import { cn } from "@/lib/cn";
 
 /**
@@ -90,7 +99,15 @@ export type PickOption = {
  *  focus in the field (preventDefault), so it never blurs the list shut.
  *
  *  Not portaled: it stays inside the panel's scroll area, which has room for
- *  it below the field. */
+ *  it below the field.
+ *
+ *  `typed` makes it a list the student writes (KAN-894: the entry editor's
+ *  Coursework and Tools, and a minor next): each value is its own name in
+ *  the student's spelling, a name no option has is picked too, from "Add
+ *  “…”" at the list's foot or with Enter, a pick clears the search for the
+ *  next name, and a search lists the name typed whole first, then the names
+ *  that start with it (pick-list.ts holds these rules). Without it nothing
+ *  of this changes for the filters. `field` draws it as a form's field. */
 export function SearchPicker({
   label,
   placeholder,
@@ -99,6 +116,8 @@ export function SearchPicker({
   values,
   onChange,
   size = "default",
+  field,
+  typed,
 }: {
   /** The list's accessible name, and the picks' ("Picked Places"). */
   label: string;
@@ -109,6 +128,20 @@ export function SearchPicker({
   values: string[];
   onChange: (values: string[]) => void;
   size?: ControlSize;
+  /** A form's field (the entry editor): this label shown over the box in a
+   *  field label's type, and the box a TextField's (`FIELD_CONTROL`'s edge,
+   *  fill, height and focus), so it sits among the form's other fields.
+   *  Without it the label is for screen readers only, as in the filters. */
+  field?: string;
+  /** A list the student writes (above). `split` reads a typed line as
+   *  several names (a pasted "A, B"); `maxLength` caps one name;
+   *  `onTyping` hears the search as it changes, so the form can save a name
+   *  typed and never added (`pendingNames`). */
+  typed?: {
+    split?: (text: string) => string[];
+    maxLength?: number;
+    onTyping?: (text: string) => void;
+  };
 }) {
   const lg = size === "lg";
   const id = useId();
@@ -140,10 +173,36 @@ export function SearchPicker({
   const input = useRef<HTMLInputElement>(null);
   const needle = search.trim().toLowerCase();
   const byValue = new Map(options.map((o) => [o.value, o]));
-  const shown = needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
-  const current = Math.min(active, Math.max(shown.length - 1, 0));
-  const toggle = (value: string) =>
-    onChange(values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
+  // A written list also offers what is picked, typed names included
+  const listed: PickOption[] = typed ? withPicked(options, values) : options;
+  const shown = typed
+    ? ranked(listed, search)
+    : needle
+      ? options.filter((o) => o.label.toLowerCase().includes(needle))
+      : options;
+  // The add row, last, while the search names something not in the list
+  const adding = typed ? namesToAdd(search, values, listed, typed.split) : [];
+  const rows = shown.length + (adding.length > 0 ? 1 : 0);
+  const current = Math.min(active, Math.max(rows - 1, 0));
+  const isPicked = (value: string) => (typed ? hasName(values, value) : values.includes(value));
+  // A written list starts the search over after each pick, for the next name
+  const done = () => {
+    if (!typed) return;
+    setSearch("");
+    setActive(0);
+    typed.onTyping?.("");
+  };
+  const toggle = (value: string) => {
+    if (typed) onChange(toggledName(values, value));
+    else onChange(values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
+    done();
+  };
+  const add = () => {
+    onChange([...values, ...adding]);
+    done();
+  };
+  // Enter or a press on row `i`: an option, or the add row after them
+  const pick = (i: number) => (i < shown.length ? toggle(shown[i].value) : add());
 
   function openList() {
     setOpen(true);
@@ -168,10 +227,13 @@ export function SearchPicker({
   }, [open, activeId]);
 
   return (
-    <div className="flex w-full flex-col gap-2.5">
+    <div className={cn("flex w-full flex-col gap-2.5", field && "gap-2")}>
       <div
         ref={root}
-        className="relative"
+        className={cn("relative", field && "flex flex-col gap-1")}
+        // A name typed and not added stays in the box when focus leaves; the
+        // form saves it (`onTyping`). Added as a pill here, it grew the
+        // dialog and moved Save from under the pointer, and the click was lost
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
         }}
@@ -183,8 +245,8 @@ export function SearchPicker({
           }
         }}
       >
-        <label htmlFor={id} className="sr-only">
-          {placeholder}
+        <label htmlFor={id} className={field ? FIELD_LABEL : "sr-only"}>
+          {field ?? placeholder}
         </label>
         {/* A press on the field's padding or chevron opens the list and
             keeps focus in the input rather than blurring it shut. */}
@@ -196,7 +258,10 @@ export function SearchPicker({
             }
           }}
           className={cn(
-            "border-border focus-within:ring-brand-ring flex h-9 cursor-text items-center gap-2 rounded-md border px-2.5 focus-within:ring-2",
+            field
+              ? // FIELD_CONTROL's box, its states read off the input inside
+                "rounded-control border-border-control bg-panel hover:not-focus-within:border-ink-meta focus-within:border-brand focus-within:ring-brand-ring flex cursor-text items-center gap-2 border px-3.5 py-2.5 focus-within:ring-1"
+              : "border-border focus-within:ring-brand-ring flex h-9 cursor-text items-center gap-2 rounded-md border px-2.5 focus-within:ring-2",
             lg && "h-12 gap-3 px-4",
           )}
         >
@@ -208,13 +273,15 @@ export function SearchPicker({
             aria-expanded={open}
             aria-controls={listId}
             aria-autocomplete="list"
-            aria-activedescendant={open && shown.length > 0 ? optionId(current) : undefined}
+            aria-activedescendant={open && rows > 0 ? optionId(current) : undefined}
             autoComplete="off"
+            maxLength={typed?.maxLength}
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
               setActive(0);
               setOpen(true);
+              typed?.onTyping?.(event.target.value);
             }}
             onClick={() => setOpen(true)}
             onKeyDown={(event) => {
@@ -222,15 +289,19 @@ export function SearchPicker({
                 event.preventDefault();
                 if (!open) return setOpen(true);
                 const step = event.key === "ArrowDown" ? 1 : -1;
-                setActive(Math.min(Math.max(current + step, 0), shown.length - 1));
-              } else if (event.key === "Enter" && open && shown[current]) {
+                setActive(Math.min(Math.max(current + step, 0), rows - 1));
+              } else if (event.key === "Enter" && (open || (typed && needle)) && rows > 0) {
+                // A written list takes a typed name on Enter even with the
+                // list shut (after Escape), rather than submitting the form
                 event.preventDefault();
-                toggle(shown[current].value);
+                setOpen(true);
+                pick(current);
               }
             }}
             placeholder={placeholder}
             className={cn(
               "text-body text-ink placeholder:text-ink-meta min-w-0 flex-1 bg-transparent outline-none",
+              field && "sm:text-body text-base/5",
               lg && "text-subtitle font-normal",
             )}
           />
@@ -258,7 +329,7 @@ export function SearchPicker({
               place.above ? "bottom-full mb-1" : "top-full mt-1",
             )}
           >
-            {shown.length === 0 ? (
+            {rows === 0 ? (
               <p className={cn("text-note text-ink-meta px-2 py-1.5", lg && "text-body")}>
                 {empty}
               </p>
@@ -267,7 +338,7 @@ export function SearchPicker({
                 // Indented under its parent, unless a search has pulled it
                 // out of that order.
                 const nested = o.nested && !needle;
-                const checked = values.includes(o.value);
+                const checked = isPicked(o.value);
                 return (
                   <div
                     key={o.value}
@@ -299,19 +370,42 @@ export function SearchPicker({
                 );
               })
             )}
+            {adding.length > 0 && (
+              <div
+                id={optionId(shown.length)}
+                role="option"
+                aria-selected={false}
+                onClick={add}
+                onPointerMove={() => shown.length !== current && setActive(shown.length)}
+                className={cn(
+                  "text-body text-brand flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1.5 pr-2 pl-2 text-left font-medium",
+                  lg && "text-subtitle py-2.5",
+                  current === shown.length && "bg-accent",
+                )}
+              >
+                <PlusIcon className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{addLabel(adding)}</span>
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {values.length > 0 && (
         <ul aria-label={`Picked ${label}`} className="flex flex-wrap gap-2">
-          {values.map((value) => {
-            const name = byValue.get(value)?.label ?? value;
+          {values.map((value, i) => {
+            const name = typed ? value : (byValue.get(value)?.label ?? value);
             return (
-              <li key={value}>
+              // A written list may hold a name twice from before (an import)
+              <li key={typed ? `${i}:${value}` : value}>
                 <RemovableChip
                   removeLabel={`Remove ${name}`}
-                  onRemove={() => toggle(value)}
+                  onRemove={() => {
+                    toggle(value);
+                    // The × goes with its pill: a written list hands focus
+                    // back to its field, not to the dialog around it
+                    if (typed) input.current?.focus();
+                  }}
                   size={lg ? "lg" : "default"}
                 >
                   {name}

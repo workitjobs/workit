@@ -38,6 +38,7 @@ import { editSteps } from "./entry-save";
 import { ImportCard } from "./import-card";
 import { ICONS, StepBar, WALK } from "./intake-steps";
 import {
+  coursesOf,
   draftOf,
   emptyDraft,
   gapQuestions,
@@ -598,6 +599,7 @@ export function Intake({
       saving={saving}
       error={saveError}
       duplicate={duplicate}
+      courses={coursesOf(entries, kept?.entryId)}
     />
   );
 
@@ -1066,6 +1068,7 @@ function DraftCard({
   saving,
   error,
   duplicate,
+  courses,
 }: {
   draft: EntryDraft<Section> | null;
   done: boolean;
@@ -1076,6 +1079,8 @@ function DraftCard({
   saving: boolean;
   error: string | null;
   duplicate: BankEntry<Section> | null;
+  /** The student's courses on their other schools, for Coursework. */
+  courses: readonly string[];
 }) {
   if (!draft)
     return (
@@ -1110,6 +1115,7 @@ function DraftCard({
         error={error}
         duplicate={duplicate}
         onSaveAsNew={onSaveAsNew}
+        courses={courses}
       />
     </div>
   );

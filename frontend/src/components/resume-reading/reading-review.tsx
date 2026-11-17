@@ -19,7 +19,7 @@ import {
   type EntryPaneHandle,
   type LeaveReason,
 } from "@/app/(seeker)/experiences/entry-dialog";
-import { NOUNS } from "@/app/(seeker)/experiences/sections";
+import { coursesOf, NOUNS } from "@/app/(seeker)/experiences/sections";
 import { Button } from "@/components/ui/button";
 import {
   previewResume,
@@ -318,6 +318,8 @@ function ReadingSteps({
         ref={pane}
         title={`Edit ${NOUNS[entry.section][0]}`}
         initial={draftOfPreview(entry)}
+        // The reading's other schools' courses (KAN-894), as onboarding's form
+        courses={coursesOf(preview.entries.filter((_, i) => i !== editing))}
         onBack={toPencil}
         onCancel={toPencil}
         onSaved={toPencil}
