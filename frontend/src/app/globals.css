@@ -1474,6 +1474,13 @@ body:has([data-skyline]) {
   }
 }
 
+/* A step with a head of its own and its own close (the resume review in Did
+ * You Apply?, `dialog-step`, KAN-895): the dialog's close would sit over
+ * that one, so it hides while the step shows. */
+[data-slot="dialog-content"]:has(> [data-slot="dialog-step"]) > [data-slot="dialog-close"] {
+  display: none;
+}
+
 /* FOCUS on the vendored checkbox and switch: the app's one 2px solid brand
  * ring (docs/design.md, Accessibility), in place of shadcn's 3px ring at half
  * strength, from outside so the vendored files stay as `shadcn add` wrote

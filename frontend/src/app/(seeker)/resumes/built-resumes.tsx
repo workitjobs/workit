@@ -505,6 +505,7 @@ export function BuiltResumes({
         action={
           <>
             {upload.input}
+            {upload.review}
             <Button
               size="sm"
               onClick={() => setCreating(true)}

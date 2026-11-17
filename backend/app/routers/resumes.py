@@ -14,18 +14,22 @@ as upload does and answers what the reading finds in it (`ResumePreview`,
 with `read_by`), saving nothing but the AI use and its row in the reading
 log (KAN-898, `services/resume_reading.py`): each entry and skill lists
 the other uploads' rows a confirm would replace, and `duplicate_of` names
-an upload with the same text. The student confirms by uploading the same
-file with `?replace=matching`, which also deletes those rows in the
-upload's transaction (`bank.import_upload`), and sends the preview's
-reading back as the form field `reading` (`ConfirmedReading`): the confirm
-saves that, checked as an Add is, without reading the file again, so one
-resume costs one AI reading. The preview's `not_saved` lists the resume's
-lines whose words no field of the reading holds, header block and headings
-aside (KAN-897, `services/not_saved.py`), for the student to add by hand;
-a confirm never sends them back. The skills the student took out of the
-preview (× on a tag) come as form fields `removed_skills`: they are not
+an upload with the same text. A duplicate is checked before the reading
+and answers with no entries, so it spends no AI reading (KAN-895).
+**Every upload screen previews first** (KAN-895): the student confirms by
+uploading the same file and sending the preview's reading back as the form
+field `reading` (`ConfirmedReading`); the confirm saves that, checked as an
+Add is, without reading the file again, so one resume costs one AI
+reading. Onboarding's confirm adds `?replace=matching`, which also deletes
+those rows in the upload's transaction (`bank.import_upload`); the other
+screens keep ADR 0005's one-owner rule. The preview's `not_saved` lists the
+resume's lines whose words no field of the reading holds, header block and
+headings aside (KAN-897, `services/not_saved.py`), for the student to add
+by hand; a confirm never sends them back. The skills the student took out
+of the preview (× on a tag) come as form fields `removed_skills`: they are not
 saved and are remembered as removed (KAN-369). A preview never lists a
-skill the student removed.
+skill the student removed. `?replacing=<resume_id>` previews Import Updated
+Resume: that upload's own text is no duplicate, as the PUT's check skips it.
 **Duplicates** (KAN-267): an upload whose text matches one of the student's
 uploads (`text_hash`, which says what "matches" means) answers 409
 `{"detail": {"message": "Duplicate Resume found: <name>", "resume_id",
@@ -43,8 +47,10 @@ that point at the old file become a snapshot of its text, in the same
 commit, so the file is no longer in use and goes; one with no readable
 text keeps the file. It replaces the
 upload's entries and skills with the new reading (ADR 0005), so what the
-old file held goes, with the student's edits to it. It answers what upload
-answers.
+old file held goes, with the student's edits to it; the screens say so
+before the student saves. It takes `reading` and `removed_skills` as
+upload does (KAN-895), from a preview with `?replacing=` this row. It
+answers what upload answers.
 `PATCH .../{resume_id}` ({"name"}) renames it (KAN-268): the name is the
 row's `original_filename`, which every screen shows and a DOCX downloads
 under, so it keeps the stored file's extension. Import Updated Resume
@@ -167,6 +173,9 @@ def _duplicate(resume: Resume) -> HTTPException:
 async def preview_resume(
     applicant_id: uuid.UUID,
     file: UploadFile,
+    # Import Updated Resume's preview (KAN-895): the upload the file would
+    # replace, whose own text is no duplicate, as the PUT's check skips it.
+    replacing: uuid.UUID | None = Query(None),
     account: AuthenticatedAccount = Depends(get_current_account),
     llm: LLM = Depends(get_llm),
     session: AsyncSession = Depends(get_session),
@@ -174,29 +183,39 @@ async def preview_resume(
     """The parse preview (KAN-372, ADR 0006): the file read as an upload
     reads it, with nothing saved but the AI use and the reading log's row
     (KAN-898): no Storage file, no resume row, no bank write. The student
-    confirms by uploading the same file with `?replace=matching` and this
-    reading as `reading`."""
+    confirms by uploading the same file with this reading as `reading`
+    (onboarding adds `?replace=matching`), or, with `replacing`, by sending
+    both to that upload's PUT (KAN-895)."""
     assert_applicant_owns(account, applicant_id)
+    if replacing is not None:
+        await _get_owned_resume(session, applicant_id, replacing)
     try:
         contents, ext, _ = await _read_upload(file)
     except UploadRejected as exc:
         raise HTTPException(exc.status, str(exc)) from exc
     extracted = await _extract(contents, ext)
     raw_text = extracted.text
+    # Before the reading (KAN-895): a file already uploaded is never saved,
+    # so reading it would spend the day's AI reading on nothing, as upload
+    # never does.
+    same = await _duplicate_of(session, applicant_id, text_hash(raw_text), besides=replacing)
+    if same is not None:
+        return ResumePreview(
+            entries=[], skills=[], read_by="parser",
+            duplicate_of=PreviewDuplicate(resume_id=same.id, name=same.original_filename or "Uploaded resume"),
+        )
     reading, _ = await read_upload(
         session, applicant_id, account, raw_text, llm, extracted.links, route="preview")
     entries, skills = reading.entries, reading.skills
     # A skill the student removed is no longer offered (KAN-369).
     removed = await bank.removed_skills(session, applicant_id)
     skills = [(name, group) for name, group in skills if skill_catalog.key(name) not in removed]
-    same = await _duplicate_of(session, applicant_id, text_hash(raw_text))
     matches = await bank.upload_matches(session, applicant_id, entries, skills)
     preview = ResumePreview(
         entries=[PreviewEntry(**e.model_dump(), replaces=ids) for e, ids in zip(entries, matches.entries)],
         skills=[PreviewSkill(name=name, group=group, replaces=ids)
                 for (name, group), ids in zip(skills, matches.skills)],
-        duplicate_of=None if same is None else PreviewDuplicate(
-            resume_id=same.id, name=same.original_filename or "Uploaded resume"),
+        duplicate_of=None,
         read_by=reading.read_by,
         # Checked against the whole reading: a skill the student removed
         # before is theirs to leave out, never a lost line (KAN-897)
@@ -344,6 +363,11 @@ async def replace_resume(
     applicant_id: uuid.UUID,
     resume_id: uuid.UUID,
     file: UploadFile,
+    # The skills the student took out of the preview, as upload takes them.
+    removed_skills: list[str] = Form([]),
+    # The preview's reading (`?replacing=` this row), saved in place of
+    # reading the file again, as upload's confirm does (KAN-895).
+    reading: str | None = Form(None),
     account: AuthenticatedAccount = Depends(get_current_account),
     llm: LLM = Depends(get_llm),
     session: AsyncSession = Depends(get_session),
@@ -351,8 +375,10 @@ async def replace_resume(
     """Import Updated Resume: a newer version of the file on this row, read
     into the bank as an upload is. No limit check, since the count stays.
     The duplicate check skips this row: the same text in a new layout is how
-    a student swaps the file."""
+    a student swaps the file. With `reading` it saves the preview the
+    student checked and reads nothing (KAN-895)."""
     assert_applicant_owns(account, applicant_id)
+    confirmed = None if reading is None else _confirmed(reading)
     resume = await _get_owned_resume(session, applicant_id, resume_id)
     try:
         contents, ext, mime = await _read_upload(file)
@@ -364,8 +390,11 @@ async def replace_resume(
     if (same := await _duplicate_of(session, applicant_id, digest, besides=resume.id)) is not None:
         raise _duplicate(same)
     # Read before anything is written or stored, as upload does.
-    read, left = await read_upload(
-        session, applicant_id, account, raw_text, llm, extracted.links, route="update")
+    if confirmed is not None:
+        read, left = confirmed, await uses_left(session, applicant_id, Feature.PARSING)
+    else:
+        read, left = await read_upload(
+            session, applicant_id, account, raw_text, llm, extracted.links, route="update")
     entries, skills = read.entries, read.skills
     # The old file's sent resumes become a snapshot of its text (KAN-267),
     # read while the row still holds that text; it commits with the
@@ -403,6 +432,7 @@ async def replace_resume(
     resume.created_at = datetime.now(UTC)
 
     try:
+        await bank.remember_removed(session, applicant_id, removed_skills)
         # A newer file: its reading replaces what the old one held (ADR 0005).
         imported = await bank.import_upload(session, applicant_id, resume.id, entries, skills)
         header = await header_fill.fill_from_header(session, applicant_id, raw_text, extracted.links)

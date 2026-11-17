@@ -3,9 +3,15 @@
 import { FileArrowDownIcon } from "@phosphor-icons/react/ssr";
 // import Link from "next/link"; (Pick a Resume, hidden for now)
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
+import { leaveReasonOf } from "@/app/(seeker)/experiences/entry-dialog";
 import { ExternalLinkIcon } from "@/components/icons";
+import {
+  ReadingStep,
+  useReadingReview,
+  type ReadingLeave,
+} from "@/components/resume-reading/reading-review";
 import {
   Dialog,
   DialogBody,
@@ -171,8 +177,16 @@ export function ApplyDialog({
   /** After Yes has saved. */
   onApplied: () => void;
 }) {
+  // Escape, the × and a press outside, while the resume review is a step
+  // here (KAN-895): the review asks before its reading goes
+  const guard = useRef<ReadingLeave>(null);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next, details) =>
+        !next && guard.current ? guard.current(leaveReasonOf(details.reason)) : onOpenChange(next)
+      }
+    >
       {/* Wide on a full-screen window, with the two resume lists side by
           side, so it fits without a scrollbar: at the dialog's default
           width (sm:max-w-sm) the lists and the upload stacked into a
@@ -186,6 +200,7 @@ export function ApplyDialog({
             title={title}
             onClose={() => onOpenChange(false)}
             onApplied={onApplied}
+            guard={guard}
           />
         )}
       </DialogContent>
@@ -199,12 +214,19 @@ export function ApplyDialog({
  * clicked (./[jobId]/tailor/ready-to-apply.tsx), so the two ask the same way.
  * It reads the resume list on mount. Yes keeps the pick as a sent resume,
  * marks the job applied, tells the shown list, then calls `onApplied`.
+ *
+ * A file uploaded here is checked first (KAN-895): its reading takes the
+ * dialog's place as a step (`ReadingStep`), with its own head and close,
+ * and the list stays mounted, hidden, under it, so the upload waiting on
+ * the review keeps its place. The caller routes its dialog's ways out
+ * through `guard` while the step shows.
  */
 export function DidYouApply({
   jobId,
   title,
   onClose,
   onApplied,
+  guard,
 }: {
   jobId: string;
   title: string;
@@ -212,6 +234,8 @@ export function DidYouApply({
   onClose: () => void;
   /** After Yes has saved. */
   onApplied: () => void;
+  /** The caller dialog's Escape, × and press outside, while a review shows. */
+  guard: RefObject<ReadingLeave | null>;
 }) {
   const [choices, setChoices] = useState<Choice[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -224,6 +248,8 @@ export function DidYouApply({
   const [uploading, setUploading] = useState(false);
   const onUploadBusy = useCallback((busy: boolean) => setUploading(busy), []);
   const file = useResumeFileDownload();
+  const review = useReadingReview();
+  const checking = review.check != null;
 
   /** Reads the list again without blanking it, so an upload in progress
    *  keeps its place. */
@@ -282,14 +308,17 @@ export function DidYouApply({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Did You Apply?</DialogTitle>
-        <DialogDescription>
-          If you sent your application for {title}, check the resume you sent and mark it applied.
-          WorkIt moves it to your Tracker.
-        </DialogDescription>
-      </DialogHeader>
-      <DialogBody>
+      <ReadingStep review={review} guard={guard} />
+      {!checking && (
+        <DialogHeader>
+          <DialogTitle>Did You Apply?</DialogTitle>
+          <DialogDescription>
+            If you sent your application for {title}, check the resume you sent and mark it applied.
+            WorkIt moves it to your Tracker.
+          </DialogDescription>
+        </DialogHeader>
+      )}
+      <DialogBody className={cn(checking && "hidden")}>
         {/* The pick, to attach on the employer's form (KAN-217). */}
         {picked && (
           <div className="rounded-control border-border-surface flex flex-wrap items-center justify-between gap-3 border px-3 py-2">
@@ -324,7 +353,7 @@ export function DidYouApply({
             empty="None yet. Upload the file you sent."
             picked={appliedWith}
             onPick={setAppliedWith}
-            upload={{ uploads, onUploaded: uploaded, onBusyChange: onUploadBusy }}
+            upload={{ uploads, onUploaded: uploaded, onBusyChange: onUploadBusy, review }}
           />
         )}
         {/* No Resume is one more card of the list's radio group, drawn as
@@ -354,16 +383,18 @@ export function DidYouApply({
           </p>
         )}
       </DialogBody>
-      <DialogFooter>
-        <Button variant="secondary" onClick={onClose}>
-          Not Yet
-        </Button>
-        {/* Off until the resume list is in: Yes names the resume picked
-            there, and before it loads the pick is only a guess. */}
-        <Button onClick={confirmApplied} disabled={busy || choices == null || uploading}>
-          {busy ? "Saving…" : "Yes, I Applied"}
-        </Button>
-      </DialogFooter>
+      {!checking && (
+        <DialogFooter>
+          <Button variant="secondary" onClick={onClose}>
+            Not Yet
+          </Button>
+          {/* Off until the resume list is in: Yes names the resume picked
+              there, and before it loads the pick is only a guess. */}
+          <Button onClick={confirmApplied} disabled={busy || choices == null || uploading}>
+            {busy ? "Saving…" : "Yes, I Applied"}
+          </Button>
+        </DialogFooter>
+      )}
     </>
   );
 }

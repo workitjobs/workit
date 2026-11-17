@@ -44,9 +44,11 @@ React, Tailwind CSS
 """
 
 HEADER = ["JORDAN RIVERA", "jordan@example.com", "(555) 010-0142", "jordanr.dev", "linkedin.com/in/jordan-rivera"]
-CERTIFICATES = "Certificates: AWS Certified Cloud Practitioner, Google UX Design Certificate"
 MINOR = "B.S. in Computer Science | Minor in Economics | Concentration in Human-Computer Interaction"
-SIGNAL_LAB = "Signal Lab Website | Research Group Site 2024"
+# A line no reader saves: the skills catalog holds no soft skill, for either
+# reading (`bank_import.skill_pairs`)
+STRENGTHS = "Strengths: Teamwork, Mentoring, Public Speaking"
+WITH_STRENGTHS = RESUME.replace("Tools: Figma, Storybook, Vercel\n", f"Tools: Figma, Storybook, Vercel\n{STRENGTHS}\n")
 
 # An AI reply that saves every line of RESUME
 FULL_REPLY = {
@@ -98,9 +100,15 @@ async def _lines(reply: dict, text: str = RESUME) -> list[str]:
 
 
 @pytest.mark.anyio
-async def test_a_reading_that_misses_the_certificates_lists_that_line():
-    # The parser saves these nowhere either (no catalog skill, no section)
-    assert await _lines(_without_certificates(FULL_REPLY)) == [CERTIFICATES]
+async def test_a_line_no_reader_saves_is_listed():
+    assert await _lines(FULL_REPLY, WITH_STRENGTHS) == [STRENGTHS]
+
+
+@pytest.mark.anyio
+async def test_certificates_the_reading_misses_are_saved_from_the_parsers():
+    # The AI missed them in 1 of 5 live readings; the parser reads them as
+    # certifications since KAN-890, so the merge adds them and none is listed
+    assert await _lines(_without_certificates(FULL_REPLY)) == []
 
 
 @pytest.mark.anyio
@@ -117,11 +125,12 @@ async def test_a_minor_the_reading_dropped_lists_its_line():
 
 
 @pytest.mark.anyio
-async def test_a_project_whose_year_was_lost_lists_its_line():
-    # 2 of 5 live readings lost "2024"; the parser's twin has no date to fill
+async def test_a_project_year_the_reading_lost_is_filled_from_the_parsers():
+    # 2 of 5 live readings lost "2024"; the parser reads it since KAN-890 and
+    # fills its twin's empty dates, so the line is saved
     reply = copy.deepcopy(FULL_REPLY)
     del reply["entries"][4]["end_month"]
-    assert await _lines(reply) == [SIGNAL_LAB]
+    assert await _lines(reply) == []
 
 
 @pytest.mark.anyio
@@ -132,9 +141,9 @@ async def test_a_company_description_left_out_lists_its_line():
     assert await _lines(reply) == ["Lakeside Labs (Series A Fintech Startup)"]
 
 
-def test_the_parsers_reading_lists_the_certificates_alone():
-    entries, skills = read(RESUME)
-    assert not_saved_lines(RESUME, entries, skills) == [CERTIFICATES]
+def test_the_parsers_reading_lists_the_line_it_cannot_save():
+    entries, skills = read(WITH_STRENGTHS)
+    assert not_saved_lines(WITH_STRENGTHS, entries, skills) == [STRENGTHS]
 
 
 # --- what is never listed --------------------------------------------------------

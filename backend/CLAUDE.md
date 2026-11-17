@@ -1067,11 +1067,17 @@ Find files with a directory listing; these are the rules for where code goes.
   show it, `load_holdings`) and `resumes`; other `bank_response` callers
   (Scout) send none. Tests: `tests/test_bank_import.py`, "owners" and
   "Add under a resume pick".
-- **Onboarding reads a resume before saving it** (KAN-372, ADR 0006).
-  `POST .../resumes/preview` runs upload's read (`_extract`, then
-  `read_upload`) and writes nothing but the AI use and its row in the
-  reading log: no Storage file, no resume row, no bank row. The student confirms with the normal upload plus
-  `?replace=matching`, which also deletes the other uploads' entries and
+- **Every upload screen reads a resume before saving it** (KAN-372, ADR
+  0006; every screen since KAN-895). `POST .../resumes/preview` runs
+  upload's read (`_extract`, then `read_upload`) and writes nothing but the
+  AI use and its row in the reading log (KAN-898): no Storage file, no
+  resume row, no bank row. **It checks for a
+  duplicate first** (KAN-895) and answers one with no entries and no
+  reading: a file already uploaded is never saved, so reading it spent the
+  day's AI reading on nothing. `?replacing=<resume_id>` (the student's own
+  upload, else 404) previews Import Updated Resume: that row's own text is
+  no duplicate, as the PUT's check skips it. Onboarding confirms with the
+  normal upload plus `?replace=matching`, which also deletes the other uploads' entries and
   skills the reading matches (`bank.upload_matches`: section, title and
   organization, or a skill's name, ignoring case; never an entry with no
   owner), so a newer resume leaves one copy. The preview lists those rows
@@ -1083,9 +1089,12 @@ Find files with a directory listing; these are the rules for where code goes.
   left out), which the upload saves, each entry checked as an
   Add is, without reading the file again; a second reading would be a
   second AI use, and at the daily limit of 1 it would give the confirm the
-  parser's reading instead of what the student checked. Every other upload
-  keeps ADR 0005's no-merge rule. Tests: `tests/test_bank_import.py`, "the
-  parse preview and its confirm" and "reading with the model".
+  parser's reading instead of what the student checked. **Every other
+  upload screen confirms the same way without `replace=matching`**
+  (KAN-895: the Resumes page, the resume picker's Upload Resume): it sends
+  `reading` and `removed_skills` and keeps ADR 0005's no-merge rule.
+  Tests: `tests/test_bank_import.py`, "the parse preview and its confirm",
+  "every upload screen previews first" and "reading with the model".
 - **Import Again** is `POST /applicants/{id}/bank/import`: the same read on
   a stored upload, replacing what it owns, from intake's Use One I
   Uploaded, the Jobs page's empty-bank card and the Experiences view's
@@ -1098,7 +1107,15 @@ Find files with a directory listing; these are the rules for where code goes.
   of the student holds it (the hash is unique per student), and the
   stored text stands when Storage fails or the file is gone: Import Again
   never fails over Storage. Tests reach no bucket (conftest's
-  `_storage_down`).
+  `_storage_down`). **It saves with no review, on purpose** (KAN-895):
+  every way in that the app shows reads an upload that owns nothing (the
+  Experiences view's prompt) or a student whose bank is empty (the Jobs
+  page's card, which then opens Experiences on that upload), so it
+  replaces no edits, and the student lands where every entry is in view
+  and editable with the review's own rows and form. A review would need a
+  preview of the stored file (a second route) and a `reading` on this one;
+  add both before a screen offers Import Again on an upload that owns
+  entries.
 - **Import Updated Resume** is `PUT /applicants/{id}/resumes/{resume_id}`
   with a file, from an upload's row on the Resumes view: a newer version replaces the row's
   file and is read as an upload is, replacing what the upload owned. The row keeps its id and
@@ -1108,8 +1125,12 @@ Find files with a directory listing; these are the rules for where code goes.
   when `file_in_use` says no row needs it. A failed commit removes the new
   file and leaves the row as it was. It replaced Import Again on the row
   (2026-10-18): the stored file never changes, so re-reading it with the
-  same parser only said "already in your bank". Tests:
-  `tests/test_bank_import.py`.
+  same parser only said "already in your bank". **It takes `reading` and
+  `removed_skills` as upload does** (KAN-895): the resume picker previews
+  the new file with `?replacing=` this row, the student checks it, and the
+  PUT saves that reading without a second AI reading; `reading` is checked
+  before anything is frozen, stored or written (422 leaves the row as it
+  was). Tests: `tests/test_bank_import.py`.
 - **Rename** is `PATCH /applicants/{id}/resumes/{resume_id}` with
   `{"name"}` (KAN-268). It writes `original_filename`, the name every
   screen shows and a DOCX downloads under, so it adds the stored file's

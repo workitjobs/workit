@@ -162,15 +162,20 @@ export type ResumePreview = {
 };
 
 // The parse preview (KAN-372, ADR 0006): the API reads the file as an upload
-// does and saves nothing but the day's AI reading. The student confirms by
-// uploading the same file with `replaceMatching` and the preview as
-// `reading`.
+// does and saves nothing but the day's AI reading. Every upload screen reads
+// first (KAN-895): the student confirms by uploading the same file with the
+// preview as `reading` (onboarding adds `replaceMatching`), or, with
+// `replacing`, by sending both to that upload's Import Updated Resume, whose
+// own text is then no duplicate. A file already uploaded comes back as
+// `duplicate_of` with no reading, and spends no AI reading.
 export async function previewResume(
   formData: FormData,
+  { replacing }: { replacing?: string } = {},
 ): Promise<{ preview: ResumePreview | null; error: string | null }> {
   try {
     const { id, token } = await getApplicantSession();
-    const res = await apiUpload(`/applicants/${id}/resumes/preview`, formData, token);
+    const query = replacing ? `?replacing=${encodeURIComponent(replacing)}` : "";
+    const res = await apiUpload(`/applicants/${id}/resumes/preview${query}`, formData, token);
     if (!res.ok) return { preview: null, error: await extractErrorMessage(res) };
     return { preview: await res.json(), error: null };
   } catch {
@@ -183,10 +188,12 @@ export async function previewResume(
 // text the student has already uploaded is refused (KAN-267): `error` is
 // "Duplicate Resume found: <name>", `duplicateOf` that resume's id and
 // `duplicateName` its name (the Resumes page's modal says it in its words).
-// `replaceMatching` confirms a parse preview: the other uploads' matching
-// entries and skills are replaced, not copied (ADR 0006). `reading` is that
-// preview, sent back so the API saves what the student saw instead of
-// reading the file again: one AI reading per resume.
+// `reading` is the parse preview the student checked, sent back so the API
+// saves what the student saw instead of reading the file again: one AI
+// reading per resume. Every upload screen sends one (KAN-895). Onboarding's
+// adds `replaceMatching`: the other uploads' matching entries and skills are
+// replaced, not copied (ADR 0006); every other screen keeps one owner per
+// entry (ADR 0005).
 export async function uploadResume(
   formData: FormData,
   { replaceMatching = false, reading }: { replaceMatching?: boolean; reading?: ResumePreview } = {},
@@ -198,10 +205,7 @@ export async function uploadResume(
 }> {
   try {
     const { id, token } = await getApplicantSession();
-    if (reading) {
-      const { entries, skills, read_by } = reading;
-      formData.append("reading", JSON.stringify({ entries, skills, read_by }));
-    }
+    sendReading(formData, reading);
     const query = replaceMatching ? "?replace=matching" : "";
     const res = await apiUpload(`/applicants/${id}/resumes${query}`, formData, token);
     if (!res.ok) return await refused(res);
@@ -211,6 +215,14 @@ export async function uploadResume(
   } catch {
     return { resume: null, error: "Could not reach the server. Is the backend running?" };
   }
+}
+
+/** The checked reading, as the form field the API saves in place of reading
+ *  the file again (`ConfirmedReading`): its entries, skills and reader. */
+function sendReading(formData: FormData, reading: ResumePreview | undefined) {
+  if (!reading) return;
+  const { entries, skills, read_by } = reading;
+  formData.append("reading", JSON.stringify({ entries, skills, read_by }));
 }
 
 /** A refused upload or Import Updated Resume: the API's message, and for a
@@ -231,15 +243,25 @@ async function refused(
 }
 
 // Import Updated Resume: a newer version of the file on this row. The row
-// keeps its id and primary star, and the API reads the new file into the
-// experience bank as it reads an upload. The text of another upload is a
-// duplicate, as for an upload; this row's own text in a new file is not.
+// keeps its id and primary star, and the API puts the new file's reading in
+// place of what the upload held in the experience bank, with the student's
+// edits to it (ADR 0005). `reading` is the preview the student checked
+// (`previewResume` with `replacing`), saved without a second AI reading
+// (KAN-895). The text of another upload is a duplicate, as for an upload;
+// this row's own text in a new file is not.
 export async function replaceResume(
   resumeId: string,
   formData: FormData,
-): Promise<{ resume: ResumeItem | null; error: string | null; duplicateOf?: string }> {
+  { reading }: { reading?: ResumePreview } = {},
+): Promise<{
+  resume: ResumeItem | null;
+  error: string | null;
+  duplicateOf?: string;
+  duplicateName?: string;
+}> {
   try {
     const { id, token } = await getApplicantSession();
+    sendReading(formData, reading);
     const res = await apiUpload(resumePath(id, resumeId), formData, token, "PUT");
     if (!res.ok) return await refused(res);
     const resume: ResumeItem = await res.json();

@@ -250,8 +250,10 @@ async def test_a_model_reading_is_logged_and_the_next_one_says_none_was_left(stu
 async def test_the_log_keeps_no_resume_text_or_name(student, database):
     client, applicant_id = student
     fake_models.use(ScriptedLLM([json.dumps(READING)]))
-    await client.post(f"/applicants/{applicant_id}/resumes", files=_file())
+    # The preview first: after the upload, the same file's preview is a
+    # duplicate, answered before any reading (KAN-895), so it logs nothing
     await client.post(f"/applicants/{applicant_id}/resumes/preview", files=_file())
+    await client.post(f"/applicants/{applicant_id}/resumes", files=_file())
 
     rows = await _rows(database)
     assert len(rows) == 2

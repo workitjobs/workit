@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { leaveReasonOf } from "@/app/(seeker)/experiences/entry-dialog";
 import { CheckIcon, ExternalLinkIcon } from "@/components/icons";
+import type { ReadingLeave } from "@/components/resume-reading/reading-review";
 import {
   Dialog,
   DialogContent,
@@ -84,6 +86,8 @@ export function TailorFinish({
   const back = useBack({ href: `/jobs/${encodeURIComponent(job.id)}`, name: "Job Posting" });
   const downloadRef = useRef<HTMLButtonElement>(null);
   const openRef = useRef<HTMLAnchorElement>(null);
+  // Did You Apply?'s resume review, while it is a step here (KAN-895)
+  const guard = useRef<ReadingLeave>(null);
 
   // Once the file is saved, focus follows the primary button to step 2.
   useEffect(() => {
@@ -111,14 +115,30 @@ export function TailorFinish({
       >
         <CheckIcon aria-hidden className="size-4" /> Finish
       </Button>
-      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : leave())}>
+      <Dialog
+        open={open}
+        onOpenChange={(next, details) =>
+          next
+            ? setOpen(true)
+            : // While Did You Apply?'s resume review shows, it asks first (KAN-895)
+              guard.current
+              ? guard.current(leaveReasonOf(details.reason))
+              : leave()
+        }
+      >
         <DialogContent
           data-backdrop="strong"
           initialFocus={asking ? true : downloadRef}
           className={asking ? "sm:max-w-3xl" : "gap-5 sm:max-w-md"}
         >
           {asking ? (
-            <DidYouApply jobId={job.id} title={job.title} onClose={leave} onApplied={leave} />
+            <DidYouApply
+              jobId={job.id}
+              title={job.title}
+              onClose={leave}
+              onApplied={leave}
+              guard={guard}
+            />
           ) : (
             <>
               <DialogHeader>
