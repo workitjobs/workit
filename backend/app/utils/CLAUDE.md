@@ -461,6 +461,20 @@ Rules:
   keeps no entry the text backs. A resume that parses wrong still becomes a
   fixture here before the parser changes: the model is not a reason to stop
   fixing it, since the parser reads whenever the model does not.
+- **The model reads at temperature 0** (KAN-889, `bank_import.READING_TEMPERATURE`,
+  the one call that sends a temperature; `../scout/CLAUDE.md`, Structured
+  output): a reading copies, so one resume should read the same each time.
+  It helps only where the provider honours it. Five readings of one
+  made-up resume each way (2026-11-16): Groq's `gpt-oss-120b` saved the
+  same entries 5 times in 5 at 0, against 4 in 5 at its default; Gemini
+  3.5 Flash-Lite (effort `minimal`) saved 3 different readings in 5 at 0
+  and at its default alike, and missed the certificates once in 5 at both.
+  So 0 narrows the spread and fixes no reading: the checks and the merge
+  below still decide what is saved, and a field the model drops needs a
+  rule here, not a lower temperature. Google advises 1.0 for Gemini 3
+  models (a lower value can loop on hard reasoning); no reading at 0
+  looped, ran past its length or came back in the wrong shape, and Gemini
+  3.6 and later ignore the setting.
 - **The model's reading is checked, never trusted.** `ModelReading` is loose so
   one odd field does not throw away the whole reply (a `null` list, which
   Groq's gpt-oss sends for a job's coursework, is an empty one); each entry then passes

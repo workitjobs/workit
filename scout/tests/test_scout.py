@@ -261,6 +261,19 @@ def test_requests_carry_a_json_schema_and_never_tool_choice():
     assert "tool_choice" not in structured and "tool_choice" not in streamed
     # No cap asked for, none sent: not every caller wants one.
     assert "max_tokens" not in structured
+    # No temperature asked for, none sent: the provider's default stays.
+    assert "temperature" not in structured and "temperature" not in streamed
+
+
+def test_a_temperature_asked_for_goes_to_every_endpoint_tried():
+    # Resume reading asks for 0 (KAN-889), which is falsy: it must still go.
+    sent = []
+    messages = [{"role": "user", "content": "copy it"}]
+    asyncio.run(mocked(sent).complete_json(messages, Entry, identity=Identity(), temperature=0))
+    assert sent[0]["temperature"] == 0
+    fake = ScriptedLLM(rate_limited(), ['{"title": "T", "bullets": []}'])
+    asyncio.run(fake.complete_json(messages, Entry, identity=Identity(), temperature=0))
+    assert fake.temperatures == [0, 0]
 
 
 def test_a_reply_cap_is_sent_and_a_reply_stopped_at_it_is_cut_off():

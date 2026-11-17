@@ -1193,6 +1193,18 @@ async def test_a_model_slower_than_the_wait_leaves_the_parsers_reading(monkeypat
     assert len(reading.entries) == 6
 
 
+async def test_a_reading_asks_the_model_for_temperature_0():
+    # The same resume reads the same each time: at the provider's default, 1
+    # of 5 readings of one resume missed its certificates (KAN-889).
+    from workit_scout.identity import Identity
+
+    from app.services.bank_import import read_resume
+
+    fake = ScriptedLLM(_reading())
+    reading = await read_resume(RESUME_TEXT, fake, Identity(name="Sam Seeker"))
+    assert (reading.read_by, fake.temperatures) == ("model", [0])
+
+
 async def test_a_model_reading_the_text_backs_none_of_leaves_the_parsers():
     from workit_scout.identity import Identity
 

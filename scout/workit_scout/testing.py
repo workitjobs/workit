@@ -32,6 +32,8 @@ class ScriptedLLM(LLM):
         self.prompts: list[list[Message]] = []
         #: The reply cap each structured call asked for, in order.
         self.max_tokens: list[int | None] = []
+        #: The temperature each structured call asked for, in order.
+        self.temperatures: list[float | None] = []
 
     @property
     def system_prompt(self) -> str:
@@ -48,11 +50,12 @@ class ScriptedLLM(LLM):
             yield item
 
     async def _complete_schema(
-        self, client, endpoint, messages, name, schema, max_tokens=None
+        self, client, endpoint, messages, name, schema, max_tokens=None, temperature=None
     ) -> tuple[str, Spent]:
         # A structured reply is the script's pieces joined, as one answer. It
         # costs a token a character: the prompt's read, the reply's written.
         self.max_tokens.append(max_tokens)
+        self.temperatures.append(temperature)
         text = "".join(
             [piece async for piece in self._complete(client, endpoint, messages)]
         )

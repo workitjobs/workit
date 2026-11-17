@@ -357,6 +357,10 @@ privacy. Never copy it into an entry.
 
 # The model sees at most this much of the resume: two full pages and more.
 MAX_RESUME_CHARS = 20_000
+# A reading copies, so one resume should read the same each time (KAN-889):
+# at 0, Groq's gpt-oss saved the same reading 5 times in 5. Gemini 3.5
+# Flash-Lite varied as much at 0 as at its default (app/utils/CLAUDE.md).
+READING_TEMPERATURE = 0
 
 def _withheld(value: object) -> bool:
     return isinstance(value, str) and bool(placeholders_in(value))
@@ -370,7 +374,7 @@ async def read_with_model(raw_text: str, llm: LLM, *, identity: Identity) -> Mod
         {"role": "system", "content": MODEL_PROMPT},
         {"role": "user", "content": raw_text[:MAX_RESUME_CHARS]},
     ]
-    return await llm.complete_json(prompt, ModelReading, identity=identity)
+    return await llm.complete_json(prompt, ModelReading, identity=identity, temperature=READING_TEMPERATURE)
 
 
 def model_drafts(reading: ModelReading, text: str | None = None) -> list[DraftEntry]:
