@@ -25,6 +25,8 @@ from app.routers import resumes as resumes_router
 from app.routers.resumes import text_hash
 from app.schemas.auth import AccountType, AuthenticatedAccount
 from app.services.bank_import import read, skill_pairs
+from app.services.text_extraction import Extracted
+from app.utils.resume_parser import TextLink
 from tests import fake_models
 
 pytestmark = pytest.mark.anyio
@@ -159,13 +161,14 @@ def upload(monkeypatch):
     monkeypatch.setattr("app.routers.resumes.get_supabase", lambda: bucket)
 
     async def send(client, applicant_id, raw_text, *, replacing=None, filename="resume.pdf", preview=False,
-                   replace_matching=False, removed_skills=(), reading=None):
+                   replace_matching=False, removed_skills=(), reading=None, links=()):
         """With `replacing`, Import Updated Resume on that resume's row; with
         `preview`, the parse preview, which saves nothing; with
         `replace_matching`, the upload that confirms a preview (KAN-372),
-        and with `reading` the preview's reading it saves (KAN-732)."""
+        and with `reading` the preview's reading it saves (KAN-732); `links`
+        are the file's links behind its words (KAN-896)."""
         async def extract(contents, ext):
-            return raw_text
+            return Extracted(raw_text, tuple(links))
 
         monkeypatch.setattr("app.routers.resumes._extract", extract)
         files = {"file": (filename, b"%PDF-1.4 not really a pdf", "application/pdf")}
@@ -501,6 +504,133 @@ async def test_import_again_reads_the_header_and_overwrites_nothing(student, dat
     assert (await client.get(f"{me}/profile")).json()["phone_number"] == "212-555-0199"
 
 
+# --- the links behind a file's words (KAN-896) -----------------------------------
+
+GITHUB = "https://github.com/jordanrivera-demo"
+LINKEDIN = "https://www.linkedin.com/in/jordanrivera-demo"
+LINKED_TEXT = """\
+Jordan Rivera
+jordan@example.com | GitHub | LinkedIn
+Projects
+Gitlytics | Python, Flask  June 2025 - Present
+• Built a dashboard that charts commit activity
+Budget Buddy | Demo  Jan 2025 - Mar 2025
+• Tracked spending for 40 student testers
+Line Robot  Sep 2024 - Dec 2024
+• Wrote a PID loop for a maze robot
+"""
+CONTACT = "jordan@example.com | GitHub | LinkedIn"
+FILE_LINKS = (
+    TextLink(GITHUB, "GitHub", CONTACT),
+    TextLink(LINKEDIN, "LinkedIn", CONTACT),
+    TextLink(f"{GITHUB}/gitlytics", "Gitlytics", "Gitlytics | Python, Flask June 2025 - Present"),
+    TextLink("https://budgetbuddy.example.app", "Demo", "Budget Buddy | Demo Jan 2025 - Mar 2025"),
+)
+LINKED_PROJECTS = {"Gitlytics": f"{GITHUB}/gitlytics", "Budget Buddy": "https://budgetbuddy.example.app",
+                   "Line Robot": None}
+
+
+def _project_links(entries) -> dict:
+    """Each project's title and link, from drafts or the bank's API rows."""
+    rows = [e if isinstance(e, dict) else e.model_dump(mode="json") for e in entries]
+    return {e["title"]: e["link"] for e in rows if e["section"] == "projects"}
+
+
+async def test_a_project_takes_the_link_on_its_line_and_never_the_headers():
+    from app.services.bank_import import read_resume
+
+    # Without the file's links it reads as before: no project has one, and
+    # "| Demo" stays in a title
+    before = await read_resume(LINKED_TEXT)
+    assert _project_links(before.entries) == {"Gitlytics": None, "Budget Buddy | Demo": None, "Line Robot": None}
+
+    reading = await read_resume(LINKED_TEXT, links=FILE_LINKS)
+    # Gitlytics takes the link on its name, not the header's GitHub; the
+    # "Demo" link's words come off Budget Buddy's title
+    assert _project_links(reading.entries) == LINKED_PROJECTS
+
+
+def test_a_link_goes_to_one_project_and_a_projects_own_link_stays():
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_page_links
+
+    drafts = [
+        DraftEntry(section="projects", title="Robot"),
+        DraftEntry(section="projects", title="Robot Arm"),
+        DraftEntry(section="projects", title="Gitlytics", link="https://gitlytics.example.dev"),
+        DraftEntry(section="experience", title="Robot Tester"),
+    ]
+    links = [
+        # On the title's own words, on a line that starts with it: Robot's
+        TextLink("https://example.dev/robot", "Robot", "Robot | C++ Sep 2024"),
+        # Robot's title is on this line too, but Robot Arm's whole title is
+        TextLink("https://example.dev/arm", "Demo", "Robot Arm | Demo Oct 2024"),
+        # Gitlytics keeps the address its text gave it
+        TextLink("https://github.com/jordanrivera-demo/gitlytics", "Gitlytics", "Gitlytics | Python"),
+        # Only a project holds a link; never a "mailto:"
+        TextLink("https://example.dev/tester", "Robot Tester", "Robot Tester Lakeside Labs"),
+        TextLink("mailto:robot@example.com", "Robot", "Robot | C++ Sep 2024"),
+    ]
+    assert with_page_links(drafts, links, "Projects\n") == []
+    assert [(d.title, d.link) for d in drafts] == [
+        ("Robot", "https://example.dev/robot"), ("Robot Arm", "https://example.dev/arm"),
+        ("Gitlytics", "https://gitlytics.example.dev"), ("Robot Tester", None),
+    ]
+
+
+def test_a_links_words_after_a_bar_dash_or_bracket_come_off_the_title():
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_page_links
+
+    titles = ["Gitlytics | GitHub", "Gitlytics – Live Demo", "Gitlytics (Code)", "Gitlytics | Flask, React | Demo"]
+    words = ["GitHub", "Live Demo", "Code", "Demo"]
+    for title, label in zip(titles, words):
+        draft = DraftEntry(section="projects", title=title)
+        tools = with_page_links([draft], [TextLink("https://example.dev/g", label, f"{title} 2025")], None)
+        assert (draft.title, draft.link) == ("Gitlytics", "https://example.dev/g"), title
+        assert draft.tools == tools
+    assert tools == ["Flask", "React"]
+    # Words that are the title's own stay: "Gitlytics" alone is the name
+    draft = DraftEntry(section="projects", title="Line Robot")
+    with_page_links([draft], [TextLink("https://example.dev/r", "Robot", "Line Robot 2024")], None)
+    assert (draft.title, draft.link) == ("Line Robot", "https://example.dev/r")
+
+
+async def test_a_model_reading_takes_the_files_links_and_never_sees_them():
+    from workit_scout.identity import Identity
+
+    from app.services.bank_import import read_resume
+
+    reply = {"entries": [
+        {"section": "projects", "title": "Gitlytics | Python, Flask", "start_month": "2025-06", "end_kind": "present",
+         "bullets": ["Built a dashboard that charts commit activity"]},
+        {"section": "projects", "title": "Budget Buddy | Demo", "bullets": ["Tracked spending for 40 student testers"]},
+    ], "skills": []}
+    fake = ScriptedLLM(_reading(reply))
+    reading = await read_resume(LINKED_TEXT, fake, Identity(name="Jordan Rivera"), FILE_LINKS)
+    assert reading.read_by == "model"
+    assert _project_links(reading.entries) == LINKED_PROJECTS
+    sent = json.dumps(fake.prompts)
+    assert "example.app" not in sent and "jordanrivera-demo" not in sent
+
+
+async def test_an_upload_saves_each_project_link_and_fills_empty_profile_links(student, upload):
+    client, applicant_id, bank = student
+    me = f"/applicants/{applicant_id}"
+    assert (await client.patch(f"{me}/profile", json={"github_url": "https://github.com/samseeker"})).status_code == 200
+
+    res = await upload(client, applicant_id, LINKED_TEXT, links=FILE_LINKS)
+    assert res.status_code == 200, res.text
+    header = res.json()["bank"]["header"]
+    # An empty field takes the link; a different one is offered, never written
+    assert header["added"] == {"contact_email": "jordan@example.com", "linkedin_url": LINKEDIN}
+    assert header["offers"] == [{"field": "github_url", "value": GITHUB}]
+    assert _project_links((await client.get(bank)).json()["entries"]) == LINKED_PROJECTS
+    profile = (await client.get(f"{me}/profile")).json()
+    assert (profile["linkedin_url"], profile["github_url"], profile["resume_header_extra"]) == (
+        LINKEDIN, "https://github.com/samseeker", None)
+
+
 # --- Import Again ---------------------------------------------------------------
 
 
@@ -527,14 +657,14 @@ GLUED = "Projects\nWorkIt  Jan 2026 - Present\n• Builtthe editor\n"
 SPACED = "Projects\nWorkIt  Jan 2026 - Present\n• Built the editor\n"
 
 
-def _file_says(monkeypatch, applicant_id, resume_id, said: str) -> None:
+def _file_says(monkeypatch, applicant_id, resume_id, said: str, links=()) -> None:
     bucket = _Bucket()
     bucket.files[f"{applicant_id}/{resume_id}.pdf"] = b"%PDF-1.4"
     monkeypatch.setattr("app.routers.bank.get_supabase", lambda: bucket)
 
     async def extract(contents, ext):
         assert (contents, ext) == (b"%PDF-1.4", ".pdf")
-        return said
+        return Extracted(said, tuple(links))
 
     monkeypatch.setattr("app.routers.bank.extract", extract)
 
@@ -558,6 +688,17 @@ async def test_import_again_reads_the_file_again_not_its_old_text(student, datab
     [project] = (await client.get(bank)).json()["entries"]
     assert [b["text"] for b in project["bullets"]] == ["Built the editor"]
     assert tuple(await _stored(database, resume_id)) == (SPACED, text_hash(SPACED))
+
+
+async def test_import_again_reads_the_files_links_again(student, database, monkeypatch):
+    # Nothing stores a file's links (KAN-896): Import Again finds them again
+    client, applicant_id, bank = student
+    resume_id = await _seed_resume(database, applicant_id, LINKED_TEXT)
+    _file_says(monkeypatch, applicant_id, resume_id, LINKED_TEXT, FILE_LINKS)
+
+    body = (await client.post(f"{bank}/import", json={"resume_id": str(resume_id)})).json()
+    assert body["header"]["added"]["github_url"] == GITHUB
+    assert _project_links((await client.get(bank)).json()["entries"]) == LINKED_PROJECTS
 
 
 async def test_import_again_reads_the_stored_text_when_storage_fails(student, database):

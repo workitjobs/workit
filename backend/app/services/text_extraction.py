@@ -1,4 +1,5 @@
-"""Resume text extraction: PDF and DOCX to plain text.
+"""Resume text extraction: PDF and DOCX to plain text, and the links the
+file holds behind its words beside it (KAN-896).
 
 Pure business logic with no HTTP or database. Moved from routers/resumes.py
 so the router stays the HTTP layer.
@@ -9,10 +10,12 @@ import logging
 import re
 import statistics
 import zipfile
+from dataclasses import dataclass
 from io import BytesIO
 
+from app.services.pdf_links import MAX_LINKS, pdf_links
 from app.services.pdf_spaces import gapped_words, restore_spaces
-from app.utils.resume_parser import count_sections
+from app.utils.resume_parser import TextLink, count_sections
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +27,24 @@ DOCX_MAGIC = b"PK\x03\x04"
 MAX_SIZE = 5 * 1024 * 1024
 
 
+@dataclass(frozen=True)
+class Extracted:
+    """A file's text, and the links behind its words (KAN-896). The links
+    travel beside the text, never in it: `raw_text` and its `text_hash`
+    stay what they were, so no stored hash goes stale. Nothing stores the
+    links; every read extracts the file again (upload, the preview, Import
+    Updated Resume, Import Again), and a reading of the stored text alone
+    has none."""
+
+    text: str | None
+    links: tuple[TextLink, ...] = ()
+
+
 def extract_pdf_text(data: bytes) -> str | None:
+    return extract_pdf(data).text
+
+
+def extract_pdf(data: bytes) -> Extracted:
     """Extract text from PDF, picking between pypdf's two extraction modes.
 
     Layout mode rebuilds lines from glyph positions, so PDFs that place each
@@ -45,10 +65,11 @@ def extract_pdf_text(data: bytes) -> str | None:
         plain = _join_pages(pages, "plain", gaps)
     except Exception:
         logger.warning("PDF text extraction failed", exc_info=True)
-        return None
+        return Extracted(None)
     use_plain = (_median_words_per_line(plain) >= MIN_MEDIAN_WORDS_PER_LINE
                  and count_sections(plain) > count_sections(layout))
-    return (plain if use_plain else layout) or None
+    text = (plain if use_plain else layout) or None
+    return Extracted(text, pdf_links(pages) if text else ())
 
 
 def _median_words_per_line(text: str) -> float:
@@ -72,22 +93,31 @@ def _tidy_lines(text: str) -> str:
 
 
 def extract_docx_text(data: bytes) -> str | None:
+    return extract_docx(data).text
+
+
+def extract_docx(data: bytes) -> Extracted:
     from docx import Document
+    links: list[TextLink] = []
     try:
-        lines = list(_docx_lines(Document(BytesIO(data))))
+        lines = list(_docx_lines(Document(BytesIO(data)), links))
     except Exception:
         logger.warning("DOCX text extraction failed", exc_info=True)
-        return None
-    return _tidy_lines("\n".join(lines)) or None
+        return Extracted(None)
+    text = _tidy_lines("\n".join(lines)) or None
+    return Extracted(text, tuple(links[:MAX_LINKS]) if text else ())
 
 
-def _docx_lines(container):
+def _docx_lines(container, links: list[TextLink]):
     """Paragraph and table text in document order. Resume templates often lay
-    out headers with tables, which `Document.paragraphs` skips entirely."""
+    out headers with tables, which `Document.paragraphs` skips entirely.
+    Each paragraph's hyperlinks go into `links`, with the line it reads as."""
     from docx.table import Table
     for block in container.iter_inner_content():
         if not isinstance(block, Table):
-            yield _docx_paragraph_text(block)
+            line = _docx_paragraph_text(block)
+            _docx_links(block, line, links)
+            yield line
             continue
         for row in block.rows:
             # Merged cells appear once per grid column they span
@@ -95,10 +125,25 @@ def _docx_lines(container):
             texts = [c.text.strip() for c in cells]
             if all("\n" not in t for t in texts):
                 # Single-line cells read as one row: "Company | Dates"
-                yield "  ".join(t for t in texts if t)
+                line = "  ".join(t for t in texts if t)
+                for cell in cells:
+                    for paragraph in cell.paragraphs:
+                        _docx_links(paragraph, line, links)
+                yield line
             else:
                 for cell in cells:
-                    yield from _docx_lines(cell)
+                    yield from _docx_lines(cell, links)
+
+
+def _docx_links(paragraph, line: str, links: list[TextLink]) -> None:
+    """A Word hyperlink's address and words (KAN-896). One to a place in
+    the document (no address) is left out."""
+    for hyperlink in paragraph.hyperlinks:
+        if not hyperlink.address:
+            continue
+        link = TextLink.of(hyperlink.url, hyperlink.text, line)
+        if link is not None and link not in links:
+            links.append(link)
 
 
 def _docx_paragraph_text(paragraph) -> str:
@@ -153,7 +198,7 @@ async def read_upload(file) -> tuple[bytes, str, str]:
     raise UploadRejected("Only PDF and DOCX files are accepted")
 
 
-async def extract(contents: bytes, ext: str) -> str | None:
+async def extract(contents: bytes, ext: str) -> Extracted:
     """Dispatch to the right extractor in a thread."""
-    fn = extract_pdf_text if ext == ".pdf" else extract_docx_text
+    fn = extract_pdf if ext == ".pdf" else extract_docx
     return await asyncio.to_thread(fn, contents)

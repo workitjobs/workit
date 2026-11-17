@@ -11,8 +11,11 @@ field go to the Additional line, joined with " | ", only when that line is
 empty and the text fits; otherwise the note says there was more than fits.
 
     plan(profile, reading) -> HeaderFill     pure: what to add and offer
-    fill_from_header(session, applicant_id, raw_text) -> HeaderFill
+    fill_from_header(session, applicant_id, raw_text, links) -> HeaderFill
                                               plans and writes the adds
+
+The header's links include those the file holds behind its words, such as a
+"GitHub" that links to the student's page (KAN-896, `read_header`).
 
 Every value passes My Profile's own check (`ApplicantProfileUpdate`)
 before it is added or offered, so a link that is no web address, or a
@@ -21,7 +24,7 @@ value over a column's length, is left out.
 
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +36,7 @@ from app.schemas.profile import (
     HeaderFill,
     HeaderOffer,
 )
-from app.utils.resume_parser import HeaderReading, read_header
+from app.utils.resume_parser import HeaderReading, TextLink, read_header
 
 # The profile's columns the header fills, in the note's order
 FIELDS = (
@@ -114,16 +117,19 @@ def plan(profile: Mapping[str, str | None], reading: HeaderReading, sign_in_emai
     return fill
 
 
-async def fill_from_header(session: AsyncSession, applicant_id: uuid.UUID, raw_text: str | None) -> HeaderFill:
-    """Reads the upload's header and fills the profile's empty fields in
-    this session; the caller commits it with the upload. Nothing when there
-    is no text or no profile."""
+async def fill_from_header(
+    session: AsyncSession, applicant_id: uuid.UUID, raw_text: str | None, links: Sequence[TextLink] = (),
+) -> HeaderFill:
+    """Reads the upload's header, with the file's `links` behind its words,
+    and fills the profile's empty fields in this session; the caller
+    commits it with the upload. Nothing when there is no text or no
+    profile."""
     if not raw_text:
         return HeaderFill()
     profile = await session.get(Applicant_Profile, applicant_id)
     if profile is None:
         return HeaderFill()
-    fill = plan({f: getattr(profile, f) for f in FIELDS}, read_header(raw_text), profile.email)
+    fill = plan({f: getattr(profile, f) for f in FIELDS}, read_header(raw_text, links), profile.email)
     for field, value in fill.added.items():
         setattr(profile, field, value)
     return fill
