@@ -960,6 +960,32 @@ async def test_a_preview_of_an_uploaded_resume_names_the_upload(student, upload)
     assert body["duplicate_of"] == {"resume_id": first["id"], "name": "Sam 2026.pdf"}
 
 
+async def test_a_preview_lists_the_lines_its_reading_does_not_save(student, upload, use_model):
+    # KAN-897; the check itself is tests/test_not_saved.py
+    from tests.test_not_saved import (
+        CERTIFICATES,
+        FULL_REPLY,
+        RESUME,
+        _without_certificates,
+    )
+
+    client, applicant_id, bank = student
+    # The parser's reading: nothing in it holds the certificates
+    assert (await upload(client, applicant_id, RESUME, preview=True)).json()["not_saved"] == [CERTIFICATES]
+
+    use_model(_reading(_without_certificates(FULL_REPLY)))
+    preview = (await upload(client, applicant_id, RESUME, preview=True)).json()
+    assert (preview["read_by"], preview["not_saved"]) == ("model", [CERTIFICATES])
+
+    # The lines are shown only: a confirm that sends the whole preview back
+    # saves what one without them saves, and nothing for the lines
+    res = await upload(client, applicant_id, RESUME, replace_matching=True, reading=json.dumps(preview))
+    assert res.status_code == 200
+    saved = (await client.get(bank)).json()
+    assert sorted(_summary(e) for e in saved["entries"]) == sorted(_summary(e) for e in preview["entries"])
+    assert not any(e["section"] == "certifications" for e in saved["entries"])
+
+
 async def test_a_preview_marks_what_a_confirm_replaces_from_earlier_uploads_only(student, upload):
     client, applicant_id, bank = student
     old = (await upload(client, applicant_id, RESUME_TEXT)).json()["id"]

@@ -4454,7 +4454,15 @@ dates, bullets), then the skills, each a tag with a × (Remove <name>,
 KAN-369). A skill taken out goes with the upload as `removed_skills`: it is
 not saved, and no later reading or Tailor adds it again. The skills shown
 are only those the skills catalog knows. An entry an earlier upload already holds
-carries Replaces Earlier Copy, and the note above counts them. Save Resume
+carries Replaces Earlier Copy, and the note above counts them. **Not Saved**
+(KAN-897) is the last card: the resume's lines no field of the reading holds
+(the preview's `not_saved`; never the name and contact lines above the first
+heading, the headings, or a line of dates alone), as the resume writes them,
+under one line that says to add one to an entry with its pencil before the
+save, or as a new entry on Experiences after, since the step has no Add
+Entry. Its mark is amber, as the editor's Cut From Resume mark is. It is the
+API's list: an edit in the step takes no line off it. Without such a line
+the card is not drawn. Save Resume
 uploads the same file with `?replace=matching`, so the earlier copies are
 replaced, not doubled, then opens Profile; Choose Another File drops the
 reading. A file already uploaded says so, and Next goes on. A file with

@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilSimpleIcon } from "@phosphor-icons/react/ssr";
+import { PencilSimpleIcon, WarningIcon } from "@phosphor-icons/react/ssr";
 import { useRef, useState, type ReactNode } from "react";
 
 import { EntryDialog } from "@/app/(seeker)/experiences/entry-dialog";
@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
-import type { Section } from "@/lib/bank-actions";
 import type { PreviewEntry, ResumePreview } from "@/lib/resume-actions";
 
 import { draftOfPreview, previewOfDraft, rowOfPreview } from "./preview-entry";
@@ -47,6 +46,16 @@ import { Field } from "./role-step";
  * (KAN-740), since the student checks all of a reading here and nothing
  * should wait behind a press. Add Entry stays on Experiences, to keep
  * onboarding short.
+ *
+ * NOT SAVED (KAN-897) is the last card: the resume's lines no field of the
+ * reading holds (the preview's `not_saved`, `backend/app/services/not_saved.py`),
+ * in resume order, so a line neither reader kept is not lost without a
+ * sign. Its line says how to keep one: in an entry, through its pencil,
+ * before the save, or as a new entry on Experiences after it, since Add
+ * Entry is not here. The list is the reading's, from the API: an edit here
+ * does not take a line off it. Its mark is amber, as the editor's Cut From
+ * Resume mark is, beside the cards' brand marks: it is what WorkIt lacks,
+ * as an entry's amber badges are.
  *
  * The step had a row of its own until then, which hid the location, degree,
  * GPA, coursework, issuer and link; then a pencil and a × on every row,
@@ -128,6 +137,16 @@ export function ResumeStep({
 const editId = (index: number) => `preview-entry-${index}-edit`;
 const SKILLS_EDIT = "preview-skills-edit";
 const SKILLS_DONE = "preview-skills-done";
+/** Not Saved's mark: a card mark's shape in amber, as the editor's Cut From
+ *  Resume mark is (resumes/[resumeId]/editor.tsx). */
+const NOT_SAVED_MARK = (
+  <span
+    aria-hidden
+    className="bg-warning-tint text-warning rounded-control flex size-8 shrink-0 items-center justify-center"
+  >
+    <WarningIcon className="size-4.5" weight="duotone" />
+  </span>
+);
 
 /** Focus on a control once the list has drawn again: the pencil and Done
  *  each take away the control that had focus, which then fell to the page's
@@ -170,6 +189,7 @@ function Reading({
   const returnTo = useRef<() => HTMLElement | null>(() => null);
   const { entries, duplicate_of: duplicate } = preview;
   const skills = preview.skills.filter((s) => !removedSkills.includes(s.name));
+  const notSaved = preview.not_saved ?? [];
 
   if (duplicate) {
     return (
@@ -216,10 +236,10 @@ function Reading({
 
   /** A card's heading: the group's mark and name, and its actions. There is
    *  no plus: Add Entry stays on Experiences, to keep onboarding short. */
-  const heading = (group: Section | "skills", label: string, actions?: ReactNode) => (
+  const heading = (mark: ReactNode, label: string, actions?: ReactNode) => (
     <div className="flex items-center justify-between gap-3">
       <h3 className="text-subtitle text-ink flex min-w-0 items-center gap-2.5">
-        <SectionMark id={group} />
+        {mark}
         {label}
       </h3>
       {actions}
@@ -243,7 +263,7 @@ function Reading({
           if (!found.length) return null;
           return (
             <Card as="section" key={section.id} aria-label={section.label}>
-              {heading(section.id, section.label)}
+              {heading(<SectionMark id={section.id} />, section.label)}
               <ul role="list" className="divide-border-subtle mt-2 flex flex-col divide-y">
                 {found.map((index) => {
                   const entry = entries[index];
@@ -300,7 +320,7 @@ function Reading({
         {skills.length > 0 && (
           <Card as="section" aria-label="Skills">
             {heading(
-              "skills",
+              <SectionMark id="skills" />,
               "Skills",
               editingSkills ? (
                 <Button
@@ -334,6 +354,22 @@ function Reading({
               editable={editingSkills}
               onRemove={(skill) => onRemoveSkill(skill.name)}
             />
+          </Card>
+        )}
+        {notSaved.length > 0 && (
+          <Card as="section" aria-label="Not Saved">
+            {heading(NOT_SAVED_MARK, "Not Saved")}
+            <p className="text-body text-ink-muted mt-2">
+              WorkIt didn&apos;t save these lines from your resume. Add one to an entry with its
+              pencil before you save, or as a new entry on Experiences after.
+            </p>
+            <ul role="list" className="divide-border-subtle mt-2 flex flex-col divide-y">
+              {notSaved.map((line, i) => (
+                <li key={i} className="text-body text-ink py-2.5">
+                  {line}
+                </li>
+              ))}
+            </ul>
           </Card>
         )}
       </div>

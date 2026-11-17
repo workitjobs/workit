@@ -634,6 +634,23 @@ Rules:
     - **Nothing marks a field for the student to check.** The preview says
       once to look the reading over (`frontend/docs/screens.md`, the resume
       step); a disagreement keeps the model's value silently.
+    - **What neither reader saved, the preview lists** (KAN-897,
+      `services/not_saved.py`, pure, `tests/test_not_saved.py`): the
+      resume's lines whose words no field of the combined reading holds,
+      as `ResumePreview.not_saved`, shown under Not Saved. The word check
+      is `_backed` the other way round: every number on the line (a year
+      included) must be in a saved field, and every word of a line of
+      three words or fewer, or three in four of a longer one, common words,
+      date words, one letter alone and a label before a colon aside. All
+      saved fields and skills count at once, since one line can fill two
+      entries ("Certificates: A, B") and one entry spans lines; every field
+      the entry schema has counts, so a new field needs no change there.
+      **Never listed**: the lines above the first heading `section_of`
+      knows (the header block; a text with none lists nothing), headings,
+      and lines of dates, bullet marks or common words alone. Found
+      2026-11-16 on a made-up resume: in 5 live readings the model left
+      out a "Certificates:" line once, which the parser saves nowhere, and
+      the minor and concentration beside the major every time.
   - **A title ending in `[link]` keeps the rest**: a citation that ends in
     its URL came back as "... arXiv preprint, [link]", and the placeholder
     emptied the whole title, so the paper was dropped. The tail is cut, and

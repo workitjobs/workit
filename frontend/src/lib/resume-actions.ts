@@ -156,6 +156,9 @@ export type ResumePreview = {
   skills: PreviewSkill[];
   duplicate_of: { resume_id: string; name: string } | null;
   read_by: "parser" | "model";
+  /** The resume's lines no field of the reading holds, header block and
+   *  headings aside (KAN-897): shown under Not Saved, never sent back. */
+  not_saved?: string[];
 };
 
 // The parse preview (KAN-372, ADR 0006): the API reads the file as an upload

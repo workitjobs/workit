@@ -1075,7 +1075,9 @@ Find files with a directory listing; these are the rules for where code goes.
   skills the reading matches (`bank.upload_matches`: section, title and
   organization, or a skill's name, ignoring case; never an entry with no
   owner), so a newer resume leaves one copy. The preview lists those rows
-  beside each item. **The confirm sends the preview's reading back**
+  beside each item, and the resume's lines no field of the reading holds
+  (`not_saved`, KAN-897, `services/not_saved.py`: the header block and
+  headings never), which the confirm never sends back. **The confirm sends the preview's reading back**
   (KAN-732, ADR 0007): the form field `reading` (`ConfirmedReading`, 422
   when it is not one), as the student edited it there (an entry changed or
   left out), which the upload saves, each entry checked as an
