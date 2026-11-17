@@ -313,6 +313,14 @@ change here must keep:
   section: a list's empty value is `[]`, never NULL, and a PATCH that sends
   null clears it to `[]`. A project's tools are the student's words for its
   stack, in order, kept beside the skills, never in place of them.
+- **`link_on_title` puts a project's link on its title** (KAN-892,
+  `e4bac6ea0c32`): `boolean NOT NULL DEFAULT false`, a projects-only
+  section field whose empty value is false (`schemas/bank.py`'s `_filled`:
+  any section may send false, only a project true; a PATCH null is
+  false). It stays when the link is cleared, and prints nothing without
+  one (`resume_render/CLAUDE.md`). The model has `default=False` beside the
+  server default, as `job_alerts_enabled` needed (notifications, below).
+  Apply the migration before the deploy: every entry INSERT names it.
 - **`bank_skills.position` is the student's order of their skills**
   (KAN-816, `e6a2c8f4b015`): nullable, null for a skill never ordered (a
   reading's, and every row before the migration), which lists after the

@@ -146,6 +146,8 @@ class ViewEntry:
     coursework: tuple[str, ...] = ()
     honors: str | None = None
     link: str | None = None
+    # The link on the title, not after the bar (KAN-892); only with a link
+    link_on_title: bool = False
     tools: tuple[str, ...] = ()  # a project's stack (KAN-738)
     issuer: str | None = None
     award_date: datetime.date | None = None
@@ -285,6 +287,8 @@ def build_view(bank: Any, choices: Choices) -> ResumeView:
                 coursework=tuple(row.coursework or ()) if choice.show_coursework else (),
                 honors=row.honors,
                 link=row.link,
+                # A row from before the column, or a test's, reads as off
+                link_on_title=bool(getattr(row, "link_on_title", False)),
                 tools=tuple(row.tools or ()),
                 issuer=row.issuer,
                 award_date=row.award_date,
@@ -332,7 +336,9 @@ def view_from_json(data: Mapping[str, Any]) -> ResumeView:
             **{k: datetime.date.fromisoformat(e[k]) if e[k] else None for k in _DATES},
             **{k: Decimal(e[k]) if e[k] is not None else None for k in _DECIMALS},
             "coursework": tuple(e["coursework"]),
-            # A snapshot kept before KAN-738 has no "tools", one before KAN-808 no "year_only"
+            # A snapshot kept before KAN-738 has no "tools", one before KAN-808
+            # no "year_only"; one before KAN-892 has no "link_on_title", which
+            # the dataclass's default reads as off
             "tools": tuple(e.get("tools", ())),
             "year_only": tuple(e.get("year_only", ())),
             # A snapshot kept before KAN-435 has no "marked"
@@ -374,7 +380,8 @@ def view_from_reading(entries: Iterable[Any], skills: Iterable[tuple[str, str | 
             # The draft's GPA is a float; a view's is a Decimal, as the bank's.
             gpa=None if d.gpa is None else Decimal(str(d.gpa)),
             gpa_scale=None if d.gpa_scale is None else Decimal(str(d.gpa_scale)),
-            coursework=tuple(d.coursework), honors=d.honors, link=d.link, tools=tuple(d.tools), issuer=d.issuer,
+            coursework=tuple(d.coursework), honors=d.honors, link=d.link,
+            link_on_title=bool(getattr(d, "link_on_title", False)), tools=tuple(d.tools), issuer=d.issuer,
             award_date=d.award_date, year_only=tuple(d.year_only),
             bullets=tuple(ViewBullet(next(ids), text) for text in d.bullets),
         ))

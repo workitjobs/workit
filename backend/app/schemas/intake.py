@@ -38,6 +38,16 @@ class IntakeDraft(EntryCreate):
     gpa: float | None = Field(None, gt=0, le=100)
     gpa_scale: float | None = Field(None, gt=0, le=100)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _link_on_title_is_a_projects(cls, data: object) -> object:
+        # A model's reply may send link_on_title true for any section, which
+        # EntryFields refuses whole; the card's own value is put back after
+        # (`intake.turn`), so here it only must not fail the turn (KAN-892)
+        if isinstance(data, dict) and str(data.get("section")) != "projects" and data.get("link_on_title"):
+            return {**data, "link_on_title": False}
+        return data
+
     # Named as EntryFields' validator, so it replaces that one: it must
     # cover every list EntryFields' covers (coursework, tools)
     @field_validator("coursework", "tools", "bullets", mode="before")

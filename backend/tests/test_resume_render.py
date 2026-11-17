@@ -255,6 +255,18 @@ def _one_row_view() -> ResumeView:
     return replace(VIEW, sections=sections)
 
 
+def _title_link_view(**changes) -> ResumeView:
+    '''Jake's sample with a project named by its site, its link on its
+    title, over a line of tools, as an upload reads "budgetbuddy.app |
+    Personal Finance Tracker".'''
+    project = ViewEntry(uuid.uuid4(), "projects", "budgetbuddy.app | Personal Finance Tracker",
+                        link="https://budgetbuddy.app", link_on_title=True,
+                        start_month=datetime.date(2025, 9, 1), end_kind="present",
+                        tools=("Next.js", "TypeScript", "Supabase (PostgreSQL)"),
+                        bullets=(ViewBullet(uuid.uuid4(), "Lead a 3-person team building a budgeting app"),))
+    return _with_entries(VIEW, replace(project, **changes))
+
+
 def test_a_heading_with_an_empty_second_row_is_one_row_place_then_dates() -> None:
     # KAN-503: the second row's right side sat alone on a line. One row
     # shows the place, then the dates, whichever row each came from
@@ -302,8 +314,8 @@ def test_the_word_file_prints_an_empty_second_row_heading_on_one_row() -> None:
     assert texts[at + 1] == "Built sites for three local businesses"
 
 
-@pytest.mark.parametrize("view", [VIEW, _long_view(), _tools_view(), _one_row_view()],
-                         ids=["one page", "two pages", "tools", "one row"])
+@pytest.mark.parametrize("view", [VIEW, _long_view(), _tools_view(), _one_row_view(), _title_link_view()],
+                         ids=["one page", "two pages", "tools", "one row", "link on title"])
 def test_position_markers_leave_the_page_unchanged(view) -> None:
     # The preview must be the file that downloads (ADR 0002): the markers
     # that place the editor's click targets may not move one glyph
@@ -1009,6 +1021,131 @@ def test_a_projects_link_prints_short_and_clicks_through():
     rendered = render(view, IDENTITY, "jakes")
     assert any(t.startswith("Maze Robot | HackSBU | github.com/jd/maze-robot") for t, _, _ in _text_lines(rendered.pdf))
     assert "https://github.com/jd/maze-robot" in _link_targets(rendered.pdf)
+
+
+# --- A project's link on its title (KAN-892) -----------------------------------
+
+def _link_rects(pdf: bytes) -> dict[str, list[tuple[float, float, float, float]]]:
+    '''Each link's target and where it clicks on page 1, as a box's
+    (x0, top, x1, bottom) from the page's top left.'''
+    from pypdf import PdfReader
+
+    page = PdfReader(io.BytesIO(pdf)).pages[0]
+    height = float(page.mediabox.height)
+    rects: dict[str, list] = {}
+    for annot in (a.get_object() for a in page.get("/Annots", [])):
+        if "/A" in annot:
+            x0, y0, x1, y1 = (float(v) for v in annot["/Rect"])
+            rects.setdefault(annot["/A"]["/URI"], []).append((x0, height - y1, x1, height - y0))
+    return rects
+
+
+def test_a_link_on_the_title_clicks_through_with_no_address_after_the_bar():
+    _tectonic_or_skip()
+    view = _title_link_view()
+    project = view.sections[-1].entries[-1]
+    rendered = render(view, IDENTITY, "jakes")
+    boxes = {(b.item_id, b.kind): b for b in rendered.boxes}
+
+    # The title prints as written, once, with no address after the bar
+    lines = _text_lines(rendered.pdf)
+    assert any(t.startswith("budgetbuddy.app | Personal Finance Tracker") for t, _, _ in lines)
+    assert sum(t.count("budgetbuddy.app") for t, _, _ in lines) == 1
+    assert rendered.missing_characters == ()
+    # No organization and no address: no tag box
+    assert {kind for item, kind in boxes if item == str(project.id)} == {"title", "dates", "tools"}
+
+    # The title's box covers its words, and the link clicks where the box is
+    title = boxes[(str(project.id), "title")]
+    assert title.text == "budgetbuddy.app | Personal Finance Tracker"
+    _, bbox = _line(lines, "budgetbuddy.app | Personal")
+    assert _inside(bbox, title)
+    (rect,) = _link_rects(rendered.pdf)["https://budgetbuddy.app"]
+    assert abs(rect[0] - title.x0) < 1.5 and abs(rect[2] - title.x1) < 1.5
+    # The link spans the line's full height; its middle is in the box
+    assert title.y0 < (rect[1] + rect[3]) / 2 < title.y1 and rect[3] - rect[1] < 2 * (title.y1 - title.y0)
+
+
+def test_a_link_on_the_title_keeps_the_organization_after_the_bar():
+    _tectonic_or_skip()
+    view = _title_link_view(title="Budget Buddy", organization="Signal Lab")
+    project = view.sections[-1].entries[-1]
+    rendered = render(view, IDENTITY, "jakes")
+    boxes = {(b.item_id, b.kind): b for b in rendered.boxes}
+
+    assert heading(project).tag == "Signal Lab"
+    assert boxes[(str(project.id), "organization")].text == "Signal Lab"
+    assert any(t.startswith("Budget Buddy | Signal Lab") for t, _, _ in _text_lines(rendered.pdf))
+    assert "budgetbuddy.app" not in _text(rendered.pdf)
+    (rect,) = _link_rects(rendered.pdf)["https://budgetbuddy.app"]
+    title = boxes[(str(project.id), "title")]
+    assert abs(rect[0] - title.x0) < 1.5 and abs(rect[2] - title.x1) < 1.5
+
+
+def test_the_choice_off_prints_the_address_after_the_bar_as_before():
+    # The bank's default: an older project prints as it did
+    project = _title_link_view(link_on_title=False).sections[-1].entries[-1]
+    assert heading(project).tag == "budgetbuddy.app"
+    assert heading(replace(project, link_on_title=True)).tag == ""
+    # With no link the choice prints nothing
+    bare = replace(project, link=None, link_on_title=True)
+    assert heading(bare).tag == ""
+    # A header with no email or link, so any \href would be the project's
+    assert r"\href" not in jakes_body(
+        ResumeView((ViewSection("projects", (bare,)),), ()), resume_render.HeaderIdentity(name="Jordan Rivera"), marks=False)
+
+
+def test_a_long_title_that_is_the_link_still_wraps_and_clicks_through():
+    # No underline on a linked title: an underline is a box, which never
+    # breaks, and a long title wraps before its dates (KAN-807)
+    _tectonic_or_skip()
+    view = _title_link_view(title="budgetbuddy.app | Personal Finance Tracker for Students on a Shared Budget "
+                                  "with Weekly Goals")
+    project = view.sections[-1].entries[-1]
+    rendered = render(view, IDENTITY, "jakes")
+    title = next(b for b in rendered.boxes if b.item_id == str(project.id) and b.kind == "title")
+    assert title.y1 - title.y0 > 20  # two lines
+    assert title.x1 <= 576 + 1
+    # The link covers both lines
+    rects = _link_rects(rendered.pdf)["https://budgetbuddy.app"]
+    assert len(rects) == 2 and rects[1][1] > rects[0][1]
+
+
+def test_the_word_file_links_the_title_and_prints_no_address():
+    from docx import Document
+
+    from app.services.resume_render.word import render_docx
+
+    doc = Document(io.BytesIO(render_docx(_title_link_view(), IDENTITY)))
+    paragraph = next(p for p in doc.paragraphs if p.text.startswith("budgetbuddy.app"))
+    assert paragraph.text == "budgetbuddy.app | Personal Finance Tracker\tSep. 2025 – Present"
+    (link,) = paragraph.hyperlinks
+    assert (link.address, link.text) == ("https://budgetbuddy.app", "budgetbuddy.app | Personal Finance Tracker")
+    assert link.runs[0].bold
+    # Off, the address prints after the bar as before, and nothing links
+    doc = Document(io.BytesIO(render_docx(_title_link_view(link_on_title=False), IDENTITY)))
+    paragraph = next(p for p in doc.paragraphs if p.text.startswith("budgetbuddy.app"))
+    assert paragraph.text.startswith("budgetbuddy.app | Personal Finance Tracker | budgetbuddy.app")
+    assert paragraph.hyperlinks == []
+
+
+def test_a_resume_sent_before_the_choice_hashes_the_same_while_it_is_off():
+    import dataclasses
+    import json
+
+    from app.services.sent_resumes import _identity, _page, content_hash
+
+    view = _title_link_view(link_on_title=False)
+    # The hash as it was made before KAN-892, when a view had no such field
+    kept_when_set = {"marked", "label", "layout", "tools"}
+    plain = dataclasses.asdict(view, dict_factory=lambda items: {
+        k: v for k, v in items if k != "link_on_title" and (k not in kept_when_set or v)})
+    payload = {"template": "jakes", "identity": _identity(IDENTITY), "view": plain, **_page(DEFAULT_PAGE)}
+    before = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+
+    assert content_hash(view, IDENTITY, "jakes") == before
+    # On, the PDF differs, and so does the hash: no repeat of the old file
+    assert content_hash(_title_link_view(), IDENTITY, "jakes") != before
 
 
 def _skills(*pairs: tuple[str, str | None]) -> list[ViewSkill]:

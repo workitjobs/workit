@@ -10,6 +10,7 @@ import io
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
@@ -34,6 +35,7 @@ from app.services.resume_render.fields import (
     one_row,
     phone_text,
     skill_lines,
+    title_link,
 )
 from app.services.resume_view import ResumeView, ViewEntry
 
@@ -52,12 +54,28 @@ def _paragraph(doc, *, space_after: float = 0, align=None):
     return p
 
 
-def _row(doc, left: str, right: str, *, bold: bool = False, italic: bool = False, tag: str = "") -> None:
-    '''One heading row: text on the left, a right-aligned tab for the right.'''
+def _linked(run, url: str) -> None:
+    '''`run` made a link to `url`, in its own look: python-docx has no call
+    for it, so the run moves into a w:hyperlink naming an external
+    relationship.'''
+    paragraph = run._parent
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True))
+    run._r.addprevious(link)
+    link.append(run._r)
+
+
+def _row(
+    doc, left: str, right: str, *, bold: bool = False, italic: bool = False, tag: str = "", link: str | None = None,
+) -> None:
+    '''One heading row: text on the left, a right-aligned tab for the right.
+    `link` makes the left text a link, as the PDF's title is (KAN-892).'''
     p = _paragraph(doc)
     p.paragraph_format.tab_stops.add_tab_stop(TEXT_WIDTH, WD_TAB_ALIGNMENT.RIGHT)
     run = p.add_run(left)
     run.bold, run.italic = bold, italic
+    if link:
+        _linked(run, link)
     if tag:
         p.add_run(" | ")
         p.add_run(tag).italic = True
@@ -94,7 +112,7 @@ def _entry(doc, entry: ViewEntry, page: PageSettings) -> None:
         _row(doc, h.title, h.right, bold=True)
         _row(doc, h.subtitle, h.subright, italic=True)
     else:
-        _row(doc, h.title, h.right, bold=True, tag=h.tag)
+        _row(doc, h.title, h.right, bold=True, tag=h.tag, link=title_link(entry))
         if h.subtitle:
             # A project's tools, on their own line as the PDF prints them
             _row(doc, h.subtitle, "", italic=True)

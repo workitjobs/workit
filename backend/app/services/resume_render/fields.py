@@ -148,9 +148,32 @@ def heading(entry: ViewEntry, date_format: str = "short", education_first: str =
         tag = entry.issuer or entry.organization or ""
     else:  # projects, awards, and a custom section's entries (KAN-498)
         # the link as the header prints one ("github.com/jd/robot"), not its
-        # whole address; the PDF makes it clickable (`jakes._entry`)
-        tag = " | ".join(x for x in (entry.organization, entry.link and link_text(entry.link)) if x)
+        # whole address; the PDF makes it clickable (`jakes._entry`). A link
+        # on the title (KAN-892) prints no address here.
+        link = tag_link(entry)
+        tag = " | ".join(x for x in (entry.organization, link and link_text(link)) if x)
     return Heading(entry.title, when, tag=tag, subtitle=tools(entry))
+
+
+def _one_row_link(entry: ViewEntry) -> str | None:
+    # Only a one-row heading prints a link: a project's (SECTION_FIELDS)
+    if entry.section in TWO_ROW or entry.section == "certifications":
+        return None
+    return entry.link or None
+
+
+def tag_link(entry: ViewEntry) -> str | None:
+    '''The link a heading prints after the bar, as its address: the
+    project's, unless the student put it on the title.'''
+    return None if entry.link_on_title else _one_row_link(entry)
+
+
+def title_link(entry: ViewEntry) -> str | None:
+    '''The link a heading's title carries (KAN-892): the project's, when
+    the student chose Put Link on Title, so "budgetbuddy.app | Personal
+    Finance Tracker" prints as they wrote it and clicks through. The title's
+    words and its box stay as they are.'''
+    return _one_row_link(entry) if entry.link_on_title else None
 
 
 def one_row(h: Heading, kinds: dict[str, str]) -> list[str] | None:

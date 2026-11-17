@@ -51,6 +51,10 @@ export type EntryFields<S extends EntrySection = EntrySection> = {
   coursework: string[];
   honors: string | null;
   link: string | null;
+  /** A project's link on its title in place of its address after the bar
+   *  (KAN-892): the resume prints the title clickable. Optional, as
+   *  `year_only`: a web live before the API that sends it reads it as off. */
+  link_on_title?: boolean;
   tools: string[];
   issuer: string | null;
   award_date: string | null;

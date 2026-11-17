@@ -2902,6 +2902,12 @@ in Docs (suggested answers in the chat, not a banner).
   same list as the API's `SECTION_FIELDS`: the field shows only there, and
   the API refuses tools on any other section (422). Each tool is at most 60
   characters and an entry holds at most 30; the API checks both.
+  **A project's Link has Put Link on Title under it** (KAN-892), a check
+  box in the look of a school's On this resume switches: on, the resume
+  prints the title as the link, with no address after the bar. It is
+  disabled until there is a link, and clearing the link keeps it. An
+  upload turns it on for a project titled by its site ("budgetbuddy.app |
+  Personal Finance Tracker"), which gets that site as its link.
   **Bullets read as the list they make** (KAN-249): each is a box with its
   bullet mark drawn in, and under them a dashed box of the same size, Add
   Bullet Point, whose + sits under the marks. The box it makes takes the

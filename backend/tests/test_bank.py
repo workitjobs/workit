@@ -604,6 +604,40 @@ async def test_only_a_project_holds_tools(student):
     assert (await client.post(f"{bank}/entries", json={**project, "tools": ["Go"] * 31})).status_code == 422
 
 
+# --- a project's link on its title (KAN-892) -----------------------------------
+
+
+async def test_a_project_puts_its_link_on_its_title_and_takes_it_off(student):
+    client, bank = student
+    res = await client.post(f"{bank}/entries", json={
+        "section": "projects", "title": "Budget Buddy", "link": "https://budgetbuddy.app"})
+    entry = res.json()
+    assert (res.status_code, entry["link_on_title"]) == (201, False)  # off unless chosen
+
+    res = await client.patch(f"{bank}/entries/{entry['id']}", json={"link_on_title": True})
+    assert (res.status_code, res.json()["link_on_title"]) == (200, True)
+    # Clearing the link keeps the choice for the next one
+    res = await client.patch(f"{bank}/entries/{entry['id']}", json={"link": None})
+    assert (res.json()["link"], res.json()["link_on_title"]) == (None, True)
+    # null turns it off, as it clears any field
+    res = await client.patch(f"{bank}/entries/{entry['id']}", json={"link_on_title": None})
+    assert (res.status_code, res.json()["link_on_title"]) == (200, False)
+    assert (await client.get(bank)).json()["entries"][0]["link_on_title"] is False
+
+
+async def test_only_a_project_puts_a_link_on_its_title(student):
+    client, bank = student
+    res = await client.post(f"{bank}/entries", json={"section": "awards", "title": "Dean's List",
+                                                     "link_on_title": True})
+    assert res.status_code == 422
+    # Off is every entry's empty value, so an edit form may send it anywhere
+    job = await client.post(f"{bank}/entries", json={"section": "experience", "title": "Intern",
+                                                     "link_on_title": False})
+    assert (job.status_code, job.json()["link_on_title"]) == (201, False)
+    res = await client.patch(f"{bank}/entries/{job.json()['id']}", json={"link_on_title": True})
+    assert res.status_code == 422
+
+
 async def test_a_year_alone_stays_a_year_until_its_date_changes(student):
     # KAN-808: the edit form sends every field on each save, so a date sent
     # again keeps its mark, and only a new month takes it off

@@ -430,6 +430,24 @@ would read "Marketing - May 2026" as a range.
 - More bullet glyphs are bullets (`_BULLET_GLYPHS_RE`: ➢ ► ▸ ➤ ✓ ✔ and Word's
   Symbol-font U+F0B7), and "* " opening a line. Not "■" or "❖", which also
   mark section headings.
+- **A project titled by its own site takes it as its link** (KAN-892,
+  `bank_import.with_title_link`, run in `tidy_drafts` on both readings):
+  "budgetbuddy.app | Personal Finance Tracker" keeps its title as written,
+  saves `https://budgetbuddy.app` as its link when it has none, and turns
+  on `link_on_title`, so the resume prints the line as the student wrote
+  it, clickable, with no second address after the bar. Before, neither
+  reader saved a link: this parser's `URL_RE` reads only a scheme or
+  github.com, and the model sees a bare host as text (the seam makes only
+  a scheme, "www." or a host with a path `[link]`). The address must start
+  the title and end it or meet a separator or bracket ("|", ":", " - ",
+  "(", `title_address` in this parser): a bare host only on a site's usual
+  ending (`SITE_ENDINGS`, the header's list), so "main.py | Script" is no
+  site, and a tool's name never is ("Socket.io | Chat", "ASP.NET", checked
+  against the skills catalog in `bank_import`), nor "Socket.io Chat App",
+  with no separator. A project whose link names the same site gets the
+  choice on and keeps its link; one whose link is another site keeps it
+  after the bar and the choice off. The confirm of a preview saves the
+  reading as sent, so a student who turned it off there keeps it off.
 - **Both readings end in `bank_import.tidy_drafts`**: a "|" in a title or
   organization spaced on both sides ("thinkwell (Pulp) |AI Platform"), and
   an entry the reading holds twice word for word kept once (a PDF editor

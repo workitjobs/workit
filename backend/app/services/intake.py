@@ -440,6 +440,10 @@ async def turn(
         # Validated as some other kind of entry: the card cannot take it.
         raise InvalidReply(INVALID)
     answer.draft = _keep_filled(_keep_withheld(answer.draft, draft), draft)
+    # Put Link on Title is the student's choice in the entry editor, never
+    # the model's: a reply leaves out False, which `_keep_filled` would not
+    # see as blank, and saving the visit took the choice off (KAN-892)
+    answer.draft.link_on_title = bool(draft and draft.link_on_title)
     # The code reads a month or a role the model dropped from the student's
     # line, and then writes the next question itself: the model's line asked
     # for it again. So does a model line asking for dates the card holds.
