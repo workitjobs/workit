@@ -39,8 +39,8 @@ class IntakeDraft(EntryCreate):
     gpa_scale: float | None = Field(None, gt=0, le=100)
 
     # Named as EntryFields' validator, so it replaces that one: it must
-    # cover every list EntryFields' covers (coursework, tools)
-    @field_validator("coursework", "tools", "bullets", mode="before")
+    # cover every list EntryFields' covers (coursework, minors, tools)
+    @field_validator("coursework", "minors", "tools", "bullets", mode="before")
     @classmethod
     def _null_is_empty(cls, value: object) -> object:
         # A live model sends null for a list it has nothing for, most often
@@ -54,7 +54,7 @@ class IntakeDraft(EntryCreate):
         return value
 
     @field_validator(
-        "organization", "location", "degree", "field_of_study", "honors", "link", "issuer",
+        "organization", "location", "degree", "field_of_study", "concentration", "honors", "link", "issuer",
         mode="before",
     )
     @classmethod

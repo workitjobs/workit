@@ -50,8 +50,6 @@ _MONTH_NAME = (r'(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|J
 _SAME_YEAR_RANGE_RE = re.compile(rf'\b({_MONTH_NAME})\s*[–\-—]\s*({_MONTH_NAME})\s+(\d{{4}})\b', re.IGNORECASE)
 # " - " between fields: "Company - Title - Dates" on one line
 DASH_FIELDS_RE = re.compile(r'\s+[–—-]\s+')
-# "Minor in Writing & Rhetoric", "Minor: Mathematics", ending at a field's end
-MINOR_RE = re.compile(r'\bMinors?\s*(?:in\b|:)\s*(.+?)(?=\s{2,}|\s*\||\s*;|\s+[–—-]\s|\s*\bGPA\b|\n|$)', re.IGNORECASE)
 
 # Section headings, from career-center guides (KAN-348). One term is one
 # section's name; a heading is terms joined by "&" or "and", and may end in
@@ -137,6 +135,80 @@ DEGREE_HONOR_RE = re.compile(
 _HONOR_AFTER_FIELD_RE = re.compile(rf",\s*({DEGREE_HONOR_RE.pattern})\b(?!\s*:)", re.IGNORECASE)
 
 
+# A minor or a concentration written beside the major (KAN-891): "Minor in
+# Economics", "Minors: Art and Music", "Double Minor in X", "Concentration in
+# HCI", "Specialization: AI/ML", "Emphasis in X", "Track: Systems". A part
+# starts at its word with "in" or ":", and takes what joins it to the text
+# before it (", ", " | ", "(", "with a", "and a"). Migration d0f6c68dae1d
+# holds a copy in Postgres's syntax (`_PART`): change the two together.
+_STUDY_PART_RE = re.compile(
+    r'\s*(?:[,;|–—-]\s*|\(\s*|\b(?:with|plus|and)\s+(?:an?\s+)?)?'
+    r'\b(?P<kind>(?:double\s+)?minors?|specialization|concentration|emphasis|track)\b\s*(?:in\b|:)\s*',
+    re.IGNORECASE,
+)
+# Where an education line's fields end, for finding a minor or concentration
+# written on its own: a PDF gap, "|", ";", a spaced dash, a line's end, "GPA"
+_STUDY_FIELDS_RE = re.compile(r'\s{2,}|\s*[|;\n]\s*|\s+[–—-]\s+|\s*\bGPA\b', re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Study:
+    """A field of study read apart (`split_study`)."""
+
+    major: str | None
+    minors: tuple[str, ...] = ()
+    concentration: str | None = None
+
+
+def _minor_items(value: str, plural: bool) -> list[str]:
+    # "Minors in Art and Music" names two; "Minor in Science and Society" one
+    parts = re.split(r'\s*,\s*(?:and\s+)?|\s+and\s+' if plural else r'\s*,\s*', value)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def split_study(text: str | None) -> Study:
+    """The major, the minors and the concentration a field of study holds
+    (KAN-891). Each has a field of its own, so the field of study keeps the
+    major alone, which a form's Discipline asks for; a second major stays
+    in it ("Computer Science and Economics"). The concentration keeps the
+    resume's word, capitalized ("Specialization in AI/ML"). Honors written
+    after a part stay with the major ("Computer Science, magna cum laude",
+    KAN-813). "Computer Science, minor in Economics" gives ("Computer
+    Science", ("Economics",), None)."""
+    if not text or not text.strip():
+        return Study(None)
+    parts = list(_STUDY_PART_RE.finditer(text))
+    if not parts:
+        return Study(text.strip())
+    honors: list[str] = []
+    minors: list[str] = []
+    concentrations: list[str] = []
+    for i, part in enumerate(parts):
+        value = text[part.end():parts[i + 1].start() if i + 1 < len(parts) else len(text)]
+        if honor := _HONOR_AFTER_FIELD_RE.search(value):
+            honors.append(honor.group(1))
+            value = value[:honor.start()]
+        value = value.strip(" \t,;|")
+        # "(Minor in Economics)": the bracket the part opened
+        if value.endswith(")") and value.count(")") > value.count("("):
+            value = value[:-1].rstrip(" ,;")
+        if not value:
+            continue
+        kind = " ".join(part["kind"].lower().split())
+        if "minor" in kind:
+            minors += _minor_items(value, plural=kind.endswith("s") or kind.startswith("double"))
+        else:
+            concentrations.append(f"{kind.capitalize()} in {value}")
+    major = text[:parts[0].start()].strip(" \t,;|–—-(")
+    major = ", ".join(x for x in (major, *honors) if x) or None
+    return Study(major, _once(minors), ", ".join(concentrations) or None)
+
+
+def _once(items: list[str]) -> tuple[str, ...]:
+    seen: set[str] = set()
+    return tuple(x for x in items if not (x.casefold() in seen or seen.add(x.casefold())))
+
+
 # A degree said only by its level ("Bachelor's", "a master's degree"): it
 # names no subject (Bachelor of Science, of Arts), so no resume prints it as
 # the degree. The Apply import leaves such a degree empty, and intake asks
@@ -179,12 +251,6 @@ DEGREE_FIELD_RE = re.compile(
     # "B.S. in X", "B.S., X", "Bachelor's in X", and after an abbreviation
     # the field with nothing between: "B.S. Computer Science"
     r'(?:\s+in\s+|,\s*|(?(abbr)\s+(?=[A-Z])|(?!)))(?P<field>[^|;,\n]+)',
-    re.IGNORECASE,
-)
-# "Specialization in AI/ML", "Concentration: Finance": kept after the major,
-# as a minor is
-SPECIALIZATION_RE = re.compile(
-    r'\b(Specialization|Concentration|Emphasis)\s*(?:in\b|:)\s*(.+?)(?=\s{2,}|\s*\||\s*;|\s+[–—-]\s|\s*\bGPA\b|\n|$)',
     re.IGNORECASE,
 )
 # catch bullet points; a hyphen before a digit is a minus sign ("-20%"), not one
@@ -823,17 +889,19 @@ def _parse_education(text: str) -> list[Education]:
                 # ended the field, and the honors were dropped (KAN-813)
                 if field and (honor := _HONOR_AFTER_FIELD_RE.match(degree_text, m.end("field"))):
                     field = f"{field}, {honor.group(1)}"
-        # "B.S. in Computer Science | Minor in Writing & Rhetoric": the minor goes
-        # after the major, since an entry has no field of its own for it, and it
-        # was dropped
-        minor = MINOR_RE.search(all_text)
-        if field and minor and "minor" not in field.lower():
-            field = f"{field}, minor in {minor.group(1).strip()}"
-        # a specialization the same way: "Computer Science, specialization in
-        # AI/ML" (the comma ended the field, and it was dropped)
-        special = SPECIALIZATION_RE.search(all_text)
-        if field and special and special.group(1).lower() not in field.lower():
-            field = f"{field}, {special.group(1).lower()} in {special.group(2).strip()}"
+        # The minors and the concentration go to fields of their own
+        # (KAN-891): "B.S. in Computer Science | Minor in Economics |
+        # Concentration in HCI" keeps "Computer Science" as the major. Until
+        # then a minor joined the major ("Computer Science, minor in
+        # Economics"), which a form's Discipline got whole. Each is read from
+        # the major's own text ("... with a Minor in X") and from any field of
+        # the entry's lines, a bullet's too ("• Minor in Economics").
+        study = split_study(field)
+        field, minors, concentration = study.major, list(study.minors), study.concentration
+        for piece in _STUDY_FIELDS_RE.split(all_text):
+            found = split_study(BULLET_RE.sub("", piece))
+            minors += found.minors
+            concentration = concentration or found.concentration
 
         # Description: coursework + other non-header lines
         desc_parts: list[str] = []
@@ -842,7 +910,11 @@ def _parse_education(text: str) -> list[Education]:
             if COURSEWORK_RE.match(stripped):
                 desc_parts.append(stripped)
             elif BULLET_RE.match(stripped):
-                desc_parts.append(BULLET_RE.sub("", stripped).strip())
+                line = BULLET_RE.sub("", stripped).strip()
+                # "• Minor in Economics" prints in the degree line now
+                if (only := split_study(line)).major is None and (only.minors or only.concentration):
+                    continue
+                desc_parts.append(line)
             elif desc_parts and (desc_parts[-1].endswith((",", ":")) or stripped[0].islower()
                                  or (COURSEWORK_RE.match(desc_parts[-1]) and len(desc_parts[-1]) >= 60
                                      and not desc_parts[-1].endswith("."))):
@@ -858,7 +930,8 @@ def _parse_education(text: str) -> list[Education]:
         desc = "\n".join(re.sub(r'\s{2,}', ' ', d) for d in desc_parts) if desc_parts else None
 
         results.append(Education(
-            institution=inst, degree=degree, field_of_study=field, location=location,
+            institution=inst, degree=degree, field_of_study=field, minors=list(_once(minors)),
+            concentration=concentration, location=location,
             gpa=gpa, gpa_scale=gpa_scale, start_date=start, end_date=end, year_only=years, description=desc,
         ))
     return results

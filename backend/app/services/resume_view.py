@@ -141,6 +141,10 @@ class ViewEntry:
     end_kind: str | None = None  # "month", "present", "expected"
     degree: str | None = None
     field_of_study: str | None = None
+    # Education's minors and concentration (KAN-891): empty, they stay out of
+    # a sent resume's hash (`sent_resumes._ONLY_SET`)
+    minors: tuple[str, ...] = ()
+    concentration: str | None = None
     gpa: Decimal | None = None
     gpa_scale: Decimal | None = None
     coursework: tuple[str, ...] = ()
@@ -280,6 +284,9 @@ def build_view(bank: Any, choices: Choices) -> ResumeView:
                 end_kind=_str(row.end_kind),
                 degree=row.degree,
                 field_of_study=row.field_of_study,
+                # A row from before the columns, or a test's, reads as none
+                minors=tuple(getattr(row, "minors", None) or ()),
+                concentration=getattr(row, "concentration", None),
                 gpa=row.gpa if choice.show_gpa else None,
                 gpa_scale=row.gpa_scale if choice.show_gpa else None,
                 coursework=tuple(row.coursework or ()) if choice.show_coursework else (),
@@ -332,8 +339,11 @@ def view_from_json(data: Mapping[str, Any]) -> ResumeView:
             **{k: datetime.date.fromisoformat(e[k]) if e[k] else None for k in _DATES},
             **{k: Decimal(e[k]) if e[k] is not None else None for k in _DECIMALS},
             "coursework": tuple(e["coursework"]),
-            # A snapshot kept before KAN-738 has no "tools", one before KAN-808 no "year_only"
+            # A snapshot kept before KAN-738 has no "tools", one before KAN-808 no "year_only",
+            # one before KAN-891 no "minors" or "concentration"
             "tools": tuple(e.get("tools", ())),
+            "minors": tuple(e.get("minors", ())),
+            "concentration": e.get("concentration"),
             "year_only": tuple(e.get("year_only", ())),
             # A snapshot kept before KAN-435 has no "marked"
             "bullets": tuple(ViewBullet(uuid.UUID(b["id"]), b["text"], b.get("marked")) for b in e["bullets"]),
@@ -371,6 +381,7 @@ def view_from_reading(entries: Iterable[Any], skills: Iterable[tuple[str, str | 
             id=next(ids), section=section, title=d.title, organization=d.organization, location=d.location,
             start_month=d.start_month, end_month=d.end_month, end_kind=_str(d.end_kind),
             degree=d.degree, field_of_study=d.field_of_study,
+            minors=tuple(d.minors), concentration=d.concentration,
             # The draft's GPA is a float; a view's is a Decimal, as the bank's.
             gpa=None if d.gpa is None else Decimal(str(d.gpa)),
             gpa_scale=None if d.gpa_scale is None else Decimal(str(d.gpa_scale)),

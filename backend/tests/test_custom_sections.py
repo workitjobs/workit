@@ -226,9 +226,11 @@ def test_a_resume_with_no_custom_section_hashes_as_before():
     from app.services.sent_resumes import _identity, content_hash
 
     # The hash before KAN-498: no label or layout key, no empty `marked`,
-    # and no empty `tools`, from before KAN-738
+    # no empty `tools`, from before KAN-738, and no empty `minors` or
+    # `concentration`, from before KAN-891
     view = dataclasses.asdict(VIEW, dict_factory=lambda items: {
-        k: v for k, v in items if k not in ("label", "layout") and (k not in ("marked", "tools") or v)})
+        k: v for k, v in items
+        if k not in ("label", "layout") and (k not in ("marked", "tools", "minors", "concentration") or v)})
     payload = {"template": "jakes", "identity": _identity(IDENTITY), "view": view}
     before = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
     assert content_hash(VIEW, IDENTITY, "jakes") == before

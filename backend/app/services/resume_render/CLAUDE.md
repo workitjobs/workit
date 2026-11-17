@@ -257,6 +257,17 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   toggle on a built resume: emptying the project's tools takes the line
   off every resume that shows it. Fit to One Page never cuts the line; it
   is part of its entry's height.
+- **A school's degree line names its minors and concentration after the
+  major** (KAN-891, `fields._degree_line`): "B.S. in Computer Science,
+  Minor in Economics, Concentration in Human-Computer Interaction", then
+  the college. "Minor" is capitalized; two minors or more are "Minors in
+  Art and Music" (`minors_text`). A concentration prints as stored, with
+  its own word and the first letter capitalized, or as "Concentration in
+  X" when the student typed the subject alone (`concentration_text`). The
+  PDF and the Word file read the same line. A view's empty `minors` and
+  `concentration` stay out of `sent_resumes.content_hash`, so a resume sent
+  before them still hashes the same, and an old snapshot reads them back as
+  none (`view_from_json`).
 - **A two-row heading with nothing at the left of its second row prints
   as one row** (KAN-503, `fields.one_row`): a school with no degree line,
   a job or club role with no organization. Drawn as two rows, the second

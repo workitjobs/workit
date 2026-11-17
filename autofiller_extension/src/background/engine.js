@@ -486,7 +486,12 @@ function workitProfile(profile, today) {
           degree_level_now: levelNow(school),
           // As written ("B.S."): the kind a list of kinds (BA, BS) picks by.
           degree_type: school.degree,
+          // The major alone (KAN-891): a minor and a concentration have fields of their own, so
+          // Discipline gets "Computer Science", never "Computer Science, minor in Economics".
           majors: school.field_of_study ? [school.field_of_study] : null,
+          // Only when the bank names some: an empty list tells the engine "none", which no bank
+          // read before KAN-891, or by a reading that missed the minor, can say.
+          minors: school.minors?.length ? school.minors : null,
           gpa_cumulative: school.gpa,
           gpa_scale: school.gpa_scale,
           start_date: school.start_month,

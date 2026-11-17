@@ -54,12 +54,18 @@ Grade = Annotated[Decimal, Field(gt=0, le=100, max_digits=5, decimal_places=2)]
 
 # The fields only one section holds. Any other section must leave them empty.
 SECTION_FIELDS: dict[bank_section, tuple[str, ...]] = {
-    bank_section.education: ("degree", "field_of_study", "gpa", "gpa_scale", "coursework", "honors"),
+    bank_section.education: (
+        "degree", "field_of_study", "minors", "concentration", "gpa", "gpa_scale", "coursework", "honors"),
     bank_section.projects: ("link", "tools"),
     bank_section.certifications: ("issuer",),
     bank_section.awards: ("award_date",),
 }
 _ALL_SECTION_FIELDS = {f for fields in SECTION_FIELDS.values() for f in fields}
+
+
+# Most minors one school holds (KAN-891): a triple minor is rare, and
+# every one prints on the degree line
+MAX_MINORS = 5
 
 
 # A date given as a year alone (KAN-808): stored as January of it, which no
@@ -79,7 +85,12 @@ class EntryFields(BaseModel):
     end_month: Month | None = None
     end_kind: entry_end_kind | None = None
     degree: Text | None = None
+    # The major alone (KAN-891): a form's Discipline gets it as it is
     field_of_study: Text | None = None
+    # Each minor's name ("Economics"), and the concentration with the
+    # resume's word ("Concentration in Human-Computer Interaction")
+    minors: list[Text] = Field(default_factory=list, max_length=MAX_MINORS)
+    concentration: Text | None = None
     gpa: Grade | None = None
     gpa_scale: Grade | None = None
     coursework: list[Text] = Field(default_factory=list, max_length=40)
@@ -94,7 +105,7 @@ class EntryFields(BaseModel):
     # is fixed once the entry exists, as `section` is.
     custom_section_id: UUID | None = None
 
-    @field_validator("coursework", "tools", "year_only", mode="before")
+    @field_validator("coursework", "minors", "tools", "year_only", mode="before")
     @classmethod
     def _null_is_empty(cls, value: object) -> object:
         # PATCH clears a field with null; a list's empty value is []
@@ -199,6 +210,8 @@ class EntryUpdate(BaseModel):
     end_kind: entry_end_kind | None = None
     degree: Text | None = None
     field_of_study: Text | None = None
+    minors: list[Text] | None = Field(None, max_length=MAX_MINORS)
+    concentration: Text | None = None
     gpa: Grade | None = None
     gpa_scale: Grade | None = None
     coursework: list[Text] | None = Field(None, max_length=40)
@@ -432,7 +445,9 @@ class ModelEntry(BaseModel):
     end_month: str | None = Field(None, description="YYYY-MM")
     end_kind: entry_end_kind | None = None
     degree: str | None = None
-    field_of_study: str | None = None
+    field_of_study: str | None = Field(None, description="the major alone")
+    minors: list[str] = Field(default_factory=list, description="each minor's name")
+    concentration: str | None = Field(None, description="with its word: Concentration in X")
     gpa: float | None = None
     gpa_scale: float | None = None
     coursework: list[str] = Field(default_factory=list)
@@ -442,7 +457,7 @@ class ModelEntry(BaseModel):
     award_date: str | None = Field(None, description="YYYY-MM")
     bullets: list[str] = Field(default_factory=list)
 
-    @field_validator("coursework", "tools", "bullets", mode="before")
+    @field_validator("coursework", "minors", "tools", "bullets", mode="before")
     @classmethod
     def _null_is_empty(cls, value: object) -> object:
         # Groq's gpt-oss sends coursework: null on a job; that is no courses,

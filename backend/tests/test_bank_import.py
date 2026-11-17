@@ -1693,7 +1693,20 @@ async def test_an_awards_giver_in_both_title_and_organization_leaves_the_title()
     assert (award.title, award.organization) == ("First Place, Regional Design Competition", "ASME")
 
 
-def test_a_minor_the_model_copied_as_written_reads_as_the_parser_writes_it():
+async def test_an_upload_saves_the_minor_and_concentration_and_the_bank_sends_the_major_alone(student, upload):
+    # KAN-891. GET /bank is what the extension fills a form's Discipline
+    # from (autofiller_extension engine.js: majors = [field_of_study])
+    from tests.test_minors import HCI, RESUME
+
+    client, applicant_id, bank = student
+    assert (await upload(client, applicant_id, RESUME)).status_code == 200
+    [school] = [e for e in (await client.get(bank)).json()["entries"] if e["section"] == "education"]
+    assert (school["field_of_study"], school["minors"], school["concentration"]) == (
+        "Computer Science", ["Economics"], HCI)
+
+
+def test_a_minor_the_model_left_in_the_major_goes_to_its_own_field():
+    # KAN-891: a form's Discipline got "Biology, minor in Writing & Rhetoric"
     from app.schemas.bank import ModelReading
     from app.services.bank_import import model_drafts
 
@@ -1703,20 +1716,25 @@ def test_a_minor_the_model_copied_as_written_reads_as_the_parser_writes_it():
         reading = ModelReading.model_validate({"entries": [
             {"section": "education", "title": "Riverside State University", "field_of_study": field},
         ]})
-        assert model_drafts(reading, text)[0].field_of_study == "Biology, minor in Writing & Rhetoric"
+        draft = model_drafts(reading, text)[0]
+        assert (draft.field_of_study, draft.minors) == ("Biology", ["Writing & Rhetoric"])
 
 
-def test_a_minor_in_a_phrase_of_its_own_is_kept_as_written():
-    # "with a Minor in" became "with a, minor in" (2026-11-12 audit)
+def test_a_minor_in_a_phrase_of_its_own_goes_to_its_own_field_too():
+    # "with a Minor in" became "with a, minor in" (2026-11-12 audit), and was
+    # kept as written until KAN-891 gave the minors a field
     from app.schemas.bank import ModelReading
     from app.services.bank_import import model_drafts
 
-    for field in ("Biology with a Minor in Chemistry", "Biology (Minor in Chemistry)", "Biology, Double Minor in Art and Music"):
+    for field, minors in (("Biology with a Minor in Chemistry", ["Chemistry"]),
+                          ("Biology (Minor in Chemistry)", ["Chemistry"]),
+                          ("Biology, Double Minor in Art and Music", ["Art", "Music"])):
         text = f"Education\nRiverside State University\nB.S. in {field}\n"
         reading = ModelReading.model_validate({"entries": [
             {"section": "education", "title": "Riverside State University", "degree": "B.S.", "field_of_study": field},
         ]})
-        assert model_drafts(reading, text)[0].field_of_study == field
+        draft = model_drafts(reading, text)[0]
+        assert (draft.field_of_study, draft.minors) == ("Biology", minors)
 
 
 def test_the_models_degree_stays_only_as_the_resume_writes_it():

@@ -919,7 +919,8 @@ def test_degree_first_swaps_educations_rows_and_their_click_targets() -> None:
     assert (first.title, first.subtitle) == (heading(school).subtitle, school.title)
     assert heading_fields("education", degree_leads(school, "degree"))["subtitle"] == "title"
 
-    nothing = replace(school, degree=None, field_of_study=None, organization=None)
+    # the sample school's minor is on its degree line too (KAN-891)
+    nothing = replace(school, degree=None, field_of_study=None, minors=(), organization=None)
     assert heading(nothing, "short", "degree").title == school.title
     assert not degree_leads(nothing, "degree")
 

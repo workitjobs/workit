@@ -20,7 +20,8 @@ import { holdsTools, savable, sectionOf, splitList, TOOL_COMMA, type EntryDraft 
  * edits a draft and hands the whole draft to `onSave`; the caller decides
  * whether that is a new entry or an edit, so intake and import can reuse it
  * with drafts that were never saved. Each section shows its own fields:
- * Education its degree, field of study, GPA and scale, coursework and honors;
+ * Education its degree, field of study, minors and concentration (KAN-891),
+ * GPA and scale, coursework and honors;
  * Projects its tools (KAN-738, `holdsTools`) and a link; Certifications an
  * issuer; Awards one date in place of the start and end.
  *
@@ -269,9 +270,27 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
             <TextField
               id={field("field-of-study")}
               label="Field of Study"
+              placeholder="Computer Science"
               maxLength={200}
               value={draft.field_of_study ?? ""}
               onChange={(e) => set({ field_of_study: text(e.target.value) })}
+            />
+            {/* Apart from the major (KAN-891), so a form's Discipline gets the
+                major alone. KAN-894 swaps Minors' box for a search picker. */}
+            <ListField
+              id={field("minors")}
+              label="Minors"
+              placeholder="Economics"
+              value={draft.minors ?? []}
+              onChange={(minors) => set({ minors })}
+            />
+            <TextField
+              id={field("concentration")}
+              label="Concentration"
+              placeholder="Concentration in Finance"
+              maxLength={200}
+              value={draft.concentration ?? ""}
+              onChange={(e) => set({ concentration: text(e.target.value) })}
             />
           </>
         )}

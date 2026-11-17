@@ -73,7 +73,7 @@ from app.schemas.profile import ApplicantProfileUpdate
 from app.scripts import import_apply_writing
 from app.services import apply_answers, bank, local_files
 from app.services.names import join_name
-from app.utils.resume_parser import is_degree_level
+from app.utils.resume_parser import is_degree_level, split_study
 
 PROFILE, POLICIES, ANSWERS = "applicant-profile.yaml", "policies.yaml", "answer-bank.yaml"
 # The policies the Fill engine reads (fill-engine src/rules.ts, planner.ts).
@@ -183,17 +183,41 @@ def _degree(school: dict, report: Report) -> str | None:
     return None
 
 
+def _study(school: dict) -> dict:
+    """Apply's majors and minors as WorkIt keeps them (KAN-891): the majors
+    as one field of study, since a second major stays in it ("Computer
+    Science and Economics"; the import kept the first alone until then), and
+    the minors in their own field, so a form's Discipline gets the majors
+    alone. A minor or a concentration written into a major goes to its own
+    field. A profile with no `minors` key leaves the bank's minors as they
+    are, as the Fill engine reads such a profile."""
+    majors: list[str] = []
+    minors = [str(m).strip() for m in school.get("minors") or [] if str(m).strip()]
+    concentration = None
+    for major in school.get("majors") or []:
+        study = split_study(str(major))
+        majors += [study.major] if study.major else []
+        minors += study.minors
+        concentration = concentration or study.concentration
+    out: dict[str, Any] = {"field_of_study": " and ".join(majors) or None}
+    if "minors" in school or minors:
+        seen: set[str] = set()
+        out["minors"] = [m for m in minors if not (m.casefold() in seen or seen.add(m.casefold()))]
+    if concentration:
+        out["concentration"] = concentration
+    return out
+
+
 async def _set_education(session: AsyncSession, applicant_id: uuid.UUID, facts: dict, report: Report) -> None:
     school = facts.get("education") or {}
     title = str(school.get("school") or "").strip()
     if not title:
         return
-    majors = school.get("majors") or []
     end = _month(school.get("expected_graduation"))
     changes = {
         "section": bank_section.education, "title": title,
         "degree": _degree(school, report),
-        "field_of_study": majors[0] if majors else None,
+        **_study(school),
         "gpa": school.get("gpa_cumulative"), "gpa_scale": school.get("gpa_scale"),
         "start_month": _month(school.get("start_date")), "end_month": end,
         "end_kind": None if end is None else

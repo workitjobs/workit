@@ -2894,6 +2894,16 @@ in Docs (suggested answers in the chat, not a banner).
   `TextAreaField` that grows with its text (`grow`) and turns a line break
   into a comma (a one-line field cut the list off), and a GPA has no spin
   arrows.
+  **A school has Minors and Concentration beside its major** (KAN-891):
+  under Degree and Field of Study, as a pair. Field of Study is the major
+  alone, which a form's Discipline gets; a second major stays in it
+  ("Computer Science and Economics"). Minors is a comma list as Coursework
+  is, until KAN-894 swaps it for a search picker with removable pills.
+  Concentration keeps the resume's word ("Concentration in Finance"); the
+  subject alone prints as "Concentration in X". The bank row's degree line
+  and the onboarding review (the same row and form) show both as the
+  resume prints them (`sections.ts`'s `degreeLine`, `minorsText`,
+  `concentrationText`, the API's `resume_render/fields.py`).
   **A project lists its tools** (KAN-738): Tools, under the dates, is a
   comma list as Coursework is, saved as the entry's `tools` in the order
   typed. A comma inside parentheses stays in its tool ("Supabase
