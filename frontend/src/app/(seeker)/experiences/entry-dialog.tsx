@@ -55,6 +55,10 @@ const REASON: Record<string, LeaveReason> = {
   "outside-press": "outside",
 };
 
+/** A dialog's close reason as a way out, for a dialog that routes them to
+ *  a step it holds (the resume review in Did You Apply?, KAN-895). */
+export const leaveReasonOf = (reason: string): LeaveReason => REASON[reason] ?? "close";
+
 /**
  * The frame both levels share. Mounted open: the caller mounts it to open
  * and unmounts it to close, so every opening starts fresh. Escape, the ×

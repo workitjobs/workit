@@ -161,22 +161,25 @@ def upload(monkeypatch):
     async def send(client, applicant_id, raw_text, *, replacing=None, filename="resume.pdf", preview=False,
                    replace_matching=False, removed_skills=(), reading=None):
         """With `replacing`, Import Updated Resume on that resume's row; with
-        `preview`, the parse preview, which saves nothing; with
+        `preview`, the parse preview, which saves nothing (with `replacing`
+        too, Import Updated Resume's preview, KAN-895); with
         `replace_matching`, the upload that confirms a preview (KAN-372),
-        and with `reading` the preview's reading it saves (KAN-732)."""
+        and with `reading` the preview's reading it saves (KAN-732), on the
+        upload or the replace."""
         async def extract(contents, ext):
             return raw_text
 
         monkeypatch.setattr("app.routers.resumes._extract", extract)
         files = {"file": (filename, b"%PDF-1.4 not really a pdf", "application/pdf")}
-        if replacing:
-            return await client.put(f"/applicants/{applicant_id}/resumes/{replacing}", files=files)
-        if preview:
-            return await client.post(f"/applicants/{applicant_id}/resumes/preview", files=files)
-        params = {"replace": "matching"} if replace_matching else None
         data = {"removed_skills": list(removed_skills)} if removed_skills else {}
         if reading is not None:
             data["reading"] = reading
+        if preview:
+            params = {"replacing": str(replacing)} if replacing else None
+            return await client.post(f"/applicants/{applicant_id}/resumes/preview", files=files, params=params)
+        if replacing:
+            return await client.put(f"/applicants/{applicant_id}/resumes/{replacing}", files=files, data=data or None)
+        params = {"replace": "matching"} if replace_matching else None
         return await client.post(f"/applicants/{applicant_id}/resumes", files=files, params=params, data=data or None)
 
     send.bucket = bucket
@@ -1090,6 +1093,89 @@ async def test_a_confirmed_reading_that_is_not_one_is_refused_before_anything_is
     assert res.status_code == 422
     assert upload.bucket.files == {}
     assert (await client.get(f"/applicants/{applicant_id}/resumes")).json() == []
+
+
+# --- every upload screen previews first (KAN-895) ------------------------------
+
+
+async def test_a_preview_of_a_file_already_uploaded_spends_no_ai_reading(student, upload, use_model):
+    client, applicant_id, _ = student
+    first = (await upload(client, applicant_id, MODEL_TEXT, filename="Jordan 2026.pdf")).json()
+    assert first["bank"]["read_by"] == "parser"  # every test's model is down until it installs one
+    fake = use_model(_reading())
+
+    body = (await upload(client, applicant_id, MODEL_TEXT, preview=True)).json()
+    assert body["duplicate_of"] == {"resume_id": first["id"], "name": "Jordan 2026.pdf"}
+    assert (body["entries"], body["skills"]) == ([], [])
+    # Never saved, so never read: the day's AI reading is still there, and
+    # the next new file asks the model.
+    assert fake.prompts == []
+    await upload(client, applicant_id, OTHER_TEXT, filename="resume-b.pdf")
+    assert len(fake.prompts) == 1
+
+
+async def test_an_updated_resumes_preview_is_no_duplicate_of_its_own_row(student, upload):
+    client, applicant_id, _ = student
+    first = (await upload(client, applicant_id, RESUME_TEXT)).json()
+    second = (await upload(client, applicant_id, OTHER_TEXT, filename="resume-b.pdf")).json()
+
+    # The same text in a new file is how a student swaps the file.
+    own = (await upload(client, applicant_id, RESUME_TEXT, preview=True, replacing=first["id"])).json()
+    assert own["duplicate_of"] is None
+    assert [e["title"] for e in own["entries"]][:2] == ["Riverside State University", "Mechanical Engineering Intern"]
+    # Another upload's text still is one, as the PUT refuses it.
+    other = (await upload(client, applicant_id, OTHER_TEXT, preview=True, replacing=first["id"])).json()
+    assert other["duplicate_of"] == {"resume_id": second["id"], "name": "resume-b.pdf"}
+
+
+async def test_a_preview_cannot_name_an_upload_that_is_not_the_students(student, upload, database):
+    client, applicant_id, _ = student
+    async with database() as session:
+        other = await _seed_applicant(session)
+    theirs = await _seed_resume(database, other, RESUME_TEXT)
+
+    res = await upload(client, applicant_id, OTHER_TEXT, preview=True, replacing=theirs)
+    assert res.status_code == 404
+
+
+async def test_an_updated_resume_saves_its_previews_reading_without_reading_again(student, upload, use_model):
+    client, applicant_id, bank = student
+    first = (await upload(client, applicant_id, RESUME_TEXT)).json()
+    fake = use_model(_reading())
+
+    preview = (await upload(client, applicant_id, MODEL_TEXT, preview=True, replacing=first["id"])).json()
+    assert preview["read_by"] == "model"
+    # The student leaves Wind Tunnel out and takes Excel off.
+    preview["entries"] = [e for e in preview["entries"] if e["title"] != "Wind Tunnel"]
+    res = await upload(
+        client, applicant_id, MODEL_TEXT, replacing=first["id"], filename="resume-v2.pdf",
+        reading=_confirming(preview), removed_skills=["Excel"],
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert (body["id"], body["original_filename"]) == (first["id"], "resume-v2.pdf")
+    # The preview spent the day's one reading; the replace asked no model.
+    assert (body["bank"]["read_by"], body["bank"]["uses_left"]) == ("model", 0)
+    assert len(fake.prompts) == 1
+
+    saved = (await client.get(bank)).json()
+    # What the student checked, in place of what the old file held.
+    assert [e["title"] for e in saved["entries"]] == ["Riverside State University", "Lab Assistant"]
+    assert [s["name"] for s in saved["skills"]] == ["MATLAB"]
+    # And Excel stays removed for later readings (KAN-369).
+    again = (await upload(client, applicant_id, MODEL_TEXT, preview=True, replacing=first["id"])).json()
+    assert "Excel" not in [s["name"] for s in again["skills"]]
+
+
+async def test_a_replace_whose_reading_is_not_one_keeps_the_old_file(student, upload):
+    client, applicant_id, bank = student
+    first = (await upload(client, applicant_id, RESUME_TEXT)).json()
+
+    res = await upload(client, applicant_id, OTHER_TEXT, replacing=first["id"], reading='{"entries": [{"title": ""}]}')
+    assert res.status_code == 422
+    listed = (await client.get(f"/applicants/{applicant_id}/resumes")).json()
+    assert [(r["id"], r["storage_path"]) for r in listed] == [(first["id"], first["storage_path"])]
+    assert len((await client.get(bank)).json()["entries"]) == 6
 
 
 async def test_an_updated_resume_is_read_by_the_model_too(student, upload, use_model):

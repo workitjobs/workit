@@ -13,6 +13,7 @@ import {
   type ResumeType,
 } from "@/components/resume-list";
 import { PrimaryBadge, RESUME_ROW, TypeBadge } from "@/components/resume-row";
+import type { ReadingReviewApi } from "@/components/resume-reading/reading-review";
 import { RESUME_ACCEPT, resumeFileError } from "@/components/resume-upload";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ import { NoMatches } from "@/components/ui/no-matches";
 import { cn } from "@/lib/cn";
 import { headerSummary } from "@/lib/import-summary";
 import { listBuiltResumes, type BuiltResume } from "@/lib/built-resume-actions";
-import { listResumes, replaceResume, uploadResume, type ResumeItem } from "@/lib/resume-actions";
+import { listResumes, type ResumeItem } from "@/lib/resume-actions";
 import { MAX_UPLOADS } from "@/lib/resume-limits";
 
 import { LocalDate } from "../local-time";
@@ -157,11 +158,15 @@ const TYPES: FacetOption[] = [...RESUME_TYPES];
  *  the student's uploads, for the limit; `onUploaded` reads the list again
  *  and picks the new file (or, on a duplicate, the one it matched);
  *  `onBusyChange` says when a file is on its way or waiting to replace
- *  one, so the dialog holds its own button. */
+ *  one, so the dialog holds its own button; `review`, the review the
+ *  screen draws (`useReadingReview`, KAN-895): a dialog of its own on a
+ *  page, a step of the dialog in one (`ReadingStep`), since the list sits
+ *  inside the screen's body and cannot draw over it. */
 export type PickerUpload = {
   uploads: ResumeItem[];
   onUploaded: (uploadedId: string) => Promise<void>;
   onBusyChange: (busy: boolean) => void;
+  review: ReadingReviewApi;
 };
 
 /** Under a page's list: the card's 18px padding and 1px border. */
@@ -412,12 +417,16 @@ function ThisJob() {
 
 /**
  * Upload Resume in a dialog's list row, the Resumes page's way (KAN-267):
- * under the limit the picked file uploads at once; at the limit it waits
+ * under the limit the picked file is read at once; at the limit it waits
  * under the row (`panel`) until the student picks an upload to replace
- * (Import Updated Resume: the old file's sent resumes keep a frozen copy),
- * since a dialog cannot send them to Resumes to delete one. `onSent` runs
- * once the list has the new file, so the list can clear what would hide
- * it. With no `upload`, the row has no button.
+ * (Import Updated Resume: the old file's sent resumes keep a frozen copy,
+ * and its entries in the bank give way to the new reading, which the panel
+ * says before anything is read), since a dialog cannot send them to Resumes
+ * to delete one. Either way the student checks the reading in the review
+ * (`upload.review`, KAN-895) before it is saved; a cancelled review keeps
+ * the panel, so the student can pick again. `onSent` runs once the list has
+ * the new file, so the list can clear what would hide it. With no
+ * `upload`, the row has no button.
  */
 function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
   const [waiting, setWaiting] = useState<File | null>(null);
@@ -432,7 +441,7 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
 
   if (!upload) return { button: null, panel: null };
-  const { uploads, onUploaded } = upload;
+  const { uploads, onUploaded, review } = upload;
 
   function pickFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -452,22 +461,25 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
 
   async function send(file: File, replace: string | null) {
     setUploading(true);
-    const fd = new FormData();
-    fd.append("file", file);
-    const { resume, error, duplicateOf } = replace
-      ? await replaceResume(replace, fd)
-      : await uploadResume(fd);
-    if (!resume && !duplicateOf) {
+    const old = uploads.find((r) => r.id === replace);
+    // Read, then checked in the review, then saved with that reading
+    const outcome = await review.start(
+      file,
+      replace ? { id: replace, name: old?.original_filename ?? "Uploaded resume" } : null,
+    );
+    if ("cancelled" in outcome) return setUploading(false);
+    if ("error" in outcome) {
       setUploading(false);
-      return setError(error ?? "Could not upload the resume.");
+      return setError(outcome.error);
     }
-    await onUploaded((resume?.id ?? duplicateOf) as string);
+    const resume = "saved" in outcome ? outcome.saved : null;
+    await onUploaded(resume?.id ?? ("duplicate" in outcome ? outcome.duplicate.id : ""));
     onSent();
     setUploading(false);
     setWaiting(null);
     setNote(
-      duplicateOf
-        ? `${error} It is picked under Uploaded.`
+      "duplicate" in outcome
+        ? `${outcome.duplicate.message} It is picked under Uploaded.`
         : // What its header filled on the profile (KAN-436)
           [
             `Uploaded ${file.name}. It is picked under Uploaded.`,
@@ -478,6 +490,9 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
     );
   }
 
+  // "Reading Resume…" while the file is read; the review then says the rest
+  const { reading } = review;
+
   const button = (
     <>
       <Button
@@ -487,7 +502,7 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
         onClick={() => inputRef.current?.click()}
         className="@xl:ml-auto"
       >
-        <UploadIcon className="size-4" /> {uploading ? "Reading Resume…" : "Upload Resume"}
+        <UploadIcon className="size-4" /> {reading ? "Reading Resume…" : "Upload Resume"}
       </Button>
       <input ref={inputRef} type="file" accept={RESUME_ACCEPT} onChange={pickFile} hidden />
     </>
@@ -500,7 +515,9 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
         <>
           <p className="text-note text-ink-muted">
             You have {MAX_UPLOADS} uploaded resumes, the most WorkIt keeps. Pick the one{" "}
-            {waiting.name} replaces. Applications sent with it keep a copy.
+            {waiting.name} replaces. Applications sent with it keep a copy. Its entries and skills
+            in your Experiences, with any edits you made to them, are replaced by what you check and
+            save from {waiting.name}.
           </p>
           <ResumeChoices
             legend="Upload to Replace"
@@ -527,7 +544,7 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
               onClick={() => void send(waiting, replacing)}
               disabled={uploading || replacing == null}
             >
-              {uploading ? "Reading Resume…" : "Replace It"}
+              {reading ? "Reading Resume…" : "Replace It"}
             </Button>
           </div>
         </>

@@ -422,16 +422,26 @@ Pick a Resume would have picked (tailored, else the default). Yes, I
 Applied stays off, over the list's skeleton (`ResumeListsSkeleton`, the
 three dialogs' one, KAN-561), until that list is in:
 before it, the pick is only a guess. **Upload Resume**, in the list's row
-beside the search and the Type filter (KAN-406), uploads the file the
-student sent (`uploadResume`, which reads it into Experiences as any
-upload does): the new resume is picked once the list reloads, under
-Uploaded, with the search and the filter cleared so nothing hides it, and a duplicate picks the one
-it matched, saying "Duplicate Resume found: <name>". **At the 5-upload
-limit** (`lib/resume-limits.ts`, the API's own) a file waits under the
-row while the student picks an upload to replace, then Replace It runs Import Updated
-Resume (`replaceResume`) on that row: the old file's sent resumes keep a
-frozen copy, so past applications lose nothing. Yes, I Applied stays off
-while an upload runs or a file waits. The hidden
+beside the search and the Type filter (KAN-406), reads the file the
+student sent and shows its reading for them to check before anything is
+saved (KAN-895; Resumes, "Every upload is checked first"): here the
+review is a step of the dialog, its body swapped for the review's head,
+cards and foot, never a dialog over it. Save Resume saves the file with
+the reading they checked (`uploadResume`'s `reading`): the new resume is
+picked once the list reloads, under Uploaded, with the search and the
+filter cleared so nothing hides it, and a duplicate, caught before any
+reading, picks the one it matched, saying "Duplicate Resume found:
+<name>". **At the 5-upload limit** (`lib/resume-limits.ts`, the API's own)
+a file waits under the row while the student picks an upload to replace,
+and the line above the choices says first that the upload's entries and
+skills in Experiences, with any edits made to them, give way to what they
+check and save from the new file (ADR 0005). Replace It reads the file
+(`previewResume` with `replacing`), the review says the same over its
+Save Resume, and Save Resume runs Import Updated Resume (`replaceResume`
+with the reading) on that row: the old file's sent resumes keep a frozen
+copy, so past applications lose nothing. A cancelled review leaves the
+file waiting. Yes, I Applied stays off while an upload runs or a file
+waits. The hidden
 steps stay in `jobs/apply-button.tsx`, commented out, with how to bring
 them back. What follows describes them as they were.
 Apply Now (`jobs/apply-button.tsx`,
@@ -3144,7 +3154,8 @@ with no proposals to accept and no Done (2026-10-25).
 - **The screen picks through the shared resume list** (KAN-318, KAN-406):
   `ResumeLists` from `jobs/resume-picker.tsx`, as every resume dialog
   does, with its search, Type filter and Upload Resume (the same limit,
-  replace step and duplicate rule) and the Uploaded, Generated and
+  replace step, duplicate rule and review, KAN-895: here the review is a
+  dialog of its own over the page, `ReadingDialog`) and the Uploaded, Generated and
   Tailored groups. A dropdown and a dropzone under it stood here first;
   the dropzone took more room than the list. It starts on the resume
   tailored to this job, else the primary unless that is tailored to
@@ -3546,10 +3557,29 @@ upload's page.
   closed. Any failure closes it and shows the message over the list. Until then the
   button's label read "Generating…" for the whole wait, about 3.6 s from a
   laptop, and nothing else moved.
-- **Uploads** in Your Uploaded Resumes: picking a file uploads it at once
-  (`uploadResume`); the API reads it itself, and the client never sends
-  parsed content. **A file whose text the student already uploaded is
-  refused** (KAN-267): nothing is kept, whenever and however the file was
+- **Uploads** in Your Uploaded Resumes: picking a file reads it first and
+  saves nothing (`previewResume`); the API reads it itself, and the
+  client sends back only what the student checked, which the API checks
+  as an Add (below). **Every upload is checked first** (KAN-895): the
+  review every upload screen shows (`components/resume-reading/`) opens
+  over the page as the experience bank's dialog (`BankDialog`): the file's
+  name over the hint "Check that every detail from your resume is here",
+  then the reading as onboarding's resume step draws it (`ReadingCards`:
+  a card per section with Experiences' rows, every entry open with its
+  pencil, Skills with their edit mode), and a foot with Cancel and Save
+  Resume. An entry's pencil opens Experiences' entry form as a step of the
+  dialog, with Back; its Delete leaves the entry out. Escape, the × and a
+  press outside ask "Discard This Reading?" across the foot (Keep It,
+  Discard Reading), since the reading may hold edits and a second reading
+  the same day is the parser's; Cancel discards at once. Save Resume
+  uploads the file with the reading as the student left it and the skills
+  they took out, and the API saves that without reading the file again:
+  one AI reading per upload. While the file is read the list's first row
+  says "Reading your resume…", and once saved "Saved" until the list has
+  it. Until KAN-895 every upload here saved at once, so a misread reached
+  the bank unchecked. **A file whose text the student already uploaded is
+  refused** (KAN-267), by the preview before any reading, so it spends no
+  AI reading: nothing is kept, whenever and however the file was
   exported again, and the same modal opens: "You Already Have This
   Resume. Your upload <name> has the same text." with the upload's card,
   its first page and Close (OK until KAN-817)
@@ -3579,7 +3609,7 @@ upload's page.
   the same: deleting an upload deletes its entries and skills, and the new
   upload brings its own (ADR 0005). Only the primary star does not carry
   over. The resume picker's replace at the 5-upload limit (Job posting
-  page) still uses `replaceResume`. The `ResumeUpload` component
+  page) still uses `replaceResume`, after the same review (KAN-895). The `ResumeUpload` component
   (`src/components/resume-upload.tsx`) is a pure dropzone + file preview —
   it knows nothing about upload logic or limits.
 - **The list** (`resumes/resume-list.tsx`) is one card that scrolls
@@ -4449,8 +4479,11 @@ with a Remove; Read Resume is disabled until one is picked, and Skip is the
 way on without one. **The student sees the reading before it is saved
 (KAN-372, ADR 0006; `onboarding/applicant/resume-step.tsx`).** Read Resume
 sends the file to `POST .../resumes/preview`, which saves nothing, and the
-step shows what it found: each entry by section (title, organization and
-dates, bullets), then the skills, each a tag with a × (Remove <name>,
+step shows what it found under the file's name: the review every upload
+screen shows (`ReadingCards`, KAN-895; Resumes, "Every upload is checked
+first"), a card per section with Experiences' rows, each entry's pencil
+opening the entry form (a dialog of its own here, as onboarding is a
+page), then the skills, whose edit mode shows a × on each (Remove <name>,
 KAN-369). A skill taken out goes with the upload as `removed_skills`: it is
 not saved, and no later reading or Tailor adds it again. The skills shown
 are only those the skills catalog knows. An entry an earlier upload already holds

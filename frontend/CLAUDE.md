@@ -3068,12 +3068,40 @@ are in `docs/auth.md`.
   so every upload screen says so while it waits: "Reading your resume…" on
   the dropzone (`components/resume-upload.tsx`) and the Resumes view's
   pending card, "Reading Resume…" or "Reading…" on a button (intake, the
-  resume picker, the Resumes view, onboarding's Read Resume). The summary
-  line adds "read with AI" when `read_by` is "model". **Onboarding's Save
-  Resume sends the preview back** (`uploadResume`'s `reading`, the API's
-  `reading` form field): the save keeps what the student checked and asks
-  AI for nothing more, since the day's one AI reading went to the preview.
-  **The preview looks and works as Experiences does** (KAN-732): a card per
+  resume picker, the Resumes view, onboarding's Read Resume), and only
+  while the file is read (`useReadingReview`'s `reading`): once the review
+  is up it says the rest. The summary
+  line adds "read with AI" when `read_by` is "model". **Every upload screen
+  reads first and saves what the student checked** (KAN-372 for
+  onboarding, KAN-895 for the rest): `previewResume` saves nothing but the
+  day's AI reading, the student checks the reading in one shared review,
+  and the save sends it back (`uploadResume`'s or `replaceResume`'s
+  `reading`, the API's `reading` form field), so it asks AI for nothing
+  more. **The review is one component, `components/resume-reading/`**:
+  `ReadingCards` (the cards, which every screen shows and any part the
+  review gains joins), `preview-entry.ts` (a preview entry in the row's and
+  the editor's shapes), `reading-state.ts` (pure, tested: what the preview
+  and the save answered, the edits), and `reading-review.tsx`
+  (`useReadingReview`, whose `start(file, replacing?)` reads, opens the
+  review and answers once it ends: saved, a duplicate, an error or
+  cancelled). Onboarding keeps its own state and draws `ReadingCards` in
+  its step with its own `EntryDialog`; every other screen draws the
+  review in the bank's dialog: a dialog of its own on a page
+  (`ReadingDialog`: the Resumes page, Tailor's Pick a Resume) and a step
+  of the dialog it opens in (`ReadingStep`, Did You Apply?), whose head
+  replaces the dialog's own and whose close hides the dialog's
+  (`dialog-step` in `globals.css`). A dialog that holds the step routes
+  Escape, its × and a press outside through the step's `guard`, which
+  asks "Discard This Reading?" (ApplyDialog and Tailor's Your Resume Is
+  Ready do); without it they would drop the reading unasked. An entry's
+  pencil opens the entry form as a step with Back, never a dialog over the
+  review. Only onboarding marks Replaces Earlier Copy, since only its save
+  sends `replaceMatching`. Import Updated Resume warns twice before it
+  saves (the picker's replace panel, the review's foot) that the new
+  reading replaces the old upload's entries with the student's edits
+  (ADR 0005). Import Again has no review (`backend/CLAUDE.md`, Import
+  Again, says why).
+  **The review looks and works as Experiences does** (KAN-732): a card per
   section with the bank's heading (`SectionMark`, the name) and rows
   (`EntryRow`, `(seeker)/experiences/entry-row.tsx`, which takes an entry's
   fields and bullets, saved or not), each entry's pencil in view, which
@@ -3089,7 +3117,7 @@ are in `docs/auth.md`.
   Experiences: the student checks all of a reading here, so none of it
   waits behind a press. No intro line:
   the headline says what to do. Edits change only the reading in the
-  browser (`onboarding/applicant/preview-entry.ts` turns preview entries
+  browser (`components/resume-reading/preview-entry.ts` turns preview entries
   into the row's and editor's shapes), and Save Resume waits while an entry
   is open in the form, since saving then dropped the typing. Never give
   the preview a row, editor, chips or controls of its own: its own row hid
@@ -3364,9 +3392,11 @@ are in `docs/auth.md`.
   onboarding: the file is already there.
 - **Onboarding shows a resume's reading before saving it** (KAN-372, ADR
   0006): `previewResume` (saves nothing), then `uploadResume(fd, {
-  replaceMatching: true })` on the student's Save Resume, which replaces
-  the other uploads' copies of the same entries. Every other upload screen
-  calls `uploadResume` plain and keeps ADR 0005's one-owner rule. Its
+  replaceMatching: true, reading })` on the student's Save Resume, which
+  replaces the other uploads' copies of the same entries. Every other
+  upload screen reads first too (KAN-895, `useReadingReview`), saves with
+  `reading` but never `replaceMatching`, and keeps ADR 0005's one-owner
+  rule. Its
   Profile step then saves the home `location` and the links through
   `updateProfile`, checked with `webLink` first, the same fields My Profile
   edits. Screen: `docs/screens.md`, Applicant onboarding.

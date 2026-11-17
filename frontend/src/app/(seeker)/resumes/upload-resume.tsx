@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, type ChangeEvent } from "react";
 
+import { ReadingDialog, useReadingReview } from "@/components/resume-reading/reading-review";
 import { PendingResumeCard, ResumeRow, type RowPick } from "@/components/resume-row";
 import { RESUME_ACCEPT, resumeFileError } from "@/components/resume-upload";
 import { type ImportResponse } from "@/lib/bank-actions";
@@ -15,7 +16,6 @@ import {
   getResumeFileUrl,
   renameResume,
   setPrimaryResume,
-  uploadResume,
   type ResumeItem,
 } from "@/lib/resume-actions";
 
@@ -33,15 +33,20 @@ const MAX_RESUMES = MAX_UPLOADS;
  * 2026-10-18), with a dropzone in a track beside its list and an "n of 5"
  * badge; drag and drop onto the page went with the dropzone.
  *
- * The picked file uploads at once, with the dropzone's checks
- * (`resumeFileError`); the API reads it into the experience bank (ADR
- * 0003), with AI first and the parser behind it (KAN-732, ADR 0007), so the
- * card says "Reading your resume…" for the few seconds that takes, and the
- * note says what went in and whether AI read it. Read It With AI, a button
- * beside the note, went with KAN-353.
+ * The picked file is read first, with the dropzone's checks
+ * (`resumeFileError`): the API reads it with AI first and the parser behind
+ * it (KAN-732, ADR 0007) and saves nothing, so the card says "Reading your
+ * resume…" for the few seconds that takes. Then the student checks the
+ * reading in the review every upload screen shows (`ReadingDialog`,
+ * KAN-895), and Save Resume uploads the file with the reading they checked,
+ * which the API writes into the experience bank (ADR 0003) without a second
+ * AI reading. The note then says what went in and whether AI read it. Read
+ * It With AI, a button beside the note, went with KAN-353. It saved at once
+ * until KAN-895, so a wrong reading reached the bank unchecked.
  * A file whose text the student already uploaded keeps nothing and opens
  * the duplicate pop-up (`onDuplicate`, ./duplicate-resume-dialog.tsx,
- * KAN-267), the one Generate opens. A newer version of a file is a delete
+ * KAN-267), the one Generate opens; the preview catches it before any AI
+ * reading. A newer version of a file is a delete
  * and an upload: a row's Import Updated Resume did that in one step until
  * KAN-362; the bank ends the same either way (ADR 0005: a delete takes the
  * upload's entries with it, a replace swapped them).
@@ -60,12 +65,16 @@ export function useResumeUpload({
   /** A file whose text an upload already has: that upload's id and name. */
   onDuplicate: (id: string, name: string) => void;
 }) {
-  // The name of the file in flight, or null.
+  // The name of the file in flight (read, checked, then saved), or null.
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   // What the last upload wrote into the experience bank.
   const [imported, setImported] = useState<ImportResponse | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const review = useReadingReview();
+  // Saved, while the list reads itself again: the pending row says so, not
+  // "Reading your resume…", which it said before the review
+  const [saved, setSaved] = useState(false);
 
   async function handleFile(file: File) {
     if (uploading !== null) return;
@@ -75,14 +84,17 @@ export function useResumeUpload({
     }
     setUploadError(null);
     setImported(null);
+    setSaved(false);
     setUploading(file.name);
-    const fd = new FormData();
-    fd.append("file", file);
     try {
-      const { resume, error, duplicateOf, duplicateName } = await uploadResume(fd);
-      if (duplicateOf) return onDuplicate(duplicateOf, duplicateName ?? "Uploaded resume");
-      if (error) return setUploadError(error);
-      if (resume?.bank) {
+      // Read, then checked in the review, then saved with that reading
+      const outcome = await review.start(file);
+      if ("duplicate" in outcome) return onDuplicate(outcome.duplicate.id, outcome.duplicate.name);
+      if ("error" in outcome) return setUploadError(outcome.error);
+      if ("cancelled" in outcome) return;
+      const resume = outcome.saved;
+      setSaved(true);
+      if (resume.bank) {
         setImported({ ...resume.bank, resume_id: resume.id, filename: resume.original_filename });
       }
       await reload();
@@ -136,16 +148,21 @@ export function useResumeUpload({
     </>
   );
 
-  // The file in flight, as the table's first row or the grid's first card.
+  // The file being read, as the table's first row or the grid's first
+  // card, and once saved until the list has it; not while its review is
+  // open, which says what is going on.
   const pending = (layout: "list" | "grid" = "list") => {
-    if (uploading === null) return false;
-    const card = <PendingResumeCard name={uploading} note="Reading your resume…" layout={layout} />;
+    if (uploading === null || !(review.reading || saved)) return false;
+    const note = saved ? "Saved" : "Reading your resume…";
+    const card = <PendingResumeCard name={uploading} note={note} layout={layout} />;
     return layout === "list" ? card : <li>{card}</li>;
   };
 
   return {
     pick,
     input,
+    // The review, open while a reading waits to be checked
+    review: <ReadingDialog review={review} />,
     notes,
     pending,
     uploading: uploading !== null,

@@ -58,6 +58,9 @@ The rules:
 - **The confirm saves what the preview showed.** Onboarding's Save Resume
   sends the preview's reading back as the form field `reading`; the upload
   checks it as an Add is checked and saves it, without a second reading.
+  Since KAN-895 every upload screen does, Import Updated Resume's PUT
+  too, and the preview checks for a duplicate before it reads, so a file
+  already uploaded spends no AI reading.
   ADR 0006 read the file twice because the parser gives the same entries
   each time; the model does not, and a second reading would meet the day's
   limit and give the confirm the parser's reading instead.
