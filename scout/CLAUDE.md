@@ -148,6 +148,19 @@ whole chain. `max_tokens=` caps the reply, reasoning included, and is sent
 only when given (as `max_tokens`, which Ollama, Groq and Gemini all accept);
 a reply the provider stops at its cap (`finish_reason` "length") raises
 `ReplyCutOff`, an `InvalidReply`, since its JSON is cut off.
+`temperature=` goes to every endpoint the chain tries, and only when given
+(0 included, though falsy); unset, no temperature is sent and each
+provider uses its own default, so every feature that does not ask keeps
+the behaviour it had. Only resume reading asks (0, KAN-889: copying a
+resume should read the same each time; `backend/app/utils/CLAUDE.md`, "The
+model reads first"). Gemini's compatibility endpoint with effort `minimal`,
+Groq's `gpt-oss-120b` and Groq's `gpt-oss-20b` with effort `low` all took
+0 on 2026-11-16. Google's Gemini 3 guide advises keeping its models at
+1.0, since a lower value can make a reply loop on hard reasoning tasks, and
+says Gemini 3.6 and later ignore the setting; a chain that moves past 3.5
+Flash-Lite reads at the provider's default whatever is sent. At 0, Groq's
+readings agreed and Gemini's varied as much as at its default (the numbers
+are in that section).
 
 `LLM.complete_schema(messages, schema, identity=...)` is the same call for
 a schema given as JSON data, not a Pydantic class: WorkIt Auto Apply's
@@ -295,7 +308,8 @@ at its cap), `complete_schema` (an answer outside the schema moves on and
 still costs, a 400 moves on, its tokens, no remote `$ref` fetched, an
 answer too deep to read, a failure log without the error's body;
 ScriptedLLM costs a token a character), the request body (a JSON schema, never `tool_choice`,
-`max_tokens` only when asked), the chain read from env, the reply cap
+`max_tokens` and `temperature` only when asked, a temperature to every
+endpoint tried; `ScriptedLLM.temperatures` records each), the chain read from env, the reply cap
 and the privacy mapping (`facts.py`). Tests of the system prompt's wording
 and the facts block's text were removed on purpose (2026-10-18); do not add
 them back. The tests that no identity data reaches the model stay.

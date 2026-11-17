@@ -114,6 +114,20 @@ async def test_a_turn_streams_the_reply_the_full_draft_and_the_uses_left(applica
     assert usage_line == {"type": "usage", "uses_left": 14}
 
 
+async def test_a_turn_sends_no_temperature():
+    # Only resume reading asks for one (0, KAN-889); intake writes, so it
+    # keeps the provider's default.
+    from workit_scout.identity import Identity
+    from workit_scout.schemas import ChatMessage
+
+    from app.models.dto import bank_section
+    from app.services import intake
+
+    fake = ScriptedLLM([reply()])
+    await intake.turn(bank_section.projects, [ChatMessage(role="user", content=SAID)], None, fake, identity=Identity())
+    assert fake.temperatures == [None]
+
+
 async def test_the_cards_edits_reach_the_model_with_each_turn(applicant, client):
     model = use_model([reply()])
     edited = {**DRAFT, "title": "Arm Controller v2"}

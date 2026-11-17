@@ -216,6 +216,7 @@ class LLM:
         *,
         identity: Identity,
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> T:
         """
         One whole reply, not streamed, as JSON checked against `schema`. Nothing
@@ -223,12 +224,14 @@ class LLM:
         be tried. A reply that fails the check is rejected, not repaired: the
         caller decides whether to ask again. `max_tokens` caps the reply,
         reasoning included; a reply stopped at the cap raises `ReplyCutOff`.
+        `temperature` goes to every endpoint tried; unset, none is sent and
+        each provider uses its own default.
         """
         messages = _deidentified(messages, identity)
         failure = OFFLINE
         for endpoint, client in self._endpoints:
             try:
-                text = await self._complete_json(client, endpoint, messages, schema, max_tokens)
+                text = await self._complete_json(client, endpoint, messages, schema, max_tokens, temperature)
             except (APIConnectionError, APIStatusError) as exc:
                 _log_failure(endpoint, exc)
                 if not _worth_another_try(exc):
@@ -315,9 +318,10 @@ class LLM:
         messages: Sequence[Message],
         schema: type[BaseModel],
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> str:
         text, _ = await self._complete_schema(
-            client, endpoint, messages, schema.__name__, schema.model_json_schema(), max_tokens
+            client, endpoint, messages, schema.__name__, schema.model_json_schema(), max_tokens, temperature
         )
         return text
 
@@ -329,11 +333,17 @@ class LLM:
         name: str,
         schema: dict[str, Any],
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> tuple[str, Spent]:
         """One structured reply's text and what it cost."""
         # `max_tokens`, not `max_completion_tokens`: Ollama, Groq and Gemini's
         # compatibility endpoint all accept it. Sent only when set.
-        limit = {"max_tokens": max_tokens} if max_tokens else {}
+        optional: dict[str, Any] = {"max_tokens": max_tokens} if max_tokens else {}
+        # Sent only when set, 0 included, so every other feature keeps the
+        # provider's default. Gemini (with `reasoning_effort` minimal) and
+        # Groq's gpt-oss took 0 live (KAN-889).
+        if temperature is not None:
+            optional["temperature"] = temperature
         # Not strict: providers disagree on which schemas strict mode accepts,
         # and the caller's check is what decides anyway.
         response = await client.chat.completions.create(
@@ -344,7 +354,7 @@ class LLM:
                 "json_schema": {"name": name, "schema": schema},
             },
             **_effort(endpoint),
-            **limit,
+            **optional,
         )
         choice = response.choices[0]
         if choice.finish_reason == "length":
