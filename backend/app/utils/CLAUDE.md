@@ -107,6 +107,16 @@ fields (`services/header_fill.py`, below).
   as "U.S." is no sentence end). An objective written above the first
   heading is a sentence, so it is never taken. "U.S. Citizen" is never
   taken either: Application Questions owns it and the header prints it.
+- **Links behind its words** (KAN-896): a link the file holds on a header
+  line counts after the text's own links, by the same LinkedIn and GitHub
+  rule (`header_links`: the link's words are on that line, and its own line
+  shares three in four of the shorter one's words, since plain mode can
+  split one line of the page in two; a project's "GitHub" on its own line
+  is no header link). An address the text already shows is read once
+  (`url_key`). The words a link covers are no free text: "LinkedIn |
+  GitHub" went to the Additional line before. A "mailto:" link gives the
+  email when the text shows none. An icon link with no words counts by its
+  line alone.
 - **Known ceilings**: US places only, as `_extract_location`; a headline
   under the name ("Computer Science Student") reads as free text.
 
@@ -366,6 +376,21 @@ would read "Marketing - May 2026" as a range.
 
 ### Projects and skills
 
+- **A project takes the file's link on its line** (KAN-896,
+  `bank_import.with_page_links`, on both readings): only when it has no
+  link, a link whose line holds every word of its title (common words
+  aside), never a header link or an address another entry already holds.
+  Where several do, a line that starts with the title wins, then a link on
+  the title's own words, then the first. So "Gitlytics" shown as a linked
+  name with no address printed keeps its link, which neither reader saw:
+  the model sees `[link]`, and `with_links` gives only the parser's link.
+  **A link's words at the title's end are its label** (`_without_label`):
+  after a "|", a spaced dash or in brackets ("Gitlytics | GitHub", "Budget
+  Buddy | TypeScript, Firebase | Demo") they come off, and the tools they
+  hid split out as a title's do (`title_and_tools`) and reach the skills.
+  WorkIt's own PDFs print a project's address after "|" and link it, so the
+  parser's "Gitlytics | github.com/..." reads "Gitlytics" with links, as
+  the model reads it. A file with no links reads as before.
 - **Undated projects** give `_split_entries` no date to split on, so
   `_split_undated_projects` splits them: where bullets carry markers, a plain
   line is a new project when it holds a "|" or opens a new sentence after a
@@ -526,7 +551,8 @@ Rules:
   `[link]`, so the model schema has no `link` field and a field holding a
   placeholder is emptied; `with_links` gives a model project the link of
   this parser's project with its title (word for word, or two words or more
-  as the start of the other's). When the first heading this parser knows
+  as the start of the other's), and `with_page_links` the file's link on
+  the project's line (KAN-896, Projects and skills above). When the first heading this parser knows
   (`section_of`) is in the first 12 lines, the model gets the text from it
   on (`_from_first_heading`), so a name the resume spells unlike the
   profile never reaches it; this parser drops that block too.
@@ -678,12 +704,43 @@ of the router so the router stays the HTTP layer. Two extractors:
     token is split everywhere it appears on that page. A re-upload of a
     resume this fixes has a new `text_hash`, so the duplicate check lets it
     through once.
+- **The links behind a PDF's words come beside the text** (KAN-896,
+  `services/pdf_links.py`). A resume that shows a link as a word ("GitHub",
+  "Portfolio", a project's name) keeps the address only in the page's link
+  annotation, which extraction never read, so the address was lost.
+  `page_links` reads each /Link annotation with a /URI and finds the words
+  under its rectangle by position (a word's middle inside it), from
+  `pdf_spaces`'s walk of the page's runs, each character measured by the
+  font's own widths. Each comes back as a `TextLink`
+  (`utils/resume_parser.py`): the address, the words it covers and the
+  whole line they sit on. Only http, https and mailto addresses are kept
+  (`TextLink.of`; a bare "www." gets "https://"), at most 100 a file. **A
+  page with no link annotations is never walked**, so it reads as before.
+  - **Beside the text, never in it**: `extract` answers `Extracted(text,
+    links)`. Written into `raw_text`, the addresses would change every
+    linked resume's `text_hash` (a re-upload of an old resume would then
+    pass the duplicate check once), and the model would still see each as
+    `[link]`. Nothing stores them: upload, the preview, Import Updated
+    Resume and Import Again each extract the file, so each has them. Import
+    Again on the stored text (Storage down), Tailor's one-time read and a
+    frozen sent resume read the text alone, with no links.
+  - **Readers match a link to the text by words, never by position**: the
+    text keeps no positions, and plain mode may split a line of the page
+    in two. `link_words` compares them (case, "|" and spacing aside). The
+    rules are in The header and Projects and skills above.
+  - **Ceilings:** a link over an image places itself by its line alone,
+    and only when it has words on it; text in a Form XObject is not walked
+    (as `pdf_spaces`); a rotated run is skipped.
 - **`extract_docx_text`** -- python-docx, iterating paragraphs and tables in
   document order. Restores bullet markers that Word stores as numbering
-  properties. Deduplicates merged table cells.
+  properties. Deduplicates merged table cells. Its hyperlinks
+  (`paragraph.hyperlinks`) come beside the text the same way (KAN-896),
+  each with its paragraph, or its single-line table row, as the line; a
+  link to a place in the document (no address) is left out.
 
-Both return `str | None`. Errors are logged and return `None` -- extraction
-failure does not block the upload.
+`extract_pdf` and `extract_docx` return `Extracted`; `extract_pdf_text` and
+`extract_docx_text` its text alone (`str | None`). Errors are logged and
+read as no text -- extraction failure does not block the upload.
 
 **A PDF edited in a PDF editor reads out of order in plain mode.** The editor
 writes each changed line as a new object at the end of the page's content

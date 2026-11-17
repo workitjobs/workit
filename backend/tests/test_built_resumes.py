@@ -17,6 +17,7 @@ from sqlalchemy import text
 from app.deps import get_current_account, token_applicant
 from app.main import app
 from app.schemas.auth import AccountType, AuthenticatedAccount
+from app.services.text_extraction import Extracted
 
 pytestmark = pytest.mark.anyio
 
@@ -471,7 +472,7 @@ async def test_five_uploads_and_no_sixth_however_many_are_generated(student, mon
 
 
 async def _no_text(contents, ext):
-    return ""
+    return Extracted("")
 
 
 async def test_a_tailored_resume_names_its_posting_and_says_when_it_has_closed(student, database):

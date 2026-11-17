@@ -1123,7 +1123,8 @@ Find files with a directory listing; these are the rules for where code goes.
   pool), `bank_import.read_resume` asks the model, checks every field it
   wrote against the resume's text (`_backed`), and takes project links,
   the words of any bullet the seam put a placeholder in
-  (`with_own_wording`) from the parser's reading, then combines the two
+  (`with_own_wording`) from the parser's reading, and a project's link
+  from the file's links behind its words (KAN-896), then combines the two
   entry by entry (`with_parsers_reading`: what the model left out comes
   from the parser, and the model's value wins where both have one); the merge rules are
   in `app/utils/CLAUDE.md`, "The model reads first". It saves the parser's reading when no use is
@@ -1320,7 +1321,9 @@ Find files with a directory listing; these are the rules for where code goes.
   partial unique index `resumes_text_hash_key` catches two uploads at
   once: the loser's commit fails, it removes its file and answers the same
   409. **Changing `_extract` or `text_hash` makes stored hashes stale**: a
-  re-upload of an old resume then gets through (never the reverse).
+  re-upload of an old resume then gets through (never the reverse). So the
+  links behind a file's words travel beside the text (KAN-896,
+  `text_extraction.Extracted`), never in it.
   Uploads from before KAN-267 have no hash (not backfilled). **Generate**
   (`generate(..., refuse_duplicate=True)`, the route only; Tailor's own
   Generate never refuses) compares the new resume's view with every built

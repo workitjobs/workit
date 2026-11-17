@@ -11,6 +11,7 @@ counts nothing.
 """
 
 import uuid
+from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from workit_scout.llm import LLM
@@ -19,6 +20,7 @@ from app.schemas.auth import AuthenticatedAccount
 from app.services.bank_import import Reading, read_resume
 from app.services.identity import load_identity
 from app.services.usage import Feature, count_use, uses_left
+from app.utils.resume_parser import TextLink
 
 
 async def read_upload(
@@ -27,12 +29,15 @@ async def read_upload(
     account: AuthenticatedAccount,
     raw_text: str | None,
     llm: LLM,
+    links: Sequence[TextLink] = (),
 ) -> tuple[Reading, int]:
-    """The reading, and the AI readings the student has left after it."""
+    """The reading, and the AI readings the student has left after it.
+    `links` are the file's links behind its words (KAN-896), which give a
+    project with no link its link."""
     left = await uses_left(session, applicant_id, Feature.PARSING)
     if left <= 0 or not raw_text:
-        return await read_resume(raw_text), left
-    reading = await read_resume(raw_text, llm, await load_identity(session, account))
+        return await read_resume(raw_text, links=links), left
+    reading = await read_resume(raw_text, llm, await load_identity(session, account), links)
     if reading.read_by == "model":
         await count_use(session, applicant_id, Feature.PARSING)
         left -= 1

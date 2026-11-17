@@ -20,6 +20,7 @@ import logging
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -32,14 +33,17 @@ from app.schemas.bank import SECTION_FIELDS, YEAR_DATES, DraftEntry, ModelReadin
 from app.services import skill_catalog
 from app.utils.resume_parser import (
     DEGREE_HONOR_RE,
+    TextLink,
     fix_symbols,
     gpa_matches,
+    header_links,
     is_tools_line,
     major_gpas,
     parse_resume,
     section_of,
     split_tools,
     tool_items,
+    url_key,
 )
 
 _SHORT, _LONG, _NAME = 200, 500, 60
@@ -507,7 +511,10 @@ class Reading:
     read_by: Literal["parser", "model"] = "parser"
 
 
-async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Identity | None = None) -> Reading:
+async def read_resume(
+    raw_text: str | None, llm: LLM | None = None, identity: Identity | None = None,
+    links: Sequence[TextLink] = (),
+) -> Reading:
     """An upload's reading: the model's, checked against the text, with the
     tools taken out of its titles, an award's giver in its organization and
     the parser's project links, combined with what the parser read that the
@@ -516,8 +523,11 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
     model is given (no AI reading left today) or there is no text, and when
     the model fails, answers in the wrong shape, runs past
     MODEL_WAIT_SECONDS or keeps no entry the text backs. Never raises: an
-    upload never fails because of its reading."""
+    upload never fails because of its reading. Either way a project with no
+    link takes the file's link on its line (`links`, `with_page_links`)."""
     entries, skills = read(raw_text)
+    if beside := with_page_links(entries, links, raw_text):
+        skills = skill_pairs(skills + [(tool, None) for tool in beside])
     parsed = Reading(entries, skills)
     if llm is None or identity is None or not raw_text:
         return parsed
@@ -537,6 +547,7 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
         return parsed
     drafts, tools = with_tools_split(drafts)
     drafts = with_parsers_reading(with_links(with_award_givers(drafts), entries), entries)
+    with_page_links(drafts, links, raw_text)  # its tools reach the skills as every project's do
     # The model's skills first, so its groups win; then each project's
     # tools, and the parser's skills, which the catalog already passed, so
     # a skill the model left out is kept.
@@ -874,3 +885,71 @@ def with_links(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> list[Draft
             (link for k, link in links.items() if starts(k, key) or starts(key, k)), None
         )
     return drafts
+
+
+def with_page_links(drafts: list[DraftEntry], links: Sequence[TextLink], raw_text: str | None) -> list[str]:
+    """Each project with no link takes the file's link on its line (KAN-896):
+    a link whose line holds every word of the project's title (common words
+    aside), not one on a header line (`header_links`), and not an address a
+    draft already holds. Where several do, the line that starts with the
+    title wins, then a link whose words are the title's own ("Gitlytics"
+    over "Demo"), then the first. The model sees every URL as [link] and
+    `with_links` matches by title, so a project the resume shows only as a
+    linked name ("Gitlytics", no address printed) had no link.
+
+    A link's words at the title's end, after a "|", a dash or in brackets,
+    are its label, not the name: "Budget Buddy | TypeScript, Firebase |
+    Demo" keeps "Budget Buddy", and the tools the label hid come out as a
+    title's tools do (`title_and_tools`). Changes the drafts in place and
+    returns those tools, for the skills."""
+    header = set(header_links(raw_text or "", links))
+    web = [link for link in links if link not in header and not link.url.lower().startswith("mailto:")]
+    if not web:
+        return []
+    held = {url_key(d.link) for d in drafts if d.link}
+    tools: list[str] = []
+    for draft in drafts:
+        if draft.section is not bank_section.projects:
+            continue
+        title = _own_words(draft.title)
+        on_line = [link for link in web if title and set(title) <= set(_own_words(link.line))]
+        if not draft.link and (free := [link for link in on_line if url_key(link.url) not in held]):
+            draft.link = max(free, key=lambda link: _link_score(link, title)).url
+            held.add(url_key(draft.link))
+        for link in on_line:
+            if url_key(link.url) == url_key(draft.link) and (cut := _without_label(draft.title, link.words)):
+                name, found = title_and_tools(cut)
+                draft.title = name or cut  # "| C++, Go" alone is no name
+                if name and found:
+                    draft.tools = draft.tools or _tools(found)
+                    tools += found
+                break
+    return tools
+
+
+def _own_words(text: str) -> list[str]:
+    return [w for w in _words(text) if w not in _COMMON]
+
+
+def _link_score(link: TextLink, title: list[str]) -> tuple[bool, bool]:
+    """A line that starts with the title first, then a link on the title's
+    own words."""
+    return _own_words(link.line)[:len(title)] == title, set(_words(link.words)) <= set(title)
+
+
+_LABEL_SEPARATORS = ("|", "•", "·", " – ", " — ", " - ")
+_BRACKETED_RE = re.compile(r"(.*?\S)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]\s*")
+
+
+def _without_label(title: str, words: str) -> str | None:
+    """The title less a link's words at its end ("Gitlytics | GitHub",
+    "Gitlytics (Demo)"); None when they are not there."""
+    label = _words(words)
+    if not label:
+        return None
+    for separator in _LABEL_SEPARATORS:
+        head, found, tail = title.rpartition(separator)
+        if found and head.strip() and _words(tail) == label:
+            return head.strip()
+    bracketed = _BRACKETED_RE.fullmatch(title)
+    return bracketed.group(1) if bracketed and _words(bracketed.group(2)) == label else None

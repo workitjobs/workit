@@ -1,7 +1,8 @@
 """Resumes under /applicants/{applicant_id}/resumes: upload, list, delete.
 
 Upload (POST) extracts text from a PDF or DOCX into `raw_text`, always from
-the file, reads it (`services/resume_reading.py`: the model first while the
+the file, with the links behind its words beside it (KAN-896: they give a
+project its link and fill the header's links, and are never stored), reads it (`services/resume_reading.py`: the model first while the
 student has an AI reading left today, the heuristic parser behind it;
 KAN-732, ADR 0007) and writes what it read into the experience bank with
 `services/bank.py`'s `import_upload`, as entries and skills the upload owns
@@ -174,8 +175,9 @@ async def preview_resume(
         contents, ext, _ = await _read_upload(file)
     except UploadRejected as exc:
         raise HTTPException(exc.status, str(exc)) from exc
-    raw_text = await _extract(contents, ext)
-    reading, _ = await read_upload(session, applicant_id, account, raw_text, llm)
+    extracted = await _extract(contents, ext)
+    raw_text = extracted.text
+    reading, _ = await read_upload(session, applicant_id, account, raw_text, llm, extracted.links)
     entries, skills = reading.entries, reading.skills
     # A skill the student removed is no longer offered (KAN-369).
     removed = await bank.removed_skills(session, applicant_id)
@@ -239,8 +241,10 @@ async def upload_resume(
     except UploadRejected as exc:
         raise HTTPException(exc.status, str(exc)) from exc
     # raw_text always comes from the file, never from the client. Read before
-    # the Storage upload, so a duplicate leaves no file behind.
-    raw_text = await _extract(contents, ext)
+    # the Storage upload, so a duplicate leaves no file behind. The file's
+    # links travel beside the text, never in it (KAN-896)
+    extracted = await _extract(contents, ext)
+    raw_text = extracted.text
     digest = text_hash(raw_text)
     if (same := await _duplicate_of(session, applicant_id, digest)) is not None:
         raise _duplicate(same)
@@ -254,7 +258,7 @@ async def upload_resume(
     if confirmed is not None:
         read, left = confirmed, await uses_left(session, applicant_id, Feature.PARSING)
     else:
-        read, left = await read_upload(session, applicant_id, account, raw_text, llm)
+        read, left = await read_upload(session, applicant_id, account, raw_text, llm, extracted.links)
     entries, skills = read.entries, read.skills
 
     resume_id = uuid.uuid4()
@@ -297,7 +301,7 @@ async def upload_resume(
         imported = await bank.import_upload(
             session, applicant_id, resume.id, entries, skills, replace_matching=replace == "matching")
         # The header fills the profile's empty fields, with the upload (KAN-436)
-        header = await header_fill.fill_from_header(session, applicant_id, raw_text)
+        header = await header_fill.fill_from_header(session, applicant_id, raw_text, extracted.links)
         await built_resumes.default_if_only(session, applicant_id)
         default_id = await _default_id(session, applicant_id)
         await session.commit()
@@ -342,12 +346,13 @@ async def replace_resume(
         contents, ext, mime = await _read_upload(file)
     except UploadRejected as exc:
         raise HTTPException(exc.status, str(exc)) from exc
-    raw_text = await _extract(contents, ext)
+    extracted = await _extract(contents, ext)
+    raw_text = extracted.text
     digest = text_hash(raw_text)
     if (same := await _duplicate_of(session, applicant_id, digest, besides=resume.id)) is not None:
         raise _duplicate(same)
     # Read before anything is written or stored, as upload does.
-    read, left = await read_upload(session, applicant_id, account, raw_text, llm)
+    read, left = await read_upload(session, applicant_id, account, raw_text, llm, extracted.links)
     entries, skills = read.entries, read.skills
     # The old file's sent resumes become a snapshot of its text (KAN-267),
     # read while the row still holds that text; it commits with the
@@ -387,7 +392,7 @@ async def replace_resume(
     try:
         # A newer file: its reading replaces what the old one held (ADR 0005).
         imported = await bank.import_upload(session, applicant_id, resume.id, entries, skills)
-        header = await header_fill.fill_from_header(session, applicant_id, raw_text)
+        header = await header_fill.fill_from_header(session, applicant_id, raw_text, extracted.links)
         default_id = await _default_id(session, applicant_id)
         await session.commit()
     except Exception as exc:

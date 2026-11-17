@@ -1,6 +1,8 @@
 import itertools
 import json
 import re
+import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -1261,6 +1263,71 @@ class HeaderReading:
     text: tuple[str, ...] = ()
 
 
+# A link's address WorkIt keeps: a web page, or an email behind "mailto:"
+_LINK_URL_RE = re.compile(r'(?:https?://|mailto:)[^\s<>"]+', re.IGNORECASE)
+_LINK_URL_MAX = 500  # a project's link field holds this much
+
+
+@dataclass(frozen=True)
+class TextLink:
+    """A link a resume's file holds behind its words (KAN-896): the address,
+    the words it covers ("GitHub", a project's name) and the whole line they
+    sit on. Extraction finds them beside the text (`services/pdf_links.py`,
+    a Word file's hyperlinks), never in it: the text and its hash stay as
+    they were. Readers match them to the text by words, since the text keeps
+    no positions."""
+
+    url: str
+    words: str
+    line: str
+
+    @classmethod
+    def of(cls, url: object, words: str, line: str) -> "TextLink | None":
+        """A link whose address WorkIt can keep: http, https or mailto, with
+        "https://" put before a bare "www." address. None for any other (an
+        internal jump, "tel:", "javascript:") or one too long to store whole."""
+        if isinstance(url, bytes):
+            url = url.decode("utf-8", "replace")
+        url = str(url or "").strip()
+        if url.lower().startswith("www."):
+            url = f"https://{url}"
+        if len(url) > _LINK_URL_MAX or not _LINK_URL_RE.fullmatch(url):
+            return None
+        return cls(url, " ".join(words.split()), " ".join(line.split()))
+
+
+def link_words(text: str) -> list[str]:
+    """Lower-case words and numbers, which is how a link's words and line
+    are matched to the text: "|", spacing and case aside."""
+    return re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold())
+
+
+def url_key(url: str | None) -> str:
+    """What two addresses are compared by: no scheme, "www." or trailing
+    slash, in any case."""
+    return re.sub(r'^(?:https?://)?(?:www\.)?', "", (url or "").strip(), flags=re.IGNORECASE).rstrip("/").casefold()
+
+
+def header_links(raw_text: str, links: Sequence[TextLink]) -> list[TextLink]:
+    """The links on the resume's header lines (`header_lines`): a link whose
+    words are on a header line, and whose own line shares three in four of
+    the shorter one's words with it, since plain mode can split one line of
+    the page into two. A link with no words (an icon) needs the line alone.
+    A project's "GitHub" link is on its own line, which shares only that
+    word with the header's."""
+    if not links:
+        return []
+    lines = [link_words(line) for line in header_lines(raw_text)]
+
+    def on(link: TextLink, words: list[str]) -> bool:
+        anchor, own, theirs = link_words(link.words), set(link_words(link.line)), set(words)
+        if anchor and not any(words[i:i + len(anchor)] == anchor for i in range(len(words))):
+            return False
+        return bool(own and theirs) and len(own & theirs) * 4 >= min(len(own), len(theirs)) * 3
+
+    return [link for link in links if any(on(link, words) for words in lines)]
+
+
 def header_lines(raw_text: str) -> list[str]:
     """The lines above the first heading, when it is in the first
     HEADER_LINES lines; none when no heading is there."""
@@ -1291,15 +1358,28 @@ def _phrase(piece: str) -> str | None:
     return piece
 
 
-def read_header(raw_text: str) -> HeaderReading:
+def _link_kind(url: str) -> str | None:
+    host = re.sub(r'^https?://(?:www\.)?', "", url, flags=re.IGNORECASE).lower()
+    return "linkedin" if host.startswith("linkedin.com") else ("github" if host.startswith("github.com") else None)
+
+
+def read_header(raw_text: str, file_links: Sequence[TextLink] = ()) -> HeaderReading:
     """The resume's header read by rules: the first email and phone, a
     "City, ST" place, the LinkedIn and GitHub links, the other links, and
     the short phrases left (a clearance, "Open to relocation"). The first
     line is the name and is skipped unless it holds a contact detail; a
-    sentence (an objective written above the first heading) is never kept."""
+    sentence (an objective written above the first heading) is never kept.
+
+    `file_links` are the links the file holds behind its words (KAN-896).
+    Those on a header line (`header_links`) count after the text's own: a
+    "GitHub" link is the GitHub link, and the words it covers are no free
+    text, which put "LinkedIn | GitHub" on the Additional line. A "mailto:"
+    link gives the email when the text shows none."""
     found: dict[str, str] = {}
     links: list[str] = []
     text: list[str] = []
+    in_header = header_links(raw_text, file_links)
+    anchors = {tuple(link_words(link.words)) for link in in_header} - {()}
     for at, line in enumerate(header_lines(raw_text)):
         # A line that reads as a sentence is an objective or a summary
         if len(line.split()) > 2 * _HEADER_TEXT_WORDS and not _HEADER_SPLIT_RE.search(line):
@@ -1313,9 +1393,7 @@ def read_header(raw_text: str) -> HeaderReading:
             piece = _HEADER_EMAIL_RE.sub(" ", piece)
             for match in _HEADER_URL_RE.finditer(piece):
                 url = _link(match.group(0))
-                host = re.sub(r'^https?://(?:www\.)?', "", url, flags=re.IGNORECASE).lower()
-                kind = "linkedin" if host.startswith("linkedin.com") else (
-                    "github" if host.startswith("github.com") else None)
+                kind = _link_kind(url)
                 if kind and kind not in found:
                     found[kind] = url
                 elif url not in links:
@@ -1332,8 +1410,23 @@ def read_header(raw_text: str) -> HeaderReading:
                 continue
             if name_line or _HEADER_STREET_RE.match(piece):
                 continue
+            if tuple(link_words(piece)) in anchors:
+                continue  # a link's words: the link is read below
             if (phrase := _phrase(piece)) and phrase not in text:
                 text.append(phrase)
+    for link in in_header:
+        if link.url.lower().startswith("mailto:"):
+            email = _HEADER_EMAIL_RE.match(link.url)
+            if email and "email" not in found:
+                found["email"] = email.group(1)
+            continue
+        if url_key(link.url) in {url_key(u) for u in (found.get("linkedin"), found.get("github"), *links) if u}:
+            continue
+        kind = _link_kind(link.url)
+        if kind and kind not in found:
+            found[kind] = link.url
+        else:
+            links.append(link.url)
     return HeaderReading(
         email=found.get("email"), phone=found.get("phone"), location=found.get("location"),
         linkedin=found.get("linkedin"), github=found.get("github"),
