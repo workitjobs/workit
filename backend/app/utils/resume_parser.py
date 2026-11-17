@@ -250,14 +250,16 @@ def parse_resume(raw_text: str) -> ParsedResume | None:
     sections = _split_sections(text, headings)
     if not sections:
         return None
+    skills, listed_certs = _parse_skills(sections.get("skills", ""))
     return ParsedResume(
         education=_parse_education(sections.get("education", "")),
         experience=_parse_experience(sections.get("experience", "")),
-        skills=_parse_skills(sections.get("skills", "")),
+        skills=skills,
         # the bank has no Publications section: a paper is a project (KAN-348)
         projects=_parse_projects(sections.get("projects", ""))
         + _parse_publications(sections.get("publications", "")),
-        certifications=_parse_certifications(sections.get("certifications", "")),
+        # and a "Certificates:" line under Skills lists certifications (KAN-890)
+        certifications=_parse_certifications(sections.get("certifications", "")) + listed_certs,
         # club roles read like jobs: organization, role, dates, bullets
         leadership=_parse_experience(sections.get("leadership", "")),
         awards=_parse_awards(sections.get("awards", "")),
@@ -968,12 +970,9 @@ def _parse_experience(text: str) -> list[Experience]:
     return results
 
 
-def _skill_items(text: str) -> list[str]:
-    """The names in a skills list: split at commas, semicolons, bars and
-    bullets, never inside brackets, and a name with a list in brackets is
-    the name and each item ("React (Next.js, Redux)" is three). Split at
-    commas alone, "Python | Java | C++" and "Python; Java" read as one
-    unknown name each, and "React (Next.js" and "Redux)" both fell out."""
+def _list_items(text: str) -> list[str]:
+    """A list's items as written: split at commas, semicolons, bars and
+    bullets, never inside brackets."""
     items, current, depth = [], [], 0
     for ch in text:
         if ch in "([":
@@ -986,8 +985,17 @@ def _skill_items(text: str) -> list[str]:
         else:
             current.append(ch)
     items.append("".join(current))
+    return [i for i in (i.strip() for i in items) if i]
+
+
+def _skill_items(text: str) -> list[str]:
+    """The names in a skills list: split at commas, semicolons, bars and
+    bullets, never inside brackets, and a name with a list in brackets is
+    the name and each item ("React (Next.js, Redux)" is three). Split at
+    commas alone, "Python | Java | C++" and "Python; Java" read as one
+    unknown name each, and "React (Next.js" and "Redux)" both fell out."""
     names: list[str] = []
-    for item in (i.strip() for i in items):
+    for item in _list_items(text):
         listed = re.fullmatch(r'(.*?)\s*\((.*[,;].*)\)', item)
         if listed:
             names += [listed[1].strip(), *(x.strip() for x in re.split(r'[,;]', listed[2]))]
@@ -998,12 +1006,21 @@ def _skill_items(text: str) -> list[str]:
 
 # "Languages – Python, Java": a short label before a spaced dash, then a list
 _DASH_LABEL_RE = re.compile(r'^([A-Za-z][A-Za-z &/+]{1,30}?)\s+[–—-]\s+(.*[,;|].*)$')
+# A skills line that lists certifications, not skills (KAN-890):
+# "Certificates:", "Certifications:", "Licenses & Certifications:"
+_CERT_WORD = r'(?:certificat(?:es?|ions?)|certs?|licen[cs]es?)'
+_CERT_LABEL_RE = re.compile(rf'(?:professional\s+)?{_CERT_WORD}(?:\s*(?:&|and|/|,)\s*{_CERT_WORD})*', re.IGNORECASE)
 
 
-def _parse_skills(text: str) -> list[Skill]:
+def _parse_skills(text: str) -> tuple[list[Skill], list[Certification]]:
+    """The skills, and the certifications a skills line lists under its own
+    label ("Certificates: AWS Certified Cloud Practitioner, ..."), one per
+    item as written. Read as skills, the catalog dropped every one of them,
+    so a certificate the model missed was saved nowhere (KAN-890)."""
     if not text.strip():
-        return []
+        return [], []
     results: list[Skill] = []
+    certs: list[Certification] = []
     category: str | None = None
     wrapped = False  # the line above ended in a comma: this line continues its list
     for line in text.splitlines():
@@ -1020,6 +1037,11 @@ def _parse_skills(text: str) -> list[Skill]:
             else:
                 rest = line
             wrapped = line.endswith(",")
+            if _CERT_LABEL_RE.fullmatch(category):
+                # each item as written: "NSF I-Corps (Customer Discovery)"
+                # keeps its brackets, which name the certificate
+                certs += [Certification(cert_name=name) for name in _list_items(rest)]
+                continue
             for name in _skill_items(rest):
                 results.append(Skill(skill_name=name, category=category))
         else:
@@ -1028,7 +1050,12 @@ def _parse_skills(text: str) -> list[Skill]:
             # two-column skill lists put several bullets on one line
             for name in _skill_items(line):
                 results.append(Skill(skill_name=name))
-    return results
+    return results, certs
+
+
+# "Signal Lab Website | Research Group Site  2024": a year alone after a PDF
+# gap ends a project's line (KAN-890)
+_GAP_YEAR_RE = re.compile(r'\s{2,}((?:19|20)\d{2})\s*$')
 
 
 def _parse_projects(text: str) -> list[Project]:
@@ -1044,7 +1071,11 @@ def _parse_projects(text: str) -> list[Project]:
         first = lines[0]
         start, end = _parse_date_range(first)
         years = _years_only(first)
-        name = BARE_DATE_RE.sub("", DATE_RANGE_RE.sub("", first)).strip().rstrip(",").rstrip("–—-").strip()
+        # A year alone is the date, as a month and year alone is: the end.
+        # It stayed in the name ("... Research Group Site 2024").
+        if start is None and end is None and (gap_year := _GAP_YEAR_RE.search(first)):
+            end, years, first = date(int(gap_year[1]), 1, 1), ["end_date"], first[:gap_year.start()]
+        name =BARE_DATE_RE.sub("", DATE_RANGE_RE.sub("", first)).strip().rstrip(",").rstrip("–—-").strip()
         technologies: list[str] = []
         name, technologies = split_tools(name)
         # "Name (C++, Python)"

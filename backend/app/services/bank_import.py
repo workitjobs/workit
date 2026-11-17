@@ -417,6 +417,14 @@ def model_drafts(reading: ModelReading, text: str | None = None) -> list[DraftEn
                 raw[field] = f"{raw[field].strip()}-01"
                 # and it prints as the year, not as January of it (KAN-808)
                 raw["year_only"].append(field)
+        # One date sent as a start with an end that needs a month and none
+        # given ("2024", no end, "month"): the entry check dropped every
+        # date, and a project dated "2024" lost its year in 2 of 5 readings
+        # (KAN-890). It is the end, as the parser reads a date alone.
+        if raw["start_month"] and raw["end_month"] is None and raw["end_kind"] in (
+                entry_end_kind.month, entry_end_kind.expected):
+            raw.update(start_month=None, end_month=raw["start_month"])
+            raw["year_only"] = ["end_month" if f == "start_month" else f for f in raw["year_only"]]
         if raw["section"] is bank_section.education:
             raw["bullets"] = _gpa_kept(raw["bullets"])
             # "Honors" alone, or "magna cum laude", is the degree's: it goes
@@ -708,7 +716,8 @@ _SECTION_ONLY = {f for fields in SECTION_FIELDS.values() for f in fields}
 def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
     """The twin's empty fields from the parser's entry, never one the model
     filled: the dates when the model gave none (a paper's year), a start the
-    model left out of the same span, the award date, the location, link,
+    model left out of the same span, the whole span when the model's one
+    date is where it starts, the award date, the location, link,
     degree, field, GPA and courses. A fill that breaks the entry's rules (an
     end before the start) is skipped. Never the title or organization: on a
     layout the parser misreads, those are where its mistakes are."""
@@ -726,6 +735,12 @@ def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
             fill.update(start_month=entry.start_month, end_month=entry.end_month, end_kind=entry.end_kind)
     elif twin.start_month is None and entry.start_month and twin.end_month == entry.end_month:
         fill["start_month"] = entry.start_month
+    # The model's one date is where the parser's span starts: it sent the
+    # start of "Sept. 2025 – Present" with no end, which `model_drafts`
+    # reads as one date (KAN-890). The parser's span is the entry's.
+    elif twin.start_month is None and twin.end_month and twin.end_month == entry.start_month and (
+            entry.end_kind is entry_end_kind.present or (entry.end_month and entry.end_month > twin.end_month)):
+        fill.update(start_month=entry.start_month, end_month=entry.end_month, end_kind=entry.end_kind)
     # A date filled from the parser keeps its year-alone mark (KAN-808)
     if dated := {f for f in YEAR_DATES if f in fill}:
         fill["year_only"] = [f for f in YEAR_DATES

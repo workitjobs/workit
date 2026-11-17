@@ -19,7 +19,9 @@ FIXTURES = Path(__file__).parent / "fixtures"
 # education: (institution, degree, field_of_study, gpa, end_date)
 # experience and leadership: (organization, title, location, start_date, end_date, bullet_count)
 # awards: (title, issuer, date)
-# A fixture without "leadership" or "awards" keys expects those sections empty.
+# certifications: the names
+# A fixture without "leadership", "awards" or "certifications" keys expects
+# those sections empty.
 EXPECTED = {
     # Google Docs export: pipes in the school line, a second role with no company line
     "google_docs_single_column.txt": {
@@ -38,7 +40,9 @@ EXPECTED = {
             "pulp101.com (Pulp) | Editorial & Discussion Platform",
             "AI Pitch Room (Pulp) |Interactive Investor Experience",
         ],
-        "skill_count": 25,
+        "skill_count": 23,
+        # Listed under Skills, so read as skills the catalog dropped (KAN-890)
+        "certifications": ["NSF I-Corps (Customer Discovery)", "Google Project Management"],
     },
     # Company+Dates / Title+Location; "Intern Brooklyn, NY" must not become the location
     "react_pdf_single_column.txt": {
@@ -192,6 +196,17 @@ EXPECTED = {
         "projects": ["Robotics Club - Software Lead"],
         "skill_count": 10,
     },
+    # KAN-890, the layout of five AI readings (2026-11-16) with made-up data,
+    # cut to Skills and Projects: a "Certificates:" line under Skills (saved
+    # nowhere: the catalog dropped them as skills) and a project dated by a
+    # year alone after a gap (the year stayed in the name)
+    "year_only_project_and_certificates.txt": {
+        "education": [],
+        "experience": [],
+        "projects": ["Budget Buddy | Personal Finance Tracker", "Signal Lab Website | Research Group Site"],
+        "skill_count": 9,
+        "certifications": ["AWS Certified Cloud Practitioner", "Google UX Design Certificate"],
+    },
 }
 
 
@@ -225,6 +240,7 @@ def test_parses_fixture(fixture):
     assert [(a.title, a.issuer, _iso(a.date)) for a in parsed.awards] == expected.get("awards", [])
     assert [p.project_name for p in parsed.projects] == expected["projects"]
     assert len(parsed.skills) == expected["skill_count"]
+    assert [c.cert_name for c in parsed.certifications] == expected.get("certifications", [])
 
 
 def test_every_fixture_has_expectations():
@@ -674,11 +690,36 @@ def test_more_bullet_glyphs_are_bullets(marker):
     ("Python; Java; C++", ["Python", "Java", "C++"]),
     ("Frameworks: React (Next.js, Redux), Django", ["React", "Next.js", "Redux", "Django"]),
     ("Languages – Python, Java", ["Python", "Java"]),
-    ("Certificates: Lean Six Sigma (Green Belt), CompTIA A+", ["Lean Six Sigma (Green Belt)", "CompTIA A+"]),
+    ("Methods: Lean Six Sigma (Green Belt), Kanban", ["Lean Six Sigma (Green Belt)", "Kanban"]),
 ])
 def test_a_skills_line_splits_at_every_common_separator(line, names):
     parsed = parse_resume(f"SKILLS\n{line}\n")
     assert [s.skill_name for s in parsed.skills] == names
+
+
+@pytest.mark.parametrize("label", ["Certificates:", "Certifications:", "Licenses & Certifications:", "• CERTS:",
+                                   "Certifications –"])
+def test_a_certificates_line_under_skills_lists_certifications_as_written(label):
+    # KAN-890: read as skills, the catalog dropped them, and a certificate
+    # the model missed was saved nowhere. Brackets name the certificate.
+    parsed = parse_resume(
+        f"SKILLS\nLanguages: Python, Java\n{label} NSF I-Corps (Customer Discovery), Lean Six Sigma (Green Belt),\n"
+        "CompTIA A+\nTools: Figma\n"
+    )
+    assert [(c.cert_name, c.issuer) for c in parsed.certifications] == [
+        ("NSF I-Corps (Customer Discovery)", None), ("Lean Six Sigma (Green Belt)", None), ("CompTIA A+", None),
+    ]
+    assert [s.skill_name for s in parsed.skills] == ["Python", "Java", "Figma"]
+
+
+def test_a_projects_year_alone_after_a_gap_is_its_date():
+    # KAN-890: the year stayed in the name ("... Research Group Site 2024")
+    parsed = parse_resume((FIXTURES / "year_only_project_and_certificates.txt").read_text(encoding="utf-8"))
+    signal = parsed.projects[1]
+    assert (signal.start_date, _iso(signal.end_date), signal.year_only) == (None, "2024-01-01", ["end_date"])
+    # with no gap the year may be the name's own
+    parsed = parse_resume("PROJECTS\nHackathon Entry 2024\n• Built a bot.\n")
+    assert (parsed.projects[0].project_name, parsed.projects[0].end_date) == ("Hackathon Entry 2024", None)
 
 
 def test_a_school_keeps_its_start_date():

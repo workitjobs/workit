@@ -259,12 +259,16 @@ a full stop merge into one.
 
 ### Date parsing
 
-Three patterns, checked in priority order:
+Four patterns, checked in priority order:
 1. `Expected Month Year` -- education graduation dates, also "Expected
    Graduation: May 2027" and "Anticipated Grad Date May 2027". Without the
    longer forms, "Expected Graduation:" stayed in the school's name.
 2. `Month Year - Month Year` (or Present/Current/Now) -- date ranges
 3. `Month Year` alone at end of line -- bare date, treated as end date
+4. In Projects only, a year alone after a PDF gap at the end of the
+   project's line ("Signal Lab Website | Research Group Site  2024") --
+   the end date too, marked year only (KAN-890). It stayed in the name.
+   Without a gap the year may be the name's own ("Hackathon Entry 2024").
 
 Day is always 1 (resumes don't specify days). "Present", "Current", "Now" store
 as `None` (null end date).
@@ -416,6 +420,20 @@ would read "Marketing - May 2026" as a range.
   the name and each item ("React (Next.js, Redux)" is three). A short label
   before a spaced dash is the group ("Languages – Python, Java"). Split at
   commas alone, "Python | Java | C++" and "Python; Java" saved no skills.
+- **A skills line that lists certifications is certifications, never
+  skills** (KAN-890, `_CERT_LABEL_RE`): a label of "Certificates",
+  "Certifications", "Certs", "Licenses" or two of them joined
+  ("Licenses & Certifications"), with a colon or a spaced dash, and the
+  lines it wraps onto. Each item is one certification entry, as written,
+  with no issuer: the list splits as a skills list does (`_list_items`),
+  but brackets stay in the name ("NSF I-Corps (Customer Discovery)").
+  `parse_resume` adds them after the Certifications section's own. Read as
+  a skill group, the catalog dropped every item, so a certificate the
+  model missed (1 of 5 live readings) was saved nowhere. The merge adds
+  them when the model's reading has none, and a twin keeps one copy when
+  it has them. A one-word certificate ("CPR") has no twin by words
+  (`_twin` needs two shared), but both copies are the same entry word for
+  word, so `tidy_drafts` keeps one.
 
 ### Clean-up
 
@@ -519,6 +537,17 @@ Rules:
     DTOs' `year_only`) and from the model (`model_drafts`), and keeps
     its mark when the merge fills it (`_fill_blanks`), so it prints as
     the year, not "Jan.".
+  - **One date sent as a start is the end** (KAN-890, `model_drafts`).
+    The model sent a project dated "2024" as `("2024", null, "month")`
+    in 2 of 5 readings: an end kind that needs an end month, and none.
+    The entry check dropped all its dates. A start with no end and an end
+    kind of `month` or `expected` now becomes the end, with its year-alone
+    mark, as this parser reads a date alone, so it prints "2024" once.
+    The other shapes it sent stand: `("2024", "2024", "month")` prints
+    once, and `("2024", null, null)` is a start alone. **The parser's span
+    wins when that one date is where it starts** (`_fill_blanks`): the
+    start of "Sept. 2025 – Present" sent so would print "Sept. 2025",
+    as if it ended there.
   - **The two readings are combined, entry by entry**
     (`with_parsers_reading`). Both run on every upload, and the model's
     reading is the base: it reads layouts this parser has no rule for.

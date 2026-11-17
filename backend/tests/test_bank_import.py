@@ -1946,3 +1946,168 @@ def test_real_resumes_keep_each_projects_stack_on_the_project():
     entries, _ = read(_fixture_text("google_docs_single_column.txt"))
     assert _project(entries, "pulp101.com (Pulp) | Editorial & Discussion Platform").tools == [
         "Next.js", "TypeScript", "Tailwind CSS", "Framer Motion"]
+
+
+# --- a year alone and certificates under Skills (KAN-890) -------------------------
+#
+# The layout five live AI readings got wrong (2026-11-16), with made-up data.
+# The replies below replay what the model sent: the "2024" project's dates
+# as ("2024", None, "month") in 2 of 5 readings, which the entry check
+# dropped, and the certificates as certifications in 4 of 5.
+
+LISTED_TEXT = """\
+EDUCATION
+Riverside State University | Riverside, CA  Expected May 2027
+B.S. in Computer Science  |  Minor in Economics  |  Concentration in Human-Computer Interaction
+Relevant Courses: Data Structures, Software Engineering, Technical Writing
+SKILLS
+Engineering: TypeScript, React, Python, PostgreSQL
+Design: Prototyping, User Research
+Tools: Figma, Storybook, Vercel
+Certificates: AWS Certified Cloud Practitioner, Google UX Design Certificate
+EXPERIENCE
+Lakeside Labs (Series A Fintech Startup)
+Software Engineer  June 2025 - August 2026
+• Built a payments dashboard used by 40 support agents, cutting refund handling time by half.
+• Shipped a design system of 30 components shared by two product teams.
+Software Engineering Intern  January 2025 - May 2025
+• Wrote integration tests for the billing service, raising coverage from 40% to 75%.
+PROJECTS
+budgetbuddy.app | Personal Finance Tracker  September 2025 - Present
+Next.js, TypeScript, Supabase (PostgreSQL)
+• Lead a 3-person team building a budgeting app with 200 weekly users.
+Signal Lab Website | Research Group Site  2024
+React, Tailwind CSS
+• Rebuilt the lab's site, cutting page load time from 4 s to 1 s.
+"""
+CERTIFICATES = [("AWS Certified Cloud Practitioner", None), ("Google UX Design Certificate", None)]
+
+
+def _listed_reply(signal: tuple, *, certificates: bool = True, budget: tuple = ("2025-09", None, "present")) -> dict:
+    """The model's reading of LISTED_TEXT, with the "2024" project's
+    (start, end, end_kind) as given, and the certificates as entries or,
+    as in the one reading that missed them, as skills."""
+    def dated(start, end, kind):
+        return {"start_month": start, "end_month": end, "end_kind": kind}
+
+    entries = [
+        {"section": "education", "title": "Riverside State University", "location": "Riverside, CA",
+         "degree": "B.S.", "field_of_study": "Computer Science", **dated(None, "2027-05", "expected")},
+        {"section": "experience", "title": "Software Engineer", "organization": "Lakeside Labs",
+         **dated("2025-06", "2026-08", "month"),
+         "bullets": ["Built a payments dashboard used by 40 support agents, cutting refund handling time by half."]},
+        {"section": "projects", "title": "budgetbuddy.app | Personal Finance Tracker", **dated(*budget),
+         "tools": ["Next.js", "TypeScript"],
+         "bullets": ["Lead a 3-person team building a budgeting app with 200 weekly users."]},
+        {"section": "projects", "title": "Signal Lab Website | Research Group Site", **dated(*signal),
+         "tools": ["React", "Tailwind CSS"],
+         "bullets": ["Rebuilt the lab's site, cutting page load time from 4 s to 1 s."]},
+    ]
+    skills = [{"name": "TypeScript", "group": "Engineering"}, {"name": "Figma", "group": "Tools"}]
+    if certificates:
+        entries += [{"section": "certifications", "title": name} for name, _ in CERTIFICATES]
+    else:
+        skills += [{"name": name, "group": "Certificates"} for name, _ in CERTIFICATES]
+    return {"entries": entries, "skills": skills}
+
+
+async def _read_listed(reply: dict):
+    from workit_scout.identity import Identity
+
+    from app.services.bank_import import read_resume
+
+    reading = await read_resume(LISTED_TEXT, ScriptedLLM(_reading(reply)), Identity())
+    assert reading.read_by == "model"
+    return reading
+
+
+def _printed_dates(entry) -> str:
+    from app.services.resume_render.fields import dates
+    from app.services.resume_view import ViewEntry
+
+    return dates(ViewEntry(uuid.uuid4(), entry.section.value, entry.title, start_month=entry.start_month,
+                           end_month=entry.end_month, end_kind=entry.end_kind and entry.end_kind.value,
+                           year_only=tuple(entry.year_only)))
+
+
+def test_the_models_one_date_sent_as_a_start_is_the_end():
+    # The model alone, the parser's reading not yet merged: before KAN-890
+    # the entry check dropped every date of ("2024", None, "month")
+    from app.schemas.bank import ModelReading
+    from app.services.bank_import import model_drafts, with_own_wording
+
+    entries, _ = read(LISTED_TEXT)
+    reading = ModelReading.model_validate({"entries": [
+        {"section": "projects", "title": "Signal Lab Website | Research Group Site", "start_month": "2024",
+         "end_month": None, "end_kind": "month",
+         "bullets": ["Rebuilt the lab's site, cutting page load time from 4 s to 1 s."]},
+        # a school's graduation sent the same way
+        {"section": "education", "title": "Riverside State University", "start_month": "2027-05",
+         "end_kind": "expected"},
+    ]})
+    signal, school = model_drafts(with_own_wording(reading, entries), LISTED_TEXT)
+    assert (signal.start_month, signal.end_month.isoformat(), signal.end_kind.value, signal.year_only) == (
+        None, "2024-01-01", "month", ["end_month"])
+    assert (school.start_month, school.end_month.isoformat(), school.end_kind.value) == (
+        None, "2027-05-01", "expected")
+
+
+@pytest.mark.parametrize("signal", [("2024", None, "month"), ("2024", "2024", "month"), ("2024", None, None)])
+async def test_a_project_dated_by_a_year_alone_keeps_it_in_every_shape_the_model_sent(signal):
+    reading = await _read_listed(_listed_reply(signal))
+    [project] = [e for e in reading.entries if e.title.startswith("Signal Lab")]
+    assert project.title == "Signal Lab Website | Research Group Site"
+    dated = [f for f in ("start_month", "end_month") if getattr(project, f)]
+    assert dated and {getattr(project, f).year for f in dated} == {2024}
+    # marked as a year alone, so it prints "2024" once, never "Jan. 2024"
+    assert project.year_only == dated
+    assert _printed_dates(project) == "2024"
+
+
+async def test_the_parsers_span_wins_when_the_models_one_date_is_where_it_starts():
+    # The start of "September 2025 - Present" sent as one date: read as the
+    # end, the project would print "Sept. 2025", as if it had ended there
+    reading = await _read_listed(_listed_reply(("2024", None, "month"), budget=("2025-09", None, "month")))
+    budget = next(e for e in reading.entries if e.title.startswith("budgetbuddy"))
+    assert (budget.start_month.isoformat(), budget.end_month, budget.end_kind.value) == ("2025-09-01", None, "present")
+
+
+@pytest.mark.parametrize("certificates", [True, False])
+async def test_certificates_listed_under_skills_are_saved_once_whether_the_model_read_them_or_not(certificates):
+    reading = await _read_listed(_listed_reply(("2024", None, "month"), certificates=certificates))
+    assert [(e.title, e.issuer) for e in reading.entries if e.section.value == "certifications"] == CERTIFICATES
+    # never as skills
+    assert not {name for name, _ in CERTIFICATES} & {name for name, _ in reading.skills}
+
+
+async def test_an_upload_saves_the_years_project_and_the_listed_certificates(student, upload, use_model):
+    # The two misses together, as an upload saves them: the model's
+    # ("2024", None, "month") and no certificates
+    client, applicant_id, bank = student
+    use_model(_reading(_listed_reply(("2024", None, "month"), certificates=False)))
+
+    res = await upload(client, applicant_id, LISTED_TEXT)
+    assert res.status_code == 200 and res.json()["bank"]["read_by"] == "model"
+    saved = (await client.get(bank)).json()["entries"]
+    signal = next(e for e in saved if e["title"] == "Signal Lab Website | Research Group Site")
+    assert (signal["start_month"], signal["end_month"], signal["end_kind"], signal["year_only"]) == (
+        None, "2024-01", "month", ["end_month"])
+    # undated entries tie in the bank's order, and the tie goes by random id
+    assert sorted((e["title"], e["issuer"]) for e in saved if e["section"] == "certifications") == CERTIFICATES
+
+
+async def test_a_one_word_certificate_the_model_read_is_kept_once():
+    # "CPR" shares one word with the model's "CPR", too few for a twin, but
+    # the two are one entry word for word, and the reading keeps it once
+    from workit_scout.identity import Identity
+
+    from app.services.bank_import import read_resume
+
+    text = "SKILLS\nCertifications: CPR, PMP\nPROJECTS\nRobot Arm  Jan 2025 - May 2025\n• Built a pick-and-place arm\n"
+    reply = {"entries": [
+        {"section": "projects", "title": "Robot Arm", "start_month": "2025-01", "end_month": "2025-05",
+         "end_kind": "month", "bullets": ["Built a pick-and-place arm"]},
+        {"section": "certifications", "title": "CPR"}, {"section": "certifications", "title": "PMP"},
+    ]}
+    reading = await read_resume(text, ScriptedLLM(_reading(reply)), Identity())
+    assert [e.title for e in reading.entries if e.section.value == "certifications"] == ["CPR", "PMP"]
