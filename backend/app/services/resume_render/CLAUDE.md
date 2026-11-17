@@ -356,6 +356,23 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   `link_text` ("github.com/jd/robot"), not the whole address, and the PDF
   makes it clickable (`\href` in `jakes._entry`'s tag slot, one marker
   around the organization and the link, kind `organization` as before).
+- **Or the title is the link** (KAN-892, the entry's `link_on_title`, the
+  editor's Put Link on Title): `fields.title_link` gives the title its
+  link and `fields.tag_link` takes the address out of the tag, so
+  "budgetbuddy.app | Personal Finance Tracker" prints as written, once,
+  clickable. The PDF wraps the title's escaped words in `\href` inside
+  the title's marker, so its box (kind `title`, `Box.text` the title) and
+  the link's click area match; the tag box covers the organization alone,
+  and none prints with no organization. **No `\underline` on a linked
+  title**, unlike the tag's and the header's links: an underline is a box,
+  which never breaks, and a long title wraps (KAN-807); xdvipdfmx carries
+  the link across the break, one click area per line. The Word file makes
+  the title's run a hyperlink (`word._linked`, python-docx has no call for
+  it). With no link the choice prints nothing. It is false on every entry
+  until chosen, so every page is as before, and `sent_resumes.content_hash`
+  leaves it out while false, so a sent resume made before it still
+  repeats. `tests/test_resume_render.py` reads the link targets and their
+  click areas back.
 - **Read the PDF in plain mode** (pdfminer `extract_text`, pypdf plain). The
   PDF is untagged, and LaTeX places words rather than writing spaces. pdfminer
   reads the right-hand column (places, dates) as its own block, so the text

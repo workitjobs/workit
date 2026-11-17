@@ -1290,14 +1290,27 @@ def _parse_awards(text: str) -> list[Award]:
 # the resume opens with text that is no header
 HEADER_LINES = 12
 _HEADER_EMAIL_RE = re.compile(r'(?:mailto:)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)', re.IGNORECASE)
+# A site's usual endings: a bare host ("janedoe.dev") is a link only on one
+SITE_ENDINGS = "com|dev|io|me|net|org|edu|co|ai|app|site|tech|xyz|page|info"
 # A link: a scheme or "www.", or a host with a path, or a bare host on a
 # site's usual ending ("janedoe.dev"); the email went first, so no "@" is left
 _HEADER_URL_RE = re.compile(
     r'(?:https?://|www\.)[^\s|,;]+'
     r'|(?<![\w@.])[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}/[^\s|,;]*'
-    r'|(?<![\w@.])[\w-]+(?:\.[\w-]+)*\.(?:com|dev|io|me|net|org|edu|co|ai|app|site|tech|xyz|page|info)\b(?!\.\w)',
+    rf'|(?<![\w@.])[\w-]+(?:\.[\w-]+)*\.(?:{SITE_ENDINGS})\b(?!\.\w)',
     re.IGNORECASE,
 )
+# A title that starts with a web address, the header's kinds of link
+# (KAN-892): "budgetbuddy.app | Personal Finance Tracker". The address ends
+# the title or a separator or bracket follows it ("signallab.dev (Signal Lab) | ..."),
+# so "Socket.io Chat App" names a tool
+_TITLE_ADDRESS_RE = re.compile(
+    r'(?:https?://|www\.)[^\s|,;]+'
+    r'|[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}/[^\s|,;]*'
+    rf'|[\w-]+(?:\.[\w-]+)*\.(?:{SITE_ENDINGS})(?![\w.])',
+    re.IGNORECASE,
+)
+_AFTER_ADDRESS_RE = re.compile(r'\s*(?:$|[|:–—·•,(]|-\s)')
 # A phone: ten digits in the usual groups, with an optional country code
 _HEADER_PHONE_RE = re.compile(
     r'(?<![\w+])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)')
@@ -1414,6 +1427,26 @@ def header_lines(raw_text: str) -> list[str]:
 def _link(url: str) -> str:
     url = url.rstrip(".)")
     return url if re.match(r'https?://', url, re.IGNORECASE) else f"https://{url}"
+
+
+def title_address(title: str) -> str | None:
+    """The web address a title starts with, as a link
+    ("budgetbuddy.app | Personal Finance Tracker" -> "https://budgetbuddy.app"),
+    or None. A project named by its site kept the address in its title and
+    saved no link (KAN-892); the import puts the link on that title.
+    A tool's name can look like one ("Socket.io | Chat"): the caller checks
+    the skills catalog, which this pure module does not read."""
+    title = title.strip()
+    match = _TITLE_ADDRESS_RE.match(title)
+    while match:
+        # Backed off to where a separator or the end follows: "x.dev:" ends at "x.dev"
+        if _AFTER_ADDRESS_RE.match(title, match.end()):
+            return _link(match.group(0))
+        shorter = match.group(0).rstrip(".):;")
+        if shorter == match.group(0):
+            return None
+        match = _TITLE_ADDRESS_RE.match(shorter)
+    return None
 
 
 def _phrase(piece: str) -> str | None:

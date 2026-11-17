@@ -127,6 +127,10 @@ class Bank_Entry(BaseModel):
     honors: Mapped[str | None]
     # Projects
     link: Mapped[str | None]
+    # The link on the project's title in place of its address after the bar
+    # (KAN-892): a resume prints "budgetbuddy.app | Personal Finance Tracker"
+    # clickable, as the student wrote it. False everywhere else.
+    link_on_title: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     # The project's stack as the resume names it ("Next.js, TypeScript"),
     # printed on its own line under the heading (KAN-738). Also skills.
     tools: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))

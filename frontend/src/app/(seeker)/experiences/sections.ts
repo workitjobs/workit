@@ -211,6 +211,7 @@ export function emptyDraft<S extends EntrySection>(
     coursework: [],
     honors: null,
     link: null,
+    link_on_title: false,
     tools: [],
     issuer: null,
     award_date: null,

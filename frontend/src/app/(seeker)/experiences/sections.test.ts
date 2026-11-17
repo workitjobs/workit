@@ -78,6 +78,7 @@ const PATCH_FIELDS = [
   "coursework",
   "honors",
   "link",
+  "link_on_title",
   "tools",
   "issuer",
   "award_date",
@@ -104,6 +105,7 @@ const saved: BankEntry = {
   coursework: [],
   honors: null,
   link: null,
+  link_on_title: false,
   tools: [],
   issuer: null,
   award_date: null,
@@ -121,6 +123,20 @@ test("a draft that still holds the page's keys saves only the PATCH's fields", (
   // still holds them.
   const kept = { ...saved, bullets: [{ id: "b1", text: "Built the billing service" }] };
   assert.deepEqual(Object.keys(changesOf(kept)).sort(), [...PATCH_FIELDS].sort());
+});
+
+test("a project's Put Link on Title goes out with its edit, and a new entry starts off", () => {
+  // KAN-892: the resume prints the title as the link
+  const project: BankEntry = {
+    ...saved,
+    section: "projects",
+    title: "budgetbuddy.app | Personal Finance Tracker",
+    organization: null,
+    link: "https://budgetbuddy.app",
+    link_on_title: true,
+  };
+  assert.equal(changesOf(draftOf(project)).link_on_title, true);
+  assert.equal(emptyDraft("projects").link_on_title, false);
 });
 
 test("a draft keeps the entry's fields and bullets, and nothing the page reads", () => {

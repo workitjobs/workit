@@ -2273,6 +2273,111 @@ async def test_tools_the_model_gave_a_job_become_skills_and_keep_the_job():
     assert "Go" in names and "Rust" not in names  # Rust is not on the resume
 
 
+# --- a project named by its address (KAN-892) ----------------------------------
+
+# The layout the 2026-11-16 review read: a project titled by its site, which
+# both readers kept in the title, saving no link
+SITE_TEXT = """\
+Projects
+budgetbuddy.app | Personal Finance Tracker  September 2025 - Present
+Next.js, TypeScript, Supabase (PostgreSQL)
+• Lead a 3-person team building a budgeting app with 200 weekly users.
+Signal Lab Website | Research Group Site  2024
+React, Tailwind CSS
+• Rebuilt the lab's site, cutting page load time from 4 s to 1 s.
+Experience
+Lakeside Labs  June 2025 - August 2026
+Software Engineer
+• Built a payments dashboard used by 40 support agents.
+"""
+SITE_TITLE = "budgetbuddy.app | Personal Finance Tracker"
+SITE_REPLY = {
+    "entries": [
+        {"section": "projects", "title": SITE_TITLE, "start_month": "2025-09", "end_kind": "present",
+         "tools": ["Next.js", "TypeScript", "Supabase (PostgreSQL)"],
+         "bullets": ["Lead a 3-person team building a budgeting app with 200 weekly users."]},
+        {"section": "projects", "title": "Signal Lab Website | Research Group Site",
+         "tools": ["React", "Tailwind CSS"],
+         "bullets": ["Rebuilt the lab's site, cutting page load time from 4 s to 1 s."]},
+        {"section": "experience", "title": "Software Engineer", "organization": "Lakeside Labs",
+         "start_month": "2025-06", "end_month": "2026-08", "end_kind": "month",
+         "bullets": ["Built a payments dashboard used by 40 support agents."]},
+    ],
+    "skills": [],
+}
+
+
+def _site_link(entry) -> tuple:
+    get = (lambda k: entry[k]) if isinstance(entry, dict) else (lambda k: getattr(entry, k))
+    return get("title"), get("link"), get("link_on_title")
+
+
+def test_the_parser_puts_a_projects_own_address_on_its_title():
+    entries, _ = read(SITE_TEXT)
+    assert _site_link(_project(entries, SITE_TITLE)) == (SITE_TITLE, "https://budgetbuddy.app", True)
+    lab = next(e for e in entries if e.title.startswith("Signal Lab Website"))
+    assert (lab.link, lab.link_on_title) == (None, False)
+
+
+async def test_the_model_reading_puts_a_projects_own_address_on_its_title():
+    from workit_scout.identity import Identity
+
+    from app.services.bank_import import read_resume
+
+    reading = await read_resume(SITE_TEXT, ScriptedLLM(_reading(SITE_REPLY)), Identity())
+    assert reading.read_by == "model"
+    assert _site_link(_project(reading, SITE_TITLE)) == (SITE_TITLE, "https://budgetbuddy.app", True)
+    lab = _project(reading, "Signal Lab Website | Research Group Site")
+    assert (lab.link, lab.link_on_title) == (None, False)
+
+
+def test_only_a_project_whose_title_starts_with_a_site_takes_it_as_its_link():
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_title_link
+
+    def drafted(title: str, section: str = "projects", link: str | None = None) -> tuple:
+        draft = with_title_link(DraftEntry(section=section, title=title, link=link))
+        return draft.link, draft.link_on_title
+
+    assert drafted("budgetbuddy.app") == ("https://budgetbuddy.app", True)
+    assert drafted("github.com/jrivera/budget | Budget Buddy") == ("https://github.com/jrivera/budget", True)
+    assert drafted("https://budgetbuddy.app: Tracker") == ("https://budgetbuddy.app", True)
+    assert drafted("signallab.dev (Signal Lab) | Research Site") == ("https://signallab.dev", True)
+    # The project's own link names the same site: kept, and on the title
+    assert drafted(SITE_TITLE, link="https://www.budgetbuddy.app/") == ("https://www.budgetbuddy.app/", True)
+    # Another link stays after the bar, the title as written
+    assert drafted(SITE_TITLE, link="https://github.com/jrivera/budget") == ("https://github.com/jrivera/budget", False)
+    # A tool's name, words after the address, a site later on, another section
+    for title in ("Socket.io | Chat App", "Socket.io Chat App", "ASP.NET Dashboard", "Node.js | REST API",
+                  "Budget Buddy | budgetbuddy.app", "main.py | Script"):
+        assert drafted(title) == (None, False), title
+    assert drafted(SITE_TITLE, section="experience") == (None, False)
+
+
+@pytest.mark.parametrize("reader", ["parser", "model"])
+async def test_an_upload_saves_a_projects_own_address_as_its_link_on_its_title(student, upload, use_model, reader):
+    client, applicant_id, bank = student
+    if reader == "model":
+        use_model(_reading(SITE_REPLY))  # else the model is down, as in every test
+    assert (await upload(client, applicant_id, SITE_TEXT)).json()["bank"]["read_by"] == reader
+    saved = (await client.get(bank)).json()
+    assert _site_link(_project(saved, SITE_TITLE)) == (SITE_TITLE, "https://budgetbuddy.app", True)
+    assert all(not e["link_on_title"] for e in saved["entries"] if e["title"] != SITE_TITLE)
+
+
+async def test_a_previews_link_on_title_is_what_its_confirm_saves(student, upload):
+    client, applicant_id, bank = student
+    preview = (await upload(client, applicant_id, SITE_TEXT, preview=True)).json()
+    assert _site_link(_project(preview, SITE_TITLE)) == (SITE_TITLE, "https://budgetbuddy.app", True)
+
+    # The student took the link off the title in the preview
+    _project(preview, SITE_TITLE)["link_on_title"] = False
+    res = await upload(client, applicant_id, SITE_TEXT, replace_matching=True, reading=_confirming(preview))
+    assert res.status_code == 200
+    assert _site_link(_project((await client.get(bank)).json(), SITE_TITLE)) == (
+        SITE_TITLE, "https://budgetbuddy.app", False)
+
+
 def test_real_resumes_keep_each_projects_stack_on_the_project():
     # The stack after a "|" and the stack on its own line under the name
     # (2026-11-09), both in the resume's spelling and order

@@ -2105,6 +2105,14 @@ go then. A change needs to work on Cloudflare only.
   changed, so the bank job needs a pull and a restart after the merge
   (below); its old code ignores the column, so the order between the two
   is free once the migration is on.
+- **Apply `e4bac6ea0c32` (`bank_entries.link_on_title`, KAN-892) before
+  the deploy that maps it**, for the same reason as `f4c7a2d9b318` above:
+  every entry INSERT names the column and every bank read selects it, so
+  deployed first, uploads, Import Again, Add, the Experiences page,
+  Generate and every resume answer 500. It only adds a boolean with a
+  default of false, so applying it early is safe and every resume prints
+  as before. `models/bank.py` changed, so the bank job needs a pull and a
+  restart after the merge (below); its old code ignores the column.
 - **Apply `7b59d19d13a8` (`job_applications.apply_by`) and `0d8dd3b7d8fd`
   (`application_events.ends_at`), KAN-429's two, before the deploy that
   maps them.** The models select each column with every row, so deployed

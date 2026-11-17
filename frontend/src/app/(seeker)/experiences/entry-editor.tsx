@@ -24,8 +24,10 @@ import { useSkillCatalog } from "./skill-catalog";
  * with drafts that were never saved. Each section shows its own fields:
  * Education its degree, field of study, minors and concentration (KAN-891),
  * GPA and scale, coursework and honors;
- * Projects its tools (KAN-738, `holdsTools`) and a link; Certifications an
- * issuer; Awards one date in place of the start and end.
+ * Projects its tools (KAN-738, `holdsTools`) and a link, with Put Link on
+ * Title (KAN-892: the resume prints the title as the link, no address after
+ * the bar); Certifications an issuer; Awards one date in place of the start
+ * and end.
  *
  * Only the title is required, so a student can save an entry with a section
  * and a title and add the rest later. The API checks everything again.
@@ -441,7 +443,7 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
           </div>
         )}
         {draft.section === "projects" && (
-          <div className="col-span-2">
+          <div className="col-span-2 flex flex-col gap-2">
             <TextField
               id={field("link")}
               label="Link"
@@ -451,6 +453,22 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
               value={draft.link ?? ""}
               onChange={(e) => set({ link: text(e.target.value) })}
             />
+            {/* KAN-892: the resume prints the title as the link, with no
+                address after the bar. It needs a link, so it is disabled
+                until one is typed; clearing the link keeps the choice. */}
+            <label
+              className={cn(
+                "text-body text-ink flex items-center gap-2",
+                !draft.link && "text-ink-meta",
+              )}
+            >
+              <Checkbox
+                checked={draft.link_on_title ?? false}
+                disabled={!draft.link}
+                onCheckedChange={(on) => set({ link_on_title: on === true })}
+              />
+              Put Link on Title
+            </label>
           </div>
         )}
         {draft.section === "certifications" && (

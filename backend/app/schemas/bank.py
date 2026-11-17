@@ -56,7 +56,7 @@ Grade = Annotated[Decimal, Field(gt=0, le=100, max_digits=5, decimal_places=2)]
 SECTION_FIELDS: dict[bank_section, tuple[str, ...]] = {
     bank_section.education: (
         "degree", "field_of_study", "minors", "concentration", "gpa", "gpa_scale", "coursework", "honors"),
-    bank_section.projects: ("link", "tools"),
+    bank_section.projects: ("link", "link_on_title", "tools"),
     bank_section.certifications: ("issuer",),
     bank_section.awards: ("award_date",),
 }
@@ -66,6 +66,11 @@ _ALL_SECTION_FIELDS = {f for fields in SECTION_FIELDS.values() for f in fields}
 # Most minors one school holds (KAN-891): a triple minor is rare, and
 # every one prints on the degree line
 MAX_MINORS = 5
+
+
+def _filled(value: object) -> bool:
+    # `is`, not `in`: a GPA of 0 equals False, and must still count
+    return not (value is None or value is False or value == [])
 
 
 # A date given as a year alone (KAN-808): stored as January of it, which no
@@ -96,6 +101,10 @@ class EntryFields(BaseModel):
     coursework: list[Text] = Field(default_factory=list, max_length=40)
     honors: LongText | None = None
     link: LongText | None = None
+    # The link on the title in place of its address after the bar (KAN-892).
+    # With no link it prints nothing, so clearing the link keeps the choice
+    # for the next one.
+    link_on_title: bool = False
     tools: list[Name] = Field(default_factory=list, max_length=30)
     issuer: Text | None = None
     award_date: Month | None = None
@@ -111,10 +120,17 @@ class EntryFields(BaseModel):
         # PATCH clears a field with null; a list's empty value is []
         return [] if value is None else value
 
+    @field_validator("link_on_title", mode="before")
+    @classmethod
+    def _null_is_off(cls, value: object) -> object:
+        # PATCH clears a field with null; this one's empty value is False
+        return False if value is None else value
+
     @model_validator(mode="after")
     def _fits_together(self) -> "EntryFields":
         own = set(SECTION_FIELDS.get(self.section, ()))
-        stray = [f for f in sorted(_ALL_SECTION_FIELDS - own) if getattr(self, f) not in (None, [])]
+        # A field's empty value is None, [] or False (`link_on_title`)
+        stray = [f for f in sorted(_ALL_SECTION_FIELDS - own) if _filled(getattr(self, f))]
         if stray:
             raise ValueError(f"A {self.section.value} entry has no {', '.join(stray)}")
         if self.custom_section_id is not None and self.section is not bank_section.custom:
@@ -217,6 +233,7 @@ class EntryUpdate(BaseModel):
     coursework: list[Text] | None = Field(None, max_length=40)
     honors: LongText | None = None
     link: LongText | None = None
+    link_on_title: bool | None = None
     tools: list[Name] | None = Field(None, max_length=30)
     issuer: Text | None = None
     award_date: Month | None = None

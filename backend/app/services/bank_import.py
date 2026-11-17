@@ -49,6 +49,7 @@ from app.utils.resume_parser import (
     section_of,
     split_study,
     split_tools,
+    title_address,
     tool_items,
     url_key,
 )
@@ -337,9 +338,10 @@ _BAR_RE = re.compile(r"\s*\|\s*")
 def tidy_drafts(drafts: list[DraftEntry]) -> list[DraftEntry]:
     """Both readings' last step: a "|" in a title or organization spaced on
     both sides ("thinkwell (Pulp) |AI Communications Platform"), as the
-    resume beside it writes it, and an entry the reading holds twice word
-    for word kept once (a PDF editor left a resume's whole text in it
-    twice, and every entry was saved twice)."""
+    resume beside it writes it, a project named by its address given that
+    link on its title (`with_title_link`), and an entry the reading holds
+    twice word for word kept once (a PDF editor left a resume's whole text
+    in it twice, and every entry was saved twice)."""
     kept: list[DraftEntry] = []
     seen: set[str] = set()
     for draft in drafts:
@@ -347,11 +349,40 @@ def tidy_drafts(drafts: list[DraftEntry]) -> list[DraftEntry]:
             value = getattr(draft, field)
             if value and "|" in value:
                 setattr(draft, field, _BAR_RE.sub(" | ", value).strip())
+        with_title_link(draft)
         key = draft.model_dump_json()
         if key not in seen:
             seen.add(key)
             kept.append(draft)
     return kept
+
+
+def _address_key(url: str) -> str:
+    # A link as the resume prints it, to compare two: no scheme, "www." or
+    # trailing slash, in any case
+    return re.sub(r"^(?:https?://)?(?:www\.)?", "", url.strip(), flags=re.IGNORECASE).rstrip("/").lower()
+
+
+def with_title_link(draft: DraftEntry) -> DraftEntry:
+    """A project whose title starts with its web address ("budgetbuddy.app |
+    Personal Finance Tracker") keeps the title as written, takes the address
+    as its link when it has none, and puts the link on its title (KAN-892),
+    so the resume prints the line as the student wrote it, clickable, with
+    no second address after the bar. Both readers kept the address in the
+    title and saved no link: the parser reads only a scheme or github.com as
+    a link, and the model sees a bare host as text. A project whose link is
+    another address keeps it after the bar, its title as written. A tool's
+    name is no address ("Socket.io | Chat", the skills catalog)."""
+    if draft.section is not bank_section.projects or draft.link_on_title:
+        return draft
+    link = title_address(draft.title)
+    if link is None or skill_catalog.is_skill(link.split("://", 1)[1]) or len(link) > _LONG:
+        return draft
+    if draft.link is None:
+        draft.link = link
+    if _address_key(draft.link) == _address_key(link):
+        draft.link_on_title = True
+    return draft
 
 
 # --- Model parsing (KAN-222) ---------------------------------------------------
