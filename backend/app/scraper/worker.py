@@ -59,6 +59,7 @@ MAX_BOARD_LISTINGS = 5000
 MAX_DESCRIPTIONS_PER_CYCLE = 500
 DESCRIPTION_BATCH_SIZE = 50
 DESCRIPTION_WORKERS = 8
+BOARD_WORKERS = 4
 
 
 def read_board_listing(board: Board) -> tuple[BoardRead, list[Job], float]:
@@ -133,8 +134,10 @@ def _work_style(job, facts) -> str | None:
     return None
 
 
-async def run_cycle(conn: AsyncConnection, *, dry_run: bool = False, full: bool = False) -> dict:
+async def run_cycle(conn: AsyncConnection, *, dry_run: bool = False, full: bool = False, workers: int = BOARD_WORKERS) -> dict:
     """One full worker cycle. Returns a summary dict."""
+    if workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
     worker_id = f"worker-{uuid.uuid4().hex[:8]}"
     summary = {
         "worker": worker_id,
@@ -171,16 +174,14 @@ async def run_cycle(conn: AsyncConnection, *, dry_run: bool = False, full: bool 
         return summary
     await conn.commit()
 
-    # 4. Claim, process and checkpoint each board independently.
-    while True:
-        task = await claim_task(conn, worker_id)
-        await conn.commit()
-        if task is None:
-            break
+    # 4. Claim, process and checkpoint boards in parallel.
+    engine = conn.engine
 
-        done = await _process_task(conn, task, summary)
-        if done is not None:
-            await _checkpoint_board(conn, done, summary)
+    async def _spawn(i: int) -> None:
+        async with engine.connect() as wconn:
+            await _board_worker(wconn, f"{worker_id}-{i}", summary)
+
+    await asyncio.gather(*(_spawn(i) for i in range(workers)))
 
     # 5. Enrich descriptions for postings that need them.
     try:
@@ -238,10 +239,24 @@ async def _checkpoint_board(conn: AsyncConnection, done: _Read, summary: dict) -
         await conn.commit()
         summary["jobs_scraped"] += len(done.listings)
     except Exception as exc:
-        await conn.rollback()
-        await mark_failed(conn, done.task_id, error=f"publish failed: {exc}")
-        await conn.commit()
-        logger.exception("Board %s checkpoint failed; continuing", done.schedule_id)
+        try:
+            await conn.rollback()
+            await mark_failed(conn, done.task_id, error=f"publish failed: {exc}")
+            await conn.commit()
+        except Exception:
+            # Connection itself is broken; the task's lease will expire and
+            # another worker or the next cycle will retry it.
+            logger.exception(
+                "Board %s recovery failed (connection lost?); "
+                "original error: %s; task %s will expire and be retried",
+                done.schedule_id,
+                exc,  # noqa: TRY401 — outer exc, not the one logger.exception includes
+                done.task_id,
+            )
+        else:
+            logger.exception(
+                "Board %s checkpoint failed; continuing", done.schedule_id
+            )
         summary["boards_failed"] += 1
 
 
@@ -330,7 +345,7 @@ async def _process_task(conn: AsyncConnection, task, summary: dict) -> _Read | N
     # was already hot). Quiet boards skip the extra DB call.
     has_kept = bool(jobs)
     if has_kept or schedule.has_kept:
-        from workit_scraper.store import fingerprint as compute_fingerprint
+        from workit_scraper.scheduling import fingerprint as compute_fingerprint
 
         fp = compute_fingerprint(job.external_id for job in jobs)
     else:
@@ -339,6 +354,41 @@ async def _process_task(conn: AsyncConnection, task, summary: dict) -> _Read | N
     return _Read(
         task.id, task.schedule_id, listings, all_postings, inline_urls, boards_s, fp
     )
+
+
+async def _board_worker(conn: AsyncConnection, worker_id: str, summary: dict) -> None:
+    """One worker: claim and process boards until none remain.
+
+    Never raises: a broken connection logs and exits the loop so that
+    ``asyncio.gather`` in ``run_cycle`` completes cleanly and phases 5–6
+    (descriptions, closures) still run."""
+    while True:
+        try:
+            task = await claim_task(conn, worker_id)
+            await conn.commit()
+        except Exception:
+            logger.exception(
+                "Worker %s: claim failed (connection lost?); stopping",
+                worker_id,
+            )
+            break
+        if task is None:
+            break
+        try:
+            done = await _process_task(conn, task, summary)
+            if done is not None:
+                await _checkpoint_board(conn, done, summary)
+        except Exception:
+            # _checkpoint_board's own handler already tried recovery; if we
+            # land here, the connection is unusable.  The task's lease will
+            # expire and another worker or the next cycle will retry it.
+            logger.exception(
+                "Worker %s: task %s failed unexpectedly; stopping",
+                worker_id,
+                task.id,
+            )
+            summary["boards_failed"] += 1
+            break
 
 
 # ---------------------------------------------------------------------------

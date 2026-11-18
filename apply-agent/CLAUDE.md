@@ -86,13 +86,21 @@ has neither.
   Chrome finder), the native host's folder (`native_host.chrome_hosts`), a
   Worker's background start (`plain/launcher.start_in_background`), a link in
   the student's everyday Chrome (`captcha.to_everyday_chrome`: `open -a` on the
-  Mac, so Chrome never runs as Apply's child) and showing a folder
-  (`plain/seed_setup.Desk.reveal`). FocusKeeper (`focus.py`) is the
+  Mac, so Chrome never runs as Apply's child), showing a folder
+  (`plain/seed_setup.Desk.reveal`), and keeping the computer awake during a run
+  (`awake.command`: `caffeinate` on the Mac). FocusKeeper (`focus.py`) is the
   Mac's only: elsewhere `focus.KEEPER` is a `NoKeeper`. A new Chrome path or OS
   call goes into one of these places, with a case for each OS in
   `tests/test_each_os.py` (in CI); never a `/Applications/` path, `open`,
   `osascript` or `ps` anywhere else. What W4 left for F4 is in its "Found on
   the way" list.
+- **In the Student build no model drives the browser** (D13, KAN-861, W2
+  step 2, `docs/generic-filler.md`). A job system with no Filler gets the
+  generic Filler: code reads the form from the accessibility tree and does
+  every click, and a model only picks an option or a Next by its number
+  (`generic_fill.pick`, `generic_fill.next`). Its clicks are click paths:
+  a change to them gets the adversarial review and joins
+  `tests/test_submit_guard_hostile.py` (KAN-666).
 - **The Student build leaves the developer parts out** (KAN-723, W3,
   `src/apply/build.py`). WorkIt Auto Apply is compiled from `apply.student`
   without the modules in `build.DEVELOPER` (`claude -p`, Claude fill, Rescue,
@@ -108,16 +116,20 @@ has neither.
   `workit.job_key`), and its callers import it from there.
   `tests/test_student_build.py` (in CI) fails when the Student path loads one,
   as it imports, builds `student.adapters()` or makes that first page call.
-  Read `build.STUDENT` when the code runs, never into a constant at import.
+  Read `build.STUDENT` when the code runs, never into a constant at import. The one
+  exception is `home.HOME`, which every data path is made from at import: the build
+  script writes STUDENT before it compiles (`tests/test_student_build.py` checks it in a
+  new process).
   The Student build reads no `policies.yaml`: `build.STUDENT_POLICIES` go over
   the defaults. A new developer part joins `DEVELOPER`, and the Student
   build's stand-in for it joins `apply.student.adapters()`.
 - **In the Student build, what Apply can't do is the student's, in the Apply
-  window** (KAN-855, W2 step 1, `docs/held-forms.md`). A form with no Filler,
-  a field the form didn't take and an emailed code are each held for the
-  student, who does it through Fix here; an answer they type in the window
-  goes in by the Fill engine, never a model. Every message says "press Fix
-  here" (`orchestrator.FIX_HERE`), never "your own Chrome". Only a captcha
+  window** (KAN-855, W2 step 1, `docs/held-forms.md`). A field the form
+  didn't take, a page the generic Filler can't go on from, and an emailed
+  code are each held for the student, who does it through Fix here; an
+  answer they type in the window goes in by the Fill engine, never a model.
+  Every message says "press Fix here" (`generic_fill.FIX_HERE`), never "your
+  own Chrome". Only a captcha
   takes the Worker's own window (Open in Chrome): the tile's clicks are
   synthetic, and Apply never makes one look like a person's.
 - **Lisul reports a problem with an open application in a Claude Code chat:**
@@ -135,6 +147,11 @@ has neither.
   touches a captcha. It hands them to the user.
 - **The Fill engine:** run `git submodule update --init` once per checkout.
   Without it, Apply cannot fill a form, and `uv run apply doctor` says so.
+  **Read the engine only through `fill_engine.source()`**, never
+  `fill_engine.ENGINE` (KAN-836, W7): with `fill_engine: workit`, and always
+  in the Student build, the engine is WorkIt's signed download, kept only in
+  memory, and no engine file may be written (`docs/fill-engine.md`, "Where
+  the bundle comes from").
 - **`README.md`** is a teammate's setup path, from a clone to a rehearsal. Its
   steps and doctor's fix lines say the same thing. When you change one,
   change the other.
@@ -150,13 +167,15 @@ this folder's `CLAUDE.md` for its area.
 - `docs/ask-model.md`: `ask_model`, `ask_model.py` (Groq, Gemini), the lean essay prompts, or another model behind `ask` (`Adapters.claude`).
 - `docs/prompts-and-gates.md`: a prompt, a length, cap or names gate, or the catch-all box rule.
 - `docs/claude-fill.md`: Claude fill, its Next and profile clicks, its dropdowns, or a Filler's `form_url`.
+- `docs/generic-filler.md`: the generic Filler (`generic_fill.py`) and its reader (`form_tree.py`), the Student
+  build's Filler for a job system with no Filler of its own.
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
 - `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`, `keyring`), the Accounts tab, or `apply preflight`.
-- `docs/apply-window.md`: the window's lifetime, its Dock keeper, or what a Record keeps.
+- `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt Auto Apply's window with no port (`apply app`, `app_window.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
 - `docs/plain-workers/guide.md`: `apply/plain/`, `worker_mode`, `--into`, or the worker extension; `docs/plain-workers/worker-extension-todo.md` for its store package and what is left.
 - `docs/plain-workers/PROTOCOL.md`: a message between Apply and the worker extension.
-- `docs/research/`: the research behind plain Workers, Employer account sign-in, the held form's session keep-alive (`session-timeouts.md`), and keeping Workers out of the student's view (`workers-out-of-view.md`: hidden Workers, a virtual screen, F10). Each note's Status line says what was built.
+- `docs/research/`: the research behind plain Workers, Employer account sign-in, the held form's session keep-alive (`session-timeouts.md`), keeping Workers out of the student's view (`workers-out-of-view.md`: hidden Workers, a virtual screen, F10), held forms in tabs of a CDP Worker (`held-forms-in-tabs.md`, KAN-865 and KAN-876, with `tools/held_forms_tabs.py`: a form behind fills as one in front while Playwright drives it, on every saved form that fills; a window, not a tab, since a Playwright click in a tab behind waits about 2 s; a cap of 4 held forms per Worker on 8 GB), and what a Worker's Chrome crash costs held forms (`held-forms-after-a-crash.md`, KAN-866, with `tools/held_forms_crash.py`: no tab comes back; on Linux a plain Worker with `--no-startup-window` quits at once). Each note's Status line says what was built.
 
 ## The data folder (`APPLY_HOME`)
 
@@ -233,10 +252,13 @@ into it and the window shows "Sample data".
 - Run `uv run ruff check .` here before you commit. It uses the backend's
   ruff config. `pyproject.toml` lists the findings that Apply keeps on
   purpose, each with its reason.
-- CI (the `apply` job in `../.github/workflows/ci.yml`) runs ruff and only
-  a fixed list of fast test files: the files that need no browser, no
-  network and no `claude` CLI. When you add a test file that needs none of
-  them, add it to that list. Its test steps run in parallel
+- CI (the `apply-fast` job in `../.github/workflows/ci.yml`, on Ubuntu)
+  runs ruff and only a fixed list of fast test files: the files that need
+  no browser, no network and no `claude` CLI. When you add a test file that
+  needs none of them, add it to that list. Only the browser tests run on
+  macOS (`apply`, `apply-hostile`), since the organization has few macOS
+  runners (`../.github/CLAUDE.md`), and a change to only the student page
+  or the docs starts neither. Its test steps run in parallel
   (`pytest -n auto`), so a new test there can't share a fixed port or
   path with another. A test of `rehearse` with `keep_open` picks out the
   lines it checks, and never counts all it printed: when a form's thread
@@ -360,6 +382,49 @@ into it and the window shows "Sample data".
   goes through `judged` (a throw blocks). A request's URL, method and body
   are read once, and what was judged is what is sent: an XHR keeps what its
   `open()` took, and one opened by no `open()` of the guard's is not sent.
+- **A GET form's submit reaches none of the page's handlers while a guard
+  is on** (KAN-868). A form with no method whose own submit handler posts
+  the application (a React form's onSubmit, by fetch to any URL) sent it past
+  both guards when a press of anything else of the form's submitted it: a
+  Next, a dropdown made of a submit button, one the page turned into a submit
+  button as it was pressed (the adversarial review of KAN-861). A test of the
+  form's buttons was got round each way the review of KAN-868 tried: a
+  Submit the press renamed, blanked or took away, one renamed on pointerdown,
+  one outside the form with no `form=`, a `<div>` of no role, words only in
+  CSS. So every submit of a form that doesn't POST is stopped: a GET form's,
+  and a dialog's, whose submit runs the page's handlers all the same. Only a
+  sign-in step goes on, and only under plain code's own sign-in press
+  (`apply.account_pages`, `let_account_click(sign_in=True)`, never a Next's
+  account click): its only boxes are an email or user name and passwords
+  (iCIMS's email step), and the page shows no other answer box anywhere, an
+  editable box, a radio, a tick or one in an open shadow root too (rounds 2
+  and 3 of the review put the answers outside the form). The residual: an
+  app whose answers a script holds, behind one email box, looks like a
+  sign-in step under that press. A wizard whose Next submits a GET form is a
+  step no code or model presses: a Handoff, the student's on the held page,
+  whose own press goes through as before. A form in a shadow root the page
+  wrote is heard as a script submits it, clicks in it or dispatches an event
+  in its root, and a closed one as its element's internals hand it over
+  (`hearRootOf`), as one a press passes through always was; an open one as
+  a script first reaches it (`shadowRoot`, `getRootNode()`, an event's
+  `composedPath()`), so the guard's listener there is the first. That
+  order can still be beaten from inside a root (a custom element in it
+  that listens on its root as it connects: round 4 of the review), so the
+  press itself is stopped too: a click on a submit button of a form that
+  doesn't POST is cancelled at the window, before any of the page's
+  listeners, and a script's `requestSubmit()` of one is refused. The sign-in
+  step's page check also reads same-origin frames and every root the guard
+  has heard, closed ones too. Whenever page code adds a `submit` listener,
+  the guard first hears that node's root (the `addEventListener` wrapper),
+  so code inside a root that walks up to it can't get there first, and an
+  Enter that submits with no click is stopped there (round 5). Plain
+  code's sign-in with a password goes on for a form that doesn't POST only
+  under Apply's own sign-in press and as a sign-in step: an application
+  that makes an account as it applies is a GET form with a password box. The guard
+  scripts are one function each, built from shared parts: a name two parts
+  declare stops the whole script with no error Apply sees, and every page
+  is unguarded. That happened twice while KAN-868 was built;
+  `tests/test_guard_scripts_compile.py` (CI) compiles each script.
 - **A request body is read as its server reads it, never by a regex on
   its text** (KAN-791). One regex on Ashby's `operationName` let through
   escaped JSON, a submit named only in `query`, a batch, and form or

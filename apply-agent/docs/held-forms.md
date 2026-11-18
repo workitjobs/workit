@@ -332,7 +332,7 @@ fixes it live on that form.
   (`rearm`) for the drive and lifts the page again after it. Without that, a page the drive loads (going
   back a step) ran `lift()`'s script, and Enter there sent the application (KAN-638). So Claude's own click
   on a step's Next or Back that posts natively is blocked too. Claude names that button in `press` and
-  stops; plain code presses it (`claude_fill.press_step`, the rules of Claude fill's Next: KAN-639, with the
+  stops; plain code presses it (`steps.press_step`, the rules of Claude fill's Next: KAN-639, with the
   final-URL block) and a fresh drive goes on from there, up to `MAX_PRESSES` for one message (KAN-655).
 - **Read-back.** Plain code reads `FIELDS` again after the drive and compares (`ask.changes`), custom
   `[role=checkbox]` and `[role=switch]` boxes too (`aria-checked`, and `UNDO` clicks one back). Each change
@@ -479,9 +479,11 @@ press (`docs/plain-workers/guide.md`, Fix from the window). They never go to the
 Worker's own Chrome window, but for a captcha. Each message says so
 (`orchestrator.FIX_HERE`: "press Fix here and ... on the form in this window").
 
-- **A job system with no Filler.** `orchestrator.ForTheStudent` opens the form,
-  reads no question and fills nothing: its `fill` raises the Handoff
-  `NO_FILLER`, so the form is held as a paused one. Resume hands it over again.
+- **A job system with no Filler.** The generic Filler fills it (KAN-861,
+  `docs/generic-filler.md`): code reads and fills the form, and a model only
+  picks. Each field it can't fill is the next item's; a page it can't go on
+  from is a Handoff, held as a paused one. Until KAN-861,
+  `orchestrator.ForTheStudent` held the whole form unfilled.
 - **A field its Filler fails on.** The rehearsal leaves it out and goes on, as in
   a checkout (`_Planned.skip`). Its label and planned answer then join the
   Result's `left_behind`, so it is a Needs-you item. The held page tries it
@@ -661,13 +663,15 @@ uv run apply fill-again <application id>  # the form on that tile
 ```
 
 - `POST /fill-again` takes `X-Apply-Token` and `{"id": "tile-0"}`. `Dashboard.fill_again` accepts it only
-  while the tile's `askable` is on: a rehearsal's held or paused page, before Lisul presses Submit. Else it
-  is a 409 or a 404 with the why.
+  while the tile's `askable`, `refill` or `again` is on: a rehearsal's held or paused page, before Lisul presses
+  Submit. Else it is a 409 or a 404 with the why. `again` is on while the Worker holds the page, whatever
+  stopped the fill (failed, ruled out, ready), so a Student run, which has no Ask Claude and so no `askable`,
+  can fill it again too: the student window's Try again (KAN-873).
 - `_Kept.hold` takes it at its next turn (`Board.fill_again_asked`) and returns AGAIN, as the page's button
   does. The form fills anew under the same guards. It never submits.
 - A port with several held forms is refused, and the error lists their Application IDs. `into.fill_again`
   never guesses. The command then waits for the new fill to stop and prints how it stopped.
-- Tests: `tests/test_into.py` (in CI), `tests/test_rehearse.py -k fill_again` (Chromium).
+- Tests: `tests/test_into.py` (in CI), `tests/test_rehearse.py -k "fill_again or try_again"` (Chromium).
 
 ## A fresh page is guarded before its first load (KAN-682)
 
