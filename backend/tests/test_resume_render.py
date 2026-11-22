@@ -1245,8 +1245,9 @@ def test_a_resume_sent_before_the_choice_hashes_the_same_while_it_is_off():
 
     view = _title_link_view(link_on_title=False)
     # The hash as it was made before KAN-892, when a view had no such field
-    # (nor KAN-891's minors and concentration, kept only when set)
-    kept_when_set = {"marked", "label", "layout", "tools", "minors", "concentration"}
+    # (nor KAN-891's minors and concentration or KAN-893's organization_note,
+    # kept only when set)
+    kept_when_set = {"marked", "label", "layout", "tools", "minors", "concentration", "organization_note"}
     plain = dataclasses.asdict(view, dict_factory=lambda items: {
         k: v for k, v in items if k != "link_on_title" and (k not in kept_when_set or v)})
     payload = {"template": "jakes", "identity": _identity(IDENTITY), "view": plain, **_page(DEFAULT_PAGE)}

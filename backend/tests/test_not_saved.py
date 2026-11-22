@@ -135,11 +135,13 @@ async def test_a_project_year_the_reading_lost_is_filled_from_the_parsers():
 
 
 @pytest.mark.anyio
-async def test_a_company_description_left_out_lists_its_line():
+async def test_a_company_description_the_reading_dropped_is_saved_from_the_parsers():
+    # The parser reads the description into its own field since KAN-893 and
+    # fills the twin's empty one, so the line is saved
     reply = copy.deepcopy(FULL_REPLY)
     for entry in reply["entries"][1:3]:
         entry["organization"] = "Lakeside Labs"
-    assert await _lines(reply) == ["Lakeside Labs (Series A Fintech Startup)"]
+    assert await _lines(reply) == []
 
 
 def test_the_parsers_reading_lists_the_line_it_cannot_save():
