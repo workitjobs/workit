@@ -146,28 +146,54 @@ copy sets it too.
 The fill-engine repo has its own CI (its `.github/workflows/ci.yml`):
 typecheck, the same stale-`dist/` check, and its tests, on every PR.
 
-The `apply` job (KAN-535) lints and tests Apply (`apply-agent/`) on
-macOS: `uv sync --locked`, `uv run ruff check .` and a fixed list of test
-files. The list holds only the 44 files that need no browser, no network
-and no `claude` CLI: about 770 tests (28 skipped), 10 s of pytest and 14 s
-with `uv sync --locked` and ruff, timed in a Linux container
-(`ghcr.io/astral-sh/uv:python3.12-bookworm`) on 2026-11-02. The tests read
-the engine's saved forms, so the job needs the fill-engine submodule: it
-needs `FILL_ENGINE_TOKEN` and is skipped without it. It runs only on a PR
-that touches `apply-agent/`, the engine pointer, `ci.yml` or
-`engine-token.yml` (the `changes` job). Its setup is two actions it shares
-with `apply-hostile` and `apply-nightly.yml`: `apply-setup` (the engine pin,
-Python, `uv sync`) and, after the fast tests and the tile's, `apply-browsers`,
-which installs Chrome for Testing (cached by `uv.lock`). **The fast tests run
-before the browsers are installed**: some of their files have browser cases
-that skip without one, and with the browsers installed first they ran in
-parallel and hung the fast tests at 96% until the step's 5 minutes ran out
-(2026-11-15). Then it runs `test_plain_focus.py`, `test_plain_guards.py`,
-`test_plain_routing.py` and `test_upload_origin.py`, the last three on a real plain Worker (KAN-667;
-`test_upload_origin.py`'s hostile upload pages also run on CDP, KAN-795, in a parallel step of their own,
-since only plain-Worker cases need one process). macOS, because a
-plain Worker starts through `open` and the browser's `.app`; a step fails the
-job if the browser is missing, since these tests skip without it.
+**Apply (`apply-agent/`, KAN-535) is three jobs side by side: `apply-fast`
+on Ubuntu, `apply` and `apply-hostile` on macOS** (KAN-837, 2026-11-17).
+**Only what needs a Mac runs on one.** The organization (GitHub Free) runs
+at most 5 macOS jobs at once, shared by every PR and the nightly runs, which
+GitHub starts hours late, into the working day. On 2026-11-17 PRs' `apply`
+and `apply-hostile` waited in the queue while Ubuntu runners stood free,
+and twice GitHub cancelled them after 15 minutes with no step run. So:
+
+- **`apply-fast` (Ubuntu)** runs `uv run ruff check .`, the fast tests and
+  the tile's tests, on any PR that touches `apply-agent/`, the engine
+  pointer, the backend's `truth.py`, `ci.yml`, `engine-token.yml` or the
+  Apply setup actions (the `apply` output: `apply_agent` or
+  `apply_shared`). The fast tests are a fixed list of the files that need no
+  browser, no network and no `claude` CLI. In a Linux container with 4
+  CPUs (2026-11-17) they took 34 s and the tile's 57 s, against 69 s and
+  60 s on the Mac runner; the one difference was
+  `test_restart.py`'s first test, which needs Google Chrome installed
+  (Ubuntu's runner has it, the container did not). **It never installs the
+  browsers**: some of the fast tests' files have browser cases that skip
+  without one, and with the browsers installed first they ran in parallel
+  and hung the fast tests at 96% until the step's 5 minutes ran out
+  (2026-11-15).
+- **`apply` (macOS)** runs `test_plain_focus.py`, `test_plain_guards.py`,
+  `test_plain_routing.py` and `test_upload_origin.py`, the last three on a
+  real plain Worker (KAN-667; `test_upload_origin.py`'s hostile upload pages
+  also run on CDP, KAN-795, in a parallel step of their own, since only
+  plain-Worker cases need one process). macOS, because a plain Worker
+  starts through `open` and the browser's `.app`; a step fails the job if
+  the browser is missing, since these tests skip without it.
+- **The Mac jobs run only on a change a Mac step can read** (the
+  `apply_mac` output): the same paths as `apply-fast`, less
+  `apply-agent/window/**`, the built student page, `apply-agent/docs/**` and
+  Markdown under `apply-agent/`. Those have their own checks
+  (`apply-window`, and `apply-fast`'s `test_app_window.py`), so a PR that
+  changes only them, as #637 did, starts no Mac job. A second
+  `dorny/paths-filter` step (`apply_code`) takes them out with `!` patterns
+  under `predicate-quantifier: every`; in the first step's default
+  (`some`) a `!` pattern takes nothing out. A new folder that no Mac step
+  reads can join its `!` list.
+
+The tests read the engine's saved forms, so every Apply job needs the
+fill-engine submodule: each needs `FILL_ENGINE_TOKEN` and is skipped
+without it. Their setup is two actions shared with `apply-nightly.yml`:
+`apply-setup` (the engine pin, Python, `uv sync`) and, in the Mac jobs
+only, `apply-browsers`, which installs Chrome for Testing (cached by
+`uv.lock`). A test file that needs no browser, network or `claude` CLI joins
+`apply-fast`'s list; one that needs a plain Worker joins `apply`'s
+Plain-Worker step.
 **`test_submit_guard_hostile.py` runs in its own job, `apply-hostile`**, on a
 second runner beside `apply` (KAN-780, 2026-11-14), so a PR waits for the
 longer of the two, not their sum (the one job took 9 to 15 minutes).
@@ -267,8 +293,9 @@ it. The committed page is built with it too, so a local rebuild must set it
 (`apply-agent/docs/apply-window.md`), or the diff fails. It runs only when
 the `changes` job's **`apply_window` filter** matches: `apply-agent/window/**`,
 the built page, `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
-submodule and no Python, so it is not in the `apply` filter, and an Apply
-change that leaves the page alone skips it. The build is deterministic on a
+submodule and no Python, so it has its own filter, and an Apply change that
+leaves the page alone skips it. A change to the page alone starts no Mac
+job (`apply_mac`, above). The build is deterministic on a
 Mac. A Linux build that differs from a Mac's would show here first.
 
 The frontend job runs `format:check`, so an unformatted file fails the PR.
@@ -295,18 +322,25 @@ one's code and the API on the other's.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (account token from the "Edit Cloudflare
   Workers" template, scoped to the WorkIt account and the `workitjobs.ai`
   zone) and `CLOUDFLARE_ACCOUNT_ID`, which wrangler reads from the env.
-- **The API's runtime values are one secret, `CF_API_SECRETS_JSON`**: a JSON
-  object of every variable the API reads in production (first copied from
-  Vercel's production env, before Vercel was retired). The job pipes it to
-  `wrangler secret bulk` **before** the deploy: the image rollout restarts the containers with the secrets of that
-  moment, and a secrets-only version restarts none, so set after, the new
-  values reach no container until each sleeps (found 2026-10-21). `secret
-  bulk` never deletes a secret, so a key dropped from the JSON keeps its old
-  value. **Build it from the root `.env`, never `vercel env pull`**: Vercel
-  returns every sensitive variable as the text `[SENSITIVE]`, which once
-  shipped as the database URL and keys. To change one value, rewrite the whole JSON
-  (`gh secret set CF_API_SECRETS_JSON < file.json`); never put a value in the
-  workflow. `DIRECT_URL` never goes in it: migrations stay a local step.
+- **The API's runtime values are the `API_*` repo secrets** that Infisical's
+  `workit-prod/api` sync writes (key schema `API_{{secretKey}}`,
+  `../docs/secrets.md`, which lists every key). The job collects every
+  `API_*` secret, drops the prefix and any empty value (GitHub passes a
+  missing secret as `""`), and pipes the JSON to `wrangler secret bulk`
+  **before** the deploy: the image rollout restarts the containers with the
+  secrets of that moment, and a secrets-only version restarts none, so set
+  after, the new values reach no container until each sleeps (found
+  2026-10-21). With no `API_*` secret at all the step fails, since the sync
+  then wrote nothing. `secret bulk` never deletes a secret, so a key removed
+  from Infisical keeps its old value on the Worker until someone deletes it
+  in the Cloudflare dashboard. **To change a value, change it in Infisical**
+  and run this workflow; never `gh secret set` an `API_*` secret, which the
+  next sync overwrites, and never put a value in the workflow. `DIRECT_URL`
+  never goes in `/api`: migrations stay a local step. The web job does the
+  same with the `WEB_*` secrets (`workit-prod/web`) and skips when there is
+  none, so `GOOGLE_CLIENT_SECRET`, set on the Worker by hand, stays until
+  `/web` holds it. The old single secret, `CF_API_SECRETS_JSON`, is no longer
+  read; delete it after the first good deploy from the `API_*` secrets.
 - **`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (KAN-442) and
   `NEXT_PUBLIC_TURNSTILE_SITE_KEY` are repo variables, not secrets**: Next
@@ -392,19 +426,22 @@ and the bank job), why every import embedded 0
 before, and a shorter PR run not yet taken up are in
 `../docs/scraper_gh_action/plan.md`.
 
-- **Secret:** `DATABASE_URL` (the API's pooler URL, from the root `.env`), in the
-  repo's Actions secrets. Without it the run fails at the import step and says so.
+- **Secret:** `API_DATABASE_URL`, the API's own pooler URL, which
+  Infisical's `workit-prod/api` sync writes (`../docs/secrets.md`); the step
+  passes it as `DATABASE_URL`. The scrape, the purge and the job alerts read
+  the API's `API_*` copies, never a second copy of the same value: one
+  change in `/api` reaches the API and every workflow. Without it the run
+  fails at the import step and says so.
 - **The keyword pass's model** (`backend/CLAUDE.md`, The feed import):
   `SCOUT_ENDPOINTS_SMALL` is a plain value in the workflow, the computer's
   own Ollama (`qwen3.5:9b` at `localhost:11434`), since it holds no key; the
-  `SCOUT_ENDPOINTS` secret, the hosted default chain copied from the root
-  `.env` as one JSON line, is its fallback. The four single `SCOUT_*`
+  hosted default chain, the API's own `API_SCOUT_ENDPOINTS` secret passed
+  as `SCOUT_ENDPOINTS`, is its fallback. The four single `SCOUT_*`
   variables are not passed. These are the import's own: the deployed API
-  reads its chains from `CF_API_SECRETS_JSON`. The step unsets an empty
+  reads its chains from its `API_*` secrets. The step unsets an empty
   one, because GitHub passes a missing secret as `""`, which Scout's
-  settings refuse as a list. The `SCOUT_ENDPOINTS_SMALL` and
-  `GEMINI_API_KEY` secrets are no longer read here; `GEMINI_API_KEY` stays
-  for the job alerts.
+  settings refuse as a list. No `SCOUT_ENDPOINTS_SMALL` or `GEMINI_API_KEY`
+  secret is read here, and the repo holds neither (2026-11-20).
 - **`EMBEDDING_PROVIDER: ollama`**: the import embeds jobs on the
   computer's Ollama with the code's default model, `qwen3-embedding:4b`, the
   one model every vector comes from (the computer's bank job embeds the
@@ -460,7 +497,7 @@ bell-notification path — `send_email` catches the missing-credentials
 error, logs it, and returns `False`, the same best-effort outcome as a
 bounced send.
 
-- **Secret:** `DATABASE_URL` only. **It makes no embeddings** (KAN-726):
+- **Secret:** `API_DATABASE_URL` only, passed as `DATABASE_URL`. **It makes no embeddings** (KAN-726):
   the default provider `none` reads the bank vectors the team computer
   stores. It set `EMBEDDING_PROVIDER=gemini` until then, which wrote
   Gemini bank vectors beside the others; **the EC2 crontab's environment
@@ -495,7 +532,7 @@ skipped and logged as such.
   Only the schedule, on `main`, deletes. A manual run (Actions → Retention
   purge → Run workflow, or `gh workflow run retention-purge.yml`) is always
   a dry run: it logs what it would delete and deletes nothing.
-- **Secret:** `DATABASE_URL`, the one the scrape already uses.
+- **Secret:** `API_DATABASE_URL`, passed as `DATABASE_URL`, the one the scrape already uses.
 - **A failed scheduled run opens an issue** titled "Retention purge failed"
   (or comments on the open one) with the run's link, so the team is told.
   Close it once fixed. GitHub also emails whoever last edited the cron line.
@@ -651,7 +688,11 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   key makes every app run what it signs, and a PR's run is the PR's code.
   A run whose engine is already last in `builds.json` at that min app
   uploads nothing, so a re-run is safe. A pointer moved back to an older
-  engine puts that build last again, so a revert rolls the engine back.
+  engine puts that build last again, so moving it back rolls the engine
+  back, as long as `engine_min_app.txt` stays: lowered in the same PR, it
+  leaves the apps at the higher version on the bad build. The steps to move
+  the pointer, and to roll it back, are in `../autofiller_extension/CLAUDE.md`,
+  "Move the engine pointer".
   An edit to the workflow starts no publish.
 - **The min app** (`engine_min_app.txt`) is the oldest app version that the
   pointer's engine fits. Raise it in the PR that moves the pointer to an
@@ -673,10 +714,10 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
     other branch can't read it; a repo secret reaches every branch's
     workflows. A job that names an environment that doesn't exist makes it
     with no branch rule, so make the environment before the first run.
-  - `CF_API_SECRETS_JSON`: the step takes its `SUPABASE_URL` and
-    `SUPABASE_SERVICE_KEY`, so the build goes to the project the deployed
-    API reads, with no second copy of the service key. It masks the key it
-    takes out: GitHub masks only a secret's whole value.
+  - `API_SUPABASE_URL` and `API_SUPABASE_SERVICE_KEY`, the repo secrets
+    Infisical's `workit-prod/api` sync writes (`../docs/secrets.md`), so the
+    build goes to the project the deployed API reads, with no second copy of
+    the service key. The environment job reads repo secrets too.
   - `FILL_ENGINE_TOKEN`, for the submodule, as in `publish-extension.yml`.
     Without it the job fails at checkout.
 - **One run at a time** (group `publish-engine`): each run reads
@@ -687,9 +728,12 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
 - **Setup, once, in this order.** The key and the bucket are the user's
   steps (a script that writes production Storage, the dashboard), never
   Claude's.
-  1. `cd backend && uv run python -m app.scripts.publish_engine make-key
-     <file outside every checkout>`, and a PR that puts the public half it
-     prints in `engine_download.PUBLIC_KEY`. Merge it before the first run.
+  1. Done 2026-11-17: the key (`cd backend && uv run python -m
+     app.scripts.publish_engine make-key <file outside every checkout>`;
+     it makes no folder, so the file's folder must exist) and the PR that
+     put the public half it prints in `engine_download.PUBLIC_KEY`. Keep a
+     backup of the file outside GitHub, which never shows a secret again.
+     A new key needs a new app: every installed app refuses its builds.
   2. The private `ApplyEngine` bucket: Supabase dashboard, Storage, New
      bucket, Public off.
   3. The environment, then its secret:

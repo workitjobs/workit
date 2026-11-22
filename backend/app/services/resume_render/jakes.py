@@ -30,13 +30,11 @@ from app.services.resume_render.fields import (
     SKILLS_LABEL,
     TWO_ROW,
     US_CITIZEN,
-    degree_leads,
     details,
-    heading,
-    heading_fields,
     link_text,
     one_row,
     organization,
+    page_heading,
     phone_text,
     skill_lines,
     tag_link,
@@ -155,16 +153,18 @@ def _fitted(measure: tuple[str, str, str, str], item: str, rows: Sequence[tuple[
 
 
 def _entry(entry: ViewEntry, marks: bool, printed: Printed, page: PageSettings) -> list[str]:
-    h = heading(entry, page.date_format, page.education_first)
-    kinds = heading_fields(entry.section, degree_leads(entry, page.education_first))
+    h, kinds = page_heading(entry, page)
 
     def slot(name: str) -> str:
         text = getattr(h, name)
         latex = escape(text)
-        # A project's link is clickable, as the header's are
+        # A project's link is clickable, as the header's are, after what
+        # leads the tag: its context, or its tools on a page that puts them
+        # after the name (`tools_lead`)
         if name == "tag" and (link := tag_link(entry)):
             shown = link_text(link)
-            org = escape(organization(entry)) + r" $|$ " if entry.organization else ""
+            lead = ", ".join(entry.tools) if kinds["tag"] == "tools" else organization(entry)
+            org = escape(lead) + r" $|$ " if lead else ""
             latex = org + rf"\href{{{escape_url(link)}}}{{\underline{{{escape(shown)}}}}}"
         # Or its title is the link (KAN-892), with no underline: an
         # underline is a box, which never breaks, and a long title wraps

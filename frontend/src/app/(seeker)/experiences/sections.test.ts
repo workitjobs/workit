@@ -9,6 +9,7 @@ import {
   coursesOf,
   degreeLine,
   draftOf,
+  graduationEnd,
   emptyDraft,
   emptyLine,
   formatDates,
@@ -284,4 +285,21 @@ test("two minors or more are listed, and a subject alone is a concentration", ()
   assert.equal(concentrationText("Finance"), "Concentration in Finance");
   assert.equal(concentrationText("specialization in AI/ML"), "Specialization in AI/ML");
   assert.equal(concentrationText(null), "");
+});
+
+test("a graduation date is Expected after this month, Ended before, none when cleared", () => {
+  assert.deepEqual(graduationEnd("2027-05", "2026-11"), {
+    end_kind: "expected",
+    end_month: "2027-05",
+  });
+  assert.deepEqual(graduationEnd("2026-05", "2026-11"), {
+    end_kind: "month",
+    end_month: "2026-05",
+  });
+  // This month has come: the student graduates now, not later.
+  assert.deepEqual(graduationEnd("2026-11", "2026-11"), {
+    end_kind: "month",
+    end_month: "2026-11",
+  });
+  assert.deepEqual(graduationEnd("", "2026-11"), { end_kind: null, end_month: null });
 });

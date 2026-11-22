@@ -1,7 +1,7 @@
 """resume_readings: a log of each reading of an upload (KAN-898)
 
 Revision ID: 74b507514e4a
-Revises: 36d339a2d6b4
+Revises: f45841235b98
 Create Date: 2026-11-16 12:00:00.000000
 
 One row per reading of an uploaded resume: the account, the route (upload,
@@ -16,6 +16,10 @@ value would fail the student's upload.
 A new table, so old code ignores it and it is safe to apply before the
 deploy. Deployed first, every upload, preview, Import Updated Resume and
 Import Again answers 500, since each writes a row.
+
+Written on `36d339a2d6b4` and moved onto `f45841235b98` (KAN-916), main's
+newest, when main was merged in: two heads fail `upgrade head`. It was
+applied nowhere shared before the move.
 """
 from typing import Sequence, Union
 
@@ -25,7 +29,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '74b507514e4a'
-down_revision: Union[str, Sequence[str], None] = '36d339a2d6b4'
+down_revision: Union[str, Sequence[str], None] = 'f45841235b98'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
