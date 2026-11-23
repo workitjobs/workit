@@ -4,11 +4,22 @@ then the seed, one step at a time, with fakes for each check. No window and no b
 import json
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from apply import build, first_run, profile
-from apply.first_run import CHROME, READY, SCREEN, SEED, FirstRun
+from apply.first_run import (
+    CHECK,
+    CHROME,
+    DEVELOPER,
+    EXTENSION,
+    OPEN,
+    READY,
+    SCREEN,
+    SEED,
+    FirstRun,
+)
 
 CHROME_BINARY = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
@@ -17,7 +28,8 @@ class Mac:
     """What first run looks at: Chrome, Screen Recording, the seed. Each can be changed as the student acts."""
 
     def __init__(self):
-        self.chrome, self.screen, self.asked, self.problem = None, False, 0, "Developer mode"
+        self.chrome, self.screen, self.asked = None, False, 0
+        self.problem = SimpleNamespace(step="Developer mode")  # the seed's first unsaved step (seed_setup.Problem)
 
     def first_run(self, state: Path, seeding=None) -> FirstRun:
         return FirstRun(state, chrome=lambda: self.chrome, screen=lambda: self.screen, ask=self._ask,
@@ -102,7 +114,8 @@ def test_the_safety_level_is_balanced_until_settings_changes_it_and_kept_where_i
 
 
 def test_the_seed_runs_in_its_own_thread_and_try_again_answers_it(tmp_path):
-    """Fault: the wizard's lines lost, its ask_again never answered (the setup hangs), or a stop said nothing."""
+    """Fault: the wizard's lines lost, its ask_again never answered (the setup hangs), or a stop said nothing; or the
+    setup's step not reported as data (`stage`, KAN-934), so the window's chip never moves past its first mark."""
     mac, asked, answered = Mac(), threading.Event(), threading.Event()
     mac.chrome, mac.screen = CHROME_BINARY, True
 
@@ -114,6 +127,7 @@ def test_the_seed_runs_in_its_own_thread_and_try_again_answers_it(tmp_path):
         return False  # stopped before a Worker said hello
 
     run = mac.first_run(tmp_path / "app.json", seeding)
+    assert run.state()["stage"] == OPEN  # before Set Up
     run.start_seed()
     assert asked.wait(5)
     for _ in range(50):
@@ -123,6 +137,11 @@ def test_the_seed_runs_in_its_own_thread_and_try_again_answers_it(tmp_path):
     state = run.state()
     assert state["step"] == SEED and state["running"] and state["waiting"]
     assert state["lines"] == ["Now: Turn on Developer mode."]
+    assert state["stage"] == DEVELOPER
+    mac.problem = SimpleNamespace(step="Load unpacked")
+    assert run.state()["stage"] == EXTENSION
+    mac.problem = None  # both saved: the wizard checks one Worker
+    assert run.state()["stage"] == CHECK
     run.seed_again()
     assert answered.wait(5)
     run._thread.join(5)

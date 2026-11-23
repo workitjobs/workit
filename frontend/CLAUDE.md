@@ -206,10 +206,18 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   KAN-377), the desktop app's sign-in page (`app-sign-in/`, KAN-723: it
   gives WorkIt Auto Apply a one-time code for its PKCE challenge through
   the app's link, and shows the code to paste only when the API says
-  `paste`, for WorkIt's admins; `../docs/auth.md`), `extension-setup/` (what
+  `paste`, for WorkIt's admins, and the app asked for one with `code=1`
+  where no link can reach it. Connect gets the code and opens the app's
+  link in its own click: a browser opens another app only from a click on
+  the page, so an automatic connect after sign-in (tried in KAN-934) left
+  the app closed and a second button to press. Its "Not you? Use another
+  account" signs this browser out (local scope) and returns through /login
+  with the same challenge, since a browser signed in to one account would
+  connect the app to it; `../docs/auth.md`), `extension-setup/` (what
   a fresh Chrome Web Store install
   opens, and the popup's "Set Up WorkIt" button, KAN-495) and
-  `design-kit/` sit outside both shells. `/login?next=` goes back only to
+  `design-kit/` sit outside both shells. `/login?next=` (and `/signup?next=`,
+  which WorkIt Auto Apply's Create one opens, KAN-934) goes back only to
   `/connect/claude`, `/app-sign-in` and to onboarding's Extension step
   (`/onboarding/applicant?step=extension`, which leads to Practice --
   `/extension-setup`'s "I Already Have One" button sends a signed-out
@@ -237,6 +245,11 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   flow cookie carries `next` to `auth/google/callback`, and LinkedIn's
   `redirectTo` carries it to `auth/callback`, which follows it besides
   `/settings/` (KAN-723). A first OAuth sign-in still goes to onboarding.
+  The two cards' links to each other keep an allowed `next` (`withNext`),
+  and `/signup` with one, opened signed in, goes straight to it. Email
+  sign-up drops it: the confirm link comes from Supabase's email template,
+  so a new account from the app finishes onboarding and signs in from the
+  app again (KAN-934).
   **Every way into the connector is one link**, `lib/claude-connector.ts`
   (KAN-383): Claude's Add Custom Connector dialog filled in with WorkIt's
   name and `<api>/mcp`, or the directory listing once

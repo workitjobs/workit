@@ -46,10 +46,10 @@ update --init` in the checkout; with no submodule, Apply runs WorkIt's
 engine and says so. `uv run` installs Apply's dependencies by itself the
 first time, so there is no `uv sync` step.
 
-The window does the rest, as it does for a student. Sign In with WorkIt
-opens WorkIt's sign-in page in your browser, and the window comes back
-signed in. Signing in agrees to the terms the screen links (Terms and
-Privacy). First run then asks for Google Chrome, Screen Recording, and the Worker setup: Developer mode and
+The window does the rest, as it does for a student. Connect in Browser
+opens WorkIt's sign-in page in your browser; press Connect there, and the
+window comes back signed in. Connecting agrees to the terms the screen
+links (Terms and Privacy). First run then asks for Google Chrome, Screen Recording, and the Worker setup: Developer mode and
 Load unpacked of the Worker extension in a new Chrome. With
 `plain_chrome: testing` in `~/.config/apply/policies.yaml`, Workers run on
 Chrome for Testing, and first run skips the Worker setup.
@@ -95,8 +95,8 @@ Developer checkout's only. They need more setup than the window.
    "Chromium for tests" warns until you run `uv run playwright install
    chromium`, which only the tests need.
 
-2. Sign in to WorkIt: run `uv run apply login`, or use the window's Sign
-   In (above); both keep the same login, which every command uses. Sign in
+2. Sign in to WorkIt: run `uv run apply login`, or use the window's
+   Connect in Browser (above); both keep the same login, which every command uses. Sign in
    on the page it opens, and allow the browser to open the sign-in link:
    Apply takes it, with no code to paste. `uv run apply doctor` then says
    "WorkIt: logged in as" your email. If it says that the login expired,

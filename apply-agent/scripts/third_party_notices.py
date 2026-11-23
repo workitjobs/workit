@@ -73,6 +73,10 @@ BY_HAND = (
     Hand("Inter", "SIL Open Font License 1.1 (c) 2016 The Inter Project Authors", "https://github.com/rsms/inter",
          "Inter-LICENSE.txt", "The student page's font (its Latin subset). Copy LICENSE from "
          "window/node_modules/@fontsource-variable/inter."),
+    Hand("Plus Jakarta Sans", "SIL Open Font License 1.1 (c) 2020 The Plus Jakarta Sans Project Authors",
+         "https://github.com/tokotype/PlusJakartaSans", "PlusJakartaSans-LICENSE.txt",
+         "The connect screen's heading (its Latin subset, KAN-934). Copy LICENSE from "
+         "window/node_modules/@fontsource-variable/plus-jakarta-sans."),
     Hand("React", "MIT (c) Meta Platforms, Inc. and affiliates", "https://react.dev/", "React-LICENSE.txt",
          "The student page: react, react-dom and scheduler. Copy LICENSE from window/node_modules/react."),
     Hand("Phosphor Icons", "MIT (c) 2020 Phosphor Icons", "https://phosphoricons.com/", "Phosphor-LICENSE.txt",

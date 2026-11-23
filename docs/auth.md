@@ -178,10 +178,12 @@ W5). The code is `backend/app/services/app_sign_in.py`, the page
 
 ```
 app      makes a PKCE verifier; opens /app-sign-in?challenge=<S256> in the default browser
-page     signed out: /login?next=... and back.  Sign In to the App:
+page     signed out: /login?next=... and back.  Connect (its click also opens the app's link: a browser
+         opens another app only from a click on the page):
          Next action ──POST /apply-app/sign-in {challenge}, Bearer──▶ FastAPI
                                     one-time code, its sha256 kept 5 minutes (app_sign_ins)
-         opens workit-auto-apply://signed-in?code=...; shows the code only to an admin (paste)
+         opens workit-auto-apply://signed-in?code=...; shows the code only to an admin (paste), and only
+         when the app asked with code=1 (no link can reach it: not a Mac, `apply login`)
 app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
                                     the code goes at the first try; S256(verifier) must match
          FastAPI ──admin get_user_by_id, generate_link(magiclink)──▶ Supabase Auth (no email sent)
@@ -247,7 +249,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   sign-in-next.test.ts` (no open redirect).
 - **Live, once the migration is applied and the API deployed:**
   1. `uv run apply login` in `apply-agent/`. The browser opens
-     `/app-sign-in`; sign in, press Sign In to the App, Copy Code (an
+     `/app-sign-in`; sign in, press Connect, Copy Code (an
      admin's page only), paste.
      It prints "Logged in to WorkIt as ...". `uv run apply doctor` says
      "WorkIt: logged in as", and Keychain Access shows `apply-workit`.
@@ -260,7 +262,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   4. Change the password in Settings: the next `apply doctor` says the
      login expired.
   5. Signed in as an account not on `WORKIT_ADMINS`, the page shows no
-     code after Sign In to the App, only Open WorkIt Auto Apply.
+     code after Connect, only Open WorkIt Auto Apply.
 - Against a local stack, set `APPLY_WORKIT_WEB` and `APPLY_WORKIT_API`
   (`apply-agent/docs/workit.md`) in a Developer checkout; the built app
   ignores them and is always on the live WorkIt. The local API's database

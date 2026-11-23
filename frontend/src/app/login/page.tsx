@@ -7,6 +7,7 @@ import { AuthAlternatives } from "@/components/auth-alternatives";
 import { AuthCard } from "@/components/auth-card";
 import { TextLink } from "@/components/ui/text-link";
 import { redirectIfSignedIn } from "@/lib/session";
+import { withNext } from "@/lib/sign-in-next";
 
 import { LoginForm } from "./login-form";
 
@@ -40,10 +41,16 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <AuthCard
       title="Welcome Back"
-      subtitle="Sign in to find your next career move"
+      subtitle={
+        // From the desktop app's connect page: say what this sign-in is for (KAN-934).
+        typeof next === "string" && next.startsWith("/app-sign-in?")
+          ? "Sign in to connect WorkIt Auto Apply"
+          : "Sign in to find your next career move"
+      }
       footer={
         <>
-          Don&apos;t have an account? <TextLink href="/signup">Create Account</TextLink>
+          Don&apos;t have an account?{" "}
+          <TextLink href={withNext("/signup", next)}>Create Account</TextLink>
         </>
       }
     >
