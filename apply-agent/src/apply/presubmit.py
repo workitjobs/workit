@@ -49,6 +49,7 @@ def review(claude: Claude, posting: Posting, questions: QuestionSet, readback: R
 
 
 MAX_PROBLEMS = 20  # problems one fix call takes (WorkIt's MAX_KEYS); a form has fewer
+REPLAN_BATCH = 20  # fields one replan call takes (WorkIt's MAX_KEYS); a long Workday step can show more
 
 
 class Fixes(NamedTuple):
@@ -146,8 +147,12 @@ def replan(claude: Claude, questions: QuestionSet, answers: Answers, readback: R
     fields = {key: {"question": one_line(q.label), "options": list(q.options), "meant": answers[q.name],
                     "shown": readback.get(q.name, ""), "multi_select": q.kind == "multi_select"}
               for key, q in flagged.items()}
-    data = {"posting": description.block(posting, posting_text) if posting else "", "fields": fields}
-    replanned = claude.ask_kind("presubmit.replan", data).get("replanned") or {}
+    context = description.block(posting, posting_text) if posting else ""
+    replanned: dict = {}
+    keys = list(fields)
+    for start in range(0, len(keys), REPLAN_BATCH):  # the kind takes at most REPLAN_BATCH fields a call
+        batch = {key: fields[key] for key in keys[start:start + REPLAN_BATCH]}
+        replanned |= claude.ask_kind("presubmit.replan", {"posting": context, "fields": batch}).get("replanned") or {}
     new = dict(answers)
     for key, q in flagged.items():
         answer = (replanned.get(key) or {}).get("answer")
