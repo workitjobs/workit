@@ -71,6 +71,10 @@ MAX_DESCRIPTION_ATTEMPTS = 3
 BATCH_BOARDS = 50
 BATCH_SECONDS = 60
 
+# Transient errors worth one retry in _reader.
+TRANSIENT_RETRY_DELAY = 2.0
+_TRANSIENT_REASONS = frozenset({"timeout", "connection", "incomplete"})
+
 # Sentinel value placed on the results queue after all readers finish.
 _SENTINEL = object()
 
@@ -205,22 +209,50 @@ async def _reader(
             continue
 
         board = Board(schedule.ats, schedule.token, schedule.company)
-        try:
-            result, jobs, boards_s = await asyncio.to_thread(
-                read_board_listing, board, robots
-            )
-        except Exception as exc:
+
+        # Read the board, retrying once on transient errors (timeout,
+        # connection reset, incomplete page).
+        result = jobs = boards_s = error = None
+        for attempt in range(2):
+            try:
+                result, jobs, boards_s = await asyncio.to_thread(
+                    read_board_listing, board, robots
+                )
+                error = None
+            except Exception as exc:
+                result, jobs, boards_s, error = None, None, 0.0, str(exc)[:200]
+
+            # Decide whether to retry.
+            if attempt == 0:
+                is_transient = False
+                if error is not None:
+                    # Python-level exception: check the message.
+                    is_transient = any(t in error.lower() for t in _TRANSIENT_REASONS)
+                elif result is not None and result.status is ReadStatus.FAILED:
+                    is_transient = result.reason in _TRANSIENT_REASONS
+
+                if is_transient:
+                    logger.info(
+                        "Board %s/%s: transient failure, retrying in %.0fs",
+                        schedule.ats, schedule.token, TRANSIENT_RETRY_DELAY,
+                    )
+                    await asyncio.sleep(TRANSIENT_RETRY_DELAY)
+                    continue
+            break
+
+        finished_at = datetime.datetime.now(tz=datetime.UTC)
+
+        # Exception on both attempts.
+        if error is not None:
             await results.put(_Read(
                 schedule=schedule,
                 status="failed",
-                error=str(exc)[:200],
-                boards_s=0.0,
+                error=error,
+                boards_s=boards_s or 0.0,
                 started_at=started_at,
-                finished_at=datetime.datetime.now(tz=datetime.UTC),
+                finished_at=finished_at,
             ))
             continue
-
-        finished_at = datetime.datetime.now(tz=datetime.UTC)
 
         if result.status is ReadStatus.MISSING:
             logger.info("Board %s/%s: not found", schedule.ats, schedule.token)
@@ -234,14 +266,14 @@ async def _reader(
             continue
 
         if result.status is not ReadStatus.OK:
-            error = f"{result.reason}: {result.error}" if result.error else result.reason
+            reason = f"{result.reason}: {result.error}" if result.error else result.reason
             logger.warning(
-                "Board %s/%s unread: %s", schedule.ats, schedule.token, error
+                "Board %s/%s unread: %s", schedule.ats, schedule.token, reason
             )
             await results.put(_Read(
                 schedule=schedule,
                 status="failed",
-                error=error,
+                error=reason,
                 boards_s=boards_s,
                 started_at=started_at,
                 finished_at=finished_at,
