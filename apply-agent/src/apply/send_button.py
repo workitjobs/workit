@@ -21,8 +21,19 @@ FIND = r"""() => {
   const found = [...document.querySelectorAll('button, input[type=submit], [role=button]')]
     .filter(el => shown(el) && words(el).length <= 40 && /\b(submit|send)\b/i.test(words(el))
       && !/\bcode\b/i.test(words(el)));  // a code step's Send New Code asks for a code and voids the one typed
-  if (found.length === 1) found[0].setAttribute('data-apply-send', '');
-  return found.map(words);
+  // Several, each in a form of its own (Roku's talent-network "Submit" under its application's "Submit Application"):
+  // the one whose form holds the most answers is the application's, when no other form holds as many.
+  const formOf = el => el.form || el.closest('form');
+  const answered = f => f ? [...f.elements].filter(e => e.type === 'file' ? e.files && e.files.length
+    : e.type === 'checkbox' || e.type === 'radio' ? e.checked
+    : !['hidden', 'submit', 'button'].includes(e.type) && e.tagName !== 'BUTTON' && e.tagName !== 'SELECT' && e.value).length : 0;
+  let sure = found;
+  if (found.length > 1 && new Set(found.map(formOf)).size === found.length && found.every(formOf)) {
+    const counts = found.map(el => answered(formOf(el))), most = Math.max(...counts);
+    if (most > 0 && counts.filter(n => n === most).length === 1) sure = [found[counts.indexOf(most)]];
+  }
+  if (sure.length === 1) sure[0].setAttribute('data-apply-send', '');
+  return sure.map(words);
 }"""
 
 # The labels of the required fields left blank in a frame: a visible field of a form the browser checks as it posts
@@ -40,7 +51,11 @@ BLANK = r"""() => {
   const group = (e) => e.type === 'checkbox' && e.name
     ? [...e.form.elements].filter((o) => o.type === 'checkbox' && o.name === e.name) : [];
   const out = [];
+  // Only the form whose Submit is pressed: another (a talent network's) sends nothing then.
+  const sending = document.querySelector('[data-apply-send]');
+  const posted = sending && (sending.form || sending.closest('form'));
   for (const e of document.querySelectorAll('input[required], select[required], textarea[required]')) {
+    if (posted && e.form !== posted) continue;
     if (!e.form || e.form.noValidate || !e.validity || !e.validity.valueMissing || !shown(e)) continue;
     const boxes = group(e);
     if (boxes.some((o) => o.checked)) continue;

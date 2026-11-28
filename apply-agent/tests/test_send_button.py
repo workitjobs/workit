@@ -113,3 +113,16 @@ def test_a_click_that_never_reached_submit_is_not_pressed_never_unsure(browser):
     with pytest.raises(send_button.NotPressed, match="cookie-banner"):
         send_button.press(page)
     assert page.evaluate("window.pressed") == []
+
+
+def test_of_several_forms_the_one_holding_the_answers_is_pressed(browser):
+    """Fault (Roku, live 2026-11-28): its talent network's own "Submit" form under the application's made two Submit
+    buttons, so Apply pressed none; the network's required field blank held the application too."""
+    page = page_of(browser, """<form><input value=Lisul><input value=Elvitigala><input type=checkbox checked>
+        <button type=submit>Submit Application</button></form>
+        <form><input required><select><option selected>San Jose</option></select><button type=submit>Submit</button></form>
+        <script>document.forms[0].onsubmit = document.forms[1].onsubmit = e => e.preventDefault()</script>""")
+    assert send_button.press(page) == "Submit Application"
+    page = page_of(browser, "<form><input value=a><button>Submit</button></form><form><input value=b><button>Send</button></form>")
+    with pytest.raises(send_button.NotPressed, match="more than one"):
+        send_button.press(page)  # as many answers in each: unsure
