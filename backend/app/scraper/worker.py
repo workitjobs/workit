@@ -195,7 +195,7 @@ async def _reader(
         started_at = datetime.datetime.now(tz=datetime.UTC)
         provider = PROVIDERS.get(schedule.ats)
         if provider is None:
-            results.put_nowait(_Read(
+            await results.put(_Read(
                 schedule=schedule,
                 status="failed",
                 error=f"unknown provider: {schedule.ats}",
@@ -210,7 +210,7 @@ async def _reader(
                 read_board_listing, board, robots
             )
         except Exception as exc:
-            results.put_nowait(_Read(
+            await results.put(_Read(
                 schedule=schedule,
                 status="failed",
                 error=str(exc)[:200],
@@ -224,7 +224,7 @@ async def _reader(
 
         if result.status is ReadStatus.MISSING:
             logger.info("Board %s/%s: not found", schedule.ats, schedule.token)
-            results.put_nowait(_Read(
+            await results.put(_Read(
                 schedule=schedule,
                 status="missing",
                 boards_s=boards_s,
@@ -238,7 +238,7 @@ async def _reader(
             logger.warning(
                 "Board %s/%s unread: %s", schedule.ats, schedule.token, error
             )
-            results.put_nowait(_Read(
+            await results.put(_Read(
                 schedule=schedule,
                 status="failed",
                 error=error,
@@ -253,7 +253,7 @@ async def _reader(
         if len(listings) > MAX_BOARD_LISTINGS:
             error = f"oversized: {len(listings)} listings (max {MAX_BOARD_LISTINGS})"
             logger.warning("Board %s/%s: %s", schedule.ats, schedule.token, error)
-            results.put_nowait(_Read(
+            await results.put(_Read(
                 schedule=schedule,
                 status="failed",
                 error=error,
@@ -296,7 +296,7 @@ async def _reader(
             " [unchanged]" if unchanged else "",
         )
 
-        results.put_nowait(_Read(
+        await results.put(_Read(
             schedule=schedule,
             status="done",
             listings=[] if unchanged else listings,
@@ -621,7 +621,7 @@ async def run_cycle(
 
         # 5. Read boards in parallel (D4, D8), write batches (D7).
         input_queue: asyncio.Queue = asyncio.Queue()
-        results_queue: asyncio.Queue = asyncio.Queue()
+        results_queue: asyncio.Queue = asyncio.Queue(maxsize=BATCH_BOARDS * 2)
 
         for schedule in due:
             input_queue.put_nowait(schedule)
@@ -664,7 +664,7 @@ async def run_cycle(
                 item = input_queue.get_nowait()
                 if item is None:
                     continue  # skip sentinels
-                results_queue.put_nowait(_Read(
+                await results_queue.put(_Read(
                     schedule=item,
                     status="failed",
                     error="reader crashed",
