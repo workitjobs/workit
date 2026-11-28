@@ -40,8 +40,8 @@ from app.scraper.closures import (
 from app.scraper.schedules import (
     advance_fingerprint,
     advance_reads,
-    record_failure,
-    record_missing,
+    bulk_record_failure,
+    bulk_record_missing,
     release_lease,
     renew_lease,
     select_due_from_rows,
@@ -396,6 +396,8 @@ async def _write_batch(
         # 3. Bulk schedule updates.
         done_ids: list = []
         fp_pairs: list[tuple] = []
+        missing_boards: list[tuple] = []
+        failed_boards: list[tuple] = []
         for r in batch:
             if r.status == "done":
                 done_ids.append(r.schedule.id)
@@ -406,15 +408,18 @@ async def _write_batch(
                     summary["boards_unchanged"] += 1
                 summary["jobs_scraped"] += len(r.listings)
             elif r.status == "missing":
-                await record_missing(conn, r.schedule.id)
+                missing_boards.append((r.schedule.id, r.schedule.missing_at))
                 summary["boards_missing"] += 1
             elif r.status == "failed":
-                await record_failure(conn, r.schedule.id)
+                failed_boards.append((r.schedule.id, r.schedule.consecutive_failures))
                 summary["boards_failed"] += 1
 
-        # One UPDATE for all done boards, one for all fingerprints.
+        # One UPDATE for all done boards, one for all fingerprints,
+        # one or two for missing, one for failed.
         await advance_reads(conn, done_ids)
         await advance_fingerprint(conn, fp_pairs)
+        await bulk_record_missing(conn, missing_boards)
+        await bulk_record_failure(conn, failed_boards)
 
         # 4. Bulk task log INSERT (D4, H3).
         task_rows = []

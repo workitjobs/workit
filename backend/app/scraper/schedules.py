@@ -260,6 +260,43 @@ async def record_missing(conn: AsyncConnection, schedule_id) -> None:
         )
 
 
+async def bulk_record_missing(
+    conn: AsyncConnection,
+    schedules: list[tuple],
+) -> None:
+    """Bulk record_missing for many boards.
+
+    *schedules* is a list of ``(schedule_id, missing_at)`` tuples, where
+    *missing_at* is the value from the schedule row read at cycle start.
+    First-miss boards (missing_at is None) get one UPDATE; second-miss boards
+    get another.  Two statements total, no SELECT."""
+    if not schedules:
+        return
+    first_miss = [sid for sid, mat in schedules if mat is None]
+    second_miss = [sid for sid, mat in schedules if mat is not None]
+    if first_miss:
+        await conn.execute(
+            update(_schedules)
+            .where(_schedules.c.id.in_(first_miss))
+            .values(missing_at=text("now()"))
+        )
+    if second_miss:
+        await conn.execute(
+            update(_schedules)
+            .where(_schedules.c.id.in_(second_miss))
+            .values(
+                prior_read_at=_schedules.c.missing_at,
+                last_read_at=text("now()"),
+                missing_at=None,
+                consecutive_failures=0,
+                rest_until=None,
+                fingerprint=None,
+                unchanged_reads=0,
+                fingerprint_until=None,
+            )
+        )
+
+
 async def record_failure(conn: AsyncConnection, schedule_id) -> None:
     """Increment consecutive_failures and set rest_until if past threshold."""
     row = (
@@ -281,6 +318,46 @@ async def record_failure(conn: AsyncConnection, schedule_id) -> None:
             else None,
         ),
         {"rest_secs": rest.total_seconds()} if rest else {},
+    )
+
+
+async def bulk_record_failure(
+    conn: AsyncConnection,
+    schedules: list[tuple],
+) -> None:
+    """Bulk record_failure for many boards in one statement.
+
+    *schedules* is a list of ``(schedule_id, consecutive_failures)`` tuples,
+    where *consecutive_failures* is the value from the schedule row read at
+    cycle start.  Pre-computes each board's new failure count and rest in
+    Python, then writes all with unnest — same pattern as advance_fingerprint.
+    """
+    if not schedules:
+        return
+    ids = []
+    new_failures_list = []
+    rest_secs_list = []
+    for sid, current_failures in schedules:
+        nf = current_failures + 1
+        rest = rest_for(nf)
+        ids.append(sid)
+        new_failures_list.append(nf)
+        rest_secs_list.append(rest.total_seconds() if rest else 0.0)
+    await conn.execute(
+        text(
+            "UPDATE scraper_schedules s"
+            " SET consecutive_failures = v.nf,"
+            "     rest_until = CASE WHEN v.rest_secs > 0"
+            "                       THEN now() + make_interval(secs => v.rest_secs)"
+            "                       ELSE NULL END"
+            " FROM unnest("
+            "   CAST(:ids AS uuid[]),"
+            "   CAST(:nfs AS int[]),"
+            "   CAST(:rests AS float[])"
+            " ) AS v(id, nf, rest_secs)"
+            " WHERE s.id = v.id"
+        ),
+        {"ids": ids, "nfs": new_failures_list, "rests": rest_secs_list},
     )
 
 
