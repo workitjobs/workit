@@ -583,3 +583,26 @@ def test_a_window_pick_from_a_list_the_gpa_doesnt_fit_is_kept_for_that_list_neve
     # Any other question still goes to his facts.
     answer({"status": "ready to submit", "choices": {"Shirt size": ["S", "M", "L"]}}, "Shirt size", "M")
     assert ApplicantProfile.load(path).get("answered_questions") == {"Shirt size": "M"}
+
+
+def test_a_window_pick_keeps_the_options_of_choices_as_the_window_sends_them(tmp_path):
+    # T-Mobile (2026-11-28): the window sends {kind, options}; its keys were saved as the options.
+    import yaml
+    from conftest import FIXTURES
+
+    from apply import cli
+
+    facts = yaml.safe_load((FIXTURES / "profile.yaml").read_text())
+    facts.setdefault("education", {})["gpa_cumulative"] = 3.86
+    path = tmp_path / "profile.yaml"
+    path.write_text(yaml.safe_dump(facts, sort_keys=False))
+    (tmp_path / "policies.yaml").write_text((FIXTURES / "policies.yaml").read_text())
+    bank = AnswerBank()  # W11: in memory, as WorkIt would keep it
+    steps = ["3.75", "3.80", "3.85", "3.90"]
+    answer = cli._answering(lambda: None, AnswersTab(bank, path))
+
+    said = answer({"status": "ready to submit", "company": "T-Mobile", "choices": {"GPA (Undergraduate)": {"kind": "select", "options": steps}}},
+                  "GPA (Undergraduate)", "3.85")
+
+    assert said.startswith("Saved for this list of options")
+    assert bank.get("GPA (Undergraduate)").options == tuple(steps)
