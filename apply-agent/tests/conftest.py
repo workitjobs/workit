@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 APPLY = Path(__file__).parents[1]
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -83,6 +84,7 @@ from apply import (
     cli,
     cover_letter,
     doctor,
+    essays,
     fill_engine,
     gates,
     home,
@@ -224,6 +226,8 @@ def data_folder() -> Path:
     shutil.rmtree(home.HOME, ignore_errors=True)
     shutil.copytree(home.SAMPLE, home.HOME)
     shutil.copy(FIXTURES / "story-bank.md", home.STORY_BANK)
+    home.WORKIT = None  # a Developer command's files, unless the test makes them WorkIt Auto Apply's
+    essays.TOLD.clear()  # the Essay facts' answers a test gave, kept in memory only
     # WorkIt's Question types, as a run fetches them (GET /apply-app/types), saved from the server's own copy.
     shutil.copy(FIXTURES / "question-types.json", answering.CACHE)
     answering._served.cache_clear()
@@ -270,11 +274,16 @@ SWITCHES = ("live_runs", "phone_push", "worker_headless", "worker_mode", "ask_mo
 def switches_at_their_defaults(monkeypatch):
     load = profile.load_policies
 
-    def without_switches(path: Path = profile.POLICIES) -> dict:
-        rules = load(path)
+    def without_switches(path: Path = profile.POLICIES, beside: Path | None = None) -> dict:
+        rules = load(path, beside)
         if Path(path).resolve() == profile.POLICIES.resolve():
+            # A test's own policies.yaml beside its profile keeps the switches it sets (live_runs: true).
+            own = (yaml.safe_load(beside.read_text()) or {}) if beside is not None else {}
             for switch in SWITCHES:
-                rules.pop(switch, None)
+                if switch in own:
+                    rules[switch] = own[switch]
+                else:
+                    rules.pop(switch, None)
         return rules
 
     for module in (profile, cli, browsers, doctor):  # doctor reads the policies itself with no profile

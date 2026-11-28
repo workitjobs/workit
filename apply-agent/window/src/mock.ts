@@ -2,11 +2,12 @@
 // Usage: the window's fixtures. Pick one with ?scenario=start|needs|questions|ready|auto|quiet|stopped|done,
 // the day's model use with ?usage=near|cap, and the start screen's queue with
 // ?queue=empty|unread|refused (refused: Start gives app_window.Bridge's error), Find jobs' matches with ?matches=empty|unread, and how Apply answers with ?connect=slow|down
-// (slow: the first state after 2 s; down: no answer at all). Answers,
+// (slow: the first state after 2 s; down: no answer at all), and the developer to-do tracker with ?todos=1. Answers,
 // approvals, Remove and Stop change it as Apply would, so the whole flow can be clicked through. Report a problem
 // shows on the jobs with an application_id (Figma, Notion, Plaid) and sends nothing.
+import type { BankView } from "./bank.ts";
 import type { ApplyState, Shown, Waiting } from "./apply.ts";
-import type { Bridge, Match, Queued, Usage } from "./bridge.ts";
+import type { Bridge, Match, Queued, Todo, Usage } from "./bridge.ts";
 
 const ramp: Shown = {
   id: "live-1",
@@ -232,8 +233,44 @@ export function mock(
   const push = () => listeners.forEach((on) => on(structuredClone(state)));
   const later = (change: () => void, ms = 1500) => setTimeout(() => (change(), push()), ms);
   const find = (id: string) => state.items.find((i) => String(i.id) === id);
+  // The Answer bank, as the Answers tab shows it: a draft to review, the student's own, a list answer.
+  const bank: BankView = {
+    bank_note: "",
+    bank: [
+      { question: "How did you hear about this job?", answer: "From WorkIt's Jobs page.", reviewed: false },
+      { question: "Are you open to working in person?", answer: "Yes", reviewed: true },
+      { question: "Which of these tools have you used?", answer: ["Git", "Docker"], reviewed: true },
+    ],
+    answered: [
+      { question: "Are you willing to relocate?", answer: "Yes" },
+      { question: "Do you have a Tax District?", answer: "" },
+    ],
+    profile: [
+      { section: "identity", facts: [["legal_first_name", "Test"], ["legal_last_name", "Person"], ["email", "test@example.com"]] },
+      { section: "files", facts: [["resume_pdf", "Test_Person_Resume.pdf"]] },
+    ],
+    stock: [],
+    voice: "Short sentences. Plain words. No dashes.",
+    profile_note: "",
+  };
   return {
-    watch(on, lost) {
+    bank: async () => structuredClone(bank),
+    async changeBank(edit, { question, answer }) {
+      await new Promise((done) => setTimeout(done, 400));
+      // WorkIt's rule keeps out an answer about one company (answer_bank.Rule.kept_out).
+      if (/Vercel/.test(`${question} ${answer ?? ""}`)) throw new Error("WorkIt keeps this out of your Answer bank. It names Vercel, so it stays on this form.");
+      const found = bank.bank.find((e) => e.question === question);
+      bank.bank = bank.bank.filter((e) => e.question !== question);
+      if (edit !== "delete") bank.bank.push({ question, answer: answer ?? found?.answer ?? "", reviewed: true });
+      return structuredClone(bank);
+    },
+    async changeAnswered(edit, { question, answer }) {
+      await new Promise((done) => setTimeout(done, 400));
+      bank.answered = (bank.answered ?? []).filter((e) => e.question !== question);
+      if (edit === "save") bank.answered.push({ question, answer: answer ?? "" });
+      return structuredClone(bank);
+    },
+        watch(on, lost) {
       if (connect === "down") {
         const t = setTimeout(() => lost?.(), 1500);
         return () => clearTimeout(t);
@@ -270,6 +307,15 @@ export function mock(
       if (held) {
         Object.assign(held, { submitting: true, submit_said: "" });
         later(() => Object.assign(held, { tone: "submitted", submitting: false, again: false }), 1800);
+      }
+      push();
+    },
+    async code(id, code) {
+      // Apply types the code in and presses Submit; a code that isn't the mock's is wrong.
+      const held = state.tiles[Number(id.slice(5))];
+      if (held) {
+        Object.assign(held, { coding: true, code_said: "" });
+        later(() => Object.assign(held, code === "OxNbtPnI" ? { tone: "submitted", coding: false } : { coding: false, code_said: "The job site says the code is wrong." }), 1800);
       }
       push();
     },
@@ -328,6 +374,24 @@ export function mock(
         parts: [`Your words${contact ? ", and WorkIt may email you about them" : ""}`, `Which application: ${id}`, ...(include ? ["answers.json (4 KB)", "form.png (310 KB)", "The step-by-step log (12 KB), your personal details hidden"] : [])],
       }),
       send_report: async () => ({ said: "Sent. WorkIt keeps your report until its problem is fixed, then deletes it." }),
+      async todos() {
+        if (!new URLSearchParams(location.search).get("todos")) throw new Error("The application to-do tracker is a developer feature and is off.");
+        return { enabled: true, todos: TODOS, scan: { read: 23, added: 3, updated: 0, by_model: 0, model: "no model: read by rules", errors: [], at: new Date().toISOString() }, scanning: false };
+      },
+      scan_todos: async () => ({ scanning: false }),
+      async mark_todo(id: string, status: Todo["status"]) {
+        const todo = TODOS.find((t) => t.id === id)!;
+        todo.status = status;
+        return { todo };
+      },
     }),
   };
 }
+
+// The developer to-do tracker's list (?todos=1): one of each kind of due date.
+const soon = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const TODOS: Todo[] = [
+  { id: "t1", kind: "assessment", kind_label: "Online assessment", company: "Glean", role: "Software Engineer Intern", due: soon(1), link: "https://www.hackerrank.com/test/example", status: "open", by: "rules", source: { sender: "Glean <support@hackerrankforwork.com>", subject: "Glean has invited you to take the Software Engineer Intern assessment", arrived: new Date().toISOString(), url: null } },
+  { id: "t2", kind: "interview", kind_label: "Schedule interview", company: "Skydio", role: "Autonomy Engineer Intern", due: null, link: "https://calendly.com/example", status: "open", by: "rules", source: { sender: "Jordan Lee <jordan.lee@skydio.com>", subject: "Skydio - Interview invitation", arrived: new Date().toISOString(), url: null } },
+  { id: "t3", kind: "documents", kind_label: "Documents requested", company: "Ramp", role: "", due: soon(9), link: null, status: "done", by: "rules", source: { sender: "Ramp <talent@ramp.com>", subject: "Next steps", arrived: new Date().toISOString(), url: null } },
+];

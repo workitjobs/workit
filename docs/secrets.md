@@ -8,7 +8,7 @@ workflow writes. A copy can be lost; the value in Infisical cannot.
 and `publish-engine.yml` read its `API_*` secrets, as do the scrape, the
 purge and the job alerts. The `/github` sync is on and holds 3 of its 8
 keys** (Syncs). Developers pull their `.env` files with `npm run env`. The
-`/web` sync is still open, and so is the end of the move to the
+`/web` sync is still open, and so are the Apple keys of the
 `auto-apply-desktop` environment (end of this file).
 A key that no folder holds yet is still set with `gh secret set`.
 
@@ -31,15 +31,20 @@ A key that no folder holds yet is still set with `gh secret set`.
 ## Layout
 
 The Free plan allows 5 identities (people and machine identities together),
-any number of projects, 3 environments per project and 10 syncs. The
-built-in roles (Admin, Member, Viewer, No Access) cover a whole project, so
-the split by who may read is a split into projects.
+any number of projects, 3 environments per project and 10 syncs.
 
-| Project | Who | Environment (slug) | Folders |
+**Every team member is an Admin of the organization and of all three
+projects** (2026-11-27, the team's choice), so anyone on the team can read
+any value, the deploy, publishing and signing keys included. The projects
+split where values go (what `npm run env` pulls, what each sync carries),
+not who may read them. These docs call the projects by the first column's
+names; Infisical's project list shows the second column's.
+
+| Project | Name in Infisical | Environment (slug) | Folders |
 |---|---|---|---|
-| `workit-dev` | everyone, as Member | `dev` | `/root_env`, `/frontend_env`, `/scraper` |
-| `workit-prod` | Admins only | `prod` | `/api`, `/web`, `/github`, `/auto-apply-desktop`, `/team-computer`, `/ec2-job-alerts` |
-| `workit-logins` | Admins only | one | one folder per service |
+| `workit-dev` | `dev` | `dev` | `/root_env`, `/frontend_env`, `/scraper` |
+| `workit-prod` | `prod` | `prod` | `/api`, `/web`, `/github`, `/auto-apply-desktop`, `/team-computer`, `/ec2-job-alerts` |
+| `workit-logins` | `Logins` | one | one folder per service |
 
 Where each folder goes:
 
@@ -71,9 +76,8 @@ Where each folder goes:
     what it ships, as with the extension.
 - **Local development uses the production database.** `/root_env` holds the
   same `DATABASE_URL` and `SUPABASE_SERVICE_KEY` as `workit-prod/api`, so
-  every member can read them. The split protects the deploy and publishing
-  tokens, not the database. A separate dev Supabase project would close
-  this; it is not planned yet.
+  every developer's `.env` holds them. A separate dev Supabase project
+  would close this; it is not planned yet.
 
 ## Every key, folder by folder
 
@@ -168,8 +172,8 @@ Not in this folder: `DIRECT_URL` (**never**: migrations stay a local step),
 | `FILL_ENGINE_TOKEN` | `deploy.yml`, `publish-extension.yml`, `publish-engine.yml` (they fail without it); `ci.yml`, `extension-nightly.yml`, `apply-nightly.yml`, `live-canary.yml` (they skip the engine's jobs) | Required: every deploy | A fine-grained GitHub token, Contents read-only, on `workitjobs/fill-engine` only. GitHub shows it once. Note its owner and expiry date in Infisical: it stops on that date, and every deploy with it. The one in use (set 2026-11-03) is not on the `workitjobs` organization's list of fine-grained tokens (2026-11-21), so it is likely a classic token, whose owner and expiry the organization cannot see: replace it (Still open). |
 | `CHROME_CLIENT_ID` | `publish-extension.yml` | Required to publish the extension | Google Cloud Console, Credentials, the Chrome Web Store OAuth client. Not a secret. |
 | `CHROME_CLIENT_SECRET` | `publish-extension.yml` | Required to publish the extension | The same client. If Google does not show it, add a new secret and disable the old one after a publish works. |
-| `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client (`.github/CLAUDE.md`, Publish extension). |
-| `CHROME_EXTENSION_ID` | `publish-extension.yml` | Required to publish the extension | `cpklhdkoafegnndlafmiceehfloodjgi`. Not a secret. |
+| `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client (`.github/CLAUDE.md`, Publish extension). Google refuses the one set 2026-11-01 ("Token has been expired or revoked", every publish since 2026-11-10): mint it again (Still open). |
+| `CHROME_EXTENSION_ID` | `publish-extension.yml` | Required to publish the extension | `nejadaaigpkenldhafhhogbmhlfhabda`, the Store item's ID, which `manifest.json`'s key gives (`node autofiller_extension/store/extension-id.mjs`). Not a secret. Until 2026-11-26 this table said `cpklhdkoafegnndlafmiceehfloodjgi`, a dev key's ID: a value loaded from it reached GitHub through this folder's sync. |
 | `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings. Not a secret. |
 
 Not in this folder: `DATABASE_URL` and `SCOUT_ENDPOINTS` (the workflows
@@ -190,9 +194,16 @@ computer's Ollama; the repo copies were deleted on 2026-11-20),
 | `R2_AUTO_APPLY_DESKTOP_ACCESS_KEY_ID` | `publish-app.yml` | Required to publish the app | Cloudflare dashboard, R2, Manage API tokens: a token with Object Read & Write on the `auto-apply-desktop` bucket only (2026-11-26). |
 | `R2_AUTO_APPLY_DESKTOP_SECRET_ACCESS_KEY` | `publish-app.yml` | Required to publish the app | The same token's secret, which Cloudflare shows once. |
 | `R2_AUTO_APPLY_DESKTOP_ENDPOINT` | `publish-app.yml` | Required to publish the app | `https://<account id>.r2.cloudflarestorage.com`, the S3 address on the same page. Not a secret. |
+| `APPLE_DEVELOPER_ID_CERTIFICATE` | `publish-app.yml` | Required to publish the app | WorkIt's Developer ID Application certificate with its private key: exported from Keychain Access as a `.p12`, then `base64 -i <file>.p12`, one line. Then delete the certificate, its key and the file from the Mac (Load the Apple keys). |
+| `APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD` | `publish-app.yml` | Required to publish the app | The password typed when that `.p12` was exported. |
+| `APPLE_NOTARY_KEY` | `publish-app.yml` (`apply-agent/scripts/notarize_app.py`) | Required to publish the app | App Store Connect, Users and Access, Integrations, App Store Connect API: a key with the Developer role. The `.p8` file's whole text, its `BEGIN` and `END` lines included. Apple lets you download it once. |
+| `APPLE_NOTARY_KEY_ID` | `publish-app.yml` | Required to publish the app | That key's ID, on the same page. Not a secret. |
+| `APPLE_NOTARY_ISSUER_ID` | `publish-app.yml` | Required for a Team key; leave it out for an Individual key | The Issuer ID at the top of the Team Keys page. Not a secret. |
 
-The Developer ID certificate and the notarization login join this folder
-with W8 step 2.
+To check a PEM file against the key the apps hold, run this from `backend/`:
+`uv run python -c "import sys; from pathlib import Path; from app.scripts.publish_engine import load_key, public_key; print(public_key(load_key(Path(sys.argv[1]))))" <PEM file>`.
+It prints only the public half, which must be `PUBLIC_KEY` in
+`apply-agent/src/apply/engine_download.py`.
 
 ### `workit-prod/team-computer` (`C:\workit-bank-job\.env`)
 
@@ -280,15 +291,21 @@ default. The tables above mark each reference.
 
 ## Access
 
-**Join:** an Admin invites the person's email in the organization's member
-settings. They make their own Infisical account (US region), and an Admin
-adds them to `workit-dev` as Member. Only Admins join `workit-prod` and
-`workit-logins`. Keep two or three Admins, so the organization survives
-one leaving.
+**Join:**
+
+1. An Admin invites the person's email in the organization's member
+   settings, as Admin.
+2. The person accepts the invite and makes their Infisical account (US
+   region) with that same email. An account under another email is another
+   person to Infisical, outside the organization.
+3. The person joins each of the three projects as Admin: in Infisical, All
+   Projects, then Join as Admin on each. **The organization's Admin role
+   gives no project access by itself:** on 2026-11-26 every teammate was an
+   organization Admin in no project, and `npm run env` failed with 403 for
+   each of them.
 
 **Leave:** the same day, an Admin removes the person from the organization.
-Then rotate what they could read: the `workit-dev` values for a Member,
-everything for an Admin.
+Then rotate every value: as an Admin, they could read every project.
 
 ## Get your local `.env` files
 
@@ -303,9 +320,11 @@ and Cloudflare (Change a value).
 computer:
 
 1. Accept the email invite to the Infisical organization. Make your
-   account in the US region, and turn on two-factor sign-in.
-2. Ask an Admin to add you to `workit-dev` as Member (Access). Until then,
-   `npm run env` says you have no access.
+   account in the US region with the email the invite went to, and turn
+   on two-factor sign-in.
+2. Join the three projects (Access): All Projects, then Join as Admin on
+   `dev`, `prod` and `Logins`. Until you are in `dev`, `npm run env` says
+   you have no access.
 3. Install the CLI. On macOS, run `brew install infisical/get-cli/infisical`.
    On Windows, run `winget install infisical`.
 4. Run `infisical login` and pick "Infisical Cloud (US Region)". The browser
@@ -354,7 +373,7 @@ Cloudflare, the team computer or EC2.
 | A GitHub secret | Change or add it in `workit-prod/github`. The sync pushes it, and the next run uses it. |
 | An API value | Change it in `workit-prod/api`. Run "Deploy to Cloudflare" from the Actions tab: a running Container keeps its old values until a deploy restarts it. |
 | A value in more than one folder | Change it in each folder whose copy has the comment "also in ..." (References): `/api`'s `DATABASE_URL` is also in `workit-dev/root_env`. The references in `/team-computer` and `/ec2-job-alerts` follow by themselves. Then export those two folders with the CLI to the team computer's `.env` and the EC2 crontab, and restart the bank job (`backend/CLAUDE.md`, Deployment). |
-| A new key | Put it in its Infisical folder (any Member can add a `workit-dev` key; only an Admin a `workit-prod` one). In the same PR that first reads it, add it to its folder's table here and its name, with no value, to the `.env.example` beside its file. A new API setting also joins the Worker's `FORWARDED` list in that PR: without it, the Container never sees the value. Then tell the team to run `npm run env`. |
+| A new key | Put it in its Infisical folder. In the same PR that first reads it, add it to its folder's table here and its name, with no value, to the `.env.example` beside its file. A new API setting also joins the Worker's `FORWARDED` list in that PR: without it, the Container never sees the value. Then tell the team to run `npm run env`. |
 | Delete an API value | Delete it in Infisical, then in the Cloudflare dashboard (Workers, `workit-api`, Settings, Variables and Secrets). `wrangler secret bulk` never deletes. |
 | Rotate a value | Issue a new value at the provider, change it as above, check that the app works, then revoke the old value. |
 
@@ -375,6 +394,63 @@ in when you issue it again.
 Workers & Pages, the Worker (`workit-api` or `workit-web`), Settings,
 Variables and Secrets. It lists every secret's name, never its value. For
 GitHub, `gh secret list` does the same.
+
+## Load the Apple keys (W8 step 2, KAN-950)
+
+`publish-app.yml` signs the Mac app with WorkIt's Developer ID and has
+Apple notarize it with five keys in `workit-prod/auto-apply-desktop`,
+which the sync copies to the `auto-apply-desktop` environment. Only the
+Account Holder of WorkIt's Apple Developer account can make them. Make
+them on a Mac; at the end, nothing of them stays on it.
+
+1. **Enroll** at https://developer.apple.com/programs/enroll as an
+   individual (D20 of `desktop_application_auto_apply.md`), $99 a year.
+   Apple checks the identity first, which can take a day or two.
+2. **Make the certificate request.** Open Keychain Access with Spotlight
+   or `open -a "Keychain Access"`: on recent macOS it isn't in Utilities
+   (it is in `/System/Library/CoreServices/Applications` on macOS 26).
+   Then the Keychain Access menu, Certificate Assistant, Request a
+   Certificate From a Certificate Authority: your email, Common Name
+   "WorkIt Auto Apply", Saved to disk.
+   This also puts the certificate's private key in your login keychain.
+3. **Make the certificate.** developer.apple.com, Account, Certificates,
+   +, Developer ID Application, G2 Sub-CA, upload the request, then
+   Download. Open the `.cer`: Keychain Access puts it with its key under
+   My Certificates, as "Developer ID Application: <your name> (<team
+   ID>)".
+4. **Export it with its key.** In My Certificates, select that
+   certificate, then File, Export Items, format Personal Information
+   Exchange (`.p12`), with a new strong password.
+5. **Put both in Infisical.** `base64 -i <file>.p12 | pbcopy`, and paste
+   it as `APPLE_DEVELOPER_ID_CERTIFICATE`. The password goes in
+   `APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD`.
+6. **Make the notarization key.** https://appstoreconnect.apple.com,
+   Users and Access, Integrations, App Store Connect API. The first time,
+   request access. Team Keys, +, the name "publish-app" and the Developer
+   access, Generate, then Download API Key: Apple allows one download.
+   The `.p8` file's whole text goes in `APPLE_NOTARY_KEY`, the Key ID in
+   `APPLE_NOTARY_KEY_ID`, and the Issuer ID above the list in
+   `APPLE_NOTARY_ISSUER_ID`. If the account offers only Individual Keys,
+   make one there and leave `APPLE_NOTARY_ISSUER_ID` out.
+7. **Delete them from the Mac.** In Keychain Access, delete the
+   certificate and its private key. Delete the `.p12`, the `.cer`, the
+   request and the `.p8` files. The signing keys live on no person's
+   computer (Layout, `/auto-apply-desktop`).
+8. **Check.** `gh api
+   repos/workitjobs/workit/environments/auto-apply-desktop/secrets --jq
+   '.secrets[].name'` lists the five new keys, ten in all. Then run
+   `publish-app.yml`: each failure names the key to fix and how
+   (`../.github/CLAUDE.md`, Publish WorkIt Auto Apply).
+
+**The certificate lasts five years.** Make the next one the same way
+before it expires, and replace the two certificate keys. A new
+certificate from the same team keeps every installed app updating and
+keeps its permissions (Screen Recording): macOS and Sparkle tie both to
+the team, not to one certificate. A revoked certificate or key is made
+again the same way.
+
+**Apple asks the Account Holder to accept each new agreement** at
+developer.apple.com, Account. Until then, notarizing fails with HTTP 403.
 
 ## Syncs
 
@@ -450,25 +526,7 @@ again.
 2. **Revoke the old Cloudflare token.** "Deploy to Cloudflare" passed with
    the new one on 2026-11-21.
 3. **The `/web` sync,** when `GOOGLE_CLIENT_SECRET` is issued again.
-4. **Finish the move to the `auto-apply-desktop` environment** (KAN-941).
-   The environment holds its secrets (Syncs). `main`'s
-   `publish-engine.yml` still reads its key from the old `apply-engine`
-   environment, set by hand on 2026-11-17, until KAN-941 merges. In this
-   order:
-   1. Merge KAN-941. Keep `apply-engine` until then: a publish on `main`
-      would make it again, with no branch rule and no key, and fail.
-   2. Run "Publish the Fill engine" from `main` (`gh workflow run
-      publish-engine.yml --ref main`). Its key now comes from the folder,
-      and a publish refuses a key whose public half the apps don't hold,
-      so a pass shows the folder's copy is right. A run with nothing new
-      changes nothing. On a failure, paste the PEM file into the folder
-      again.
-   3. Delete the old environment: `gh api -X DELETE
-      repos/workitjobs/workit/environments/apply-engine`.
-
-   To check a PEM file against the key the apps hold, run this from
-   `backend/`:
-   `uv run python -c "import sys; from pathlib import Path; from app.scripts.publish_engine import load_key, public_key; print(public_key(load_key(Path(sys.argv[1]))))" <PEM file>`.
-   It prints only the public half, which must be `PUBLIC_KEY` in
-   `apply-agent/src/apply/engine_download.py`.
+4. **Load the five `APPLE_*` keys** (W8 step 2, KAN-950), once the Apple
+   enrollment is done (Load the Apple keys). Until then, every run of
+   `publish-app.yml` stops at its first signing step.
 5. **Rotate** every value that was sent over Slack.

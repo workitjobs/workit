@@ -20,6 +20,7 @@ from sqlalchemy import (
     Select,
     Uuid,
     and_,
+    case,
     cast,
     delete,
     func,
@@ -36,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.applications import Job_Application
 from app.models.built_resume import Built_Resume
 from app.models.disabled_job_systems import Disabled_Job_System
-from app.models.dto import application_stage, job_post_status
+from app.models.dto import BEFORE_APPLIED, application_stage, job_post_status
 from app.models.jobs import Job_Post
 from app.models.profiles import Applicant_Profile, Company_Profile
 from app.models.resume import Resume
@@ -56,8 +57,9 @@ from app.schemas.applications import (
     WrittenAnswer,
     WrittenQuestion,
 )
+from app.schemas.jobs import JobListing
 from app.schemas.sent_resume import SentResumeResponse
-from app.services import apply_answers
+from app.services.added_logos import own_site
 from app.services.postings import ADDED, typed_text
 
 
@@ -154,9 +156,19 @@ def _applications(applicant_id: uuid.UUID) -> Select:
     )
 
 
+def _with_own_site_logo(job: JobListing) -> JobListing:
+    """`job`, with the employer's own site as its logo sources when it has
+    none (services/added_logos.py): an added job from before add_job kept
+    them, whose card showed initials on the Tracker and in Apply's Applied."""
+    if job.company_domain or job.logo_url:
+        return job
+    found = own_site(job.apply_url)
+    return job.model_copy(update={"company_domain": found[0], "logo_url": found[1]}) if found else job
+
+
 def _to_application(row) -> Application:
     return Application(
-        job=to_listing(row),
+        job=_with_own_site_logo(to_listing(row)),
         stage=row.stage,
         added_at=row.added_at,
         applied_at=row.applied_at,
@@ -185,13 +197,22 @@ async def fetch_applications(
     applicant_id: uuid.UUID,
     stages: Sequence[application_stage] = (),
 ) -> list[Application]:
-    """This applicant's applications in `stages` (every stage when empty),
-    newest first. Closed job postings stay in, marked `open=False`."""
+    """This applicant's applications in `stages` (every stage when empty):
+    the latest applied first (`applied_at`), then the rest newest added
+    first, so Applied reads latest first on the Tracker's board and in
+    Apply's window. Closed job postings stay in, marked `open=False`."""
     query = _applications(applicant_id)
     if stages:
         query = query.where(Job_Application.stage.in_(stages))
     rows = await db.execute(
-        query.order_by(Job_Application.created_at.desc(), Job_Application.job_id)
+        query.order_by(
+            # Only a sent application's date counts: an unsent one may hold a
+            # stale one from an older insert's now() default (set_stage).
+            case((Job_Application.stage.in_(BEFORE_APPLIED), None), else_=Job_Application.applied_at)
+            .desc().nulls_last(),
+            Job_Application.created_at.desc(),
+            Job_Application.job_id,
+        )
     )
     return [_to_application(row) for row in rows]
 
@@ -411,7 +432,8 @@ def _written(r: Written_Answer) -> WrittenAnswer:
     ask = (r.review or {}).get("ask") if r.answer is None else None
     return WrittenAnswer(
         name=r.name, label=r.label, required=r.required, max_length=r.max_length, description=r.description,
-        kind=r.kind, options=r.options, answer=r.answer, ask=ask and ask.get("question"), ask_about=ask and ask.get("entry"),
+        kind=r.kind, options=r.options, answer=r.answer, ask=ask and ask.get("question"),
+        ask_about=ask and ask.get("entry"),
     )
 
 
@@ -791,6 +813,21 @@ async def fetch_application_companies(db: AsyncSession, applicant_id: uuid.UUID)
     return list(rows)
 
 
+async def fetch_form_companies(
+    db: AsyncSession, applicant_id: uuid.UUID, job_ids: Collection[uuid.UUID],
+) -> dict[uuid.UUID, str | None]:
+    """The company of each of `job_ids` the applicant has an application
+    for, by job (an added job's as the student typed it); a job they have
+    none for is left out."""
+    company = typed_text(Job_Post.company_name, Job_Application.company_name)
+    rows = await db.execute(
+        select(Job_Application.job_id, company.label("company"))
+        .join(Job_Post, Job_Post.id == Job_Application.job_id)
+        .where(Job_Application.applicant_id == applicant_id, Job_Application.job_id.in_(list(job_ids)))
+    )
+    return {r.job_id: r.company for r in rows}
+
+
 async def fetch_company_names(db: AsyncSession) -> list[str]:
     """Every company WorkIt knows by name: its job postings' and its
     company profiles', each once. Not an added job's: one student typed
@@ -842,6 +879,43 @@ async def fetch_saved_answers(
     ]
 
 
+def one_off():
+    """In SQL: the row's answer may enter the student's Answer bank (W11): a
+    choice, or a question the tab never sent (a field a saved answer or a
+    guess filled). A question in words the tab sent may be an essay, which
+    the row can't tell, so it stays on its application."""
+    return or_(Written_Answer.kind.is_not(None), Written_Answer.position >= UNSENT)
+
+
+async def is_one_off(db: AsyncSession, applicant_id: uuid.UUID, job_id: uuid.UUID, name: str) -> bool:
+    """Whether the application's question `name` is a one-off (one_off):
+    read from its row, which the student's first save of a field the tab
+    never sent makes. False with no row."""
+    return bool(await db.scalar(select(one_off()).where(
+        Written_Answer.applicant_id == applicant_id, Written_Answer.job_id == job_id, Written_Answer.name == name,
+    )))
+
+
+async def fetch_one_off_answers(db: AsyncSession, applicant_id: uuid.UUID) -> list[SavedAnswer]:
+    """Every answer saved to a one-off question on the applicant's
+    applications (one_off), with its posting's company: what WorkIt held
+    for the Answer bank before it had one. The student's own first, then
+    newest first."""
+    rows = await db.execute(
+        select(Written_Answer.label, Written_Answer.answer, Written_Answer.own, Written_Answer.kind, Job_Post.company_name,
+               Written_Answer.answered_at)
+        .join(Job_Post, Job_Post.id == Written_Answer.job_id)
+        .where(Written_Answer.applicant_id == applicant_id, Written_Answer.answer.is_not(None), one_off())
+        .order_by(Written_Answer.own.desc(), Written_Answer.answered_at.desc().nulls_last(), Written_Answer.job_id,
+                  Written_Answer.name)
+    )
+    return [
+        SavedAnswer(question=r.label, answer=r.answer, company=r.company_name, own=r.own, choice=not is_text(r.kind),
+                    at=r.answered_at)
+        for r in rows
+    ]
+
+
 async def fetch_profile_facts(db: AsyncSession, applicant_id: uuid.UUID) -> list[str]:
     """The student's own profile facts as text, for the truth check (KAN-748):
     their name, headline and location, and their Application Info
@@ -852,18 +926,3 @@ async def fetch_profile_facts(db: AsyncSession, applicant_id: uuid.UUID) -> list
         return []
     return [*(v for v in (profile.full_name, profile.headline, profile.location) if v),
             json.dumps(profile.fill_profile or {}, default=str, indent=1)]
-
-
-async def fetch_brought_answers(db: AsyncSession, applicant_id: uuid.UUID) -> list[SavedAnswer]:
-    """The answers the student brought from Apply (`fill_answers`, in the
-    order they were filed): their own words (`own`) or their Claude's drafts,
-    and `choice` for options picked, `at` when Apply last changed it (its
-    sync's `edited_at`). An entry with no answer is left out."""
-    answers = await db.scalar(select(Applicant_Profile.fill_answers).where(Applicant_Profile.id == applicant_id))
-    return [
-        SavedAnswer(question=question, answer=entry["answer"], company=entry.get("company"), own=bool(entry.get("own", True)),
-                    choice=bool(entry.get("choice")) or isinstance(entry["answer"], list),
-                    at=apply_answers.edited_at(entry))
-        for question, entry in (answers or {}).items()
-        if isinstance(entry, dict) and entry.get("answer") not in (None, "", [])
-    ]

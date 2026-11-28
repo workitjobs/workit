@@ -257,7 +257,11 @@ with the failure it prevents.
   (a hosted `drive` loop next, the company brief pipeline with Tavily,
   Windows and Linux), and the costs. Built (2026-11-14): Apply's prompts are on the
   server (`backend/app/apply_prompts/`, D5): the app sends a kind and its
-  data, never a prompt. Read it before changing Apply toward a
+  data, never a prompt. Built (2026-11-21, W11, D34; designed 2026-11-18,
+  redesigned 2026-11-20): the Answer bank lives on WorkIt, one row for
+  each student, which the app reads once into memory and the extension
+  reads whole, and only the server decides what enters it (ADR 0007 in
+  `apply-agent/docs/adr/`; its migration not yet applied). Read it before changing Apply toward a
   download, the Model route, or where Apply's data comes from.
 - `docs/windows_desktop.md` — KAN-929, being built (its section 7 says
   where): what stops Apply on Windows, one problem per section with its
@@ -287,8 +291,8 @@ with the failure it prevents.
   Profile (KAN-550). Read it before changing the seeker sidebar, the
   Jobs page's layout or any `/auto-apply` address.
 - `docs/secrets.md` — KAN-899, being set up: every shared secret lives in
-  Infisical (`workit-dev` for everyone, `workit-prod` and `workit-logins`
-  for Admins), and GitHub and Cloudflare hold copies a sync or a workflow
+  Infisical (`workit-dev`, `workit-prod` and `workit-logins`, every team
+  member an Admin of all three), and GitHub and Cloudflare hold copies a sync or a workflow
   writes; how to pull a `.env`, change a value and load the first values.
   Read it before adding, changing or sharing any secret.
 - `docs/search.md` — how the Jobs page's search reads a query.

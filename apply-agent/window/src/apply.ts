@@ -35,6 +35,8 @@ export type Shown = {
   let_go?: boolean; // the student isn't applying to it: its page is let go, and it shows no more
   submitting?: boolean; // the student pressed Approve and submit: Apply presses Submit and waits for the confirmation
   submit_said?: string; // why Apply didn't press Submit for them (dismiss a note on the form first, say)
+  coding?: boolean; // Apply enters the emailed code the student gave, presses Submit and waits for the confirmation
+  code_said?: string; // why that code didn't send it (a wrong code, say)
   auto_at?: number | null; // Auto-submit (a Developer checkout's policy): when Apply presses Submit by itself, epoch seconds
   auto_said?: string; // why Auto-submit leaves this one to the student, or that they cancelled it
   application_id?: string;
@@ -43,6 +45,7 @@ export type Shown = {
   required?: Record<string, boolean>;
   planned?: Record<string, string>;
   essays?: { question: string; text: string }[];
+  written?: { name: string; label: string }[]; // each answer the AI wrote on the form, marked there (regenerate.form_of)
   flags?: { field: string; why: string }[];
   verified?: boolean; // the Pre-submit check found every answer agrees with the profile
   files?: { label?: string; name?: string }[]; // each file the form was given, by the form's question for it
