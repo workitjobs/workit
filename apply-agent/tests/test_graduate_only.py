@@ -41,6 +41,9 @@ def test_snaps_generative_media_research_internship_asks_for_graduate_study():
 
 
 @pytest.mark.parametrize("text, needs", [
+    # Riot Games' ML intern (2026-11-28): graduating with a graduate degree is graduate study now.
+    ("Required Qualifications:\n\nGraduating in the 2028 calendar year with an MS or PhD.\nCurrently enrolled in CS",
+     "Graduating in the 2028 calendar year with an MS or PhD."),
     ("Minimum Qualifications:\nCurrently pursuing a Master's or PhD in Computer Science\nPython experience",
      "Currently pursuing a Master's or PhD in Computer Science"),
     ("Basic Qualifications\nMust be a PhD student in Machine Learning or a related field\nStrong Python skills",
@@ -103,6 +106,7 @@ def test_required_qualifications_that_ask_for_graduate_study_rule_lisul_out(text
 
 
 @pytest.mark.parametrize("text", [
+    "Required Qualifications:\nGraduating in 2027 or 2028 with a BS, MS or PhD in Computer Science",
     # Undergraduates are one of the options.
     "Minimum Qualifications:\nCurrently pursuing a Bachelor's, Master's or PhD in Computer Science",
     "Requirements\nPursuing a BS, MS or PhD in Computer Science, Robotics, or a related technical field",
