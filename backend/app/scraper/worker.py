@@ -696,20 +696,19 @@ async def run_cycle(
                         "Description enrichment failed; continuing to closures"
                     )
 
-            # 7. Closure detection (D10: skip when no boards changed,
-            #    or when the lease was lost to another worker).
+            # 7. Closure detection.  Always run when the lease is ours:
+            #    a job removed in cycle N needs closures in cycle N+1 even
+            #    when every board fingerprint-matches (advance_reads still
+            #    moved the timestamps that make the job stale).
             if summary.get("lease_lost"):
                 logger.warning(
                     "Skipping closures: lease was lost mid-cycle"
                 )
-            elif summary["boards_changed"] > 0:
+            elif summary["boards_ok"] > 0:
                 summary["jobs_closed"] = await detect_and_close(conn)
                 await conn.commit()
             else:
-                logger.info(
-                    "All %d boards unchanged; skipping closure detection (D10)",
-                    summary["boards_ok"],
-                )
+                logger.info("No boards read; skipping closure detection")
 
     finally:
         # 8. Release cycle lease (always, even on crash).
