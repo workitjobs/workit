@@ -26,6 +26,17 @@ from apply.model import Answers, MoreQuestions, QuestionSet, Readback
 
 UPLOAD_WAIT = 30_000  # ms for the résumé to upload and be parsed
 SUBMIT = "Submit application"
+COOKIE_DECLINE = "#bannerDeclineButton"  # the cookie banner's Decline
+BANNER_WAIT = 5_000  # ms for the banner to close once declined
+
+
+def decline_cookies(page: Page) -> None:
+    """Decline the cookie banner, which lies over the Submit button till it is answered (PayPal's, live 2026-11-28):
+    only the necessary cookies, the most private answer."""
+    banner = page.locator(COOKIE_DECLINE)
+    if banner.count() and banner.first.is_visible():
+        banner.first.click()
+        banner.first.wait_for(state="hidden", timeout=BANNER_WAIT)
 
 
 def form_url(url: str) -> str:
@@ -57,6 +68,7 @@ class EightfoldFiller:
         return fill_engine.fill(page, "eightfold", questions, answers, {"uploadWait": UPLOAD_WAIT})
 
     def submit(self, page: Page) -> None:
+        decline_cookies(page)
         page.get_by_role("button", name=SUBMIT, exact=False).first.click()
         wait_for_confirmation(page, lambda: confirmed(page))
 
