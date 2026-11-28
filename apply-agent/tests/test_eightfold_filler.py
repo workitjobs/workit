@@ -103,3 +103,29 @@ def test_a_question_about_the_categories_above_carries_the_instruction_naming_th
     [person] = [q for q in filler._questions() if q.name == "q_customCitizenshipStatus"]
     assert person.label.startswith("Please indicate if you belong to one of the categories above:")
     assert "U.S. Citizen" in person.label
+
+
+def test_the_cookie_banner_is_declined_before_submit():
+    from apply.eightfold import decline_cookies
+
+    class Banner:
+        def __init__(self, shown):
+            self.shown, self.clicked = shown, False
+            self.first = self
+
+        def count(self):
+            return 1 if self.shown is not None else 0
+
+        def is_visible(self):
+            return bool(self.shown)
+
+        def click(self):
+            self.clicked = True
+
+        def wait_for(self, state, timeout):
+            assert state == "hidden"
+
+    for shown, clicked in [(True, True), (False, False), (None, False)]:
+        banner = Banner(shown)
+        decline_cookies(type("Page", (), {"locator": lambda self, sel: banner})())
+        assert banner.clicked is clicked
