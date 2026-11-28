@@ -755,40 +755,56 @@ _STALE_QUERY = text("""\
     LIMIT :cap
 """)
 
-_UPDATE_POSTING = text("""\
-    UPDATE job_postings SET
-        description = :description,
-        embedding = CASE WHEN description IS DISTINCT FROM :description THEN NULL ELSE embedding END,
-        keywords = CASE WHEN description IS DISTINCT FROM :description THEN NULL ELSE keywords END,
-        keywords_hash = CASE WHEN description IS DISTINCT FROM :description THEN NULL ELSE keywords_hash END,
-        job_type = :job_type,
-        experience_level = :experience_level,
-        work_style = COALESCE(:work_style, work_style),
-        salary_min = :salary_min,
-        salary_max = :salary_max,
-        salary_currency = COALESCE(:salary_currency, salary_currency),
-        salary_period = COALESCE(:salary_period, salary_period),
-        min_years_experience = :min_years,
-        start_term = :start_term,
-        sponsorship = :sponsorship,
+_BULK_UPDATE_POSTINGS = text("""\
+    UPDATE job_postings jp SET
+        description = v.description,
+        embedding = CASE WHEN jp.description IS DISTINCT FROM v.description
+                         THEN NULL ELSE jp.embedding END,
+        keywords = CASE WHEN jp.description IS DISTINCT FROM v.description
+                        THEN NULL ELSE jp.keywords END,
+        keywords_hash = CASE WHEN jp.description IS DISTINCT FROM v.description
+                              THEN NULL ELSE jp.keywords_hash END,
+        job_type = v.job_type::job_type,
+        experience_level = v.experience_level::experience_level,
+        work_style = COALESCE(v.work_style::work_style, jp.work_style),
+        salary_min = v.salary_min,
+        salary_max = v.salary_max,
+        salary_currency = COALESCE(v.salary_currency, jp.salary_currency),
+        salary_period = COALESCE(v.salary_period::salary_period, jp.salary_period),
+        min_years_experience = v.min_years,
+        start_term = v.start_term,
+        sponsorship = v.sponsorship::visa_sponsorship,
         updated_at = now()
-    WHERE apply_url = :apply_url
-      AND company_id IS NULL
-      AND status = 'published'
+    FROM unnest(
+        CAST(:apply_urls AS varchar[]), CAST(:descriptions AS text[]),
+        CAST(:job_types AS varchar[]), CAST(:experience_levels AS varchar[]),
+        CAST(:work_styles AS varchar[]),
+        CAST(:salary_mins AS float8[]), CAST(:salary_maxs AS float8[]),
+        CAST(:salary_currencies AS char(3)[]),
+        CAST(:salary_periods AS varchar[]),
+        CAST(:min_years AS int[]),
+        CAST(:start_terms AS text[]), CAST(:sponsorships AS varchar[])
+    ) AS v(apply_url, description, job_type, experience_level, work_style,
+           salary_min, salary_max, salary_currency, salary_period,
+           min_years, start_term, sponsorship)
+    WHERE jp.apply_url = v.apply_url
+      AND jp.company_id IS NULL AND jp.status = 'published'
 """)
 
-_STAMP_SOURCE_OK = text("""\
-    UPDATE job_sources
+_BULK_STAMP_OK = text("""\
+    UPDATE job_sources js
     SET description_version = :version,
         description_fetched_at = now(),
         description_attempts = 0
-    WHERE apply_url = :apply_url AND schedule_id = :schedule_id
+    FROM unnest(CAST(:urls AS varchar[]), CAST(:sids AS uuid[])) AS v(url, sid)
+    WHERE js.apply_url = v.url AND js.schedule_id = v.sid
 """)
 
-_STAMP_SOURCE_FAIL = text("""\
-    UPDATE job_sources
-    SET description_attempts = description_attempts + 1
-    WHERE apply_url = :apply_url AND schedule_id = :schedule_id
+_BULK_STAMP_FAIL = text("""\
+    UPDATE job_sources js
+    SET description_attempts = js.description_attempts + 1
+    FROM unnest(CAST(:urls AS varchar[]), CAST(:sids AS uuid[])) AS v(url, sid)
+    WHERE js.apply_url = v.url AND js.schedule_id = v.sid
 """)
 
 
@@ -868,48 +884,53 @@ async def _commit_description_batch(
     conn: AsyncConnection, batch: list[tuple]
 ) -> tuple[int, int]:
     """Write one batch of description results to the database and commit.
-    Returns ``(fetched_count, failed_count)``."""
+    Returns ``(fetched_count, failed_count)``.
+
+    Collects all params in the loop, then executes at most 3 bulk statements
+    (postings, ok stamps, fail stamps) instead of 2*N per-row awaits."""
+    # Posting update arrays
+    urls: list[str] = []
+    descs: list[str] = []
+    jts: list[str | None] = []
+    els: list[str | None] = []
+    wss: list[str | None] = []
+    smins: list[float | None] = []
+    smaxs: list[float | None] = []
+    scurs: list[str | None] = []
+    spers: list[str | None] = []
+    myrs: list[int | None] = []
+    sterms: list[str | None] = []
+    spons: list[str | None] = []
+    # Source stamp arrays
+    ok_urls: list[str] = []
+    ok_sids: list = []
+    fail_urls: list[str] = []
+    fail_sids: list = []
+
     fetched = 0
     failed = 0
     for row, described, error in batch:
         if described and described.page:
-            # Success: update posting fields and stamp source.
             facts = described.page.facts
             pay = facts.pay if facts else None
-            await conn.execute(
-                _UPDATE_POSTING,
-                {
-                    "apply_url": row.apply_url,
-                    "description": described.page.description,
-                    "job_type": _job_type(facts),
-                    "experience_level": _experience_level(facts),
-                    "work_style": _work_style(described, facts),
-                    "salary_min": pay.low if pay else None,
-                    "salary_max": pay.high if pay else None,
-                    "salary_currency": pay.currency if pay else None,
-                    "salary_period": pay.period if pay else None,
-                    "min_years": facts.min_years if facts else None,
-                    "start_term": facts.start_term if facts else None,
-                    "sponsorship": facts.sponsorship if facts else None,
-                },
-            )
-            await conn.execute(
-                _STAMP_SOURCE_OK,
-                {
-                    "apply_url": row.apply_url,
-                    "schedule_id": row.schedule_id,
-                    "version": providers.PAGE_VERSION,
-                },
-            )
+            urls.append(row.apply_url)
+            descs.append(described.page.description)
+            jts.append(_job_type(facts))
+            els.append(_experience_level(facts))
+            wss.append(_work_style(described, facts))
+            smins.append(pay.low if pay else None)
+            smaxs.append(pay.high if pay else None)
+            scurs.append(pay.currency if pay else None)
+            spers.append(pay.period if pay else None)
+            myrs.append(facts.min_years if facts else None)
+            sterms.append(facts.start_term if facts else None)
+            spons.append(facts.sponsorship if facts else None)
+            ok_urls.append(row.apply_url)
+            ok_sids.append(row.schedule_id)
             fetched += 1
         else:
-            await conn.execute(
-                _STAMP_SOURCE_FAIL,
-                {
-                    "apply_url": row.apply_url,
-                    "schedule_id": row.schedule_id,
-                },
-            )
+            fail_urls.append(row.apply_url)
+            fail_sids.append(row.schedule_id)
             failed += 1
             logger.warning(
                 "Description fetch failed for %s: %s",
@@ -917,5 +938,24 @@ async def _commit_description_batch(
                 error or "provider returned no description page",
             )
 
+    if urls:
+        await conn.execute(_BULK_UPDATE_POSTINGS, {
+            "apply_urls": urls, "descriptions": descs,
+            "job_types": jts, "experience_levels": els,
+            "work_styles": wss,
+            "salary_mins": smins, "salary_maxs": smaxs,
+            "salary_currencies": scurs, "salary_periods": spers,
+            "min_years": myrs, "start_terms": sterms,
+            "sponsorships": spons,
+        })
+    if ok_urls:
+        await conn.execute(_BULK_STAMP_OK, {
+            "urls": ok_urls, "sids": ok_sids,
+            "version": providers.PAGE_VERSION,
+        })
+    if fail_urls:
+        await conn.execute(_BULK_STAMP_FAIL, {
+            "urls": fail_urls, "sids": fail_sids,
+        })
     await conn.commit()
     return fetched, failed
