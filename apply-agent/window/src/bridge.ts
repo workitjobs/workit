@@ -5,7 +5,8 @@
 // - app methods: app_window.Bridge's js_api methods (queue, applied, matches, start, status, usage, settings, review_report,
 //   send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
 //   A Developer checkout's window has none, so the page shows the run as it is.
-// - mock: fixtures, to design and screenshot the window with no Apply running (mock.ts).
+// There is no pretend Apply: the page runs only in Apply's window, and is tested there (`uv run apply app`). A mock
+// gave a second way to test that never met the real Apply, and its fixtures shipped in every app's page (2026-11-28).
 import type { ApplyState, QueuedJob } from "./apply.ts";
 import type { BankView } from "./bank.ts";
 import { said } from "./words.ts";
@@ -192,6 +193,5 @@ export function routes(token: string, app: Promise<App> = appMethods()): Bridge 
 
 export async function connect(): Promise<Bridge> {
   if (window.APPLY_TOKEN) return routes(window.APPLY_TOKEN);
-  const { mock } = await import("./mock.ts");
-  return mock(new URLSearchParams(location.search).get("scenario") ?? "needs");
+  throw new Error("This page runs only in WorkIt Auto Apply's window. Start it with `uv run apply app`.");
 }

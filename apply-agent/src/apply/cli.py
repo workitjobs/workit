@@ -70,7 +70,7 @@ from apply.keychain import CHOSEN, EMPLOYER_ACCOUNTS, GMAIL, SystemKeychain
 from apply.match_queue import match_queue
 from apply.notify import SET_UP, TEST_PUSH, RecordingNotifier, desktop, live_phone
 from apply.plain.site import live_site
-from apply.profile import OVERRIDE, ApplicantProfile, load_policies
+from apply.profile import OVERRIDE, ApplicantProfile, ProfileError, load_policies
 from apply.records import FolderRecords, GitRecords
 from apply.repair import FOLDER as REPAIRS
 from apply.repair import RepairRequests
@@ -107,7 +107,10 @@ def main(argv: list[str] | None = None, adapters: Adapters | None = None) -> Non
         return _main(argv, adapters)
     utf8_streams()
     with masked.output():
-        return _main(argv, adapters)
+        try:
+            return _main(argv, adapters)
+        except ProfileError as error:  # a broken profile file: its one sentence, never a traceback (2026-11-28)
+            sys.exit(f"apply: {error}. Fix it, then run the command again.")
 
 
 def _vault(action: str, host: str, email: str | None, store=None,
@@ -223,8 +226,9 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
         "claude-token", help="developer checkout: keep the token `claude setup-token` prints in Keychain, so every "
                              "claude -p call signs in with it before your claude login. Paste it when asked")
     claude_token.add_argument("--forget", action="store_true", help="remove the kept token: back to your claude login")
-    commands.add_parser("login", help="log in to WorkIt one time, in your own browser, then paste the code it shows, "
-                                      "so Apply can call WorkIt as you; Apply keeps the login in the data folder")
+    commands.add_parser("login", help="log in to WorkIt one time, in your own browser, which hands the sign-in back "
+                                      "to Apply (no code to paste on a Mac), so Apply can call WorkIt as you; Apply "
+                                      "keeps the login in your keychain")
     commands.add_parser("upload", help="one time: send your own profile, Story bank and voice from the data folder to "
                                        "WorkIt, which WorkIt Auto Apply (`apply app` too) reads; WorkIt keeps only what "
                                        "it lacks, and your files stay for the other commands")
@@ -375,9 +379,10 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
         masked.KNOWN.learn(getattr(args, "profile", None) or DEFAULT_PROFILE)
     if adapters is None and threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, _stop)  # `kill <pid>` closes the browsers and the window, as Ctrl-C does
-    # doctor only reads: it says the profile is missing. login and import-sheet need no profile.
-    if args.command not in ("doctor", "login", "upload", "import-sheet", "clean-tracker", "sync-answers", "plain", "ask",
-                            "fill-again", "preflight", "data", "window") and home.fill_from_sample():
+    # doctor only reads: it says the profile is missing. login and import-sheet need no profile. app's window reads the
+    # profile, Story bank and voice from WorkIt (W11, student.app), so Test Person there would only be a false notice.
+    if args.command not in ("doctor", "login", "upload", "import-sheet", "clean-tracker", "plain", "ask",
+                            "fill-again", "preflight", "data", "window", "app") and home.fill_from_sample():
         print(f"No Applicant profile yet: copied the Test Person sample data into {HOME}. Apply runs as Test Person "
               "(the window says Sample data) until you put your own files there.", file=sys.stderr)
 
@@ -563,7 +568,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     elif args.command == "sign-in":
         _sign_in(args.url, adapters.site if adapters else WorkerBrowsers(headless=False))
     elif args.command == "chrome-passwords":
-        _chrome_passwords(ApplicantProfile.load(args.profile).get("identity.email"))
+        _chrome_passwords(ApplicantProfile.load(DEFAULT_PROFILE).get("identity.email"))  # it takes no --profile
     elif args.command == "vault":
         _vault(args.action, getattr(args, "host", ""), getattr(args, "email", None))
     elif args.command == "push-test":
@@ -1117,20 +1122,116 @@ def upload() -> None:
     changes nothing edited there since; the files stay, for every other command. Never Test Person's."""
     from apply import writing
 
-    if not DEFAULT_PROFILE.is_file():
-        sys.exit(f"apply upload: there is no {DEFAULT_PROFILE.name} in {HOME} to send.")
-    facts = ApplicantProfile.load(DEFAULT_PROFILE).facts()
-    if facts.get("sample_data") is True:
-        sys.exit("apply upload: this is Test Person's sample data, which never goes to WorkIt.")
-    bank = home.story_bank()
-    voice = writing.VOICE.read_text(encoding="utf-8") if writing.VOICE.is_file() else ""
+    facts = _upload_profile()
+    files = [key for key, value in (facts.pop("files", None) or {}).items() if value]  # paths on this Mac: never sent
+    bank, voice = _upload_text(home.STORY_BANK), _upload_text(writing.VOICE)
+    if not _upload_facts(facts) and not bank.strip() and not voice.strip():
+        sys.exit(f"apply upload: {DEFAULT_PROFILE.name}, {home.STORY_BANK.name} and {writing.VOICE.name} in {HOME} "
+                 "hold nothing to send.")
     try:
         took = workit.WorkIt().upload_profile(facts, bank, voice)
     except workit.WorkItError as error:
-        sys.exit(f"apply upload: {error}. Run `uv run apply login` if you aren't signed in, then try again.")
-    print(f"WorkIt took {took['facts']} profile facts, {took['answered']} answers "
-          f"and {took['samples']} writing samples{', and your voice' if took['style_card'] else ''}: only what it "
-          "lacked. Your files stay as they are.")
+        sys.exit(f"apply upload: {_upload_refused(error)} Your files are unchanged.")
+    print(_upload_took(took, files))
+
+
+AGAIN = "then run `uv run apply upload` again."
+# The file each part of the upload comes from, to name in a 422's field errors.
+UPLOAD_FILES = {"profile": "applicant-profile.yaml", "story_bank": "story-bank.md", "voice": "voice.md"}
+TEMPLATE = home.CODE / "applicant-profile.template.yaml"
+
+
+def _upload_profile() -> dict:
+    """The data folder's Applicant profile as `apply upload` sends it, or a sentence on what to fix
+    (profile.ProfileError: a broken YAML file, a list, a file that isn't UTF-8, a secret)."""
+    name = DEFAULT_PROFILE.name
+    if not DEFAULT_PROFILE.is_file():
+        sys.exit(f"apply upload: there is no {name} in {HOME} to send. Copy {TEMPLATE.name} from apply-agent/ "
+                 "there and fill it in, or fill in Application Info on WorkIt's website instead.")
+    try:
+        facts = ApplicantProfile.load(DEFAULT_PROFILE).facts()
+    except ProfileError as error:
+        sys.exit(f"apply upload: {error}. Fix it, {AGAIN}")
+    if facts.get("sample_data") is True:
+        sys.exit(f"apply upload: {name} is Test Person's sample data, which never goes to WorkIt. Put your own "
+                 f"profile there (from {TEMPLATE.name}), or delete its `sample_data: true` line if it is yours.")
+    return json.loads(json.dumps(facts, default=str))  # a YAML date or time as its text: JSON holds neither
+
+
+def _upload_text(path: Path) -> str:
+    """A file `apply upload` sends as text, "" when there is none, or a sentence when it can't be read."""
+    if not path.is_file():
+        return ""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        sys.exit(f"apply upload: {path.name} isn't UTF-8 text (byte {error.start}). Save it as UTF-8, {AGAIN}")
+    except OSError as error:
+        sys.exit(f"apply upload: {path.name} couldn't be read ({error.strerror}).")
+
+
+def _upload_facts(facts: dict, at: str = "") -> list[str]:
+    """The profile's facts WorkIt may take, by dotted key: every value but the sample flag (`upload` took the files
+    out)."""
+    found = []
+    for key, value in facts.items():
+        path = f"{at}{key}"
+        if isinstance(value, dict):
+            found += _upload_facts(value, f"{path}.")
+        elif value not in (None, "", []) and path != "sample_data":
+            found.append(path)
+    return found
+
+
+def _upload_fields(answer: object) -> list[str]:
+    """A 422's field errors as "<file>: <what is wrong>", by the file each part of the upload comes from."""
+    detail = answer.get("detail") if isinstance(answer, dict) else None
+    fields = []
+    for item in detail if isinstance(detail, list) else []:
+        if isinstance(item, dict):
+            loc = [str(part) for part in item.get("loc", []) if part != "body"]
+            fields.append(f"{UPLOAD_FILES.get(loc[0], loc[0]) if loc else 'the upload'}: {item.get('msg', 'refused')}")
+    return fields
+
+
+def _upload_refused(error: "workit.WorkItError") -> str:
+    """Why WorkIt refused an upload: a sign-in to renew, a 422's fields by the file they came from, else WorkIt's own
+    words, which the error carries. One line of advice ("Run `apply login`") told every developer to sign in,
+    whatever had failed (2026-11-28)."""
+    if isinstance(error, workit.NotLoggedIn):
+        return f"you aren't signed in to WorkIt. Run `uv run apply login`, {AGAIN}"
+    if isinstance(error, (workit.LoginExpired, workit.SignInOver)):
+        return f"your WorkIt sign-in has ended ({error}). Run `uv run apply login`, {AGAIN}"
+    if error.status == 422 and (fields := _upload_fields(error.answer)):
+        return f"WorkIt took nothing: {'; '.join(fields)}. Fix that, {AGAIN}"
+    return f"WorkIt didn't take the upload ({error})."
+
+
+def _upload_took(took: dict, files: list[str]) -> str:
+    """What WorkIt took and what it kept its own value for, by name, the files it never takes, and WorkIt's own
+    sentence on why the Story bank or the voice gave nothing. Counts alone said "took 0 profile facts" and nothing of
+    why (2026-11-28)."""
+    def some(n: int, thing: str) -> str:
+        return f"{n} {thing}{'' if n == 1 else 's'}"
+
+    def named(keys: list[str]) -> str:
+        return f" ({', '.join(keys[:8])}{f' and {len(keys) - 8} more' if len(keys) > 8 else ''})" if keys else ""
+
+    lines = [f"WorkIt took {some(took['facts'], 'profile fact')}{named(took.get('took') or [])}, "
+             f"{some(took['answered'], 'answer')} and {some(took['samples'], 'writing sample')}"
+             f"{', and your voice' if took['style_card'] else ''}: only what it lacked."]
+    if kept := took.get("kept") or []:
+        lines.append(f"It kept its own value for {some(len(kept), 'fact')}{named(kept)}: change those on the "
+                     "website, which wins over this file.")
+    if took.get("kept_answers"):
+        lines.append(f"It already had an answer for {some(took['kept_answers'], 'question')}, and kept its own "
+                     "(the website's Application Info lists them).")
+    if files:
+        lines.append(f"Not sent: {', '.join(f'files.{key}' for key in files)}, paths on this Mac. Upload your resume "
+                     "and transcript on the website.")
+    lines += [said for said in (took.get("samples_left_out"), took.get("style_card_left_out")) if said]
+    lines.append("Your files stay as they are.")
+    return "\n".join(lines)
 
 
 def _answer_bank(profile: ApplicantProfile) -> AnswerBank:

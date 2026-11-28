@@ -728,8 +728,11 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
 `../docs/desktop_application_auto_apply.md`). It runs
 `backend/app/scripts/publish_engine.py publish`.
 
-- **When.** A push to `main` that moves the engine pointer or
-  `backend/app/scripts/engine_min_app.txt`, and by hand from `main`
+- **When.** A push to `main` that moves the engine pointer, changes
+  `backend/app/scripts/engine_min_app.txt` or changes
+  `backend/app/scripts/publish_engine.py` (it decides the bytes signed: the
+  minify of 2026-11-28 reached no app until the next pointer move), and by
+  hand from `main`
   (`gh workflow run publish-engine.yml`). Never on a PR: whoever holds the
   key makes every app run what it signs, and a PR's run is the PR's code.
   A run whose engine is already last in `builds.json` at that min app
@@ -745,6 +748,20 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   engine older apps can't run: they keep the build before it. The workflow
   publishes only `main`'s engine, so a fix for older apps alone is a
   hand-run publish with its own `--engine` and `--min-app`.
+- **It publishes the engine minified, with its copyright notice first**
+  (2026-11-28). The submodule's `dist/engine.js` is the plain bundle, every
+  name kept. `publish_engine` minifies it with the store build's
+  esbuild (the workflow's `npm ci --prefix autofiller_extension/store`, pinned
+  by that lockfile, as the extension's own package is minified), with
+  `NOTICE` as esbuild's banner (`--banner=`, as `store/build.mjs` puts
+  `BANNER` first), runs one real call in Node (`FillEngine.call("textOf")`:
+  a check that the function exists passed a bundle that can't fill), and
+  signs that. Without the esbuild install the script stops before it signs.
+  esbuild and Node run with only `PATH` and `SYSTEMROOT` (`CHILD_ENV`): the step's
+  environment holds the signing key and the service key. A change to the
+  flags or the check is tested by `backend/tests/test_apply_engine.py`'s two
+  esbuild tests, which CI skips (no store install there), so run them on
+  your Mac. `NOTICE` names the same people as `BANNER`; a test checks it.
 - **It signs only a reviewed engine.** The pin step makes it the commit
   `main` records, and on the pointer's PR `ci.yml`'s `extension` job
   checked that this commit's `dist/` is what its `src/` builds.

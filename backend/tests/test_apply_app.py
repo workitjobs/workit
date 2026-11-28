@@ -307,13 +307,37 @@ async def test_a_developer_upload_takes_only_what_workit_lacks(student, database
         again = await api.post("/apply-app/profile/upload", json=body)
         got = (await api.get("/apply-app/profile")).json()
 
-    assert first.json() == {"facts": 2, "answered": 1, "samples": 1, "style_card": True}, first.text
-    assert again.json() == {"facts": 0, "answered": 0, "samples": 0, "style_card": False}
+    # By name (2026-11-28): a count of 0 said nothing of what was kept, or why no sample or card was made.
+    assert first.json() == {"facts": 2, "answered": 1, "samples": 1, "style_card": True,
+                            "took": ["identity.preferred_first_name", "stock_answers.why_field"],
+                            "kept": ["identity.phone"], "kept_answers": 1, "samples_left_out": None,
+                            "style_card_left_out": None}, first.text
+    assert again.json() == {"facts": 0, "answered": 0, "samples": 0, "style_card": False, "took": [],
+                            "kept": ["identity.phone", "identity.preferred_first_name", "stock_answers.why_field"],
+                            "kept_answers": 2,
+                            "samples_left_out": "story-bank.md gave no writing samples: your account already has some.",
+                            "style_card_left_out": "voice.md made no style card: your account already has one."}
     profile = got["profile"]
     assert profile["identity"]["phone"] == "631-555-0142" and profile["identity"]["preferred_first_name"] == "Sammy"
     assert profile["stock_answers"] == {"why_field": "Robots."} and "resume_pdf" not in profile.get("files", {})
     assert profile["answered_questions"] == {"Why us?": "Boats.", "Which shift?": "Nights"}
     assert "I built a shelf scanner." in got["writing"]["story_bank"] and got["writing"]["voice"] == "Short sentences."
+
+
+async def test_a_developer_upload_says_why_it_made_no_sample_or_style_card(student, database):
+    """Fault: an upload that took no writing samples and no style card said so only as 0 and false, though the reason
+    (no own writing in the Story bank; no samples for a voice to stand beside; a voice of only its template comment)
+    is what the developer must fix."""
+    body = {"profile": {}, "story_bank": "# Story bank\n\n## Skills\n- Python.\n", "voice": "Short sentences."}
+    async with _api() as api:
+        got = (await api.post("/apply-app/profile/upload", json=body)).json()
+        only_comment = (await api.post("/apply-app/profile/upload",
+                                       json=body | {"voice": "<!-- How you write. -->\n"})).json()
+
+    assert (got["samples"], got["style_card"]) == (0, False)
+    assert "no \"## <name>'s own essays\"" in got["samples_left_out"]
+    assert got["style_card_left_out"] == "voice.md made no style card: no writing samples to go with it."
+    assert only_comment["style_card_left_out"] == "voice.md made no style card: voice.md is empty."
 
 
 async def test_application_info_lists_what_fills_from_the_apps_answers_and_removes_one(student, database):

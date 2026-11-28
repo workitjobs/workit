@@ -197,9 +197,15 @@ class ProfileUpload(BaseModel):
 
 
 class UploadTaken(BaseModel):
-    """What an upload put in: only what WorkIt lacked."""
+    """What an upload put in: only what WorkIt lacked. The names and reasons (2026-11-28) let `apply upload` say what
+    it left and why: "took 0 profile facts" alone said nothing. An app from before reads the counts only."""
 
     facts: int
     answered: int
     samples: int
     style_card: bool
+    took: list[str] = []  # the profile facts taken, by dotted key
+    kept: list[str] = []  # the profile facts WorkIt already held a value for, never written over
+    kept_answers: int = 0  # answers sent to questions WorkIt already held an answer to
+    samples_left_out: str | None = None  # a sentence: why the Story bank sent gave no writing samples
+    style_card_left_out: str | None = None  # a sentence: why the voice sent made no style card

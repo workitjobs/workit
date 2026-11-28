@@ -34,9 +34,12 @@ link's thread holding its Worker's turn, and the run waited until Ctrl-C
 makes no model call: WorkIt checks the cap before each call, so the
 pre-submit review can be the call that reaches it, and a pause at submit
 filled that form again after the reset. Every
-other adapter refuses a kind with a SetupError (`adapters.NEEDS_WORKIT`):
-`claude` can run one again only once the developer prompt route is built
-(urgent, `../../docs/developer_apply_agent_testing_framework.md`).
+other adapter but `claude` refuses a kind with a SetupError
+(`adapters.NEEDS_WORKIT`): Groq and Gemini directly have no prompt for it.
+`claude` runs a kind with its prompt built from this checkout's backend
+(`apply.local_prompts`, "The Best model on your own plan" below), so it
+needs `backend/` beside Apply; after W0 it needs the developer prompt route
+(`../../docs/developer_apply_agent_testing_framework.md`).
 A kind call is a wait the tile shows with Resume (`stuck.Waits.ask_kind`), but its HTTP call
 can't be cut short: Resume takes effect once WorkIt answers or the call times out.
 `as_applicant.ask_kind` adds the pronouns and the school to the data, and

@@ -73,7 +73,9 @@ GET  /apply-app/answered  SavedAnswers {answered, facts}: what WorkIt fills
      edited where the website shows the field.
 POST /apply-app/profile/upload  ProfileUpload {profile, story_bank, voice}
      -> UploadTaken: a Developer checkout's own files (`apply upload`), only
-     what WorkIt lacks.
+     what WorkIt lacks: the counts, and (2026-11-28) the facts it took and
+     kept by dotted key, the answers it kept, and why it took no writing
+     samples or style card, for `apply upload` to say.
 
 The app's sign-in (W5, D12; app/services/app_sign_in.py has the flow):
 POST /apply-app/sign-in  SignInStart {challenge} -> 201 SignInCode {code, expires_in, paste}
@@ -155,7 +157,6 @@ from app.schemas.apply_app import (
     UsageNow,
 )
 from app.schemas.auth import AccountType, AuthenticatedAccount
-from app.schemas.writing import CARD_MAX
 from app.scripts import import_apply_writing
 from app.security import decode_access_token
 from app.services import app_sign_in, engine_builds
@@ -333,33 +334,47 @@ async def upload_profile(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile not found")
     held = engine_profile(student, _now().date())
     facts = json.loads(json.dumps(row.fill_profile or {}))
-    taken = 0
+    took: list[str] = []
+    kept: list[str] = []  # a fact WorkIt holds a value for, never written over: named so the developer knows
     for path, value in _leaves(body.profile):
-        if path[0] not in ("files", "answered_questions", "sample_data") and _lacks(held, path) \
-                and _put(facts, path, value):
-            taken += 1
+        if path[0] in ("files", "answered_questions", "sample_data"):
+            continue
+        (took if _lacks(held, path) and _put(facts, path, value) else kept).append(".".join(path))
     answered = facts.get("answered_questions") or {}
-    brought = {str(q).strip(): a for q, a in (body.profile.get("answered_questions") or {}).items()
-               if str(q).strip() and str(q).strip() not in answered and a not in (None, "", [])}
+    asked = {str(q).strip(): a for q, a in (body.profile.get("answered_questions") or {}).items()
+             if str(q).strip() and a not in (None, "", [])}
+    brought = {q: a for q, a in asked.items() if q not in answered}
     if len(answered) + len(brought) > ANSWERED_MAX:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Too many answers kept: remove some first.")
     facts["answered_questions"] = answered | brought
     row.fill_profile = facts
-    samples = 0
-    if not await writing.sample_texts(db, account.id):
-        for text in import_apply_writing.pack(import_apply_writing.own_pieces(body.story_bank)):
+    samples, samples_left_out = 0, None
+    if await writing.sample_texts(db, account.id):
+        if body.story_bank.strip():
+            samples_left_out = "story-bank.md gave no writing samples: your account already has some."
+    else:
+        packed = import_apply_writing.pack(import_apply_writing.own_pieces(body.story_bank))
+        for text in packed:
             try:
                 await writing.add_sample(db, account.id, text, imported=True)
             except writing.TooMany:
                 break
             samples += 1
+        if not packed and body.story_bank.strip():
+            samples_left_out = ("story-bank.md gave no writing samples: it has no \"## <name>'s own essays\" or "
+                                "\"own answers\" section to take them from.")
     card = import_apply_writing.style_card(body.voice)
-    carded = bool(card) and len(card) <= CARD_MAX and await writing.fetch_style_card(db, account.id) is None \
-        and bool(await writing.sample_texts(db, account.id))
-    if carded:
-        await writing.save_style_card(db, account.id, card)
+    why_no_card = None
+    if body.voice.strip():
+        why_no_card = "your account already has one" if await writing.fetch_style_card(db, account.id) is not None \
+            else import_apply_writing.card_left_out(card, bool(await writing.sample_texts(db, account.id)))
+        if why_no_card is None:
+            await writing.save_style_card(db, account.id, card)
     await db.commit()
-    return UploadTaken(facts=taken, answered=len(brought), samples=samples, style_card=carded)
+    return UploadTaken(facts=len(took), answered=len(brought), samples=samples,
+                       style_card=bool(body.voice.strip()) and why_no_card is None, took=took, kept=kept,
+                       kept_answers=len(asked) - len(brought), samples_left_out=samples_left_out,
+                       style_card_left_out=why_no_card and f"voice.md made no style card: {why_no_card}.")
 
 
 def _leaves(tree: dict, at: tuple = ()) -> list[tuple[tuple, object]]:

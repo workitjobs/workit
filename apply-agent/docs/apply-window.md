@@ -403,7 +403,7 @@ for a student, not from `dashboard_page.py`.
   run submitted (`submittedLine`, not the student's earlier ones from
   WorkIt) with a link to Applied. Watch's blank screen says "It can take a
   minute the first time."
-- **The Approve card stays (decided, stories 16 and 17)** with its mock,
+- **The Approve card stays (decided, stories 16 and 17)**,
   though no Hold reaches a Student run yet: a rehearsal maps Held to ready.
 - **Didn't go through (KAN-873).** A failed or skipped job (not eligible,
   closed, already applied, paused, an employer's limit) is listed with its
@@ -569,7 +569,10 @@ for a student, not from `dashboard_page.py`.
   `Dashboard.respond`. `app`: `app_window.Bridge`'s `js_api` methods (`queue`, `applied`, `matches`, `start`,
   `status`, `usage`, `settings`, `review_report`, `send_report`), feature-detected at
   `pywebviewready`; it never settles in a window that has none. With no
-  `window.APPLY_TOKEN` the page runs on `src/mock.ts`.
+  `window.APPLY_TOKEN` the page only says it runs in Apply's window: there
+  is no pretend Apply (2026-11-28). `src/mock.ts` and `npm run dev` gave a
+  second way to test that never met the real Apply, and the mock's job list
+  shipped inside every app's page.
 - **Report a problem (D26)** is under each to-do card, each "Didn't go
   through" row and each Applied row whose job has an `application_id`
   (`src/report.tsx`): what it is about (`window.REPORT_CATEGORIES`, which
@@ -607,12 +610,10 @@ for a student, not from `dashboard_page.py`.
   environment (CI sets it from the repo's variables), else
   `frontend/.env.local` or `frontend/.env`, else the id `vite.config.ts`
   keeps as its default, so a plain `npm run build` matches the committed
-  file. `npm run dev` serves the page on the mock; pick
-  a fixture with `?scenario=start|needs|questions|ready|quiet|stopped`
-  (`questions`: one question of each kind), the day's use with
-  `?usage=near|cap`, the start screen's queue with
-  `?queue=empty|unread|refused`, and Find jobs' matches with
-  `?matches=empty|unread`.
+  file. **There is one way to test the page: the real window.** Run `npm
+  run build`, then `uv run apply app` (`npm test` checks the view models).
+  No dev server serves it, and the window has no hot reload, since it opens
+  no port (D11).
 - **Token:** `app_window.student_page(board)` puts SHIM and
   `<script>window.APPLY_TOKEN = "<board.token>"</script>` right after the
   page's charset meta, before its module script (`_before_scripts`, which the

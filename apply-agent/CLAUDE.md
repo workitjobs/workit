@@ -173,13 +173,25 @@ has neither.
   rehearsal (`docs/plain-workers/guide.md`).
 - **Bot detection and captchas:** Apply never evades bot detection and never
   touches a captcha. It hands them to the user.
-- **The Fill engine:** run `git submodule update --init` once per checkout.
-  Without it, Apply cannot fill a form, and `uv run apply doctor` says so.
+- **The Fill engine:** run `git submodule update --init` once per checkout
+  for engine work and the tests. Without it, and with no `APPLY_FILL_ENGINE`,
+  a Developer checkout runs WorkIt's download, as the app does
+  (`fill_engine.no_checkout`, 2026-11-28), and says so once; doctor names it.
+  A folder `APPLY_FILL_ENGINE` names never falls back: a developer who named
+  an engine branch would otherwise test WorkIt's published engine, unaware.
   **Read the engine only through `fill_engine.source()`**, never
-  `fill_engine.ENGINE` (KAN-836, W7): with `fill_engine: workit`, and always
-  in the Student build, the engine is WorkIt's signed download, kept only in
-  memory, and no engine file may be written (`docs/fill-engine.md`, "Where
-  the bundle comes from").
+  `fill_engine.ENGINE` (KAN-836, W7): with `fill_engine: workit`, with no
+  engine checkout, and always in the Student build, the engine is WorkIt's
+  signed download, kept only in memory, and no engine file may be written
+  (`docs/fill-engine.md`, "Where the bundle comes from").
+- **The Student build is always on the live WorkIt** (`workit.site`,
+  2026-11-28). Only a Developer checkout reads the `APPLY_WORKIT_*`
+  variables: the pin covers only the live hosts (D28), so another host named
+  at launch got the session and the engine's download with no pin. And it
+  fails closed: a WorkIt call to a host with no pin raises before it is sent
+  (`workit._pinned`), so a later change that points a call elsewhere can't
+  send the session unpinned. Every WorkIt call goes through `workit._send`;
+  a new one must too.
 - **`README.md`** is a teammate's setup path, from a clone to a rehearsal. Its
   steps and doctor's fix lines say the same thing. When you change one,
   change the other.

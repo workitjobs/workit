@@ -1,11 +1,13 @@
 """WorkIt Auto Apply's profile is WorkIt's (W11): read at each Start, its files with it, and what the student answers
 in Needs you sent back. No profile file and no Test Person: a first launch with neither starts all the same."""
 
+import re
 from datetime import date
 
 import pytest
 
 from apply import cli, essays, home, regenerate, student, writing
+from apply import workit as workit_module
 from apply.adapters import SetupError
 from apply.answer_bank import AnswerBank
 from apply.answers_tab import AnswersTab, saving_answers
@@ -141,6 +143,16 @@ def test_a_first_launch_with_no_profile_and_no_sample_opens(tmp_path, monkeypatc
     assert "<story_bank>\n</story_bank>" in essays.sources(ApplicantProfile({}, tmp_path, {}))
 
 
+def test_apply_app_copies_no_test_person_and_says_it_runs_as_none(monkeypatch):
+    """Fault: a Developer checkout's `apply app` copied Test Person into an empty data folder and said its window
+    runs as Test Person ("the window says Sample data"), though the window reads the profile from WorkIt (W11)."""
+    monkeypatch.setattr("apply.home.fill_from_sample", lambda: pytest.fail("Test Person copied"))
+    monkeypatch.setattr(student, "app", lambda: None)
+    monkeypatch.setattr("apply.app_window.line_by_line", lambda: None)
+
+    cli.main(["app"])
+
+
 def test_a_start_reads_the_story_bank_and_voice_from_workit_and_leaves_the_data_folders_alone(tmp_path, monkeypatch):
     """Fault: an essay read the data folder's story-bank.md or voice.md (a Developer's own, in `apply app`) in place
     of WorkIt's, or a line a fill added went into that file."""
@@ -193,5 +205,91 @@ def test_apply_upload_sends_the_data_folders_own_files_and_never_test_persons(mo
 
     facts, bank, voice = workit.uploaded[0]
     assert facts["identity"]["legal_first_name"] and bank == home.STORY_BANK.read_text()
+    assert "files" not in facts  # paths on this Mac, which WorkIt never takes
     assert voice == writing.VOICE.read_text()
     assert "only what it lacked" in capsys.readouterr().out
+
+
+def _yours() -> None:
+    """The tests' data folder as a developer's own: Test Person's files without the sample flag."""
+    profile = ApplicantProfile.load(cli.DEFAULT_PROFILE)
+    profile.set("sample_data", False)
+    profile.save()
+
+
+@pytest.mark.parametrize(("files", "says"), [
+    ({}, "there is no applicant-profile.yaml"),
+    ({"applicant-profile.yaml": "identity: [unclosed\n"}, "isn't valid YAML at line 2, column 1"),
+    ({"applicant-profile.yaml": "- a\n- b\n"}, "holds a list where the profile's sections belong"),
+    ({"applicant-profile.yaml": b"identity:\n  legal_first_name: \xff\n"}, "applicant-profile.yaml isn't UTF-8"),
+    ({"applicant-profile.yaml": "accounts: {workday_password: x}\n"}, "must not hold secrets: accounts.workday_password"),
+    ({"applicant-profile.yaml": "identity: {legal_first_name: Sam}\n", "story-bank.md": b"\xfe\xff"},
+     "story-bank.md isn't UTF-8"),
+    ({"applicant-profile.yaml": "files: {resume_pdf: r.pdf}\n", "story-bank.md": "", "voice.md": ""},
+     "hold nothing to send"),
+])
+def test_apply_upload_says_what_to_fix_in_a_file_it_cant_send(files, says, monkeypatch):
+    """Fault: a broken YAML file, a list, a file that isn't UTF-8 or a secret printed a Python traceback, and an empty
+    data folder sent an empty upload, where `apply upload` must say which file to fix (2026-11-28)."""
+    monkeypatch.setattr(cli.workit, "WorkIt", lambda: pytest.fail("sent an upload it should have refused"))
+    for name in ("applicant-profile.yaml", "story-bank.md", "voice.md"):
+        (home.HOME / name).unlink(missing_ok=True)
+    for name, text in files.items():
+        (home.HOME / name).write_bytes(text if isinstance(text, bytes) else text.encode())
+    with pytest.raises(SystemExit, match=re.escape(says)):
+        cli.upload()
+
+
+def test_every_command_says_a_broken_profile_in_one_line(monkeypatch):
+    """Fault: a broken profile file printed a Python traceback in every command that read it, not only in upload:
+    ApplicantProfile.load says what is wrong (profile.ProfileError), and cli.main prints it as one line."""
+    (home.HOME / "applicant-profile.yaml").write_text("identity: [unclosed\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=re.escape("apply: applicant-profile.yaml isn't valid YAML at line 2")):
+        cli.main(["mail"])
+
+
+class _Refuses:
+    site = workit_module.LIVE
+
+    def __init__(self, error):
+        self.error = error
+
+    def upload_profile(self, profile, story_bank, voice):
+        raise self.error
+
+
+@pytest.mark.parametrize(("error", "says"), [
+    (workit_module.NotLoggedIn("no WorkIt login in the keychain"), "aren't signed in"),
+    (workit_module.LoginExpired("WorkIt refused the login"), "sign-in has ended"),
+    (workit_module.WorkItError("422", 422, {"detail": [{"loc": ["body", "story_bank"],
+                                                         "msg": "String should have at most 200000 characters"}]}),
+     "story-bank.md: String should have at most 200000 characters"),
+    (workit_module.WorkItError("POST /apply-app/profile/upload: 404 Profile not found", 404), "404 Profile not found"),
+])
+def test_apply_upload_says_why_workit_refused_and_what_to_do(error, says, monkeypatch):
+    """Fault: every refusal said "Run `uv run apply login` if you aren't signed in", whatever had failed (2026-11-28):
+    only a sign-in to renew says so, a 422 names the file, and anything else gives WorkIt's own words."""
+    _yours()
+    monkeypatch.setattr(cli.workit, "WorkIt", lambda: _Refuses(error))
+    with pytest.raises(SystemExit, match=re.escape(says)):
+        cli.upload()
+
+
+def test_apply_upload_names_what_workit_took_kept_and_never_takes(monkeypatch, capsys):
+    """Fault: an upload said only "WorkIt took 0 profile facts", and nothing of the facts WorkIt kept its own value
+    for, the files it never takes, or WorkIt's reason the Story bank and voice made no sample or style card
+    (2026-11-28)."""
+    _yours()
+    took = {"facts": 1, "answered": 0, "samples": 0, "style_card": False, "took": ["identity.pronouns"],
+            "kept": ["identity.phone", "education.school"], "kept_answers": 2,
+            "samples_left_out": "story-bank.md gave no writing samples: your account already has some.",
+            "style_card_left_out": "voice.md made no style card: no writing samples to go with it."}
+    monkeypatch.setattr(cli.workit, "WorkIt", lambda: type("Took", (), {"site": workit_module.LIVE,
+                                                                        "upload_profile": lambda *_: took})())
+    cli.upload()
+
+    out = capsys.readouterr().out
+    assert "took 1 profile fact (identity.pronouns), 0 answers and 0 writing samples" in out
+    assert "kept its own value for 2 facts (identity.phone, education.school)" in out
+    assert "already had an answer for 2 questions" in out and "Not sent: files.resume_pdf" in out
+    assert took["samples_left_out"] in out and took["style_card_left_out"] in out

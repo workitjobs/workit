@@ -9,7 +9,7 @@ import re
 import pytest
 from fake_workit import FakeWorkIt
 
-from apply import workit
+from apply import build, workit
 from apply.home import CODE
 from apply.workit import LoginExpired, NotLoggedIn, SignInOver, Unreachable, WorkIt
 
@@ -112,6 +112,60 @@ def test_the_supabase_project_is_the_one_the_extension_uses():
     assert re.search(r'SUPABASE_URL = "([^"]+)"', config)[1] == workit.LIVE.auth
     assert re.search(r'SUPABASE_ANON_KEY =\s*"([^"]+)"', config)[1] == workit.LIVE.anon_key
     assert re.search(r'web: "([^"]+)", api: "([^"]+)"', config).groups() == (workit.LIVE.web, workit.LIVE.api)
+
+
+def test_the_student_build_is_on_live_workit_whatever_its_environment_names(monkeypatch):
+    """Fault: the Student build read the APPLY_WORKIT_* variables, so a launch with them set sent the session and
+    the Fill engine's download to a host with no pin, which D28 is there to stop: only LIVE's hosts are pinned."""
+    for name in ("APPLY_WORKIT_WEB", "APPLY_WORKIT_API", "APPLY_WORKIT_AUTH", "APPLY_WORKIT_ANON_KEY"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")
+    assert workit.site().api == "http://127.0.0.1:9"  # a Developer checkout may name its own stack
+    monkeypatch.setattr(build, "STUDENT", True)
+    assert workit.site() == workit.LIVE
+    assert workit.WorkIt().site == workit.LIVE
+
+
+def test_the_student_build_sends_nothing_to_a_host_with_no_pin(tmp_path, monkeypatch):
+    """Fault: a Student build call pointed at another host (a Site given as `at`, a URL a later change builds) went
+    out trusting the computer's store, carrying the session past the pin (D28). It must fail before sending."""
+    with FakeWorkIt() as fake:  # on 127.0.0.1, which no pin covers
+        client = logged_in(fake, tmp_path)
+        seen = len(fake.requests)
+        monkeypatch.setattr(build, "STUDENT", True)
+        with pytest.raises(workit.WorkItError, match="no pin"):
+            client.me()
+        assert len(fake.requests) == seen  # refused before any request left
+
+
+def test_login_signs_in_by_the_pages_link_with_no_code_to_paste(tmp_path, monkeypatch):
+    """Fault: `apply login` asked for the code to paste, which WorkIt's page shows to its admins only, so each
+    developer had to be added to WORKIT_ADMINS by hand, though the sign-in helper can take the page's link."""
+    from apply import sign_in_link
+
+    inbox = tmp_path / "sign-in-link"
+    monkeypatch.setattr(sign_in_link, "ready", lambda: True)  # the helper made and registered (a Mac's)
+    monkeypatch.setattr(sign_in_link, "INBOX", inbox)
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("asked for a code to paste"))
+    with FakeWorkIt() as fake:
+        def signs_in(url):  # the student signs in; the page opens its link, which the helper writes to its inbox
+            inbox.write_text(f"{workit.APP_LINK}signed-in?code={fake.browser(url)}")
+            return True
+
+        monkeypatch.setattr(workit.webbrowser, "open", signs_in)
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        assert workit.login(client).email and client.logged_in()
+    assert not inbox.exists()  # the link is taken once
+
+
+def test_login_by_link_gives_up_when_no_sign_in_comes_back(tmp_path, monkeypatch):
+    """Fault: `apply login` waited forever for a link the browser never opened (a sign-in left in the browser)."""
+    from apply import sign_in_link
+
+    monkeypatch.setattr(sign_in_link, "ready", lambda: True)
+    monkeypatch.setattr(sign_in_link, "INBOX", tmp_path / "sign-in-link")
+    monkeypatch.setattr(workit.webbrowser, "open", lambda url: True)
+    with pytest.raises(SignInOver, match="5 minutes"):
+        workit._by_link("https://workitjobs.ai/app-sign-in?challenge=x", wait=0.05, sleep=lambda s: None)
 
 
 def test_requests_name_apply_not_python(tmp_path):

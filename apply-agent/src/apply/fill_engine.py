@@ -11,8 +11,9 @@ navigation cut short (Workday's Save and Continue loads the next step) is made
 again on the new page.
 
 Where the bundle comes from (`source`): the engine checkout's file in a Developer checkout, or WorkIt's
-download in the Student build and wherever the policies say `fill_engine: workit` (apply.engine_download, W7):
-fetched once per process, checked, and kept only in memory. Either way every reader takes its text from
+download in the Student build, wherever the policies say `fill_engine: workit`, and in a Developer checkout with no
+engine checkout (`no_checkout`) (apply.engine_download, W7): fetched once per process, checked, and kept only in
+memory. Either way every reader takes its text from
 `source`: the page through page.evaluate, a plain Worker over native messaging, and Node on its stdin, so no
 plain engine file is written anywhere.
 
@@ -36,6 +37,7 @@ import mimetypes
 import os
 import re
 import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, is_dataclass, replace
@@ -65,6 +67,7 @@ from apply.model import (
 from apply.profile import ApplicantProfile
 
 # The Fill engine's checkout: the extension's submodule, so one engine pin serves both.
+CHOSEN = bool(os.environ.get("APPLY_FILL_ENGINE"))  # a developer named the engine checkout: no_checkout never applies
 ENGINE_DIR = Path(os.environ.get("APPLY_FILL_ENGINE")
                   or Path(__file__).resolve().parents[3] / "autofiller_extension" / "fill-engine").expanduser()
 ENGINE = ENGINE_DIR / "dist" / "engine.js"
@@ -132,10 +135,27 @@ _download_lock = threading.Lock()
 
 
 def from_workit() -> bool:
-    """Whether this process runs WorkIt's downloaded engine, not the checkout's file: always in the Student build."""
+    """Whether this process runs WorkIt's downloaded engine, not the checkout's file: always in the Student build,
+    with `fill_engine: workit`, and in a Developer checkout with no engine of its own (no_checkout)."""
     from apply import build
 
-    return build.STUDENT or _policy_says_workit()
+    return build.STUDENT or _policy_says_workit() or no_checkout()
+
+
+@functools.cache
+def no_checkout() -> bool:
+    """A Developer checkout with no Fill engine of its own: the submodule never fetched (no read access to the private
+    fill-engine repo) and no APPLY_FILL_ENGINE. It runs WorkIt's download, as the app does, so a developer needs the
+    engine repo only for engine work and the tests. A folder APPLY_FILL_ENGINE names never falls back: a developer
+    who named an engine branch would otherwise test WorkIt's published engine instead, unaware. Decided once per
+    process: while `git submodule update` rewrites the bundle, a look at each call switched a running process to
+    WorkIt's engine and back."""
+    return not CHOSEN and not ENGINE.exists()
+
+
+# Said once, at the download, when a checkout with no engine of its own runs WorkIt's.
+NO_CHECKOUT = ("No Fill engine in this checkout ({}): Apply runs WorkIt's download, as WorkIt Auto Apply does. "
+               "For the checkout's own engine, run `git submodule update --init` (read access to the fill-engine repo)")
 
 
 @functools.cache
@@ -164,6 +184,8 @@ def source() -> str:
                 if refused.lasting:
                     _download["refused"] = refused
                 raise
+            if no_checkout():
+                print(NO_CHECKOUT.format(ENGINE_DIR), file=sys.stderr)
         return _download["text"]
 
 
@@ -717,8 +739,10 @@ class EngineMissing(FillError, SetupError):
 
 
 def _built() -> None:
+    """Only a folder APPLY_FILL_ENGINE names gets here with no bundle: a checkout with none runs WorkIt's (no_checkout)."""
     if not ENGINE.exists():
-        raise EngineMissing(f"the Fill engine isn't built at {ENGINE}: run `git submodule update --init`")
+        raise EngineMissing(f"the Fill engine isn't built at {ENGINE}: build it in that engine checkout, or unset "
+                            "APPLY_FILL_ENGINE to use this checkout's engine (or WorkIt's download without one)")
 
 
 def questions_arg(questions: QuestionSet) -> list[dict]:

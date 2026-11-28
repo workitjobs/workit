@@ -197,14 +197,18 @@ def _chrome(machine: Machine) -> Check:
 def _engine(machine: Machine) -> Check:
     from apply import fill_engine
 
-    if fill_engine.from_workit():  # fill_engine: workit: the download is what a run would use (W7)
+    if fill_engine.from_workit():  # fill_engine: workit, or no engine checkout: the download is what a run would use (W7)
+        none = fill_engine.no_checkout()
         try:
-            return Check("Fill engine", OK, f"WorkIt's, {len(fill_engine.source()):,} characters, signature checked")
+            whose = f"WorkIt's (no engine checkout at {fill_engine.ENGINE_DIR})" if none else "WorkIt's"
+            return Check("Fill engine", OK, f"{whose}, {len(fill_engine.source()):,} characters, signature checked")
         except Exception as failed:
-            return Check("Fill engine", FAIL, f"WorkIt's download: {failed}",
-                         "run `apply login`, or set fill_engine: checkout in policies.yaml")
+            other = ("run `git submodule update --init` (you need read access to the fill-engine repo)" if none
+                     else "set fill_engine: checkout in policies.yaml")
+            return Check("Fill engine", FAIL, f"WorkIt's download: {failed}", f"run `apply login`, or {other}")
     if not machine.engine.is_file():
         return Check("Fill engine", FAIL, f"no bundle at {machine.engine}",
+                     "build the engine in the folder APPLY_FILL_ENGINE names, or unset it" if fill_engine.CHOSEN else
                      "run `git submodule update --init` from the checkout (you need read access to the fill-engine repo)")
     return Check("Fill engine", OK, str(machine.engine))
 
@@ -304,7 +308,8 @@ def _facts(machine: Machine) -> Check:
     if isinstance(machine.profile, NoProfile):
         return Check("Applicant profile", FAIL, machine.profile.why,
                      "run one `uv run apply rehearse <url>` to start on the Test Person sample data, or copy "
-                     f"{TEMPLATE} to {machine.profile.path} and fill it in (README.md)")
+                     f"{TEMPLATE} to {machine.profile.path} and fill it in (README.md). Only the terminal commands "
+                     "need it: `uv run apply app` reads your profile from WorkIt")
     blank = [key for key in REQUIRED if machine.profile.get(key) in (None, "", [], {})]
     resume = machine.profile.get("files.resume_pdf")
     if resume and not Path(resume).is_file():
@@ -356,7 +361,7 @@ def _gmail(machine: Machine) -> Check:
         return Check("Gmail", FAIL, "no email to read", "fill in identity.email in the Applicant profile")
     why = machine.mailbox(address).unavailable()
     if why:
-        # Optional (README step 7): without it, a verification code waits on you.
+        # Optional (README, Rehearsals from the terminal, step 6): without it, a verification code waits on you.
         return Check("Gmail", WARN, "off: Apply can't read verification codes from your mail", why)
     return Check("Gmail", OK, f"an app password for {address} is in Keychain")
 
@@ -440,7 +445,7 @@ def _workit(machine: Machine) -> Check:
     if not client.logged_in():
         if needed:
             return Check("WorkIt", FAIL, f"off: not logged in, so {NEEDED}",
-                         f"{LOGIN} from apply-agent/ (or `uv run apply app`, whose window needs no code to paste)")
+                         f"{LOGIN} from apply-agent/, or sign in in `uv run apply app`'s window")
         return Check("WorkIt", WARN, "off: not logged in, so Apply can't write to your Applications Tracker "
                                      "(rehearsals work without it)", f"{LOGIN} if you have a WorkIt student account")
     try:

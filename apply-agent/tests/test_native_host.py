@@ -17,6 +17,7 @@ import pytest
 from apply import cli, native_host
 from apply.keychain import InMemoryKeychain
 from apply.model import Status
+from apply.profile import ApplicantProfile
 from apply.tracker import EmployerAccount, InMemoryTracker, Row
 
 CACI = "caci.wd1.myworkdayjobs.com"
@@ -167,3 +168,12 @@ def test_the_backfill_reads_the_mac_keychains_apply_ats_sites_from_attributes_on
 def test_the_backfill_reads_nothing_on_another_system(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     assert cli._mac_keychain_sites(lambda *a, **kw: pytest.fail("ran security off a Mac")) == []
+
+
+def test_chrome_passwords_runs_with_the_data_folders_profile(monkeypatch):
+    """Fault: `apply chrome-passwords` read args.profile, an option it never had, so every run stopped on an
+    AttributeError before it installed the host (found 2026-11-28)."""
+    logins = []
+    monkeypatch.setattr(cli, "_chrome_passwords", logins.append)
+    cli.main(["chrome-passwords"])
+    assert logins == [ApplicantProfile.load(cli.DEFAULT_PROFILE).get("identity.email")] and logins[0]
