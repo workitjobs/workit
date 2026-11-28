@@ -94,10 +94,26 @@ class Unsure(Exception):
         self.words = words
 
 
+# A cookie banner's Decline, which lies over Submit till it is answered (Eightfold's on PayPal's form, live
+# 2026-11-28; OneTrust's; Greenhouse's): declined first, keeping only the necessary cookies.
+DECLINE = "#bannerDeclineButton, #onetrust-reject-all-handler, #consent_reject"
+
+
+def decline_cookies(page) -> None:
+    for frame in page.frames:
+        try:
+            banner = frame.locator(DECLINE)
+            if banner.count() and banner.first.is_visible():
+                banner.first.click(timeout=5_000)
+        except Exception:
+            continue  # a frame gone, or a banner that went by itself: Submit's own press says if one still covers it
+
+
 def press(page) -> str:
     """Press the held form's one Submit button; its words. Raises NotPressed when there is none, or more than one,
     and when the form has a required field blank, or the click never reached the button; Unsure when the click was
     sent but never answered."""
+    decline_cookies(page)
     found = []
     for frame in page.frames:
         try:

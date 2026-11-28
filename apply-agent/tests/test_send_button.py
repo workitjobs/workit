@@ -126,3 +126,12 @@ def test_of_several_forms_the_one_holding_the_answers_is_pressed(browser):
     page = page_of(browser, "<form><input value=a><button>Submit</button></form><form><input value=b><button>Send</button></form>")
     with pytest.raises(send_button.NotPressed, match="more than one"):
         send_button.press(page)  # as many answers in each: unsure
+
+
+def test_a_cookie_banner_over_submit_is_declined_first(browser):
+    """Fault (PayPal on Eightfold, live 2026-11-28): its cookie banner lay over Submit, so the press never landed."""
+    page = page_of(browser, """<form onsubmit="event.preventDefault()"><button type=submit>Submit application</button></form>
+        <div id=banner style="position:fixed;inset:0;background:#fff"><button id=bannerDeclineButton
+        onclick="document.getElementById('banner').remove()">Decline</button></div>""")
+    assert send_button.press(page) == "Submit application"
+    assert page.evaluate("window.pressed") == ["Decline", "Submit application"]
