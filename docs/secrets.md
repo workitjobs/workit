@@ -127,7 +127,7 @@ no laptop holds every developer's email; to test a prompt with `apply app
 | `NEXT_PUBLIC_SUPABASE_URL` | the local website | Required | `${dev.root_env.SUPABASE_URL}` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the local website (browser) | Required | Supabase dashboard, Project Settings, API, the anon key. Public. |
 | `API_URL` | the local website's server | Required | `http://localhost:8000`. Not a secret. |
-| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | company logos | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal, or the GitHub variable of the same name. Public. **Three copies today** (2026-11-28): this one, WorkIt's GitHub variable (`deploy.yml`, set by hand), and Apply's CI needs it as a secret. A reference works inside one project only, so `/apply-agent-github` can't reach this one: the plan is one home in `workit-prod` (Still open). |
+| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | company logos | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal, or `workit-prod/github`'s, which the deploys and Apply's CI read. Public. A reference works inside one project only, so this copy and `/github`'s change together. |
 
 Not in this folder: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and
 `TURNSTILE_SECRET_KEY` (not set up), `GOOGLE_CLIENT_ID` and
@@ -195,6 +195,10 @@ reference text (References).
 | `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client (`.github/CLAUDE.md`, Publish extension). Google refuses the one set 2026-11-01 ("Token has been expired or revoked", every publish since 2026-11-10): mint it again (Still open). |
 | `CHROME_EXTENSION_ID` | `publish-extension.yml` | Required to publish the extension | `nejadaaigpkenldhafhhogbmhlfhabda`, the Store item's ID, which `manifest.json`'s key gives (`node autofiller_extension/store/extension-id.mjs`). Not a secret. Until 2026-11-26 this table said `cpklhdkoafegnndlafmiceehfloodjgi`, a dev key's ID: a value loaded from it reached GitHub through this folder's sync. |
 | `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings. Not a secret. |
+| `NEXT_PUBLIC_SUPABASE_URL` | `deploy.yml`, `deploy-preview.yml` (the website's build) | Required: they stop without it | The Supabase project's URL, the same as `workit-dev/frontend_env`'s (references don't cross projects). Public. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `deploy.yml`, `deploy-preview.yml` | Required: they stop without it | The project's anon key, the same as `/frontend_env`'s. Public by design. |
+| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | `deploy.yml`, `deploy-preview.yml`; Apply's CI through `/apply-agent-github`'s reference | Optional: unset, logos fall back to what the scraper found, and Apply's `window` job fails | Brandfetch's developer portal; the same as `/frontend_env`'s. Public. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `deploy.yml`, `deploy-preview.yml` | **Not set up**: add it only with the API's `TURNSTILE_SECRET_KEY` | See "Turnstile" below. |
 
 Not in this folder: `DATABASE_URL` and `SCOUT_ENDPOINTS` (the workflows
 read `/api`'s, as `API_DATABASE_URL` and `API_SCOUT_ENDPOINTS`; both
@@ -502,8 +506,8 @@ folder to one place:
 | Sync | Scope | Key schema | State (2026-11-28) |
 |---|---|---|---|
 | `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked: GitHub holds the folder's 7 keys as `API_*` |
-| `workit-prod/github` | Repository | none | on, checked: all 8 keys, synced 2026-11-28 |
-| `workit-prod/apply-agent-github` | Repository, `workitjobs/apply-agent` | none | made 2026-11-28; not seen in GitHub yet (`gh secret list -R workitjobs/apply-agent` empty): `FILL_ENGINE_TOKEN` (`${dev.github.FILL_ENGINE_TOKEN}`), `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` once it has a home here (below), and `WORKIT_READ_TOKEN` before WorkIt goes private. Its first PR's checkout of the engine shows whether the reference resolved |
+| `workit-prod/github` | Repository | none | on, checked: all 8 keys, synced 2026-11-28; 11 once the three `NEXT_PUBLIC_*` are in (KAN-928, Still open) |
+| `workit-prod/apply-agent-github` | Repository, `workitjobs/apply-agent` | none | made 2026-11-28; not seen in GitHub yet (`gh secret list -R workitjobs/apply-agent` empty): `FILL_ENGINE_TOKEN` (`${dev.github.FILL_ENGINE_TOKEN}`), `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (`${dev.github.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID}`), and `WORKIT_READ_TOKEN` before WorkIt goes private. Its first PR's checkout of the engine shows whether the reference resolved |
 | `workit-prod/web` | Repository | `WEB_{{secretKey}}` | off: the folder is empty until `GOOGLE_CLIENT_SECRET` is issued again |
 | `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 5 keys; the 5 `APPLE_*` keys are still to come (Still open) |
 
@@ -569,15 +573,16 @@ a deploy for the first, the extension's next publish for the second.
 
 ## Still open
 
-- **The website's public build values have no home in `workit-prod`**
-  (2026-11-28, W0). `deploy.yml` reads `NEXT_PUBLIC_SUPABASE_URL`,
-  `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` and
-  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` from GitHub variables set by hand, and
-  Apply's CI needs the Brandfetch id too. The plan: put the four in
-  `workit-prod/github`, have `deploy.yml` read them as `secrets.*`, delete
-  the variables, and give `/apply-agent-github` a reference to the
-  Brandfetch one. `/frontend_env` keeps its copies: it is in `workit-dev`,
-  and references don't cross projects.
+- **The website's public build values move to `workit-prod/github`**
+  (KAN-928, 2026-11-28). `deploy.yml` and `deploy-preview.yml` read them
+  as repo secrets from #792 on. Before it merges: add
+  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
+  `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` to `/github` with their values from
+  `/frontend_env`, check that `gh secret list -R workitjobs/workit` shows
+  them, and put `${dev.github.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID}` in
+  `/apply-agent-github`. After its first good deploy, delete the three
+  GitHub variables (`gh variable delete <name> -R workitjobs/workit`):
+  nothing reads them.
 
 1. **Replace `FILL_ENGINE_TOKEN`** before it expires on a date nobody
    knows. Make a fine-grained token: resource owner `workitjobs`, only the

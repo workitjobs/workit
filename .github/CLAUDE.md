@@ -211,9 +211,15 @@ one's code and the API on the other's.
   read; delete it after the first good deploy from the `API_*` secrets.
 - **`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (KAN-442) and
-  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` are repo variables, not secrets**: Next
-  inlines them at build time and all are public by design. Setting them as
-  Worker secrets would do nothing. Without the Brandfetch one, every company
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` are repo secrets from Infisical's
+  `workit-prod/github`** (KAN-928, 2026-11-28; repo variables set by hand
+  before). Next inlines them at build time and all are public by design,
+  but Infisical syncs only secrets, and one home lets Apply's CI take the
+  Brandfetch id by reference (`../docs/secrets.md`). GitHub masks them in
+  logs, which changes nothing. `deploy.yml` and `deploy-preview.yml` stop
+  before the build when the Supabase pair is missing: without it the site
+  deploys and no one can sign in. Setting them as Worker secrets would do
+  nothing. Without the Brandfetch one, every company
   logo falls back to what the scraper found. The Turnstile site key and the
   API's `TURNSTILE_SECRET_KEY` go in together: the secret alone makes every
   signup answer 400, since the form then sends no token.

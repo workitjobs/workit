@@ -88,15 +88,28 @@ jobs:
       - run: npm ci
       # NEXT_PUBLIC_* are inlined at build time, so they come in here, not as
       # Worker secrets. All are public by design (the anon key and URL, and
-      # Brandfetch's client ID, which every logo URL carries; KAN-442).
+      # Brandfetch's client ID, which every logo URL carries; KAN-442), but
+      # they are repo secrets, not variables, since Infisical syncs secrets.
+      # The public build values are repo secrets from Infisical's workit-prod/github sync (docs/secrets.md), so a
+      # value changes in one place. A build without the Supabase pair deploys a website no one can sign in to, so
+      # the run stops here instead.
+      - name: Refuse a build without the Supabase pair
+        env:
+          URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::error::NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is not a repo secret: Infisical's workit-prod/github sync writes them (docs/secrets.md)."
+            exit 1
+          fi
       - run: npm run cf:build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          NEXT_PUBLIC_BRANDFETCH_CLIENT_ID: ${{ vars.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_BRANDFETCH_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID }}
           # The signup form's CAPTCHA widget; the API checks its token
           # against TURNSTILE_SECRET_KEY (backend/CLAUDE.md, Deployment)
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
       # Prints the token's account and scopes (never the token), so a
       # permission error below can be read straight from the log.
       - run: npx wrangler whoami

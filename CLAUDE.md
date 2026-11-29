@@ -129,8 +129,9 @@ so a change to the code it runs needs a pull and a restart there: tell the
 user to remind the team, with the steps in `backend/CLAUDE.md`
 (Deployment, "The bank job does not deploy on merge"). Supabase (Authentication → URL
 Configuration) must list each deployed origin's `/auth/callback`, or OAuth
-sign-in bounces. Settings: a `NEXT_PUBLIC_*` value is a GitHub repository
-variable that `deploy.yml` passes to the app's build, and an API value is in
+sign-in bounces. Settings: a `NEXT_PUBLIC_*` value is in Infisical's
+`workit-prod/github`, which syncs it to a GitHub repo secret that `deploy.yml`
+passes to the app's build, and an API value is in
 Infisical's `workit-prod/api`, which syncs to the `API_*` repo secrets that
 `deploy.yml` sends to the Worker (`docs/secrets.md`); each half's
 Deployment section has the rest.
