@@ -302,6 +302,19 @@ leaves the page alone skips it. A change to the page alone starts no Mac
 job (`apply_mac`, above). The build is deterministic on a
 Mac. A Linux build that differs from a Mac's would show here first.
 
+**Lint runs last in `apply-fast`, `backend` and `scraper`, and after a
+failed test step too** (`if: ${{ !cancelled() && steps.<setup>.outcome ==
+'success' }}`; 2026-11-28). Lint ran first, and a failed step skips every
+step after it, so one ruff finding (#785's, RUF059) hid `apply-fast`'s
+tests on every PR from #785 to #789: #786, #788 and #789 merged with test
+failures no run showed. A new test step in these jobs takes the same `if:`,
+so one failed step never hides the next.
+
+**No check is required to merge into `main`** (2026-11-28): the ruleset
+"Disable Push To Main" targets no branch, so `main` has no rules at all and
+a red PR merges. The root rule "merge only on a green check" is a habit
+until the ruleset targets the default branch and requires the checks.
+
 The frontend job runs `format:check`, so an unformatted file fails the PR.
 Run `npm run format` before pushing. Markdown docs are in
 `frontend/.prettierignore`, so Prettier never rewrites prose.
