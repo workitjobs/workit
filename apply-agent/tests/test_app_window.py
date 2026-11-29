@@ -470,7 +470,9 @@ def test_a_runs_window_names_each_job_waiting_to_start_as_the_queue_did(board, t
         fake.route("GET", f"/applicants/{fake.account['id']}/applications", lambda seen, fake: Reply(200, rows))
         client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
         workit.login(client, fake.browser)
-        bridge = Bridge(board, client, start=lambda links, show, jobs: None)
+        # A namer that finds nothing, as the default finds nothing for the pasted link: since #785 the default's
+        # request.resolve reads the live Feed, and its thread then failed on the tests' network block during a later test.
+        bridge = Bridge(board, client, start=lambda links, show, jobs: None, name=lambda link: {})
         bridge.queue()
     with Dashboard(2, OneFrame(), serve=False) as run_board:
         bridge.show_board(run_board)
@@ -516,7 +518,7 @@ def test_a_run_rehearses_its_links_with_the_students_worker_count_and_closes_its
         yield
         awake.append(False)
 
-    def rehearse(links, adapters, profile, workers):
+    def rehearse(links, adapters, profile, workers, submitted_to=None):  # the run's Tracker (#786)
         rehearsed.append((links, workers, adapters.board is shown[0], awake == [True]))
 
     runs = student.Runs(profile, AnswerBank(), make=lambda profile, bank: made, rehearse=rehearse, keep_awake=keep_awake)
@@ -550,7 +552,7 @@ def test_a_runs_board_takes_the_students_answer_through_the_route(monkeypatch, t
                            everyday=lambda url: None, board=None)
     replies = []
 
-    def rehearse(links, adapters, profile, workers):
+    def rehearse(links, adapters, profile, workers, submitted_to=None):  # the run's Tracker (#786)
         board = adapters.board
         board.update(0, company="Acme", posting_url=links[0], status="filling", missing=["When can you start?"])
         body = '{"id": "live-0", "question": "When can you start?", "answer": "June 2027"}'
