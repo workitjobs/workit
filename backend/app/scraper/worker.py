@@ -503,17 +503,18 @@ async def _drain_results(
     Called when the writer stops early (lease lost, transaction failure).
     Without this, readers block on ``results.put()`` and
     ``asyncio.gather`` on the reader tasks never returns."""
-    drained = 0
+    keys: list[str] = []
     while True:
         item = await results.get()
         if item is _SENTINEL:
             break
-        drained += 1
-    if drained:
-        summary["boards_failed"] += drained
+        keys.append(f"{item.schedule.ats}/{item.schedule.token}")
+    if keys:
+        summary["boards_failed"] += len(keys)
         logger.warning(
-            "Writer stopped early; discarded %d unwritten board results",
-            drained,
+            "Writer stopped early; discarded %d unwritten board results: %s",
+            len(keys),
+            ", ".join(keys),
         )
 
 
