@@ -162,6 +162,26 @@ async def bulk_update_sources(
         await conn.execute(stmt)
 
 
+async def touch_unchanged_sources(
+    conn: AsyncConnection, schedule_ids: list[uuid.UUID]
+) -> None:
+    """Bump last_seen_at for all sources on unchanged boards.
+
+    Unchanged boards skip update_sources, but their jobs are still listed.
+    Without this touch, last_seen_at freezes while advance_reads advances
+    prior_read_at, and after two unchanged reads the closure detection
+    falsely closes every job on those boards."""
+    if not schedule_ids:
+        return
+    await conn.execute(
+        text(
+            "UPDATE job_sources SET last_seen_at = GREATEST(last_seen_at, now())"
+            " WHERE schedule_id = ANY(:sids)"
+        ),
+        {"sids": schedule_ids},
+    )
+
+
 async def detect_and_close(conn: AsyncConnection) -> int:
     """Find jobs stale on every enabled board and close them.  Returns count
     closed, or 0 when the surge guard refuses.

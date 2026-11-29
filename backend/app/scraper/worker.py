@@ -36,6 +36,7 @@ from app.schemas.jobs import JobListing
 from app.scraper.closures import (
     bulk_update_sources,
     detect_and_close,
+    touch_unchanged_sources,
 )
 from app.scraper.schedules import (
     advance_fingerprint,
@@ -409,20 +410,11 @@ async def _write_batch(
         ]
         await bulk_update_sources(conn, source_boards)
 
-        # 2b. Touch last_seen_at for unchanged boards (finding #1).
-        # Unchanged boards skip update_sources, but their jobs are still
-        # listed.  Without this, last_seen_at freezes while advance_reads
-        # advances prior_read_at, and after two unchanged reads the closure
-        # detection falsely closes every job on those boards.
+        # 2b. Touch last_seen_at for unchanged boards.
         unchanged = [r for r in batch if r.status == "done" and r.unchanged]
         if unchanged:
-            unchanged_sids = [r.schedule.id for r in unchanged]
-            await conn.execute(
-                text(
-                    "UPDATE job_sources SET last_seen_at = GREATEST(last_seen_at, now())"
-                    " WHERE schedule_id = ANY(:sids)"
-                ),
-                {"sids": unchanged_sids},
+            await touch_unchanged_sources(
+                conn, [r.schedule.id for r in unchanged]
             )
 
         # 3. Bulk schedule updates.
@@ -484,7 +476,12 @@ async def _write_batch(
         return True
 
     except Exception:
-        logger.exception("Batch write failed for %d boards", len(batch))
+        board_keys = [f"{r.schedule.ats}/{r.schedule.token}" for r in batch]
+        logger.exception(
+            "Batch write failed for %d boards: %s",
+            len(batch),
+            ", ".join(board_keys),
+        )
         try:
             await conn.rollback()
         except Exception:
@@ -496,6 +493,28 @@ async def _write_batch(
         summary["boards_failed"] = _failed_before + len(batch)
         summary["jobs_scraped"] = _scraped_before
         return False
+
+
+async def _drain_results(
+    results: asyncio.Queue, summary: dict
+) -> None:
+    """Consume remaining results so readers unblock on the bounded queue.
+
+    Called when the writer stops early (lease lost, transaction failure).
+    Without this, readers block on ``results.put()`` and
+    ``asyncio.gather`` on the reader tasks never returns."""
+    drained = 0
+    while True:
+        item = await results.get()
+        if item is _SENTINEL:
+            break
+        drained += 1
+    if drained:
+        summary["boards_failed"] += drained
+        logger.warning(
+            "Writer stopped early; discarded %d unwritten board results",
+            drained,
+        )
 
 
 async def _writer(
@@ -540,8 +559,8 @@ async def _writer(
         except TimeoutError:
             # Timeout: flush the partial batch.
             if not await flush():
-                # Lease lost: drain and discard remaining results.
-                break
+                await _drain_results(results, summary)
+                return
             continue
 
         if item is _SENTINEL:
@@ -550,7 +569,8 @@ async def _writer(
         batch.append(item)
 
         if len(batch) >= BATCH_BOARDS and not await flush():
-            break
+            await _drain_results(results, summary)
+            return
 
     # Final flush (the last partial batch).
     await flush()
