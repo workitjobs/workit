@@ -218,18 +218,15 @@ computer's Ollama; the repo copies were deleted on 2026-11-20),
 | `APPLE_NOTARY_KEY` | `publish-app.yml` (`apply-agent/scripts/notarize_app.py`) | Required to publish the app | App Store Connect, Users and Access, Integrations, App Store Connect API: a key with the Developer role. The `.p8` file's whole text, its `BEGIN` and `END` lines included. Apple lets you download it once. |
 | `APPLE_NOTARY_KEY_ID` | `publish-app.yml` | Required to publish the app | That key's ID, on the same page. Not a secret. |
 | `APPLE_NOTARY_ISSUER_ID` | `publish-app.yml` | Required for a Team key; leave it out for an Individual key | The Issuer ID at the top of the Team Keys page. Not a secret. |
+| `APPLY_AGENT_READ_TOKEN` | `publish-app.yml`, to check out Apply's `main` | Required to publish the app (since W0, 2026-11-28) | A fine-grained GitHub token, Contents read-only, on `workitjobs/apply-agent` only. GitHub shows it once. Note its owner and expiry date in Infisical: it stops on that date, and every publish with it. Not set yet (Still open). |
 
-**Since W0 (KAN-928, 2026-11-28) `publish-app.yml` runs in Apply's repo,
-`workitjobs/apply-agent`,** so the nine app keys above (every row but
-`APPLY_ENGINE_SIGNING_KEY`) must reach that repo's own `auto-apply-desktop`
-environment, while `publish-engine.yml` here keeps reading
-`APPLY_ENGINE_SIGNING_KEY` from this repo's. One sync pushes one folder to
-one place, so the plan is a new folder, `workit-prod/apply-release`, holding
-the nine app keys and synced (Repository Environment) to Apply's
-environment, with `/auto-apply-desktop` left holding the engine key alone.
-**Not done yet** (Still open): until then every publish of the app stops at
-its first secret. In this table, `publish-app.yml` and `scripts/...` name
-Apply's files.
+**Since W0 (KAN-928, 2026-11-28) Apply's code is in its private repo,
+`workitjobs/apply-agent`, but `publish-app.yml` stays here and builds
+Apply's `main`:** GitHub's Free plan gives a private repo no environments,
+so there these keys could only be repo secrets, which every branch's
+workflow reads. The workflow checks Apply's repo out with
+`APPLY_AGENT_READ_TOKEN` (below). The `scripts/...` the table names are
+Apply's.
 
 To check a PEM file against the key the apps hold, run this from `backend/`:
 `uv run python -c "import sys; from pathlib import Path; from app.scripts.publish_engine import load_key, public_key; print(public_key(load_key(Path(sys.argv[1]))))" <PEM file>`.
@@ -474,8 +471,9 @@ them on a Mac; at the end, nothing of them stays on it.
    request and the `.p8` files. The signing keys live on no person's
    computer (Layout, `/auto-apply-desktop`).
 8. **Check.** `gh api
-   repos/workitjobs/apply-agent/environments/auto-apply-desktop/secrets --jq
-   '.secrets[].name'` lists the five new keys, nine in all (W0, above). Then run
+   repos/workitjobs/workit/environments/auto-apply-desktop/secrets --jq
+   '.secrets[].name'` lists the five new keys, eleven in all with
+   `APPLY_AGENT_READ_TOKEN`. Then run
    `publish-app.yml`: each failure names the key to fix and how
    (`../.github/CLAUDE.md`, Publish WorkIt Auto Apply).
 

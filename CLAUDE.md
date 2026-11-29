@@ -48,11 +48,14 @@ none.
 - **Apply is not here any more.** Apply (KAN-534) is the Python agent that
   WorkIt Auto Apply, the downloadable student app (KAN-723), is built from.
   It moved with its history to the private repo `workitjobs/apply-agent`
-  (W0, KAN-928, 2026-11-28), with its design docs, its CI and the app's
-  release workflow. **A path that starts with `apply-agent/`**, in a comment or a
+  (W0, KAN-928, 2026-11-28), with its design docs and its CI. The app's
+  release workflow stays here (`publish-app.yml` builds Apply's `main`),
+  since GitHub's Free plan gives a private repo no environment for its
+  keys. **A path that starts with `apply-agent/`**, in a comment or a
   doc here, **names a file there**, at that repo's root. This repo keeps the
   app's server side (`docs/desktop_app.md`): the `/apply-app` routes and
-  their prompts, the engine's publish and the website's pages. Its rules
+  their prompts, the app's release, the engine's publish and the
+  website's pages. Its rules
   live in its own `CLAUDE.md`. To read or drive a running WorkIt Auto Apply
   window, use `uv run apply window ...` in a clone of it before any screen
   automation.

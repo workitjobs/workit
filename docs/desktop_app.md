@@ -22,6 +22,12 @@ what ties the two repos together.
   `apply app --max-plan` gets each prompt from `POST /apply-app/prompt`, to
   run on their own `claude -p`. Production's is in Infisical's
   `workit-prod/api`; a local API reads the root `.env` (`docs/secrets.md`).
+- **The app's release** (`publish-app.yml`; `.github/CLAUDE.md`, Publish
+  WorkIt Auto Apply): it checks out Apply's `main` with
+  `APPLY_AGENT_READ_TOKEN` and builds, signs, notarizes and publishes it
+  here, where the keys sit in the `main`-only `auto-apply-desktop`
+  environment. It stays here because GitHub's Free plan gives a private
+  repo no environments.
 - **The engine's publish** (`publish-engine.yml`,
   `backend/app/scripts/publish_engine.py`; `.github/CLAUDE.md`, Publish the
   Fill engine): the engine every app downloads is the one this repo's
@@ -74,3 +80,7 @@ what ties the two repos together.
   `github.token`, which reads this repo only while it is public.
 - **Apply's `main` has no branch protection**: GitHub's Free plan gives a
   private repo none (Apply's `CLAUDE.md`, This repo).
+- **Making WorkIt private also ends its environments** on the Free plan:
+  `auto-apply-desktop`, which `publish-app.yml` and `publish-engine.yml`
+  read, stops working. Move the organization to GitHub Team first, or
+  move those keys before WorkIt goes private.

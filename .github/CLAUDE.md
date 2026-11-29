@@ -147,7 +147,7 @@ typecheck, the same stale-`dist/` check, and its tests, on every PR.
 
 **Apply's CI moved with Apply** (W0, KAN-928, 2026-11-28): its jobs (`apply-fast`, `apply`,
 `apply-hostile`, `apply-window`), `apply-nightly.yml` and the `apply-setup` and `apply-browsers`
-actions are gone from here. Apply's repo, `workitjobs/apply-agent`, runs its own CI on Linux
+actions are gone from here; `publish-app.yml` stays (Publish WorkIt Auto Apply). Apply's repo, `workitjobs/apply-agent`, runs its own CI on Linux
 only (its `.github/CLAUDE.md`). Its tests read four WorkIt files from a sparse checkout
 (`backend/app/auto_apply/truth.py`, `backend/app/scripts/publish_engine.py`'s key and the
 extension's `manifest.json` and `src/shared/config.js`): a change to one of them needs the copy
@@ -676,13 +676,84 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   4. `gh workflow run publish-engine.yml --ref main`, then check its log for
      "Published".
 
-## Publish WorkIt Auto Apply
+## Publish WorkIt Auto Apply (`workflows/publish-app.yml`, KAN-941, KAN-950)
 
-`publish-app.yml` moved to Apply's repo with Apply (W0, KAN-928, 2026-11-28), with its rules
-(its `.github/CLAUDE.md`, Publish WorkIt Auto Apply). It needs that repo's own
-`auto-apply-desktop` environment, which Infisical's `workit-prod/auto-apply-desktop` sync
-writes (`../docs/secrets.md`). This repo's `auto-apply-desktop` environment keeps only
-`publish-engine.yml`'s `APPLY_ENGINE_SIGNING_KEY` use (Publish the Fill engine, above).
+Builds a release of the Mac app from `main` on a GitHub-hosted Apple
+Silicon Mac, signs it with WorkIt's Developer ID, has Apple notarize it,
+signs it for Sparkle, and puts it in the R2 bucket `auto-apply-desktop`
+behind https://downloads.workitjobs.ai (W8 steps 2 and 4 of
+Apply's `docs/desktop_application_auto_apply.md`). Every installed app reads the
+feed there, `appcast.xml`, and updates itself; the website's Download for
+Mac links `WorkIt-Auto-Apply.dmg`. How a person publishes:
+`apply-agent/docs/app-build.md`, Publish a release. The workflow's comments
+give each step's mechanism; these are its rules.
+
+- **It builds Apply's `main`, from Apply's private repo** (W0, KAN-928,
+  2026-11-28): the job checks out `workitjobs/apply-agent`'s newest `main`
+  commit into `apply-agent/` with `APPLY_AGENT_READ_TOKEN`, so the steps
+  run where they ran before W0, and the log names the commit. **It stays
+  in WorkIt on purpose:** GitHub's Free plan gives a private repo no
+  environments, so in Apply's repo the keys could only be repo secrets,
+  which any branch's workflow can read. **When WorkIt goes private, the
+  same limit reaches this repo:** this environment stops working, for
+  `publish-engine.yml` too, until the organization moves to GitHub Team
+  (`../docs/desktop_app.md`, Still open).
+- **A release is built and signed here only** (D32): the Developer ID
+  certificate, the notarization key and the update key live in the
+  environment, and the build is a clean checkout of Apply's `main`. The
+  certificate goes into a keychain the run makes, which only `codesign`
+  may use, on a runner thrown away after the job.
+- **Every installed app installs what it publishes,** at its next check
+  (at launch and each day), when the student quits, with no question.
+  Test `main`'s app on a Mac first.
+- **Three refusals guard every app.** A run of a WorkIt commit that isn't
+  `main`'s newest: a re-run of an old run would use an old workflow.
+  A DMG with no notarization ticket (`publish_app.py`): macOS would block
+  it on every student's Mac. A build number that isn't higher than the
+  live feed's: every app would ignore it while the run passed (numbering:
+  Apply's `CLAUDE.md`, `CFBundleVersion`). To undo a bad build, revert it
+  on Apply's `main` and publish again.
+- **The feed goes last.** The build's own DMG, then the website's
+  `WorkIt-Auto-Apply.dmg`, then `appcast.xml`, so the feed only ever names
+  a DMG that is there. An R2 upload replaces a file whole or not at all,
+  so the workflow retries a dropped upload freely.
+- **A declined key stops the run at once, with its fix; a missed answer
+  is tried again.** Each step names the secret and what to do: a
+  certificate that isn't base64, a wrong `.p12` password, an expired or
+  revoked certificate, a notarization key Apple declines (401) or a
+  missing agreement (403), and a token R2 declines. A failure no try
+  again fixes is never retried. Tried again: an upload R2 dropped, a
+  timestamp Apple's server missed, a notarization whose connection
+  dropped, and a ticket not there yet to staple.
+- **After a failed run, start a new run** (`gh workflow run
+  publish-app.yml --ref main`): a re-run builds again, and is refused once
+  `main` has a newer commit. A run that failed after the website's DMG
+  leaves the website on the new build and the feed on the last one until
+  the next publish; any other failure leaves the live build as it was.
+- **Secrets,** of the `auto-apply-desktop` environment only (`main` only),
+  from Infisical's `workit-prod/auto-apply-desktop`
+  (`../docs/secrets.md`): the five `APPLE_*` keys (the Developer ID
+  certificate and its password, the notarization key, its ID and issuer),
+  `SPARKLE_PRIVATE_KEY`, the three `R2_AUTO_APPLY_DESKTOP_*` keys of a
+  token that writes only this bucket, and `APPLY_AGENT_READ_TOKEN`, which
+  reads Apply's repo only.
+  Whoever can change a workflow on `main` can read them, so a workflow
+  change gets the same review as code.
+- **Time and cost.** `macos-15` has 3 M1 cores and 7 GB. The first run
+  (2026-11-27, before step 2) took 10 minutes 16 seconds: 9 minutes 58
+  seconds to build, then seconds to sign for Sparkle and to upload.
+  Apple's notarization adds a few minutes, not measured yet. The job's
+  timeout is 90 minutes, the notarize step's 45. The run takes one of the
+  organization's 5 macOS jobs and can queue behind the extension's. Free
+  while this repo is public: it runs here, not in Apply's private repo,
+  where a Mac minute counts as about 10 of the plan's free minutes.
+- **Setup, once** (the user's steps): the bucket `auto-apply-desktop`, its
+  custom domain `downloads.workitjobs.ai`, the token, and the
+  `/auto-apply-desktop` sync to the environment (done 2026-11-26). Since
+  W0, `APPLY_AGENT_READ_TOKEN` in that folder too: a fine-grained token,
+  Contents read-only, on `workitjobs/apply-agent` only (not set yet,
+  2026-11-28). Then, for step 2, not done yet: the Apple enrollment and
+  its five keys (`../docs/secrets.md`, Load the Apple keys).
 
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 
