@@ -237,9 +237,8 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.FILL_ENGINE_TOKEN }}
       - uses: ./.github/actions/apply-setup
+        id: setup
         timeout-minutes: 5
-      - run: uv run ruff check .
-        timeout-minutes: 2
       # The files that need no browser, network or `claude` CLI. A new test
       # file that needs none of them joins the list. Each step runs its tests
       # on the runner's cores with pytest-xdist (-n auto: each process has its
@@ -357,6 +356,7 @@ jobs:
       # The tile's tests time frames and retries in real seconds: in one
       # process, as beside other test processes they missed their timing (KAN-780).
       - name: Tile tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 3
         run: |
           uv run pytest -q --durations=10 -m "not nightly" \
@@ -365,6 +365,11 @@ jobs:
             tests/test_plain_stale_extension.py \
             tests/test_plain_tile_fallback.py \
             tests/test_review_kan717_hostile.py
+      # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
+      # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
+      - run: uv run ruff check .
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 2
       # No apply-browsers here: the fast tests' and the tile's files have browser cases that skip without one, and
       # with the browsers installed first they ran in parallel and hung the fast tests (2026-11-15).
 
@@ -542,7 +547,7 @@ jobs:
           node-version-file: .nvmrc
       - uses: astral-sh/setup-uv@v3
       - run: uv sync --locked
-      - run: uv run ruff check .
+        id: sync
       # Real Tectonic for the template text test (KAN-204). The cache key
       # follows the pinned version and the fixed resume, so a change to
       # either warms again; a miss only costs the ~1 minute download.
@@ -556,8 +561,12 @@ jobs:
       # table. Run one at a time, the suite took about 6.5 minutes.
       - run: uv run pytest -n auto
       # Scout's package (../scout) is installed here, so it is linted and tested here.
-      - run: uv run ruff check ../scout
       - run: uv run pytest ../scout/tests
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+      # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
+      # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
+      - run: uv run ruff check . ../scout
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
 
   scraper:
     runs-on: ubuntu-latest
@@ -571,6 +580,10 @@ jobs:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v3
       # Stdlib-only package: nothing to install, so ruff and pytest run as one-off tools.
-      - run: uvx ruff check .
-      - run: uvx ruff format --check .
       - run: uvx pytest -v
+      # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
+      # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
+      - run: uvx ruff check .
+        if: ${{ !cancelled() }}
+      - run: uvx ruff format --check .
+        if: ${{ !cancelled() }}

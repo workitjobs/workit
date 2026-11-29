@@ -6,8 +6,8 @@ workflow writes. A copy can be lost; the value in Infisical cannot.
 
 **Status (2026-11-21): the `/api` sync is on and checked, and `deploy.yml`
 and `publish-engine.yml` read its `API_*` secrets, as do the scrape, the
-purge and the job alerts. The `/github` sync is on and holds 3 of its 8
-keys** (Syncs). Developers pull their `.env` files with `npm run env`. The
+purge and the job alerts. The `/github` sync is on and holds all 8 of its
+keys (2026-11-28)** (Syncs). Developers pull their `.env` files with `npm run env`. The
 `/web` sync is still open, and so are the Apple keys of the
 `auto-apply-desktop` environment (end of this file).
 A key that no folder holds yet is still set with `gh secret set`.
@@ -43,8 +43,17 @@ names; Infisical's project list shows the second column's.
 | Project | Name in Infisical | Environment (slug) | Folders |
 |---|---|---|---|
 | `workit-dev` | `dev` | `dev` | `/root_env`, `/frontend_env`, `/scraper` |
-| `workit-prod` | `prod` | `prod` | `/api`, `/web`, `/github`, `/auto-apply-desktop`, `/team-computer`, `/ec2-job-alerts` |
-| `workit-logins` | `Logins` | one | one folder per service |
+| `workit-prod` | `prod` | `dev` (Development) | `/api`, `/web`, `/github`, `/auto-apply-desktop`, `/team-computer`, `/ec2-job-alerts` |
+| `workit-logins` | `Logins` | `dev` (Development) | one folder per service |
+
+**Every project keeps its folders in its Development environment (slug
+`dev`), `workit-prod` too** (checked 2026-11-28). Infisical makes three
+environments in each project, and the folders were made in the first one;
+the syncs read them there. So every command and reference names `dev`,
+never `prod`: `--env prod` finds no folder, and a reference to
+`${prod.api.DATABASE_URL}` never resolves (`/team-computer` and
+`/ec2-job-alerts` held one until 2026-11-28, so their exports wrote the
+reference's text, not the URL). Production and Staging stay empty.
 
 Where each folder goes:
 
@@ -163,6 +172,11 @@ Not in this folder: `DIRECT_URL` (**never**: migrations stay a local step),
 |---|---|---|---|
 | `GOOGLE_CLIENT_SECRET` | Google sign-in's own callback (`/auth/google/callback`) | Optional: unset, Google sign-in goes through Supabase's screen, which names supabase.co | Google Cloud Console, Credentials, the web client whose ID is in `frontend/wrangler.jsonc`. It was set on the Worker by hand. Wait for the `/web` deploy step before you replace it. |
 
+Nothing else goes in this folder: the website reads no database or model
+key. It held `DATABASE_URL` and `SCOUT_ENDPOINTS` as references until
+2026-11-28; turned on, the sync would have sent both to GitHub as their
+reference text (References).
+
 ### `workit-prod/github` (repo Actions secrets)
 
 | Key | Read by | Needed | Value or source |
@@ -212,7 +226,7 @@ computer's GitHub runner gets its secrets from GitHub, not from here.
 
 | Key | Read by | Needed | Value or source |
 |---|---|---|---|
-| `DATABASE_URL` | the bank job | Required | `${prod.api.DATABASE_URL}` |
+| `DATABASE_URL` | the bank job | Required | `${dev.api.DATABASE_URL}` |
 | `DIRECT_URL` | the bank job, which listens for bank changes on it | Required | The session pooler (port 5432). Same value as `workit-dev/root_env`. |
 | `EMBEDDING_PROVIDER` | the bank job | Required: it refuses to start with `none` | `ollama` |
 
@@ -223,7 +237,7 @@ key is stored anywhere.
 
 | Key | Read by | Needed | Value or source |
 |---|---|---|---|
-| `DATABASE_URL` | the job-alert digest | Required | `${prod.api.DATABASE_URL}` |
+| `DATABASE_URL` | the job-alert digest | Required | `${dev.api.DATABASE_URL}` |
 | `AWS_REGION` | the digest's SES client | Optional: unset, `us-east-1` | Only if the crontab sets it. |
 | `SES_FROM_EMAIL` | the digest | Optional: unset, `WorkIt <alerts@workitjobs.ai>` | Only if the crontab sets it. |
 | `WEB_URL` | the links in each email | Optional: unset, `https://workitjobs.ai` | Only if the crontab sets it. |
@@ -234,6 +248,10 @@ One folder per service (`/google`, `/supabase`, `/aws`, ...), each with
 `EMAIL`, `PASSWORD` and `RECOVERY_CODES`. The team Gmail comes first,
 because it owns Cloudflare. Infisical does not make two-factor codes: keep
 the recovery codes here and the two-factor phone with two Admins.
+
+**Not loaded yet (2026-11-28):** the project holds one key, `Cloudflare`,
+at the root of its `dev` environment, and no folder. The team Gmail's
+login is not in it (Still open).
 
 ### What stays out of Infisical
 
@@ -263,8 +281,9 @@ Worker lists `TURNSTILE_SECRET_KEY` today, delete it there.
 
 ## References
 
-A value of `${prod.api.DATABASE_URL}` means "the value of `DATABASE_URL` in
-folder `/api` of environment `prod`". The CLI fills references in by
+A value of `${dev.api.DATABASE_URL}` means "the value of `DATABASE_URL` in
+folder `/api` of environment `dev`" (Layout: `workit-prod`'s folders are in
+`dev`). The CLI fills references in by
 default. The tables above mark each reference.
 
 - **Never use a reference in a folder that syncs.** The `/github` sync
@@ -274,7 +293,7 @@ default. The tables above mark each reference.
   failed. A workflow that needs an `/api` value reads its `API_*` copy
   instead (`workit-prod/api`).
 - **Copy `/team-computer` and `/ec2-job-alerts` with the CLI** (`infisical
-  export --projectId <workit-prod ID> --env prod --path /team-computer
+  export --projectId <workit-prod ID> --env dev --path /team-computer
   --format dotenv`), which fills in
   their references. On the first export, check that `DATABASE_URL` is the
   URL itself, not `${...}`.
@@ -458,19 +477,18 @@ The repo connects through Infisical's GitHub App, installed on the
 `workitjobs` organization for the `workit` repo only. Each sync is one
 folder to one place:
 
-| Sync | Scope | Key schema | State (2026-11-21) |
+| Sync | Scope | Key schema | State (2026-11-28) |
 |---|---|---|---|
-| `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked |
-| `workit-prod/github` | Repository | none | on, with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (a deploy passed with them) and `CHROME_EXTENSION_ID`; `DATABASE_URL` and `SCOUT_ENDPOINTS` only until this change is on `main` (Still open) |
+| `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked: GitHub holds the folder's 7 keys as `API_*` |
+| `workit-prod/github` | Repository | none | on, checked: all 8 keys, synced 2026-11-28 |
 | `workit-prod/web` | Repository | `WEB_{{secretKey}}` | off: the folder is empty until `GOOGLE_CLIENT_SECRET` is issued again |
-| `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked 2026-11-26: the environment lists the folder's 5 keys |
+| `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 5 keys; the 5 `APPLE_*` keys are still to come (Still open) |
 
-**Only GitHub holds these keys (2026-11-21):** `FILL_ENGINE_TOKEN`,
-`CHROME_CLIENT_ID`, `CHROME_CLIENT_SECRET`, `CHROME_PUBLISHER_ID` and
-`CHROME_REFRESH_TOKEN`. The `/github` sync leaves them alone. GitHub cannot
-show a secret, so a deleted one is lost and is issued again from its
-source (the `/github` table). Put each one in `/github` when it is issued
-again.
+**Every `/github` key is in Infisical since 2026-11-28.** Until then
+`FILL_ENGINE_TOKEN` and the four `CHROME_*` keys other than
+`CHROME_EXTENSION_ID` were in GitHub only. Whether the new
+`FILL_ENGINE_TOKEN` and `CHROME_REFRESH_TOKEN` work shows only in a run:
+a deploy for the first, the extension's next publish for the second.
 
 - **Set the key schema before a sync first runs.** The `/api` sync first
   ran without one (2026-11-20): it wrote `/api`'s keys to GitHub under
@@ -497,6 +515,16 @@ again.
 - **Turn a sync on only once each value in its folder is right:** the sync
   overwrites the working GitHub copy. With deletion off, a secret the
   folder does not hold yet stays as it is.
+- **Spell each key exactly as its table does, in capitals.** GitHub
+  ignores case in secret names and keeps them in capitals, so a key typed
+  `R2_auto_apply_desktop_endpoint` or `SPARKLE_Private_key` still reached
+  the environment as the workflow's name. But `infisical export` and
+  `infisical run` give the name as it is typed, so anything that reads
+  Infisical itself misses it. Four `/auto-apply-desktop` keys were typed so
+  until 2026-11-28. **To fix a name, rename the key in place** (its menu in
+  the dashboard), which keeps its value, versions and comment. The CLI has
+  no rename, and its `secrets delete` answered "Secret not found" for a key
+  in a folder (CLI 0.45.14, 2026-11-28): delete one in the dashboard.
 - **Never add a key without its real value.** The sync writes every key
   in the folder, so an empty key or a placeholder ("TODO") replaces the
   working GitHub copy. A placeholder `CLOUDFLARE_API_TOKEN` stops every
@@ -530,3 +558,6 @@ again.
    enrollment is done (Load the Apple keys). Until then, every run of
    `publish-app.yml` stops at its first signing step.
 5. **Rotate** every value that was sent over Slack.
+6. **Load `workit-logins`**: a folder per service, the team Gmail's first,
+   each with `EMAIL`, `PASSWORD` and `RECOVERY_CODES`; then move the root
+   key `Cloudflare` into a `/cloudflare` folder.

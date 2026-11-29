@@ -203,10 +203,13 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   the app's link by itself, and its Open WorkIt Auto Apply button opens
   it again with no `href`: nothing on screen to copy or send. Only for
   WorkIt's admins (`WORKIT_ADMINS`; the API answers `paste`) the page
-  shows the code with Copy Code, for a Developer checkout, which macOS
-  can't hand the link. A teammate who signs Apply in to the live site
-  needs their email on that list, which also opens the admin pages
-  (every student's fix reports) and sends them the reports' alert emails.
+  shows the code with Copy Code, for a Developer checkout where the
+  sign-in helper can't be made (not a Mac, a data folder in a temp
+  folder). Everywhere else a Developer checkout takes the link as the app
+  does: `uv run apply app`'s window and, since 2026-11-28, `uv run apply
+  login` (`apply-agent/docs/workit.md`). So no teammate needs to be on that
+  list to sign Apply in: it opens the admin pages (every student's fix
+  reports) and sends the reports' alert emails, so it is for admins only.
   Locally it is the root `.env`; for the live API, `WORKIT_ADMINS` in
   Infisical's `workit-prod/api` (`secrets.md`), which reaches the API at the
   next deploy.
@@ -259,8 +262,9 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   5. Signed in as an account not on `WORKIT_ADMINS`, the page shows no
      code after Sign In to the App, only Open WorkIt Auto Apply.
 - Against a local stack, set `APPLY_WORKIT_WEB` and `APPLY_WORKIT_API`
-  (`apply-agent/docs/workit.md`); the local API's database needs the
-  migration too.
+  (`apply-agent/docs/workit.md`) in a Developer checkout; the built app
+  ignores them and is always on the live WorkIt. The local API's database
+  needs the migration too.
 
 ## Identity
 

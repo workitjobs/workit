@@ -497,16 +497,24 @@ against `https://api.workitjobs.ai`.
 ### 5.4 Testing while the app is built
 
 1. **From source, every day.** `uv run apply app` runs the real window
-   and first run with no compile step. It points at the local API (`npm
-   run dev` in the WorkIt repo, or Superset's Run button). Sign in with
-   the shared test account (`frontend/CLAUDE.md`, "Auth and the API").
+   and first run with no compile step. Until W0 it calls the live API,
+   `api.workitjobs.ai`; `APPLY_WORKIT_API=http://localhost:8000` points it
+   at the local API (`npm run dev` in the WorkIt repo, or Superset's Run
+   button), and `--max-plan` runs the server's prompts on the developer's
+   own Claude plan. Sign in with your own student account or the shared test account
+   (`frontend/CLAUDE.md`, "Auth and the API").
 2. **On real forms.** Start a posting from the window or the paste box.
    The form stops on its last page; never press Submit on a real posting
    in a test.
 3. **As a real app.** A developer runs the build script on a Mac (W8)
-   and installs the result; testers will get releases through Sparkle's
+   and opens the result; testers will get releases through Sparkle's
    beta channel (not built). Testers outside the team need the Apple enrollment first,
-   because macOS blocks an app signed by no one.
+   because macOS blocks an app signed by no one. Both this way and the
+   first fill with the signed-in account's data on WorkIt (W11), so the
+   account needs its profile filled in on the website first.
+
+Each way's settings, and what only a Developer checkout has:
+`docs/developer_apply_agent_testing_framework.md`.
 
 There is no staging server. Tests that reach production use the shared
 test account.
@@ -534,7 +542,7 @@ on a developer's Mac.
 | W8 | Compile, sign, notarize, update, publish | W3, W4, W5 | Yes | Step 1 built (KAN-833): `scripts/build_app.py` compiles an app that opens on the Mac that built it, and its DMG. Sparkle and publishing are built (KAN-941, steps 3 and 4), and so are signing and notarizing (KAN-950, step 2), which wait on the Apple enrollment and its keys. Left: those keys, the first publish, a beta channel. The download page is built (KAN-835): `/auto-apply/desktop`, Auto Apply's Desktop App tab (a rail row at `/auto-apply-desktop` until 2026-11-23), with Download for Mac on from KAN-950's merge (`DOWNLOAD_URL`) |
 | W9 | Company briefs in v1 | None | Yes | Not started. The Student build already does no research (#581) |
 | W10 | Legal | None | Yes | Text merged (#579; the WorkIt extension's license, #582). The license and complete notices are in W8's app, which shows both (the first run, Settings): every hand entry's text is in `legal/licenses/` (KAN-833), so `build_app.py --release` passes. Left: a `/privacy` that is true of the app |
-| W11 | The student's data | None | Yes | The Answer bank on WorkIt (2026-11-18, redesigned 2026-11-20): steps 1 to 3 built (the backend: `answer_banks`, the whole-bank read with its version, PATCH with `job_id` and its `{version, kept_out}` reply, the one rule at each save with follow-ups and the content checks, `bank_version` on the usage reply), its migration not yet applied; `essays.write` version 2 (`needs_applicant`) built. Apply's step 4 built (2026-11-21): the bank read into memory, the sender and every write, the version checks, the old YAML file's upload in Developer commands, the Tracker's Answers tab removed, ADR 0007 (`apply-agent/docs/adr/`). Step 5 built (2026-11-24): `PATCH .../fill-answers` gone, `fill_answers` dropped (`c3f9a1d27b6e`). Also built 2026-11-24: the Answer Bank on the website and in the app's window, one design; the app's profile from WorkIt (`GET` and `PATCH /apply-app/profile`), so the app has no profile file and no Test Person. Built 2026-11-26: the Story bank and voice from WorkIt (an Essay fact's answer never saved), and a Developer checkout's `apply upload` (`POST /apply-app/profile/upload`, only what WorkIt lacks). The extension is unchanged. Left: the old route, once no Store extension calls it; company briefs are W9's |
+| W11 | The student's data | None | Yes | The Answer bank on WorkIt (2026-11-18, redesigned 2026-11-20): steps 1 to 3 built (the backend: `answer_banks`, the whole-bank read with its version, PATCH with `job_id` and its `{version, kept_out}` reply, the one rule at each save with follow-ups and the content checks, `bank_version` on the usage reply), its migration applied (checked 2026-11-28: the shared database is at `c3f9a1d27b6e`, the head); `essays.write` version 2 (`needs_applicant`) built. Apply's step 4 built (2026-11-21): the bank read into memory, the sender and every write, the version checks, the old YAML file's upload in Developer commands, the Tracker's Answers tab removed, ADR 0007 (`apply-agent/docs/adr/`). Step 5 built (2026-11-24): `PATCH .../fill-answers` gone, `fill_answers` dropped (`c3f9a1d27b6e`). Also built 2026-11-24: the Answer Bank on the website and in the app's window, one design; the app's profile from WorkIt (`GET` and `PATCH /apply-app/profile`), so the app has no profile file and no Test Person. Built 2026-11-26: the Story bank and voice from WorkIt (an Essay fact's answer never saved), and a Developer checkout's `apply upload` (`POST /apply-app/profile/upload`, only what WorkIt lacks). The extension is unchanged. Left: the old route, once no Store extension calls it; company briefs are W9's |
 | W12 | One mode: remove Rehearsals and `live_runs` | W0 | No | Not started |
 | W13 | Measure quality and model use | W1 | Yes, for the cap | Not started. Step 2's token count is parked, not merged, on branch `KAN-837-tokens-by-kind` (section W13) |
 
@@ -726,12 +734,12 @@ its own instructions or a hostile schema.
   change an answer.
 - **The free-form `POST /apply-app/model` went** (2026-11-14), with its
   schema guards, once every call sent a kind.
-- **Urgent, for developers:** `ask_model: claude` can't run a ported
-  kind once Apply's calls send kinds, since the prompts are no longer in
-  the app. It needs the developer prompt route
-  (`docs/developer_apply_agent_testing_framework.md`, not built). Until
-  then a developer runs a ported kind through WorkIt (the local API,
-  D30).
+- **For developers, built differently:** `ask_model: claude` (and
+  `apply app --max-plan`) runs each kind again: `claude -p` builds its
+  prompt from the checkout's own `backend/app/apply_prompts/`
+  (`apply.local_prompts`), as the route does. The developer prompt route
+  is needed only after W0, when a checkout has no backend beside it
+  (`docs/developer_apply_agent_testing_framework.md`).
 - **The kinds**, one for each `ask` call that writes or judges. All 11
   are built on the server (2026-11-14). Each was checked to build the
   same system prompt, prompt, schema and model size as Apply for the same
@@ -1544,7 +1552,9 @@ and comes only from WorkIt (D3, D27, D28).
    certifi's copy of Mozilla's list (`apply-agent/scripts/workit_roots.py`;
    `--check` connects to both with them). The session's hourly refresh goes
    to Supabase, so pinning the API alone let a proxy read the refresh token
-   and then download the engine itself. A local stack is not pinned. Sparkle's feed is on another host without pinning, so an update
+   and then download the engine itself. A local stack is not pinned, so only a Developer checkout may name one
+   (`APPLY_WORKIT_*`): the Student build is always on the live hosts, and refuses to send to any
+   other (2026-11-28). Sparkle's feed is on another host without pinning, so an update
    can change the set. Cloudflare's own documentation advises against
    pinning to its CAs, since it may change them: the set must ship before
    it does.
@@ -2546,7 +2556,7 @@ each step only raises the cost.
 |---|---|---|
 | Apply's Python | The private repo; machine code in the app | Nuitka. No prompts in it once W1's "Prompts on the server" is done |
 | Answering guides and prompts | WorkIt's server (`backend/app/apply_prompts/`, D5) | Never in the app; a request carries data only |
-| The Fill engine | WorkIt; the app's memory; each page while it fills | Signed, encrypted download, per-launch key, pinning, no file on disk (W7). In the page it is plain JavaScript that DevTools can show. The WorkIt extension's public copy is a teammate's work |
+| The Fill engine | WorkIt; the app's memory; each page while it fills | Signed, encrypted download, per-launch key, pinning, no file on disk (W7); a copyright notice first in every published build (2026-11-28). In the page it is plain JavaScript that DevTools can show. The WorkIt extension's public copy is a teammate's work |
 | The Worker extension | The Chrome Web Store, readable by anyone | Little of value in it (generic browser steps and the submit guard); the license (W10). The store forbids obfuscation |
 | Model keys | WorkIt's API secrets only | Never in the app (D1) |
 | Job-site passwords, the WorkIt session | `keyring` on the student's computer | The OS's safe store |

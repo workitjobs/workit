@@ -66,6 +66,20 @@ source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
 - **Its data folder** is `~/Library/Application Support/WorkIt Auto Apply`.
   For a first run from the start, quit the app and move that folder aside.
   Never read the files in it raw (`../CLAUDE.md`, "The data folder").
+- **Its data is the signed-in account's on WorkIt** (W11, `docs/workit.md`):
+  the profile, the Answer bank, the Story bank and voice, read at each
+  Start. A new data folder opens, with no Test Person. Fill the account in
+  on the website before a test; on the shared test account, a Needs-you
+  answer you give saves into the profile every developer shares.
+- **It reads no `policies.yaml`**, not even one in its data folder: the
+  shipped `policies.default.yaml` with `build.STUDENT_POLICIES` over it
+  (`ask_model: workit`, `fill_engine: workit`). So every call goes to
+  WorkIt's Model route, the Fill engine is always downloaded, and a
+  checkout's settings (`plain_chrome`, `worker_mode`, `--max-plan`) never
+  reach it. It always calls the live WorkIt, `api.workitjobs.ai`, pinned:
+  it ignores the `APPLY_WORKIT_*` variables (`docs/workit.md`), so test a
+  local API from source (`uv run apply app`). `uv run apply window` doesn't
+  answer it: drive it by hand.
 - **Its WorkIt session** is the Keychain item `apply-workit`, which a
   checkout uses too. Signing out in one signs out the other. The first time,
   macOS may ask whether the app may use the item: Always Allow.

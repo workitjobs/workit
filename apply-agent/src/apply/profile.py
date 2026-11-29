@@ -47,8 +47,7 @@ class ApplicantProfile:
     @classmethod
     def load(cls, path: Path, policies: Path = POLICIES) -> "ApplicantProfile":
         """A policies.yaml beside the profile overrides `policies` key by key; none does in the Student build."""
-        facts = _yaml().load(path.read_text(encoding="utf-8")) or {}
-        _refuse_secrets(facts)
+        facts = _read(path)
         beside = path.parent / "policies.yaml"
         rules = load_policies(policies, beside if beside.exists() and beside.resolve() != policies.resolve() else None)
         return cls(facts, path.parent, rules, path)
@@ -216,10 +215,37 @@ def joins_facts(facts: dict, answer: Any) -> bool:
     return len(parts & known) >= 2
 
 
+class ProfileError(ValueError):
+    """The Applicant profile's file can't be used as it is: one sentence that names the file and what is wrong. The
+    CLI prints it as one line (cli.main), never a traceback."""
+
+
+def _read(path: Path) -> dict:
+    """The profile file's facts, or ProfileError: a file that isn't UTF-8, broken YAML, a list where the sections
+    belong, or a secret. Each printed a Python traceback in every command that read the profile (2026-11-28)."""
+    from ruamel.yaml.error import MarkedYAMLError, YAMLError
+
+    try:
+        facts = _yaml().load(path.read_text(encoding="utf-8")) or {}
+    except UnicodeDecodeError as error:
+        raise ProfileError(f"{path.name} isn't UTF-8 text (byte {error.start}): save it as UTF-8") from None
+    except MarkedYAMLError as error:
+        mark = error.problem_mark or error.context_mark
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        raise ProfileError(f"{path.name} isn't valid YAML{where}: {error.problem or error.context}") from None
+    except YAMLError as error:
+        raise ProfileError(f"{path.name} isn't valid YAML ({error})") from None
+    if not isinstance(facts, dict):
+        raise ProfileError(f"{path.name} holds a {'list' if isinstance(facts, list) else 'single value'} where the "
+                           "profile's sections belong (identity:, education: and the others)")
+    _refuse_secrets(facts)
+    return facts
+
+
 def _refuse_secrets(tree: dict, prefix: str = "") -> None:
     for key, value in tree.items():
         if SECRET.search(str(key)):
-            raise ValueError(f"the Applicant profile must not hold secrets: {prefix}{key}")
+            raise ProfileError(f"the Applicant profile must not hold secrets: {prefix}{key}")
         if isinstance(value, dict):
             _refuse_secrets(value, f"{prefix}{key}.")
 

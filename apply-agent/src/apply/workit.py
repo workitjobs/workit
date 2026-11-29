@@ -29,7 +29,8 @@ refresh) trusts only the certificate authorities Cloudflare uses
 the computer's store, so a proxy the computer trusts can't read the session
 or the Fill engine's download. Pinning the API alone left the refresh
 token readable, and with it the download. A local stack (APPLY_WORKIT_*)
-is not pinned.
+is not pinned, so only a Developer checkout reads those variables: the
+Student build is always on LIVE (`site`).
 
 The Applications Tracker's reads and writes (find or add a job by its
 link, set a stage and the applied date, keep a Sent resume) are methods
@@ -69,7 +70,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
-from apply import locks
+from apply import build, locks
 from apply.home import HOME
 from apply.keychain import WORKIT, SystemKeychain
 
@@ -116,7 +117,11 @@ LIVE = Site(
 
 
 def site() -> Site:
-    """LIVE, or a local WorkIt that the APPLY_WORKIT_* variables name (for a developer's own stack)."""
+    """LIVE, or in a Developer checkout a local WorkIt that the APPLY_WORKIT_* variables name (for a developer's own
+    stack). The Student build is always on LIVE: only LIVE's hosts are pinned (PINNED, D28), so another host named
+    at launch would get the session and the Fill engine's download over a connection the computer's store trusts."""
+    if build.STUDENT:
+        return LIVE
     return Site(
         web=os.environ.get("APPLY_WORKIT_WEB") or LIVE.web,
         api=os.environ.get("APPLY_WORKIT_API") or LIVE.api,
@@ -126,11 +131,13 @@ def site() -> Site:
 
 
 class WorkItError(Exception):
-    """WorkIt refused a call. `status` is its HTTP status, when it answered one."""
+    """WorkIt refused a call. `status` is its HTTP status, when it answered one, and `answer` its JSON answer, so a
+    caller can name what to fix (a 422's fields, for `apply upload`)."""
 
-    def __init__(self, message: str = "", status: int | None = None):
+    def __init__(self, message: str = "", status: int | None = None, answer: Any = None):
         super().__init__(message)
         self.status = status
+        self.answer = answer
 
 
 class NotLoggedIn(WorkItError):
@@ -225,7 +232,7 @@ class WorkIt:
             if status == 401:
                 raise LoginExpired("WorkIt refused the login")
             if status >= 400:
-                raise WorkItError(f"{method} {path}: {status} {_detail(answer)}", status)
+                raise WorkItError(f"{method} {path}: {status} {_detail(answer)}", status, answer)
             return answer, headers
 
     # The Applications Tracker's reads and writes (KAN-545), as the signed-in student.
@@ -648,9 +655,36 @@ def _paste(url: str) -> str:
     return input("Code: ")
 
 
-def login(client: WorkIt, browser: Callable[[str], str] = _paste) -> Account:
+LINK_WAIT = 300  # seconds `apply login` waits for the page's link: its code works for 5 minutes
+
+
+def _by_link(url: str, wait: float = LINK_WAIT, sleep: Callable[[float], None] = time.sleep) -> str:
+    """`apply login` with nothing to paste (2026-11-28): the page in the default browser, and the workit-auto-apply://
+    link it opens, which the sign-in helper (apply.sign_in_link) catches, as `uv run apply app`'s window takes it.
+    Pasting needed WORKIT_ADMINS, since the page shows its code to WorkIt's admins only (docs/auth.md), so each
+    developer had to be added to that list by hand, which also opened the admin pages to them. Where the helper can't
+    be made (not a Mac, a data folder in a temp folder) the code is still pasted (_paste)."""
+    from apply import sign_in_link
+
+    if not sign_in_link.ready():
+        return _paste(url)
+    sign_in_link.clear()  # a link an earlier sign-in left is for another challenge
+    print(f"Sign in to WorkIt in your browser ({url}). When the browser asks to open the sign-in link, allow it.",
+          file=sys.__stdout__ or sys.stdout)
+    webbrowser.open(url)
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if link := sign_in_link.take():
+            return link
+        sleep(1)
+    raise SignInOver("No sign-in came back from the browser in 5 minutes. If WorkIt Auto Apply (the built app) "
+                     "opened instead, it took the link: `lsregister -dump URLSchemeBinding | grep workit-auto-apply` "
+                     "names the app that gets it (docs/app-build.md, Sign-in). Then run `uv run apply login` again.")
+
+
+def login(client: WorkIt, browser: Callable[[str], str] = _by_link) -> Account:
     """Sign in to WorkIt in the student's own browser and keep the session: `apply login`. `browser(url)`
-    opens WorkIt's sign-in page and returns the code it gave (`_paste` by default)."""
+    opens WorkIt's sign-in page and returns the code it gave, or its link (`_by_link` by default)."""
     verifier, challenge = pkce()
     return client.trade(browser(sign_in_page(client.site, challenge)), verifier)
 
@@ -690,8 +724,16 @@ PINNED = frozenset(urlsplit(url).hostname for url in (LIVE.api, LIVE.auth))
 
 
 def _pinned(url: str) -> ssl.SSLContext | None:
-    """The TLS context of a PINNED host, which trusts only Cloudflare's CAs; None (the default) for any other."""
-    return _pinned_context() if urlsplit(url).hostname in PINNED else None
+    """The TLS context of a PINNED host, which trusts only Cloudflare's CAs; for any other, None (the computer's
+    store) in a Developer checkout. The Student build sends nothing to a host with no pin: it raises before the
+    request, so a call a later change points elsewhere (a Site given as `at`, a URL built from an answer) fails closed
+    instead of carrying the session over a connection the pin doesn't cover (D28). `site` keeps it on LIVE."""
+    if urlsplit(url).hostname in PINNED:
+        return _pinned_context()
+    if build.STUDENT:
+        raise WorkItError(f"{urlsplit(url).netloc} is not WorkIt's live host, and the app sends nothing to a host "
+                          "with no pin")
+    return None
 
 
 @cache

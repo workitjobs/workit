@@ -295,11 +295,12 @@ claude_fill:
 # each call goes to WorkIt's Model route as the signed-in student (`apply
 # login`; your own API with APPLY_WORKIT_API), WorkIt builds the prompt and runs
 # its own model chain, and its daily Usage cap pauses a run until midnight UTC.
-# The other values are for developers, and none of them can run a call whose
-# prompt moved to WorkIt: groq (Groq's gpt-oss models), gemini (Gemini
-# Flash-Lite), a list of them tried in order, or claude (`claude -p` on your own
-# Claude login, full prompts; it needs the developer prompt route,
-# docs/developer_apply_agent_testing_framework.md). Claude fill, Rescue and company briefs stay on claude for now. The keys
+# The other values are for developers: claude (`claude -p` on your own Claude
+# login, with WorkIt's prompts built from this checkout's backend,
+# apply.local_prompts; `apply app --max-plan` sets it for the window), or
+# groq (Groq's gpt-oss models), gemini (Gemini Flash-Lite) or a list of them
+# tried in order, which can't run a call whose prompt moved to WorkIt. Claude
+# fill, Rescue and company briefs stay on claude for now. The keys
 # come from the checkout's root .env (Scout's SCOUT_ENDPOINTS), or GROQ_API_KEY
 # and GEMINI_API_KEY, or Keychain (apply-groq / api.groq.com, apply-gemini /
 # generativelanguage.googleapis.com); `apply doctor` checks them. Prompts carry

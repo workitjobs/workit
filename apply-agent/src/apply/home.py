@@ -1,13 +1,13 @@
 """Where Apply keeps data: the applicant's own files in one data folder, its code's inputs in the checkout.
 
-HOME is $APPLY_HOME, else APP_FOLDER in the Student build, else ~/.config/apply. It holds everything personal (the
-Applicant profile, Answer bank, Story bank, voice, policies override, company
-briefs) and everything Apply writes (Traces, rehearsals, Repairs, Worker
-profiles). Every data path derives from it, read once at import.
+HOME is $APPLY_HOME, else APP_FOLDER in the Student build, else ~/.config/apply. It holds a Developer checkout's
+personal files (the Applicant profile, Story bank, voice, policies override, company briefs; the Answer bank is
+WorkIt's, and so is all of it in WorkIt Auto Apply's window, W11) and everything Apply writes (Traces, rehearsals,
+Repairs, Worker profiles). Every data path derives from it, read once at import.
 
 CODE is Apply's folder in the checkout (apply-agent/): only generic inputs live there (the
 answering guides, the default policies, the profile template, and SAMPLE, the
-Test Person data a first run starts from). In the compiled app it is the folder that
+Test Person data a Developer checkout's first terminal command starts from; never `apply app`'s window). In the compiled app it is the folder that
 holds the program, where the build (scripts/build_app.py) puts the same inputs.
 
 APP_FOLDER is WorkIt Auto Apply's data folder (D25), in each OS's standard place

@@ -261,17 +261,19 @@ with the failure it prevents.
   redesigned 2026-11-20): the Answer bank lives on WorkIt, one row for
   each student, which the app reads once into memory and the extension
   reads whole, and only the server decides what enters it (ADR 0007 in
-  `apply-agent/docs/adr/`; its migration not yet applied). Read it before changing Apply toward a
+  `apply-agent/docs/adr/`; its migrations applied to the shared database). Read it before changing Apply toward a
   download, the Model route, or where Apply's data comes from.
 - `docs/windows_desktop.md` — KAN-929, being built (its section 7 says
   where): what stops Apply on Windows, one problem per section with its
   fix and test, and why Workers copy a WorkIt-only seed. Read it before
   porting any part of Apply to Windows.
-- `docs/developer_apply_agent_testing_framework.md` — urgent, not built:
-  how developers keep testing Apply once its prompts live on the server
-  (a prompt route for developer accounts, so `ask_model: claude` runs
-  the server's prompts). Read it before changing how a Developer
-  checkout reaches a model.
+- `docs/developer_apply_agent_testing_framework.md` — partly built:
+  how developers test Apply and WorkIt Auto Apply (from source, the built
+  app, a rehearsal), what only a Developer checkout has, and how
+  `ask_model: claude` runs the server's prompts (built from the
+  checkout's backend; a prompt route for developer accounts once W0
+  moves Apply out). Read it before changing how a Developer checkout
+  reaches a model or how developers test the app.
 - `docs/scraper_gh_action/plan.md` — KAN-726, built: the scheduled
   scrape runs on a team computer as a self-hosted runner (PR runs stay on
   GitHub's), with keywords from a local Qwen and every vector, jobs and

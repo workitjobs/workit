@@ -11,18 +11,21 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
   port (KAN-723, W5 of `../docs/desktop_application_auto_apply.md`, D12).
   Apply makes a PKCE verifier (`workit.pkce`) and opens WorkIt's
   `/app-sign-in?challenge=...` page in the default browser. The student
-  signs in there as on the website (password, Google or LinkedIn) and
-  presses Sign In to the App, and the page shows a one-time code, which
-  they paste into the terminal. `WorkIt.trade` sends the code and the
+  signs in there as on the website (password, Google or LinkedIn), and
+  the page opens its `workit-auto-apply://` link, which the sign-in helper
+  below catches; `apply login` takes it from there (`workit._by_link`,
+  2026-11-28) and trades its one-time code. `WorkIt.trade` sends the code and the
   verifier to `POST /apply-app/session`, which answers a new Supabase
   session of Apply's own (`backend/app/services/app_sign_in.py`). A code
   works once, for 5 minutes, and only with the verifier its challenge was
-  made from; a refused one is `SignInOver`. Pasting is `apply login`'s
-  way, since macOS hands the page's `workit-auto-apply://` link only to
-  an app bundle that claims the scheme, and the page shows the code only
-  to WorkIt's admins (`WORKIT_ADMINS`; `../docs/auth.md` says why). The
-  link itself, pasted in place of the code, works too. The window
-  (`apply app`) needs no paste (KAN-883): before the page opens, a
+  made from; a refused one is `SignInOver`. `apply login` waits 5
+  minutes for the link, then says to run it again. **It pasted the code
+  until 2026-11-28**, which the page shows to WorkIt's admins only
+  (`WORKIT_ADMINS`; `../docs/auth.md` says why), so each developer was
+  added to that list by hand, which also opened the admin pages to them.
+  Pasting stays only where the helper can't be made (not a Mac, or a data
+  folder in a temp folder); the link itself, pasted in place of the code,
+  works too. The window (`apply app`) takes the link the same way (KAN-883): before the page opens, a
   checkout's window makes and registers a small helper applet in the data
   folder (`sign_in_link.py`, `WorkIt Auto Apply Sign-In.app`) that claims
   the scheme and writes the link to `sign-in-link`, readable by this user
@@ -92,7 +95,12 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
   public values as `autofiller_extension/src/shared/config.js`, and
   `test_workit_login.py` checks this. For a local WorkIt stack, set
   `APPLY_WORKIT_WEB`, `APPLY_WORKIT_API`, `APPLY_WORKIT_AUTH` (the Supabase
-  URL) and `APPLY_WORKIT_ANON_KEY`.
+  URL) and `APPLY_WORKIT_ANON_KEY`. Only a Developer checkout reads them: the
+  Student build is always on `LIVE` (`workit.site`, 2026-11-28), since only
+  `LIVE`'s hosts are pinned, and a host named at launch got the session and
+  the engine's download over a connection the computer's store trusts. It
+  also fails closed: in the Student build, `_pinned` raises for any host
+  with no pin, before the request leaves (`test_workit_login.py`).
 
 **Tests.** `tests/fake_workit.py` is a fake WorkIt: one local HTTP server
 that answers as Supabase Auth and WorkIt's API, and records each request
@@ -437,6 +445,26 @@ pipeline. WorkIt keeps only what it lacks: a fact with no value there
 writing samples and a style card only for an account with
 none. A second upload changes nothing edited on WorkIt since. The files
 stay, for every other command, and Test Person's sample is never sent.
+The profile's `files` section stays on the Mac: its paths are this Mac's,
+and WorkIt takes no file from a profile.
+**It says what to fix** (2026-11-28): a profile file it can't read comes
+from `ApplicantProfile.load`'s `ProfileError` (below); a refusal says to
+sign in again only when the sign-in is the cause, names a 422's fields by
+the file they came from, and otherwise gives WorkIt's own words
+(`cli._upload_refused`). It names what WorkIt took and the facts and
+answers it kept its own value for (`took`, `kept`, `kept_answers`), and
+prints WorkIt's own sentence on why the Story bank or the voice gave
+nothing (`samples_left_out`, `style_card_left_out`). The server owns those
+sentences: the style card's rule is `import_apply_writing.card_left_out`,
+one rule for the import script and the route. Before, every failure said
+"Run `apply login`" and a success gave counts only. Tests:
+`tests/test_profile_from_workit.py`, `backend/tests/test_apply_app.py`.
+
+**A broken profile file is one line in every command** (2026-11-28):
+`ApplicantProfile.load` raises `profile.ProfileError` (a `ValueError`) for
+a file that isn't UTF-8, broken YAML (with its line), a list where the
+sections belong, or a secret, and `cli.main` prints it as `apply: ...`. Put
+a new check of the profile file there, never in one command.
 
 **Tests.** `tests/test_answer_bank.py` (in CI) runs the bank against
 `tests/fake_bank.py`, a fake of WorkIt's bank that keeps entries out,
