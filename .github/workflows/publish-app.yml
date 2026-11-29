@@ -5,9 +5,6 @@ name: Publish WorkIt Auto Apply
 # it for Sparkle, and puts it in the R2 bucket behind https://downloads.workitjobs.ai. Every installed app reads the
 # feed there (appcast.xml) and updates itself, and the website's Download for Mac links the DMG. No person's computer
 # builds or signs a release, or holds the signing keys.
-# It builds Apply's code from its private repo, workitjobs/apply-agent: the newest commit of its main (W0, KAN-928).
-# It stays in WorkIt because GitHub's Free plan gives a private repo no environments, so there the keys below could
-# only be repo secrets, which any branch's workflow reads.
 # .github/CLAUDE.md's "Publish WorkIt Auto Apply" section has the why and the one-time setup.
 #
 # By hand from main only: `gh workflow run publish-app.yml --ref main`. Every installed app installs what it
@@ -47,26 +44,7 @@ jobs:
             exit 1
           fi
 
-      # Apply's main into apply-agent/, where the steps below run. The token reads that one private repo, and only
-      # this environment holds it. The build exports and names the commit it checked out (WorkItCommit).
-      - name: Refuse a run without the token that reads Apply's repo
-        env:
-          TOKEN: ${{ secrets.APPLY_AGENT_READ_TOKEN }}
-        run: |
-          if [ -z "$TOKEN" ]; then
-            echo "::error::APPLY_AGENT_READ_TOKEN is not set in the auto-apply-desktop environment (docs/secrets.md, workit-prod/auto-apply-desktop)."
-            exit 1
-          fi
-      - name: Check out Apply's main
-        uses: actions/checkout@v4
-        with:
-          repository: workitjobs/apply-agent
-          ref: main
-          path: apply-agent
-          token: ${{ secrets.APPLY_AGENT_READ_TOKEN }}
-      - name: Name the commit this release builds
-        working-directory: apply-agent
-        run: echo "Building workitjobs/apply-agent at $(git rev-parse HEAD) ($(git log -1 --format=%cI))."
+      - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@v3
 

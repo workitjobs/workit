@@ -400,10 +400,10 @@ Find files with a directory listing; these are the rules for where code goes.
   instructions, then the student's sources, then the form's data), so the
   providers' prompt cache matches more of it: half price on Groq, and not
   counted against its rate limits (the design doc's W1).
-  **Apply builds no `ask` prompt of its own** (every call sends a kind
-  since 2026-11-14, and `--max-plan` fetches it from `/apply-app/prompt`),
-  so a prompt changes here alone, in one PR (Apply's
-  `docs/prompts-and-gates.md` lists the prompts that moved here). The guides live only here: Apply classifies
+  **Until Apply's calls send kinds, each ported prompt has a copy in
+  `apply-agent/`; a change goes into both in the same PR**
+  (`apply-agent/docs/prompts-and-gates.md`, which lists the prompts already
+  gone from Apply). The guides live only here: Apply classifies
   questions and checks plans with their front matter, which it fetches
   from `GET /apply-app/types` (`guides.served`) and keeps in its data
   folder, so a change reaches every app with the deploy.
@@ -427,7 +427,7 @@ Find files with a directory listing; these are the rules for where code goes.
   `deps.listed` as admins are; 403 to every other, a student never gets a
   prompt, D5). It
   logs the developer and the kind. Apply's `apply app --max-plan` calls it
-  (Apply's `docs/developer_apply_agent_testing_framework.md`; `../docs/desktop_app.md`). **The Fill
+  (`../docs/developer_apply_agent_testing_framework.md`). **The Fill
   engine's download** (KAN-836, W7, D3 and D27) is two routes here:
   `GET /apply-app/engine?app_version=` answers the build made for the
   nearest app version at or below the app's (`engine_builds.newest_fit`),
@@ -1048,9 +1048,8 @@ Find files with a directory listing; these are the rules for where code goes.
   shows first. An answer of their Claude's with such claims never enters
   the student's Answer bank. Plain
   code only: judgment stays with their Claude's claim check and the
-  pre-submit review. **Apply's `src/apply/truth.py` is a byte-for-byte
-  copy** that Apply's CI compares with this one (`../docs/desktop_app.md`):
-  change this one, then copy it there in a PR of Apply's repo.
+  pre-submit review. **`apply-agent/src/apply/truth.py` is a byte-for-byte
+  copy** that Apply's tests compare: change this one, then copy it there.
   **No saved answer is
   filled without passing that form's checks**: when a tab sends the form's
   own limit (`ask_questions`; a question read early had none), each saved

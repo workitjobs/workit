@@ -43,7 +43,7 @@ names; Infisical's project list shows the second column's.
 | Project | Name in Infisical | Environment (slug) | Folders |
 |---|---|---|---|
 | `workit-dev` | `dev` | `dev` | `/root_env`, `/frontend_env`, `/scraper` |
-| `workit-prod` | `prod` | `dev` (Development) | `/api`, `/web`, `/github`, `/apply-agent-github`, `/auto-apply-desktop`, `/team-computer`, `/ec2-job-alerts` |
+| `workit-prod` | `prod` | `dev` (Development) | `/api`, `/web`, `/github`, `/auto-apply-desktop`, `/team-computer`, `/ec2-job-alerts` |
 | `workit-logins` | `Logins` | `dev` (Development) | one folder per service |
 
 **Every project keeps its folders in its Development environment (slug
@@ -65,7 +65,6 @@ Where each folder goes:
 | `workit-prod/api` | GitHub repo secrets named `API_*`, then the `workit-api` Worker (the Python API) | sync with key schema `API_{{secretKey}}`; `deploy.yml` sends them on |
 | `workit-prod/web` | GitHub repo secrets named `WEB_*`, then the `workit-web` Worker (the website) | sync with key schema `WEB_{{secretKey}}`; `deploy.yml` sends them on |
 | `workit-prod/github` | GitHub repo secrets, same names | sync, scope Repository |
-| `workit-prod/apply-agent-github` | the repo secrets of Apply's repo, `workitjobs/apply-agent` (W0, KAN-928), same names | sync, scope Repository; each key a reference to the folder that owns the value |
 | `workit-prod/auto-apply-desktop` | secrets of the GitHub environment `auto-apply-desktop` | sync, scope Repository Environment |
 | `workit-prod/team-computer` | `C:\workit-bank-job\.env` on the team computer (`ASGAMINGPC`) | an Admin exports it with the CLI and copies the file there (References) |
 | `workit-prod/ec2-job-alerts` | the EC2 crontab's environment | an Admin exports it with the CLI and copies the values there |
@@ -127,7 +126,7 @@ no laptop holds every developer's email; to test a prompt with `apply app
 | `NEXT_PUBLIC_SUPABASE_URL` | the local website | Required | `${dev.root_env.SUPABASE_URL}` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the local website (browser) | Required | Supabase dashboard, Project Settings, API, the anon key. Public. |
 | `API_URL` | the local website's server | Required | `http://localhost:8000`. Not a secret. |
-| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | company logos | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal, or `workit-prod/github`'s, which the deploys and Apply's CI read. Public. A reference works inside one project only, so this copy and `/github`'s change together. |
+| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | company logos | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal, or `workit-prod/github`'s, which the deploys read. Public. A reference works inside one project only, so this copy and `/github`'s change together. |
 
 Not in this folder: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and
 `TURNSTILE_SECRET_KEY` (not set up), `GOOGLE_CLIENT_ID` and
@@ -189,7 +188,7 @@ reference text (References).
 |---|---|---|---|
 | `CLOUDFLARE_API_TOKEN` | `deploy.yml` | Required: every deploy | Cloudflare shows a token once. Make a new one from the "Edit Cloudflare Workers" template with the scopes in `.github/CLAUDE.md` (Deploy), then revoke the old one. |
 | `CLOUDFLARE_ACCOUNT_ID` | `deploy.yml` | Required: every deploy | Cloudflare dashboard, the account's overview. Not a secret. |
-| `FILL_ENGINE_TOKEN` | `deploy.yml`, `publish-extension.yml`, `publish-engine.yml` (they fail without it); `ci.yml`, `extension-nightly.yml`, `live-canary.yml` (they skip the engine's jobs); Apply's repo's `ci.yml` too, through `/apply-agent-github`'s reference to this key (since W0, 2026-11-28) | Required: every deploy | A fine-grained GitHub token, Contents read-only, on `workitjobs/fill-engine` only. GitHub shows it once. Note its owner and expiry date in Infisical: it stops on that date, and every deploy with it. The one in use (set 2026-11-03) is not on the `workitjobs` organization's list of fine-grained tokens (2026-11-21), so it is likely a classic token, whose owner and expiry the organization cannot see: replace it (Still open). |
+| `FILL_ENGINE_TOKEN` | `deploy.yml`, `publish-extension.yml`, `publish-engine.yml` (they fail without it); `ci.yml`, `extension-nightly.yml`, `apply-nightly.yml`, `live-canary.yml` (they skip the engine's jobs) | Required: every deploy | A fine-grained GitHub token, Contents read-only, on `workitjobs/fill-engine` only. GitHub shows it once. Note its owner and expiry date in Infisical: it stops on that date, and every deploy with it. The one in use (set 2026-11-03) is not on the `workitjobs` organization's list of fine-grained tokens (2026-11-21), so it is likely a classic token, whose owner and expiry the organization cannot see: replace it (Still open). |
 | `CHROME_CLIENT_ID` | `publish-extension.yml` | Required to publish the extension | Google Cloud Console, Credentials, the Chrome Web Store OAuth client. Not a secret. |
 | `CHROME_CLIENT_SECRET` | `publish-extension.yml` | Required to publish the extension | The same client. If Google does not show it, add a new secret and disable the old one after a publish works. |
 | `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client (`.github/CLAUDE.md`, Publish extension). Google refuses the one set 2026-11-01 ("Token has been expired or revoked", every publish since 2026-11-10): mint it again (Still open). |
@@ -197,7 +196,7 @@ reference text (References).
 | `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings. Not a secret. |
 | `NEXT_PUBLIC_SUPABASE_URL` | `deploy.yml`, `deploy-preview.yml` (the website's build) | Required: they stop without it | The Supabase project's URL, the same as `workit-dev/frontend_env`'s (references don't cross projects). Public. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `deploy.yml`, `deploy-preview.yml` | Required: they stop without it | The project's anon key, the same as `/frontend_env`'s. Public by design. |
-| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | `deploy.yml`, `deploy-preview.yml`; Apply's CI through `/apply-agent-github`'s reference | Optional: unset, logos fall back to what the scraper found, and Apply's `window` job fails | Brandfetch's developer portal; the same as `/frontend_env`'s. Public. |
+| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | `deploy.yml`, `deploy-preview.yml` | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal; the same as `/frontend_env`'s. Public. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `deploy.yml`, `deploy-preview.yml` | **Not set up**: add it only with the API's `TURNSTILE_SECRET_KEY` | See "Turnstile" below. |
 
 Not in this folder: `DATABASE_URL` and `SCOUT_ENDPOINTS` (the workflows
@@ -223,21 +222,11 @@ computer's Ollama; the repo copies were deleted on 2026-11-20),
 | `APPLE_NOTARY_KEY` | `publish-app.yml` (`apply-agent/scripts/notarize_app.py`) | Required to publish the app | App Store Connect, Users and Access, Integrations, App Store Connect API: a key with the Developer role. The `.p8` file's whole text, its `BEGIN` and `END` lines included. Apple lets you download it once. |
 | `APPLE_NOTARY_KEY_ID` | `publish-app.yml` | Required to publish the app | That key's ID, on the same page. Not a secret. |
 | `APPLE_NOTARY_ISSUER_ID` | `publish-app.yml` | Required for a Team key; leave it out for an Individual key | The Issuer ID at the top of the Team Keys page. Not a secret. |
-| `APPLY_AGENT_READ_TOKEN` | `publish-app.yml`, to check out Apply's `main` | Required to publish the app (since W0, 2026-11-28) | A fine-grained GitHub token, Contents read-only, on `workitjobs/apply-agent` only. GitHub shows it once. Note its owner and expiry date in Infisical: it stops on that date, and every publish with it. Not set yet (Still open). |
-
-**Since W0 (KAN-928, 2026-11-28) Apply's code is in its private repo,
-`workitjobs/apply-agent`, but `publish-app.yml` stays here and builds
-Apply's `main`:** GitHub's Free plan gives a private repo no environments,
-so there these keys could only be repo secrets, which every branch's
-workflow reads. The workflow checks Apply's repo out with
-`APPLY_AGENT_READ_TOKEN` (below). The `scripts/...` the table names are
-Apply's.
 
 To check a PEM file against the key the apps hold, run this from `backend/`:
 `uv run python -c "import sys; from pathlib import Path; from app.scripts.publish_engine import load_key, public_key; print(public_key(load_key(Path(sys.argv[1]))))" <PEM file>`.
-It prints only the public half, which must be `publish_engine.APP_PUBLIC_KEY`
-and `PUBLIC_KEY` in Apply's `src/apply/engine_download.py` (Apply's CI
-compares the two).
+It prints only the public half, which must be `PUBLIC_KEY` in
+`apply-agent/src/apply/engine_download.py`.
 
 ### `workit-prod/team-computer` (`C:\workit-bank-job\.env`)
 
@@ -311,12 +300,11 @@ default. The tables above mark each reference.
   24 characters, not as the value (2026-11-21): the reference named
   `prod`, where `workit-prod` keeps no folder, so it never resolved, and
   the sync sent its text. A reference that names `dev` resolves, and the
-  sync sends the value (fixed by the user, 2026-11-28). So a key that two
-  syncs need lives once, in the folder that owns it, and the other folder
-  holds `${dev.<folder>.<KEY>}`: `/apply-agent-github` holds
-  `${dev.github.FILL_ENGINE_TOKEN}`, so a new token reaches both repos.
-  Check a new reference as below (Syncs, "Check a sync without seeing a
-  value"): a value still written `${...}` is a reference that missed.
+  sync sends the value (checked by the user, 2026-11-28). So a key that two
+  folders need lives once, in the folder that owns it, and the other holds
+  `${dev.<folder>.<KEY>}`. Check a new reference as below (Syncs, "Check a
+  sync without seeing a value"): a value still written `${...}` is a
+  reference that missed.
 - **Copy `/team-computer` and `/ec2-job-alerts` with the CLI** (`infisical
   export --projectId <workit-prod ID> --env dev --path /team-computer
   --format dotenv`), which fills in
@@ -482,8 +470,7 @@ them on a Mac; at the end, nothing of them stays on it.
    computer (Layout, `/auto-apply-desktop`).
 8. **Check.** `gh api
    repos/workitjobs/workit/environments/auto-apply-desktop/secrets --jq
-   '.secrets[].name'` lists the five new keys, eleven in all with
-   `APPLY_AGENT_READ_TOKEN`. Then run
+   '.secrets[].name'` lists the five new keys, ten in all. Then run
    `publish-app.yml`: each failure names the key to fix and how
    (`../.github/CLAUDE.md`, Publish WorkIt Auto Apply).
 
@@ -507,7 +494,6 @@ folder to one place:
 |---|---|---|---|
 | `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked: GitHub holds the folder's 7 keys as `API_*` |
 | `workit-prod/github` | Repository | none | on, checked: all 11 keys, the three `NEXT_PUBLIC_*` synced 2026-11-29 (KAN-928) |
-| `workit-prod/apply-agent-github` | Repository, `workitjobs/apply-agent` | none | made 2026-11-28; not seen in GitHub yet (`gh secret list -R workitjobs/apply-agent` empty): `FILL_ENGINE_TOKEN` (`${dev.github.FILL_ENGINE_TOKEN}`), `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (`${dev.github.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID}`), and `WORKIT_READ_TOKEN` before WorkIt goes private. Its first PR's checkout of the engine shows whether the reference resolved |
 | `workit-prod/web` | Repository | `WEB_{{secretKey}}` | off: the folder is empty until `GOOGLE_CLIENT_SECRET` is issued again |
 | `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 5 keys; the 5 `APPLE_*` keys are still to come (Still open) |
 
@@ -573,12 +559,12 @@ a deploy for the first, the extension's next publish for the second.
 
 ## Still open
 
-- **The website's public build values move to `workit-prod/github`**
-  (KAN-928, 2026-11-28). `deploy.yml` and `deploy-preview.yml` read them
-  as repo secrets from #792 on. The three set ones are in `/github`, and
-  GitHub holds them as repo secrets (checked 2026-11-29). After #792's
-  first good deploy, delete the three GitHub variables (`gh variable
-  delete <name> -R workitjobs/workit`): nothing reads them.
+- **Delete the website's three old GitHub variables** after the first
+  good deploy of KAN-928 (`gh variable delete <name> -R
+  workitjobs/workit`): `deploy.yml` and `deploy-preview.yml` read
+  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
+  `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` from `/github` since then, and
+  nothing reads the variables.
 
 1. **Replace `FILL_ENGINE_TOKEN`** before it expires on a date nobody
    knows. Make a fine-grained token: resource owner `workitjobs`, only the

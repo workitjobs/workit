@@ -216,16 +216,17 @@ async def test_a_publish_again_adds_nothing_and_a_reverted_pointer_serves_the_ol
 
 
 def test_a_key_apply_does_not_hold_signs_nothing(tmp_path, monkeypatch, capsys):
-    key, engine = tmp_path / "key.pem", tmp_path / "engine.js"
+    key, engine, held = tmp_path / "key.pem", tmp_path / "engine.js", tmp_path / "engine_download.py"
     public = publish_engine.make_key(key)
     engine.write_bytes(BUNDLE)
+    monkeypatch.setattr(publish_engine, "APP_KEY", held)
     monkeypatch.setattr(publish_engine, "minified", lambda bundle: bundle)  # no esbuild in the backend's CI
     dry_run = ["publish", "--key", str(key), "--engine", str(engine), "--dry-run"]
-    for held in ("", publish_engine.public_key(SIGNER)):
-        monkeypatch.setattr(publish_engine, "APP_PUBLIC_KEY", held)
+    for text in ('PUBLIC_KEY = ""\n', f'PUBLIC_KEY = "{publish_engine.public_key(SIGNER)}"\n'):
+        held.write_text(text)
         with pytest.raises(SystemExit):
             publish_engine.main(dry_run)
-    monkeypatch.setattr(publish_engine, "APP_PUBLIC_KEY", public)
+    held.write_text(f'PUBLIC_KEY = "{public}"\n')
     publish_engine.main(dry_run)
     assert "Dry run" in capsys.readouterr().out
 
@@ -233,9 +234,10 @@ def test_a_key_apply_does_not_hold_signs_nothing(tmp_path, monkeypatch, capsys):
 def test_publish_signs_the_minified_engine_not_the_plain_bundle(tmp_path, monkeypatch, capsys):
     """Fault: the engine WorkIt Auto Apply downloads was published as the submodule's dist/engine.js as it is: the
     plain bundle, with every name and no copyright notice, while the extension ships the same engine minified."""
-    key, engine = tmp_path / "key.pem", tmp_path / "engine.js"
-    monkeypatch.setattr(publish_engine, "APP_PUBLIC_KEY", publish_engine.make_key(key))
+    key, engine, held = tmp_path / "key.pem", tmp_path / "engine.js", tmp_path / "engine_download.py"
+    held.write_text(f'PUBLIC_KEY = "{publish_engine.make_key(key)}"\n')
     engine.write_bytes(BUNDLE)
+    monkeypatch.setattr(publish_engine, "APP_KEY", held)
     monkeypatch.setattr(publish_engine, "minified", lambda bundle: b"min:" + bundle)
     publish_engine.main(["publish", "--key", str(key), "--engine", str(engine), "--dry-run"])
     assert f"Build {hashlib.sha256(b'min:' + BUNDLE).hexdigest()[:12]} " in capsys.readouterr().out

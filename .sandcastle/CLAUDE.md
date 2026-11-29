@@ -43,8 +43,8 @@ fail, and the agent says so in its hand-off.
 - `npm install` in the sandbox rewrote `frontend/package-lock.json`, leaving
   a change in every agent's worktree that it could commit. The hook runs
   `npm ci`, which installs the lockfile as it is.
-- The Fill engine submodule is not in a fresh worktree, so the tests that
-  read it (the extension's, the backend's Rules table) could not run. A host hook runs `git submodule update --init`; it
+- The Fill engine submodule is not in a fresh worktree, so apply-agent's
+  tests could not run. A host hook runs `git submodule update --init`; it
   cannot run in the sandbox, where git's control files are read-only.
 - Jira comments and label changes appear under the name of whoever owns the
   `JIRA_API_TOKEN`, not as a bot.

@@ -9,7 +9,7 @@ secret (.github/CLAUDE.md, "Publish the Fill engine"). By hand:
   uv run python -m app.scripts.publish_engine make-key <private key file>
       A new Ed25519 engine key: the private key to that file (mode 600,
       never over an old one), and the public key printed, for Apply's
-      `engine_download.PUBLIC_KEY` and APP_PUBLIC_KEY here. Done once. Keep the file outside every
+      `engine_download.PUBLIC_KEY`. Done once. Keep the file outside every
       checkout; whoever holds it can make every app run their code.
 
   uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>] [--engine <dist/engine.js>] [--dry-run]
@@ -36,6 +36,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -50,10 +51,8 @@ ENGINE = ROOT / "autofiller_extension" / "fill-engine" / "dist" / "engine.js"
 # The oldest app version the engine that main points at fits. Raise it in the PR that moves the pointer to an
 # engine older apps can't run.
 MIN_APP = Path(__file__).with_name("engine_min_app.txt")
-# The public key every app checks a build with: Apply's src/apply/engine_download.py PUBLIC_KEY, in
-# workitjobs/apply-agent since W0 (KAN-928). Change both together: Apply's tests compare the two, and a build signed
-# with another key runs on no app.
-APP_PUBLIC_KEY = "yeZhwmvme9x7H7Xi4zaS7ifioYXXzMTu3XaU2o35zrk="
+# Where Apply holds the public key its builds are checked with (W0 moves Apply to its own repo: then read it there).
+APP_KEY = ROOT / "apply-agent" / "src" / "apply" / "engine_download.py"
 # The copyright notice every published build starts with. The submodule's dist/engine.js has none, so the copy WorkIt
 # Auto Apply downloads said nothing of its license, while the WorkIt extension's store build starts each of its
 # scripts with its own (autofiller_extension/store/build.mjs, BANNER). esbuild puts it first as its banner, as the
@@ -160,8 +159,11 @@ def publish(storage, bundle: bytes, line: dict) -> list[dict] | None:
 
 def check_app_holds(public: str) -> None:
     """Refuses a key whose public half isn't the one Apply checks builds with: no app would run what it signs."""
-    if APP_PUBLIC_KEY != public:
-        raise SystemExit(f"Apply holds {APP_PUBLIC_KEY or 'no engine key'} (APP_PUBLIC_KEY), but this key's public"
+    held = re.search(r'^PUBLIC_KEY = "([^"]*)"$', APP_KEY.read_text(), re.MULTILINE) if APP_KEY.exists() else None
+    if held is None:
+        raise SystemExit(f"found no PUBLIC_KEY line in {APP_KEY}, so this can't check that Apply holds this key")
+    if held[1] != public:
+        raise SystemExit(f"Apply holds {held[1] or 'no engine key'} ({APP_KEY.name}'s PUBLIC_KEY), but this key's public"
                          f" half is {public}: no app would run this build. Put the right key in, or sign with the"
                          " one Apply holds")
 
@@ -184,7 +186,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     if args.command == "make-key":
-        print(f"Public key, for APP_PUBLIC_KEY here and Apply's engine_download.PUBLIC_KEY: {make_key(args.path)}")
+        print(f"Public key, for apply-agent/src/apply/engine_download.py PUBLIC_KEY: {make_key(args.path)}")
         return
     private = load_key(args.key)
     check_app_holds(public_key(private))

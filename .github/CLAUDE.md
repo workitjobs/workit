@@ -58,7 +58,7 @@ The build first runs `npm ci` in `store/` for esbuild, which minifies every
 packaged script (KAN-744).
 
 **Without `FILL_ENGINE_TOKEN`, the engine's tests are skipped, never green.**
-`ci.yml`, `extension-nightly.yml` and `live-canary.yml` each first call
+`ci.yml`, `extension-nightly.yml`, `apply-nightly.yml` and `live-canary.yml` each first call
 `workflows/engine-token.yml` (a reusable workflow, job `engine`), which
 answers whether the secret is set and, when it isn't, writes "SKIPPED: ..."
 to its job summary and a warning. A job that needs the engine depends on it
@@ -113,9 +113,9 @@ gitlink `git ls-tree HEAD` actually records, then `git -C
 autofiller_extension/fill-engine fetch --depth 1 origin <that SHA> &&
 checkout --detach <that SHA>`. This is the "Pin fill-engine to the commit
 this branch actually records" step in `ci.yml` (`extension-store-build`,
-`extension`), `extension-nightly.yml`, `live-canary.yml`,
-`publish-extension.yml` and `publish-engine.yml` — six places, one pattern
-(Apply's repo pins its own `fill-engine/` the same way). If `actions/checkout`
+`extension`), the `apply-setup` action (`ci.yml`'s `apply` and
+`apply-hostile`, and `apply-nightly.yml`), `extension-nightly.yml`,
+`live-canary.yml`, `publish-extension.yml` and `publish-engine.yml` — seven places, one pattern. If `actions/checkout`
 ever fixes this upstream, these steps are redundant but harmless; don't
 remove them without confirming a real run's build log prints the version
 `git ls-tree HEAD` actually names, not just that the step exists.
@@ -127,8 +127,8 @@ record of having done so.
 
 **The pin step's paths are repo-root-relative; a job's `defaults.run.working-directory`
 breaks it silently** (found 2026-11-09, fixed 2026-11-10): `extension-store-build`,
-and `extension` (both files) each set a job-wide working directory
-(`autofiller_extension`, `autofiller_extension/test`), and the
+`extension` (both files) and `apply` each set a job-wide working directory
+(`autofiller_extension`, `autofiller_extension/test`, `apply-agent`), and the
 pin step's `git ls-tree HEAD autofiller_extension/fill-engine` and `git -C
 autofiller_extension/fill-engine ...` resolve those paths against *that*
 directory, not the repo root — so in `autofiller_extension/test` it looked
@@ -140,20 +140,169 @@ pin step itself in every job that sets a non-root default (five of the seven:
 all but `publish-extension.yml` and `publish-engine.yml`, which set no
 job-wide default). A step's own `working-directory:` is always resolved from
 `$GITHUB_WORKSPACE`, never nested inside the job's default, so this is safe
-to copy into another place if one is ever added.
+to copy into another place if one is ever added. The `apply-setup` action's
+copy sets it too.
 
 The fill-engine repo has its own CI (its `.github/workflows/ci.yml`):
 typecheck, the same stale-`dist/` check, and its tests, on every PR.
 
-**Apply's CI moved with Apply** (W0, KAN-928, 2026-11-28): its jobs (`apply-fast`, `apply`,
-`apply-hostile`, `apply-window`), `apply-nightly.yml` and the `apply-setup` and `apply-browsers`
-actions are gone from here; `publish-app.yml` stays (Publish WorkIt Auto Apply). Apply's repo, `workitjobs/apply-agent`, runs its own CI on Linux
-only (its `.github/CLAUDE.md`). Its tests read four WorkIt files from a sparse checkout
-(`backend/app/auto_apply/truth.py`, `backend/app/scripts/publish_engine.py`'s key and the
-extension's `manifest.json` and `src/shared/config.js`): a change to one of them needs the copy
-in Apply changed too, or Apply's next PR goes red.
+**Apply (`apply-agent/`, KAN-535) is three jobs side by side: `apply-fast`
+on Ubuntu, `apply` and `apply-hostile` on macOS** (KAN-837, 2026-11-17).
+**Only what needs a Mac runs on one.** The organization (GitHub Free) runs
+at most 5 macOS jobs at once, shared by every PR and the nightly runs, which
+GitHub starts hours late, into the working day. On 2026-11-17 PRs' `apply`
+and `apply-hostile` waited in the queue while Ubuntu runners stood free,
+and twice GitHub cancelled them after 15 minutes with no step run. So:
 
-**Lint runs last in `backend` and `scraper`, and after a
+- **`apply-fast` (Ubuntu)** runs `uv run ruff check .`, the fast tests and
+  the tile's tests, on any PR that touches `apply-agent/`, the engine
+  pointer, the backend's `truth.py`, `ci.yml`, `engine-token.yml` or the
+  Apply setup actions (the `apply` output: `apply_agent` or
+  `apply_shared`). The fast tests are a fixed list of the files that need no
+  browser, no network and no `claude` CLI. In a Linux container with 4
+  CPUs (2026-11-17) they took 34 s and the tile's 57 s, against 69 s and
+  60 s on the Mac runner; the one difference was
+  `test_restart.py`'s first test, which needs Google Chrome installed
+  (Ubuntu's runner has it, the container did not). **It never installs the
+  browsers**: some of the fast tests' files have browser cases that skip
+  without one, and with the browsers installed first they ran in parallel
+  and hung the fast tests at 96% until the step's 5 minutes ran out
+  (2026-11-15). **When the step times out, read its `--durations=15`
+  list** in a passing run of the same branch against another PR's: on
+  2026-11-26 `test_profile.py`'s save loop starved the threads it waited
+  for and took 140 s instead of 8 s, and once past the 5 minutes. A test
+  that loops until other threads finish pauses between turns.
+- **`apply` (macOS)** runs `test_plain_focus.py`, `test_plain_guards.py`,
+  `test_plain_routing.py` and `test_upload_origin.py`, the last three on a
+  real plain Worker (KAN-667; `test_upload_origin.py`'s hostile upload pages
+  also run on CDP, KAN-795, in a parallel step of their own, since only
+  plain-Worker cases need one process). macOS, because a plain Worker
+  starts through `open` and the browser's `.app`; a step fails the job if
+  the browser is missing, since these tests skip without it.
+- **The Mac jobs run only on a change a Mac step can read** (the
+  `apply_mac` output): the same paths as `apply-fast`, less
+  `apply-agent/window/**`, the built student page, `apply-agent/docs/**` and
+  Markdown under `apply-agent/`. Those have their own checks
+  (`apply-window`, and `apply-fast`'s `test_app_window.py`), so a PR that
+  changes only them, as #637 did, starts no Mac job. A second
+  `dorny/paths-filter` step (`apply_code`) takes them out with `!` patterns
+  under `predicate-quantifier: every`; in the first step's default
+  (`some`) a `!` pattern takes nothing out. A new folder that no Mac step
+  reads can join its `!` list.
+
+The tests read the engine's saved forms, so every Apply job needs the
+fill-engine submodule: each needs `FILL_ENGINE_TOKEN` and is skipped
+without it. Their setup is two actions shared with `apply-nightly.yml`:
+`apply-setup` (the engine pin, Python, `uv sync`) and, in the Mac jobs
+only, `apply-browsers`, which installs Chrome for Testing (cached by
+`uv.lock`). A test file that needs no browser, network or `claude` CLI joins
+`apply-fast`'s list; one that needs a plain Worker joins `apply`'s
+Plain-Worker step.
+**`test_submit_guard_hostile.py` runs in its own job, `apply-hostile`**, on a
+second runner beside `apply` (KAN-780, 2026-11-14), so a PR waits for the
+longer of the two, not their sum (the one job took 9 to 15 minutes).
+**Its limit is 25 minutes** (KAN-780, 2026-11-10; raised from 15 on
+2026-11-11, to 35 on 2026-11-13, and back to 25 on 2026-11-14): the job took 16 to 20 minutes once the hostile pages'
+plain-Worker cases ran there (it was raised to 35 for that), about 6 after
+KAN-780 (below), about 13 once the guard holes' pages ran on every CDP
+path (KAN-710, KAN-783), and 22 once KAN-793's and KAN-795's pages
+took the hostile step to 710 cases (2026-11-14), and about 15 once each page
+ran once on PRs, for as long as it can send (303 cases, 486 s). Each step has its own
+limit too, so a hang fails in that step. But the steps' limits came to 38
+minutes under the job's 25, so the job's limit could stop a run whose every
+step was inside its own. **Since the split, every step of both jobs has a
+limit, setup included, and each job's limit is the sum of its steps'**
+(`apply` 34, `apply-hostile` 29): a hang fails in its own step, and the job's
+limit never fires first. A step added to either job adds its limit to the
+job's.
+**CI does not run the other 28 test files**, which hold the Filler tests
+(`test_*_filler.py`, `test_claude_fill.py`, `test_run.py`,
+`test_rehearse.py` and more). Most of them need Chromium or the macOS
+`security` tool. The full suite takes more than 20
+minutes. Run the files that a change touches on a Mac, with `-k`
+(`apply-agent/CLAUDE.md`, Testing).
+
+Each test step has its own `timeout-minutes` and skips tests marked
+`nightly` (KAN-780). The fast tests and the hostile pages run in parallel
+(`pytest -n auto`, pytest-xdist), but plain-Worker cases always run one at
+a time in one process (the hostile pages' `xdist_group`, `--dist
+loadgroup`, and the plain-Worker step without `-n`): in parallel, plain
+Workers' trusted typing missed its field. The tile's tests, which time
+frames in real seconds, have their own one-process step too. Before KAN-780 the job took 16 to 20 minutes,
+10 to 15 of them in the hostile pages' matrix. PRs now run every hostile
+page on its own path and every path at least once, a pair only where its path
+presses something the page holds (`APPLIES`, `apply-agent/CLAUDE.md`);
+`workflows/apply-nightly.yml` (07:53
+UTC, or `gh workflow run apply-nightly.yml`) runs every `nightly` test,
+with a 90-minute step: its plain-Worker cases run one at a time. 887 took
+about 65 minutes on the runner (KAN-841; at 30 it stopped at 57% every
+night); leaving out the pairs whose path finds nothing took them to 574,
+and the timed session copies' going to 512 of 787 (KAN-780, 2026-11-14).
+The pages of PR 477's guard holes (KAN-710: `GUARD_HOLES` in
+`test_submit_guard_hostile.py`, among them a page that sets the guards' old
+`window.__apply*` flags itself) are never only nightly: PRs run each one
+once, on the path that reaches its hole (until 2026-11-14, on every CDP path:
+a mutation study found the other paths caught no fault the one didn't,
+`apply-agent/CLAUDE.md`). Leaving out the pairs whose path finds nothing on
+its page, each page once on PRs, a wait as long as the page's own timers and
+one timed session copy took the step from 710 cases to 303 (KAN-780,
+2026-11-14). The holes that hang on how a plain Worker carries the guards'
+state, touches, controls and network rules (`PLAIN_HOLES`) also run on one
+plain-Worker path; the rest of their plain-Worker pairs run nightly, since the
+guard script is the same on both kinds of Worker. A page added for a new
+guard hole joins `GUARD_HOLES`, and `PLAIN_HOLES` too when it is about a plain
+Worker. With all 38 on a plain Worker the hostile step took 551 s on CI
+(2026-11-11) and hit its 9-minute limit, so only `PLAIN_HOLES` run there on
+PRs. Even then the step took 505 s for 350 cases, and 547 s for 398 once
+KAN-783's eight pages joined (about five times its time on a 14-core Mac),
+so its limit was 12 minutes. KAN-793's and KAN-795's pages took it to 710
+cases, 1199 s on CI (2026-11-14; 6 minutes on a 10-core Mac, and the runner
+starts 3 processes): from 2026-11-11 every apply job stopped at 60 to 70% of them
+when the 12 minutes ran out, and PRs merged with it red. So its limit went
+to 25 minutes, and back to 12 once each page ran once (303 cases, 486 s,
+2026-11-14). On a 10-core Mac the cases mostly wait (the run used about one
+core), but **not on the runner: 8 processes on its 3 cores were no faster**
+(2026-11-15: 220 cases in 237 s, as 303 had taken on 3). The held-page tests
+ran half again as long, and three plain-Worker cases missed their timing: a
+service worker's post came later than its control's 8 s and landed in the next
+test, before its guard was on, and trusted typing missed its field. So the step
+stays at one process per core. The CDP cases keep the page's time on
+Playwright's clock, where a timed send fires by that clock whatever the
+runner's speed, and three controls on every PR fail if the real time left
+after the clock is too short (`apply-agent/CLAUDE.md`, "The submit guard's
+hostile pages"). The other controls run nightly, and every control on a PR
+that changes what the control reads (the `hostile_pages` filter: the hostile
+pages' file, the test modules it and `conftest.py` import, `uv.lock`'s
+Playwright, the setup), in a step of its own that runs even after a red
+hostile step.
+The Plain-Worker step's limit is 6 minutes (101 tests took 233 s,
+2026-11-14). While the hostile step ran out of time, no step after it ran
+on CI, so what broke there stayed hidden: a fixed 300 ms wait for an
+auto-save in `test_plain_typing.py` failed the first time it ran again. A
+fake that a page saves to keeps the newest save and the test waits for the
+answers, never a fixed time. A
+test safe only on its own (a fixed port or path) can't join a parallel step.
+
+**The `apply-window` job** (KAN-867) checks the student page, the Student
+build's window (`apply-agent/window/`, Vite + React). On Ubuntu, in that
+folder, it runs `npm ci`, `npm test` (the view model's and bridge's tests,
+Node's own runner), `npm run build`, then `git diff --exit-code` on
+`apply-agent/src/apply/student_page/`. That folder holds the built page,
+one self-contained HTML file committed into the Python package so a
+Student build ships it with no Node. So a PR that changes the page's source
+without rebuilding, or rebuilds it differently, fails here. The build bakes
+in Brandfetch's public client id from the repo variable
+`NEXT_PUBLIC_BRANDFETCH_CLIENT_ID`, as `deploy.yml` builds the website with
+it. The committed page is built with it too, so a local rebuild must set it
+(`apply-agent/docs/apply-window.md`), or the diff fails. It runs only when
+the `changes` job's **`apply_window` filter** matches: `apply-agent/window/**`,
+the built page, `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
+submodule and no Python, so it has its own filter, and an Apply change that
+leaves the page alone skips it. A change to the page alone starts no Mac
+job (`apply_mac`, above). The build is deterministic on a
+Mac. A Linux build that differs from a Mac's would show here first.
+
+**Lint runs last in `apply-fast`, `backend` and `scraper`, and after a
 failed test step too** (`if: ${{ !cancelled() && steps.<setup>.outcome ==
 'success' }}`; 2026-11-28). Lint ran first, and a failed step skips every
 step after it, so one ruff finding (#785's, RUF059) hid `apply-fast`'s
@@ -214,8 +363,8 @@ one's code and the API on the other's.
   `NEXT_PUBLIC_TURNSTILE_SITE_KEY` are repo secrets from Infisical's
   `workit-prod/github`** (KAN-928, 2026-11-28; repo variables set by hand
   before). Next inlines them at build time and all are public by design,
-  but Infisical syncs only secrets, and one home lets Apply's CI take the
-  Brandfetch id by reference (`../docs/secrets.md`). GitHub masks them in
+  but Infisical syncs only secrets, so each one lives in one place
+  (`../docs/secrets.md`). GitHub masks them in
   logs, which changes nothing. `deploy.yml` and `deploy-preview.yml` stop
   before the build when the Supabase pair is missing: without it the site
   deploys and no one can sign in. Setting them as Worker secrets would do
@@ -636,10 +785,10 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   `main` records, and on the pointer's PR `ci.yml`'s `extension` job
   checked that this commit's `dist/` is what its `src/` builds.
 - **The script refuses a key whose public half Apply doesn't hold**
-  (`publish_engine.APP_PUBLIC_KEY`, a copy of `PUBLIC_KEY` in Apply's
-  `src/apply/engine_download.py`, which Apply's tests compare since W0).
-  Signed by another key, the build is refused by every app, with a message
-  that blames the student's network. A new key changes both, in two PRs.
+  (`PUBLIC_KEY` in `apply-agent/src/apply/engine_download.py`). Signed by
+  another key, the build is refused by every app, with a message that
+  blames the student's network. When W0 moves Apply to its own repo,
+  `publish_engine.APP_KEY` must read the key from there.
 - **Secrets:**
   - `APPLY_ENGINE_SIGNING_KEY`, the private key's PEM from `make-key`, is a
     secret of the **`auto-apply-desktop` environment**, which holds every
@@ -688,37 +837,27 @@ Builds a release of the Mac app from `main` on a GitHub-hosted Apple
 Silicon Mac, signs it with WorkIt's Developer ID, has Apple notarize it,
 signs it for Sparkle, and puts it in the R2 bucket `auto-apply-desktop`
 behind https://downloads.workitjobs.ai (W8 steps 2 and 4 of
-Apply's `docs/desktop_application_auto_apply.md`). Every installed app reads the
+`../docs/desktop_application_auto_apply.md`). Every installed app reads the
 feed there, `appcast.xml`, and updates itself; the website's Download for
 Mac links `WorkIt-Auto-Apply.dmg`. How a person publishes:
 `apply-agent/docs/app-build.md`, Publish a release. The workflow's comments
 give each step's mechanism; these are its rules.
 
-- **It builds Apply's `main`, from Apply's private repo** (W0, KAN-928,
-  2026-11-28): the job checks out `workitjobs/apply-agent`'s newest `main`
-  commit into `apply-agent/` with `APPLY_AGENT_READ_TOKEN`, so the steps
-  run where they ran before W0, and the log names the commit. **It stays
-  in WorkIt on purpose:** GitHub's Free plan gives a private repo no
-  environments, so in Apply's repo the keys could only be repo secrets,
-  which any branch's workflow can read. **When WorkIt goes private, the
-  same limit reaches this repo:** this environment stops working, for
-  `publish-engine.yml` too, until the organization moves to GitHub Team
-  (`../docs/desktop_app.md`, Still open).
 - **A release is built and signed here only** (D32): the Developer ID
   certificate, the notarization key and the update key live in the
-  environment, and the build is a clean checkout of Apply's `main`. The
+  environment, and the build is a clean checkout of `main`. The
   certificate goes into a keychain the run makes, which only `codesign`
   may use, on a runner thrown away after the job.
 - **Every installed app installs what it publishes,** at its next check
   (at launch and each day), when the student quits, with no question.
   Test `main`'s app on a Mac first.
-- **Three refusals guard every app.** A run of a WorkIt commit that isn't
-  `main`'s newest: a re-run of an old run would use an old workflow.
+- **Three refusals guard every app.** A commit that isn't `main`'s newest:
+  a re-run of an old run would publish old code under a new build number.
   A DMG with no notarization ticket (`publish_app.py`): macOS would block
   it on every student's Mac. A build number that isn't higher than the
   live feed's: every app would ignore it while the run passed (numbering:
-  Apply's `CLAUDE.md`, `CFBundleVersion`). To undo a bad build, revert it
-  on Apply's `main` and publish again.
+  `apply-agent/CLAUDE.md`, `CFBundleVersion`). To undo a bad build, revert
+  it on `main` and publish again.
 - **The feed goes last.** The build's own DMG, then the website's
   `WorkIt-Auto-Apply.dmg`, then `appcast.xml`, so the feed only ever names
   a DMG that is there. An R2 upload replaces a file whole or not at all,
@@ -740,9 +879,8 @@ give each step's mechanism; these are its rules.
   from Infisical's `workit-prod/auto-apply-desktop`
   (`../docs/secrets.md`): the five `APPLE_*` keys (the Developer ID
   certificate and its password, the notarization key, its ID and issuer),
-  `SPARKLE_PRIVATE_KEY`, the three `R2_AUTO_APPLY_DESKTOP_*` keys of a
-  token that writes only this bucket, and `APPLY_AGENT_READ_TOKEN`, which
-  reads Apply's repo only.
+  `SPARKLE_PRIVATE_KEY`, and the three `R2_AUTO_APPLY_DESKTOP_*` keys of a
+  token that writes only this bucket.
   Whoever can change a workflow on `main` can read them, so a workflow
   change gets the same review as code.
 - **Time and cost.** `macos-15` has 3 M1 cores and 7 GB. The first run
@@ -750,16 +888,14 @@ give each step's mechanism; these are its rules.
   seconds to build, then seconds to sign for Sparkle and to upload.
   Apple's notarization adds a few minutes, not measured yet. The job's
   timeout is 90 minutes, the notarize step's 45. The run takes one of the
-  organization's 5 macOS jobs and can queue behind the extension's. Free
-  while this repo is public: it runs here, not in Apply's private repo,
-  where a Mac minute counts as about 10 of the plan's free minutes.
+  organization's 5 macOS jobs (CI, the Apply jobs) and can queue behind
+  them. Free while the repo is public; once W0 makes Apply's repo private,
+  a Mac minute counts as about 10 of the plan's free minutes.
 - **Setup, once** (the user's steps): the bucket `auto-apply-desktop`, its
   custom domain `downloads.workitjobs.ai`, the token, and the
-  `/auto-apply-desktop` sync to the environment (done 2026-11-26). Since
-  W0, `APPLY_AGENT_READ_TOKEN` in that folder too: a fine-grained token,
-  Contents read-only, on `workitjobs/apply-agent` only (not set yet,
-  2026-11-28). Then, for step 2, not done yet: the Apple enrollment and
-  its five keys (`../docs/secrets.md`, Load the Apple keys).
+  `/auto-apply-desktop` sync to the environment (done 2026-11-26). Then,
+  for step 2, not done yet: the Apple enrollment and its five keys
+  (`../docs/secrets.md`, Load the Apple keys).
 
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 

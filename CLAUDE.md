@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Repo-wide rules, always loaded. Each code folder below (`frontend/`,
-`backend/`, `scout/`, `scraper/`, `autofiller_extension/`,
+`backend/`, `scout/`, `scraper/`, `autofiller_extension/`, `apply-agent/`,
 `.github/`, `.sandcastle/`) has its own `CLAUDE.md` that loads on top of this one when you
 touch a file in it; read it before writing code there. A rule lives at the
 deepest level that fully contains it, with a pointer above rather than a copy.
@@ -45,20 +45,19 @@ none.
   questions and answers, the answer bank, finish), plus the connector its
   essays come from (`backend/app/connector/`); `autofiller_extension/CLAUDE.md`
   lists every endpoint it calls.
-- **Apply is not here any more.** Apply (KAN-534) is the Python agent that
-  WorkIt Auto Apply, the downloadable student app (KAN-723), is built from.
-  It moved with its history to the private repo `workitjobs/apply-agent`
-  (W0, KAN-928, 2026-11-28), with its design docs and its CI. The app's
-  release workflow stays here (`publish-app.yml` builds Apply's `main`),
-  since GitHub's Free plan gives a private repo no environment for its
-  keys. **A path that starts with `apply-agent/`**, in a comment or a
-  doc here, **names a file there**, at that repo's root. This repo keeps the
-  app's server side (`docs/desktop_app.md`): the `/apply-app` routes and
-  their prompts, the app's release, the engine's publish and the
-  website's pages. Its rules
-  live in its own `CLAUDE.md`. To read or drive a running WorkIt Auto Apply
-  window, use `uv run apply window ...` in a clone of it before any screen
-  automation.
+- `apply-agent/` — Apply (KAN-534): a Python command-line agent (uv,
+  Playwright) that fills job applications in its own Chrome workers, writes
+  answers with Claude and never submits in a rehearsal. A developer tool
+  today; KAN-723 designs WorkIt Auto Apply, its downloadable student app
+  (`docs/desktop_application_auto_apply.md`). **Apply stays here for now**
+  (decided 2026-11-29): moving it to its own private repo (W0) is on hold,
+  and the design doc's W0 says why and how to redo it.
+  It loads the Fill engine from the extension's
+  submodule, keeps personal data only in `APPLY_HOME`, never in the repo,
+  and has its own glossary and ADRs (`GLOSSARY-MAP.md`). Read
+  `apply-agent/CLAUDE.md` before any change there. To read or drive a
+  running WorkIt Auto Apply window, use `uv run apply window ...` (from
+  `apply-agent/`) before any screen automation.
 - `.github/` — CI and the scheduled scrape-and-import (KAN-160).
 - `.sandcastle/` — Sandcastle, an unattended agent loop that works through
   KAN issues labelled `sandcastle` in a sandbox and leaves each on a branch
@@ -172,7 +171,7 @@ with the failure it prevents.
   invariants, rationale, what must not change and why, what is still open.
 - `README.md` — deliberately short. Explanatory prose goes in a `CLAUDE.md`
   or the docs folders below, and stays out of any README once trimmed.
-- `frontend/docs/`, `scraper/docs/` — each part's prose
+- `frontend/docs/`, `scraper/docs/`, `apply-agent/docs/` — each part's prose
   too long for its `CLAUDE.md`, reached through a pointer in it.
 - `docs/job_posting.md`, `resume.md`, `avatar.md`, `auth.md` — design
   rationale: the schema notes and the auth flow. Alembic stays the source of
@@ -247,13 +246,36 @@ with the failure it prevents.
   student's email.
 - `docs/whats-new-2026-11-05.md` — what a teammate must do after the rename to
   `workitjobs`, and the new Apply settings and commands.
-- `docs/desktop_app.md` — WorkIt Auto Apply's server side, here since W0
-  moved Apply out (KAN-928, 2026-11-28): the `/apply-app` routes and their
-  prompts, the developer list, the engine's publish, the copies Apply
-  keeps of WorkIt's files, and where the app's design docs went (Apply's
-  repo: `docs/desktop_application_auto_apply.md`, `docs/windows_desktop.md`
-  and `docs/developer_apply_agent_testing_framework.md`). Read it before
-  changing a route the app calls or a file Apply copies.
+- `docs/desktop_application_auto_apply.md` — KAN-723's design for WorkIt
+  Auto Apply, decided 2026-11-13, being built (its section 6 says where
+  each workstream stands): Apply as a downloadable Mac
+  app beside the extension. Its 34 decisions (every model call through
+  WorkIt's Model route with a daily Usage cap and personal data
+  replaced; no research in the app; the Fill engine downloaded encrypted;
+  the Worker extension on the Chrome Web Store through the Debugger API;
+  a native window with no port; Apple Silicon only; Apply moved to the
+  private repo `workitjobs/apply-agent`), the v1 app end to end,
+  workstreams W0 to W13 that sessions can take one at a time, future work
+  (a hosted `drive` loop next, the company brief pipeline with Tavily,
+  Windows and Linux), and the costs. Built (2026-11-14): Apply's prompts are on the
+  server (`backend/app/apply_prompts/`, D5): the app sends a kind and its
+  data, never a prompt. Built (2026-11-21, W11, D34; designed 2026-11-18,
+  redesigned 2026-11-20): the Answer bank lives on WorkIt, one row for
+  each student, which the app reads once into memory and the extension
+  reads whole, and only the server decides what enters it (ADR 0007 in
+  `apply-agent/docs/adr/`; its migrations applied to the shared database). Read it before changing Apply toward a
+  download, the Model route, or where Apply's data comes from.
+- `docs/windows_desktop.md` — KAN-929, being built (its section 7 says
+  where): what stops Apply on Windows, one problem per section with its
+  fix and test, and why Workers copy a WorkIt-only seed. Read it before
+  porting any part of Apply to Windows.
+- `docs/developer_apply_agent_testing_framework.md` — partly built:
+  how developers test Apply and WorkIt Auto Apply (from source, the built
+  app, a rehearsal), what only a Developer checkout has, and how
+  `ask_model: claude` runs the server's prompts (fetched from
+  `POST /apply-app/prompt`, for the accounts on `DESKTOP_APP_DEVELOPERS`).
+  Read it before changing how a Developer checkout reaches a model or how
+  developers test the app.
 - `docs/scraper_gh_action/plan.md` — KAN-726, built: the scheduled
   scrape runs on a team computer as a self-hosted runner (PR runs stay on
   GitHub's), with keywords from a local Qwen and every vector, jobs and
@@ -307,9 +329,8 @@ with the failure it prevents.
   (`docs/secrets.md`).
 - Superset workspaces run `.superset/setup.sh` on creation: that same
   `--env-only` copy, then `npm ci` in `frontend/` and `uv sync` in `backend/`,
-  then `git submodule update --init` and, on a branch from before W0 that
-  still has Apply, `uv sync` in `apply-agent/` (`npm run worktree` does
-  these two as well),
+  then `git submodule update --init` and, once the branch has Apply,
+  `uv sync` in `apply-agent/` (`npm run worktree` does these two as well),
   then `backend/scripts/fetch_tectonic.py` where the branch has it: without
   that once-per-checkout step every resume showed "This Resume Isn't Loading
   Right Now". It downloads Tectonic's own pinned build on Windows, macOS
@@ -345,8 +366,12 @@ with the failure it prevents.
 - Pre-PR review and bug hunts use the `pr-review` skill
   (`.claude/skills/pr-review/`).
 - **A PR that touches the submit or drive guards gets an adversarial review
-  before it merges** (KAN-666). The guards live in Apply's repo since W0,
-  and so does the rule (its `CLAUDE.md`).
+  before it merges** (KAN-666). The guards are `apply-agent/src/apply/submit_guard.py`,
+  `plain/guards.py`, `send_click.py`, and any code that sets a guard flag or
+  presses through one (the keep-alive's stay press, `keepalive.press`). A second reviewer tries to make the change send an
+  application, and the PR merges only once each way they find is fixed. A
+  new click path, or a new way a page can trick the guard, joins
+  `apply-agent/tests/test_submit_guard_hostile.py` in the same PR.
 
 ## Agent skills
 
@@ -361,5 +386,5 @@ with the failure it prevents.
 - **Triage labels:** the five default roles, as Jira labels under their own
   names. `docs/agents/triage-labels.md`.
 - **Domain docs:** multi-context. `GLOSSARY-MAP.md` at the root names two
-  contexts: WorkIt (`GLOSSARY.md`, `docs/adr/`) and Apply (its `GLOSSARY.md`
-  and `docs/adr/`, in Apply's repo since W0). `docs/agents/domain.md`.
+  contexts: WorkIt (`GLOSSARY.md`, `docs/adr/`) and Apply
+  (`apply-agent/GLOSSARY.md`, `apply-agent/docs/adr/`). `docs/agents/domain.md`.
