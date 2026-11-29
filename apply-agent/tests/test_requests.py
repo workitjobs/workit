@@ -430,7 +430,7 @@ def test_a_pasted_link_the_feed_lists_only_outside_the_us_is_not_eligible():
     abroad = feed_record(company_name="Apple", url=pasted, locations=["Cambridge, UK"])
     site = Pages({LIVE: json.dumps([abroad]).encode()})
 
-    posting, result = resolve(pasted, site)
+    _, result = resolve(pasted, site)
 
     assert (result.status, result.reason) == (Status.NOT_ELIGIBLE, "Posting is outside the US: Cambridge, UK")
 
