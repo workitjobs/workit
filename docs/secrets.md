@@ -111,7 +111,11 @@ Not in this folder: `EMBEDDING_PROVIDER` (**never**: the team computer's
 `.env` is the only one that sets it, so a developer's API stays at `none`
 and makes no vectors), `TURNSTILE_SECRET_KEY` (not set up),
 `GEMINI_API_KEY` (unused), `LOCAL_FILES_DIR` (per computer, not a secret),
-and `SCOUT_API_KEY`, `SCOUT_BASE_URL`, `SCOUT_MODEL`,
+`DESKTOP_APP_DEVELOPERS` (**never the team's list**: it stays in
+`workit-prod/api` alone, which `--max-plan` reads through the live API, so
+no laptop holds every developer's email; to test a prompt with `apply app
+--max-plan` on a local API, type only your own sign-in email into your root
+`.env`; `npm run env` keeps the line), and `SCOUT_API_KEY`, `SCOUT_BASE_URL`, `SCOUT_MODEL`,
 `SCOUT_REASONING_EFFORT` (a one-model Scout; unused once
 `SCOUT_ENDPOINTS` is set).
 
@@ -122,7 +126,7 @@ and `SCOUT_API_KEY`, `SCOUT_BASE_URL`, `SCOUT_MODEL`,
 | `NEXT_PUBLIC_SUPABASE_URL` | the local website | Required | `${dev.root_env.SUPABASE_URL}` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the local website (browser) | Required | Supabase dashboard, Project Settings, API, the anon key. Public. |
 | `API_URL` | the local website's server | Required | `http://localhost:8000`. Not a secret. |
-| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | company logos | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal, or the GitHub variable of the same name. Public. |
+| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | company logos | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal, or `workit-prod/github`'s, which the deploys read. Public. A reference works inside one project only, so this copy and `/github`'s change together. |
 
 Not in this folder: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and
 `TURNSTILE_SECRET_KEY` (not set up), `GOOGLE_CLIENT_ID` and
@@ -153,6 +157,7 @@ workflow.
 | `SCOUT_ENDPOINTS` | the API's Scout, and `scrape.yml`'s keyword pass, as the fallback after the team computer's own Ollama | Required: without a chain, every Scout reply is "offline" | Production's chain, which can differ from a laptop's (`scout/CLAUDE.md`). Ask whoever set `CF_API_SECRETS_JSON` (2026-10-26) before you copy a laptop's. |
 | `SCOUT_ENDPOINTS_LARGE`, `SCOUT_ENDPOINTS_SMALL` | the API's Scout | Optional: unset, the default chain | Only if production sets them today. |
 | `WORKIT_ADMINS` | fix reports (`/admin` routes) | Optional: unset, nobody is an admin | The team writes it: WorkIt sign-in emails or account IDs, comma-separated. |
+| `DESKTOP_APP_DEVELOPERS` | WorkIt Auto Apply's prompt route (`POST /apply-app/prompt`), which a Developer checkout's `apply app --max-plan` calls | Optional: unset, `--max-plan` refuses every developer | The team writes it as `WORKIT_ADMINS`: the WorkIt sign-in email of each developer who runs `--max-plan`. Never a student's: it hands out the prompts (D5). |
 | `MIN_EXTENSION_VERSION`, `CONNECTOR_CHAT_CAP`, `CONNECTOR_LOOPBACK_REDIRECTS`, `AI_DAILY_POOL`, the `AI_*_CAP` and `AI_*_SHARE` keys, `FILL_EVENT_DAILY_CAP`, `FILL_REPORT_DAILY_CAP`, `JOB_SYSTEM_REQUEST_DAILY_CAP` | the API | Optional: `backend/app/config.py` has the defaults | Settings, not secrets. Only those production sets today. |
 | `TURNSTILE_SECRET_KEY` | signup's CAPTCHA check | **Not set up** (2026-11-20) | See "Turnstile" below. |
 
@@ -189,6 +194,10 @@ reference text (References).
 | `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client (`.github/CLAUDE.md`, Publish extension). Google refuses the one set 2026-11-01 ("Token has been expired or revoked", every publish since 2026-11-10): mint it again (Still open). |
 | `CHROME_EXTENSION_ID` | `publish-extension.yml` | Required to publish the extension | `nejadaaigpkenldhafhhogbmhlfhabda`, the Store item's ID, which `manifest.json`'s key gives (`node autofiller_extension/store/extension-id.mjs`). Not a secret. Until 2026-11-26 this table said `cpklhdkoafegnndlafmiceehfloodjgi`, a dev key's ID: a value loaded from it reached GitHub through this folder's sync. |
 | `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings. Not a secret. |
+| `NEXT_PUBLIC_SUPABASE_URL` | `deploy.yml`, `deploy-preview.yml` (the website's build) | Required: they stop without it | The Supabase project's URL, the same as `workit-dev/frontend_env`'s (references don't cross projects). Public. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `deploy.yml`, `deploy-preview.yml` | Required: they stop without it | The project's anon key, the same as `/frontend_env`'s. Public by design. |
+| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | `deploy.yml`, `deploy-preview.yml` | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal; the same as `/frontend_env`'s. Public. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `deploy.yml`, `deploy-preview.yml` | **Not set up**: add it only with the API's `TURNSTILE_SECRET_KEY` | See "Turnstile" below. |
 
 Not in this folder: `DATABASE_URL` and `SCOUT_ENDPOINTS` (the workflows
 read `/api`'s, as `API_DATABASE_URL` and `API_SCOUT_ENDPOINTS`; both
@@ -286,12 +295,16 @@ folder `/api` of environment `dev`" (Layout: `workit-prod`'s folders are in
 `dev`). The CLI fills references in by
 default. The tables above mark each reference.
 
-- **Never use a reference in a folder that syncs.** The `/github` sync
-  wrote `${prod.api.DATABASE_URL}` to GitHub as that text, 24 characters,
-  not as the value (2026-11-21), and Infisical's docs do not say a sync
-  fills references in. Every workflow that reads the database would have
-  failed. A workflow that needs an `/api` value reads its `API_*` copy
-  instead (`workit-prod/api`).
+- **A reference in a folder that syncs names `dev`** (Layout). The
+  `/github` sync wrote `${prod.api.DATABASE_URL}` to GitHub as that text,
+  24 characters, not as the value (2026-11-21): the reference named
+  `prod`, where `workit-prod` keeps no folder, so it never resolved, and
+  the sync sent its text. A reference that names `dev` resolves, and the
+  sync sends the value (checked by the user, 2026-11-28). So a key that two
+  folders need lives once, in the folder that owns it, and the other holds
+  `${dev.<folder>.<KEY>}`. Check a new reference as below (Syncs, "Check a
+  sync without seeing a value"): a value still written `${...}` is a
+  reference that missed.
 - **Copy `/team-computer` and `/ec2-job-alerts` with the CLI** (`infisical
   export --projectId <workit-prod ID> --env dev --path /team-computer
   --format dotenv`), which fills in
@@ -480,7 +493,7 @@ folder to one place:
 | Sync | Scope | Key schema | State (2026-11-28) |
 |---|---|---|---|
 | `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked: GitHub holds the folder's 7 keys as `API_*` |
-| `workit-prod/github` | Repository | none | on, checked: all 8 keys, synced 2026-11-28 |
+| `workit-prod/github` | Repository | none | on, checked: all 11 keys, the three `NEXT_PUBLIC_*` synced 2026-11-29 (KAN-928) |
 | `workit-prod/web` | Repository | `WEB_{{secretKey}}` | off: the folder is empty until `GOOGLE_CLIENT_SECRET` is issued again |
 | `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 5 keys; the 5 `APPLE_*` keys are still to come (Still open) |
 
@@ -529,9 +542,10 @@ a deploy for the first, the extension's next publish for the second.
   in the folder, so an empty key or a placeholder ("TODO") replaces the
   working GitHub copy. A placeholder `CLOUDFLARE_API_TOKEN` stops every
   deploy. Leave a key out until you have its value.
-- **Never put a reference in a folder that syncs** (References): the
+- **A reference in a folder that syncs names `dev`** (References): the
   `/github` sync wrote `DATABASE_URL` and `SCOUT_ENDPOINTS` as their
-  reference text on 2026-11-21, and the check below caught it.
+  reference text on 2026-11-21, since those named `prod`, and the check
+  below caught it.
 - **Check a sync without seeing a value.** The run "Secrets check"
   (https://github.com/workitjobs/workit/actions/runs/44858092532, from
   commit `a5dcec4e`) prints each `API_*`, `WEB_*`, `DATABASE_URL` and
@@ -544,6 +558,13 @@ a deploy for the first, the extension's next publish for the second.
   keys.
 
 ## Still open
+
+- **Delete the website's three old GitHub variables** after the first
+  good deploy of KAN-928 (`gh variable delete <name> -R
+  workitjobs/workit`): `deploy.yml` and `deploy-preview.yml` read
+  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
+  `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` from `/github` since then, and
+  nothing reads the variables.
 
 1. **Replace `FILL_ENGINE_TOKEN`** before it expires on a date nobody
    knows. Make a fine-grained token: resource owner `workitjobs`, only the

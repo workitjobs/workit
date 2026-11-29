@@ -531,7 +531,7 @@ on a developer's Mac.
 
 | # | Workstream | Waits for | v1 | Where it stands (2026-11-14) |
 |---|---|---|---|---|
-| W0 | Move Apply to `workitjobs/apply-agent` | KAN-723 merged into WorkIt's `main` | Yes, first | Not started. KAN-723's first parts are merged (#569, #577, #581); the open `apply-agent/` PRs (#554, #557, #403) merge or hold first |
+| W0 | Move Apply to `workitjobs/apply-agent` | KAN-723 merged into WorkIt's `main` | Yes, first | **On hold** (decided 2026-11-29, KAN-928): Apply stays in WorkIt for now. Section W0 says why, what was built, and how to redo it |
 | W1 | Model route and Usage cap | None | Yes | Built (#577, #587, KAN-837): the Model route, the Usage cap, the 11 kinds (13 with W2's two picks) and the Question types on the server, the student's private values masked in every call, Send report's route (D26), and the run's pause at the Usage cap (`GET /apply-app/usage`). Left: reworded self-ID answers, which wait on the Fill engine saying which answers came from a self-ID fact (D8, section 3.4) |
 | W2 | Filling with no model in the browser | None | Yes | Step 1 built (#590): what Apply can't fill is the student's, in the window's Fix here; a failed field is a Needs-you item with its planned answer; the emailed code's box. Step 2 built (KAN-861): the generic Filler, code only but for two small picks; on the six saved Lever forms it fills 114 of 126 (90%, code only) of the engine's planned answers right, Claude fill 122 (97%), in 5 to 10 times the time. Left: frames other than the top one, and live long-tail postings ("Done when"); any further work stays with the teammate, beside the Fillers they write for each job system |
 | W3 | What the Student build leaves out | None | Yes | Step 1 built (#581); `ask_model` fixed to `workit` (#590). Left: W8's compile flags |
@@ -584,6 +584,47 @@ code that must stay secret lands.
 
 **Done when.** The new repo's CI passes, a Developer checkout runs a form
 to its last page, and WorkIt's CI passes without `apply-agent/`.
+
+**On hold (decided 2026-11-29, KAN-928).** The move was built and
+tested, then held, and Apply stays in WorkIt for now. Why:
+
+- **Development cost.** In the 30 days before, 22% of the PRs that
+  touched Apply (58 of 268) also changed other WorkIt code, and the
+  engine pointer moved 47 times. After the move, each such change is two
+  PRs in two repos, merged in order, and each engine move is two PRs.
+- **GitHub's Free plan.** A private repo has no environments (so the
+  release keys could only be repo secrets, which any branch's workflow
+  reads) and no branch protection. Its CI shares the organization's
+  2,000 free Linux minutes a month, which `fill-engine` alone used up in
+  November 2026 (1,999 minutes).
+- **The later plan.** If WorkIt itself goes private, a separate Apply
+  repo protects nothing more and keeps every cost above. Making WorkIt
+  private needs GitHub Team and a plan for its Mac minutes (11,424 in
+  November 2026, about $700 at list price).
+
+**What was built, kept for the redo.** The private repo
+`workitjobs/apply-agent`, archived (read-only) on 2026-11-29 with no
+secrets left in it, holds a snapshot of Apply with its history (`main` at
+`7098213`, from WorkIt's KAN-928 branch at `7f6821ae7`), and its closed
+PR #1 and branch `KAN-928-move-apply-agent-to-private-repo` hold the
+rest: the engine as the submodule `fill-engine/`, the path fixes for a
+repo of its own (the Repairer, `fill_engine`, `dock_app`, the `.env`),
+CI on Linux, the copy checks of WorkIt's files (`WORKIT_CHECKOUT`), and
+the moved docs. WorkIt's side was #792's commits `a6d68e70c` to
+`b2cb960ba`: the removal, `publish_engine.APP_PUBLIC_KEY`, the
+`/apply-agent/` ignore rule, `publish-app.yml` checking out Apply's
+`main`, and `docs/desktop_app.md`. The prompt route, the developer list,
+the Infisical build values and the reference rule merged without it.
+
+**To redo it** (when the app ships while WorkIt must stay public): unarchive
+the repo (its Settings, or `gh repo unarchive workitjobs/apply-agent`),
+give Infisical's GitHub App access to it again, and sync its secrets
+(`FILL_ENGINE_TOKEN`, `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID`) by reference. Then run
+`git filter-repo --subdirectory-filter apply-agent` on a fresh clone of
+`main`, replay the snapshot repo's commits after its history, take
+WorkIt's side from #792's commits, and fix the hostile job's filter
+(`-k "not on_a_plain_worker and not held_plain_page"`: `not plain` also
+dropped 6 cases that need no plain Worker).
 
 ### W1. Model route and Usage cap
 
@@ -735,10 +776,10 @@ its own instructions or a hostile schema.
 - **The free-form `POST /apply-app/model` went** (2026-11-14), with its
   schema guards, once every call sent a kind.
 - **For developers, built differently:** `ask_model: claude` (and
-  `apply app --max-plan`) runs each kind again: `claude -p` builds its
-  prompt from the checkout's own `backend/app/apply_prompts/`
-  (`apply.local_prompts`), as the route does. The developer prompt route
-  is needed only after W0, when a checkout has no backend beside it
+  `apply app --max-plan`) runs each kind again: `claude -p` fetches its
+  prompt from `POST /apply-app/prompt`, which builds it as `/ask` does,
+  for accounts on the API's `DESKTOP_APP_DEVELOPERS` only (KAN-928,
+  2026-11-28), so a checkout needs no backend beside it after W0
   (`docs/developer_apply_agent_testing_framework.md`).
 - **The kinds**, one for each `ask` call that writes or judges. All 11
   are built on the server (2026-11-14). Each was checked to build the

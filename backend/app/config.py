@@ -28,6 +28,12 @@ def to_asyncpg(url: str) -> str:
     return f"postgresql+asyncpg://{rest}"
 
 
+def _entries(listed: str) -> list[str]:
+    '''a comma-separated list setting (WORKIT_ADMINS, DESKTOP_APP_DEVELOPERS): each entry stripped and
+    lower-cased, empty ones dropped, in order'''
+    return [entry for entry in (e.strip().lower() for e in listed.split(",")) if entry]
+
+
 # env from the root directory
 ENV_FILE = Path(__file__).parents[2] / ".env"
 
@@ -132,9 +138,19 @@ class Settings(BaseSettings):
 
     @property
     def admins(self) -> list[str]:
-        '''WORKIT_ADMINS parsed once for every reader (deps.is_admin, services/fill_report_alerts.py):
-        each entry stripped and lower-cased, empty ones dropped, in order.'''
-        return [entry for entry in (e.strip().lower() for e in self.workit_admins.split(",")) if entry]
+        '''WORKIT_ADMINS parsed once for every reader (deps.is_admin, services/fill_report_alerts.py).'''
+        return _entries(self.workit_admins)
+
+    # WorkIt Auto Apply's developers (D5): emails or account ids, comma-separated, whose Developer checkout
+    # fetches each kind's prompt from POST /apply-app/prompt to run on their own `claude -p` (`apply app
+    # --max-plan`). Not WORKIT_ADMINS: being on that list opens the admin pages, and since 2026-11-28 a
+    # developer joins it for nothing else. Unset, no one gets a prompt.
+    desktop_app_developers: str = ""
+
+    @property
+    def developers(self) -> list[str]:
+        '''DESKTOP_APP_DEVELOPERS parsed (routers/apply_app.py's /prompt).'''
+        return _entries(self.desktop_app_developers)
 
     # Per-account daily caps on the extension's writes (KAN-478, app/services/daily_caps.py): one
     # account in a loop can't fill the database. Past one, the route answers 429. Days are UTC.

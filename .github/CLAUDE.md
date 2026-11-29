@@ -291,9 +291,9 @@ Node's own runner), `npm run build`, then `git diff --exit-code` on
 one self-contained HTML file committed into the Python package so a
 Student build ships it with no Node. So a PR that changes the page's source
 without rebuilding, or rebuilds it differently, fails here. The build bakes
-in Brandfetch's public client id from the repo variable
-`NEXT_PUBLIC_BRANDFETCH_CLIENT_ID`, as `deploy.yml` builds the website with
-it. The committed page is built with it too, so a local rebuild must set it
+in Brandfetch's public client id from the repo secret
+`NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (Infisical's `workit-prod/github`), as
+`deploy.yml` builds the website with it. The committed page is built with it too, so a local rebuild must set it
 (`apply-agent/docs/apply-window.md`), or the diff fails. It runs only when
 the `changes` job's **`apply_window` filter** matches: `apply-agent/window/**`,
 the built page, `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
@@ -360,9 +360,15 @@ one's code and the API on the other's.
   read; delete it after the first good deploy from the `API_*` secrets.
 - **`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (KAN-442) and
-  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` are repo variables, not secrets**: Next
-  inlines them at build time and all are public by design. Setting them as
-  Worker secrets would do nothing. Without the Brandfetch one, every company
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` are repo secrets from Infisical's
+  `workit-prod/github`** (KAN-928, 2026-11-28; repo variables set by hand
+  before). Next inlines them at build time and all are public by design,
+  but Infisical syncs only secrets, so each one lives in one place
+  (`../docs/secrets.md`). GitHub masks them in
+  logs, which changes nothing. `deploy.yml` and `deploy-preview.yml` stop
+  before the build when the Supabase pair is missing: without it the site
+  deploys and no one can sign in. Setting them as Worker secrets would do
+  nothing. Without the Brandfetch one, every company
   logo falls back to what the scraper found. The Turnstile site key and the
   API's `TURNSTILE_SECRET_KEY` go in together: the secret alone makes every
   signup answer 400, since the form then sends no token.

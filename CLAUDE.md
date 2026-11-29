@@ -48,9 +48,10 @@ none.
 - `apply-agent/` — Apply (KAN-534): a Python command-line agent (uv,
   Playwright) that fills job applications in its own Chrome workers, writes
   answers with Claude and never submits in a rehearsal. A developer tool
-  today; KAN-723 designs WorkIt Auto Apply, its downloadable student app,
-  and moves Apply to the private repo `workitjobs/apply-agent`
-  (`docs/desktop_application_auto_apply.md`).
+  today; KAN-723 designs WorkIt Auto Apply, its downloadable student app
+  (`docs/desktop_application_auto_apply.md`). **Apply stays here for now**
+  (decided 2026-11-29): moving it to its own private repo (W0) is on hold,
+  and the design doc's W0 says why and how to redo it.
   It loads the Fill engine from the extension's
   submodule, keeps personal data only in `APPLY_HOME`, never in the repo,
   and has its own glossary and ADRs (`GLOSSARY-MAP.md`). Read
@@ -127,8 +128,9 @@ so a change to the code it runs needs a pull and a restart there: tell the
 user to remind the team, with the steps in `backend/CLAUDE.md`
 (Deployment, "The bank job does not deploy on merge"). Supabase (Authentication → URL
 Configuration) must list each deployed origin's `/auth/callback`, or OAuth
-sign-in bounces. Settings: a `NEXT_PUBLIC_*` value is a GitHub repository
-variable that `deploy.yml` passes to the app's build, and an API value is in
+sign-in bounces. Settings: a `NEXT_PUBLIC_*` value is in Infisical's
+`workit-prod/github`, which syncs it to a GitHub repo secret that `deploy.yml`
+passes to the app's build, and an API value is in
 Infisical's `workit-prod/api`, which syncs to the `API_*` repo secrets that
 `deploy.yml` sends to the Worker (`docs/secrets.md`); each half's
 Deployment section has the rest.
@@ -270,10 +272,10 @@ with the failure it prevents.
 - `docs/developer_apply_agent_testing_framework.md` — partly built:
   how developers test Apply and WorkIt Auto Apply (from source, the built
   app, a rehearsal), what only a Developer checkout has, and how
-  `ask_model: claude` runs the server's prompts (built from the
-  checkout's backend; a prompt route for developer accounts once W0
-  moves Apply out). Read it before changing how a Developer checkout
-  reaches a model or how developers test the app.
+  `ask_model: claude` runs the server's prompts (fetched from
+  `POST /apply-app/prompt`, for the accounts on `DESKTOP_APP_DEVELOPERS`).
+  Read it before changing how a Developer checkout reaches a model or how
+  developers test the app.
 - `docs/scraper_gh_action/plan.md` — KAN-726, built: the scheduled
   scrape runs on a team computer as a self-hosted runner (PR runs stay on
   GitHub's), with keywords from a local Qwen and every vector, jobs and

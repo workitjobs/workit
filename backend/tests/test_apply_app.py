@@ -204,6 +204,32 @@ async def test_an_unknown_kind_or_data_outside_its_model_is_refused_before_anyth
     assert await _row(database, student) is None
 
 
+async def test_a_developer_gets_the_prompt_ask_would_send_and_nothing_counts(student, database, monkeypatch):
+    # Fault: /prompt building other than /ask (no `said`, another kind), calling a model, or counting a call; or a
+    # developer's email matched only in the case typed into DESKTOP_APP_DEVELOPERS.
+    monkeypatch.setattr(get_settings(), "desktop_app_developers", f"lead@example.com, {student.email.upper()}")
+    fake = ScriptedLLM([])
+    fake_models.use(fake)
+    async with _api() as api:
+        reply = await api.post("/apply-app/prompt", json=CHECK)
+    assert reply.status_code == 200, reply.text
+    data = writing.Checked.model_validate(CHECK["data"])
+    built = said(KINDS["writing.check", 1].build(data), data)
+    assert reply.json() == {"size": KINDS["writing.check", 1].size, "system": built.system, "prompt": built.prompt,
+                            "schema": built.schema}
+    assert fake.prompts == []
+    assert await _row(database, student) is None
+
+
+async def test_a_student_not_on_the_developer_list_gets_no_prompt(student, monkeypatch):
+    # Fault: a student, or an admin who isn't a developer, reading WorkIt's prompts (D5).
+    monkeypatch.setattr(get_settings(), "workit_admins", student.email)
+    async with _api() as api:
+        refused = await api.post("/apply-app/prompt", json=CHECK)
+    assert refused.status_code == 403
+    assert "HackSBU" not in refused.text
+
+
 async def test_a_company_account_is_refused(database):
     app.dependency_overrides[get_current_account] = lambda: _account(AccountType.COMPANY)
     try:

@@ -40,6 +40,21 @@ class FakeRun:
         return self._outputs.pop(0)
 
 
+class FakeWorkIt:
+    """Stands in for WorkIt's prompt route (POST /apply-app/prompt): a kind's prompt is its data's values, one a
+    line, on the model size `size` names. `refuse` is raised instead."""
+
+    def __init__(self, size: str = "large", refuse: Exception | None = None):
+        self.size, self.refuse, self.calls = size, refuse, []
+
+    def call(self, method: str, path: str, body=None, timeout=None) -> dict:
+        self.calls.append((method, path, body))
+        if self.refuse:
+            raise self.refuse
+        return {"size": self.size, "system": f"Answer {body['kind']}.",
+                "prompt": "\n".join(str(value) for value in body["data"].values()), "schema": SCHEMA}
+
+
 def ask(claude: ClaudeCLI) -> dict:
     return claude.ask(model="haiku", system="Reply in JSON.", prompt="Is 2 greater than 1?", schema=SCHEMA)
 
@@ -167,7 +182,7 @@ def test_a_kind_opus_refuses_goes_on_sonnet_with_its_postings_description_cut_sh
     every kind, cut the posting's own words that likely tripped it, and leave a line for the fill's Record."""
     posting = '<posting>\n{"company": "Mach", "role": "GNC Intern"}\n<description>\n' + "x" * 5000 + "\n</description>\n</posting>"
     run = FakeRun(FLAGGED, recorded("answer"))
-    claude = ClaudeCLI(run=run)
+    claude = ClaudeCLI(run=run, workit=FakeWorkIt())
 
     claude.ask_kind("probe.typical", PROBE | {"posting": posting})
 
@@ -484,23 +499,27 @@ def test_no_claude_cli_on_the_path_is_a_setup_error(monkeypatch, tmp_path):
 PROBE = {"posting": "Build robots.", "questions": {"q1": "Why us?"}, "school": "Stony Brook", "pronouns": "she/her/hers"}
 
 
-def test_a_kind_runs_on_claude_with_workits_own_prompt_built_here():
-    run = FakeRun(recorded("answer"))
-    ClaudeCLI(run=run).ask_kind("probe.typical", PROBE)
+def test_a_kind_runs_on_claude_with_the_prompt_workit_builds():
+    # Fault: a kind sent at another version than WorkItAsk sends (essays.write is 2), or claude -p given anything
+    # but WorkIt's build of it: the developer would test a prompt no student's call runs.
+    run, workit = FakeRun(recorded("answer")), FakeWorkIt()
+    ClaudeCLI(run=run, workit=workit).ask_kind("essays.write", PROBE)
+    assert workit.calls == [("POST", "/apply-app/prompt", {"kind": "essays.write", "version": 2, "data": PROBE})]
     argv, stdin, _ = run.calls[0]
     assert flag(argv, "--model") == "opus"  # a large kind, on the Best model
-    assert "typical strong computer science student" in flag(argv, "--system-prompt")
-    assert "she/her/hers" in flag(argv, "--system-prompt")
-    assert "Why us?" in stdin and "q1" in json.loads(flag(argv, "--json-schema"))["properties"]["typical"]["properties"]
+    assert flag(argv, "--system-prompt") == "Answer essays.write."
+    assert "Why us?" in stdin and json.loads(flag(argv, "--json-schema")) == SCHEMA
 
 
-def test_a_kind_needs_the_checkouts_backend_and_a_kind_it_has(tmp_path):
-    from apply import local_prompts
+def test_a_kind_needs_a_workit_sign_in_and_a_developer_account():
+    # Fault: --max-plan failing with no word of what to do, signed out or on an account not on DESKTOP_APP_DEVELOPERS.
+    from apply.workit import NotLoggedIn, WorkItError
 
-    with pytest.raises(SetupError, match="backend"):
-        local_prompts.build("probe.typical", {}, backend=tmp_path)
-    with pytest.raises(SetupError, match="no kind"):
-        local_prompts.build("no.such", {})
+    with pytest.raises(SetupError, match="apply login"):
+        ClaudeCLI(run=FakeRun(), workit=FakeWorkIt(refuse=NotLoggedIn())).ask_kind("probe.typical", PROBE)
+    refused = WorkItError("Only WorkIt's developers can fetch a prompt.", 403)
+    with pytest.raises(SetupError, match="DESKTOP_APP_DEVELOPERS"):
+        ClaudeCLI(run=FakeRun(), workit=FakeWorkIt(refuse=refused)).ask_kind("probe.typical", PROBE)
 
 
 def test_a_saved_setup_token_signs_every_call_in_before_the_claude_login(monkeypatch):
@@ -520,7 +539,7 @@ def test_a_saved_setup_token_signs_every_call_in_before_the_claude_login(monkeyp
 
 
 def test_the_best_model_writes_large_kinds_and_the_presubmit_review_unless_turned_off():
-    from apply.local_prompts import model
+    from apply.claude_cli import model
 
     assert [model("essays.write", "large", True), model("presubmit.review", "small", True),
             model("generic_fill.pick", "small", True)] == ["opus", "opus", "haiku"]
@@ -532,7 +551,7 @@ def test_settings_can_put_large_kinds_back_on_sonnet():
 
     run = FakeRun(recorded("answer"))
     assert first_run.set_best_model(False) is False
-    ClaudeCLI(run=run).ask_kind("probe.typical", PROBE)
+    ClaudeCLI(run=run, workit=FakeWorkIt()).ask_kind("probe.typical", PROBE)
     assert flag(run.calls[0][0], "--model") == "sonnet"
     assert first_run.set_best_model(True) is True
 
@@ -541,7 +560,7 @@ def test_near_the_plans_limits_the_best_models_calls_drop_to_sonnet_and_say_so()
     from apply.adapters import UsageReading
 
     run = FakeRun(recorded("answer"), recorded("answer"), recorded("answer"))
-    claude = ClaudeCLI(run=run)
+    claude = ClaudeCLI(run=run, workit=FakeWorkIt())
     claude._reading = UsageReading(five_hour=0.75, weekly=0.2)
     claude.ask_kind("probe.typical", PROBE)
     assert claude_cli.dropped == ("Opus paused: your plan is at 75% of its 5-hour limit, so large calls run on "

@@ -19,8 +19,9 @@ the design doc's section 6 says where each workstream stands). It
 makes every model call through WorkIt's Model route and does no research
 (ADR 0005), downloads the Fill engine encrypted, puts the Worker extension
 on the Chrome Web Store through the Debugger API, and is compiled without
-the developer parts. Apply's code moves to the private repo
-`workitjobs/apply-agent` first (workstream W0). Read
+the developer parts. Moving Apply's code to the private repo
+`workitjobs/apply-agent` (workstream W0) is on hold since 2026-11-29: Apply
+stays here (the design doc's W0 says why). Read
 `../docs/desktop_application_auto_apply.md` before a change toward that:
 it splits the work into workstreams a session can take one at a time.
 `ask_model: workit` is the default (2026-11-14, KAN-723 D5): each text
