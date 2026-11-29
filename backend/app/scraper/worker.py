@@ -708,7 +708,7 @@ async def run_cycle(
                 logger.warning("Drained %d unread boards as failed", drained)
 
             # Signal the writer that all results are in.
-            results_queue.put_nowait(_SENTINEL)
+            await results_queue.put(_SENTINEL)
             await writer_task
 
             # Count changed vs unchanged from the results the writer processed.
