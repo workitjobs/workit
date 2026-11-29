@@ -2164,7 +2164,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   (`jobs/session-store.ts`), as the feed's Load More pages and the rail's
   list do, and ages by `LIST_FRESH_FOR`. The rail checks its list's age on
   every job opened and whenever it goes stale, not once: checked on mount
-  only, it sat on its skeleton for good once the list passed half an hour,
+  only, it sat on its skeleton for good once the list passed its age,
   since it stays mounted. On /jobs it fetches nothing, so a stale list stays
   shown there. **The rail's Load More keeps its pages in `feed-pages`**, which
   `RememberShownList` adds to the first page: written alone, the first page
