@@ -191,8 +191,10 @@ prompts, from the prompt route of the API the checkout points at
 (`APPLY_WORKIT_API`, else the live one), as the signed-in account. Only
 an account on the API's `DESKTOP_APP_DEVELOPERS` gets one; any other gets a
 SetupError that says to ask the team (`claude_cli.NOT_A_DEVELOPER`). To
-test a prompt change on Claude, run the local API and point the checkout
-at it. Large kinds
+test a prompt change on Claude, run the local API with your sign-in email
+on `DESKTOP_APP_DEVELOPERS` in the root `.env` (a line only your computer
+has, which `npm run env` keeps), and point the checkout at it: the local
+API reads its own list, never production's. Large kinds
 (essays, cover letters, story tags) and the Pre-submit review run on
 Opus, the Best model; the other small kinds stay on Haiku. Settings has
 a switch to put them back on Sonnet. Near the plan's limits (70% of the

@@ -111,7 +111,9 @@ Not in this folder: `EMBEDDING_PROVIDER` (**never**: the team computer's
 `.env` is the only one that sets it, so a developer's API stays at `none`
 and makes no vectors), `TURNSTILE_SECRET_KEY` (not set up),
 `GEMINI_API_KEY` (unused), `LOCAL_FILES_DIR` (per computer, not a secret),
-and `SCOUT_API_KEY`, `SCOUT_BASE_URL`, `SCOUT_MODEL`,
+`DESKTOP_APP_DEVELOPERS` (per developer: to test a prompt with `apply app
+--max-plan` on a local API, type your own sign-in email into your root
+`.env`; `npm run env` keeps the line), and `SCOUT_API_KEY`, `SCOUT_BASE_URL`, `SCOUT_MODEL`,
 `SCOUT_REASONING_EFFORT` (a one-model Scout; unused once
 `SCOUT_ENDPOINTS` is set).
 
