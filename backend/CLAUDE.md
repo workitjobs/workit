@@ -423,7 +423,7 @@ Find files with a directory listing; these are the rules for where code goes.
   same build as `/ask` (`_built`, which both call, so a developer's
   `claude -p` runs what a student's call sends), answered as `{size,
   system, prompt, schema}` with no model call and nothing counted, for the
-  accounts on `APPLY_APP_DEVELOPERS` only (`config.developers`, matched by
+  accounts on `DESKTOP_APP_DEVELOPERS` only (`config.developers`, matched by
   `deps.listed` as admins are; 403 to every other, a student never gets a
   prompt, D5). It
   logs the developer and the kind. Apply's `apply app --max-plan` calls it
@@ -2112,7 +2112,7 @@ go then. A change needs to work on Cloudflare only.
   each size runs on the default chain. The
   `AI_*` usage limits are optional (defaults in `app/config.py`).
   `WORKIT_ADMINS` names who reads fill reports; unset, no one can.
-  `APPLY_APP_DEVELOPERS` names who gets WorkIt Auto Apply's prompts
+  `DESKTOP_APP_DEVELOPERS` names who gets WorkIt Auto Apply's prompts
   (`/apply-app/prompt`); unset, no one does.
   `TURNSTILE_SECRET_KEY` turns on signup's CAPTCHA check, and goes in only
   with the web build's `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: without the site

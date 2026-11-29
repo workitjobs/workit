@@ -27,7 +27,7 @@ const FORWARDED = [
   "WORKIT_ADMINS",
   // Who fetches WorkIt Auto Apply's prompts (routers/apply_app.py's
   // /prompt); unset, no one does
-  "APPLY_APP_DEVELOPERS",
+  "DESKTOP_APP_DEVELOPERS",
   "SCOUT_ENDPOINTS",
   "SCOUT_ENDPOINTS_LARGE",
   "SCOUT_ENDPOINTS_SMALL",

@@ -206,8 +206,8 @@ async def test_an_unknown_kind_or_data_outside_its_model_is_refused_before_anyth
 
 async def test_a_developer_gets_the_prompt_ask_would_send_and_nothing_counts(student, database, monkeypatch):
     # Fault: /prompt building other than /ask (no `said`, another kind), calling a model, or counting a call; or a
-    # developer's email matched only in the case typed into APPLY_APP_DEVELOPERS.
-    monkeypatch.setattr(get_settings(), "apply_app_developers", f"lead@example.com, {student.email.upper()}")
+    # developer's email matched only in the case typed into DESKTOP_APP_DEVELOPERS.
+    monkeypatch.setattr(get_settings(), "desktop_app_developers", f"lead@example.com, {student.email.upper()}")
     fake = ScriptedLLM([])
     fake_models.use(fake)
     async with _api() as api:

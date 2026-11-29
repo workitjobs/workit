@@ -39,7 +39,7 @@ other adapter but `claude` refuses a kind with a SetupError
 `claude` runs a kind with its prompt from WorkIt's prompt route
 (`POST /apply-app/prompt`, "The Best model on your own plan" below), so it
 needs no backend beside Apply, but a WorkIt account on the API's
-`APPLY_APP_DEVELOPERS` (`../../docs/developer_apply_agent_testing_framework.md`).
+`DESKTOP_APP_DEVELOPERS` (`../../docs/developer_apply_agent_testing_framework.md`).
 A kind call is a wait the tile shows with Resume (`stuck.Waits.ask_kind`), but its HTTP call
 can't be cut short: Resume takes effect once WorkIt answers or the call times out.
 `as_applicant.ask_kind` adds the pronouns and the school to the data, and
@@ -189,7 +189,7 @@ uv run keyring set apply-gemini generativelanguage.googleapis.com
 With `--max-plan`, the window's asks run on `claude -p` with WorkIt's
 prompts, from the prompt route of the API the checkout points at
 (`APPLY_WORKIT_API`, else the live one), as the signed-in account. Only
-an account on the API's `APPLY_APP_DEVELOPERS` gets one; any other gets a
+an account on the API's `DESKTOP_APP_DEVELOPERS` gets one; any other gets a
 SetupError that says to ask the team (`claude_cli.NOT_A_DEVELOPER`). To
 test a prompt change on Claude, run the local API and point the checkout
 at it. Large kinds

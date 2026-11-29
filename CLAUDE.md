@@ -271,7 +271,7 @@ with the failure it prevents.
   how developers test Apply and WorkIt Auto Apply (from source, the built
   app, a rehearsal), what only a Developer checkout has, and how
   `ask_model: claude` runs the server's prompts (fetched from
-  `POST /apply-app/prompt`, for the accounts on `APPLY_APP_DEVELOPERS`).
+  `POST /apply-app/prompt`, for the accounts on `DESKTOP_APP_DEVELOPERS`).
   Read it before changing how a Developer checkout reaches a model or how
   developers test the app.
 - `docs/scraper_gh_action/plan.md` — KAN-726, built: the scheduled

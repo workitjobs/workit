@@ -46,7 +46,7 @@ POST /apply-app/prompt  AskCall {kind, version?, data} -> BuiltPrompt {size,
      body, for a Developer checkout's own `claude -p` (`apply app
      --max-plan`), which has no backend beside it once Apply is its own repo
      (W0). No model is called and nothing counts.
-       403  not a student's account, or one not on APPLY_APP_DEVELOPERS:
+       403  not a student's account, or one not on DESKTOP_APP_DEVELOPERS:
             a student never gets a prompt (D5).
        422  as `/ask`.
 GET  /apply-app/usage  UsageNow {used, cap, resets_at, bank_version}: today's

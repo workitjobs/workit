@@ -207,7 +207,7 @@ BEST = "opus"  # the Best model (GLOSSARY): every large kind, and BEST_SMALL
 BEST_SMALL = {"presubmit.review"}  # the last read of a form before it is sent
 # A developer's account gets WorkIt's prompts only once the team adds it to the API's list (D5).
 NOT_A_DEVELOPER = ("--max-plan runs WorkIt's prompts, which only WorkIt's developers get: ask the team to add your "
-                   "WorkIt sign-in email to APPLY_APP_DEVELOPERS (WorkIt's docs/secrets.md)")
+                   "WorkIt sign-in email to DESKTOP_APP_DEVELOPERS (WorkIt's docs/secrets.md)")
 
 
 def model(kind: str, size: str, best: bool) -> str:

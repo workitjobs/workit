@@ -22,7 +22,7 @@ WorkIt's server (D5).
    files to your own account once.
 3. Optional: Claude Code with your own plan (`--max-plan`, a rehearsal's
    Claude fill; `--max-plan` also needs your WorkIt account on the API's
-   `APPLY_APP_DEVELOPERS`, below), and read access to `workitjobs/fill-engine` (engine work
+   `DESKTOP_APP_DEVELOPERS`, below), and read access to `workitjobs/fill-engine` (engine work
    and Apply's tests). Without that access a checkout runs WorkIt's engine.
 
 **Once per checkout** (from `apply-agent/`, `apply-agent/README.md`):
@@ -192,7 +192,7 @@ included (`@NAME@`, D8): the app puts the values back into the answer, as
 it does for `/ask`. The Student build never calls it: `claude -p` is a
 developer part (`build.DEVELOPER`).
 
-- **Who is a developer: a setting, `APPLY_APP_DEVELOPERS`** (decided
+- **Who is a developer: a setting, `DESKTOP_APP_DEVELOPERS`** (decided
   2026-11-28): emails or account IDs, comma-separated, as `WORKIT_ADMINS`
   is, in the API's secrets (Infisical's `workit-prod/api`, and the root
   `.env` for a local API; `docs/secrets.md`). Every other account gets

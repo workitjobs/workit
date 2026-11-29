@@ -29,7 +29,7 @@ def to_asyncpg(url: str) -> str:
 
 
 def _entries(listed: str) -> list[str]:
-    '''a comma-separated list setting (WORKIT_ADMINS, APPLY_APP_DEVELOPERS): each entry stripped and
+    '''a comma-separated list setting (WORKIT_ADMINS, DESKTOP_APP_DEVELOPERS): each entry stripped and
     lower-cased, empty ones dropped, in order'''
     return [entry for entry in (e.strip().lower() for e in listed.split(",")) if entry]
 
@@ -145,12 +145,12 @@ class Settings(BaseSettings):
     # fetches each kind's prompt from POST /apply-app/prompt to run on their own `claude -p` (`apply app
     # --max-plan`). Not WORKIT_ADMINS: being on that list opens the admin pages, and since 2026-11-28 a
     # developer joins it for nothing else. Unset, no one gets a prompt.
-    apply_app_developers: str = ""
+    desktop_app_developers: str = ""
 
     @property
     def developers(self) -> list[str]:
-        '''APPLY_APP_DEVELOPERS parsed (routers/apply_app.py's /prompt).'''
-        return _entries(self.apply_app_developers)
+        '''DESKTOP_APP_DEVELOPERS parsed (routers/apply_app.py's /prompt).'''
+        return _entries(self.desktop_app_developers)
 
     # Per-account daily caps on the extension's writes (KAN-478, app/services/daily_caps.py): one
     # account in a loop can't fill the database. Past one, the route answers 429. Days are UTC.

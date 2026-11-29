@@ -737,7 +737,7 @@ its own instructions or a hostile schema.
 - **For developers, built differently:** `ask_model: claude` (and
   `apply app --max-plan`) runs each kind again: `claude -p` fetches its
   prompt from `POST /apply-app/prompt`, which builds it as `/ask` does,
-  for accounts on the API's `APPLY_APP_DEVELOPERS` only (KAN-928,
+  for accounts on the API's `DESKTOP_APP_DEVELOPERS` only (KAN-928,
   2026-11-28), so a checkout needs no backend beside it after W0
   (`docs/developer_apply_agent_testing_framework.md`).
 - **The kinds**, one for each `ask` call that writes or judges. All 11

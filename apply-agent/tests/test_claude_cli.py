@@ -512,13 +512,13 @@ def test_a_kind_runs_on_claude_with_the_prompt_workit_builds():
 
 
 def test_a_kind_needs_a_workit_sign_in_and_a_developer_account():
-    # Fault: --max-plan failing with no word of what to do, signed out or on an account not on APPLY_APP_DEVELOPERS.
+    # Fault: --max-plan failing with no word of what to do, signed out or on an account not on DESKTOP_APP_DEVELOPERS.
     from apply.workit import NotLoggedIn, WorkItError
 
     with pytest.raises(SetupError, match="apply login"):
         ClaudeCLI(run=FakeRun(), workit=FakeWorkIt(refuse=NotLoggedIn())).ask_kind("probe.typical", PROBE)
     refused = WorkItError("Only WorkIt's developers can fetch a prompt.", 403)
-    with pytest.raises(SetupError, match="APPLY_APP_DEVELOPERS"):
+    with pytest.raises(SetupError, match="DESKTOP_APP_DEVELOPERS"):
         ClaudeCLI(run=FakeRun(), workit=FakeWorkIt(refuse=refused)).ask_kind("probe.typical", PROBE)
 
 
