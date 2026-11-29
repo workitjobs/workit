@@ -114,7 +114,7 @@ class Claude(Protocol):
     def ask_kind(self, kind: str, data: dict) -> dict:
         """The structured answer to one of WorkIt's kinds ("writing.check"): WorkIt builds its prompt
         from `data` (D5, KAN-723; backend/app/apply_prompts/). `ask_model: workit` runs one, and so does
-        `claude`, with the prompt built from this checkout's backend (apply.local_prompts); Groq and Gemini
+        `claude`, with the prompt from WorkIt's prompt route (POST /apply-app/prompt); Groq and Gemini
         raise SetupError (NEEDS_WORKIT). Raises UsageLimitHit at WorkIt's Usage cap."""
         ...
 
@@ -210,8 +210,8 @@ def lean(claude) -> bool:
 
 
 # A kind's prompt is on WorkIt's server (D5), so Groq and Gemini directly can't run it. ask_model: workit
-# can, and so can claude, which builds it from this checkout's backend (apply.local_prompts; after W0, the
-# developer prompt route: ../docs/developer_apply_agent_testing_framework.md).
+# can, and so can claude, which fetches it from WorkIt's prompt route, for WorkIt's developers only
+# (../docs/developer_apply_agent_testing_framework.md).
 NEEDS_WORKIT = ("{kind}'s prompt is on WorkIt's server: set ask_model: workit in policies.yaml "
                 "(a developer's own API with APPLY_WORKIT_API), and sign in with uv run apply login")
 

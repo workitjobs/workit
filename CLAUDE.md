@@ -270,10 +270,10 @@ with the failure it prevents.
 - `docs/developer_apply_agent_testing_framework.md` — partly built:
   how developers test Apply and WorkIt Auto Apply (from source, the built
   app, a rehearsal), what only a Developer checkout has, and how
-  `ask_model: claude` runs the server's prompts (built from the
-  checkout's backend; a prompt route for developer accounts once W0
-  moves Apply out). Read it before changing how a Developer checkout
-  reaches a model or how developers test the app.
+  `ask_model: claude` runs the server's prompts (fetched from
+  `POST /apply-app/prompt`, for the accounts on `APPLY_APP_DEVELOPERS`).
+  Read it before changing how a Developer checkout reaches a model or how
+  developers test the app.
 - `docs/scraper_gh_action/plan.md` — KAN-726, built: the scheduled
   scrape runs on a team computer as a self-hosted runner (PR runs stay on
   GitHub's), with keywords from a local Qwen and every vector, jobs and

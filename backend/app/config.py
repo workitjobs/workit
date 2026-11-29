@@ -136,6 +136,17 @@ class Settings(BaseSettings):
         each entry stripped and lower-cased, empty ones dropped, in order.'''
         return [entry for entry in (e.strip().lower() for e in self.workit_admins.split(",")) if entry]
 
+    # WorkIt Auto Apply's developers (D5): emails or account ids, comma-separated, whose Developer checkout
+    # fetches each kind's prompt from POST /apply-app/prompt to run on their own `claude -p` (`apply app
+    # --max-plan`). Not WORKIT_ADMINS: being on that list opens the admin pages, and since 2026-11-28 a
+    # developer joins it for nothing else. Unset, no one gets a prompt.
+    apply_app_developers: str = ""
+
+    @property
+    def developers(self) -> list[str]:
+        '''APPLY_APP_DEVELOPERS parsed as `admins` is: stripped, lower-cased, empty entries dropped.'''
+        return [entry for entry in (e.strip().lower() for e in self.apply_app_developers.split(",")) if entry]
+
     # Per-account daily caps on the extension's writes (KAN-478, app/services/daily_caps.py): one
     # account in a loop can't fill the database. Past one, the route answers 429. Days are UTC.
     fill_report_daily_cap: int = 30

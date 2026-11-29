@@ -36,10 +36,10 @@ pre-submit review can be the call that reaches it, and a pause at submit
 filled that form again after the reset. Every
 other adapter but `claude` refuses a kind with a SetupError
 (`adapters.NEEDS_WORKIT`): Groq and Gemini directly have no prompt for it.
-`claude` runs a kind with its prompt built from this checkout's backend
-(`apply.local_prompts`, "The Best model on your own plan" below), so it
-needs `backend/` beside Apply; after W0 it needs the developer prompt route
-(`../../docs/developer_apply_agent_testing_framework.md`).
+`claude` runs a kind with its prompt from WorkIt's prompt route
+(`POST /apply-app/prompt`, "The Best model on your own plan" below), so it
+needs no backend beside Apply, but a WorkIt account on the API's
+`APPLY_APP_DEVELOPERS` (`../../docs/developer_apply_agent_testing_framework.md`).
 A kind call is a wait the tile shows with Resume (`stuck.Waits.ask_kind`), but its HTTP call
 can't be cut short: Resume takes effect once WorkIt answers or the call times out.
 `as_applicant.ask_kind` adds the pronouns and the school to the data, and
@@ -187,7 +187,12 @@ uv run keyring set apply-gemini generativelanguage.googleapis.com
 ## The Best model on your own plan (`apply app --max-plan`)
 
 With `--max-plan`, the window's asks run on `claude -p` with WorkIt's
-prompts built from this checkout (`apply.local_prompts`). Large kinds
+prompts, from the prompt route of the API the checkout points at
+(`APPLY_WORKIT_API`, else the live one), as the signed-in account. Only
+an account on the API's `APPLY_APP_DEVELOPERS` gets one; any other gets a
+SetupError that says to ask the team (`claude_cli.NOT_A_DEVELOPER`). To
+test a prompt change on Claude, run the local API and point the checkout
+at it. Large kinds
 (essays, cover letters, story tags) and the Pre-submit review run on
 Opus, the Best model; the other small kinds stay on Haiku. Settings has
 a switch to put them back on Sonnet. Near the plan's limits (70% of the

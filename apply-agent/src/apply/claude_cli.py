@@ -201,6 +201,17 @@ def stream_claude(argv: list[str], stdin: str, env: dict, cwd: Path) -> Iterator
 BEST_FIVE_HOUR, BEST_WEEKLY = 0.70, 0.60
 # Why the latest kind that would have run on the Best model ran on Sonnet instead; None once one ran on it.
 dropped: str | None = None
+MODELS = {"large": "sonnet", "small": "haiku"}  # Apply's Sonnet and Haiku calls (WorkIt's Kind.size)
+BEST = "opus"  # the Best model (GLOSSARY): every large kind, and BEST_SMALL
+BEST_SMALL = {"presubmit.review"}  # the last read of a form before it is sent
+# A developer's account gets WorkIt's prompts only once the team adds it to the API's list (D5).
+NOT_A_DEVELOPER = ("--max-plan runs WorkIt's prompts, which only WorkIt's developers get: ask the team to add your "
+                   "WorkIt sign-in email to APPLY_APP_DEVELOPERS (WorkIt's docs/secrets.md)")
+
+
+def model(kind: str, size: str, best: bool) -> str:
+    """The Claude model `kind`, of `size`, runs on: with `best`, a large kind and BEST_SMALL run on the Best model."""
+    return BEST if best and (size == "large" or kind in BEST_SMALL) else MODELS[size]
 
 
 class ClaudeCLI:
@@ -208,31 +219,59 @@ class ClaudeCLI:
     rate_limit_event updates the usage reading."""
 
     def __init__(self, run: Run = run_claude, now: Callable[[], datetime] = datetime.now, stream: Stream = stream_claude,
-                 endpoint: Callable = cdp_endpoint):
+                 endpoint: Callable = cdp_endpoint, workit=None):
         """`endpoint(page)` is where Playwright MCP attaches to the browser of a
-        page a Worker opened."""
+        page a Worker opened. `workit` (apply.workit.WorkIt, made at the first
+        kind) builds each kind's prompt."""
         self._run = run
         self._stream = stream
         self._endpoint = endpoint
         self._now = now
+        self._workit = workit
         self._reading: UsageReading | None = None
         self._lock = threading.Lock()
         self._spent = threading.local()  # tokens used by each thread's calls
 
     def ask_kind(self, kind: str, data: dict) -> dict:
-        """`kind` on `claude -p`, its prompt built here from WorkIt's own (apply.local_prompts): `apply app
-        --max-plan`, on the developer's own Claude plan."""
-        from apply import first_run, local_prompts
+        """`kind` on `claude -p`, its prompt as WorkIt's Model route builds it (POST /apply-app/prompt, D5): `apply
+        app --max-plan`, on the developer's own Claude plan."""
+        from apply import first_run
 
-        model, built = local_prompts.build(kind, data, best=first_run.best_model())
-        if model == local_prompts.BEST:
-            model = self._best_or_sonnet(kind)
+        built = self._prompt(kind, data)
+        on = model(kind, built["size"], first_run.best_model())
+        if on == BEST:
+            on = self._best_or_sonnet(kind)
 
         def trimmed() -> tuple[str, str]:
-            again = local_prompts.build(kind, _trimmed(data), best=first_run.best_model())[1]
-            return again.system, again.prompt
-        return self.ask(model=model, system=built.system, prompt=built.prompt, schema=built.schema, again=trimmed,
-                        kind=kind)
+            again = self._prompt(kind, _trimmed(data))
+            return again["system"], again["prompt"]
+        return self.ask(model=on, system=built["system"], prompt=built["prompt"], schema=built["schema"],
+                        again=trimmed, kind=kind)
+
+    def _prompt(self, kind: str, data: dict) -> dict:
+        """WorkIt's build of `kind` from `data` ({size, system, prompt, schema}), at the version WorkItAsk sends."""
+        from apply.ask_model import VERSIONS
+        from apply.workit import (
+            LoginExpired,
+            NotLoggedIn,
+            Unreachable,
+            WorkIt,
+            WorkItError,
+        )
+
+        with self._lock:
+            self._workit = self._workit or WorkIt()
+        try:
+            return self._workit.call("POST", "/apply-app/prompt",
+                                     {"kind": kind, "version": VERSIONS.get(kind, 1), "data": data})
+        except (NotLoggedIn, LoginExpired):
+            raise SetupError("--max-plan gets WorkIt's prompts as your WorkIt account: run uv run apply login") from None
+        except Unreachable as e:
+            raise ClaudeError(f"WorkIt's prompt route: {e}") from None
+        except WorkItError as e:
+            if e.status == 403:
+                raise SetupError(NOT_A_DEVELOPER) from None
+            raise ClaudeError(f"WorkIt's prompt route refused {kind}: {e}") from None
 
     def ask(self, *, model: str, system: str, prompt: str, schema: dict,
             again: Callable[[], tuple[str, str]] | None = None, kind: str = "ask") -> dict:

@@ -107,8 +107,8 @@ class NoRepairs:
 
 def asking(policies: dict, environ=os.environ):
     """Who answers the run's asks: WorkIt's Model route, under its Usage cap. A Developer checkout's `apply app
-    --max-plan` asks `claude -p` instead, on the developer's own Claude plan, with WorkIt's prompts built from the
-    checkout's backend (apply.local_prompts); its usage is the plan's 5-hour and weekly windows."""
+    --max-plan` asks `claude -p` instead, on the developer's own Claude plan, with WorkIt's prompts from its prompt route
+    (POST /apply-app/prompt, developers only); its usage is the plan's 5-hour and weekly windows."""
     if not build.STUDENT and environ.get(MAX_PLAN):
         return live_claude({**policies, "ask_model": "claude"})
     return live_claude(policies, NoClaude())

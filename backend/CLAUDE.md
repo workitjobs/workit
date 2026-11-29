@@ -418,7 +418,15 @@ Find files with a directory listing; these are the rules for where code goes.
   answer. It passes the seam the student's identity without the name
   (the name is the app's to replace, D8, by its exact value: the design
   doc's section 3.4), and the seam puts the masked
-  email, phone and links back into the answer (`Masked`). **The Fill
+  email, phone and links back into the answer (`Masked`). **`POST
+  /apply-app/prompt` is a developer's** (KAN-928): the same body and the
+  same build as `/ask` (`_built`, which both call, so a developer's
+  `claude -p` runs what a student's call sends), answered as `{size,
+  system, prompt, schema}` with no model call and nothing counted, for the
+  accounts on `APPLY_APP_DEVELOPERS` only (`config.developers`, parsed as
+  `admins` is; 403 to every other, a student never gets a prompt, D5). It
+  logs the developer and the kind. Apply's `apply app --max-plan` calls it
+  (`../docs/developer_apply_agent_testing_framework.md`). **The Fill
   engine's download** (KAN-836, W7, D3 and D27) is two routes here:
   `GET /apply-app/engine?app_version=` answers the build made for the
   nearest app version at or below the app's (`engine_builds.newest_fit`),
@@ -2103,6 +2111,8 @@ go then. A change needs to work on Cloudflare only.
   each size runs on the default chain. The
   `AI_*` usage limits are optional (defaults in `app/config.py`).
   `WORKIT_ADMINS` names who reads fill reports; unset, no one can.
+  `APPLY_APP_DEVELOPERS` names who gets WorkIt Auto Apply's prompts
+  (`/apply-app/prompt`); unset, no one does.
   `TURNSTILE_SECRET_KEY` turns on signup's CAPTCHA check, and goes in only
   with the web build's `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: without the site
   key the form sends no token, and every signup answers 400. Neither was

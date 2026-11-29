@@ -1,13 +1,12 @@
 # Developer Apply agent testing framework (KAN-723, KAN-845)
 
 **Status (2026-11-28): partly built; the workflow below is checked.** A developer runs WorkIt's prompts
-on Claude again: `claude -p` builds each kind's prompt from this
-checkout's `backend/app/apply_prompts/` (`apply.local_prompts`), as
-`POST /apply-app/ask` builds it. The prompt route below is not built. It
-is needed only after W0 moves Apply to `workitjobs/apply-agent`, where a
-checkout has no `backend/` beside it. This doc records how developers test
-Apply and WorkIt Auto Apply now that its prompts live on WorkIt's server
-(D5).
+on Claude again: `claude -p` fetches each kind's prompt from the API it
+points at, `POST /apply-app/prompt` (KAN-928, below), which builds it as
+`POST /apply-app/ask` does. So a checkout needs no `backend/` beside it,
+as after W0 moves Apply to `workitjobs/apply-agent`. This doc records how
+developers test Apply and WorkIt Auto Apply now that its prompts live on
+WorkIt's server (D5).
 
 ## The workflow, step by step
 
@@ -22,7 +21,8 @@ Apply and WorkIt Auto Apply now that its prompts live on WorkIt's server
    Supabase project is production. `uv run apply upload` sends your own
    files to your own account once.
 3. Optional: Claude Code with your own plan (`--max-plan`, a rehearsal's
-   Claude fill), and read access to `workitjobs/fill-engine` (engine work
+   Claude fill; `--max-plan` also needs your WorkIt account on the API's
+   `APPLY_APP_DEVELOPERS`, below), and read access to `workitjobs/fill-engine` (engine work
    and Apply's tests). Without that access a checkout runs WorkIt's engine.
 
 **Once per checkout** (from `apply-agent/`, `apply-agent/README.md`):
@@ -97,7 +97,7 @@ In the window from source, these choose where the work goes:
 |---|---|---|
 | WorkIt's live Model route | nothing (`ask_model: workit`) | Each call goes to `api.workitjobs.ai` as the signed-in account, under its Usage cap |
 | A backend change, such as a prompt | `APPLY_WORKIT_API=http://localhost:8000`, with the API running | Each call goes to your API, with the model keys in the root `.env` |
-| Prompts on Claude, with no Usage cap | `uv run apply app --max-plan`, or `ask_model: claude` in `policies.yaml` for every command | `claude -p` runs on your own plan, with the prompts built from this checkout's backend (`apply-agent/docs/ask-model.md`) |
+| Prompts on Claude, with no Usage cap | `uv run apply app --max-plan`, or `ask_model: claude` in `policies.yaml` for every command | `claude -p` runs on your own plan, with each prompt from the prompt route of the API it points at (`apply-agent/docs/ask-model.md`) |
 | The engine download | `fill_engine: workit` in `policies.yaml`, or a checkout with no engine submodule | Apply downloads WorkIt's signed engine, as the Student build does (`apply-agent/docs/fill-engine.md`) |
 | Another engine checkout | `APPLY_FILL_ENGINE=<folder>` | Apply loads that folder's `dist/engine.js` |
 | No Worker setup | `plain_chrome: testing` in `policies.yaml` | Workers run on Chrome for Testing, and first run skips the seed |
@@ -168,17 +168,6 @@ a page (Claude fill, Rescue, Ask Claude):
   profile changes with each developer's answers. A developer account
   whose WorkIt data starts as the sample's would give each developer a
   known Test Person in the window again.
-- **`POST /apply-app/prompt {kind, version, data}`**, needed once W0 moves
-  Apply out of this repo. It has the same body as `/apply-app/ask`, builds
-  the prompt as `/ask` does and answers `{model, system, prompt, schema}`
-  without calling a model, so nothing counts against the Usage cap. Only
-  developer accounts may call it, and every other account gets 403. The list
-  is a setting (for example `APPLY_APP_DEVELOPERS`, account ids in the API's
-  secrets), so adding a developer needs no migration and no app deploy.
-  The Developer checkout's `claude` provider then fetches each prompt from
-  the route in place of `apply.local_prompts`. The prompts stay as the
-  server built them, placeholders included (`@NAME@`, D8): the app puts the
-  values back into the answer, as it does for `/ask`.
 - **Replay:** run a captured `{kind, version, data}` against the server's
   prompts, to compare a prompt change on the same form.
 - **A developer Usage cap** of its own, so testing does not spend the
@@ -189,8 +178,28 @@ a page (Claude fill, Rescue, Ask Claude):
 - **A beta channel for testers** (W8 step 3), and a notarized download
   that opens on a Mac that never built the app (W8 step 2).
 
-## Not decided
+## The prompt route (built 2026-11-28, KAN-928)
 
-- Whether the developer list is a setting or a flag on the account
-  (Supabase `app_metadata`).
-- Whether `/apply-app/prompt` logs which developer fetched which kind.
+`POST /apply-app/prompt {kind, version, data}` has the same body as
+`/apply-app/ask`, builds the prompt with the same code (`_built` in
+`backend/app/routers/apply_app.py`) and answers `{size, system, prompt,
+schema}` without calling a model, so nothing counts against the Usage
+cap. The Developer checkout's `claude` provider (`ClaudeCLI.ask_kind`)
+sends each kind there, at the version `ask_model: workit` sends, and runs
+what comes back with `claude -p`, on the model `claude_cli.model` picks
+for its size. The prompts stay as the server built them, placeholders
+included (`@NAME@`, D8): the app puts the values back into the answer, as
+it does for `/ask`. The Student build never calls it: `claude -p` is a
+developer part (`build.DEVELOPER`).
+
+- **Who is a developer: a setting, `APPLY_APP_DEVELOPERS`** (decided
+  2026-11-28): emails or account IDs, comma-separated, as `WORKIT_ADMINS`
+  is, in the API's secrets (Infisical's `workit-prod/api`, and the root
+  `.env` for a local API; `docs/secrets.md`). Every other account gets
+  403, and Apply says to ask the team. Adding a developer is an Infisical
+  edit and a deploy: no migration and no app release. Not `WORKIT_ADMINS`:
+  that list opens the admin pages, and a developer no longer joins it to
+  sign in (`apply-agent/docs/workit.md`). Not a flag in Supabase's
+  `app_metadata`: setting one needs a script with the service key.
+- **Each fetch is logged** with the developer's account id and the kind,
+  never the prompt, as `/ask` logs its calls.

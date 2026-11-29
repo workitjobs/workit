@@ -6,7 +6,7 @@ carries a prompt or a schema. The free-form call that did, with its schema
 checks, went once every kind was built on the server (2026-11-14)."""
 
 import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
@@ -45,6 +45,18 @@ class ModelAnswer(BaseModel):
     # Tokens this call spent, every provider tried included.
     tokens: int
     usage: Usage
+
+
+class BuiltPrompt(BaseModel):
+    """A kind's prompt as POST /apply-app/ask builds it, for a developer's
+    own `claude -p` (POST /apply-app/prompt): the size of model it runs on,
+    and the system prompt, prompt and schema `/ask` would send."""
+
+    size: Literal["large", "small"]
+    system: str
+    prompt: str
+    # Sent as "schema": a field of that name would shadow BaseModel's own.
+    answer_schema: dict[str, Any] = Field(serialization_alias="schema")
 
 
 class SignInStart(BaseModel):

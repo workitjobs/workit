@@ -41,6 +41,14 @@ ModelAnswer {answer, tokens, usage}.
        503  with Retry-After: every model is busy, out of quota or down, or
             the API's model settings are wrong (a key, a model name).
      The tokens a failed call spent still count.
+POST /apply-app/prompt  AskCall {kind, version?, data} -> BuiltPrompt {size,
+     system, prompt, schema}: the prompt `/ask` would build from the same
+     body, for a Developer checkout's own `claude -p` (`apply app
+     --max-plan`), which has no backend beside it once Apply is its own repo
+     (W0). No model is called and nothing counts.
+       403  not a student's account, or one not on APPLY_APP_DEVELOPERS:
+            a student never gets a prompt (D5).
+       422  as `/ask`.
 GET  /apply-app/usage  UsageNow {used, cap, resets_at, bank_version}: today's
      tokens, and the version of the student's Answer bank (W11, 0 with none),
      so the app, which asks before each Application, knows when its copy in
@@ -107,8 +115,8 @@ POST /apply-app/engine-key  EngineKeyAsk {key_id, expires_at} -> EngineKey {key}
      session's token makes another key, which opens nothing.
        410  past expires_at, or an expires_at further off than KEY_TTL.
 
-Logs name the student, the call's kind and model size, and its tokens;
-never a prompt or an answer.
+Logs name the student, the call's kind and model size, and its tokens (a
+prompt fetch, the developer and the kind); never a prompt or an answer.
 """
 
 import base64
@@ -127,7 +135,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from workit_scout.llm import LLM, InvalidReply, RequestTooLarge, ScoutUnavailable
 
-from app.apply_prompts import KINDS, guides, said
+from app.apply_prompts import KINDS, Built, Kind, guides, said
 from app.config import get_settings
 from app.db import get_session, get_supabase
 from app.deps import get_current_account, is_admin
@@ -141,6 +149,7 @@ from app.schemas.apply_app import (
     AppProfile,
     AppSession,
     AskCall,
+    BuiltPrompt,
     EngineDownload,
     EngineKey,
     EngineKeyAsk,
@@ -504,6 +513,29 @@ async def ask(
     large: LLM = Depends(get_large_llm),
     small: LLM = Depends(get_small_llm),
 ) -> ModelAnswer:
+    kind, built = _built(body)
+    messages = [{"role": "system", "content": built.system}, {"role": "user", "content": built.prompt}]
+    return await _call(db, account, small if kind.size == "small" else large, messages, built.schema,
+                       kind.name, kind.size)
+
+
+def _developer(account: AuthenticatedAccount = Depends(_student)) -> AuthenticatedAccount:
+    allowed = set(get_settings().developers)
+    if str(account.email).lower() not in allowed and str(account.id).lower() not in allowed:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only WorkIt's developers can fetch a prompt.")
+    return account
+
+
+@router.post("/prompt")
+async def prompt(body: AskCall, account: AuthenticatedAccount = Depends(_developer)) -> BuiltPrompt:
+    kind, built = _built(body)
+    logger.info("Prompt route: developer %s fetched %s", account.id, kind.name)
+    return BuiltPrompt(size=kind.size, system=built.system, prompt=built.prompt, answer_schema=built.schema)
+
+
+def _built(body: AskCall) -> tuple[Kind, Built]:
+    """`body`'s kind and its prompt, built from its data: the one build `/ask` and `/prompt` share, so a
+    developer's `claude -p` runs what a student's call sends."""
     kind = KINDS.get((body.kind, body.version))
     if kind is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"No kind {body.kind!r} at version {body.version}.")
@@ -512,10 +544,7 @@ async def ask(
     except ValidationError as e:
         raise RequestValidationError([{**error, "loc": ("body", "data", *error["loc"])}
                                       for error in e.errors(include_url=False, include_context=False, include_input=False)]) from None
-    built = said(kind.build(data), data) if kind.applicant else kind.build(data)
-    messages = [{"role": "system", "content": built.system}, {"role": "user", "content": built.prompt}]
-    return await _call(db, account, small if kind.size == "small" else large, messages, built.schema,
-                       kind.name, kind.size)
+    return kind, (said(kind.build(data), data) if kind.applicant else kind.build(data))
 
 
 async def _call(db: AsyncSession, account: AuthenticatedAccount, llm: LLM, messages: list[dict[str, str]],

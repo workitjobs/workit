@@ -735,10 +735,10 @@ its own instructions or a hostile schema.
 - **The free-form `POST /apply-app/model` went** (2026-11-14), with its
   schema guards, once every call sent a kind.
 - **For developers, built differently:** `ask_model: claude` (and
-  `apply app --max-plan`) runs each kind again: `claude -p` builds its
-  prompt from the checkout's own `backend/app/apply_prompts/`
-  (`apply.local_prompts`), as the route does. The developer prompt route
-  is needed only after W0, when a checkout has no backend beside it
+  `apply app --max-plan`) runs each kind again: `claude -p` fetches its
+  prompt from `POST /apply-app/prompt`, which builds it as `/ask` does,
+  for accounts on the API's `APPLY_APP_DEVELOPERS` only (KAN-928,
+  2026-11-28), so a checkout needs no backend beside it after W0
   (`docs/developer_apply_agent_testing_framework.md`).
 - **The kinds**, one for each `ask` call that writes or judges. All 11
   are built on the server (2026-11-14). Each was checked to build the
