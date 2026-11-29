@@ -57,7 +57,7 @@ const MODEL = "claude-opus-5-5";
 const MAX_ITERATIONS = 10;
 
 // Hooks run before the agent starts each iteration.
-// - On the host: fetch the Fill engine submodule, which apply-agent/ and the
+// - On the host: fetch the Fill engine submodule, which the backend's and the
 //   extension's tests load. The sandbox can't write git's control files, so
 //   this can't run inside it.
 // - In the sandbox: `npm ci` in frontend/ (the root package.json has no

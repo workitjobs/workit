@@ -1,13 +1,15 @@
 # Glossary map
 
-This repo has two domain contexts. Each one has its own glossary and its own
-ADR folder (`docs/agents/domain.md`). Read the glossary of the context you
+WorkIt has two domain contexts. Each one has its own glossary and its own
+ADR folder (`docs/agents/domain.md`). Apply's code, glossary and ADRs moved
+to its private repo, `workitjobs/apply-agent`, at its root (W0, KAN-928,
+2026-11-28). Read the glossary of the context you
 work in, and use its terms.
 
 | Context | Code | Glossary | ADRs |
 |---|---|---|---|
-| **WorkIt**: the web app, the API, Scout, the scraper and the extension | everything except `apply-agent/` | `GLOSSARY.md` | `docs/adr/` |
-| **Apply**: the command-line agent that fills applications with Claude | `apply-agent/` | `apply-agent/GLOSSARY.md` | `apply-agent/docs/adr/` |
+| **WorkIt**: the web app, the API, Scout, the scraper and the extension | this repo | `GLOSSARY.md` | `docs/adr/` |
+| **Apply**: the agent WorkIt Auto Apply is built from | `workitjobs/apply-agent` | its `GLOSSARY.md` | its `docs/adr/` |
 
 Decisions that apply to the whole repo go in the root `docs/adr/`.
 
@@ -34,5 +36,5 @@ touches both, say which context you mean ("an Apply Handoff").
   Sheet, is retired.
 - **Job system** and **Posting** (Apply) are WorkIt's **hiring system**
   and **job posting**. Write the WorkIt terms in any text for people
-  outside `apply-agent/`. Apply's code and its glossary keep their own
+  outside Apply's repo. Apply's code and its glossary keep their own
   names.

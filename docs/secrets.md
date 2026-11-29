@@ -186,7 +186,7 @@ reference text (References).
 |---|---|---|---|
 | `CLOUDFLARE_API_TOKEN` | `deploy.yml` | Required: every deploy | Cloudflare shows a token once. Make a new one from the "Edit Cloudflare Workers" template with the scopes in `.github/CLAUDE.md` (Deploy), then revoke the old one. |
 | `CLOUDFLARE_ACCOUNT_ID` | `deploy.yml` | Required: every deploy | Cloudflare dashboard, the account's overview. Not a secret. |
-| `FILL_ENGINE_TOKEN` | `deploy.yml`, `publish-extension.yml`, `publish-engine.yml` (they fail without it); `ci.yml`, `extension-nightly.yml`, `apply-nightly.yml`, `live-canary.yml` (they skip the engine's jobs) | Required: every deploy | A fine-grained GitHub token, Contents read-only, on `workitjobs/fill-engine` only. GitHub shows it once. Note its owner and expiry date in Infisical: it stops on that date, and every deploy with it. The one in use (set 2026-11-03) is not on the `workitjobs` organization's list of fine-grained tokens (2026-11-21), so it is likely a classic token, whose owner and expiry the organization cannot see: replace it (Still open). |
+| `FILL_ENGINE_TOKEN` | `deploy.yml`, `publish-extension.yml`, `publish-engine.yml` (they fail without it); `ci.yml`, `extension-nightly.yml`, `live-canary.yml` (they skip the engine's jobs); Apply's repo's `ci.yml` too, as that repo's own secret (since W0, 2026-11-28; not synced from here yet) | Required: every deploy | A fine-grained GitHub token, Contents read-only, on `workitjobs/fill-engine` only. GitHub shows it once. Note its owner and expiry date in Infisical: it stops on that date, and every deploy with it. The one in use (set 2026-11-03) is not on the `workitjobs` organization's list of fine-grained tokens (2026-11-21), so it is likely a classic token, whose owner and expiry the organization cannot see: replace it (Still open). |
 | `CHROME_CLIENT_ID` | `publish-extension.yml` | Required to publish the extension | Google Cloud Console, Credentials, the Chrome Web Store OAuth client. Not a secret. |
 | `CHROME_CLIENT_SECRET` | `publish-extension.yml` | Required to publish the extension | The same client. If Google does not show it, add a new secret and disable the old one after a publish works. |
 | `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client (`.github/CLAUDE.md`, Publish extension). Google refuses the one set 2026-11-01 ("Token has been expired or revoked", every publish since 2026-11-10): mint it again (Still open). |
@@ -217,10 +217,23 @@ computer's Ollama; the repo copies were deleted on 2026-11-20),
 | `APPLE_NOTARY_KEY_ID` | `publish-app.yml` | Required to publish the app | That key's ID, on the same page. Not a secret. |
 | `APPLE_NOTARY_ISSUER_ID` | `publish-app.yml` | Required for a Team key; leave it out for an Individual key | The Issuer ID at the top of the Team Keys page. Not a secret. |
 
+**Since W0 (KAN-928, 2026-11-28) `publish-app.yml` runs in Apply's repo,
+`workitjobs/apply-agent`,** so the nine app keys above (every row but
+`APPLY_ENGINE_SIGNING_KEY`) must reach that repo's own `auto-apply-desktop`
+environment, while `publish-engine.yml` here keeps reading
+`APPLY_ENGINE_SIGNING_KEY` from this repo's. One sync pushes one folder to
+one place, so the plan is a new folder, `workit-prod/apply-release`, holding
+the nine app keys and synced (Repository Environment) to Apply's
+environment, with `/auto-apply-desktop` left holding the engine key alone.
+**Not done yet** (Still open): until then every publish of the app stops at
+its first secret. In this table, `publish-app.yml` and `scripts/...` name
+Apply's files.
+
 To check a PEM file against the key the apps hold, run this from `backend/`:
 `uv run python -c "import sys; from pathlib import Path; from app.scripts.publish_engine import load_key, public_key; print(public_key(load_key(Path(sys.argv[1]))))" <PEM file>`.
-It prints only the public half, which must be `PUBLIC_KEY` in
-`apply-agent/src/apply/engine_download.py`.
+It prints only the public half, which must be `publish_engine.APP_PUBLIC_KEY`
+and `PUBLIC_KEY` in Apply's `src/apply/engine_download.py` (Apply's CI
+compares the two).
 
 ### `workit-prod/team-computer` (`C:\workit-bank-job\.env`)
 
@@ -459,8 +472,8 @@ them on a Mac; at the end, nothing of them stays on it.
    request and the `.p8` files. The signing keys live on no person's
    computer (Layout, `/auto-apply-desktop`).
 8. **Check.** `gh api
-   repos/workitjobs/workit/environments/auto-apply-desktop/secrets --jq
-   '.secrets[].name'` lists the five new keys, ten in all. Then run
+   repos/workitjobs/apply-agent/environments/auto-apply-desktop/secrets --jq
+   '.secrets[].name'` lists the five new keys, nine in all (W0, above). Then run
    `publish-app.yml`: each failure names the key to fix and how
    (`../.github/CLAUDE.md`, Publish WorkIt Auto Apply).
 
