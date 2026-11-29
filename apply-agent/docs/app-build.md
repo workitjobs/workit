@@ -83,8 +83,8 @@ source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
 - **Its WorkIt session** is the Keychain item `apply-workit`, which a
   checkout uses too. Signing out in one signs out the other. The first time,
   macOS may ask whether the app may use the item: Always Allow.
-- **First run** asks, one step at a time: Google Chrome, the disclosure and
-  license, Screen Recording, then the Worker setup (`docs/apply-window.md`).
+- **First run** asks, one step at a time: Google Chrome, the Safety level,
+  Screen Recording, then the Worker setup (`docs/apply-window.md`).
   Workers on Chrome for Testing (`plain_chrome: testing`) need no Worker
   setup, so first run skips it.
   - Screen Recording: with today's ad-hoc signature, macOS forgets the

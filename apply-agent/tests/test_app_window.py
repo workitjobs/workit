@@ -13,7 +13,7 @@ from apply import app_window, build, dashboard, first_run, workit
 from apply.answer_bank import AnswerBank
 from apply.app_window import FIRST_RUN, SHIM, Bridge
 from apply.dashboard import NO_PORT, Dashboard
-from apply.first_run import READY, SHOWN
+from apply.first_run import READY, SAFETY
 from apply.workit import WorkIt
 
 JPEG = b"\xff\xd8\xff\xe0 a frame"
@@ -163,7 +163,7 @@ def test_a_window_that_runs_nothing_keeps_the_developer_page(board):
 def test_sign_in_opens_workits_page_and_its_code_signs_the_window_in(board, tmp_path):
     """Fault: the window keeps no verifier, shows the Apply window before first run is done, or never after it."""
     with FakeWorkIt() as fake:
-        opened, window, steps = [], Window(), Steps(SHOWN)
+        opened, window, steps = [], Window(), Steps(SAFETY)
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), opened.append, steps)
         bridge._window = window
         assert "error" in bridge.trade("a code")  # no sign-in started
@@ -209,7 +209,7 @@ def test_the_sign_in_pages_link_signs_the_window_in_with_nothing_pasted(board, t
     with FakeWorkIt() as fake:
         window, link, fronts = Window(), Link(), []
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), lambda url: None,
-                        Steps(SHOWN), link=link, forward=lambda: fronts.append(1))
+                        Steps(SAFETY), link=link, forward=lambda: fronts.append(1))
         bridge._window = window
         link.handed = "workit-auto-apply://signed-in?code=stale"
         assert bridge.take_link() == {} and link.handed  # no sign-in started: nothing taken
@@ -228,7 +228,7 @@ def test_a_link_for_another_sign_in_signs_nothing_in(board, tmp_path):
     with FakeWorkIt() as fake:
         link = Link()
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), lambda url: None,
-                        Steps(SHOWN), link=link, forward=lambda: None)
+                        Steps(SAFETY), link=link, forward=lambda: None)
         other = fake.browser(workit.sign_in_page(fake.site, workit.pkce()[1]))  # a code for someone else's challenge
         bridge.sign_in()
         link.handed = f"workit-auto-apply://signed-in?code={other}"
@@ -686,6 +686,20 @@ def test_kill_closes_the_window_instead_of_raising_inside_cocoa(quit_by):
     assert window.closed
 
 
+def test_terms_and_privacy_holds_the_license_and_opens_only_its_own_pages(board, tmp_path, monkeypatch):
+    """Fault: a signed-out student agreeing to a license the app can't show, or the page opening any address it is
+    given."""
+    opened = []
+    bridge = Bridge(board, WorkIt(workit.LIVE), opened.append)
+    monkeypatch.setattr(app_window, "NOTICES", tmp_path / "NOTICES.txt")
+    assert bridge.legal() == {"license": first_run.EULA.read_text(encoding="utf-8"), "notices": False}
+    assert not bridge.open_legal("notices") and not bridge.open_legal("https://example.com") and opened == []
+    assert bridge.open_legal("terms") and bridge.open_legal("privacy")
+    app_window.NOTICES.write_text("MIT")
+    assert bridge.legal()["notices"] and bridge.open_legal("notices")
+    assert opened == [f"{workit.LIVE.web}/terms", f"{workit.LIVE.web}/privacy", app_window.NOTICES.as_uri()]
+
+
 def test_app_pages_stay_light():
     """The student page is light only, so sign-in, first run and Settings never turn dark beside it."""
     for page in (app_window.SIGN_IN, app_window.FIRST_RUN, app_window.SETTINGS):
@@ -715,7 +729,7 @@ def test_links_sent_in_start_a_run_once_signed_in_then_join_it_or_wait(board, tm
                 return
             threading.Event().wait(0.02)
 
-    steps = Steps(SHOWN)
+    steps = Steps(SAFETY)
     bridge = Bridge(board, WorkIt(workit.LIVE), first_run=steps, start=start)
     bridge.signed_in = lambda: True
     app_window.send_links(["https://jobs.lever.co/acme/1", "not a link", "https://jobs.lever.co/acme/1"], inbox)
@@ -849,8 +863,8 @@ def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_p
     monkeypatch.setattr(first_run, "memory", lambda: 8 * first_run.GB)
     with Dashboard(1, OneFrame(), serve=False) as board:
         bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert bridge.settings_state() | {"notices": None, "safety": None} == {
-            "workers": 0, "automatic": 2, "notices": None, "safety": None}
+        assert bridge.settings_state() | {"safety": None} == {
+            "workers": 0, "automatic": 2, "safety": None}
         assert bridge.set_workers(3) == {"workers": 3} and bridge.settings_state()["workers"] == 3
         assert bridge.set_workers(0) == {"workers": 2} and bridge.settings_state()["workers"] == 0
 

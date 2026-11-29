@@ -682,7 +682,8 @@ app's build (W8) finds them.
   other than 2.10.1.
 - **A change to what the app sends off the Mac** (a model call's data, a
   new WorkIt route, a new outside service) updates the WorkIt Auto Apply
-  section of `/privacy` in the same PR (`../frontend/CLAUDE.md`, the legal
+  section of `/privacy`, and the app's Privacy Notice (`LEGAL` in
+  `src/apply/app_window.py`), in the same PR (`../frontend/CLAUDE.md`, the legal
   pages).
 
 ## Building the app
@@ -808,8 +809,8 @@ notices strict (above).
   ("Disallowed xattr com.apple.FinderInfo", found 2026-11-27); Finder
   hides `.app` by itself unless the Mac shows every extension. The
   license and the notices are not beside the app (they were until
-  2026-11-27): the app holds both, the first run shows the license and
-  Settings links both (W10). The build mounts the DMG read-only and
+  2026-11-27): the app holds both, and Terms and Privacy, which sign-in
+  and Settings open, shows them (W10, 2026-11-29). The build mounts the DMG read-only and
   refuses one whose app fails `codesign --verify` or has no Applications
   link. A failed or refused build leaves no DMG: the build deletes the
   last one when it starts.

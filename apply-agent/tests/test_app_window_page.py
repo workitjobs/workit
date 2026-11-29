@@ -59,8 +59,9 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         "matches": [],  # Find jobs, where the page opens (KAN-882): a list, as Bridge.matches answers
         "usage": {"used": 72000, "cap": 80000, "resets_at": "2026-11-16T00:00:00Z"},
         "status": {"running": False, "said": ""},
-        "settings_state": {"workers": 3, "automatic": 2, "notices": True, "claude": {
+        "settings_state": {"workers": 3, "automatic": 2, "claude": {
             "best": True, "login": "your setup token in Keychain", "dropped": "Opus paused: near the 5-hour limit."}},
+        "legal": {"license": "WorkIt Auto Apply: End User License Agreement", "notices": True},
         "review_report": {"parts": ["Your words"]},
         "send_report": {"said": "Sent. WorkIt keeps your report until its problem is fixed, then deletes it."},
     }
@@ -77,7 +78,19 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
             page.set_content(html, wait_until="domcontentloaded")
             page.evaluate(PYWEBVIEW)
             pages.append(page)
-        first_run, queue, settings = pages[1], pages[2], pages[3]
+        sign_in, first_run, queue, settings = pages
+        # What signing in agrees to is one click away, and Back finds the sign-in as it was left.
+        sign_in.click("#start")
+        sign_in.wait_for_selector("#code", state="visible", timeout=5000)
+        sign_in.click(".agree a")
+        sign_in.wait_for_function("document.getElementById('license-text').textContent.includes('License Agreement')",
+                                  timeout=5000)
+        assert sign_in.is_visible("#legal") and not sign_in.is_visible("#start")
+        # Fault: Back scrolled off the window with the page, which left no way out in sight.
+        sign_in.evaluate("scrollTo(0, document.body.scrollHeight)")
+        assert 0 <= sign_in.locator("#legal-back").bounding_box()["y"] < 100
+        sign_in.click("#legal-back")
+        assert sign_in.is_visible("#code") and not sign_in.is_visible("#legal")
         first_run.wait_for_function("!document.getElementById('seed').hidden", timeout=5000)
         assert first_run.inner_text("#seed-lines") == "Now: Turn on Developer mode."
         assert first_run.is_visible("#seed-again") and not first_run.is_visible("#seed-start")
@@ -97,7 +110,12 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         settings.wait_for_function("document.getElementById('workers').value === '3'", timeout=5000)
         assert settings.inner_text("#workers-auto") == "Automatic (2 for this Mac)"
         assert settings.locator("#workers option").all_inner_texts()[1:] == ["1", "2", "3", "4"]  # four by choice
-        assert settings.is_visible("#notices") and not settings.is_visible("#remove-confirm")
+        assert not settings.is_visible("#remove-confirm")
+        settings.click("text=Terms and Privacy")
+        settings.wait_for_selector("#notices", state="visible", timeout=5000)
+        assert not settings.is_visible("#workers")
+        settings.click("#legal-back")
+        assert settings.is_visible("#workers")
         assert settings.is_checked("#best")
         assert settings.inner_text("#claude-login") == "Claude signs in with your setup token in Keychain."
         assert settings.inner_text("#claude-dropped") == "Opus paused: near the 5-hour limit."

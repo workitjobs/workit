@@ -48,8 +48,8 @@ first time, so there is no `uv sync` step.
 
 The window does the rest, as it does for a student. Sign In with WorkIt
 opens WorkIt's sign-in page in your browser, and the window comes back
-signed in. First run then asks for Google Chrome, what leaves your Mac and
-the license, Screen Recording, and the Worker setup: Developer mode and
+signed in. Signing in agrees to the terms the screen links (Terms and
+Privacy). First run then asks for Google Chrome, the Safety level, Screen Recording, and the Worker setup: Developer mode and
 Load unpacked of the Worker extension in a new Chrome. With
 `plain_chrome: testing` in `~/.config/apply/policies.yaml`, Workers run on
 Chrome for Testing, and first run skips the Worker setup.

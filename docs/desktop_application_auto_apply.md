@@ -52,10 +52,13 @@ The app fills the forms. The student:
 - watches each Worker's tile;
 - answers Needs-you items, types emailed codes and does each captcha;
 - checks the answers and the verification flags;
-- presses Submit on each form, in that Worker's Chrome window.
+- approves each form in the app, or presses Submit in that Worker's Chrome
+  window.
 
-**Apply never presses Submit in WorkIt Auto Apply.** `live_runs` is fixed
-off in the Student build, and nothing in it can turn it on. W12 removes
+**Apply presses Submit only on a form the student approved** (ADR 0006,
+2026-11-26; until then it never did). The Student build never
+auto-submits, `live_runs` is fixed off in it, and nothing in it can turn
+it on. W12 removes
 `live_runs` and Rehearsals from Apply altogether.
 
 **The app is simple.** One sign-in (the student's WorkIt account), no API
@@ -101,7 +104,7 @@ builds it.
 | D5 | **WorkIt builds the prompts** (2026-11-14; a thin proxy was decided 2026-11-13). The app sends each call's kind and its data; WorkIt builds the system prompt, the prompt and the schema (`backend/app/apply_prompts/`), runs the provider chain and counts tokens. The prompts and answering guides leave the app | A call that carried its own prompt and schema let anyone with an account use WorkIt as a free general model and send schemas that attack the server (W1). A prompt change ships with the merge that deploys the API | W1 |
 | D6 | **A free beta with a Usage cap of 80,000 tokens per student per day**, reset at midnight UTC, always shown in the app. WorkIt can change it without an app update (2026-11-14; it was 3,000,000 a month) | The free tiers limit WorkIt's one key a day, shared by every student and feature: Groq allows 200,000 tokens a day for each model, about 400,000 for our two, so about five students at full use fill it. A monthly cap let one student spend a whole day's share. 80,000 is about thirteen 6,000-token calls, about three forms with essays; on Groq's paid tier it costs under 2 cents a student a day. W13 checks the number | W1 |
 | D7 | **The beta uses the providers' free tiers.** Paid tiers come later (F3). One account per provider, owned by the team Gmail with developers as members, as Cloudflare's is; the team does not pool developers' free keys | No paid keys for now. Groq's AI policy forbids use "beyond published parameters, rate limits, or use limitations, including by registering multiple accounts" (checked 2026-11-14); members share their organization's limits | W1, F3 |
-| D8 | **Private details are replaced before a prompt leaves the computer, and put back on the computer**: the exact values the student gave, theirs and their references' (2026-11-15). **Self-ID answers stay out where Apply can tell, by exact value**: the profile's self-ID section is never sent, and a form answer that is exactly one of the student's self-ID answers is left out of every call. One the Fill engine types in the form's own words ("I am not a protected veteran") still goes, until the engine reports which answers it took from a self-ID fact. An essay that states something private is flagged for the student. The app shows a short disclosure (section 3.4) | Prompts go to WorkIt and to Groq and Google, and Google's free tier may use prompts to improve its products | W1, W5 |
+| D8 | **Private details are replaced before a prompt leaves the computer, and put back on the computer**: the exact values the student gave, theirs and their references' (2026-11-15). **Self-ID answers stay out where Apply can tell, by exact value**: the profile's self-ID section is never sent, and a form answer that is exactly one of the student's self-ID answers is left out of every call. One the Fill engine types in the form's own words ("I am not a protected veteran") still goes, until the engine reports which answers it took from a self-ID fact. An essay that states something private is flagged for the student. The app's Privacy Notice says what leaves (section 3.4), in Terms and Privacy, which sign-in links (2026-11-29; it was a first-run screen) | Prompts go to WorkIt and to Groq and Google, and Google's free tier may use prompts to improve its products | W1, W5 |
 | D9 | **No Gmail.** A job site's emailed code becomes a Needs-you item that the student types | Reading Gmail needs an app password (a hard setup) or Google's paid security review | W3 |
 | D10 | **macOS-only code is removed or replaced with code for macOS, Windows and Linux** (Linux added 2026-11-14). A general cross-platform library comes first; per-OS code stays only where no library does the job (W4's rules). Scheduled runs, phone push and the Dock bundle are dropped; Keychain becomes `keyring`; Chrome is found per OS | A simple app, and a later Windows and Linux port (F4) that is not a rewrite | W4 |
 | D11 | **The window is native (pywebview) and opens no port.** Its page talks to Python through pywebview's bridge, not through a server on `127.0.0.1` | It works like any other app; no local server that other programs can call | W5 |
@@ -143,14 +146,13 @@ builds it.
    LinkedIn, as on the website). After sign-in, the website opens
    `workit-auto-apply://signed-in?code=…`; macOS hands it to the app,
    which trades the one-time code for a session (PKCE, W5). The session
-   goes into `keyring`.
+   goes into `keyring`. A line under the button says that signing in
+   agrees to the Terms of Service, License and Privacy Policy, one link
+   to Terms and Privacy in the app (2026-11-29).
 3. **Chrome.** If Google Chrome is missing, the app says "WorkIt Auto
    Apply needs Google Chrome" with a Download button (google.com/chrome
    in the default browser), and goes on when Chrome appears.
-4. **Disclosure.** One screen says what leaves the computer (section 3.4)
-   and that Google's free tier may use prompts to improve its products.
-   The student presses OK.
-5. **The seed.** The app makes a Chrome profile folder in its data folder
+4. **The seed.** The app makes a Chrome profile folder in its data folder
    and opens Chrome on it at the store listing of WorkIt Auto Apply
    Worker. The student clicks "Add to Chrome" and confirms Chrome's
    dialog ("Access the page debugger backend", "Communicate with
@@ -159,7 +161,7 @@ builds it.
    and waits for its hello. It takes about a minute. The student types
    nothing. (Until a store copy can be used (W6), this step is the guide
    that `apply plain seed` is today: Developer mode and Load unpacked.)
-6. **Ready.** The window shows the student's Auto Apply queue, the paste
+5. **Ready.** The window shows the student's Auto Apply queue, the paste
    box, Start, and the Usage cap ("Model use today: 0 of 80,000
    tokens").
 
@@ -541,7 +543,7 @@ on a developer's Mac.
 | W7 | The engine download and its protection | W1 (sign-in) | Yes | Built (KAN-836): the two routes, the publish script, the app's download, decryption and signature check in memory, no engine file anywhere, and the pin. Each merge that moves the engine pointer publishes it (`publish-engine.yml`); the first publish passed on 2026-11-17. Open: the WorkIt extension's public copy of the engine |
 | W8 | Compile, sign, notarize, update, publish | W3, W4, W5 | Yes | Step 1 built (KAN-833): `scripts/build_app.py` compiles an app that opens on the Mac that built it, and its DMG. Sparkle and publishing are built (KAN-941, steps 3 and 4), and so are signing and notarizing (KAN-950, step 2), which wait on the Apple enrollment and its keys. Left: those keys, the first publish, a beta channel. The download page is built (KAN-835): `/auto-apply/desktop`, Auto Apply's Desktop App tab (a rail row at `/auto-apply-desktop` until 2026-11-23), with Download for Mac on from KAN-950's merge (`DOWNLOAD_URL`) |
 | W9 | Company briefs in v1 | None | Yes | Not started. The Student build already does no research (#581) |
-| W10 | Legal | None | Yes | Text merged (#579; the WorkIt extension's license, #582). The license and complete notices are in W8's app, which shows both (the first run, Settings): every hand entry's text is in `legal/licenses/` (KAN-833), so `build_app.py --release` passes. Left: a `/privacy` that is true of the app |
+| W10 | Legal | None | Yes | Text merged (#579; the WorkIt extension's license, #582). The license and complete notices are in W8's app, which shows both (Terms and Privacy, from sign-in and Settings): every hand entry's text is in `legal/licenses/` (KAN-833), so `build_app.py --release` passes. Left: a `/privacy` that is true of the app |
 | W11 | The student's data | None | Yes | The Answer bank on WorkIt (2026-11-18, redesigned 2026-11-20): steps 1 to 3 built (the backend: `answer_banks`, the whole-bank read with its version, PATCH with `job_id` and its `{version, kept_out}` reply, the one rule at each save with follow-ups and the content checks, `bank_version` on the usage reply), its migration applied (checked 2026-11-28: the shared database is at `c3f9a1d27b6e`, the head); `essays.write` version 2 (`needs_applicant`) built. Apply's step 4 built (2026-11-21): the bank read into memory, the sender and every write, the version checks, the old YAML file's upload in Developer commands, the Tracker's Answers tab removed, ADR 0007 (`apply-agent/docs/adr/`). Step 5 built (2026-11-24): `PATCH .../fill-answers` gone, `fill_answers` dropped (`c3f9a1d27b6e`). Also built 2026-11-24: the Answer Bank on the website and in the app's window, one design; the app's profile from WorkIt (`GET` and `PATCH /apply-app/profile`), so the app has no profile file and no Test Person. Built 2026-11-26: the Story bank and voice from WorkIt (an Essay fact's answer never saved), and a Developer checkout's `apply upload` (`POST /apply-app/profile/upload`, only what WorkIt lacks). The extension is unchanged. Left: the old route, once no Store extension calls it; company briefs are W9's |
 | W12 | One mode: remove Rehearsals and `live_runs` | W0 | No | Not started |
 | W13 | Measure quality and model use | W1 | Yes, for the cap | Not started. Step 2's token count is parked, not merged, on branch `KAN-837-tokens-by-kind` (section W13) |
@@ -1211,13 +1213,12 @@ on Windows each one stops Apply:
   who starts a sign-in with their own challenge could talk a student into
   sending a code they can see. The flow and its
   cases are in `docs/auth.md`, "WorkIt Auto Apply's sign-in".
-- **First run:** the Chrome check (D21), the disclosure (D8), the seed
-  (W6), then Ready.
+- **First run:** the Chrome check (D21), the seed (W6), then Ready.
 - **A run:** the Auto Apply queue from WorkIt (the batch routes in
   `backend/app/routers/auto_apply.py`), the paste box, Start, tiles,
   Needs you, the Usage cap line (W1).
 - **Settings:** the Worker count (one to four, default Automatic: from the memory, D24), "Remove all
-  my data" (D25), "Send report" (D26), the disclosure, sign out.
+  my data" (D25), "Send report" (D26), Terms and Privacy, sign out.
 - **Notices** replace phone push: the window and macOS's own notification
   for "needs you".
 
@@ -1295,8 +1296,12 @@ window:
 
 1. Google Chrome (D21): the Chrome finder's; missing, Download Google
    Chrome, and the window goes on by itself once it is installed.
-2. What leaves the Mac (D8, section 3.4) and the license (W10): OK once
-   for each `first_run.DISCLOSURE`; Read the License opens `EULA.txt`.
+2. The Safety level, once. (Until 2026-11-29, a screen of what leaves the
+   Mac and the license came first, with an OK; signing in agrees to them
+   now, as other apps do, and Terms and Privacy holds both. With that
+   screen went the app's one way to show a changed text again; the
+   license's section 13 promises a notice in the app before an important
+   change, so the first such change needs one.)
 3. Screen Recording, on a Mac only: asked once (`Quartz`'s
    `CGRequestScreenCaptureAccess`, which pywebview's pyobjc brings), or
    Not Now. Without it, Fix here's view is about two frames a second (W2).
@@ -1306,7 +1311,7 @@ window:
    the Workers run on Chrome for Testing (`plain_chrome: testing`), which
    loads the worker extension itself.
 
-Chrome and the seed are looked at again at each launch; the disclosure,
+Chrome and the seed are looked at again at each launch; the Safety level,
 the Screen Recording ask and the Worker count are kept in the data
 folder's `app.json`. **The Student build's data folder is
 `home.APP_FOLDER`** (D25): `home.HOME` reads `build.STUDENT` once, at
@@ -1335,16 +1340,16 @@ queue and a pasted link are one click away
 (`apply-agent/docs/apply-window.md`).
 
 **Built (KAN-858, step 5): Settings and notices** (`SETTINGS`): the Worker
-count (one to four, D24), What Leaves Your Mac, the license and the
-third-party notices, Sign Out (`WorkIt.sign_out` ends this session at
+count (one to four, D24), Terms and Privacy (the Privacy Notice, the
+license and the third-party notices), Sign Out (`WorkIt.sign_out` ends this session at
 Supabase and forgets it), and Remove All My Data (D25): the login and the
 whole data folder, then the app closes, in the Student build only, since a
 Developer checkout's data folder is the developer's own. A second press
 removes. Notices of what newly waits on the student (Dashboard's
 `notify`) are macOS's own, which only an app bundle may post (W8).
 
-Checked on this Mac in WKWebView: first run's disclosure, the queue with
-its usage line, and Settings. `tests/test_first_run.py` and
+Checked on this Mac in WKWebView: first run's first screen (since
+removed), the queue with its usage line, and Settings. `tests/test_first_run.py` and
 `tests/test_app_window.py` (CI) and `tests/test_app_window_page.py`
 (Chromium: every page of the app runs with no script error) test them.
 
@@ -1826,8 +1831,8 @@ the app does not do all of it yet:
 
 **Left.**
 
-- W5 shows the EULA at first run and in Settings, with the notices
-  (KAN-858). W8: put `EULA.txt` and `THIRD-PARTY-NOTICES.txt`
+- W5 shows the EULA in Terms and Privacy, from sign-in and Settings, with
+  the notices (KAN-858, 2026-11-29). W8: put `EULA.txt` and `THIRD-PARTY-NOTICES.txt`
   (made with `--strict`) in the app bundle and the DMG, and link both
   from the download page.
 - W3: when the Student build leaves out a developer part, move the

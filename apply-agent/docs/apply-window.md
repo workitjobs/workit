@@ -165,8 +165,19 @@ docstring first.
   itself and takes it from macOS (`sign_in_link.listen`, set up in `run`
   before the window starts). Without either (off a Mac, a data folder in a
   temp folder) the code box still works. `docs/workit.md` has the PKCE flow.
+- **Terms and Privacy** (`LEGAL`, 2026-11-29) holds the Privacy Notice, the
+  license's whole text, and links to the Terms of Service, the Privacy
+  Policy and the third-party notices. Sign-in says that signing in agrees
+  to the terms, with one link to the page; Settings has one button for it.
+  It is in the same document as `SIGN_IN` and `SETTINGS`, shown over them,
+  never a page of its own: a `load_html` would stop the sign-in's poll for
+  its link. Its header stays in view, so Back does too. `Bridge.open_legal`
+  opens only those pages. The Privacy Notice sums up `/privacy`'s WorkIt
+  Auto Apply section and never promises more than it: the first-run screen
+  it replaced said AI calls hold no self-identification answers and that
+  the app never presses Submit, and neither was true.
 - First run's steps and the app's settings (`app.json` in the data folder:
-  the disclosure, the Safety level, the Screen Recording ask, the Worker
+  the Safety level, the Screen Recording ask, the Worker
   count, which is Automatic, from the computer's memory, until Settings
   sets one: D24) are in
   `apply/first_run.py`, each check a callable that tests replace. The seed
@@ -174,8 +185,8 @@ docstring first.
   Google Chrome (`plain_chrome: chrome`, the default). With
   `plain_chrome: testing` or `APPLY_PLAIN_CHROME=testing`, Workers load the
   worker extension with `--load-extension`, so first run skips the step.
-- The Safety level (`apply/safety.py`) is first run's step after the
-  disclosure and a select in Settings. In a Developer checkout the choice
+- The Safety level (`apply/safety.py`) is first run's step after Google
+  Chrome and a select in Settings. In a Developer checkout the choice
   is written to policies.yaml too (round trip, comments kept), since a
   `safety_level` there wins over app.json; the Student build reads only
   app.json and never auto-submits, whatever the level.

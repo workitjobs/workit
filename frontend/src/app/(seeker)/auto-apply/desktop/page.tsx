@@ -59,8 +59,8 @@ const MOMENTS: { title: string; body: string; scene: ReactNode }[] = [
     scene: <QuestionScene />,
   },
   {
-    title: "You Press Submit",
-    body: "Each form stops on its last page. You look it over and press Submit. WorkIt never submits for you.",
+    title: "You Approve Each One",
+    body: "Each form stops on its last page. You look it over, and the app submits it only after you approve it.",
     scene: <SubmitScene />,
   },
 ];
@@ -85,8 +85,9 @@ const MOMENTS: { title: string; body: string; scene: ReactNode }[] = [
  * does (docs/desktop_application_auto_apply.md, section 3): it fills each
  * form in its own Chrome window, writes its essay answers from the
  * student's experiences, asks the student what their profile doesn't
- * answer, and stops on each form's last page, where the student presses
- * Submit. So the page never says WorkIt applies or submits.
+ * answer, and stops on each form's last page. It submits a form only after
+ * the student approves it (ADR 0006 in apply-agent/docs/adr), so the page
+ * never says it submits by itself.
  *
  * SETUP IS ONE LINE under the tiles. Until 2026-11-23 the page went on for
  * two more screens: a violet Before You Start band with buttons to

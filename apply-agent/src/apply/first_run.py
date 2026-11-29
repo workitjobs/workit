@@ -2,8 +2,7 @@
 the window checks after sign-in and before the Apply window, one step at a time, in this order.
 
 1. Google Chrome (D21): the Chrome finder's. Missing, the window links its download and looks again.
-2. The disclosure (D8, W10): what leaves the computer, and the app's license. Accepted once for each DISCLOSURE.
-   Then the Safety level (apply.safety), "How careful should Apply be?": asked once, until one is chosen here, in
+2. The Safety level (apply.safety), "How careful should Apply be?": asked once, until one is chosen here, in
    Settings or in a Developer checkout's policies.yaml.
 3. Screen Recording, on a Mac only: asked once. Without it, a form's live view in the window (Fix here) is about two
    frames a second (W2), so the student may skip it.
@@ -12,8 +11,9 @@ the window checks after sign-in and before the Apply window, one step at a time,
    Chrome need it (plain_chrome: chrome, the default): Chrome for Testing (plain_chrome: testing) loads the worker
    extension itself, so the step is skipped.
 
-Chrome and the seed are looked at again at each launch; the disclosure and the Screen Recording ask are kept as done
-in the data folder (STATE), with Settings' Worker count (`workers`).
+Chrome and the seed are looked at again at each launch; the Screen Recording ask is kept as done in the data folder
+(STATE), with Settings' Worker count (`workers`). The terms are no step here: signing in agrees to them
+(app_window.SIGN_IN).
 
 `remove_all_data` is Settings' Remove All My Data (D25), in the Student build only: with the data folder, it removes
 the job-site passwords the Tracker's Employer accounts name.
@@ -35,8 +35,6 @@ from apply.tracker import ACCOUNT_LIST, TRACKER, FileTracker, accounts_in
 from apply.workit import QUEUE, Stage, WaitingWrites, waiting_writes
 
 STATE = safety.STATE
-# The disclosure's version: a new text is shown again to everyone who accepted an older one.
-DISCLOSURE = 3  # 2: logos load from Brandfetch (KAN-871); 3: your answers and Story bank lines go to WorkIt (W11)
 EULA = CODE / "legal" / "EULA.txt"
 # The third-party notices: W8 puts them in the app's bundle; a checkout makes them with scripts/third_party_notices.py.
 NOTICES = CODE / "dist" / "THIRD-PARTY-NOTICES.txt"
@@ -46,7 +44,7 @@ CHROME_DOWNLOAD = "https://www.google.com/chrome/"
 # can't be read. Four is the student's own choice only.
 WORKERS, AUTOMATIC_MOST, MOST_WORKERS = 2, 3, 4
 GB = 2**30
-CHROME, SHOWN, SAFETY, SCREEN, SEED, READY = "chrome", "disclosure", "safety", "screen", "seed", "ready"
+CHROME, SAFETY, SCREEN, SEED, READY = "chrome", "safety", "screen", "seed", "ready"
 
 
 def _kept(state: Path) -> dict:
@@ -280,15 +278,12 @@ class FirstRun:
         self._failed = ""  # why the last seed setup stopped
 
     def step(self) -> str:
-        """The first step not done: CHROME, SHOWN, SAFETY, SCREEN, SEED, or READY."""
+        """The first step not done: CHROME, SAFETY, SCREEN, SEED, or READY."""
         if self._chrome() is None:
             return CHROME
-        kept = self._kept()
-        if kept.get("disclosure") != DISCLOSURE:
-            return SHOWN
         if safety_level(self._state) is None:
             return SAFETY
-        if self._screen() is False and not kept.get("screen_asked"):
+        if self._screen() is False and not self._kept().get("screen_asked"):
             return SCREEN
         if self.seeding() or self._problem() is not None:
             return SEED
@@ -298,9 +293,6 @@ class FirstRun:
         """The step, and the seed's setup as the window shows it."""
         return {"step": self.step(), "lines": list(self._said), "running": self.seeding(),
                 "waiting": self._waiting, "failed": self._failed}
-
-    def accept(self) -> None:
-        self._keep(disclosure=DISCLOSURE)
 
     def choose_safety(self, level: str) -> None:
         set_safety_level(level, self._state)

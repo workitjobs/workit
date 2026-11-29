@@ -604,7 +604,7 @@ function Start({ app, back }: { app: AppMethods; back?: () => void }) {
           {why}
         </p>
       )}
-      <p className="mt-4 text-center text-note text-ink-meta">WorkIt never presses Submit for you.</p>
+      <p className="mt-4 text-center text-note text-ink-meta">WorkIt submits a form only after you approve it.</p>
       {back && !started && (
         <div className="mt-6 text-center">
           <Button tone="quiet" onClick={back}>
