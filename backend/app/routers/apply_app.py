@@ -138,7 +138,7 @@ from workit_scout.llm import LLM, InvalidReply, RequestTooLarge, ScoutUnavailabl
 from app.apply_prompts import KINDS, Built, Kind, guides, said
 from app.config import get_settings
 from app.db import get_session, get_supabase
-from app.deps import get_current_account, is_admin
+from app.deps import get_current_account, is_admin, listed
 from app.models.profiles import Applicant_Profile
 from app.queries import answer_banks, model_usage, writing
 from app.queries.autofill_answers import merge_answers
@@ -520,8 +520,7 @@ async def ask(
 
 
 def _developer(account: AuthenticatedAccount = Depends(_student)) -> AuthenticatedAccount:
-    allowed = set(get_settings().developers)
-    if str(account.email).lower() not in allowed and str(account.id).lower() not in allowed:
+    if not listed(account, get_settings().developers):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only WorkIt's developers can fetch a prompt.")
     return account
 

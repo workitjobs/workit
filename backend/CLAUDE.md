@@ -423,8 +423,9 @@ Find files with a directory listing; these are the rules for where code goes.
   same build as `/ask` (`_built`, which both call, so a developer's
   `claude -p` runs what a student's call sends), answered as `{size,
   system, prompt, schema}` with no model call and nothing counted, for the
-  accounts on `APPLY_APP_DEVELOPERS` only (`config.developers`, parsed as
-  `admins` is; 403 to every other, a student never gets a prompt, D5). It
+  accounts on `APPLY_APP_DEVELOPERS` only (`config.developers`, matched by
+  `deps.listed` as admins are; 403 to every other, a student never gets a
+  prompt, D5). It
   logs the developer and the kind. Apply's `apply app --max-plan` calls it
   (`../docs/developer_apply_agent_testing_framework.md`). **The Fill
   engine's download** (KAN-836, W7, D3 and D27) is two routes here:

@@ -44,6 +44,7 @@ from apply.browsers import cdp_endpoint
 from apply.keychain import CLAUDE, CLAUDE_ACCOUNT, SystemKeychain
 from apply.plain.page import PortPage
 from apply.plain.tools import ToolServer
+from apply.workit import LoginExpired, NotLoggedIn, Unreachable, WorkIt, WorkItError
 
 # Runs the claude binary: (argv, stdin, environment) -> stdout.
 Run = Callable[[list[str], str, dict], str]
@@ -219,15 +220,14 @@ class ClaudeCLI:
     rate_limit_event updates the usage reading."""
 
     def __init__(self, run: Run = run_claude, now: Callable[[], datetime] = datetime.now, stream: Stream = stream_claude,
-                 endpoint: Callable = cdp_endpoint, workit=None):
+                 endpoint: Callable = cdp_endpoint, workit: WorkIt | None = None):
         """`endpoint(page)` is where Playwright MCP attaches to the browser of a
-        page a Worker opened. `workit` (apply.workit.WorkIt, made at the first
-        kind) builds each kind's prompt."""
+        page a Worker opened. `workit` builds each kind's prompt."""
         self._run = run
         self._stream = stream
         self._endpoint = endpoint
         self._now = now
-        self._workit = workit
+        self._workit = workit or WorkIt()
         self._reading: UsageReading | None = None
         self._lock = threading.Lock()
         self._spent = threading.local()  # tokens used by each thread's calls
@@ -251,16 +251,7 @@ class ClaudeCLI:
     def _prompt(self, kind: str, data: dict) -> dict:
         """WorkIt's build of `kind` from `data` ({size, system, prompt, schema}), at the version WorkItAsk sends."""
         from apply.ask_model import VERSIONS
-        from apply.workit import (
-            LoginExpired,
-            NotLoggedIn,
-            Unreachable,
-            WorkIt,
-            WorkItError,
-        )
 
-        with self._lock:
-            self._workit = self._workit or WorkIt()
         try:
             return self._workit.call("POST", "/apply-app/prompt",
                                      {"kind": kind, "version": VERSIONS.get(kind, 1), "data": data})
@@ -269,8 +260,8 @@ class ClaudeCLI:
         except Unreachable as e:
             raise ClaudeError(f"WorkIt's prompt route: {e}") from None
         except WorkItError as e:
-            if e.status == 403:
-                raise SetupError(NOT_A_DEVELOPER) from None
+            if e.status == 403:  # WorkIt's own words too: a company account is refused before the list is read
+                raise SetupError(f"{NOT_A_DEVELOPER}. WorkIt said: {e}") from None
             raise ClaudeError(f"WorkIt's prompt route refused {kind}: {e}") from None
 
     def ask(self, *, model: str, system: str, prompt: str, schema: dict,
