@@ -607,7 +607,7 @@ for a student, not from `dashboard_page.py`.
   Commit it with the source change: CI's `apply-window` job rebuilds it and
   fails on any difference. The page is built with WorkIt's public
   Brandfetch client id, `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID`: from the
-  environment (CI sets it from the repo's variables), else
+  environment (CI sets it from the repo's secrets), else
   `frontend/.env.local` or `frontend/.env`, else the id `vite.config.ts`
   keeps as its default, so a plain `npm run build` matches the committed
   file. **There is one way to test the page: the real window.** Run `npm
