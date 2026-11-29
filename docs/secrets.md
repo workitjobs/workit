@@ -506,7 +506,7 @@ folder to one place:
 | Sync | Scope | Key schema | State (2026-11-28) |
 |---|---|---|---|
 | `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked: GitHub holds the folder's 7 keys as `API_*` |
-| `workit-prod/github` | Repository | none | on, checked: all 8 keys, synced 2026-11-28; 11 once the three `NEXT_PUBLIC_*` are in (KAN-928, Still open) |
+| `workit-prod/github` | Repository | none | on, checked: all 11 keys, the three `NEXT_PUBLIC_*` synced 2026-11-29 (KAN-928) |
 | `workit-prod/apply-agent-github` | Repository, `workitjobs/apply-agent` | none | made 2026-11-28; not seen in GitHub yet (`gh secret list -R workitjobs/apply-agent` empty): `FILL_ENGINE_TOKEN` (`${dev.github.FILL_ENGINE_TOKEN}`), `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (`${dev.github.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID}`), and `WORKIT_READ_TOKEN` before WorkIt goes private. Its first PR's checkout of the engine shows whether the reference resolved |
 | `workit-prod/web` | Repository | `WEB_{{secretKey}}` | off: the folder is empty until `GOOGLE_CLIENT_SECRET` is issued again |
 | `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 5 keys; the 5 `APPLE_*` keys are still to come (Still open) |
@@ -575,14 +575,10 @@ a deploy for the first, the extension's next publish for the second.
 
 - **The website's public build values move to `workit-prod/github`**
   (KAN-928, 2026-11-28). `deploy.yml` and `deploy-preview.yml` read them
-  as repo secrets from #792 on. Before it merges: add
-  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
-  `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` to `/github` with their values from
-  `/frontend_env`, check that `gh secret list -R workitjobs/workit` shows
-  them, and put `${dev.github.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID}` in
-  `/apply-agent-github`. After its first good deploy, delete the three
-  GitHub variables (`gh variable delete <name> -R workitjobs/workit`):
-  nothing reads them.
+  as repo secrets from #792 on. The three set ones are in `/github`, and
+  GitHub holds them as repo secrets (checked 2026-11-29). After #792's
+  first good deploy, delete the three GitHub variables (`gh variable
+  delete <name> -R workitjobs/workit`): nothing reads them.
 
 1. **Replace `FILL_ENGINE_TOKEN`** before it expires on a date nobody
    knows. Make a fine-grained token: resource owner `workitjobs`, only the
