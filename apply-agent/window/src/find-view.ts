@@ -1,66 +1,283 @@
-// Find jobs' words and filter menus (find.tsx), kept apart from React so they can be tested.
-import type { Filters, Match } from "./bridge.ts";
+// Find jobs' filters and words (find.tsx, find-filters.tsx), kept apart from React so they can be tested. The website's
+// Jobs page's own (frontend/src/app/(seeker)/jobs: filter-query.ts, format.ts, filters.tsx; frontend/src/lib/match.ts):
+// a change there changes this too.
+import type { FilterName, Filters, Match, SavedFilters, Sort } from "./bridge.ts";
+import type { Job, View } from "./view.ts";
 
-// A filter row menu: which of the Jobs page's filters it sets, its label, and its options as [value, label].
-export type Menu = { name: Exclude<keyof Filters, "q">; label: string; options: [string, string][]; single?: boolean };
+export type Option = { value: string; label: string };
 
-export const MENUS: Menu[] = [
-  { name: "location", label: "Location", options: [["US-NY", "New York"], ["US-CA", "California"], ["US-MA", "Massachusetts"], ["US-WA", "Washington"], ["US-TX", "Texas"], ["US-NJ", "New Jersey"]] },
-  {
-    name: "role",
-    label: "Role",
-    options: [["software_engineer", "Software Engineer"], ["ai_ml_engineer", "AI / ML Engineer"], ["data_engineer", "Data Engineer"], ["data_scientist", "Data Scientist"], ["embedded_engineer", "Embedded Software"], ["robotics_engineer", "Robotics Engineer"], ["hardware_engineer", "Hardware Engineer"], ["product_manager", "Product Manager"]],
-  },
-  { name: "work_style", label: "Workplace", options: [["onsite", "On-Site"], ["hybrid", "Hybrid"], ["remote", "Remote"]] },
-  { name: "job_type", label: "Job Type", options: [["internship", "Internship"], ["full_time", "Full-time"], ["part_time", "Part-time"], ["contract", "Contract"]] },
-  { name: "posted_within", label: "Date Posted", options: [["1", "Past day"], ["7", "Past week"], ["30", "Past month"]], single: true },
+export const WORKPLACE: Option[] = [
+  { value: "onsite", label: "On-Site" },
+  { value: "hybrid", label: "Hybrid" },
+  { value: "remote", label: "Remote" },
 ];
+export const JOB_TYPE: Option[] = [
+  { value: "internship", label: "Internship" },
+  { value: "full_time", label: "Full-Time" },
+  { value: "part_time", label: "Part-Time" },
+  { value: "contract", label: "Contract" },
+];
+export const EXPERIENCE: Option[] = [
+  { value: "new_grad", label: "Entry Level / New Grad" },
+  { value: "experienced", label: "Experienced" },
+];
+export const DATE_POSTED: Option[] = [
+  { value: "1", label: "Past 24 Hours" },
+  { value: "7", label: "Past Week" },
+  { value: "30", label: "Past Month" },
+];
+export const VISA: Option[] = [{ value: "sponsors", label: "Sponsors Visas" }];
+export type PayPer = "hour" | "year";
+export const PAY: Record<PayPer, Option[]> = {
+  hour: [
+    { value: "25", label: "$25+/hr" },
+    { value: "35", label: "$35+/hr" },
+    { value: "45", label: "$45+/hr" },
+    { value: "60", label: "$60+/hr" },
+  ],
+  year: [
+    { value: "80000", label: "$80k+/yr" },
+    { value: "100000", label: "$100k+/yr" },
+    { value: "120000", label: "$120k+/yr" },
+    { value: "150000", label: "$150k+/yr" },
+  ],
+};
+export const SORTS = [
+  { value: "match", label: "Best Match" },
+  { value: "newest", label: "Newest" },
+] as const;
 
-// A menu's button: its name with nothing picked, the one pick's label, else its name and how many.
-export function filterLabel(menu: Menu, values: string[]): string {
-  if (!values.length) return menu.label;
-  if (values.length === 1) return menu.options.find(([v]) => v === values[0])?.[1] ?? menu.label;
-  return `${menu.label} · ${values.length}`;
+// What Find jobs shows with nothing picked: the jobs Auto Apply fills, since this window applies to what it lists. The
+// website's "Auto Apply Supported", off there; taken off here, the list is the website's whole one.
+export const NO_FILTERS: Filters = { auto_apply: ["true"] };
+
+const on = (f: Filters, name: FilterName) => !!f[name]?.length;
+
+// How many filters hold a pick: All Filters' count, and whether Clear shows. The search is not one of them.
+export const picksOn = (f: Filters): number =>
+  [
+    on(f, "location"),
+    on(f, "work_style"),
+    on(f, "role") || on(f, "custom_role"),
+    on(f, "experience"),
+    on(f, "job_type"),
+    on(f, "posted_within"),
+    on(f, "min_pay") || on(f, "max_pay"),
+    on(f, "start_term"),
+    on(f, "visa"),
+    !on(f, "auto_apply"),
+  ].filter(Boolean).length;
+
+// The student's saved preferences as the filters Find jobs opens with. A legacy "student" level meant the internships
+// (KAN-284): it joins the job types, or stands for them alone.
+export function fromSaved(saved: SavedFilters): Filters {
+  const filters: Filters = { ...NO_FILTERS };
+  for (const name of ["location", "work_style", "role", "custom_role", "job_type", "start_term"] as const)
+    if (saved[name]?.length) filters[name] = [...saved[name]];
+  const levels = saved.experience ?? [];
+  const others = levels.filter((l) => l !== "student");
+  if (others.length) filters.experience = others;
+  if (levels.includes("student") && !filters.job_type?.includes("internship") && (filters.job_type || !others.length))
+    filters.job_type = ["internship", ...(filters.job_type ?? [])];
+  if (saved.visa) filters.visa = [saved.visa];
+  return withPay(filters, saved.min_pay ?? null, saved.max_pay ?? null, saved.pay_per ?? "year");
 }
 
-// The match ring's words and colour, the website's: Excellent from 85, Good from 70.
-export function level(match: number | null): { label: string; tone: "positive" | "brand" | "warning" } {
-  if (match != null && match >= 85) return { label: "Excellent Match", tone: "positive" };
-  if (match != null && match >= 70) return { label: "Good Match", tone: "brand" };
-  return { label: "Fair Match", tone: "warning" };
+// `filters` with this pay range: a backwards one is still the range meant, and no range names no unit.
+export function withPay(filters: Filters, min: number | null, max: number | null, per: PayPer): Filters {
+  const [low, high] = min != null && max != null && min > max ? [max, min] : [min, max];
+  const { min_pay: _min, max_pay: _max, pay_per: _per, ...rest } = filters;
+  return {
+    ...rest,
+    ...(low != null && { min_pay: [String(low)] }),
+    ...(high != null && { max_pay: [String(high)] }),
+    ...((low != null || high != null) && { pay_per: [per] }),
+  };
 }
 
-const DAY = 86_400_000;
+// Which pay units these job types are paid in, hourly first; both when none is picked.
+export function payUnits(jobTypes: string[]): PayPer[] {
+  const paid: Record<string, PayPer[]> = { internship: ["hour"], part_time: ["hour"], contract: ["hour", "year"], full_time: ["year"] };
+  const units = new Set(jobTypes.flatMap((t) => paid[t] ?? []));
+  return (["hour", "year"] as const).filter((unit) => !jobTypes.length || units.has(unit));
+}
 
-// When a job was posted, as the website's card says it.
+// `values` with `value` added or taken off.
+export const toggled = (values: string[], value: string) => (values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
+
+export const isState = (code: string) => code.includes("-");
+export const countryOf = (code: string) => code.split("-")[0];
+
+// Location's picks as its popup's ticks: a state ticks its country too.
+export const ticksFrom = (places: string[]) => [...new Set(places.flatMap((code) => (isState(code) ? [countryOf(code), code] : [code])))];
+
+// The ticks as the picks: a country alone means all of it, one with states ticked just those states.
+export const placesFrom = (ticks: string[]) =>
+  ticks
+    .filter((code) => !isState(code))
+    .flatMap((country) => {
+      const states = ticks.filter((code) => isState(code) && countryOf(code) === country);
+      return states.length ? states : [country];
+    });
+
+// A typed role as WorkIt takes one: 2 to 60 characters with a letter or digit, and 5 at most.
+export const CUSTOM_ROLES = 5;
+export const isRole = (typed: string) => typed.length >= 2 && typed.length <= 60 && /[A-Za-z0-9]/.test(typed);
+
+// "summer-2027" is "Summer 2027"; a bare year names no season.
+export function seasonLabel(key: string): string {
+  const [season, year] = key.includes("-") ? key.split("-") : [null, key];
+  return season ? `${season[0].toUpperCase()}${season.slice(1)} ${year}` : `${year} (Season Not Stated)`;
+}
+
+// The match ring's words and colour.
+const TIERS = [
+  { min: 80, label: "Excellent Match", color: "var(--color-match-excellent)" },
+  { min: 65, label: "Good Match", color: "var(--color-match-good)" },
+  { min: 40, label: "Fair Match", color: "var(--color-match-fair)" },
+  { min: 0, label: "Weak Match", color: "var(--color-match-weak)" },
+];
+export const tier = (score: number) => TIERS.find((t) => score >= t.min) ?? TIERS[TIERS.length - 1];
+
+// When a job was posted: "5 minutes ago", "3 days ago", "2 months ago" (date-fns' formatDistanceToNowStrict).
 export function ago(posted: string, now = Date.now()): string {
-  const days = Math.max(0, Math.floor((now - Date.parse(posted)) / DAY));
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
-  if (days < 60) return `${days} days ago`;
-  return `${Math.floor(days / 30)} months ago`;
+  const minutes = Math.max(0, now - Date.parse(posted)) / 60_000;
+  const DAY = 1440;
+  const months = Math.round(minutes / (30 * DAY));
+  const [n, unit] =
+    minutes < 1
+      ? [Math.round(minutes * 60), "second"]
+      : minutes < 60
+        ? [Math.round(minutes), "minute"]
+        : minutes < DAY
+          ? [Math.round(minutes / 60), "hour"]
+          : minutes < 30 * DAY
+            ? [Math.round(minutes / DAY), "day"]
+            : months < 12
+              ? [months, "month"]
+              : [Math.max(1, Math.round(minutes / (365 * DAY))), "year"];
+  return `${n} ${unit}${n === 1 ? "" : "s"} ago`;
 }
 
-const STYLE = { onsite: "On-Site", hybrid: "Hybrid", remote: "Remote" };
-const TYPE: Record<string, string> = { internship: "Internship", full_time: "Full-time", part_time: "Part-time", contract: "Contract" };
-const LEVEL = { student: "Student", new_grad: "New grad", experienced: "Experienced" };
-const PER: Record<string, string> = { hour: "/hr", year: "/yr", week: "/wk", month: "/mo" };
+const PERIOD: Record<string, string> = { hour: "hr", week: "wk", month: "mo", year: "yr" };
 
-// Pay as the card shows it: $40/hr, $40–$50/hr, $150k–$180k/yr.
-export function pay(job: Pick<Match, "salary_min" | "salary_max" | "salary_period">): string {
-  const money = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}k` : `$${Math.round(n)}`);
-  const [low, high] = [job.salary_min, job.salary_max];
-  if (low == null && high == null) return "";
-  const range = low != null && high != null && low !== high ? `${money(low)}–${money(high)}` : money((low ?? high)!);
-  return range + (PER[job.salary_period ?? ""] ?? "");
+// Pay as the card shows it: $40/hr, $40 - $50/hr, $150K - $180K/yr. "" where the posting states none.
+export function pay(job: Pick<Match, "salary" | "salary_min" | "salary_max" | "salary_currency" | "salary_period">): string {
+  const one = job.salary ?? job.salary_min ?? job.salary_max;
+  if (!job.salary_currency || !job.salary_period || one == null) return "";
+  const money = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: job.salary_currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+    notation: "compact",
+  });
+  const range =
+    job.salary_min != null && job.salary_max != null && job.salary_min !== job.salary_max
+      ? `${money.format(job.salary_min)} - ${money.format(job.salary_max)}`
+      : money.format(one);
+  return `${range}/${PERIOD[job.salary_period] ?? job.salary_period}`;
 }
 
-// The six facts under a card's title; "" for one the posting doesn't name.
+const STATES = new Map(
+  (
+    "Alabama AL,Alaska AK,Arizona AZ,Arkansas AR,California CA,Colorado CO,Connecticut CT,Delaware DE,District of Columbia DC," +
+    "Florida FL,Georgia GA,Hawaii HI,Idaho ID,Illinois IL,Indiana IN,Iowa IA,Kansas KS,Kentucky KY,Louisiana LA,Maine ME," +
+    "Maryland MD,Massachusetts MA,Michigan MI,Minnesota MN,Mississippi MS,Missouri MO,Montana MT,Nebraska NE,Nevada NV," +
+    "New Hampshire NH,New Jersey NJ,New Mexico NM,New York NY,North Carolina NC,North Dakota ND,Ohio OH,Oklahoma OK,Oregon OR," +
+    "Pennsylvania PA,Puerto Rico PR,Rhode Island RI,South Carolina SC,South Dakota SD,Tennessee TN,Texas TX,Utah UT,Vermont VT," +
+    "Virginia VA,Washington WA,West Virginia WV,Wisconsin WI,Wyoming WY"
+  )
+    .split(",")
+    .map((state) => [state.slice(0, -3).toLowerCase(), state.slice(-2)]),
+);
+const US = new Set(["united states", "united states of america", "usa", "us"]);
+
+// One place, tidied: "Philadelphia, Pennsylvania, United States" is "Philadelphia, PA". A remote place keeps its
+// country, which says who may apply.
+function tidyPlace(place: string): string {
+  const parts = place
+    .replace(/\s*(?:[-–]\s*HQ|\(HQ\)|\bHQ)\s*$/i, "")
+    .replace(/^(?:U\.?S\.?A?\.?|United States(?: of America)?)\s*[-–:]?\s+(?!remote\b)(?=\S)/i, "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const remote = parts.some((part) => /\bremote\b/i.test(part));
+  const left = parts.filter((part, i) => remote || i === 0 || !US.has(part.toLowerCase().replaceAll(".", "")));
+  return left.map((part, i) => (i === 1 && left.length === 2 ? (STATES.get(part.toLowerCase()) ?? part) : part)).join(", ");
+}
+
+// A posting's places, each once, in its own order.
+export const placesOf = (location: string | null | undefined) => [...new Set((location ?? "").split(/\s*(?:;|\||•)\s*/).map(tidyPlace).filter(Boolean))];
+
+const labelOf = (options: Option[], value: string | null | undefined) => options.find((o) => o.value === value)?.label ?? "";
+const LEVEL = { student: "Student", new_grad: "New Grad", experienced: "Experienced" };
+
+// The six facts under a card's title, in the website's two rows of three; "" for one the posting doesn't state, whose
+// place stays empty. An internship shows when it starts, any other job its years.
 export const facts = (job: Match) => ({
-  place: job.location_label || job.location || "",
-  type: TYPE[job.job_type ?? ""] ?? "",
+  places: placesOf(job.location_label ?? job.location),
+  type: labelOf(JOB_TYPE, job.job_type),
   pay: pay(job),
-  style: job.work_style ? STYLE[job.work_style] : "",
+  style: labelOf(WORKPLACE, job.work_style),
   level: job.experience_level ? LEVEL[job.experience_level] : "",
-  start: job.start_term ? `Start ${job.start_term}` : "",
+  start: job.job_type === "internship" ? (job.start_term ? `Start in ${job.start_term}` : "") : job.min_years_experience != null ? `${job.min_years_experience}+ yrs exp` : "",
 });
+
+// Find jobs' list so far, and how many jobs WorkIt has handed over for it (the next page's offset).
+export type List = { jobs: Match[]; next: number; more: boolean; emptyBank: boolean; at: number };
+
+// How long a list read is shown again without reading it: jobs close, so an older one is read anew. The website's
+// LIST_FRESH_FOR (jobs/list-pages.ts): the two change together.
+export const FRESH_FOR = 60 * 60_000;
+
+// A list's own name: its order and what narrows it, whatever order the picks were made in. A filter ticked and unticked
+// is no filter.
+export const listKey = (sort: Sort, filters: Filters): string =>
+  JSON.stringify([
+    sort,
+    Object.entries(filters)
+      .filter(([, values]) => values.length)
+      .map(([name, values]) => [name, [...values].sort()])
+      .sort(),
+  ]);
+
+// The stages of an application whose job stays on the Jobs page (backend dto.ON_THE_JOBS_PAGE), as its card says it. A
+// saved job, and one applied to or past it, is the Tracker's: WorkIt lists it no more.
+const ON_PAGE: Record<string, string> = { queued: "In your queue", needs_you: "Needs you", skipped: "Skipped" };
+export const stageMark = (stage?: string) => ON_PAGE[stage ?? ""] ?? "";
+export const leaves = (stage?: string) => !!stage && !(stage in ON_PAGE);
+
+// Add my top 5: the best five that Auto Apply fills and `skip` doesn't leave out, one for each company and title. Some
+// roles are listed once per office, and five offices of one role are not five jobs.
+export function topPicks(jobs: Match[], picked: Match[], skip: (job: Match) => boolean): Match[] {
+  const role = (job: Match) => `${job.company}\n${job.title}`.toLowerCase();
+  const seen = new Set(picked.map(role));
+  const top = jobs.filter((job) => job.auto_apply && !skip(job) && !seen.has(role(job)) && seen.add(role(job)));
+  return top.slice(0, 5);
+}
+
+// The links of the jobs this run is applying to (or waits to start), and of those it applied to.
+export function inRun(v: View): { going: Set<string>; applied: Set<string> } {
+  const links = (jobs: Job[]) => jobs.flatMap((j) => [j.source.link, j.source.posting_url]).filter((link): link is string => !!link);
+  return { going: new Set([...links([...v.working, ...v.todo]), ...v.waiting.map((w) => w.link)]), applied: new Set(links(v.applied)) };
+}
+
+// A page's jobs, and how many of the last page's are asked for again with it.
+export const PAGE = 50;
+const OVERLAP = 10;
+
+// What to ask for next. A job that left WorkIt's list since moved the rest up by one, and a page asked for from where the
+// last one ended would skip one for each: `gone` are those this page knows of, and OVERLAP covers the ones it doesn't (a
+// job that closed). A repeat is dropped by nextList.
+export function nextPage(list: List, gone: number): { offset: number; size: number } {
+  const ended = Math.max(0, list.next - gone);
+  const offset = Math.max(0, ended - OVERLAP);
+  return { offset, size: ended - offset + PAGE };
+}
+
+// The list with the page nextPage asked for added.
+export function nextList(list: List, page: { jobs: Match[]; more: boolean }, offset: number, gone: number): List {
+  const seen = new Set(list.jobs.map((job) => job.id));
+  return { ...list, jobs: [...list.jobs, ...page.jobs.filter((job) => !seen.has(job.id))], next: offset + page.jobs.length + gone, more: page.more };
+}

@@ -56,7 +56,8 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         "first_run": {"step": "seed", "lines": ["Now: Turn on Developer mode."], "running": True, "waiting": True,
                       "failed": ""},
         "queue": [{"url": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}],
-        "matches": [],  # Find jobs, where the page opens (KAN-882): a list, as Bridge.matches answers
+        # Find jobs, where the page opens (KAN-882), as Bridge.matches answers.
+        "matches": {"jobs": [], "more": False, "empty_bank": False},
         "usage": {"used": 72000, "cap": 80000, "resets_at": "2026-11-16T00:00:00Z"},
         "status": {"running": False, "said": ""},
         "settings_state": {"workers": 3, "automatic": 2, "claude": {
@@ -248,4 +249,112 @@ def test_open_cover_letter_on_a_flagged_held_form_opens_the_pdf_it_was_given(tmp
         page.wait_for_timeout(300)
         browser.close()
     assert opened == [letter.as_uri()]
+    assert errors == []
+
+
+def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch):
+    """Fault: Find jobs stops at its first page, shows a job twice, reads the next page under other filters, loses the
+    list on the way back, or lets a job Auto Apply can't fill be picked."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    feed = [{"id": f"j{n}", "url": f"https://jobs.lever.co/acme/{n}", "page": f"https://workitjobs.ai/jobs/j{n}",
+             "company": "Acme", "title": f"Intern {n}", "auto_apply": n != 1, "match": 90, "job_type": "internship",
+             "highlights": [{"text": "Uses 4 of your skills", "met": True}]} for n in range(120)]
+    asked, started, errors, stages = [], [], [], {"j3": "queued"}
+    options = iter([{"error": "timed out"}])  # WorkIt's lists fail the first time they are read
+
+    def matches(filters, sort, offset, size):
+        asked.append(({name: values for name, values in filters.items() if values}, sort, offset))
+        live = [job for job in feed if stages.get(job["id"]) != "saved"]
+        return {"jobs": live[offset:offset + size], "more": offset + size < len(live), "empty_bank": False}
+
+    answers = {
+        "queue": [], "applied": [], "status": {"running": False, "said": ""}, "stages": stages,
+        "saved_filters": {"location": ["US-NY"]},
+        "filter_options": {"locations": [{"code": "US", "label": "United States"}, {"code": "US-NY", "label": "New York"}],
+                           "roles": [{"value": "data_engineer", "label": "Data Engineer"}], "start_terms": []},
+        "count_matches": {"jobs": 4321},
+    }
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             matches(*args) if name == "matches" else
+                             (started.append(args[0]), {"started": 1})[1] if name == "start" else
+                             next(options, answers[name]) if name == "filter_options" else answers.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        cards = page.locator("[data-job]")
+        # A list of WorkIt's that couldn't be read offers to try again: never a filter dead for the rest of the day.
+        page.click("button[aria-label^=Location]")
+        page.click("text=Try Again")
+        page.wait_for_selector("text=Country", timeout=5000)
+        page.keyboard.press("Escape")
+        assert page.is_visible("[data-job=j3] >> text=In your queue")
+        page.wait_for_selector("[data-job=j49]", timeout=5000)
+        assert asked == [({"auto_apply": ["true"], "location": ["US-NY"]}, "match", 0)]
+        page.click("text=Load More Jobs")
+        page.wait_for_selector("[data-job=j99]", timeout=5000)
+        assert cards.count() == 100
+        # The keyboard goes on from the first new job, whose title opens its own page on WorkIt.
+        assert page.evaluate("document.activeElement.href") == "https://workitjobs.ai/jobs/j50"
+        # Back from another page, the same list, with no read, and the picks and the hidden jobs with it.
+        page.locator("[data-job=j5] >> text=Add to Auto Apply").click()
+        page.locator("[data-job=j6] >> [aria-label^='Not interested']").click()
+        page.click("text=Applied >> nth=0")
+        page.click("text=Find jobs")
+        page.wait_for_selector("[data-job=j99]", timeout=5000)
+        assert len(asked) == 2 and page.is_visible("text=1 job ready") and not page.is_visible("[data-job=j6]")
+        # Jobs saved on WorkIt, a View Job away, leave the list as the student comes back, and the next page skips none.
+        stages.update({"j7": "saved", "j8": "saved"})
+        page.locator("[data-job=j7] >> text=View Job").evaluate("a => a.addEventListener('click', e => e.preventDefault())")
+        page.locator("[data-job=j7] >> text=View Job").click()
+        page.evaluate("dispatchEvent(new Event('focus'))")
+        page.wait_for_function("!document.querySelector('[data-job=j7]')", timeout=5000)
+        page.locator("[data-job=j5] >> text=Added").click()
+        page.click("text=Load More Jobs")
+        page.wait_for_selector("[data-job=j119]", timeout=5000)
+        assert cards.count() == 117 and page.is_visible("[data-job=j100]")  # 120, less 1 hidden and 2 saved
+        stages.clear()
+        asked[2:] = []
+        # All Filters counts its draft, and Show reads the list under it.
+        page.click("[aria-label^='All Filters']")
+        # A row ticks by its words, pressed and let go as a hand does, and a chip pressed beside an open list takes.
+        page.click("dialog >> text=Search a role")
+        page.click("dialog label >> text=Data Engineer", delay=120)
+        page.wait_for_selector("dialog >> [aria-label='Remove Data Engineer']", timeout=5000)
+        page.click("dialog button:has-text('Hybrid')", delay=120)
+        assert page.get_attribute("dialog button:has-text('Hybrid')", "aria-pressed") == "true"
+        assert not page.is_visible("dialog input[placeholder='Search a role']")
+        page.click("dialog button:has-text('Hybrid')")
+        page.click("dialog >> [aria-label='Remove Data Engineer']")
+        # Picks made and taken back are the filters there were: nothing is read for them.
+        page.click("dialog button:has-text('Show')")
+        page.wait_for_selector("dialog", state="detached", timeout=5000)
+        assert cards.count() == 117 and asked[2:] == []
+        page.click("[aria-label^='All Filters']")
+        page.click("dialog >> text=Remote")
+        page.wait_for_selector("text=Show 4,321 Jobs", timeout=5000)
+        page.click("text=Show 4,321 Jobs")
+        page.wait_for_function("!document.querySelector('[data-job=j99]')", timeout=5000)
+        page.wait_for_selector("[data-job=j49]", timeout=5000)
+        remote = {"auto_apply": ["true"], "location": ["US-NY"], "work_style": ["remote"]}
+        assert asked[2:] == [(remote, "match", 0)]
+        page.click("[aria-label='Sort by Best Match']")
+        page.click("role=menuitemradio[name='Newest']")
+        page.wait_for_selector("[data-job=j49]", timeout=5000)
+        assert asked[3:] == [(remote, "newest", 0)]
+        # A job Auto Apply can't fill opens its posting; it is never picked.
+        assert page.locator("[data-job=j1] >> text=Apply Now").get_attribute("href") == feed[1]["url"]
+        page.locator("[data-job=j1] aside").click()
+        assert not page.is_visible("text=Start applying")
+        page.locator("[data-job=j2] >> text=Add to Auto Apply").click()
+        page.click("text=Start applying")
+        page.wait_for_selector("text=Starting…", timeout=5000)
+        assert started == [[feed[2]["url"]]]
+        browser.close()
     assert errors == []

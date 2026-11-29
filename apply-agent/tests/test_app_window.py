@@ -358,34 +358,115 @@ def test_the_queue_is_the_students_open_queued_jobs_oldest_first(board, tmp_path
     assert started == [{"https://jobs.lever.co/acme/3": "j3"}]
 
 
-def test_find_jobs_lists_the_students_matches_with_their_filters_and_logos(board, tmp_path):
-    """Find jobs. Fault: the filters the student picked never reach WorkIt, a filter WorkIt doesn't take is passed
-    on, a card lacks its match or facts, or a run started from a match loses its logo."""
+def test_find_jobs_pages_the_websites_jobs_with_their_filters_and_logos(board, tmp_path):
+    """Find jobs. Fault: the filters or the place the student reached never reach WorkIt, a filter WorkIt doesn't take
+    is passed on, a page doesn't say there is another, a card lacks its match or facts, or a run started from a match
+    loses its logo."""
     from fake_workit import Reply
 
-    rows = [{"id": "j1", "apply_url": "https://www.linkedin.com/jobs/3", "form_url": "https://jobs.lever.co/acme/3",
-             "company": "Acme", "title": "Intern", "company_domain": "acme.com", "logo_url": None, "match": 91,
-             "highlights": [{"text": "Uses 4 of your skills", "met": True}], "job_type": "internship",
-             "work_style": "hybrid", "location": "New York, NY", "salary_min": 40, "salary_max": 50,
-             "salary_period": "hour", "start_term": "Summer 2027", "posted_at": "2026-11-14T00:00:00+00:00",
-             "description": "not for the card"}]
+    row = {"id": "j1", "apply_url": "https://www.linkedin.com/jobs/3", "form_url": "https://jobs.lever.co/acme/3",
+           "company": "Acme", "title": "Intern", "company_domain": "acme.com", "logo_url": None, "match": 91,
+           "highlights": [{"text": "Uses 4 of your skills", "met": True}], "job_type": "internship",
+           "work_style": "hybrid", "location": "New York, NY", "salary_min": 40, "salary_max": 50,
+           "salary_period": "hour", "start_term": "Summer 2027", "posted_at": "2026-11-14T00:00:00+00:00",
+           "auto_apply": True, "description": "not for the card"}
     asked = []
     with FakeWorkIt() as fake:
-        fake.route("GET", f"/applicants/{fake.account['id']}/auto-apply/matches",
-                   lambda seen, fake: (asked.append(seen.path), Reply(200, rows))[1])
+        best, newest = f"/jobs/recommended/{fake.account['id']}", "/jobs"
+        fake.route("GET", best, lambda seen, fake: (asked.append(seen.path), Reply(200, [row] * 51))[1])
+        fake.route("GET", newest, lambda seen, fake: (asked.append(seen.path), Reply(200, [row]))[1])
         client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
         workit.login(client, fake.browser)
         bridge = Bridge(board, client, start=lambda links, show, jobs: None)
-        jobs = bridge.matches({"job_type": ["internship"], "work_style": ["hybrid", "remote"], "q": "",
-                               "min_pay": 1})
-        assert asked[0].endswith("?size=30&job_type=internship&work_style=hybrid&work_style=remote")
-        assert jobs == [{"url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern",
-                         "logo_url": None, "company_domain": "acme.com"}
-                        | {key: rows[0].get(key) for key in app_window.MATCH_FACTS}]
+        filters = {"job_type": ["internship"], "work_style": ["hybrid", "remote"], "q": "", "applicant": "x"}
+        got = bridge.matches(filters, "match", 100)
+        assert asked == [f"{best}?job_type=internship&work_style=hybrid&work_style=remote&limit=51&offset=100"]
+        assert len(got["jobs"]) == 50 and got["more"] and not got["empty_bank"]
+        assert got["jobs"][0] == (
+            {"url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern", "logo_url": None,
+             "company_domain": "acme.com"} | {key: row.get(key) for key in app_window.MATCH_FACTS}
+            | {"page": f"{fake.site.web}/jobs/j1"})
         assert bridge._queued["https://jobs.lever.co/acme/3"]["company_domain"] == "acme.com"
-        fake.route("GET", f"/applicants/{fake.account['id']}/auto-apply/matches",
-                   lambda seen, fake: Reply(404, {"detail": "Your experience bank is empty"}))
-        assert "Add your experience" in bridge.matches()["error"]
+        # Newest reads the plain feed; so does Best Match with nothing to score against, as on the website.
+        assert bridge.matches(filters, "newest")["more"] is False
+        assert asked[1] == f"{newest}?job_type=internship&work_style=hybrid&work_style=remote&limit=51&offset=0"
+        fake.route("GET", best, lambda seen, fake: Reply(404, {"detail": "Your experience bank is empty"}))
+        got = bridge.matches()
+        assert got["empty_bank"] and [job["id"] for job in got["jobs"]] == ["j1"]
+        # Any other refusal is said, never passed off as an empty bank.
+        fake.route("GET", best, lambda seen, fake: Reply(422, {"detail": "no such filter"}))
+        assert "couldn't find jobs" in bridge.matches()["error"]
+
+
+def test_find_jobs_offers_auto_apply_none_of_a_job_system_workit_turned_off(board, tmp_path):
+    """Fault: a student picks a job whose job system WorkIt turned off because its fills break (KAN-467), or a config
+    that can't be read takes Find jobs down or turns the system on again."""
+    from fake_workit import Reply
+
+    rows = [{"id": str(n), "apply_url": url, "company": "Acme", "title": "Intern", "auto_apply": True}
+            for n, url in enumerate(("https://acme.wd1.myworkdayjobs.com/x/1", "https://jobs.lever.co/acme/1"))]
+    off = {"disabled_job_systems": [{"job_system": "workday", "name": "Workday",
+                                     "link_pattern": r"^https?://(?:[a-z0-9-]+\.)*(?:myworkdayjobs\.com)(?:[/:?#]|$)"}]}
+    with FakeWorkIt() as fake:
+        fake.route("GET", "/jobs", lambda seen, fake: Reply(200, rows))
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        bridge = Bridge(board, client)
+
+        def fills() -> list[bool]:
+            return [job["auto_apply"] for job in bridge.matches({}, "newest")["jobs"]]
+
+        fake.route("GET", "/extension/config", lambda seen, fake: Reply(200, {"disabled_job_systems": [
+            {"job_system": "workday", "name": "Workday"}]}))  # an API from before link_pattern
+        assert fills() == [True, True]
+        fake.route("GET", "/extension/config", lambda seen, fake: Reply(200, off))
+        assert fills() == [False, True]
+        fake.route("GET", "/extension/config", lambda seen, fake: Reply(500, {}))
+        assert fills() == [False, True]
+        fake.route("GET", "/extension/config", lambda seen, fake: Reply(200, {"disabled_job_systems": []}))
+        assert fills() == [True, True]
+
+
+def test_find_jobs_marks_come_from_every_application_and_name_a_queued_jobs_workit_job(board, tmp_path):
+    """Fault: a job the student saved, applied to or must see to on WorkIt looks new in Find jobs, or a queued one
+    started from there no longer names its WorkIt job (the Answer bank's drafts read its company by it)."""
+    from fake_workit import Reply
+
+    rows = [{"job": {"id": stage, "apply_url": f"https://jobs.lever.co/acme/{stage}", "company": "Acme", "title": "Intern"},
+             "stage": stage, "open": True} for stage in ("saved", "queued", "needs_you", "applied")]
+    with FakeWorkIt() as fake:
+        fake.route("GET", f"/applicants/{fake.account['id']}/applications",
+                   lambda seen, fake: Reply(200, rows) if "stage=" not in seen.path else Reply(400))
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        bridge = Bridge(board, client)
+        assert bridge.stages() == {row["stage"]: row["stage"] for row in rows}
+        assert bridge._jobs == {"https://jobs.lever.co/acme/queued": "queued"}
+
+
+def test_find_jobs_filters_are_workits_own(board, tmp_path):
+    """Fault: Find jobs opens without the student's saved preferences, offers places or roles WorkIt lists no job for,
+    or counts another list than the one it shows."""
+    from fake_workit import Reply
+
+    asked = []
+    with FakeWorkIt() as fake:
+        saved = {"location": ["US-NY"], "job_type": ["internship"], "min_pay": None, "pay_per": "year"}
+        fake.route("GET", f"/applicants/{fake.account['id']}/preferences", lambda seen, fake: Reply(200, saved))
+        fake.route("GET", "/jobs/locations", lambda seen, fake: Reply(200, [{"code": "US", "label": "United States"}]))
+        fake.route("GET", "/jobs/facets", lambda seen, fake: Reply(200, {
+            "role": [{"value": "data_engineer", "label": "Data Engineer", "jobs": 3}],
+            "start_term": [{"value": "summer-2027", "jobs": 9}]}))
+        fake.route("GET", "/jobs/count", lambda seen, fake: (asked.append(seen.path), Reply(200, {"jobs": 4321}))[1])
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        bridge = Bridge(board, client)
+        assert bridge.saved_filters() == saved
+        options = bridge.filter_options()
+        assert options["locations"][0]["code"] == "US" and options["roles"][0]["value"] == "data_engineer"
+        assert options["start_terms"][0]["value"] == "summer-2027"
+        assert bridge.count_matches({"auto_apply": ["true"]}) == {"jobs": 4321}
+        assert asked == ["/jobs/count?auto_apply=true"]
 
 
 def test_applied_is_what_the_student_applied_to_on_workit_newest_first(board, tmp_path):

@@ -18,7 +18,7 @@ in the box, which only WorkIt's admins' page shows.
 Then Bridge.trade signs in (WorkIt.trade). Next comes FIRST_RUN while any first-run step is left (apply.first_run:
 Chrome, the Safety level, Screen Recording, the seed), then the Apply window.
 
-A run (W5 step 4): with no run going, the student page shows Find jobs, the student's best matches to pick from
+A run (W5 step 4): with no run going, the student page shows Find jobs, the website's Jobs page to pick jobs from
 (Bridge.matches, KAN-882; during a run its picks join the run, as links sent in do), and a step away the student's Auto Apply queue on WorkIt (Bridge.queue), a box to paste
 one posting's link and Start (Bridge.start), and says when today's model use nears the
 Usage cap (Bridge.usage). Start hands the links to `start` (apply.student.Runs), which rehearses them in the Workers
@@ -184,8 +184,8 @@ LEGAL = """<main id="legal" hidden><style>
 <div><dt>Stays on your Mac</dt><dd>The app's Chrome profiles and their job-site sign-ins. Your WorkIt sign-in and your
 job-site passwords, in the Keychain. An open form's record and log, until WorkIt has what you sent or you let the
 form go.</dd></div>
-<div><dt>WorkIt</dt><dd>What each AI call needs, your applications' stages, your Auto Apply queue, the answers you
-approve or edit, and each application you submit.
+<div><dt>WorkIt</dt><dd>What each AI call needs, your applications' stages, your Auto Apply queue, the searches and
+filters you use in Find jobs, the answers you approve or edit, and each application you submit.
 <details><summary>More about what WorkIt gets</summary><ul>
 <li>A submitted application's questions and the answers the form sent, self-identification answers included, but never
 a password or an SSN. WorkIt shows them on that application's page.</li>
@@ -512,6 +512,7 @@ class Bridge:
         self._said = ""  # why the last run couldn't start or stopped
         self._queued: dict[str, dict] = {}  # each queued job (QUEUED_JOB) by its link, for a run's window (KAN-871)
         self._jobs: dict[str, str] = {}  # each queued job's WorkIt id by its link (Posting.job_id), for the run
+        self._turned_off: list[re.Pattern] = []  # the links of the job systems WorkIt turned off (Find jobs)
         self._renamed: dict[str, dict] = {}  # what `name` gave each applied job whose title is a page's chrome
         self._verifier: str | None = None  # this sign-in's PKCE verifier, till its code is traded
         self._report: dict | None = None  # the report the window showed, till Send Report sends it
@@ -671,24 +672,85 @@ class Bridge:
             job["title"] = job_title((self._queued.get(url) or self._renamed.get(url) or {}).get("title") or "")
         return job
 
-    def matches(self, filters: dict | None = None) -> list[dict] | dict:
-        """Find jobs: the student's best matches that Auto Apply fills and they haven't queued or applied to, best
-        first, under the Jobs page's own filters (MATCH_FILTERS); each as queue() names a job, with the facts its
-        card shows (MATCH_FACTS), or {error}. Scoring takes WorkIt a while, so this waits up to MATCHES_WAIT."""
-        query = [("size", MATCHES)] + [
-            (key, value) for key, values in (filters or {}).items() if key in MATCH_FILTERS
-            for value in (values if isinstance(values, list) else [values]) if value not in (None, "")]
+    def matches(self, filters: dict | None = None, sort: str = "match", offset: int = 0, size: int = 0) -> dict:
+        """Find jobs: one page of the website's Jobs page, the `size` jobs (MATCHES) past the first `offset`, under its own
+        filters (MATCH_FILTERS) and in its order: the student's best first ("match"), else the newest first. As {jobs,
+        more, empty_bank}, each job as queue() names one, with what its card shows (MATCH_FACTS) and its page on
+        WorkIt; or {error}. With nothing to score against (an empty experience bank, a company account), `empty_bank`
+        is true and the jobs are the newest first, as the website's are. Scoring takes WorkIt a while, so this waits up
+        to MATCHES_WAIT."""
+        offset, size = max(0, int(offset)), min(int(size) or MATCHES, 2 * MATCHES)
+        # One past the page, so `more` needs no count.
+        query = urlencode([*_feed_query(filters), ("limit", size + 1), ("offset", offset)])
+        rows = None
         try:
-            rows = self._client.call("GET", f"/applicants/{self._client.applicant_id()}/auto-apply/matches?"
-                                     f"{urlencode(query)}", timeout=MATCHES_WAIT)
+            if sort == "match":
+                try:
+                    rows = self._client.call("GET", f"/jobs/recommended/{self._client.applicant_id()}?{query}",
+                                             timeout=MATCHES_WAIT)
+                except workit.WorkItError as error:
+                    if error.status not in (403, 404):  # jobs.EmptyBank's 404, a company account's 403
+                        raise
+            empty_bank = sort == "match" and rows is None
+            if rows is None:
+                rows = self._client.call("GET", f"/jobs?{query}", timeout=MATCHES_WAIT)
         except workit.WorkItError as error:
-            if "experience bank is empty" in str(error):  # jobs.EmptyBank's 404
-                return {"error": "Add your experience on WorkIt first, so we can find jobs that fit you."}
             return {"error": f"WorkIt Auto Apply couldn't find jobs for you ({error})."}
-        jobs = [_job(row) | {key: row.get(key) for key in MATCH_FACTS} for row in rows]
+        if offset == 0:
+            self._read_turned_off()
+        jobs = [_job(row) | {key: row.get(key) for key in MATCH_FACTS}
+                | {"page": f"{self._client.site.web}/jobs/{row['id']}"} for row in rows[:size]]
+        for job in jobs:
+            job["auto_apply"] = bool(job["auto_apply"]) and not any(off.match(job["url"]) for off in self._turned_off)
         # A run started from these shows each job's logo, as one from the queue does.
         self._queued |= {job["url"]: {key: job[key] for key in QUEUED_JOB} for job in jobs}
-        return jobs
+        return {"jobs": jobs, "more": len(rows) > size, "empty_bank": empty_bank}
+
+    def _read_turned_off(self) -> None:
+        """The links of the job systems WorkIt turned off (KAN-467): Find jobs offers none of their jobs to Auto Apply,
+        as the queue takes none. Read with each list's first page; one that can't be read keeps the last."""
+        try:
+            off = self._client.call("GET", "/extension/config")["disabled_job_systems"]
+            self._turned_off = [re.compile(system["link_pattern"], re.IGNORECASE) for system in off]
+        except (workit.WorkItError, KeyError, re.error):
+            pass
+
+    def stages(self) -> dict:
+        """Each of the student's applications on WorkIt, as its stage by its job's id, for Find jobs' cards: which are
+        in the queue, need them or were skipped, and which left the Jobs page. Or {error}."""
+        try:
+            rows = self._client.call("GET", f"/applicants/{self._client.applicant_id()}/applications")
+        except workit.WorkItError as error:
+            return {"error": str(error)}
+        # As queue() keeps them, so a queued job started from Find jobs names its WorkIt job too.
+        self._jobs |= {_job(row["job"])["url"]: str(row["job"]["id"]) for row in rows
+                       if row["stage"] == workit.Stage.QUEUED and row.get("open")}
+        return {str(row["job"]["id"]): row["stage"] for row in rows}
+
+    def saved_filters(self) -> dict:
+        """The student's saved preferences on WorkIt, which Find jobs opens with as the website's Jobs page does; or
+        {error}."""
+        try:
+            return self._client.call("GET", f"/applicants/{self._client.applicant_id()}/preferences")
+        except workit.WorkItError as error:
+            return {"error": str(error)}
+
+    def filter_options(self) -> dict:
+        """What Find jobs' Location, Role and Start Date filters offer, as the website's do: {locations, roles,
+        start_terms}; or {error}."""
+        try:
+            facets = self._client.call("GET", "/jobs/facets")
+            return {"locations": self._client.call("GET", "/jobs/locations"), "roles": facets["role"],
+                    "start_terms": facets["start_term"]}
+        except workit.WorkItError as error:
+            return {"error": str(error)}
+
+    def count_matches(self, filters: dict | None = None) -> dict:
+        """How many jobs these filters keep, for All Filters' button: {jobs}, or {error}."""
+        try:
+            return self._client.call("GET", f"/jobs/count?{urlencode(_feed_query(filters))}")
+        except workit.WorkItError as error:
+            return {"error": str(error)}
 
     def _applications(self, stage: str) -> list[dict]:
         return self._client.call("GET", f"/applicants/{self._client.applicant_id()}/applications?stage={stage}")
@@ -980,13 +1042,21 @@ class Bridge:
         return self._page() if self._first.step() == READY else FIRST_RUN
 
 
-# Find jobs (Bridge.matches): how many to show, the Jobs page's filters it passes on, and what each card shows.
-MATCHES = 30
+# Find jobs (Bridge.matches): a page of it, as many as the website's (PAGE_SIZE, the Jobs page's filter-query.ts), the
+# Jobs page's filters it passes on, and what each card shows.
+MATCHES = 50
 MATCHES_WAIT = 90
-MATCH_FILTERS = frozenset({"q", "location", "work_style", "role", "experience", "job_type", "posted_within",
-                           "start_term", "visa"})
-MATCH_FACTS = ("id", "location", "location_label", "work_style", "job_type", "experience_level", "salary_min",
-               "salary_max", "salary_period", "start_term", "posted_at", "match", "highlights")
+MATCH_FILTERS = frozenset({"q", "location", "work_style", "role", "custom_role", "experience", "job_type",
+                           "posted_within", "min_pay", "max_pay", "pay_per", "start_term", "visa", "auto_apply"})
+MATCH_FACTS = ("id", "location", "location_label", "work_style", "job_type", "experience_level", "salary", "salary_min",
+               "salary_max", "salary_currency", "salary_period", "min_years_experience", "start_term", "posted_at",
+               "auto_apply", "match", "highlights")
+
+
+def _feed_query(filters: dict | None) -> list[tuple[str, str]]:
+    """Find jobs' filters as the Jobs page's routes take them: the ones those routes know, each value a pair."""
+    return [(key, value) for key, values in (filters or {}).items() if key in MATCH_FILTERS
+            for value in (values if isinstance(values, list) else [values]) if value not in (None, "")]
 
 
 def _job(job: dict) -> dict:

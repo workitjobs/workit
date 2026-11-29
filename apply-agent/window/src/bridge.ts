@@ -2,7 +2,7 @@
 // - routes: the Apply window's existing routes, through plain fetch with the window's token. In WorkIt Auto Apply's
 //   window, app_window.SHIM carries each fetch to Dashboard.respond, with no port; a window
 //   dashboard.py serves gets the same calls over its own address.
-// - app methods: app_window.Bridge's js_api methods (queue, applied, matches, start, status, usage, settings, review_report,
+// - app methods: app_window.Bridge's js_api methods (queue, applied, matches and its filters, start, status, usage, settings, review_report,
 //   send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
 //   A Developer checkout's window has none, so the page shows the run as it is.
 // There is no pretend Apply: the page runs only in Apply's window, and is tested there (`uv run apply app`). A mock
@@ -14,24 +14,44 @@ import { said } from "./words.ts";
 export type Upload = { name: string; data: string }; // a file's name and its bytes in base64
 export type Queued = QueuedJob & { url: string }; // a job in the student's Auto Apply queue on WorkIt
 export type AppliedJob = Queued & { applied_at?: string | null }; // one the student applied to, on WorkIt
-// One of Find jobs' matches (app_window.Bridge.matches): a job as the queue names it, with its card's facts.
+// One of Find jobs' jobs (app_window.Bridge.matches): a job as the queue names it, with what its card shows.
 export type Match = Queued & {
   id: string;
-  match: number | null;
-  highlights: { text: string; detail?: string | null; met: boolean }[];
+  page: string; // its page on WorkIt's website
+  auto_apply: boolean; // Auto Apply fills its form
+  match?: number | null;
+  highlights?: { text: string; detail?: string | null; met: boolean }[] | null;
   location?: string | null;
   location_label?: string | null;
   work_style?: "onsite" | "hybrid" | "remote" | null;
   job_type?: string | null;
   experience_level?: "student" | "new_grad" | "experienced" | null;
+  salary?: number | null;
   salary_min?: number | null;
   salary_max?: number | null;
+  salary_currency?: string | null;
   salary_period?: string | null;
+  min_years_experience?: number | null;
   start_term?: string | null;
   posted_at?: string | null;
 };
+// A page of Find jobs. `empty_bank`: nothing to score against, so Best Match is the newest first.
+export type MatchPage = { jobs: Match[]; more: boolean; empty_bank: boolean };
 // The Jobs page's filters Find jobs passes on, each a list of the values the website's own URL carries.
-export type Filters = Partial<Record<"q" | "location" | "work_style" | "role" | "experience" | "job_type" | "posted_within", string[]>>;
+export type FilterName =
+  | "q" | "location" | "work_style" | "role" | "custom_role" | "experience" | "job_type" | "posted_within"
+  | "min_pay" | "max_pay" | "pay_per" | "start_term" | "visa" | "auto_apply";
+export type Filters = Partial<Record<FilterName, string[]>>;
+export type Sort = "match" | "newest";
+// The student's saved preferences, as WorkIt holds them (backend/app/schemas/preferences.py).
+export type SavedFilters = Partial<Record<"location" | "work_style" | "role" | "custom_role" | "experience" | "job_type" | "start_term", string[]>> & {
+  min_pay?: number | null;
+  max_pay?: number | null;
+  pay_per?: "hour" | "year";
+  visa?: string | null;
+};
+// What the filters that WorkIt fills offer: places by code, roles and seasons by value.
+export type FilterOptions = { locations: { code: string; label: string }[]; roles: { value: string; label: string }[]; start_terms: { value: string }[] };
 export type Frame = { tile: number; number: number; jpeg: string }; // one screen of a form being filled
 export type Usage = { used: number; cap: number; resets_at: string }; // model tokens today, and when the count resets
 
@@ -57,7 +77,11 @@ export type Todos = { enabled: boolean; todos: Todo[]; scan: TodoScan | null; sc
 export type App = Partial<{
   queue(): Promise<Queued[]>;
   applied(): Promise<AppliedJob[]>;
-  matches(filters: Filters): Promise<Match[]>;
+  matches(filters: Filters, sort: Sort, offset: number, size: number): Promise<MatchPage>; // a page of Find jobs
+  stages(): Promise<Record<string, string>>; // each of the student's applications on WorkIt: its stage, by job id
+  saved_filters(): Promise<SavedFilters>;
+  filter_options(): Promise<FilterOptions>;
+  count_matches(filters: Filters): Promise<{ jobs: number }>;
   // Each form's screen newer than the number `seen` has for its tile, as a JPEG: what a Worker's Chrome shows.
   frames(seen: Record<number, number>): Promise<Frame[]>;
   start(links: string[]): Promise<number>; // during a run, the links join it instead (Find jobs beside a run)
@@ -122,7 +146,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "frames", "start", "status", "usage", "settings", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "applied", "matches", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "settings", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

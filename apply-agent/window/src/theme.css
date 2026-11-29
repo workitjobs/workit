@@ -23,6 +23,8 @@
   --color-border: #e8e8e8;
   --color-border-surface: #d9d9d9;
   --color-border-control: #929292;
+  --color-border-strong: #dee5ee;
+  --color-well: #f5f5f5;
 
   --color-ink: #121a28;
   --color-ink-muted: #3b3e46;
@@ -47,6 +49,10 @@
   --color-advanced-tint: #e3ebff;
   --color-updates-ink: #a01f81;
   --color-inert-tint: #e8ecef;
+  --color-match-excellent: #139564;
+  --color-match-good: #b98600;
+  --color-match-fair: #d9620d;
+  --color-match-weak: #c02a3d;
   /* The window's own: a company tile's pink, beside the website's tints above. */
   --color-updates-tint: #fbe7f3;
 
@@ -75,6 +81,7 @@
   --text-heading--font-weight: 700;
   --text-heading--letter-spacing: -0.02em;
 
+  --container-feed: 63rem; /* Find jobs, as wide as the website's Jobs page */
   /* The window's own: its one column, narrower than any of the website's pages. */
   --container-window: 37.5rem;
 }

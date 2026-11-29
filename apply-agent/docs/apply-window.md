@@ -322,36 +322,92 @@ for a student, not from `dashboard_page.py`.
   next Start reads. The page reads the profile from WorkIt the first time
   it opens before any Start (`AnswersTab(read=)`, `student.read_profile`),
   and says why when WorkIt doesn't answer.
-- **Find jobs (KAN-882, `src/find.tsx`, `src/find-view.ts`).** When the
-  window has `Bridge.matches`, the start screen is Find jobs: the
-  student's best matches that Auto Apply fills and that they haven't
-  queued or applied to (`GET /applicants/{id}/auto-apply/matches?size=30`),
-  best first, drawn as the website's Jobs page draws them: its search
-  (asked half a second after the last key, and not again for the same
-  words), its filter row (location, role, workplace, job type, date
-  posted; Internship is picked at first), and its cards with the match
-  ring and up to two highlights. `Bridge.matches` passes on only the
-  Jobs page's own filters (`MATCH_FILTERS`), gives each match as the
-  queue names a job with its card's facts (`MATCH_FACTS`), and keeps each
-  one's logo by its link, as `Bridge.queue` does. An empty experience
-  bank (the route's 404) says to add experience on WorkIt first. A card's
-  click or Add to Auto Apply picks it, Add my top 5 picks the first five,
-  and Start applying runs the picked links through `Bridge.start`, as
-  ticked queued jobs run. Find jobs stays in the header during a run
-  (`findsJobs`): a run started by `apply app <link>...` lasts till its
-  last form closes, and Find jobs was out of reach all that time
-  (2026-11-26). There its button says Add to this run, and
-  `Bridge.start` hands the picks into the run going (`Bridge._join`,
-  `Dashboard.into`), as links sent in go; a run that takes no new links
-  keeps them for the next run. The queue's link is hidden then: the
-  queue starts runs. The ✕ (Not interested) hides a card on this
-  page only: the website's Not Interested stores nothing yet
-  (`NOT_INTERESTED_LIVE` is off), so there is no route to send it to.
-  Matches read for a set of filters are kept while the window is open,
-  so coming back shows them at once while they are read again. "Your
-  queue · paste a link" opens the queue screen, and the header's Find
-  jobs comes back. A window with no `matches` keeps Add jobs and the
-  queue screen.
+- **Find jobs is the website's Jobs page** (KAN-882, KAN-957, 2026-11-29;
+  `src/find.tsx`, `src/find-filters.tsx`, `src/find-view.ts`). When the
+  window has `Bridge.matches`, the start screen is Find jobs: every job
+  the website lists, 50 a page (`MATCHES`, its `PAGE_SIZE`) with Load More
+  Jobs, in its two orders (Best Match, Newest), under its search (asked
+  half a second after the last key, and not again for the same words), its
+  filter row and its All Filters panel, on its cards. It read
+  `auto-apply/matches` until then, which has no pages: 30 jobs, and none
+  below a score of 74. **Now it reads the routes the website reads**:
+  `GET /jobs/recommended/{id}` (Best Match, whose scored list WorkIt keeps
+  between pages), `GET /jobs` (Newest, and Best Match with nothing to score
+  against, which says to add experience on WorkIt), `GET /jobs/locations`
+  and `/jobs/facets` (`filter_options`: what Location, Role and Start Date
+  offer), `GET /jobs/count` (`count_matches`: Show 4,321 Jobs) and the
+  student's preferences (`saved_filters`: the filters it opens with).
+  `find-view.ts` ports the website's `filter-query.ts`, `format.ts` and
+  `lib/match.ts`: **a change there changes both** (its match bands were
+  an old copy, Excellent from 85, until this).
+  - **Best Match ends at the jobs WorkIt scored** (the API's `CANDIDATES`,
+    500), as on the website. The end of that list offers Newest, which
+    goes on through every job.
+  - **It opens on the jobs Auto Apply fills** (`NO_FILTERS`, the website's
+    Auto Apply Supported, off there). Taken off in All Filters, the list is
+    the website's whole one; a job Auto Apply can't fill has Apply Now, a
+    link to its posting, and is never picked. Clear puts it back on.
+  - **What differs from the website:** Add to Auto Apply and the pick bar
+    stand for its Auto Apply button; View Job and the title open the job's
+    page on WorkIt (`page`) in the student's own browser, which has its
+    description, Tailor, Save and Scout. There is no split view.
+  - `Bridge.matches` passes on only the Jobs page's own filters
+    (`MATCH_FILTERS`), gives each job as the queue names one with its
+    card's facts (`MATCH_FACTS`), and keeps each one's logo by its link, as
+    `Bridge.queue` does. A refusal other than an empty bank's 404 or a
+    company account's 403 is an error with Try Again, never an empty list.
+  - **The last list is kept** in memory (`kept` in `find.tsx`), with its
+    pages, filters, order, picks and hidden jobs, so coming back from
+    another page shows it as it was with no read. It ages after 60 minutes
+    (`FRESH_FOR`, the website's `LIST_FRESH_FOR`: the two change together),
+    checked as the student comes back or changes a filter, since jobs close.
+    **A run that starts or ends loads the window's page again**
+    (`Bridge.show_board`), which starts Find jobs over. One list, not one
+    for each filter: those only grew. Its name (`listKey`) leaves out an
+    empty filter and the order picks were made in.
+  - **What the student does to a job changes the list at once.** One this run
+    is applying to says In progress, and one it applied to leaves. A job
+    saved or applied to on WorkIt leaves too, and a queued, Needs you or
+    Skipped one says so: `Bridge.stages` reads every application's stage as
+    Find jobs opens, and again when the student comes back from a link of
+    it (View Job), the one time they were away changing it. The old route
+    left out every job with an application; the website's leaves out only
+    the saved and applied ones, so a form that waits for the student looked
+    new (2026-11-29).
+  - **The next page skips no job** (`nextPage`): it starts one earlier for
+    each job known to have left, and 10 earlier again (`OVERLAP`) for those
+    that closed, and a job already shown is not added again.
+  - **Add my top 5 takes each company and title once** (`topPicks`), and no
+    job WorkIt has already. The website's list holds one posting per office
+    (34 of 500 internships on 2026-11-29 repeat one), and a top 5 of one
+    role was five applications to it.
+  - **A job system WorkIt turned off** (KAN-467) is not offered to Auto
+    Apply: `Bridge.matches` reads `GET /extension/config` with each list's
+    first page, and tells its jobs by `link_pattern`, WorkIt's own. An API
+    from before it names none.
+  - **A filter's list closes at a click outside it, once the click is done**
+    (`useAway`). Closed on lost focus or as the mouse went down, it took the
+    row or chip being pressed from under it, so All Filters' places, roles
+    and dates couldn't be ticked by their words. WorkIt's own lists
+    (`filter_options`) are read once while the page is loaded; a read that
+    fails offers Try Again, in the row and in All Filters.
+  - **Each card is drawn again only when its own job changes** (`memo`): the
+    window's state comes each second, over every page loaded.
+  - A card's click or Add to Auto Apply picks it, Add my top 5 picks the
+    first five, and Start applying runs the picked links through
+    `Bridge.start`, as ticked queued jobs run. Find jobs stays in the
+    header during a run (`findsJobs`): a run started by `apply app
+    <link>...` lasts till its last form closes, and Find jobs was out of
+    reach all that time (2026-11-26). There its button says Add to this
+    run, and `Bridge.start` hands the picks into the run going
+    (`Bridge._join`, `Dashboard.into`), as links sent in go; a run that
+    takes no new links keeps them for the next run. The queue's link is
+    hidden then: the queue starts runs. The ✕ (Not interested) hides a card
+    on this page only: the website's Not Interested stores nothing yet
+    (`NOT_INTERESTED_LIVE` is off), so there is no route to send it to.
+    "Your queue · paste a link" opens the queue screen, and the header's
+    Find jobs comes back. A window with no `matches` keeps Add jobs and the
+    queue screen.
 - **Add jobs (decided, stories 33 and 41).** The header's Add jobs shows
   whenever no run is going (`addsJobs`) and is hidden during a run, because
   `Bridge.start` refuses a second run. The caught-up card has Add jobs too,

@@ -105,7 +105,7 @@ export function App({ bridge }: { bridge: Bridge }) {
           )}
         </nav>
       </header>
-      <main className={cx("mx-auto flex flex-col px-6 pb-16", first && finds ? "max-w-3xl pt-6" : "max-w-window pt-12")}>
+      <main className={cx("mx-auto flex flex-col px-6 pb-16", first && finds ? "max-w-feed pt-3" : "max-w-window pt-12")}>
         <Limit app={app} run={state?.run} filling={v.working.map((j) => j.key).join("\n")} />
         {lost && (
           <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-note text-ink-meta">
@@ -119,7 +119,7 @@ export function App({ bridge }: { bridge: Bridge }) {
         ) : page === "applied" ? (
           <Applied jobs={v.applied} app={app} />
         ) : first && finds ? (
-          <Find app={app} queue={v.running ? undefined : add} joined={v.running ? (n) => (setPage("home"), setToast(joinedWords(n))) : undefined} />
+          <Find app={app} v={v} queue={v.running ? undefined : add} joined={v.running ? (n) => (setPage("home"), setToast(joinedWords(n))) : undefined} />
         ) : first ? (
           <Start app={app} back={page === "add" ? () => setPage("home") : undefined} />
         ) : (
