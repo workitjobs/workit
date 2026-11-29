@@ -603,9 +603,10 @@ tested, then held, and Apply stays in WorkIt for now. Why:
   November 2026, about $700 at list price).
 
 **What was built, kept for the redo.** The private repo
-`workitjobs/apply-agent` holds a snapshot of Apply with its history
-(`main` at `7098213`, from WorkIt's KAN-928 branch at `7f6821ae7`), and
-its PR #1 and branch `KAN-928-move-apply-agent-to-private-repo` hold the
+`workitjobs/apply-agent`, archived (read-only) on 2026-11-29 with no
+secrets left in it, holds a snapshot of Apply with its history (`main` at
+`7098213`, from WorkIt's KAN-928 branch at `7f6821ae7`), and its closed
+PR #1 and branch `KAN-928-move-apply-agent-to-private-repo` hold the
 rest: the engine as the submodule `fill-engine/`, the path fixes for a
 repo of its own (the Repairer, `fill_engine`, `dock_app`, the `.env`),
 CI on Linux, the copy checks of WorkIt's files (`WORKIT_CHECKOUT`), and
@@ -615,7 +616,10 @@ the moved docs. WorkIt's side was #792's commits `a6d68e70c` to
 `main`, and `docs/desktop_app.md`. The prompt route, the developer list,
 the Infisical build values and the reference rule merged without it.
 
-**To redo it** (when the app ships while WorkIt must stay public): run
+**To redo it** (when the app ships while WorkIt must stay public): unarchive
+the repo (its Settings, or `gh repo unarchive workitjobs/apply-agent`),
+give Infisical's GitHub App access to it again, and sync its secrets
+(`FILL_ENGINE_TOKEN`, `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID`) by reference. Then run
 `git filter-repo --subdirectory-filter apply-agent` on a fresh clone of
 `main`, replay the snapshot repo's commits after its history, take
 WorkIt's side from #792's commits, and fix the hostile job's filter
