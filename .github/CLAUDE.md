@@ -366,8 +366,13 @@ one's code and the API on the other's.
   but Infisical syncs only secrets, so each one lives in one place
   (`../docs/secrets.md`). GitHub masks them in
   logs, which changes nothing. `deploy.yml` and `deploy-preview.yml` stop
-  before the build when the Supabase pair is missing: without it the site
-  deploys and no one can sign in. Setting them as Worker secrets would do
+  before the build unless the Supabase pair works: the URL a plain
+  `https://<project>.supabase.co`, the key a publishable key or the anon
+  JWT (never a service key, which would ship to every browser), and
+  Supabase taking the pair. Only empty values were refused until
+  2026-11-29, when a reference's text in the URL passed, and every page
+  behind the proxy answered 500 for half an hour (`../docs/secrets.md`,
+  References). Setting them as Worker secrets would do
   nothing. Without the Brandfetch one, every company
   logo falls back to what the scraper found. The Turnstile site key and the
   API's `TURNSTILE_SECRET_KEY` go in together: the secret alone makes every

@@ -124,7 +124,7 @@ no laptop holds every developer's email; to test a prompt with `apply app
 | Key | Read by | Needed | Value or source |
 |---|---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | the local website | Required | `${dev.root_env.SUPABASE_URL}` |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the local website (browser) | Required | Supabase dashboard, Project Settings, API, the anon key. Public. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the local website (browser) | Required | Supabase dashboard, Project Settings, API Keys: the publishable key (`sb_publishable_…`, held here on 2026-11-29), or the legacy anon JWT (`eyJ…`, which the extension and Apply use); the website works with either (checked 2026-11-29). Public. |
 | `API_URL` | the local website's server | Required | `http://localhost:8000`. Not a secret. |
 | `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | company logos | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal, or `workit-prod/github`'s, which the deploys read. Public. A reference works inside one project only, so this copy and `/github`'s change together. |
 
@@ -194,8 +194,8 @@ reference text (References).
 | `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client (`.github/CLAUDE.md`, Publish extension). Google refuses the one set 2026-11-01 ("Token has been expired or revoked", every publish since 2026-11-10): mint it again (Still open). |
 | `CHROME_EXTENSION_ID` | `publish-extension.yml` | Required to publish the extension | `nejadaaigpkenldhafhhogbmhlfhabda`, the Store item's ID, which `manifest.json`'s key gives (`node autofiller_extension/store/extension-id.mjs`). Not a secret. Until 2026-11-26 this table said `cpklhdkoafegnndlafmiceehfloodjgi`, a dev key's ID: a value loaded from it reached GitHub through this folder's sync. |
 | `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings. Not a secret. |
-| `NEXT_PUBLIC_SUPABASE_URL` | `deploy.yml`, `deploy-preview.yml` (the website's build) | Required: they stop without it | The Supabase project's URL, the same as `workit-dev/frontend_env`'s (references don't cross projects). Public. |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `deploy.yml`, `deploy-preview.yml` | Required: they stop without it | The project's anon key, the same as `/frontend_env`'s. Public by design. |
+| `NEXT_PUBLIC_SUPABASE_URL` | `deploy.yml`, `deploy-preview.yml` (the website's build) | Required: they stop unless the pair works (`.github/CLAUDE.md`) | The Supabase project's URL, typed as the value itself: `/frontend_env`'s is a reference to `/root_env`, which resolves only inside `workit-dev` (References). Public. A GitHub variable set by hand until 2026-11-29, deleted then. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `deploy.yml`, `deploy-preview.yml` | Required: they stop unless the pair works | The same key as `/frontend_env`'s, typed. Public by design, but never the secret or service key, which would ship to every browser: the deploys refuse one. A GitHub variable until 2026-11-29. |
 | `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | `deploy.yml`, `deploy-preview.yml` | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal; the same as `/frontend_env`'s. Public. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `deploy.yml`, `deploy-preview.yml` | **Not set up**: add it only with the API's `TURNSTILE_SECRET_KEY` | See "Turnstile" below. |
 
@@ -310,6 +310,15 @@ default. The tables above mark each reference.
   --format dotenv`), which fills in
   their references. On the first export, check that `DATABASE_URL` is the
   URL itself, not `${...}`.
+- **A reference to another project never resolves, and the sync sends its
+  text** (2026-11-29). Copying `/frontend_env`'s values into
+  `workit-prod/github` copied its `${dev.root_env.SUPABASE_URL}` too: in
+  `workit-prod` that names no folder, GitHub got the reference's text, and
+  the website built with it answered 500 on every page behind its proxy
+  (`/login`, `/signup`, `/jobs`, `/api/session`) for about half an hour,
+  until `/github` held the values themselves. Copy a value across projects,
+  never its reference; the website's deploys now refuse a pair that isn't a
+  plain URL and a working key (`.github/CLAUDE.md`).
 - **References work inside one project only** on the Free plan. A value in
   both projects is typed in each and changed in both: `DATABASE_URL`,
   `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (in `workit-dev/root_env` and
@@ -503,6 +512,12 @@ folder to one place:
 `FILL_ENGINE_TOKEN` and `CHROME_REFRESH_TOKEN` work shows only in a run:
 a deploy for the first, the extension's next publish for the second.
 
+- **After a change to `/github`, check that every key is still in GitHub**
+  (`gh secret list -R workitjobs/workit`). On 2026-11-29 `FILL_ENGINE_TOKEN`
+  went missing from GitHub while the folder was being changed (the cause
+  was not found), and the next deploy's API job stopped at its checkout
+  with "Input required and not supplied: token". Putting the key back in
+  the folder and syncing fixed it.
 - **Set the key schema before a sync first runs.** The `/api` sync first
   ran without one (2026-11-20): it wrote `/api`'s keys to GitHub under
   their plain names, over the live `DATABASE_URL` and `SCOUT_ENDPOINTS`
@@ -558,13 +573,6 @@ a deploy for the first, the extension's next publish for the second.
   keys.
 
 ## Still open
-
-- **Delete the website's three old GitHub variables** after the first
-  good deploy of KAN-928 (`gh variable delete <name> -R
-  workitjobs/workit`): `deploy.yml` and `deploy-preview.yml` read
-  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
-  `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` from `/github` since then, and
-  nothing reads the variables.
 
 1. **Replace `FILL_ENGINE_TOKEN`** before it expires on a date nobody
    knows. Make a fine-grained token: resource owner `workitjobs`, only the
