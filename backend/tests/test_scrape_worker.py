@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import text
 
 from app.db import get_engine
-from app.scraper import schedules, tasks, worker
+from app.scraper import descriptions, schedules, tasks, worker
 
 pytestmark = pytest.mark.anyio
 
@@ -170,7 +170,7 @@ async def _seed_cycle_lease(conn):
 async def test_a_dry_run_writes_nothing(database, boards_csv, monkeypatch):
     async def skip_descriptions(conn, summary, robots=None):
         pass
-    monkeypatch.setattr(worker, "_fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
 
     # Pre-seed catalog so sync_catalog_diff has rows.
@@ -195,7 +195,7 @@ async def test_boards_are_read_and_published(database, boards_csv, monkeypatch):
 
     async def skip_descriptions(conn, summary, robots=None):
         pass
-    monkeypatch.setattr(worker, "_fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
 
     job = _job("Software Engineering Intern", 1)
@@ -230,7 +230,7 @@ async def test_unchanged_board_skips_import_but_advances_reads(database, boards_
 
     async def skip_descriptions(conn, summary, robots=None):
         pass
-    monkeypatch.setattr(worker, "_fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
 
     job = _job("Software Engineering Intern", 1)
@@ -296,7 +296,7 @@ async def test_parallel_workers_read_all_boards(database, tmp_path, monkeypatch)
     async def skip_descriptions(conn, summary, robots=None):
         pass
 
-    monkeypatch.setattr(worker, "_fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", csv)
 
     def fake_read(board, robots=None):
@@ -327,7 +327,7 @@ async def test_lease_prevents_concurrent_cycles(database, boards_csv, monkeypatc
     """A second cycle cannot take the lease while the first holds it (D5)."""
     async def skip_descriptions(conn, summary, robots=None):
         pass
-    monkeypatch.setattr(worker, "_fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
 
     async with get_engine().begin() as conn:
@@ -352,7 +352,7 @@ async def test_lease_lost_mid_batch_rolls_back(database, boards_csv, monkeypatch
 
     async def skip_descriptions(conn, summary, robots=None):
         pass
-    monkeypatch.setattr(worker, "_fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
 
     job = _job("Software Engineering Intern", 1)
@@ -587,7 +587,7 @@ async def test_description_failure_is_retried(database, boards_csv):
 
         # Simulate one failure.
         row = SimpleNamespace(apply_url=url, schedule_id=sid)
-        await worker._commit_description_batch(conn, [(row, None, "timeout")])
+        await descriptions.commit_description_batch(conn, [(row, None, "timeout")])
 
         src = await _source_row(conn, sid, url)
         assert src.description_attempts == 1
@@ -609,17 +609,17 @@ async def test_description_gives_up_after_max_attempts(database, boards_csv):
                 "UPDATE job_sources SET description_attempts = :max"
                 " WHERE schedule_id = :sid AND apply_url = :url"
             ),
-            {"max": worker.MAX_DESCRIPTION_ATTEMPTS, "sid": sid, "url": url},
+            {"max": descriptions.MAX_DESCRIPTION_ATTEMPTS, "sid": sid, "url": url},
         )
         await conn.commit()
 
         rows = (
             await conn.execute(
-                worker._STALE_QUERY,
+                descriptions._STALE_QUERY,
                 {
                     "version": providers.PAGE_VERSION,
                     "cap": 100,
-                    "max_attempts": worker.MAX_DESCRIPTION_ATTEMPTS,
+                    "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS,
                 },
             )
         ).all()
@@ -662,7 +662,7 @@ async def test_description_success_resets_attempts(database, boards_csv):
             page=page,
         )
         row = SimpleNamespace(apply_url=url, schedule_id=sid)
-        await worker._commit_description_batch(conn, [(row, described, None)])
+        await descriptions.commit_description_batch(conn, [(row, described, None)])
 
         src = await _source_row(conn, sid, url)
         assert src.description_attempts == 0
@@ -685,7 +685,7 @@ async def test_version_bump_retries_despite_max_attempts(database, boards_csv):
                 " description_attempts = :max"
                 " WHERE schedule_id = :sid AND apply_url = :url"
             ),
-            {"max": worker.MAX_DESCRIPTION_ATTEMPTS, "sid": sid, "url": url},
+            {"max": descriptions.MAX_DESCRIPTION_ATTEMPTS, "sid": sid, "url": url},
         )
         await conn.commit()
 
@@ -693,11 +693,11 @@ async def test_version_bump_retries_despite_max_attempts(database, boards_csv):
         # appear regardless of attempts.
         rows = (
             await conn.execute(
-                worker._STALE_QUERY,
+                descriptions._STALE_QUERY,
                 {
                     "version": providers.PAGE_VERSION,
                     "cap": 100,
-                    "max_attempts": worker.MAX_DESCRIPTION_ATTEMPTS,
+                    "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS,
                 },
             )
         ).all()

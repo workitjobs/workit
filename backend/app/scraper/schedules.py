@@ -136,12 +136,19 @@ async def sync_catalog_diff(
             new_rows.extend((await conn.execute(stmt)).all())
 
     if to_update:
-        for schedule_id, company in to_update:
-            await conn.execute(
-                update(_schedules)
-                .where(_schedules.c.id == schedule_id)
-                .values(company=company)
-            )
+        await conn.execute(
+            text(
+                "UPDATE scraper_schedules s"
+                " SET company = v.company"
+                " FROM unnest(CAST(:ids AS uuid[]), CAST(:companies AS varchar[]))"
+                "   AS v(id, company)"
+                " WHERE s.id = v.id"
+            ),
+            {
+                "ids": [sid for sid, _ in to_update],
+                "companies": [company for _, company in to_update],
+            },
+        )
 
     all_rows = list(existing) + new_rows
     return all_rows, len(new_rows), db_now
