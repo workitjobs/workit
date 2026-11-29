@@ -85,6 +85,13 @@ claudeskill_reports/
 # frontend/docs/shadcn.md are the real docs.
 docs/superpowers/
 
+# Apply's old folder (KAN-928): Apply moved to workitjobs/apply-agent, and its
+# own .gitignore went with it, so a checkout that pulls the move keeps the files
+# that file ignored (a profile, a story bank, Chrome profiles, resumes, build
+# output) as untracked here, ready for a `git add -A` into this repo. A clone of
+# Apply put here stays out of this repo too.
+/apply-agent/
+
 # Tectonic and its warm package cache (KAN-204), built by
 # backend/scripts/fetch_tectonic.py, never committed
 backend/vendor/

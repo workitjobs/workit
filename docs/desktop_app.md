@@ -47,6 +47,15 @@ what ties the two repos together.
   same engine commit as `autofiller_extension/fill-engine` here. A PR that
   moves one names the PR that moves the other: a Developer checkout on
   another commit tests an engine no student downloads.
+- **Pages here that describe the app.** No CI compares these, so a change
+  on one side is followed by a PR on the other:
+  - `/terms`' WorkIt Auto Apply section sums up Apply's `legal/EULA.txt`;
+  - `/privacy`'s WorkIt Auto Apply section says what the app sends off the
+    Mac: a new model call's data, a new WorkIt route or a new outside
+    service in Apply changes it, with `LEGAL_UPDATED`;
+  - Application Info's Answer Bank (`(seeker)/auto-apply/info/answer-bank.tsx`)
+    has the same design as the app's window (Apply's
+    `window/src/answers.tsx`).
 - **A change on both sides is two PRs.** When the app calls a new route or
   a new kind, WorkIt's PR merges and deploys first: an app that calls a
   route the API lacks gets 404.
@@ -59,5 +68,9 @@ what ties the two repos together.
   2026-11-14 to make it private (Apply's design doc, W10). Until then the
   prompts in `backend/app/apply_prompts/` and every commit of Apply before
   W0 stay readable by anyone; W0 protects only Apply's code after it.
+  Making it private breaks Apply's CI until that repo has a
+  `WORKIT_READ_TOKEN` secret that can read this one (none on 2026-11-28):
+  its sparse checkout of the copied files (above) falls back to its own
+  `github.token`, which reads this repo only while it is public.
 - **Apply's `main` has no branch protection**: GitHub's Free plan gives a
   private repo none (Apply's `CLAUDE.md`, This repo).

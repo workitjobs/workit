@@ -58,7 +58,7 @@ The build first runs `npm ci` in `store/` for esbuild, which minifies every
 packaged script (KAN-744).
 
 **Without `FILL_ENGINE_TOKEN`, the engine's tests are skipped, never green.**
-`ci.yml`, `extension-nightly.yml`, `apply-nightly.yml` and `live-canary.yml` each first call
+`ci.yml`, `extension-nightly.yml` and `live-canary.yml` each first call
 `workflows/engine-token.yml` (a reusable workflow, job `engine`), which
 answers whether the secret is set and, when it isn't, writes "SKIPPED: ..."
 to its job summary and a warning. A job that needs the engine depends on it
@@ -140,8 +140,7 @@ pin step itself in every job that sets a non-root default (five of the seven:
 all but `publish-extension.yml` and `publish-engine.yml`, which set no
 job-wide default). A step's own `working-directory:` is always resolved from
 `$GITHUB_WORKSPACE`, never nested inside the job's default, so this is safe
-to copy into another place if one is ever added. The `apply-setup` action's
-copy sets it too.
+to copy into another place if one is ever added.
 
 The fill-engine repo has its own CI (its `.github/workflows/ci.yml`):
 typecheck, the same stale-`dist/` check, and its tests, on every PR.

@@ -1450,8 +1450,9 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   describe the desktop app as it ships (section 3.4 of
   `../docs/desktop_application_auto_apply.md`), not as Apply runs today,
   and W10 there lists what the app must do before it ships for them to be
-  true. The `/terms` one sums up the app's license,
-  `../apply-agent/legal/EULA.txt`: change the two together.
+  true. The `/terms` one sums up the app's license, Apply's
+  `legal/EULA.txt` (in `workitjobs/apply-agent` since W0): a change to
+  either is followed by a PR to the other (`../docs/desktop_app.md`).
 - **The Calendar is back** (KAN-413): events added on an application's
   page give it something to show, so `src/proxy.ts` no longer sends
   `/calendar` to Home and its sidebar row is restored. KAN-429 redid it
