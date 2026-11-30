@@ -21,7 +21,7 @@ the cap without AI** (`worker._Planned.without_ai`, 2026-11-30; it waited for
 the reset before any form opened): the Fill engine needs no AI, so every
 answer it has is filled, each question AI would write is the student's (a
 Missing fact, whose answer, or Skip, stays on that form: saved as a fact, an
-essay for one company filled the next one's, `asking.only_here`), and the Pre-submit review and its fixes are skipped. A fix
+essay for one company filled the next one's, `asking.only_here`; its card says so, by the tile's `only_here`), and the Pre-submit review and its fixes are skipped. A fix
 whose second review is refused goes back to the plan's answer. Such a form
 is `no_ai` on its tile: the Apply tab warns, the Submit card drops "Checked
 against your WorkIt profile", and Auto-submit never sends it

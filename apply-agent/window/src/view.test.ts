@@ -490,6 +490,9 @@ test("an Essay fact's card never says its answer is used on every application", 
   // Fault: the card promised to reuse an answer the app keeps for one application's essay and never saves.
   assert.equal(reuse("Essay fact: What made you pick YOLOv8-OBB?"), "We use this for this application's essay only.");
   assert.match(reuse("Which shift can you work?"), /every application that asks/);
+  // Nor one only this form takes: what AI would have written but for the usage limit, or a bare date.
+  assert.equal(reuse("Why Acme?", ["Why Acme?"]), "We use this for this application only.");
+  assert.match(reuse("Which shift can you work?", ["Why Acme?"]), /every application that asks/);
 });
 
 test("the Submit card says how many answers the AI wrote for the student to review, and nothing when it wrote none", () => {
