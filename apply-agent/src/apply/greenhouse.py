@@ -9,6 +9,7 @@ and the form sent again. Without Gmail, or with no code, it is a Handoff.
 
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import replace
 from urllib.parse import urlsplit
 
@@ -22,6 +23,8 @@ from apply.model import Answers, Handoff, Posting, QuestionSet, Readback
 
 API = "https://boards-api.greenhouse.io/v1/boards"
 GH_JID = re.compile(r"[?&]gh_jid=(\d+)")
+# A board a careers page names: in a call to the job API, or in Greenhouse's embed script or form.
+BOARD_NAMED = re.compile(r"greenhouse\.io/(?:v1/boards/|embed/job_(?:app|board)(?:/js)?\?(?:[^\"'\s<>]*&)?for=)([\w-]+)")
 # A careers page that names its Greenhouse job in its path, not in ?gh_jid= (Roblox's /jobs/8072713).
 PATH_JID = re.compile(r"/(\d{7,})/?(?:[?#].*)?$")
 # Greenhouse's security code: who mails it, and the step that asks for it (the
@@ -78,7 +81,7 @@ def board_behind(posting: Posting, site: JobSite) -> Posting:
         shown_here = True  # an id in the path may be another system's: Greenhouse must show the job on this host
     else:
         return posting
-    for board in _board_guesses(posting):
+    for board in _boards(posting, site):
         try:
             job = site.fetch(f"{API}/{board}/jobs/{jid[1]}")
         except Exception:
@@ -96,6 +99,18 @@ def _shown_on(job: bytes) -> str:
         return str(json.loads(job).get("absolute_url") or "")
     except Exception:
         return ""
+
+
+def _boards(posting: Posting, site: JobSite) -> Iterator[str]:
+    """The boards a careers page's Greenhouse job may be on: the guesses from its company and host, then, once they
+    miss, each board the page itself names (IXL's own form calls the job API for `ixllearning`, KAN-980)."""
+    guesses = _board_guesses(posting)
+    yield from guesses
+    try:
+        page = site.fetch(posting.url).decode("utf-8", "replace")
+    except Exception:
+        return
+    yield from (b for b in dict.fromkeys(BOARD_NAMED.findall(page)) if b not in guesses)
 
 
 def _board_guesses(posting: Posting) -> list[str]:

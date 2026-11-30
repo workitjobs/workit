@@ -33,7 +33,10 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   own while Claude reads it).
 - A careers page that embeds a Greenhouse form goes to the Greenhouse Filler
   (`greenhouse.board_behind`): by `?gh_jid=`, or by a job id in its path
-  that the job API says is shown on that same host (Roblox). Failing that,
+  that the job API says is shown on that same host (Roblox). The board is
+  guessed from the company and host, then read from the page itself where
+  those miss: IXL's own form calls the job API for `ixllearning` (KAN-980),
+  and the board is kept only if Greenhouse has the job. Failing that,
   `embedded.form_behind` opens a page of no known job system, reads its
   frames (after one click on its Apply button outside any form) and sends an
   embedded Greenhouse, Lever or Ashby form to that system's Filler. Claude
