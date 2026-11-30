@@ -1,5 +1,5 @@
 // The window: one screen that answers "what do I do now?".
-import { ArrowClockwiseIcon, ArrowSquareOutIcon, CheckIcon, CursorClickIcon, ListChecksIcon, MagnifyingGlassIcon, NotebookIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowSquareOutIcon, CheckCircleIcon, CheckIcon, CursorClickIcon, type Icon, LightningIcon, ListChecksIcon, MagnifyingGlassIcon, NotebookIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { AccountMenu } from "./account.tsx";
@@ -97,39 +97,39 @@ export function App({ bridge }: { bridge: Bridge }) {
   return (
     <div className="min-h-dvh">
       {/* A form open over the page has every press and key: Tab never reaches a button behind it. */}
-      <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-2 border-b border-border bg-app/90 pr-5 pl-(--lights) backdrop-blur">
-        <button className="flex cursor-pointer items-center gap-2 font-semibold whitespace-nowrap" onClick={() => setPage("home")}>
-          <span className="grid size-5.5 place-items-center rounded-control bg-brand text-note text-on-brand">W</span>
+      <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 bg-app/90 pr-5 pl-(--lights) leading-[20px] inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
+        <button className="flex cursor-pointer items-center gap-2.5 text-[16px] font-semibold whitespace-nowrap" onClick={() => setPage("home")}>
+          <span className="grid size-[26px] place-items-center rounded-control bg-brand text-[14px] text-on-brand">W</span>
           WorkIt Auto Apply
         </button>
         <Mode app={app} settings={settings} />
-        {/* With the developer's To-dos, the smallest window has no room for the icons too. */}
-        <nav className={cx("ml-auto flex items-center gap-1 text-note", todosOn && "max-lg:[&_svg]:hidden")}>
-          <Button tone="quiet" className={cx("h-8 px-3", page === "progress" && "bg-hover text-ink")} onClick={() => setPage(page === "progress" ? "home" : "progress")}>
+        {/* With the developer's To-dos, a window below the default width has no room for the icons too. */}
+        <nav className={cx("ml-auto flex items-center gap-1", todosOn && "max-xl:[&_svg]:hidden")}>
+          <Tab icon={LightningIcon} on={page === "progress"} press={() => setPage(page === "progress" ? "home" : "progress")}>
             Apply
-          </Button>
+          </Tab>
           {findsJobs(!!app.start, !!app.matches) && (
-            <Button tone="quiet" className={cx("h-8 px-3", first && finds && "bg-hover text-ink")} onClick={() => setPage("find")}>
-              <MagnifyingGlassIcon className="size-4" /> Find jobs
-            </Button>
+            <Tab icon={MagnifyingGlassIcon} on={first && finds} press={() => setPage("find")}>
+              Find jobs
+            </Tab>
           )}
           {addsJobs(v, !!app.start) && !app.matches && !first && (
-            <Button tone="quiet" className="h-8 px-3" onClick={add}>
-              <PlusIcon className="size-4" /> Add jobs
-            </Button>
+            <Tab icon={PlusIcon} press={add}>
+              Add jobs
+            </Tab>
           )}
           {(!first || app.applied) && (
-            <Button tone="quiet" className={cx("h-8 px-3", page === "applied" && "bg-hover text-ink")} onClick={() => setPage(page === "applied" ? "home" : "applied")}>
+            <Tab icon={CheckCircleIcon} on={page === "applied"} press={() => setPage(page === "applied" ? "home" : "applied")}>
               Applied
-            </Button>
+            </Tab>
           )}
-          <Button tone="quiet" className={cx("h-8 px-3", page === "answers" && "bg-hover text-ink")} onClick={() => setPage(page === "answers" ? "home" : "answers")}>
-            <NotebookIcon className="size-4" /> Answers
-          </Button>
+          <Tab icon={NotebookIcon} on={page === "answers"} press={() => setPage(page === "answers" ? "home" : "answers")}>
+            Answers
+          </Tab>
           {todosOn && (
-            <Button tone="quiet" className={cx("h-8 px-3", page === "todos" && "bg-hover text-ink")} onClick={() => setPage(page === "todos" ? "home" : "todos")}>
-              <ListChecksIcon className="size-4" /> To-dos
-            </Button>
+            <Tab icon={ListChecksIcon} on={page === "todos"} press={() => setPage(page === "todos" ? "home" : "todos")}>
+              To-dos
+            </Tab>
           )}
         </nav>
         <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} fail={setToast} />
@@ -163,6 +163,24 @@ export function App({ bridge }: { bridge: Bridge }) {
       {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
       {toast && <div role="alert" className="rise fixed right-4 bottom-4 z-40 rounded-card bg-ink px-4 py-2.5 text-note text-on-brand shadow-lift">{toast}</div>}
     </div>
+  );
+}
+
+// A page's tab in the top bar, drawn as the website's menu items (frontend/src/components/side-nav.tsx). One weight, so
+// opening a page never moves the other tabs.
+function Tab({ icon: Glyph, on, press, children }: { icon: Icon; on?: boolean; press: () => void; children: string }) {
+  return (
+    <button
+      aria-current={on ? "page" : undefined}
+      onClick={press}
+      className={cx(
+        "inline-flex h-[36px] cursor-pointer items-center gap-2 rounded-control px-3 font-medium whitespace-nowrap transition active:scale-98 max-lg:gap-1.5 max-lg:px-2",
+        on ? "bg-brand-tint text-brand" : "text-ink-muted hover:bg-hover hover:text-ink",
+      )}
+    >
+      <Glyph aria-hidden className="size-[18px] shrink-0" />
+      {children}
+    </button>
   );
 }
 

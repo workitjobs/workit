@@ -232,8 +232,15 @@ docstring first.
   Settings' own list to change it and its info icon. The window keeps the
   settings once (`useSettings`), for the top bar and Settings alike, so the
   two never show different levels. The smallest window (900 px) must hold
-  the header: there the word Mode is for screen readers only, and with the
-  developer's To-dos the pages' icons go too.
+  the header: there the word Mode is for screen readers only and the tabs
+  are tighter, and with the developer's To-dos the tabs' icons go in any
+  window below the default width (1280 px).
+- **The top bar has the website's sizes** (2026-11-30), in pixels, since a
+  rem here is 14px: the name 16px, each tab 14px with an 18px icon
+  (`app.tsx`'s `Tab`, colored as `side-nav.tsx`'s items), the photo 36px,
+  and the profile menu's rows 14px. Its rule is an inset shadow: a border
+  takes a pixel off the bar, and its content sat half a pixel above the
+  Mac's buttons.
 - `app.json` is written whole or not at all (`first_run._keep`, the one
   place that writes it): a level that can't be read is Balanced, so a file
   a full disk emptied put a Careful student on Balanced, which ticks

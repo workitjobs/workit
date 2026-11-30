@@ -26,11 +26,12 @@ export function Button({ tone = "secondary", size = "md", className, ...props }:
   );
 }
 
-// A list to pick one from, drawn as Find jobs' filters are: the system's own arrow replaced by theirs.
-export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+// A list to pick one from, drawn as Find jobs' filters are: the system's own arrow replaced by theirs. `className` is its
+// height and text, whole: the top bar's is larger.
+export function Select({ className = "h-9 text-label", ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <span className="relative inline-grid">
-      <select {...props} className={cx("h-9 cursor-pointer appearance-none rounded-control border border-border-surface bg-panel pr-8 pl-3 text-label hover:bg-hover", className)} />
+      <select {...props} className={cx("cursor-pointer appearance-none rounded-control border border-border-surface bg-panel pr-8 pl-3 hover:bg-hover", className)} />
       <CaretDownIcon aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-ink-meta" />
     </span>
   );

@@ -53,11 +53,12 @@ function Level({ id, app, state, change, className }: { id: string; app: App; st
 export function Mode({ app, settings: { state, change } }: { app: App; settings: Kept }) {
   if (!state || state instanceof Error || !state.levels) return null; // it is on every page: never what breaks the window
   return (
-    <div className="ml-2 flex items-center gap-1">
-      <label htmlFor="mode" className="mr-1 text-note text-ink-meta max-lg:sr-only">
+    <div className="flex items-center gap-1">
+      <span aria-hidden className="mr-2 h-[20px] w-px bg-border-surface" />
+      <label htmlFor="mode" className="mr-1 text-[13px] text-ink-meta max-lg:sr-only">
         Mode
       </label>
-      <Level id="mode" app={app} state={state} change={change} className="text-note" />
+      <Level id="mode" app={app} state={state} change={change} className="h-[34px] font-medium" />
       <Levels state={state} />
     </div>
   );
@@ -176,7 +177,7 @@ function Levels({ state }: { state: SettingsState }) {
         onClick={() => setOpen(!open)}
         className={cx("grid size-6 cursor-pointer place-items-center rounded-full hover:bg-hover hover:text-ink", open ? "text-ink" : "text-ink-meta")}
       >
-        <InfoIcon className="size-4" />
+        <InfoIcon className="size-[18px]" />
       </button>
       {open && (
         <div
