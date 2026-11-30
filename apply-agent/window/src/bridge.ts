@@ -36,9 +36,8 @@ export type Match = Queued & {
   start_term?: string | null;
   posted_at?: string | null;
 };
-// A page of Find jobs. `empty_bank`: nothing to score against, so Best Match is the newest first. `read`: how many of
-// WorkIt's jobs it covers, when that isn't the jobs it holds (the class demo shows a few of them).
-export type MatchPage = { jobs: Match[]; more: boolean; empty_bank: boolean; read?: number };
+// A page of Find jobs. `empty_bank`: nothing to score against, so Best Match is the newest first.
+export type MatchPage = { jobs: Match[]; more: boolean; empty_bank: boolean };
 // The Jobs page's filters Find jobs passes on, each a list of the values the website's own URL carries.
 export type FilterName =
   | "q" | "location" | "work_style" | "role" | "custom_role" | "experience" | "job_type" | "posted_within"

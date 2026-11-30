@@ -387,10 +387,6 @@ def test_find_jobs_pages_the_websites_jobs_with_their_filters_and_logos(board, t
         got = bridge.matches(filters, "match", 100)
         assert asked == [f"{best}?job_type=internship&work_style=hybrid&work_style=remote&limit=51&offset=100"]
         assert len(got["jobs"]) == 50 and got["more"] and not got["empty_bank"]
-        # A window that shows only some of them (the class demo's) asks on from all WorkIt handed over.
-        some = Bridge(board, client, start=lambda links, show, jobs: None, keep=lambda job: False).matches(filters, "match", 100)
-        assert (some["jobs"], some["read"], some["more"]) == ([], 50, True)
-        asked.pop()
         assert got["jobs"][0] == (
             {"url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern", "logo_url": None,
              "company_domain": "acme.com"} | {key: row.get(key) for key in app_window.MATCH_FACTS}

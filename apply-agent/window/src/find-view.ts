@@ -1,7 +1,7 @@
 // Find jobs' filters and words (find.tsx, find-filters.tsx), kept apart from React so they can be tested. The website's
 // Jobs page's own (frontend/src/app/(seeker)/jobs: filter-query.ts, format.ts, filters.tsx; frontend/src/lib/match.ts):
 // a change there changes this too.
-import type { FilterName, Filters, Match, MatchPage, SavedFilters, Sort } from "./bridge.ts";
+import type { FilterName, Filters, Match, SavedFilters, Sort } from "./bridge.ts";
 import { ASKS_IN_WORDS, jobKey, type Ask, type Job, type View } from "./view.ts";
 
 export type Option = { value: string; label: string };
@@ -314,7 +314,7 @@ export function nextPage(list: List, gone: number): { offset: number; size: numb
 }
 
 // The list with the page nextPage asked for added.
-export function nextList(list: List, page: Omit<MatchPage, "empty_bank">, offset: number, gone: number): List {
+export function nextList(list: List, page: { jobs: Match[]; more: boolean }, offset: number, gone: number): List {
   const seen = new Set(list.jobs.map((job) => job.id));
-  return { ...list, jobs: [...list.jobs, ...page.jobs.filter((job) => !seen.has(job.id))], next: offset + (page.read ?? page.jobs.length) + gone, more: page.more };
+  return { ...list, jobs: [...list.jobs, ...page.jobs.filter((job) => !seen.has(job.id))], next: offset + page.jobs.length + gone, more: page.more };
 }

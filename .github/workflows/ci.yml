@@ -298,7 +298,6 @@ jobs:
             tests/test_preflight.py \
             tests/test_queued_names.py \
             tests/test_company_site.py \
-            tests/test_class_demo.py \
             tests/test_keychain_contract.py \
             tests/test_mail_command.py \
             tests/test_masked.py \
