@@ -162,9 +162,11 @@ def tile(target: str, seconds: float = 300, kind: str | None = None, show: Calla
                 workers.stop_all()
 
 
-def _filled(page, target: str, url: str, real_url: str, profile: ApplicantProfile | None = None) -> list[str]:
+def _filled(page, target: str, url: str, real_url: str, profile: ApplicantProfile | None = None,
+            step: float = 0) -> list[str]:
     """Fill the saved form on `page` as `profile` (default Test Person), with ESSAYS for a given profile; the
-    read-back, as lines."""
+    read-back, as lines. With a `step` (seconds), one field at a time, each scrolled into sight, longer answers
+    taking longer, so the room watches it fill."""
     given = profile is not None
     profile = profile or ApplicantProfile.load(SAMPLE / "applicant-profile.yaml")
     site = fill_engine.job_of(real_url)["site"]
@@ -179,7 +181,17 @@ def _filled(page, target: str, url: str, real_url: str, profile: ApplicantProfil
         answers |= {q.name: text for q in questions for start, text in ESSAYS.get(target, {}).items()
                     if q.label.startswith(start) and q.name not in answers}
     left = []
-    for _ in range(5):  # a field that needs the job system's live API (Lever's location search) is left
+    if step:
+        readback = {}
+        for name in [q.name for q in questions if q.name in answers]:
+            page.evaluate("(n) => document.getElementsByName(n)[0]?.scrollIntoView({block: 'center', behavior: 'smooth'})", name)
+            try:
+                readback |= fill_engine.fill(page, site, questions, {name: answers[name]})
+            except FillError as error:  # a field that needs the job system's live API (Lever's location search)
+                answers.pop(name)
+                left.append(str(error))
+            time.sleep(step * (1 + min(len(str(answers.get(name, ""))), 600) / 200))
+    for _ in range(0 if step else 5):  # a field that needs the job system's live API (Lever's location search) is left
         try:
             readback = fill_engine.fill(page, site, questions, answers)
             break
@@ -451,7 +463,7 @@ def _show_one(board, running, k: int, form: str, company: str, role: str, pace: 
             board.update(k, **caption, status="filling", doing="Reading the form's questions")
             time.sleep(pace)
             board.update(k, **caption, status="filling", doing="Filling every answer from your profile")
-            _filled(page, form, url, real_url, profile)
+            _filled(page, form, url, real_url, profile, step=0.3)
             time.sleep(pace)
         except Exception as e:  # the job site's own failure, as it happened: shown on the tile and noted
             board.update(k, **caption, status="failed", why=f"{company}'s job site said: {e}")
