@@ -51,18 +51,27 @@ import { cn } from "@/lib/cn";
  * a layout, it plays once on the way in: going from /login to Forgot
  * Password keeps the frame and the scene and only the new rows rise.
  *
+ * **`scene={false}` leaves the scene out** (KAN-934): the step stands in
+ * the grid frame's one middle cell, as /uninstalled does, with the same
+ * entrance. WorkIt Auto Apply's Connect page takes it: the app's own
+ * window shows the same four cells beside its connect screen, so the
+ * browser page beside it read as a copy of the app (the user's call,
+ * 2026-11-23). A step a student meets on the website alone keeps the scene.
+ *
  * A server component: the scene never reaches the browser's bundle of a
  * client page (the reset forms), which render only `AuthCard`.
  */
-export function AuthFrame({ children }: { children: ReactNode }) {
+export function AuthFrame({ children, scene = true }: { children: ReactNode; scene?: boolean }) {
   return (
     <GridFrame
       className={cn("auth-enter", googleSans.variable, jakartaSans.variable)}
       scene={
-        <>
-          <PipelineQuad />
-          <SceneLines />
-        </>
+        scene && (
+          <>
+            <PipelineQuad />
+            <SceneLines />
+          </>
+        )
       }
     >
       {children}

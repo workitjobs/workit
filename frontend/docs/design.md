@@ -871,10 +871,11 @@ under one of those folders, or its folder gets the same one-line layout.
 | `/uninstalled`, `/coming-soon` | `GridFrame` alone (`components/grid-frame.tsx`): the same rows and rails with no scene and no entrance, the page in the middle two columns between two dividers | The product's pictures beside "why did you remove WorkIt?" would be noise. It loads no marketing stylesheet, so its button is the app's `Button` |
 | The 404 (`app/not-found.tsx`) | One cell: a white box edged by a hairline, an ink square at each corner | Next draws it inside the layout the 404 happened under, so a page frame put a second logo row inside the marketing page. Its imports load with every route, so it is plain utilities |
 
-`AuthFrame` is `GridFrame` with a scene and `auth-enter`. Still on the old
-card and skyline: `/app-sign-in`, which KAN-934 rewrites and moves itself;
-`components/skyline.tsx`, its `body:has([data-skyline])` rule and its
-design kit sample go in that change.
+`AuthFrame` is `GridFrame` with a scene and `auth-enter`. WorkIt Auto
+Apply's Connect page (`/app-sign-in`, KAN-934) is a sign-in step with
+`AuthFrame scene={false}`: the step in the middle cell, with the entrance,
+since the app's window beside it draws the same four cells. Connected is a
+`Notice` in its `done` tone, with the open-app button under it.
 
 **The frame is the marketing pages' drafting grid, with a scene**
 (2026-11-22, the user's ask after the marketing site was redrawn: "I don't
@@ -892,10 +893,10 @@ file's:
   the home page, playing the hero's loop. Below lg there are no lines and
   no scene. The top row sits above the scene (`z-10` on `GridFrame`'s
   bar): its hairline hangs 1px below the bar, on the scene's top edge, and
-  the scene's `.landing` white painted over it across the two right-hand
+  the scene's `.home-new` white painted over it across the two right-hand
   cells (2026-11-22). It replaced a grey card with a border and a shadow over a
-  violet skyline (`components/skyline.tsx`, which KAN-934 deletes once
-  `/app-sign-in` has moved too).
+  violet skyline, deleted with the Connect page's move (KAN-934,
+  2026-11-30).
 - **Two directions were built in the page and the user picked the scene**
   over the form alone in the frame. The scene is decoration (`aria-hidden`,
   no links): the form says all the page needs. The scene reuses the hero's
