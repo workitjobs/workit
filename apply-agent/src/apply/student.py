@@ -354,11 +354,11 @@ def reclaim_left() -> None:
               file=sys.stderr)
 
 
-def app() -> None:
+def app(demo: bool = False) -> None:
     """WorkIt Auto Apply: its window (apply.app_window), with no port. It signs the student in, takes them through
     first run, then shows their Auto Apply queue and runs it (W5). The profile and the Answer bank are WorkIt's
     (W11): the bank is read in the background, so the window opens at once while it reads, and the profile at each
-    Start."""
+    Start. With `demo`, Start runs the class demo instead (apply.plain.demo.in_app)."""
     if build.STUDENT:  # what an older version or a crash left: only open forms' files and the sign-ins stay (W11)
         try:
             local_data.sweep(SystemKeychain())
@@ -375,7 +375,12 @@ def app() -> None:
     threading.Thread(target=reclaim_left, daemon=True, name="reclaim").start()
     try:
         with Dashboard(0, NoFrames(), answers, tracker_url=tracker_url(), serve=False) as board:
-            app_window.run(board, start=runs.run)
+            if demo:  # the class demo: Start runs the saved forms of apply.plain.demo, never a queued posting
+                from apply.plain import demo as showcase
+
+                app_window.run(board, start=showcase.in_app)
+            else:
+                app_window.run(board, start=runs.run)
     finally:
         runs.close()
         bank.close()  # the changes still on their way to WorkIt get a few seconds

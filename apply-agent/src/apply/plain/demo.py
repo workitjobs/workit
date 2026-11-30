@@ -192,3 +192,131 @@ def _filled(page, target: str, url: str, real_url: str) -> list[str]:
     lines += [f"  problem: {p}" for p in problems]
     lines += [f"  left: {why}" for why in left]
     return lines
+
+
+# The class demo (`apply plain showcase`): saved copies of real postings, each with the company and role it was for.
+SHOWCASE = [("lever-immuta", "Immuta", "Software Engineer Intern"), ("lever-shieldai", "Shield AI", "Software Engineer Intern"),
+            ("lever-hermeus", "Hermeus", "Software Engineering Intern"), ("lever-rhombus", "Rhombus", "Software Engineer Intern")]
+# The one the demo asks about: its form waits on this question until it is answered in the window.
+ASKED = "What is the earliest date you could start this internship?"
+# A saved form whose job site refused applications that day: it ends as one that didn't go through.
+REFUSED = ("ashby-cohere", "Cohere", "Software Engineer Intern")
+
+
+def showcase(show: Callable[[str], None] | None = None, pace: float = 2.0, kind: str | None = None,
+             workers: PlainWorkers | None = None) -> None:
+    """The class demo: one window, a tile per saved form, every form filled at once by the engine as Test Person.
+    The last form stops on a question only the applicant can answer (Needs you) and goes on once it's answered
+    in the window; the Ashby one fails as its site failed that day (Didn't go through). Nothing leaves the Mac:
+    each form is served on 127.0.0.1 and its server refuses every POST, so each ends verified, filled and not
+    sent. `show(url)` opens the window (default: a Chrome app window). `pace` slows each step so a room can follow it. Runs till Ctrl-C."""
+    from apply.dashboard import Dashboard
+    from apply.plain.tile import PortFrames
+
+    forms = [*SHOWCASE, REFUSED]
+    own = workers is None
+    workers = workers or PlainWorkers(kind=kind)
+    try:
+        running = [workers.launch(k) for k in range(len(forms))]
+        with PortFrames(len(forms), workers.bridge.connection) as frames, Dashboard(len(forms), frames) as board:
+            board.run(mode="rehearsal")
+            for k, (form, company, role) in enumerate(forms):
+                board.update(k, company=company, role=role, status="filling", job_system=form.split("-")[0],
+                             doing="Opening the application")
+            (show or _app_window)(f"{board.url}/#workers")
+            threads = [threading.Thread(target=_show_one, args=(board, running[k], k, *forms[k], pace,
+                                                                k == len(SHOWCASE) - 1), daemon=True)
+                       for k in range(len(forms))]
+            for t in threads:
+                t.start()
+                time.sleep(pace / 2)
+            while True:
+                time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if own:
+            workers.stop_all()
+
+
+def links() -> list[str]:
+    """The real posting link of each form the class demo fills, in its order: what `apply app --demo` queues."""
+    return [json.loads((_saved(form) / "page.har").read_text(encoding="utf-8"))["log"]["entries"][0]["request"]["url"]
+            for form, _, _ in [*SHOWCASE, REFUSED]]
+
+
+def in_app(links: list[str], show: Callable[..., None], jobs: dict[str, str] | None = None,
+           pace: float = 2.0, kind: str = "testing") -> None:
+    """The class demo inside WorkIt Auto Apply's own window (`apply app --demo`): Start on the Apply tab runs the
+    showcase's saved forms, whatever was queued (`links` and `jobs` go unused), on a board the window shows like
+    any run's. It stays till Stop, so the room can look at every form once all have ended."""
+    from apply import app_window
+    from apply.dashboard import Dashboard
+    from apply.plain.tile import PortFrames
+
+    forms = [*SHOWCASE, REFUSED]
+    workers = PlainWorkers(kind=kind)
+    stopped = threading.Event()
+    try:
+        running = [workers.launch(k) for k in range(len(forms))]
+        with PortFrames(len(forms), workers.bridge.connection) as frames, \
+                Dashboard(len(forms), frames, notify=app_window.notify, badge=app_window.badge, serve=False,
+                          answer=lambda item, question, answer: f"Saved for this demo: {answer}") as board:
+            board.stopping(lambda **_: stopped.set())
+            board.run(mode="rehearsal")
+            for k, (form, company, role) in enumerate(forms):
+                board.update(k, company=company, role=role, status="filling", job_system=form.split("-")[0],
+                             doing="Opening the application")
+            show(board)
+            for k in range(len(forms)):
+                threading.Thread(target=_show_one, args=(board, running[k], k, *forms[k], pace,
+                                                         k == len(SHOWCASE) - 1), daemon=True).start()
+                time.sleep(pace / 2)
+            stopped.wait()
+    finally:
+        workers.stop_all()
+
+
+def _app_window(url: str) -> None:
+    """Open `url` in a window of its own (Chrome's app mode, no tabs or address bar), and say where it is."""
+    import subprocess
+
+    print(f"Apply window: {url}", flush=True)
+    subprocess.run(["open", "-na", "Google Chrome", "--args", f"--app={url}", "--window-size=1400,900"], check=False)
+
+
+def _show_one(board, running, k: int, form: str, company: str, role: str, pace: float, asks: bool) -> None:
+    """Worker `k`'s part of the showcase: open, fill, then end as the demo says (see showcase)."""
+    system = form.split("-")[0]
+    caption = {"company": company, "role": role, "job_system": system}
+    with replay(_saved(form)) as (url, real_url):
+        caption["posting_url"] = real_url
+        try:
+            page = PortPage.first(running.connection)
+            page.goto(url)
+            board.update(k, **caption, status="filling", doing="Reading the form's questions")
+            time.sleep(pace)
+            board.update(k, **caption, status="filling", doing="Filling every answer from your profile")
+            _filled(page, form, url, real_url)
+            time.sleep(pace)
+        except Exception as e:  # the job site's own failure, as it happened: shown on the tile and noted
+            board.update(k, **caption, status="failed", why=f"{company}'s job site said: {e}")
+            return
+        if asks:
+            board.update(k, **caption, status="ready to submit", again=True, missing=[ASKED], required={ASKED: True},
+                         resume={"ok": True, "why": "Answer the question, and Apply goes on"})
+            while True:  # the window's answer goes to this Worker (answered), then Resume goes on (resumed)
+                board.answered(k)
+                if board.resumed(k):
+                    break
+                time.sleep(0.5)
+            board.update(k, **caption, status="filling", doing="Putting your answer in, then checking every field")
+            time.sleep(pace)
+        board.update(k, **caption, status="filling", verifying=True)
+        time.sleep(pace)
+        board.update(k, **caption, status="ready to submit", why="", again=True,
+                     verification={"state": "verified", "flags": []})
+        while not board.submit_asked(k):  # Submit in the window: the demo's form is a local copy, so nothing leaves
+            time.sleep(0.5)
+        board.update(k, **caption, status="submitted", why="Sent to the demo's copy of the form on this Mac",
+                     verification={"state": "verified", "flags": []})

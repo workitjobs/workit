@@ -215,6 +215,8 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
                                           "already open takes them, else one opens and starts them. Submits only what "
                                           "you approve")
     app.add_argument("links", nargs="*", help="job posting links to fill and hold for you to check and submit")
+    app.add_argument("--demo", action="store_true", help="the class demo: Start fills saved copies of real forms "
+                     "on this Mac (apply.plain.demo) instead of the queue; nothing is sent")
     app.add_argument("--max-plan", action="store_true",
                      help="developer checkout: answer with claude -p on your own Claude plan, not WorkIt's Model "
                           "route and its Usage cap. Only for a window this opens")
@@ -301,6 +303,9 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     tiled.add_argument("--seconds", type=float, default=300, help="how long the tile stays up after the fill")
     tiled.add_argument("--chrome", choices=("testing", "chrome"), default="testing",
                        help="Chrome for Testing (default), or branded Chrome from the seed profile")
+    shown = plain.add_parser("showcase", help="the class demo: saved forms filled at once in one window, one that needs "
+                                              "you and one that didn't go through; nothing leaves the Mac")
+    shown.add_argument("--pace", type=float, default=2.0, help="seconds each step is held so a room can follow it")
     plain.add_parser("prepare", help="write the worker extension's generated files (the guards, the fixed page "
                                      "functions, Playwright's injected script); never the engine")
     packaged = plain.add_parser("package", help="build the worker extension's Chrome Web Store zip: its code, the "
@@ -511,6 +516,10 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
             os.environ[student.MAX_PLAN] = "1"
         if args.todos:  # the Student build ignores it (todos.enabled)
             os.environ["APPLY_DEV_TODOS"] = "1"
+        if args.demo and not args.links:  # the demo's forms wait in the queue under their real links
+            from apply.plain import demo
+
+            args.links = demo.links()
         args.links, not_links = app_window.links_given(args.links)
         if not_links:
             sys.exit(f"Not a job link: {', '.join(not_links)}. Pass each posting's full https:// link.")
@@ -521,7 +530,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
                       "for you to check and submit.")
                 return
             print(f"Opening WorkIt Auto Apply with {len(args.links)} link(s): it starts them once you are signed in.")
-        student.app()
+        student.app(demo=args.demo)
     elif args.command == "upload":
         upload()
     elif args.command == "login":
@@ -715,6 +724,8 @@ def _plain(args) -> None:
         print("\n".join(demo.fill(args.form, args.chrome)))
     elif args.action == "tile":
         demo.tile(args.form, args.seconds, args.chrome)
+    elif args.action == "showcase":
+        demo.showcase(pace=args.pace, kind="testing")
     elif args.action == "prepare":
         identity = PlainWorkers(kind="testing").prepare()
         print(f"Worker extension ready: Fill engine {identity['version']}.")
