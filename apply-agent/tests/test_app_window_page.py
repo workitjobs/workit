@@ -769,7 +769,6 @@ def test_the_apply_tab_shows_every_forms_screen_at_once_and_a_click_on_one_never
             return painter.screenshot(type="jpeg")
         shown |= {0: (paint("rgb(255,0,0)"), 1), 1: (paint("rgb(0,0,255)"), 1)}
         board.run(mode="rehearsal")
-        board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://j/1")
         board.update(1, company="Beta", role="Analyst", status="ready to submit", again=True, posting_url="https://j/2")
         bridge = Bridge(board, WorkIt(workit.LIVE))
         page = browser.new_page(viewport={"width": 1280, "height": 820})
@@ -785,6 +784,10 @@ def test_the_apply_tab_shows_every_forms_screen_at_once_and_a_click_on_one_never
                             const c = document.createElement('canvas').getContext('2d'); c.drawImage(image, 0, 0);
                             const [r, g, b] = c.getImageData(image.naturalWidth / 2, image.naturalHeight / 2, 1, 1).data;
                             return r > 200 && b < 60 ? 'red' : b > 200 && r < 60 ? 'blue' : g > 100 && r < 60 ? 'green' : 'other'; }"""
+        # A form ready to submit has its screen with no other form open.
+        page.wait_for_function(f"({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
+        assert page.locator("main h2").first.inner_text() == "Ready to Submit (1)"
+        board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://j/1")
         page.wait_for_function(f"({color})('Watch: Acme, Intern') === 'red' && ({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
         shown[0] = (paint("rgb(0,128,0)"), 2)  # its form moved on
         page.wait_for_function(f"({color})('Watch: Acme, Intern') === 'green'", timeout=8000)

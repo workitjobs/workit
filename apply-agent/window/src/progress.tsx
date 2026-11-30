@@ -32,7 +32,7 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
   useEffect(() => void app.status?.().then((s) => setEnded(s.said && said(s.said)), () => {}), [app]);
   const { filling, needs, ready, queued } = inProgress(v, Array.isArray(queue) ? queue : [], now);
   const going = filling.length > 0 || needs.length > 0 || ready.length > 0;
-  const screens = useScreens(app.frames, !looking && [...filling, ...needs].some((j) => j.job));
+  const screens = useScreens(app.frames, !looking && [...filling, ...needs, ...ready].some((j) => j.job));
   const tiles = (title: string, jobs: Listed[]) => (
     <ul aria-label={title} className="grid items-start gap-4" style={{ gridTemplateColumns: columns(Math.max(filling.length, needs.length, ready.length)) }}>
       {jobs.map((job) => (

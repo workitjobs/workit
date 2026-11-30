@@ -415,8 +415,10 @@ for a student, not from `dashboard_page.py`.
   sections' pictures are one size: the fuller section's fill its row, two to
   four across. A picture is a button that opens its form large, to watch it
   or fix it there, and never takes a click for the form: at that size it
-  could land on its Submit. The grid asks for no screens while a form is
-  open large or the window is hidden. **In the Queue** is the jobs a Start
+  could land on its Submit. The grid asks for screens while any of its
+  sections has a form open (with **Ready to Submit** left out, a run whose
+  forms were all ready showed "Opening the form…" in each for good), and for
+  none while a form is open large or the window is hidden. **In the Queue** is the jobs a Start
   just took ("Starting…", `run.starting`, which the window has before the run
   has a board), then the run's jobs not started ("Waiting to start"), then those that wait for the run to end
   ("Starts when this run ends"), then the rest of their Auto Apply queue on
