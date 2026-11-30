@@ -616,6 +616,11 @@ export function notStarted(status: { running: boolean; said: string } | Error): 
   return status.said ? said(status.said) : "Your applications didn't start. Press Start to try again.";
 }
 
+// Whether a refused or stopped run's line (`said`) says Google Chrome is missing: the one thing a run can't go without,
+// so the page asks for it in a notice with Download Chrome (ui.tsx's ChromeNotice), not in a plain line.
+export const chromeMissing = (line: string) => /^Google Chrome isn't installed/.test(line);
+export const CHROME_DOWNLOAD = "https://www.google.com/chrome/";
+
 // The line over the paste box: why there is no queue to tick. Nothing while it is read, or once it lists jobs.
 export function queueNote(queue: Queued[] | Error | null): string {
   if (queue instanceof Error) return queue.message;

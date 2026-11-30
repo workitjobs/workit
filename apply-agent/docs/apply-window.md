@@ -701,6 +701,9 @@ for a student, not from `dashboard_page.py`.
   whenever no run is going (`addsJobs`) and is hidden during a run, because
   `Bridge.start` refuses a second run. The caught-up card has Add jobs too,
   which goes back to the queue screen (with Back to your applications).
+  Pressed, the queue screen's Start reads "Starting…" in place, as Find
+  jobs' does, until the run's board shows or `notStarted` says why it
+  didn't start.
 - **The Submit card** (`checks`) lists only what Apply says it did:
   "Checked against your WorkIt profile" when `verified`, and "Resume
   attached" when a file the form was given answers its resume question
@@ -754,6 +757,30 @@ for a student, not from `dashboard_page.py`.
   Chrome…":
   Apply tells the page nothing of Chrome's focus, so this is only what the
   page itself knows.
+- **A card's press says what it does, and where it failed** (`usePress` in
+  `src/cards.tsx`, 2026-11-30, from the earlier redesign's cards). While a
+  press runs, its button says so ("Saving…", "Skipping…", "Attaching…",
+  "Cancelling…", "Closing…"; Submit and the emailed code say it in their
+  status line) and the card's other buttons wait. A refusal (Apply's or
+  WorkIt's words, through `said`) shows under the buttons that made it
+  (`role="alert"`), where the eye already is, never only in the toast at
+  the window's foot. One that comes back after its card has gone goes to
+  the toast, so none is lost.
+- **The focus follows the work** (`FocusFollows`). Home notes whether the
+  focus is in the to-do card, by where it lands (`focusin`), never by a
+  blur: WKWebView fires none for a button removed with its step. When a
+  step ends (an answer saved, a to-do skipped or done) and the focus has
+  fallen to the page, the next step's title takes it, so a keyboard user
+  goes on from there and not from the top. A text box that takes the focus
+  by itself (`autoFocus`) keeps it.
+- **Google Chrome missing** (`chromeMissing`, `ChromeNotice` in
+  `src/ui.tsx`). A run refused or stopped because Chrome isn't installed
+  says so in a warning notice with Download Chrome, which opens Google's
+  page in the student's own browser: on the queue screen, on Find jobs and
+  on the Apply tab. Any other refusal stays a line. The earlier redesign
+  also had notices for written questions waiting and for closed postings
+  in the queue; they are not here, since `Bridge.queue` lists only open
+  postings and counts no questions.
 - **Empty and waiting states.** Start shows a one-time, dismissible "How
   it works" strip (remembered in the page's local storage only). When
   nothing is left to do, the home page says how many applications this
@@ -959,9 +986,13 @@ for a student, not from `dashboard_page.py`.
   picker (sent in `/answer`'s `file` field), else a box pre-filled with
   the answer Apply planned but the form refused. A question the form
   marks optional (`required` false) has Skip, which saves an empty
-  answer. Keys (`shortcut`): 1 to 9 pick an option, Enter saves, S is
-  Skip for now; none fires while typing in a box or with Cmd, Ctrl or
-  Alt held.
+  answer. **A choice is picked, then saved** (2026-11-30): a click on an
+  option picks it and Save sends it, as the boxes to tick always did.
+  One click sent the option at once before, and an answer goes into every
+  application that asks, so a slip sent the wrong one. Keys
+  (`shortcut`): 1 to 9 pick an option, and each option shows its number;
+  Enter saves, S is Skip for now; none fires while typing in a box or
+  with Cmd, Ctrl or Alt held.
 - **`src/bridge.ts`** is the spec's bridge contract. `routes(token)`:
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
   `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to

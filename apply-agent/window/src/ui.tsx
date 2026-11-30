@@ -1,30 +1,47 @@
 // The window's small parts, styled as WorkIt's (frontend/src/components/ui).
-import { CaretDownIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, GoogleChromeLogoIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ButtonHTMLAttributes, type RefObject, type SelectHTMLAttributes } from "react";
 
 import { logoSources, type LogoFields } from "./logo.ts";
-import { shortcut } from "./view.ts";
+import { CHROME_DOWNLOAD, shortcut } from "./view.ts";
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "secondary" | "quiet" | "link" | "danger"; size?: "sm" | "md" | "lg" };
+type Look = { tone?: "primary" | "secondary" | "quiet" | "link" | "danger"; size?: "sm" | "md" | "lg" };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & Look;
 
 // `sm` is a row's own button. `link` reads as a link, with a button's room to press.
-export function Button({ tone = "secondary", size = "md", className, ...props }: ButtonProps) {
+export function Button({ tone, size, className, ...props }: ButtonProps) {
+  return <button {...props} className={buttonLook({ tone, size }, className)} />;
+}
+
+// A button's look, for a link that leaves the window drawn as a button.
+export function buttonLook({ tone = "secondary", size = "md" }: Look, className?: string) {
+  return cx(
+    "inline-flex cursor-pointer items-center justify-center gap-2 rounded-control font-medium whitespace-nowrap transition active:scale-98 disabled:cursor-default disabled:opacity-50",
+    size === "lg" ? "h-11 px-5 text-body" : size === "sm" ? "h-8 px-3 text-label" : "h-9 px-4",
+    tone === "primary" && "bg-brand font-semibold text-on-brand hover:bg-brand-hover active:bg-brand-active",
+    tone === "secondary" && "border border-border-surface bg-panel text-ink hover:bg-hover",
+    tone === "quiet" && "text-ink-meta hover:bg-hover hover:text-ink",
+    tone === "link" && "text-brand-ink hover:bg-brand-tint",
+    tone === "danger" && "bg-danger font-semibold text-on-brand hover:bg-danger/90",
+    className,
+  );
+}
+
+// Google Chrome is missing (view.chromeMissing): the one thing a run can't go without, so the page asks for it in a
+// notice with where to get it, in the warning look of the Apply tab's other run lines. Download Chrome opens Google's
+// page in the student's own browser (pywebview opens a target=_blank there).
+export function ChromeNotice({ line, className }: { line: string; className?: string }) {
   return (
-    <button
-      {...props}
-      className={cx(
-        "inline-flex cursor-pointer items-center justify-center gap-2 rounded-control font-medium whitespace-nowrap transition active:scale-98 disabled:cursor-default disabled:opacity-50",
-        size === "lg" ? "h-11 px-5 text-body" : size === "sm" ? "h-8 px-3 text-label" : "h-9 px-4",
-        tone === "primary" && "bg-brand font-semibold text-on-brand hover:bg-brand-hover active:bg-brand-active",
-        tone === "secondary" && "border border-border-surface bg-panel text-ink hover:bg-hover",
-        tone === "quiet" && "text-ink-meta hover:bg-hover hover:text-ink",
-        tone === "link" && "text-brand-ink hover:bg-brand-tint",
-        tone === "danger" && "bg-danger font-semibold text-on-brand hover:bg-danger/90",
-        className,
-      )}
-    />
+    <div role="alert" className={cx("flex flex-wrap items-center gap-3 rounded-card bg-warning-tint px-4 py-3 text-warning-deep", className)}>
+      <GoogleChromeLogoIcon aria-hidden className="size-5 shrink-0" />
+      <p className="min-w-0 flex-1">{line}</p>
+      <a href={CHROME_DOWNLOAD} target="_blank" rel="noreferrer noopener" className={buttonLook({ size: "sm" })}>
+        Download Chrome
+        <ArrowSquareOutIcon aria-hidden className="size-3.5" />
+      </a>
+    </div>
   );
 }
 

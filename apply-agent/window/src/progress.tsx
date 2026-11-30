@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
 
 import type { App, Bridge, Queued } from "./bridge.ts";
 import { useScreens } from "./live.tsx";
-import { Button, cx, Logo, useNow } from "./ui.tsx";
-import { AI_UP, fixes, inProgress, type Job, type Listed, LIVE_OPENING, MAYBE_SENT, NO_FORM_OPEN, type View } from "./view.ts";
+import { Button, ChromeNotice, cx, Logo, useNow } from "./ui.tsx";
+import { AI_UP, chromeMissing, fixes, inProgress, type Job, type Listed, LIVE_OPENING, MAYBE_SENT, NO_FORM_OPEN, type View } from "./view.ts";
 import { said } from "./words.ts";
 
 type Acts = { bridge: Bridge; look?: (job: Job) => void; open: (key: string) => void; fail: (message: string) => void };
@@ -48,11 +48,15 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
           {AI_UP}
         </p>
       )}
-      {ended && !v.running && (
-        <p role="alert" className="mt-4 rounded-card bg-warning-tint px-4 py-3 text-warning-deep">
-          {ended}
-        </p>
-      )}
+      {ended &&
+        !v.running &&
+        (chromeMissing(ended) ? (
+          <ChromeNotice line={ended} className="mt-4" />
+        ) : (
+          <p role="alert" className="mt-4 rounded-card bg-warning-tint px-4 py-3 text-warning-deep">
+            {ended}
+          </p>
+        ))}
       {v.stopped.length > 0 && (
         <Button tone="link" className="mt-2 -ml-4 self-start" onClick={() => acts.open("")}>
           {v.stopped.length === 1 ? "1 application didn't go through. See why" : `${v.stopped.length} applications didn't go through. See why`}
