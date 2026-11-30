@@ -114,7 +114,8 @@ def test_the_answers_tab_never_shows_a_key_that_looks_like_a_secret(tmp_path):
     # A profile file with one is refused on load; one in memory still never reaches the window.
     profile = ApplicantProfile({
         "identity": {"legal_first_name": "Test", "gmail_app_password": "hunter2"},
-        "accounts": {"api_key": "sk-123", "workday": {"site": "acme", "Password": "pw"}},
+        "accounts": {"api_key": "sk-123", "workday": {"site": "acme", "Password": "pw"},
+                     "past": [{"site": "globex", "Password": "pw"}]},
         "stock_answers": {"internship_goals": "Ship things.", "secret_token": "abc"},
         "answered_questions": {"What is your SSN password?": "1234", "Pronouns?": "he/him"},
     }, tmp_path, path=tmp_path / "applicant-profile.yaml")
@@ -124,7 +125,9 @@ def test_the_answers_tab_never_shows_a_key_that_looks_like_a_secret(tmp_path):
     shown = json.dumps(view)
     assert all(secret not in shown for secret in ("hunter2", "sk-123", "pw\"", "abc", "1234", "password", "api_key"))
     assert view["profile"] == [{"section": "identity", "facts": [["legal_first_name", "Test"]]},
-                               {"section": "accounts", "facts": [["workday.site", "acme"]]}]
+                               {"section": "accounts", "facts": [["workday.site", "acme"],
+                                                                # Each record of a list on its own, secrets left out.
+                                                                ["past", "site: globex", [[["site", "globex"]]]]]}]
 
 
 def post(board: Dashboard, path: str, body: object, headers: dict | None = None) -> tuple[int, dict]:
