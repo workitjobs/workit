@@ -136,12 +136,19 @@ async def sync_catalog_diff(
             new_rows.extend((await conn.execute(stmt)).all())
 
     if to_update:
-        for schedule_id, company in to_update:
-            await conn.execute(
-                update(_schedules)
-                .where(_schedules.c.id == schedule_id)
-                .values(company=company)
-            )
+        await conn.execute(
+            text(
+                "UPDATE scraper_schedules s"
+                " SET company = v.company"
+                " FROM unnest(CAST(:ids AS uuid[]), CAST(:companies AS varchar[]))"
+                "   AS v(id, company)"
+                " WHERE s.id = v.id"
+            ),
+            {
+                "ids": [sid for sid, _ in to_update],
+                "companies": [company for _, company in to_update],
+            },
+        )
 
     all_rows = list(existing) + new_rows
     return all_rows, len(new_rows), db_now
@@ -167,16 +174,19 @@ def select_due_from_rows(
 
 
 async def advance_reads(
-    conn: AsyncConnection, schedule_id, *, now_expr=text("now()")
+    conn: AsyncConnection, schedule_ids: list, *, now_expr=text("now()")
 ) -> None:
-    """After a complete board read: move last_read_at to prior_read_at, so the
-    last two complete reads are kept, then advance last_read_at and clear
-    failures and rest."""
+    """Bulk-advance reads for every done board in one statement.
+
+    Moves last_read_at → prior_read_at, sets last_read_at = now(), and clears
+    failures and rest.  Postgres reads each row's own last_read_at before the
+    UPDATE writes it, so prior_read_at gets the old value."""
+    if not schedule_ids:
+        return
     await conn.execute(
         update(_schedules)
-        .where(_schedules.c.id == schedule_id)
+        .where(_schedules.c.id.in_(schedule_ids))
         .values(
-            # The old value: SET reads every column as it was before the UPDATE.
             prior_read_at=_schedules.c.last_read_at,
             last_read_at=now_expr,
             missing_at=None,
@@ -187,37 +197,38 @@ async def advance_reads(
 
 
 async def advance_fingerprint(
-    conn: AsyncConnection, schedule_id, *, new_fingerprint: str
+    conn: AsyncConnection,
+    pairs: list[tuple],
 ) -> None:
-    """Update fingerprint state after a hot board read. Single UPDATE, no prior read.
+    """Bulk-update fingerprint state for many boards in one statement.
 
-    Sets has_kept sticky to True. If the fingerprint is unchanged, increments
-    unchanged_reads and sets fingerprint_until. If changed, resets both.
-    The CASE reads unchanged_reads before the UPDATE sets the new value,
-    so the exponent is the pre-increment count.
-    """
+    *pairs* is a list of ``(schedule_id, new_fingerprint)`` tuples.  Uses
+    ``unnest`` with paired arrays so Postgres joins each id to its own
+    fingerprint value.  The CASE expressions read the row's pre-UPDATE
+    values, same as the single-row version."""
+    if not pairs:
+        return
+    ids = [p[0] for p in pairs]
+    fps = [p[1] for p in pairs]
     await conn.execute(
-        update(_schedules)
-        .where(_schedules.c.id == schedule_id)
-        .values(
-            fingerprint=new_fingerprint,
-            has_kept=text("true"),
-            unchanged_reads=text(
-                "CASE WHEN fingerprint = :fp"
-                " THEN unchanged_reads + 1 ELSE 0 END"
-            ),
-            fingerprint_until=text(
-                "CASE WHEN fingerprint = :fp AND has_kept"
-                " THEN now() + make_interval("
-                "   secs => LEAST("
-                f"     {int(FINGERPRINT_FIRST.total_seconds())}"
-                "       * pow(2, unchanged_reads),"
-                f"     {int(FINGERPRINT_LONGEST.total_seconds())}"
-                "   ))"
-                " ELSE NULL END"
-            ),
+        text(
+            "UPDATE scraper_schedules s"
+            " SET fingerprint      = v.fp,"
+            "     has_kept         = true,"
+            "     unchanged_reads  = CASE WHEN s.fingerprint = v.fp"
+            "                             THEN s.unchanged_reads + 1"
+            "                             ELSE 0 END,"
+            "     fingerprint_until = CASE WHEN s.fingerprint = v.fp AND s.has_kept"
+            "                              THEN now() + make_interval("
+            "                                secs => LEAST("
+            f"                                  {int(FINGERPRINT_FIRST.total_seconds())}"
+            "                                    * pow(2, s.unchanged_reads),"
+            f"                                  {int(FINGERPRINT_LONGEST.total_seconds())}))"
+            "                              ELSE NULL END"
+            " FROM unnest(CAST(:ids AS uuid[]), CAST(:fps AS varchar[])) AS v(id, fp)"
+            " WHERE s.id = v.id"
         ),
-        {"fp": new_fingerprint},
+        {"ids": ids, "fps": fps},
     )
 
 
@@ -256,6 +267,43 @@ async def record_missing(conn: AsyncConnection, schedule_id) -> None:
         )
 
 
+async def bulk_record_missing(
+    conn: AsyncConnection,
+    schedules: list[tuple],
+) -> None:
+    """Bulk record_missing for many boards.
+
+    *schedules* is a list of ``(schedule_id, missing_at)`` tuples, where
+    *missing_at* is the value from the schedule row read at cycle start.
+    First-miss boards (missing_at is None) get one UPDATE; second-miss boards
+    get another.  Two statements total, no SELECT."""
+    if not schedules:
+        return
+    first_miss = [sid for sid, mat in schedules if mat is None]
+    second_miss = [sid for sid, mat in schedules if mat is not None]
+    if first_miss:
+        await conn.execute(
+            update(_schedules)
+            .where(_schedules.c.id.in_(first_miss))
+            .values(missing_at=text("now()"))
+        )
+    if second_miss:
+        await conn.execute(
+            update(_schedules)
+            .where(_schedules.c.id.in_(second_miss))
+            .values(
+                prior_read_at=_schedules.c.missing_at,
+                last_read_at=text("now()"),
+                missing_at=None,
+                consecutive_failures=0,
+                rest_until=None,
+                fingerprint=None,
+                unchanged_reads=0,
+                fingerprint_until=None,
+            )
+        )
+
+
 async def record_failure(conn: AsyncConnection, schedule_id) -> None:
     """Increment consecutive_failures and set rest_until if past threshold."""
     row = (
@@ -277,6 +325,46 @@ async def record_failure(conn: AsyncConnection, schedule_id) -> None:
             else None,
         ),
         {"rest_secs": rest.total_seconds()} if rest else {},
+    )
+
+
+async def bulk_record_failure(
+    conn: AsyncConnection,
+    schedules: list[tuple],
+) -> None:
+    """Bulk record_failure for many boards in one statement.
+
+    *schedules* is a list of ``(schedule_id, consecutive_failures)`` tuples,
+    where *consecutive_failures* is the value from the schedule row read at
+    cycle start.  Pre-computes each board's new failure count and rest in
+    Python, then writes all with unnest — same pattern as advance_fingerprint.
+    """
+    if not schedules:
+        return
+    ids = []
+    new_failures_list = []
+    rest_secs_list = []
+    for sid, current_failures in schedules:
+        nf = current_failures + 1
+        rest = rest_for(nf)
+        ids.append(sid)
+        new_failures_list.append(nf)
+        rest_secs_list.append(rest.total_seconds() if rest else 0.0)
+    await conn.execute(
+        text(
+            "UPDATE scraper_schedules s"
+            " SET consecutive_failures = v.nf,"
+            "     rest_until = CASE WHEN v.rest_secs > 0"
+            "                       THEN now() + make_interval(secs => v.rest_secs)"
+            "                       ELSE NULL END"
+            " FROM unnest("
+            "   CAST(:ids AS uuid[]),"
+            "   CAST(:nfs AS int[]),"
+            "   CAST(:rests AS float[])"
+            " ) AS v(id, nf, rest_secs)"
+            " WHERE s.id = v.id"
+        ),
+        {"ids": ids, "nfs": new_failures_list, "rests": rest_secs_list},
     )
 
 
