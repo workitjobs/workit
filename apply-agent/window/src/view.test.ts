@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedJobs, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working } from "./view.ts";
+import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -452,6 +452,20 @@ test("Applied lists the latest applied first, and a job of this run takes WorkIt
   assert.deepEqual(all.map((j) => j.company), ["Figma", "Stripe", "New", "Old"]);
   assert.equal(all[0].source.company_domain, "figma.com");
   assert.equal(all[1].source.company_domain, undefined);
+  assert.equal(all[2].since, Date.parse("2026-11-20T10:00:00Z")); // WorkIt's applied_at is its Date Applied
+});
+
+test("the Applied page's search finds a role or a company, and its sorts order by date or by company", () => {
+  const row = (company: string, role: string, since?: number): Job => ({ key: company + role, company, role, status: "submitted", since, source: job({ company, role }) });
+  const jobs = [row("Stripe", "SWE Intern", 300), row("acme", "Designer"), row("Figma", "Intern", 500), row("Acme", "Analyst", 100)];
+  assert.deepEqual(appliedRows(jobs, "", "applied").map((j) => j.company + j.role), ["FigmaIntern", "StripeSWE Intern", "AcmeAnalyst", "acmeDesigner"]); // no date last
+  assert.deepEqual(appliedRows(jobs, "", "company").map((j) => j.role), ["Analyst", "Designer", "Intern", "SWE Intern"]);
+  assert.deepEqual(appliedRows(jobs, "  INTERN ", "applied").map((j) => j.company), ["Figma", "Stripe"]);
+  assert.deepEqual(appliedRows(jobs, "acme", "company").map((j) => j.role), ["Analyst", "Designer"]);
+  const now = Date.parse("2026-11-30T12:00:00");
+  assert.equal(appliedDay(Date.parse("2026-11-15T12:00:00"), now), "Nov 15");
+  assert.equal(appliedDay(Date.parse("2025-03-02T12:00:00"), now), "Mar 2, 2025");
+  assert.equal(appliedDay(undefined, now), "");
 });
 
 test("the Submit card lists only what Apply says it did: checked against the profile, a resume attached", () => {

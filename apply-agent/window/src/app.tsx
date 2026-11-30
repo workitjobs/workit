@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { AccountMenu } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
-import type { AppliedJob, App as AppMethods, Bridge, Queued, Usage } from "./bridge.ts";
+import type { App as AppMethods, Bridge, Queued, Usage } from "./bridge.ts";
 import { TodoCard } from "./cards.tsx";
 import { Find } from "./find.tsx";
 import { LiveForm } from "./live.tsx";
@@ -14,8 +14,9 @@ import { Report } from "./report.tsx";
 import { topOnSwitch } from "./scroll.ts";
 import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
+import { Applied } from "./tracker.tsx";
 import { Button, GLYPH, Logo, cx, pressed, useNow } from "./ui.tsx";
-import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, appliedJobs, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
+import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 import { said } from "./words.ts";
 
 type Fail = (message: string) => void;
@@ -158,7 +159,7 @@ export function App({ bridge }: { bridge: Bridge }) {
         ) : page === "progress" ? (
           <Progress v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} add={findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : app.queue && addsJobs(v, !!app.start) ? add : undefined} />
         ) : page === "applied" ? (
-          <Applied jobs={v.applied} app={app} />
+          <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : undefined} />
         ) : first && finds ? (
           <Find app={app} v={v} open={open} queue={v.running ? undefined : add} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
         ) : first ? (
@@ -461,10 +462,8 @@ function Waiting({ job, bridge, fail }: { job: Waits; bridge: Bridge; fail: Fail
   );
 }
 
-// `app` on the Applied page, where a submitted Application has Report a problem; none for a job still being filled.
-// `look`, on a job still being filled: Watch opens its form's live view.
-function Row({ job, app, look, now = Date.now() }: { job: Job; app?: AppMethods; look?: (job: Job) => void; now?: number }) {
-  const submitted = job.status === "submitted";
+// A job still being filled. `look`: Watch opens its form's live view. (Applied's rows are tracker.tsx's.)
+function Row({ job, look, now = Date.now() }: { job: Job; look?: (job: Job) => void; now?: number }) {
   return (
     <div className="py-2.5">
       <div className="flex items-center gap-3">
@@ -473,11 +472,6 @@ function Row({ job, app, look, now = Date.now() }: { job: Job; app?: AppMethods;
           <div className="font-semibold">{job.company}</div>
           <div className="truncate text-detail text-ink-meta">{job.role}</div>
         </div>
-        {submitted ? (
-          <span className="flex items-center gap-1.5 text-label font-semibold text-positive-ink">
-            <CheckIcon weight="bold" className="size-3.5" /> Submitted
-          </span>
-        ) : (
           <span className="w-40 shrink-0 text-right">
             {look && job.worker !== undefined && (
               <Button tone="link" size="sm" className="-mr-3" onClick={() => look(job)}>
@@ -494,9 +488,7 @@ function Row({ job, app, look, now = Date.now() }: { job: Job; app?: AppMethods;
               )}
             </span>
           </span>
-        )}
       </div>
-      {app && <Under job={job} app={app} />}
     </div>
   );
 }
@@ -635,30 +627,5 @@ function Start({ app, back }: { app: AppMethods; back?: () => void }) {
         </div>
       )}
     </div>
-  );
-}
-
-// What the student submitted: this run's, then what WorkIt has from before (app_window.Bridge.applied), each once.
-function Applied({ jobs, app }: { jobs: Job[]; app: AppMethods }) {
-  // undefined while WorkIt's list is still coming, so a slow read never says "Nothing submitted yet."
-  const [earlier, setEarlier] = useState<AppliedJob[] | null | undefined>(app.applied ? undefined : null);
-  useEffect(() => {
-    app.applied?.().then(setEarlier, () => setEarlier(null));
-  }, [app]);
-  const all = appliedJobs(jobs, earlier ?? null);
-  return (
-    <>
-      <h1 className="text-heading">Applied</h1>
-      <p className="mt-1 text-body text-ink-meta">Everything you submitted, today and before. It's in your Tracker on WorkIt too.</p>
-      <div className="mt-6">{all.length ? (
-          <Rows>
-            {all.map((job) => (
-              <Row key={job.key} job={job} app={app} />
-            ))}
-          </Rows>
-        ) : (
-          <p className={cx("text-ink-meta", earlier === undefined && "animate-pulse")}>{earlier === undefined ? "Finding what you applied to…" : "Nothing submitted yet."}</p>
-        )}</div>
-    </>
   );
 }

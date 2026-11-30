@@ -146,11 +146,11 @@ export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filt
   );
 }
 
-const ROW = "flex w-full cursor-pointer items-center justify-between gap-3 rounded-control px-2 py-2 text-left hover:bg-hover";
+export const ROW = "flex w-full cursor-pointer items-center justify-between gap-3 rounded-control px-2 py-2 text-left hover:bg-hover";
 
 // A filter's button and the list it opens: a press outside or Escape closes it. A closed one with a pick takes the
-// brand tint.
-function Facet({ label, name = label, Icon, count = 0, disabled, children }: { label: string; name?: string; Icon: Icon; count?: number; disabled?: boolean; children: (close: () => void) => ReactNode }) {
+// brand tint. Applied's Sort is one too (tracker.tsx), so the two pages' Sorts are the same control.
+export function Facet({ label, name = label, Icon, count = 0, disabled, children }: { label: string; name?: string; Icon: Icon; count?: number; disabled?: boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);

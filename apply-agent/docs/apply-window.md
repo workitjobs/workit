@@ -546,6 +546,27 @@ for a student, not from `dashboard_page.py`.
   logo sources takes WorkIt's for the same job, so a link nothing named
   still shows its company's logo once WorkIt has one. Its button is on the
   start screen too.
+  - **It is the website's Tracker table** (`src/tracker.tsx`, 2026-11-30;
+    a box of rows with an inline Report a problem before): a search (role
+    or company), Sort (Date Applied, or Company A to Z: `appliedRows`),
+    then one table of Job (logo, role over company), Status, Date Applied
+    and a ⋯ menu. Sort is Find jobs' own control (`find-filters.tsx`'s
+    `Facet`), so the two pages' Sorts never differ. Date Applied is the
+    job's `since`: when this run sent it, or WorkIt's `applied_at`
+    (`appliedDay`, "Nov 15", the year only when it isn't this one); none is
+    a dash. While WorkIt's list comes, the table shows grey rows in the
+    rows' shape; a read that fails shows Try Again, as a page of its own
+    with no rows and as a line over this run's rows. Nothing applied to
+    says so, with Find Jobs.
+  - **The ⋯ menu holds every action a row had**: Open on WorkIt (the
+    Tracker searched for the company, `?q=`: the window has no WorkIt id
+    for an application) and Report a problem, which opens its form in a
+    row of its own under the job. The toolbar's Open on WorkIt opens the
+    whole Tracker. Both are `target="_blank"` links to `tracker_url`, from
+    `/state`'s `context`; a window with none shows neither.
+  - **Left out, since the bridge doesn't give it:** the stage (every row is
+    Applied; the window can't move a stage), notes, filters, and a row that
+    opens the application's own page on WorkIt.
 - **Answers is the website's Application Info** (W11, KAN-957, 2026-11-29;
   `src/answers.tsx`, `src/profile.tsx`, `src/answer-card.tsx`): a menu
   beside one part at a time, each part the website's white cards (a glyph on
@@ -972,9 +993,9 @@ for a student, not from `dashboard_page.py`.
   is no pretend Apply (2026-11-28). `src/mock.ts` and `npm run dev` gave a
   second way to test that never met the real Apply, and the mock's job list
   shipped inside every app's page.
-- **Report a problem (D26)** is under each to-do card, each "Didn't go
-  through" row and each Applied row whose job has an `application_id`
-  (`src/report.tsx`): what it is about (`window.REPORT_CATEGORIES`, which
+- **Report a problem (D26)** is under each to-do card and each "Didn't go
+  through" row, and in the ⋯ menu of each Applied row whose job has an
+  `application_id` (`src/report.tsx`): what it is about (`window.REPORT_CATEGORIES`, which
   `student_page` puts in from `report.CATEGORIES`), what happened, whether
   to include what was filled in and the log (ticked), and whether WorkIt
   may email the student. Review Report lists what goes; Send Report sends

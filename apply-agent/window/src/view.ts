@@ -255,7 +255,8 @@ export function fileIn(files: Sent[] | undefined, text: string): Sent | undefine
 
 // The Applied page, latest applied first: this run's submitted jobs (by when each was sent), then what the student
 // applied to on WorkIt before (Bridge.applied, by its applied_at), each once. A job is the same by its link or its
-// form's address, or by its company and role; one of this run's that has no logo takes WorkIt's for it.
+// form's address, or by its company and role; one of this run's that has no logo takes WorkIt's for it. Each one's
+// `since` is when it was applied to: this run's when it was sent, WorkIt's its applied_at.
 export function appliedJobs(thisRun: Job[], earlier: AppliedJob[] | null): Job[] {
   const before = [...(earlier ?? [])].sort((a, b) => at(b.applied_at) - at(a.applied_at));
   const keys = (j: Job) => [j.source.link, j.source.posting_url, `${j.company}|${j.role}`].filter(Boolean);
@@ -274,9 +275,35 @@ export function appliedJobs(thisRun: Job[], earlier: AppliedJob[] | null): Job[]
     if (seen.has(a.url) || (role && seen.has(`${company}|${role}`))) continue;
     seen.add(a.url).add(`${company}|${role}`);
     const source: Shown = { tone: "submitted", company, role, posting_url: a.url, logo_url: a.logo_url ?? undefined, company_domain: a.company_domain ?? undefined };
-    jobs.push({ key: a.url, company, role, status: "submitted", source });
+    jobs.push({ key: a.url, company, role, status: "submitted", source, since: at(a.applied_at) || undefined }); // its Date Applied
   }
   return jobs;
+}
+
+// The Applied page's two orders (the website Tracker's query.ts, cut to the columns the window has): the latest
+// applied first, what has no date last; or companies A to Z, a company's roles together.
+export type AppliedSort = "applied" | "company";
+export const APPLIED_SORTS: { value: AppliedSort; label: string }[] = [
+  { value: "applied", label: "Date Applied" },
+  { value: "company", label: "Company (A to Z)" },
+];
+
+// The Applied page's rows: those whose role or company has the search's words (any case), in the order picked. Ties
+// keep the order they came in.
+export function appliedRows(jobs: Job[], q: string, sort: AppliedSort): Job[] {
+  const words = q.trim().toLowerCase();
+  const found = words ? jobs.filter((j) => `${j.role} ${j.company}`.toLowerCase().includes(words)) : jobs;
+  const name = (j: Job) => `${j.company}\u0000${j.role}`.toLowerCase();
+  return [...found].sort(sort === "company" ? (a, b) => name(a).localeCompare(name(b)) : (a, b) => (b.since ?? 0) - (a.since ?? 0));
+}
+
+// A Date Applied as the website's Tracker writes it, on the student's own clock: "Nov 15", with the year only when it
+// isn't this one. Empty when it isn't known.
+export function appliedDay(since: number | undefined, now: number): string {
+  if (!since) return "";
+  const date = new Date(since);
+  const year = date.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric";
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year });
 }
 
 // An ISO instant as ms, or 0 (sorts last) when there is none.
