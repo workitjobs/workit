@@ -8,17 +8,20 @@ import { cx, useDismiss } from "./ui.tsx";
 
 export function AccountMenu({ app, onSettings, settings, fail }: { app: App; onSettings: () => void; settings: boolean; fail: (message: string) => void }) {
   const [who, setWho] = useState<Who | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  useDismiss(open, setOpen, button, root);
+  useDismiss(open, () => setOpen(false), [root], button);
   useEffect(() => {
     let live = true;
-    app.account?.().then(
-      (got) => live && setWho(got),
-      () => {}, // WorkIt didn't say who: the menu still has Settings and Sign Out
-    );
+    // Then the photo, which may come late or never. Without an answer the menu still has Settings and Sign Out.
+    app.account?.().then((got) => {
+      if (!live || !got.name) return;
+      setWho(got);
+      return app.photo?.().then((url) => live && setPhoto(url));
+    }).catch(() => {});
     return () => void (live = false);
   }, [app]);
   if (!app.settings_state && !app.sign_out) return null; // a window with no app methods
@@ -48,13 +51,13 @@ export function AccountMenu({ app, onSettings, settings, fail }: { app: App; onS
         onClick={() => setOpen(!open)}
         className="flex cursor-pointer rounded-full transition hover:opacity-85 active:scale-98"
       >
-        <Avatar who={who} />
+        <Avatar who={who} photo={photo} />
       </button>
       {open && (
-        <div className="absolute top-full right-0 z-30 mt-2 w-64 rounded-card border border-border bg-panel p-1 shadow-lift">
+        <div className="absolute top-full right-0 z-30 mt-4 w-64 rounded-card border border-border bg-panel p-1 shadow-lift">
           {who?.name && (
             <div className="mb-1 flex items-center gap-2.5 border-b border-border px-2 pt-1.5 pb-2.5">
-              <Avatar who={who} />
+              <Avatar who={who} photo={photo} />
               <div className="min-w-0 select-text">
                 <p className="truncate text-label font-semibold" title={who.name}>
                   {who.name}
@@ -99,7 +102,7 @@ function Item({ icon, on, disabled, press, children }: { icon: ReactNode; on?: b
 }
 
 // The photo, or initials when there is none, as the website's Avatar draws them; a person until WorkIt says who.
-function Avatar({ who }: { who: Who | null }) {
+function Avatar({ who, photo }: { who: Who | null; photo: string | null }) {
   const initials = (who?.name ?? "")
     .split(" ")
     .map((word) => word[0] ?? "")
@@ -108,7 +111,7 @@ function Avatar({ who }: { who: Who | null }) {
     .toUpperCase();
   return (
     <span aria-hidden className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-tint text-note font-semibold text-brand">
-      {who?.photo ? <img src={who.photo} alt="" className="size-full object-cover" /> : initials || <UserIcon className="size-4" />}
+      {photo ? <img src={photo} alt="" className="size-full object-cover" /> : initials || <UserIcon className="size-4" />}
     </span>
   );
 }

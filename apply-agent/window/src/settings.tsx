@@ -20,11 +20,12 @@ export function Settings({ app, fail }: { app: App; fail: (message: string) => v
     );
     return () => void (live = false);
   }, [app]);
-  // Shown at once; one that wasn't saved goes back, and says so.
+  // Shown at once; one that wasn't saved goes back, it alone, and says so.
   const change = (next: Partial<SettingsState>, save: () => Promise<unknown> | undefined) => {
     const was = state as SettingsState;
     setState({ ...was, ...next });
-    save()?.catch((e: Error) => (setState(was), fail(e.message)));
+    const back = Object.fromEntries(Object.keys(next).map((key) => [key, was[key as keyof SettingsState]]));
+    save()?.catch((e: Error) => (setState((now) => (now instanceof Error || !now ? now : { ...now, ...back })), fail(e.message)));
   };
   return (
     <>
@@ -132,7 +133,7 @@ function Levels({ state }: { state: SettingsState }) {
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  useDismiss(open, setOpen, button, panel);
+  useDismiss(open, () => setOpen(false), [panel, button], button);
   const cell = "border-b border-border py-2 pr-3 text-left align-top";
   return (
     <>
@@ -151,7 +152,7 @@ function Levels({ state }: { state: SettingsState }) {
           ref={panel}
           role="group"
           aria-label="What each level does"
-          className="absolute top-full left-1/2 z-30 mt-2 max-h-96 w-184 -translate-x-1/2 overflow-y-auto overscroll-none rounded-card border border-border bg-panel px-4 pb-4 text-note shadow-lift select-text"
+          className="absolute top-full left-1/2 z-5 mt-2 max-h-96 w-184 -translate-x-1/2 overflow-y-auto overscroll-none rounded-card border border-border bg-panel px-4 pb-4 text-note shadow-lift select-text"
         >
           <table className="w-full table-fixed">
             <thead>

@@ -103,15 +103,18 @@ export function pressed(e: KeyboardEvent, options: number) {
   return shortcut({ key: e.key, tag: at.tagName, type: (at as HTMLInputElement).type, editable: at.isContentEditable, mods }, options);
 }
 
-// An open panel closes on a press outside it (`inside`) and its `button`, and on Escape, which goes back to the button.
-export function useDismiss(open: boolean, setOpen: (open: boolean) => void, button: RefObject<HTMLElement | null>, inside: RefObject<HTMLElement | null>) {
+// An open panel closes at a click outside it (`inside`), once the click is done: closed as the mouse went down, it took
+// the row or chip being pressed from under it. By the click's own path, since what was pressed may have left the page
+// by then, and before any of the page's own handlers, since a card's link stops its click there. With its `button`, on
+// Escape too, which goes back there.
+export function useDismiss(open: boolean, close: () => void, inside: RefObject<HTMLElement | null>[], button?: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => [button, inside].some((r) => r.current?.contains(e.target as Node)) || setOpen(false);
-    const escape = (e: globalThis.KeyboardEvent) => e.key === "Escape" && (setOpen(false), button.current?.focus());
-    document.addEventListener("mousedown", away);
+    const away = (e: MouseEvent) => inside.some((r) => r.current && e.composedPath().includes(r.current)) || close();
+    const escape = (e: globalThis.KeyboardEvent) => button && e.key === "Escape" && (close(), button.current?.focus());
+    document.addEventListener("click", away, true);
     document.addEventListener("keydown", escape);
-    return () => (document.removeEventListener("mousedown", away), document.removeEventListener("keydown", escape));
+    return () => (document.removeEventListener("click", away, true), document.removeEventListener("keydown", escape));
   }, [open]);
 }
 

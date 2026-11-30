@@ -194,7 +194,8 @@ docstring first.
   student's photo or initials, which opens on their name and email,
   Settings and Sign Out. Settings has no tab in the header.
   `Bridge.account` gives the name and email (`WorkIt.account`, read once)
-  and the photo as a `data:` URI. Never hand the page the photo's signed
+  and `Bridge.photo`, a call of its own so a slow photo never holds the
+  name back, the photo as a `data:` URI. Never hand the page the photo's signed
   Supabase link: the window's own requests are not pinned, and
   `WorkIt.photo`'s go through `workit._send`, which is (D28), with no
   session on them. Without an answer from WorkIt the button shows a person
@@ -701,7 +702,7 @@ for a student, not from `dashboard_page.py`.
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
   `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
   `Dashboard.respond`. `app`: `app_window.Bridge`'s `js_api` methods (`queue`, `applied`, `matches`, `start`,
-  `status`, `usage`, `account`, `settings_state` and Settings' own, `review_report`, `send_report`), feature-detected at
+  `status`, `usage`, `account`, `photo`, `settings_state` and Settings' own, `review_report`, `send_report`), feature-detected at
   `pywebviewready`; it never settles in a window that has none. With no
   `window.APPLY_TOKEN` the page only says it runs in Apply's window: there
   is no pretend Apply (2026-11-28). `src/mock.ts` and `npm run dev` gave a

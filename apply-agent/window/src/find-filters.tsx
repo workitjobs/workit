@@ -24,7 +24,7 @@ import {
   XIcon,
   type Icon,
 } from "@phosphor-icons/react";
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { App, FilterName, FilterOptions, Filters, Sort } from "./bridge.ts";
 import {
@@ -37,7 +37,6 @@ import {
   JOB_TYPE,
   NO_FILTERS,
   PAY,
-  payTyped,
   payUnits,
   picksOn,
   placesFrom,
@@ -51,26 +50,14 @@ import {
   type Option,
   type PayPer,
 } from "./find-view.ts";
-import { Button, cx } from "./ui.tsx";
+import { Button, cx, useDismiss } from "./ui.tsx";
 
 export const STYLE_ICON: Record<string, Icon> = { onsite: BuildingOfficeIcon, hybrid: ArrowsLeftRightIcon, remote: LaptopIcon };
 const LEVEL_ICON: Record<string, Icon> = { new_grad: BackpackIcon, experienced: SealCheckIcon };
 
 const NO_OPTIONS: FilterOptions = { locations: [], roles: [], start_terms: [] };
-const LOADING = "Loading…";
 // WorkIt's own lists, read once while the window's page is loaded.
 let read: FilterOptions | null = null;
-
-// Calls `close` at a click outside `root`, once the click is done: a list closed as the mouse went down took the row or
-// chip being pressed from under it. By the click's own path, since what was pressed may have left the page by then.
-function useAway(root: RefObject<HTMLElement | null>, open: boolean, close: () => void) {
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => root.current && !e.composedPath().includes(root.current) && close();
-    document.addEventListener("click", away);
-    return () => document.removeEventListener("click", away);
-  }, [open]);
-}
 
 // `set` changes the filters; `pick` one of them, the rest as they stand.
 export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filters: Filters; set: (f: Filters) => void; sort: Sort; setSort: (s: Sort) => void }) {
@@ -152,7 +139,7 @@ export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filt
           )}
         </button>
       </div>
-      {all && <AllFilters app={app} filters={filters} options={options} loading={options === NO_OPTIONS && !failed} retry={failed ? retry : null} close={() => setAll(false)} apply={(next) => (set(next), setAll(false))} />}
+      {all && <AllFilters app={app} filters={filters} options={options} retry={failed ? retry : null} close={() => setAll(false)} apply={(next) => (set(next), setAll(false))} />}
     </div>
   );
 }
@@ -165,13 +152,7 @@ function Facet({ label, name = label, Icon, count = 0, disabled, children }: { l
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  useAway(root, open, () => setOpen(false));
-  useEffect(() => {
-    if (!open) return;
-    const escape = (e: KeyboardEvent) => e.key === "Escape" && (setOpen(false), button.current?.focus());
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  }, [open]);
+  useDismiss(open, () => setOpen(false), [root], button);
   return (
     <div ref={root} className="relative">
       <button
@@ -284,7 +265,7 @@ function Searched({ placeholder, empty, options, values, set, typed = [], setTyp
 
 // Every filter, as a draft until Show: its button counts the draft, and closing without it drops it. A <dialog>, so
 // Escape closes it and the page behind stays still.
-function AllFilters({ app, filters, options, loading, retry, close, apply }: { app: App; filters: Filters; options: FilterOptions; loading: boolean; retry: ReactNode; close: () => void; apply: (filters: Filters) => void }) {
+function AllFilters({ app, filters, options, retry, close, apply }: { app: App; filters: Filters; options: FilterOptions; retry: ReactNode; close: () => void; apply: (filters: Filters) => void }) {
   const [draft, setDraft] = useState(filters);
   const [cleared, setCleared] = useState(0); // the salary boxes keep what is typed in them: Clear All makes them anew
   const [count, setCount] = useState<{ of: string; jobs: number } | null>(null);
@@ -293,8 +274,7 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
   const pick = (name: FilterName, values: string[]) => setDraft((d) => ({ ...d, [name]: values }));
   // A picked state narrows its country here too, as the row's Location does.
   const places = (draft.location ?? []).filter((p) => isState(p) || !draft.location!.some((q) => q.startsWith(`${p}-`)));
-  // The search is the box's, which may have taken its words since the panel opened.
-  const ready: Filters = { ...draft, ...(draft.location && { location: places }), q: filters.q ?? [] };
+  const ready: Filters = draft.location ? { ...draft, location: places } : draft;
   const of = JSON.stringify(ready);
   // Counted a quarter second after the picks stop changing; the last one asked for wins.
   useEffect(() => {
@@ -336,7 +316,7 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
         <Section Icon={MapPinIcon} label="Location" first>
           <Picker
             placeholder="Search a state or country"
-            empty={loading ? LOADING : "No place by that name has jobs."}
+            empty="No place by that name has jobs."
             options={options.locations.map((o) => ({ value: o.code, label: o.label, nested: isState(o.code) }))}
             values={draft.location ?? []}
             set={(v) => pick("location", v)}
@@ -345,7 +325,7 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
         <Section Icon={UserIcon} label="Role">
           <Picker
             placeholder="Search a role"
-            empty={loading ? LOADING : "No role by that name."}
+            empty="No role by that name."
             options={options.roles}
             values={draft.role ?? []}
             set={(v) => pick("role", v)}
@@ -384,7 +364,7 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
                 set={(v) => pick("start_term", v)}
               />
             ) : (
-              <p className="text-note text-ink-meta">{loading ? LOADING : "No start dates in the feed yet."}</p>
+              <p className="text-note text-ink-meta">No start dates in the feed yet.</p>
             )}
           </Section>
           <Section Icon={StampIcon} label="Visa">
@@ -441,7 +421,7 @@ function Chip({ pressed, press, Icon, children }: { pressed: boolean; press: () 
 function Picker(props: Parameters<typeof Searched>[0]) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  useAway(root, open, () => setOpen(false));
+  useDismiss(open, () => setOpen(false), [root]);
   const { options, values, set, typed = [], setTyped, placeholder } = props;
   const name = (value: string) => options.find((o) => o.value === value)?.label ?? value;
   const picked = [...typed.map((role) => ({ label: role, off: () => setTyped?.(typed.filter((r) => r !== role)) })), ...values.map((v) => ({ label: name(v), off: () => set(values.filter((x) => x !== v)) }))];
@@ -485,8 +465,9 @@ function Salary({ filters, set }: { filters: Filters; set: (filters: Filters) =>
   const [per, setPer] = useState<PayPer>((filters.pay_per?.[0] as PayPer) ?? payUnits(filters.job_type ?? [])[0]);
   const units = payUnits(filters.job_type ?? []);
   const change = (low: string, high: string, unit: PayPer) => {
+    const amount = (text: string) => (Number(text) > 0 && Number(text) <= 10_000_000 ? Number(text) : null);
     setMin(low), setMax(high), setPer(unit);
-    set(withPay(filters, payTyped(low), payTyped(high), unit));
+    set(withPay(filters, amount(low), amount(high), unit));
   };
   const box = (label: string, value: string, type: (text: string) => void, example: string) => (
     <span className="flex h-9 w-36 items-center gap-1 rounded-control border border-border-control px-2.5 focus-within:border-brand">

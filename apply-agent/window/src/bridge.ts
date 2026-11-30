@@ -57,8 +57,7 @@ export type SavedFilters = Partial<Record<"location" | "work_style" | "role" | "
 // What the filters that WorkIt fills offer: places by code, roles and seasons by value.
 export type FilterOptions = { locations: { code: string; label: string }[]; roles: { value: string; label: string }[]; start_terms: { value: string }[] };
 export type Frame = { tile: number; number: number; jpeg: string }; // one screen of a form being filled
-// Who is signed in (app_window.Bridge.account): `photo` is a data: URI, or null for initials.
-export type Who = { name: string; email: string; photo: string | null };
+export type Who = { name: string; email: string }; // who is signed in (app_window.Bridge.account)
 // Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), the Safety
 // level, and what each level does: `differences`' rows are what a form asks, its examples, then each level's cell.
 export type SettingsState = {
@@ -109,6 +108,7 @@ export type App = Partial<{
   status(): Promise<{ running: boolean; said: string }>;
   usage(): Promise<Usage>;
   account(): Promise<Who>;
+  photo(): Promise<string | null>; // their photo as a data: URI, or null for initials
   // Settings (settings.tsx): what it shows, each change as it is made, and what its buttons do.
   settings_state(): Promise<SettingsState>;
   set_workers(count: number): Promise<unknown>; // 0: Automatic
@@ -176,7 +176,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {
