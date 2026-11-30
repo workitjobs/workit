@@ -444,6 +444,15 @@ which the sync copies to the `auto-apply-desktop` environment. Only the
 Account Holder of WorkIt's Apple Developer account can make them. Make
 them on a Mac; at the end, nothing of them stays on it.
 
+**When someone else is the Account Holder** (Professor Mu's account, from
+2026-11-30), that person makes the five keys with steps 2 to 7, and each
+team member joins by an invite to their Apple Account email. Ask for the
+App Manager role with Access to Certificates, Identifiers & Profiles: it
+lets a member create the iPhone app's record, upload builds and submit
+them. Only an organization membership gives members that access; an
+individual one adds them to App Store Connect alone. Load the keys into
+Infisical together rather than sending them over email.
+
 1. **Enroll** at https://developer.apple.com/programs/enroll as an
    individual (D20 of `desktop_application_auto_apply.md`), $99 a year.
    Apple checks the identity first, which can take a day or two.
