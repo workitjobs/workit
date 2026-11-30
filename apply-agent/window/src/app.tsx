@@ -19,11 +19,12 @@ import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, fin
 import { said } from "./words.ts";
 
 type Fail = (message: string) => void;
+type Page = "home" | "progress" | "applied" | "add" | "find" | "answers" | "todos" | "settings";
 
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
   const [app, setApp] = useState<AppMethods>({});
-  const [page, setPage] = useState<"home" | "progress" | "applied" | "add" | "find" | "answers" | "todos" | "settings">("progress"); // it opens on Apply
+  const [picked, setPage] = useState<Page | null>(null); // none yet: the first page
   const [openAt, setOpenAt] = useState(""); // the to-do Find jobs opened home at, by its key
   const [todosOn, setTodosOn] = useState(false); // the developer to-do tracker's flag is on (apply.todos)
   const [toast, setToast] = useState("");
@@ -44,7 +45,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     const t = setTimeout(() => setToast(""), 5000);
     return () => clearTimeout(t);
   }, [toast]);
-  const settings = useSettings(app, setToast, page === "settings");
+  const settings = useSettings(app, setToast, picked === "settings");
   const v = useMemo(() => state && view(state), [state]);
   const usage = useUsage(app, (v?.working ?? []).map((j) => j.key).join("\n"));
   // The form whose live view is open, by its job: kept here, not on its card, so a new to-do that takes the card's place
@@ -68,13 +69,17 @@ export function App({ bridge }: { bridge: Bridge }) {
   useEffect(() => {
     if (v) document.title = v.todo.length ? `WorkIt Auto Apply (${v.todo.length})` : "WorkIt Auto Apply";
   }, [v]);
+  // The main page is Find jobs, where the window can read the student's matches. It is the first one, unless a run goes:
+  // the window's page is loaded again as a run starts and ends.
+  const main: Page = findsJobs(!!app.start, !!app.matches) ? "find" : "progress";
+  const page = picked ?? (v?.running ? "progress" : main);
   // A run started from Find jobs or the queue: it shows on Apply now. Only as it starts: Find jobs stays open beside
   // a run going.
   const wasRunning = useRef(false);
   useEffect(() => {
-    if (v?.running && !wasRunning.current && (page === "add" || page === "find")) setPage("progress");
+    if (v?.running && !wasRunning.current && (picked === "add" || picked === "find")) setPage("progress");
     if (v) wasRunning.current = v.running;
-  }, [v?.running, page]);
+  }, [v?.running, picked]);
   useEffect(() => void (page !== "home" && setOpenAt("")), [page]);
   // Each page opens at its top, never at the last page's scroll (scroll.ts). Before paint, so it never flashes.
   const [toTop] = useState(() => topOnSwitch(window));
@@ -100,7 +105,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     <div className="min-h-dvh">
       {/* A form open over the page has every press and key: Tab never reaches a button behind it. */}
       <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 max-lg:gap-2 bg-app/90 pr-5 pl-(--lights) inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
-        <button className="flex cursor-pointer items-center gap-2.5 text-subtitle whitespace-nowrap" onClick={() => setPage("home")}>
+        <button className="flex cursor-pointer items-center gap-2.5 text-subtitle whitespace-nowrap" onClick={() => setPage(main)}>
           <span className="grid size-6.5 place-items-center rounded-control bg-brand text-body text-on-brand">W</span>
           WorkIt Auto Apply
         </button>
@@ -121,15 +126,15 @@ export function App({ bridge }: { bridge: Bridge }) {
             </Tab>
           )}
           {(!first || app.applied) && (
-            <Tab icon={CheckCircleIcon} on={page === "applied"} press={() => setPage(page === "applied" ? "progress" : "applied")}>
+            <Tab icon={CheckCircleIcon} on={page === "applied"} press={() => setPage(page === "applied" ? main : "applied")}>
               Applied
             </Tab>
           )}
-          <Tab icon={NotebookIcon} on={page === "answers"} press={() => setPage(page === "answers" ? "progress" : "answers")}>
+          <Tab icon={NotebookIcon} on={page === "answers"} press={() => setPage(page === "answers" ? main : "answers")}>
             Answers
           </Tab>
           {todosOn && (
-            <Tab icon={ListChecksIcon} on={page === "todos"} press={() => setPage(page === "todos" ? "progress" : "todos")}>
+            <Tab icon={ListChecksIcon} on={page === "todos"} press={() => setPage(page === "todos" ? main : "todos")}>
               To-dos
             </Tab>
           )}
