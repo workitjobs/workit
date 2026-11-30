@@ -282,6 +282,10 @@ function Needs({ v, at, go, now }: { v: View; at: number; go: (at: number) => vo
   );
 }
 
+// The to-dos of the same kind as the one at `i` (questions and fixes, or forms ready to submit), by their place: a card
+// counts among its own kind, so a lone question is never "1 of 4".
+const kin = (todo: Job[], i: number) => todo.flatMap((j, k) => ((j.ask === "submit") === (todo[i]?.ask === "submit") ? [k] : []));
+
 function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; openAt: string; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail; add?: () => void; applied: () => void }) {
   const submitted = !v.todo.length && !v.working.length && !v.queued ? submittedLine(v) : "";
   // Which to-do is on top. Skip moves it to the next one; a done one leaves the pile by itself.
@@ -307,7 +311,7 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; o
       {v.todo.length ? (
         <>
           <div className="mt-5">
-            <TodoCard job={v.todo[i]} bridge={bridge} app={app} look={look} at={i} of={v.todo.length} skip={() => go(i + 1)} fail={fail} />
+            <TodoCard job={v.todo[i]} bridge={bridge} app={app} look={look} at={kin(v.todo, i).indexOf(i)} of={kin(v.todo, i).length} skip={() => go(i + 1)} fail={fail} />
           </div>
           {more && <Needs v={v} at={i} go={go} now={now} />}
         </>
