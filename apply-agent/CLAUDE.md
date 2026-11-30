@@ -273,7 +273,10 @@ filled again, and each Start sends the waiting writes first
 facts, other roles at the company) comes from WorkIt's Applications
 Tracker, which the check reads once a run into `tracker.ON_WORKIT`. Only
 `build.STUDENT`: a Developer checkout keeps all of these, which are its
-own.
+own. A Developer checkout also logs what didn't go through
+(`apply.not_sent`, KAN-979: each unsent ending's company, role, link,
+status and reason, never an answer; the newest 1000, printed by `apply
+didnt-go-through`); the Student build writes none.
 
 The repo holds only generic inputs: `policies.default.yaml` (with
 `live_runs` off) and the profile template. The Question types come from

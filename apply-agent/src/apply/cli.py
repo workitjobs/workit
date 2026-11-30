@@ -307,6 +307,10 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
                                                 "generated files built in, LICENSE and NOTICE; never the engine")
     packaged.add_argument("--out", default="dist", help="the folder the zip and its unpacked copy go in (default: dist)")
     plain.add_parser("seed", help="guided one-time setup: open branded Chrome on the seed profile, confirm each step, check a real Worker")
+    missed = commands.add_parser("didnt-go-through", help="what didn't go through and why, newest last, as JSON: each "
+                                 "Application that ended unsent (couldn't finish, skipped, handed off, blocked, a "
+                                 "sign-in), kept past the run (KAN-979)")
+    missed.add_argument("--limit", type=int, default=50, help="the newest this many; 0 for all")
     asked = commands.add_parser("ask", help="Ask Claude to fix an open form in a running Apply window, in your own "
                                             "words; prints what Claude changed. It never submits")
     asked.add_argument("target", nargs="?", help="the form: its Application ID, or words of its company and role")
@@ -597,6 +601,9 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
         except data_command.Refused as refused:
             sys.exit(f"apply data: {refused}")
         print("\n".join(shown))
+    elif args.command == "didnt-go-through":
+        from apply import not_sent
+        print(json.dumps(not_sent.read(args.limit or None), indent=2, ensure_ascii=False))
     elif args.command == "ask":
         sys.exit(_ask(args.target, args.message, args.list))
     elif args.command == "window":

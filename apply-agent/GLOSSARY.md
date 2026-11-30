@@ -92,6 +92,10 @@ _Avoid_: cron, refresh
 The most Matches applied to (submitted or held) in one day, local time, kept in policies.yaml (`daily_cap`) and counted from the Tracker's rows for today, so a bad night does at most a day's damage. A run that reaches it stops taking Matches, says so in its output, and leaves the rest for the next day. Requests and approved Holds are never stopped by it; an approved Hold submitted today still counts toward it.
 _Avoid_: daily limit, quota, rate limit
 
+**Plan**:
+What a student's WorkIt account pays for: Free, which sends at most 2 Applications a day through Apply, or Paid, a subscription held only to the Daily cap. A send counts; one that Didn't go through does not.
+_Avoid_: tier, account type, license
+
 **Tracker**:
 Apply's own working state, one row per Application, in a file in the data folder (`tracker.json`); WorkIt Auto Apply keeps its rows in memory for the run and its Employer accounts in the keychain, with no file. It keeps each Application's status, the Holds Lisul approves and the Missing facts he answers in the Apply window. It also keeps the Requests and the Employer accounts. It is not the record of what he applied to: WorkIt's Applications Tracker is the record. Each new status is also written there: submitted as Applied with the resume sent, handoff, missing fact and held as Needs you (never as Queued: on WorkIt, Queued is the batch apply queue that the extension fills). The Google Sheet that held it before, the **Tracker Sheet**, is retired. Apply only reads it, one time, to copy its rows in and to import its submitted rows into WorkIt.
 _Avoid_: ledger, log, dashboard
@@ -139,6 +143,10 @@ _Avoid_: task, action item, reminder
 **Handoff**:
 An Application the system cannot finish alone, for example a site that blocks the browser, or a Posting description that speaks to AI agents (handed off before its form opens, quoting the sentence). A captcha that Lisul did not do within the Captcha wait is also a Handoff. Lisul finishes it from the Tracker row.
 _Avoid_: manual, fallback, failed
+
+**Didn't go through**:
+An Application that ended unsent because Apply couldn't finish it or skipped it, with a one-line reason; never a Handoff, a Hold, or one already applied to. It isn't applied: a later run or Try again may fill it, and a send makes it applied.
+_Avoid_: failed, rejected, not applied
 
 **Captcha wait**:
 The time that Apply keeps a form open for Lisul to do its captcha. Apply never solves or touches a captcha. This includes an "I'm not a robot" box: Claude and its tools cannot click in a captcha's frame. A challenge on the page starts the wait at once. A box that nobody ticked starts it when the form is filled. It pushes "Do the captcha on <company>" to his phone and shows the captcha in the Apply window. When the challenge goes away, or he presses Resume, the fill continues on the same page. After `captcha_wait_minutes` (15), the Application is a Handoff. In a Rehearsal, a captcha after Lisul's own Submit gets only the push: he does it himself. A Bot block has no challenge, so it gets no Captcha wait.

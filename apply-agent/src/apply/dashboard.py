@@ -57,7 +57,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import psutil
 
-from apply import bot_signals, captcha, masked, stuck
+from apply import bot_signals, captcha, masked, not_sent, stuck
 from apply.answers_tab import AnswersTab, Refused
 from apply.asking import IN
 from apply.chrome_finder import NO_CHROME
@@ -711,6 +711,7 @@ class Dashboard:
         # Every Application this run ended, newest last, kept after its Worker moves on: the Inbox and History.
         self._items: list[dict[str, object]] = []
         self._numbered = 0  # the last item's number, its id in the window
+        self._logged: dict[tuple, tuple] = {}  # each job's last ending in the log of what didn't go through, by item key
         self._run: dict[str, object] = {}  # what the run as a whole is doing (Board.run)
         self._lock = threading.Lock()
         handler = type("Handler", (_Handler,), {"dashboard": self})
@@ -1332,8 +1333,14 @@ class Dashboard:
         key = (caption.get("company"), caption.get("role"), caption.get("posting_url"))
         self._items = [i for i in self._items if (i.get("company"), i.get("role"), i.get("posting_url")) != key]
         self._numbered += 1
-        self._items.append(caption | {"worker": worker, "at": now.isoformat(timespec="seconds"), "id": self._numbered})
+        at = now.isoformat(timespec="seconds")
+        self._items.append(caption | {"worker": worker, "at": at, "id": self._numbered})
         del self._items[:-MAX_ITEMS]
+        # What didn't go through, kept past the run (KAN-979): once per ending, as a tile tells its status again.
+        told = (caption.get("status"), caption.get("why"))
+        if not_sent.missed(caption) and self._logged.get(key) != told:
+            not_sent.write(caption, at)
+        self._logged[key] = told
 
     def to_page_event(self, worker: int, event: dict) -> dict | None:
         """A tile's event as the Worker's page takes it: a mouse event's tile
