@@ -105,7 +105,7 @@ def test_apply_app_todos_turns_the_flag_on(monkeypatch):
     from apply import cli, student
 
     monkeypatch.delenv(todos.FLAG, raising=False)
-    monkeypatch.setattr(student, "app", lambda **_: None)
+    monkeypatch.setattr(student, "app", lambda **kw: None)
     monkeypatch.setattr(app_window, "line_by_line", lambda *s: None)
     cli.main(["app", "--todos"])
     assert todos.enabled()

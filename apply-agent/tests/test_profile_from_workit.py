@@ -147,7 +147,7 @@ def test_apply_app_copies_no_test_person_and_says_it_runs_as_none(monkeypatch):
     """Fault: a Developer checkout's `apply app` copied Test Person into an empty data folder and said its window
     runs as Test Person ("the window says Sample data"), though the window reads the profile from WorkIt (W11)."""
     monkeypatch.setattr("apply.home.fill_from_sample", lambda: pytest.fail("Test Person copied"))
-    monkeypatch.setattr(student, "app", lambda **_: None)
+    monkeypatch.setattr(student, "app", lambda **kw: None)
     monkeypatch.setattr("apply.app_window.line_by_line", lambda: None)
 
     cli.main(["app"])
