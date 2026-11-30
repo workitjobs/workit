@@ -177,9 +177,9 @@ def _filled(page, target: str, url: str, real_url: str, profile: ApplicantProfil
     posting = Posting(target, "Saved form", "Intern", real_url)
     planned = fill_engine.plan(questions, posting, profile)
     answers = {name: value for name, value in planned.answers.items() if value not in (None, "")}
-    if given:  # the student's own essays, as Apply drafts them from their story bank before a real run
+    if given or step:  # the student's own essays, as Apply drafts them from their story bank before a real run
         answers |= {q.name: text for q in questions for start, text in ESSAYS.get(target, {}).items()
-                    if q.label.startswith(start) and q.name not in answers}
+                    if q.label.startswith(start)}
     left = []
     if step:
         readback = {}
@@ -254,6 +254,8 @@ ESSAYS = {
     },
     "lever-hermeus": {
         "What is your location": "United States",
+        "Gender": "Male",
+        "What gender do you identify as": "Male",
         "Select One": "Company Website",
         "Do you have experience in the following": ["JavaScript", "TypeScript", "C", "C++", "Python", "Java",
                                                     "Backend Development"],
