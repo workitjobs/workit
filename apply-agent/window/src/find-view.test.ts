@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
 import type { Match } from "./bridge.ts";
-import { ago, facts, fromSaved, inRun, jobKey, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, pay, payTyped, payUnits, picksOn, placesFrom, placesOf, seasonLabel, stageMark, ticksFrom, tier, topPicks, withPay, type List } from "./find-view.ts";
-import { view } from "./view.ts";
+import { ago, facts, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, pay, payTyped, payUnits, picksOn, placesFrom, placesOf, seasonLabel, stageMark, ticksFrom, tier, topPicks, withPay, type List } from "./find-view.ts";
+import { jobKey, view } from "./view.ts";
 
 const job = (id: string, over: Partial<Match> = {}): Match => ({ id, url: `https://j/${id}`, page: `https://w/jobs/${id}`, company: "Acme", title: "Intern", auto_apply: true, ...over });
 const list = (ids: string[], over: Partial<List> = {}): List => ({ jobs: ids.map((id) => job(id)), next: ids.length, more: true, emptyBank: false, at: 0, ...over });
@@ -74,7 +74,7 @@ test("a card follows its job through the run, by the link the run was given or i
         tile(12, { tone: "ready", let_go: true }),
       ],
       items: [],
-      run: { mode: "rehearsal", waiting: [{ link: "https://j/13" }] },
+      run: { mode: "rehearsal", waiting: [{ link: "https://j/13" }], later: [{ link: "https://j/14" }] },
     }),
   );
   const said = (n: number) => {
@@ -92,7 +92,7 @@ test("a card follows its job through the run, by the link the run was given or i
     ["Filled, ready to submit", 4, "ready", true],
     ["Submitting", 4, "working", false],
   ]);
-  assert.deepEqual([13].map(said), [["Waiting to start", 1, "waiting", false]]);
+  assert.deepEqual([13, 14].map(said), [["Waiting to start", 1, "waiting", false], ["Starts when this run ends", 1, "waiting", false]]);
   // The run takes no posting twice: one that failed is not offered again, and says why.
   assert.deepEqual(said(9), ["Didn't go through", 2, "stopped", true]);
   assert.ok(run.stages.get("j/9")!.why);

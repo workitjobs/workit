@@ -98,9 +98,20 @@ export function Logo({ company, src = {}, size = "lg" }: { company: string; src?
 
 // What a key pressed means on the to-do card, read from where the focus is (view.shortcut).
 export function pressed(e: KeyboardEvent, options: number) {
+  if (document.querySelector("[aria-modal]")) return null; // a form is open over the card (live.tsx): no key is the card's
   const at = e.target instanceof HTMLElement ? e.target : document.body;
   const mods = e.metaKey || e.ctrlKey || e.altKey;
   return shortcut({ key: e.key, tag: at.tagName, type: (at as HTMLInputElement).type, editable: at.isContentEditable, mods }, options);
+}
+
+// The time now, again each 30 s, so each "12 min" on the page keeps counting.
+export function useNow(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
 }
 
 // An open panel closes at a click outside it (`inside`), once the click is done: closed as the mouse went down, it took

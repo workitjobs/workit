@@ -489,6 +489,9 @@ WorkIt one time per run or rehearsal, through `WorkIt.applications`.
   - Apply's Tracker (`tracker.json`) has a submitted row with the same
     Application ID or job;
   - a Record of the same Application has `after-submit.png`;
+  - a form of the same job was stopped in the last week after a Submit the
+    job site never confirmed (the open-forms list, `sent` with `let_go`):
+    it may have gone in;
   - an applied write for the same job still waits for WorkIt
     (`workit-queue.json`). WorkIt Auto Apply keeps no `tracker.json` and no
     Record past a submit (W11), so this is what knows a submit made while

@@ -249,6 +249,7 @@ LOGO = ("company_domain", "logo_url")  # what of it each tile and item of that j
 # Developer one) until paused_until.
 PAUSED_AT = "usage cap"
 
+MAYBE_SENT = "Closed it. It may have been sent: look for a confirmation email before you apply again."
 NOTICE_TITLE = "WorkIt Auto Apply"
 # What each kind of to-do asks, as a notification says it after the company's name.
 NOTICE_ACTIONS = {"held": "your OK needed", "missing fact": "question for you", "needs sign-in": "sign in needed",
@@ -442,7 +443,8 @@ class Frames(Protocol):
         """Replay a mouse or key event on Worker `worker`'s page, at page coordinates:
         {"type": "down"|"up", x, y, button, clicks} | {"type": "move", x, y}
         | {"type": "wheel", x, y, dx, dy} | {"type": "key", key, modifiers}
-        | {"type": "text", text}; or read the text selected on it, {"type": "copy"},
+        | {"type": "text", text}; or bring its tab forward in its Worker, {"type": "front"};
+        or read the text selected on it, {"type": "copy"},
         which returns {"text": ...}. A press on a <select> returns {"menu": {options,
         selected}}, as headless Chrome draws no menu of its own, and
         {"type": "choose", index} picks that option of it. {"type": "files", paths}
@@ -534,6 +536,10 @@ class Board(Protocol):
         its page is let go, unsubmitted. Each press is given once."""
         ...
 
+    def letting_go(self, worker: int) -> bool:
+        """let_go_asked, without taking the press: what a fill under way looks for (stuck.check)."""
+        ...
+
     def regenerations(self, worker: int) -> list[tuple[str, str]]:
         """The answers of Worker `worker`'s held form that Lisul asked in the
         window to have written again since it last asked, (question name, his
@@ -592,6 +598,9 @@ class NoBoard:
         return False
 
     def let_go_asked(self, worker: int) -> bool:
+        return False
+
+    def letting_go(self, worker: int) -> bool:
         return False
 
     def submit_asked(self, worker: int) -> bool:
@@ -686,6 +695,7 @@ class Dashboard:
         self._into: Callable[[str, int], dict] | None = None  # takes a new link into a Worker (taking)
         self._stop: Callable[[], None] | None = None  # ends the run (stopping)
         self._remove: Callable[[str], bool] | None = None  # takes a job not started out of the run (removing)
+        self._later: list[str] = []  # the links that wait for the next run, its owner's own list (later)
         quiet = quiet or (lambda k: False)
         self._quiet = lambda k: quiet(self.worker_of(k))
         self.accounts = accounts  # the Accounts tab: each Employer account, its password in Keychain
@@ -700,7 +710,7 @@ class Dashboard:
         self.everyday = everyday  # opens a bot-blocked posting in Lisul's everyday Chrome, when he presses it
         self.approve = approve
         self._approved: set[str] = set()  # the Holds Lisul approved in the window, by item id
-        self.show = (lambda k: show(self.worker_of(k))) if show else None
+        self._show, self.show = show, self._to_front if show else None
         self.answer = answer
         self._answered: dict[str, str] = {}  # each item's questions Lisul answered in the window, by "id|question"
         self._badge, self._badged = badge, 0
@@ -773,13 +783,18 @@ class Dashboard:
             worker = self.worker_of(tile)
             return tile not in self._tile_tabs and sum(shown == worker for shown in self._shown) > 1
 
+    def _to_front(self, tile: int) -> bool:
+        """Bring tile `tile`'s Chrome window forward, on its own form's tab: its Worker may show another form's."""
+        self._frames.input(tile, {"type": "front"})
+        return self._show(self.worker_of(tile))
+
     def taking(self, into: Callable[[str, int], dict]) -> None:
         """`into(url, worker)` starts a new link in Worker `worker`'s running browser, with a tile of its own
         (add_tile), and says which: `apply rehearse --into` sends it through POST /rehearse."""
         self._into = into
 
     def stopping(self, stop: Callable[..., None]) -> None:
-        """`stop()` ends the run: Stop applying in the student's window (KAN-874), through POST /stop.
+        """`stop()` ends the run: `apply window stop`, through POST /stop (KAN-874).
         `stop(new_only=True)` only stops new jobs from starting: Stop new ones only, which keeps held forms open."""
         self._stop = stop
 
@@ -788,6 +803,9 @@ class Dashboard:
         run to stop."""
         if self._stop is None:
             raise Refused("No run is going.", 409)
+        # At the press: what waited for this run to end never starts after it by itself. A Start pressed from now on,
+        # while the run still ends, is a new request and stays.
+        self._later.clear()
         if new_only:
             self._stop(new_only=True)
         else:
@@ -805,8 +823,20 @@ class Dashboard:
         it started already): Remove in the student's window (KAN-874), through POST /remove."""
         self._remove = remove
 
+    def later(self, links: list[str]) -> None:
+        """`links` wait for this run to end, and start the next one (app_window.Bridge): the list itself, not a copy,
+        so Remove and stop take its jobs out of it, and /state (run `later`) says it as it is now."""
+        self._later = links
+        self._name_waiting()
+
     def remove(self, link: str) -> None:
-        """Remove the job of `link`, not started yet, from the run. Raises Refused when it can't be."""
+        """Remove the job of `link`, not started yet, from the run, or from those that wait for it to end. Raises
+        Refused when it can't be."""
+        try:
+            self._later.remove(link)
+            return
+        except ValueError:
+            pass  # not one of those: one of the run's
         if self._remove is None:
             raise Refused("No run is going.", 409)
         if not self._remove(link):
@@ -891,9 +921,15 @@ class Dashboard:
         with self._lock:
             now, tile = self._now(), self._captions[worker]
             if caption.get("status") == "filling" and tile.get("status") != "filling":
+                # A let go asked of the last one's form isn't this one's; of this very posting's (filling again past a
+                # sign-in it was held at, say), it still is.
+                same = bool(caption.get("posting_url")) and caption.get("posting_url") == tile.get("posting_url")
+                kept = {"let_go": True} if same and tile.get("let_go") else {}
                 tile.clear()  # the next Application: none of the last one's caption
+                tile.update(kept)
                 self._picked[worker] = []
-                self._letting_go.discard(worker)  # a let go asked of the last one's form isn't this one's
+                if not kept:
+                    self._letting_go.discard(worker)
                 self._submitting.discard(worker)
                 self._cancelling.discard(worker)
                 self._codes.pop(worker, None)
@@ -902,7 +938,8 @@ class Dashboard:
                 caption["files"] = list(caption["files"] or []) + [
                     f for f in self._picked[worker] if f not in (caption["files"] or [])]
             if caption.get("status") == "submitted":  # sent: its Missing facts and Essay facts ask him no more
-                caption = caption | {"missing": [], "choices": {}, "required": {}, "where": {}, "planned": {}}
+                caption = caption | {"missing": [], "choices": {}, "required": {}, "where": {}, "planned": {},
+                                     "let_go": False, "sending": False, "maybe_sent": False}
             moved = "status" in caption and caption["status"] != tile.get("status")
             tile.update(caption)
             if moved or not tile.get("since"):
@@ -933,7 +970,7 @@ class Dashboard:
         with self._lock:
             if (namer := self._namer) is None:
                 return
-            links = [link for link in dict.fromkeys(map(str, self._run.get("waiting") or []))
+            links = [link for link in dict.fromkeys(map(str, [*(self._run.get("waiting") or []), *self._later]))
                      if link not in self._logos and link not in self._named]
             self._named |= {link: {} for link in links}  # being named: each link once
         for link in links:
@@ -969,7 +1006,8 @@ class Dashboard:
         """One notification of every item newly waiting on Lisul, unless the
         window is in front (he sees them); within a minute of the last, once that minute is up."""
         with self._lock:
-            new = [i for i in self._items if i["id"] not in self._told and verdict(i)["tone"] in ("needs", "ready")]
+            new = [i for i in self._items if i["id"] not in self._told and not i.get("let_go")
+                   and verdict(i)["tone"] in ("needs", "ready")]
             if not new:
                 return
             if time.monotonic() - self._focused_at < FOCUS_FRESH:
@@ -1091,10 +1129,13 @@ class Dashboard:
         """Auto-submit's wait is over on tile `worker`: whether it may press, claimed under the lock, so a Cancel
         either lands first (False) or finds no countdown to cancel."""
         with self._lock:
+            if worker in self._letting_go:  # stopped since the hold last looked: the hold lets it go, and presses nothing
+                return False
             if worker in self._cancelling:
                 self._cancelling.discard(worker)
                 return False
             self._captions[worker]["auto_at"] = None
+            self._captions[worker]["submitting"] = True  # as approved by hand: nothing closes it while Apply presses
             return True
 
     def cancel_auto(self, key: str) -> str:
@@ -1111,19 +1152,35 @@ class Dashboard:
             self._cancelling.add(k)
         return "Cancelled. It waits for you to approve it."
 
+    def letting_go(self, worker: int) -> bool:
+        """Whether the student is letting tile `worker`'s form go: let_go_asked, without taking the press."""
+        with self._lock:
+            return worker in self._letting_go
+
     def let_go(self, key: str) -> str:
-        """Not applying to this one, on a tile's held form ("tile-<k>"): its page is let go, unsubmitted, and the
-        student's window shows it no more (`let_go` on its tile). Raises Refused when no form is held there."""
+        """Stop, or Not applying to this one, on a tile's form ("tile-<k>"), held, filling or at a captcha: its page is
+        let go, unsubmitted, and the student's window shows it no more (`let_go` on its tile). One still filling ends
+        at its next step (stuck.check). Raises Refused when no form is open there, or it is being submitted: closed
+        then, an application that went in would be recorded as never sent."""
         k = int(key.removeprefix("tile-")) if key.startswith("tile-") and key.removeprefix("tile-").isdigit() else -1
         with self._lock:
             if not 0 <= k < self._workers:
                 raise Refused("No such form.", 404)
             caption = self._captions[k]
-            if not caption.get("again") or caption.get("status") == "submitted":
+            if caption.get("submitting") or caption.get("coding") or caption.get("sending"):
+                raise Refused("It's being submitted now, so it can't be stopped.", 409)
+            status = caption.get("status")
+            # A form still filling, or whose fill waits at a captcha (Resume offered), in a run that looks for the
+            # press (stuck.check): a live run's doesn't, and would go on to send it.
+            filling = self._run.get("mode") == "rehearsal" and (
+                status == "filling" or status == "handoff" and bool(caption.get("captcha"))
+                and bool((caption.get("resume") or {}).get("ok")))
+            if not (caption.get("again") or filling) or status == "submitted":
                 raise Refused("That form isn't held for you now: it's closed already.", 409)
             caption["let_go"] = True
             self._letting_go.add(k)
-        return "Closed it, unsubmitted."
+            maybe = bool(caption.get("maybe_sent"))
+        return MAYBE_SENT if maybe else "Closed it, unsubmitted."
 
     def wanted(self, worker: int) -> list[tuple[str, Callable[[str], None]]]:
         with self._lock:
@@ -1327,7 +1384,7 @@ class Dashboard:
         if kind == "key":
             modifiers = [m for m in event.get("modifiers") or [] if m in MODIFIERS]
             return {"type": kind, "key": str(event.get("key", ""))} | ({"modifiers": modifiers} if modifiers else {})
-        if kind == "copy":
+        if kind in ("copy", "front"):
             return {"type": kind}
         if kind == "choose":
             return {"type": kind, "index": int(event.get("index", -1))}
@@ -1382,6 +1439,7 @@ class Dashboard:
             run = dict(self._run)
             if "waiting" in run:  # each link not started yet, named as the queue or names_by named it
                 run["waiting"] = [{"link": link} | self._queued_job(link) for link in run["waiting"]]
+            run["later"] = [{"link": link} | self._queued_job(link) for link in self._later]
         # Paused until a usage limit resets (paused_until): the student's window says so, and when it goes on.
         run["paused"] = bool(run.get("paused_until"))
         if run["paused"]:
@@ -1680,6 +1738,11 @@ class _Handler(BaseHTTPRequestHandler):
             worker = int(parts.path.removeprefix("/input/"))
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             event = self.dashboard.to_page_event(worker, body)
+            if event and event["type"] in ("down", "key", "text", "choose", "files"):
+                try:  # theirs to send now: Auto-submit never sends a form in the middle of their change
+                    self.dashboard.cancel_auto(f"tile-{worker}")
+                except Refused:
+                    pass  # no countdown
             reply = self.dashboard._frames.input(worker, event) if event else None
             if reply is not None:
                 return self._send(200, "application/json", json.dumps(reply).encode())
@@ -2275,6 +2338,9 @@ class _InProcess(_Handler):
             if name.lower() not in ("host", "content-length", "origin"):  # the page names none of these itself
                 handler.headers[name] = value
         handler.headers["Host"] = dashboard.url.removeprefix("http://")
+        # Only the app's own page reaches this (js_api): its origin is the window's. Without it /input refused every
+        # click and key of Fix here in the app's window (2026-11-15 to 2026-11-29).
+        handler.headers["Origin"] = dashboard.url
         handler.headers["Content-Length"] = str(len(body))
         handler.rfile = io.BytesIO(body)
         handler.sent = (500, "text/plain", b"no answer")

@@ -254,7 +254,9 @@ class Notifier(Protocol):
 class Clock(Protocol):
     def now(self) -> datetime: ...
 
-    def sleep_until(self, when: datetime) -> None: ...
+    def sleep_until(self, when: datetime, ended: Callable[[], bool] | None = None) -> None:
+        """Sleep until `when`, or till `ended()` says nothing waits for it any more."""
+        ...
 
 
 def _developer(module: str):

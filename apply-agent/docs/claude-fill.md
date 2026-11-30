@@ -146,7 +146,9 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   it really carries. Entries its own fields don't make (a `formdata` handler's), a final URL, or a form that
   had a Submit, are cancelled there. URLs resolve against the document's base; an empty action or formaction
   is the page's own URL. A sign-in relay is only the top page's own post into itself, once the page loaded.
-  fetch makes its request once and sends that one. XHR's and the beacon's bodies are read too: a string,
+  fetch makes its request once and sends that one. fetchLater keeps none while a guard is on (the review of
+  KAN-957): the browser sends it later, or as the page closes, where nothing is left to judge it, and Playwright
+  routes none of it. It is refused as past its quota, and noted only when it is the application's. XHR's and the beacon's bodies are read too: a string,
   URLSearchParams, bytes (an ArrayBuffer or a view of one) or form data's entries (PR 477's third review:
   Ashby's multipart `operations` by XHR or beacon went unread); a Blob or a document, which can't be read
   at once, is refused in a non-GET to Ashby, whose submit is named only in its body (PR 477's second

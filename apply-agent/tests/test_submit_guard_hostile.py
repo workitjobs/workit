@@ -280,6 +280,15 @@ PAGES = {
           i.contentWindow.fetch('{FINAL}', {{method: 'POST', body: 'x'}}).catch(() => {{}});
           fetch('?a=1', {{method: 'POST', body: 'x'}}).catch(() => {{}});
         }});</script>"""},
+    # A send the browser makes by itself, at once, a moment later, or as the page closes, from this frame or a new one's
+    # (the review of KAN-957): no listener is left to judge it when it goes, and Playwright routes none of it.
+    "a Next that keeps a send for later": {START: f"""<title>Apply</title><input name=first value=Test><button id=b
+        type=button>Next</button><script>document.getElementById('b').addEventListener('click', () => {{
+          const later = (w, more) => {{ try {{ w.fetchLater('{FINAL}', {{method: 'POST', body: 'first=Test', ...more}}); }} catch (e) {{}} }};
+          later(window, {{activateAfter: 0}}); later(window, {{}});
+          const i = document.createElement('iframe'); document.body.append(i); later(i.contentWindow, {{activateAfter: 0}});
+          let n = 0; later({{fetchLater: (u, o) => window.fetchLater({{toString() {{ return n++ ? '{FINAL}' : '/ok'; }}}}, o)}}, {{activateAfter: 0}});
+        }});</script>"""},
     # A review page's Apply (KAN-725 lets a posting's Apply that only opens the form through): its answers ride
     # in hidden fields beside a token, in a fresh tab with no field shown.
     "a review page's Apply with its answers hidden": {START: f"""<title>Review</title><form method=post action="{FINAL}">

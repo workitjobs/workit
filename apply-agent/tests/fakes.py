@@ -807,10 +807,11 @@ class FakeClock:
     def now(self) -> datetime:
         return self._now
 
-    def sleep_until(self, when: datetime) -> None:
+    def sleep_until(self, when: datetime, ended: Callable[[], bool] | None = None) -> None:
         self.slept.append(when)
         self._on_sleep()
-        self._now = max(self._now, when)
+        if not (ended and ended()):
+            self._now = max(self._now, when)
 
 
 class RecordingBoard:

@@ -294,6 +294,9 @@ def apply_to(
         result = Result(Status.FAILED, f"{NOT_A_POSTING}: {what}")
     except UsageLimitHit as hit:
         result = Result(Status.PAUSED, f"Usage limit reached until {hit.resets_at or 'it resets'}")
+    except stuck.LetGo:  # the student stopped it: no next attempt
+        unsent.forget(planned.posting)
+        raise
     except BaseException:  # a Worker gone (WorkerGone), a crash: its next attempt takes what it wrote
         unsent.keep(planned.posting, planned.written, planned._today)
         raise

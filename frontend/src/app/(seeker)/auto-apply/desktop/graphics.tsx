@@ -149,7 +149,7 @@ function FilledField({ label, value, file }: { label: string; value: string; fil
 /**
  * The hero's drawing: WorkIt Auto Apply's window on a run, in front of one
  * of the Chrome windows it fills forms in. The window is the app's board
- * (app.tsx's Home): today's usage, the to-do on top (a form ready to
+ * (app.tsx's Home): Today's AI Usage, the to-do on top (a form ready to
  * submit, cards.tsx's Submit) and the jobs it is still working on.
  */
 export function AppWindowScene() {
@@ -196,7 +196,7 @@ export function AppWindowScene() {
 
         <div className="px-5 pt-4 pb-5">
           <div className="text-note text-ink-meta flex items-baseline justify-between gap-4">
-            <span>Today&apos;s usage</span>
+            <span>Today&apos;s AI Usage</span>
             <span>24% used · resets at 4:00 PM</span>
           </div>
           <div className="mt-1.5">

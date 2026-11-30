@@ -10,7 +10,9 @@ import { Button, Select, cx, useDismiss } from "./ui.tsx";
 
 const LINK = "inline-flex shrink-0 cursor-pointer items-center gap-1 text-note font-semibold text-brand-ink hover:underline";
 
-export function Settings({ app, fail }: { app: App; fail: (message: string) => void }) {
+// The settings, kept by the window itself: the top bar's Mode and the Settings page show and change the same ones.
+// Read once the app is there, and again as Settings opens or closes (`opened`).
+export function useSettings(app: App, fail: (message: string) => void, opened: boolean) {
   const [state, setState] = useState<SettingsState | Error | null>(null);
   useEffect(() => {
     let live = true;
@@ -19,7 +21,7 @@ export function Settings({ app, fail }: { app: App; fail: (message: string) => v
       (e: Error) => live && setState(e),
     );
     return () => void (live = false);
-  }, [app]);
+  }, [app, opened]);
   // Shown at once; one that wasn't saved goes back, it alone, and says so.
   const change = (next: Partial<SettingsState>, save: () => Promise<unknown> | undefined) => {
     const was = state as SettingsState;
@@ -27,6 +29,41 @@ export function Settings({ app, fail }: { app: App; fail: (message: string) => v
     const back = Object.fromEntries(Object.keys(next).map((key) => [key, was[key as keyof SettingsState]]));
     save()?.catch((e: Error) => (setState((now) => (now instanceof Error || !now ? now : { ...now, ...back })), fail(e.message)));
   };
+  return { state, change };
+}
+type Kept = ReturnType<typeof useSettings>;
+
+const HOW_CAREFUL = "How careful should Auto Apply be?";
+
+// The Safety level to pick, in Settings and in the top bar.
+function Level({ id, app, state, change, className }: { id: string; app: App; state: SettingsState; change: Kept["change"]; className?: string }) {
+  return (
+    <Select id={id} title={HOW_CAREFUL} className={className} value={state.safety} onChange={(e) => change({ safety: e.target.value }, () => app.set_safety_level?.(e.target.value))}>
+      {Object.entries(state.levels).map(([level, name]) => (
+        <option key={level} value={level}>
+          {name}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+// The top bar's Safety level: the one in use, to change at once, and what each does behind the same info icon as
+// Settings'. Nothing until the settings are read. The panel hangs from the header, its closest positioned parent.
+export function Mode({ app, settings: { state, change } }: { app: App; settings: Kept }) {
+  if (!state || state instanceof Error || !state.levels) return null; // it is on every page: never what breaks the window
+  return (
+    <div className="ml-2 flex items-center gap-1">
+      <label htmlFor="mode" className="mr-1 text-note text-ink-meta max-lg:sr-only">
+        Mode
+      </label>
+      <Level id="mode" app={app} state={state} change={change} className="text-note" />
+      <Levels state={state} />
+    </div>
+  );
+}
+
+export function Settings({ app, settings: { state, change }, fail }: { app: App; settings: Kept; fail: (message: string) => void }) {
   return (
     <>
       <h1 className="text-heading">Settings</h1>
@@ -48,14 +85,8 @@ export function Settings({ app, fail }: { app: App; fail: (message: string) => v
                 ))}
               </Select>
             </Row>
-            <Row label="How careful should Auto Apply be?" id="safety" beside={<Levels state={state} />} note="What Auto Apply ticks, answers and signs for you.">
-              <Select id="safety" value={state.safety} onChange={(e) => change({ safety: e.target.value }, () => app.set_safety_level?.(e.target.value))}>
-                {Object.entries(state.levels).map(([level, name]) => (
-                  <option key={level} value={level}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
+            <Row label={HOW_CAREFUL} id="safety" beside={<Levels state={state} />} note="What Auto Apply ticks, answers and signs for you.">
+              <Level id="safety" app={app} state={state} change={change} />
             </Row>
           </Section>
           {state.claude && (
@@ -186,6 +217,7 @@ function Levels({ state }: { state: SettingsState }) {
               <li key={line}>{line}</li>
             ))}
           </ul>
+          <p className="mt-3 text-ink-meta">The next Start uses the level you pick.</p>
         </div>
       )}
     </>

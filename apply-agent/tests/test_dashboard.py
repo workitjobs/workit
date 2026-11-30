@@ -1558,14 +1558,20 @@ def post_show(board, k, token=None):
 
 
 def test_open_in_chrome_brings_the_workers_window_forward_only_for_the_window_itself():
+    """Fault: a page of another site opens a Worker's window; or it opens on another form's tab (KAN-957)."""
     shown = []
-    with Dashboard(2, FakeFrames({}), show=lambda k: shown.append(k) or k == 1) as board:
+
+    class Frames(FakeFrames):
+        def input(self, worker, event, tab=None):
+            shown.append((worker, event["type"]))
+
+    with Dashboard(2, Frames({}), show=lambda k: shown.append(k) or k == 1) as board:
         assert post_show(board, 1) == 204
         assert post_show(board, 0) == 409  # no window: headless, or closed
         assert post_show(board, 1, token="guessed") == 403
         assert post_show(board, 7) == 404
 
-    assert shown == [1, 0]
+    assert shown == [(1, "front"), 1, (0, "front"), 0]
 
 
 def test_a_sign_in_card_leads_with_open_in_chrome_and_a_fix_with_fix_here(window):
@@ -1649,15 +1655,16 @@ def test_stop_new_ones_only_reaches_the_run_as_its_own_stop():
 
 
 def test_not_applying_lets_go_only_a_held_form_and_only_the_window_may():
-    """Fault: another site's page closes a held form, one not held (or submitted) is let go, or the run never hears."""
+    """Fault: another site's page closes a held form, one not open (or submitted, or being submitted) is let go, or the
+    run never hears."""
     post = lambda body, token: _status(board.url + "/let-go", data=json.dumps(body).encode(),
                                        headers={"X-Apply-Token": token})
     with Dashboard(3, FakeFrames({})) as board:
         board.update(0, status="ready", again=True)
-        board.update(1, status="filling")
+        board.update(1, status="failed")
         board.update(2, status="submitted", again=True)
         assert post({"id": "tile-0"}, "guessed") == 403
-        assert post({"id": "tile-1"}, board.token) == 409  # still filling: nothing held to let go
+        assert post({"id": "tile-1"}, board.token) == 409  # ended: no form open to let go
         assert post({"id": "tile-2"}, board.token) == 409  # sent already
         assert post({"id": "tile-9"}, board.token) == 404
         assert post({}, board.token) == 400
@@ -1666,10 +1673,68 @@ def test_not_applying_lets_go_only_a_held_form_and_only_the_window_may():
         assert board.held() == 0  # it waits for the student no more, before the run lets its page go
         assert board.state()["tiles"][0]["let_go"] is True
         assert [board.let_go_asked(0), board.let_go_asked(0), board.let_go_asked(1)] == [True, False, False]
+        for pressed in ("submitting", "coding", "sending"):  # it may go in, so it is never closed unrecorded
+            board.update(1, status="ready", again=True, **{pressed: True})
+            assert post({"id": "tile-1"}, board.token) == 409
+            board.update(1, **{pressed: False})
         board.update(0, status="ready", again=True)
         assert post({"id": "tile-0"}, board.token) == 200
         board.update(0, status="filling")  # its next job, before the run saw the press: that job's form isn't let go
         assert board.let_go_asked(0) is False
+
+
+def test_stop_reaches_a_form_still_filling_or_at_a_captcha_until_its_fill_ends():
+    """Fault: Stop on one application is refused while it fills, its fill never sees it, it stays in the window, or a
+    notification asks the student for a form they stopped."""
+    told = []
+    with Dashboard(3, FakeFrames({}), notify=lambda title, text: told.append(text)) as board:
+        board.update(0, company="Acme", status="filling")
+        with pytest.raises(dashboard.Refused):  # a live run's board: nothing looks for the press, and its form would be sent
+            board.let_go("tile-0")
+        board.run(mode="rehearsal")
+        board.update(1, company="Beta", status="filling")
+        board.update(1, status="handoff", captcha=True)
+        with pytest.raises(dashboard.Refused):  # a captcha after the student's Submit, its window closed: no fill waits on it
+            board.let_go("tile-1")
+        board.update(1, resume={"ok": True})
+        told.clear()  # Beta's own captcha
+        board.update(2, company="Gamma", status="filling")
+        for k in (0, 1):
+            assert board.letting_go(k) is False
+            board.let_go(f"tile-{k}")
+            assert [board.letting_go(k), board.letting_go(k)] == [True, True]  # each step of the fill sees it
+            assert board.state()["tiles"][k]["let_go"] is True
+        assert board.letting_go(2) is False
+        board._told_at = -1e9  # the last notification was long ago
+        board.update(0, status="ready to submit")  # the fill ended before it saw the stop
+        assert told == []
+        assert board.let_go_asked(0) is True and board.letting_go(0) is False  # its hold took the press
+
+
+def test_a_stop_stays_while_the_same_posting_goes_back_to_filling():
+    """Fault: a Stop pressed in the last moment of a sign-in is taken back as the tile says filling again."""
+    with Dashboard(1, FakeFrames({})) as board:
+        board.run(mode="rehearsal")
+        board.update(0, status="needs sign-in", again=True, posting_url="https://j/1")
+        board.let_go("tile-0")
+        board.update(0, status="filling", posting_url="https://j/1", company="Acme")
+        assert board.letting_go(0) and board.state()["tiles"][0]["let_go"] is True
+        board.update(0, status="ended", posting_url="https://j/1")
+        board.update(0, status="filling", posting_url="https://j/2")  # the next job's form is another
+        assert not board.letting_go(0) and "let_go" not in board.state()["tiles"][0]
+
+
+def test_auto_submits_press_cant_be_stopped_and_a_sent_form_shows_again():
+    """Fault: Stop closes a form as Auto-submit presses it, or a form sent after its Stop was pressed stays hidden."""
+    with Dashboard(1, FakeFrames({})) as board:
+        board.update(0, status="ready to submit", again=True, auto_at=time.time())
+        assert board.auto_go(0)
+        with pytest.raises(dashboard.Refused, match="being submitted"):
+            board.let_go("tile-0")
+        board.update(0, submitting=False, maybe_sent=True)
+        assert "may have been sent" in board.let_go("tile-0")
+        board.update(0, status="submitted")
+        assert not board.state()["tiles"][0]["let_go"]
 
 
 def test_remove_takes_a_job_that_hasnt_started_out_of_the_run_and_only_the_window_may():
@@ -1906,3 +1971,26 @@ def test_a_countdown_that_runs_out_and_a_cancel_never_both_win():
         assert post({"id": "tile-0"}) == 409
         assert post({"id": "tile-1"}) == 200  # Cancel first: the press doesn't happen
         assert board.auto_go(1) is False
+
+
+def test_a_press_in_fix_here_ends_the_countdown_and_looking_does_not():
+    """Fault: Auto-submit sends a form in the middle of the student's change to it in Fix here."""
+    with Dashboard(1, FakeFrames({0: jpeg(1280, 800)})) as board:
+        board.update(0, status="ready to submit", again=True, auto_at=1e10)
+        press = lambda event: _status(f"{board.url}/input/0", data=json.dumps(event).encode(),
+                                      headers={"X-Apply-Token": board.token, "Origin": board.url})
+        for event in ({"type": "front"}, {"type": "copy"}, {"type": "move", "x": 1, "y": 1, "w": 1280, "h": 800}):
+            assert press(event) == 204
+        assert board.state()["tiles"][0]["auto_at"] == 1e10
+        assert press({"type": "text", "text": "a"}) == 204
+        assert board.state()["tiles"][0]["auto_at"] is None and board.auto_go(0) is False
+
+
+def test_a_countdown_that_runs_out_never_presses_a_form_just_stopped():
+    """Fault: Stop, told "Closed it, unsubmitted", lands between two looks of the hold, and the countdown submits it."""
+    with Dashboard(1, FakeFrames({}), serve=False) as board:
+        board.run(mode="rehearsal")
+        board.update(0, status="ready to submit", again=True, auto_at=1e10, posting_url="https://j/1")
+        board.let_go("tile-0")
+        assert board.auto_go(0) is False
+        assert board.let_go_asked(0) is True  # the hold still lets it go

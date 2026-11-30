@@ -5,8 +5,9 @@ test_form_tree.py."""
 from contextlib import contextmanager
 
 import pytest
+from fakes import RecordingBoard
 
-from apply import fill_engine, form_tree
+from apply import fill_engine, form_tree, stuck
 from apply.adapters import SetupError
 from apply.generic_fill import GenericFiller
 from apply.model import FillError, Handoff, MoreQuestions
@@ -286,6 +287,22 @@ def test_a_form_in_steps_is_filled_a_step_at_a_time_to_its_last_and_never_sent()
         assert [q.label for q in questions] == ["First name", "Major"]
         assert readback == {"g1": "Test", "g2": "Physics"} and filler.shown_so_far == readback
         assert page.evaluate("window.sent") is None
+
+
+@pytest.mark.parametrize("after", [1, 2], ids=["before the second field", "before Next"])
+def test_a_stopped_fill_types_no_further_field_and_presses_no_next(after):
+    # Fault: the generic Filler, which makes no Fill engine call, is deaf to Stop through every field and step it has.
+    html = STEPS.replace("<button type=button id=n", "<label>Last name <input name=last></label><button type=button id=n") % "''"
+
+    class Board(RecordingBoard):
+        def letting_go(self, worker: int) -> bool:
+            return sum(bool(box.input_value()) for box in page.locator("input").all()) >= after
+
+    with form(html) as page, stuck.watching(Board(), 0):
+        with pytest.raises(stuck.LetGo):
+            filled(page, {"First name": "Test", "Last name": "Person"})
+        assert page.locator("[name=last]").input_value() == ("" if after == 1 else "Person")
+        assert page.locator("#n").count() == 1  # Next was never pressed: its step is still there
 
 
 def test_two_buttons_that_could_go_on_are_the_models_pick_and_none_is_a_handoff():

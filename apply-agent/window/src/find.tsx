@@ -22,9 +22,9 @@ import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "
 
 import type { App, Filters, Match, MatchPage, Sort } from "./bridge.ts";
 import { FilterRow, STYLE_ICON } from "./find-filters.tsx";
-import { ago, facts, FRESH_FOR, fromSaved, inRun, jobKey, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, stageMark, STEPS, tier, topPicks, type List, type RunStage } from "./find-view.ts";
+import { ago, facts, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, stageMark, STEPS, tier, topPicks, type List, type RunStage } from "./find-view.ts";
 import { Button, Logo, cx } from "./ui.tsx";
-import { notStarted, STARTING_WAIT, type View } from "./view.ts";
+import { jobKey, notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
 // What Find jobs last showed: coming back finds the same list, every page of it until it is FRESH_FOR old, with the
@@ -46,7 +46,7 @@ const SLOW_MATCHES = 6_000;
 
 // During a run (`joined`), Start applying adds the picks to it, and the queue's link is gone: the queue starts runs.
 // `open` goes to a job's to-do on home, by its key.
-export function Find({ app, v, open, queue, joined }: { app: App; v: View; open: (key: string) => void; queue?: () => void; joined?: (n: number) => void }) {
+export function Find({ app, v, open, queue, joined }: { app: App; v: View; open: (key: string) => void; queue?: () => void; joined?: (got: { added?: number; later?: number }) => void }) {
   // Null until the student's saved preferences are read: the list opens under them, as the website's does.
   const [filters, setFilters] = useState<Filters | null>(kept.filters);
   const [sort, setSort] = useState<Sort>(kept.sort);
@@ -208,13 +208,13 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     setSent(links);
     setWhy("");
     app.start!([...links]).then(
-      () => {
+      (got) => {
         if (!joined) return; // the run's own board comes, with the window's page loaded again
         const left = (was: Map<string, Match>) => new Map([...was].filter(([url]) => !links.has(url))); // a job picked meanwhile stays
         kept.picked = left(kept.picked); // and when the student left the page meanwhile
         setPicked(left);
         setStarting(false);
-        joined(links.size);
+        joined(got);
         setTimeout(() => setSent((now) => (now === links ? new Set() : now)), STAGE_COMES);
       },
       (e: Error) => (setStarting(false), setSent(new Set()), setWhy(e.message)),

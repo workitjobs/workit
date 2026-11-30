@@ -2,10 +2,12 @@
 /frames stream and its file links reach the real Bridge (KAN-858). The app runs it in WKWebView. Opens Chromium: run
 on a Mac, not in CI."""
 
+from pathlib import Path
+
 from playwright.sync_api import sync_playwright
 from test_app_window import JPEG, OneFrame
 
-from apply import app_window, workit
+from apply import app_window, first_run, workit
 from apply.app_window import Bridge
 from apply.dashboard import Dashboard
 from apply.workit import WorkIt
@@ -109,7 +111,7 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
 
 def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_window(monkeypatch):
     """Fault: the header starts under the Mac's close, minimize and zoom buttons or runs past the smallest window, a
-    press on a tab moves the window, or one on an empty part of the bar doesn't (on every page: the
+    press on a tab or the Mode list moves the window, or one on an empty part of the bar doesn't (on every page: the
     window has no title bar of its own)."""
     from apply import dashboard, title_bar
 
@@ -143,6 +145,7 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
 
         page = opened(app_window.student_page(board))
         page.wait_for_selector("nav >> text=To-dos", timeout=5000)
+        page.wait_for_selector("#mode", timeout=5000)
         box = page.locator("header").bounding_box()
         assert (box["y"], box["height"]) == (0, 52)
         assert page.locator("header button").first.bounding_box()["x"] == 88
@@ -159,6 +162,7 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         # The scroll bar runs the window's whole height, through the bar.
         page.locator("header").dispatch_event("mousedown", {"button": 0, "clientX": 900, "clientY": 20, "bubbles": True})
         page.click("nav >> text=Applied")
+        page.locator("#mode").dispatch_event("mousedown", {"button": 0, "clientX": 300, "clientY": 26, "bubbles": True})
         page.mouse.click(40, 300)  # below the bar
         assert len(moved(page)) == 3
         sign_in = opened(app_window.SIGN_IN)
@@ -360,6 +364,50 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
     assert errors == []
 
 
+def test_the_top_bar_shows_and_changes_the_safety_level_settings_shows(monkeypatch, tmp_path):
+    """Fault: the top bar's Mode shows another level than the one kept or than Settings' (a change in one left the
+    other as it was), or it pushes the header past the smallest window."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    monkeypatch.setattr(first_run, "STATE", tmp_path / "app.json")
+    answers = {"queue": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
+               "todos": {"enabled": True, "todos": [], "scan": None}}  # the developer's To-dos: the header at its fullest
+    errors = []
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+
+        def call(name, args):
+            real = name in ("request", "settings_state", "set_safety_level")
+            return getattr(bridge, name)(*args) if real else answers.get(name, {})
+
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 900, "height": 600})  # app_window.run's min_size
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", call)
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.wait_for_selector("#mode", timeout=5000)
+        page.wait_for_selector("nav >> text=To-dos", timeout=5000)
+        assert page.input_value("#mode") == first_run.safety_level() == "balanced"
+        assert page.evaluate("[...document.querySelectorAll('header button')].at(-1).getBoundingClientRect().right <= innerWidth")
+        assert page.evaluate("document.querySelector('header button').getBoundingClientRect().height < 30")  # one line
+        info = page.locator("header").get_by_role("button", name="What each level does")
+        info.click()
+        assert page.locator("thead th").all_inner_texts()[1:] == ["Careful", "Balanced", "Full auto"]
+        page.keyboard.press("Escape")
+        assert not page.is_visible("table")
+        page.select_option("#mode", "full_auto")
+        settings(page)
+        page.wait_for_selector("#safety", timeout=5000)
+        assert page.input_value("#safety") == first_run.safety_level() == "full_auto"
+        page.select_option("#safety", "careful")
+        assert page.input_value("#mode") == "careful"
+        browser.close()
+    assert first_run.safety_level() == "careful" and errors == []
+
+
 def test_report_a_problem_on_an_applications_row_reviews_and_sends_with_its_id(monkeypatch):
     """Fault: the card's report reviewed without its Application's id, sent with no Review Report or under another
     id, or a changed answer sent without being shown again."""
@@ -468,6 +516,290 @@ def test_open_cover_letter_on_a_flagged_held_form_opens_the_pdf_it_was_given(tmp
         page.wait_for_timeout(300)
         browser.close()
     assert opened == [letter.as_uri()]
+    assert errors == []
+
+
+def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_link_and_its_own_stop(monkeypatch):
+    """Fault: a job being applied to, or one in the queue, is missing from the Apply tab, shows twice, or its link
+    isn't its own posting's; or its Stop or Remove ends another job, or ends one before the student said so."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    queue = [{"url": f"https://jobs.lever.co/{name}/1", "company": name.title(), "title": "Intern"}
+             for name in ("acme", "beta", "gamma")]
+    errors = []
+    with Dashboard(2, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        board.logos({job["url"]: job for job in queue})
+        board.run(mode="rehearsal", queued=1, waiting=["https://jobs.lever.co/beta/1"])
+        board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://jobs.lever.co/acme/1")
+        board.update(1, company="Delta", role="Analyst", status="held", posting_url="https://jobs.lever.co/delta/1", again=True)
+        removed = []
+        board.removing(lambda posting: removed.append(posting) or True)
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1100, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             {"queue": queue, "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False}, "status": {"running": True, "said": ""}}.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.get_by_role("button", name="Apply", exact=True).click(timeout=5000)
+        page.wait_for_selector("text=In your WorkIt queue", timeout=5000)
+        rows = """name => [...document.querySelectorAll(`ul[aria-label="${name}"] > li`)].map(
+                    li => [li.querySelector('div.font-semibold').textContent, li.querySelector('a').href,
+                           li.querySelector('a').target])"""
+        link = "https://jobs.lever.co/{}/1".format
+        assert page.evaluate(rows, "Filling Now") == [["Acme", link("acme"), "_blank"]]
+        assert page.evaluate(rows, "Needs You") == [["Delta", link("delta"), "_blank"]]
+        assert page.evaluate(rows, "In the Queue") == [["Beta", link("beta"), "_blank"], ["Gamma", link("gamma"), "_blank"]]
+        # Stop asks first, then ends that one application; Remove takes that one waiting job out of the run.
+        page.click("[aria-label='Stop applying: Acme, Intern']")
+        page.click("text=Keep going")
+        assert not any(tile.get("let_go") for tile in board.state()["tiles"])
+        page.click("[aria-label='Stop applying: Delta, Analyst']")
+        page.click("text=Stop applying >> nth=-1")
+        page.wait_for_function("!document.querySelector('ul[aria-label=\"Needs You\"]')", timeout=5000)
+        assert page.locator("ul[aria-label='Filling Now'] > li").count() == 1
+        assert [bool(tile.get("let_go")) for tile in board.state()["tiles"]] == [False, True]
+        page.click("[aria-label='Remove: Beta, Intern']")
+        page.wait_for_timeout(300)
+        assert removed == [link("beta")]
+        board.run(queued=0, waiting=[])  # out of the run: one of the WorkIt queue's again
+        page.wait_for_function("document.querySelectorAll('ul[aria-label=\"In the Queue\"] a').length === 2 && "
+                               "!document.querySelector('[aria-label^=Remove]')", timeout=5000)
+        assert page.locator("text=In your WorkIt queue").count() == 2 and page.locator("text=Removing").count() == 0
+        assert page.locator("header >> text=Stop").count() == 0
+        assert page.locator("header nav button").first.inner_text() == "Apply"  # the most left tab
+        browser.close()
+    assert errors == []
+
+
+def test_the_apply_tab_shows_every_forms_screen_at_once_and_a_click_on_one_never_reaches_its_page(monkeypatch):
+    """Fault: a form's screen is missing till it is opened, is another form's, or stays as it was; or a click on its
+    small picture lands on the form (on its Submit)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    errors, events, shown = [], [], {}
+
+    class Frames(OneFrame):
+        def frame(self, worker, tab=None):
+            return shown[worker][0]
+
+        def wait(self, worker, after, timeout, tab=None):
+            return shown[worker]
+
+        def input(self, worker, event, tab=None):
+            events.append(event)
+
+    with Dashboard(2, Frames(), serve=False) as board, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        painter = browser.new_page(viewport={"width": 320, "height": 200})
+
+        def paint(color: str) -> bytes:
+            painter.set_content(f"<body style='background:{color}'>")
+            return painter.screenshot(type="jpeg")
+        shown |= {0: (paint("rgb(255,0,0)"), 1), 1: (paint("rgb(0,0,255)"), 1)}
+        board.run(mode="rehearsal")
+        board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://j/1")
+        board.update(1, company="Beta", role="Analyst", status="ready to submit", again=True, posting_url="https://j/2")
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in ("request", "frames") else
+                             {"queue": [], "applied": []}.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.get_by_role("button", name="Apply", exact=True).click()
+        color = """job => { const image = document.querySelector(`[aria-label$='${job}'] img`);
+                            if (!image || !image.naturalWidth) return '';
+                            const c = document.createElement('canvas').getContext('2d'); c.drawImage(image, 0, 0);
+                            const [r, g, b] = c.getImageData(image.naturalWidth / 2, image.naturalHeight / 2, 1, 1).data;
+                            return r > 200 && b < 60 ? 'red' : b > 200 && r < 60 ? 'blue' : g > 100 && r < 60 ? 'green' : 'other'; }"""
+        page.wait_for_function(f"({color})('Watch: Acme, Intern') === 'red' && ({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
+        shown[0] = (paint("rgb(0,128,0)"), 2)  # its form moved on
+        page.wait_for_function(f"({color})('Watch: Acme, Intern') === 'green'", timeout=8000)
+        page.click("[aria-label='Fix here: Beta, Analyst']")
+        page.get_by_role("dialog", name="Fix: Beta, Analyst").wait_for(timeout=5000)
+        page.wait_for_timeout(300)
+        assert [e for e in events if e["type"] in ("down", "up")] == []
+        browser.close()
+    assert errors == []
+
+
+def test_fix_here_sends_the_students_clicks_keys_picks_and_files_to_the_held_form(monkeypatch):
+    """Fault: a press or a key over a held form's live view doesn't reach it, or reaches it twice, out of order or at
+    another place; a list it opens can't be picked from; a file it asks for can't be given; a form still filling takes
+    input; or a key typed over the form presses a button of the card behind it."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    events, errors = [], []
+
+    class Frames(OneFrame):
+        asks, selected = None, ""
+
+        def frame(self, worker, tab=None):
+            return FRAME
+
+        def wait(self, worker, after, timeout, tab=None):
+            return FRAME, 1
+
+        def input(self, worker, event, tab=None):
+            events.append(event)
+            if event["type"] == "copy":
+                return {"text": self.selected}
+            if event["type"] == "down" and event["x"] > 300:
+                return {"menu": {"options": [{"label": "Ohio"}, {"label": "Utah"}], "selected": 0}}
+            return None
+
+        def chooser(self, worker, tab=None):
+            return self.asks
+
+    frames = Frames()
+    with Dashboard(1, frames, serve=False) as board, sync_playwright() as playwright:
+        board.run(mode="rehearsal")
+        board.update(0, company="Acme", role="Intern", status="held", again=True, posting_url="https://j/1", application_id="a1")
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        FRAME = browser.new_page(viewport={"width": 400, "height": 300}).screenshot(type="jpeg")
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in ("request", "frames") else
+                             {"queue": [], "applied": []}.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.get_by_role("button", name="Apply", exact=True).click()
+        page.click("[aria-label='Fix here: Acme, Intern']")
+        form = page.get_by_role("dialog")
+        image = form.locator("img[draggable]")
+        image.wait_for(timeout=5000)
+        page.wait_for_timeout(300)
+        box = image.bounding_box()
+        spot = lambda x, y: (box["x"] + box["width"] * x / 400, box["y"] + box["height"] * y / 300)
+
+        page.mouse.click(*spot(100, 60))
+        page.keyboard.type("Hi s")  # "s" is the card's own Skip behind it
+        page.keyboard.press("Enter")
+        page.keyboard.press("Shift+Tab")
+        page.wait_for_timeout(500)
+        presses = [e for e in events if e["type"] not in ("move",)]
+        assert presses.pop(0) == {"type": "front"}  # its tab comes forward first, so its screen is live
+        assert [e["type"] for e in presses] == ["down", "up", "text", "text", "text", "text", "key", "key"]
+        assert all(abs(e["x"] - 100) <= 1 and abs(e["y"] - 60) <= 1 for e in presses[:2])
+        assert "".join(e["text"] for e in presses if e["type"] == "text") == "Hi s"
+        assert presses[-2:] == [{"type": "key", "key": "Enter"}, {"type": "key", "key": "Tab", "modifiers": ["Shift"]}]
+        assert board.state()["tiles"][0]["status"] == "held"
+
+        events.clear()
+        page.mouse.click(*spot(350, 60))
+        page.get_by_role("option", name="Utah").click()
+        page.wait_for_timeout(300)
+        assert {"type": "choose", "index": 1} in events
+
+        # A press beside the form leaves its keys with the form. Cut takes out only what it copied: with nothing
+        # selected, the letter before stays.
+        events.clear()
+        page.evaluate("copied = []; addEventListener('copy', e => copied.push(e.target.value))")
+        page.mouse.click(500, 20)
+        page.keyboard.press("Meta+x")
+        page.wait_for_timeout(1000)
+        assert [e["type"] for e in events if e["type"] != "move"] == ["copy"] and page.evaluate("copied") == []
+        frames.selected = "Hi"
+        page.keyboard.press("Meta+c")
+        page.keyboard.press("Meta+x")
+        page.keyboard.type("y")
+        page.wait_for_timeout(1000)
+        assert page.evaluate("copied") == ["Hi", "Hi"]
+        assert sorted(e.get("key") or e.get("text") or e["type"] for e in events if e["type"] != "move") == ["Backspace", "copy", "copy", "copy", "y"]
+
+        frames.asks = "selectSingle"
+        with page.expect_file_chooser() as chosen:
+            page.click("text=Choose a file", timeout=5000)
+        chosen.value.set_files({"name": "resume.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4"})
+        page.wait_for_timeout(500)
+        given = next(e for e in events if e["type"] == "files")
+        assert [Path(path).read_bytes() for path in given["paths"]] == [b"%PDF-1.4"]
+        frames.asks = None
+
+        events.clear()
+        board.update(0, status="filling", again=False, posting_url="https://j/1")  # WorkIt fills it again: only watched
+        page.wait_for_selector("text=Just watching", timeout=5000)
+        page.mouse.click(*spot(100, 60))
+        page.keyboard.type("x")
+        page.wait_for_timeout(500)
+        assert all(e == {"type": "front"} for e in events)
+        # Closed, the form being filled comes forward again: its screen in the grid is live.
+        events.clear()
+        page.keyboard.press("Escape")
+        form.wait_for(state="detached", timeout=5000)
+        page.wait_for_timeout(300)
+        assert events == [{"type": "front"}]
+
+        page.click("[aria-label='Watch: Acme, Intern']")
+        board.update(0, status="held", again=True)
+        page.wait_for_selector("text=Click and type in the form", timeout=5000)
+        page.keyboard.press("Escape")
+        form.wait_for(state="detached", timeout=5000)
+
+        # Another site's page, or one with no token of the window's, sends no press.
+        assert bridge.request("POST", "/input/0", {"X-Apply-Token": "guessed"}, '{"type": "key", "key": "a"}')["status"] == 403
+        browser.close()
+    assert errors == []
+
+
+def test_no_key_reaches_the_card_behind_a_form_that_is_watched(monkeypatch):
+    """Fault: a form is watched over a question, and a key typed there answers the question, or skips its card, unseen;
+    Escape leaves the student in the view; or a captcha's form says WorkIt is filling it, with no way to do it."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    answers, errors = [], []
+    with Dashboard(3, OneFrame(), serve=False, answer=lambda *given: answers.append(given) or "Saved.") as board, \
+            sync_playwright() as playwright:
+        board.run(mode="rehearsal")
+        board.update(0, company="Acme", role="Intern", status="missing fact", posting_url="https://j/1", again=True,
+                     missing=["Do you need sponsorship?"], choices={"Do you need sponsorship?": ["Yes", "No"]},
+                     why="Do you need sponsorship?")
+        board.update(1, company="Beta", role="Analyst", status="filling", posting_url="https://j/2")
+        board.update(2, company="Gamma", role="Tester", status="handoff", captcha=True, resume={"ok": True}, why="a captcha",
+                     posting_url="https://j/3")
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in ("request", "frames") else
+                             {"queue": [], "applied": []}.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.wait_for_selector("h2:has-text('Do you need sponsorship?')", timeout=5000)
+        asked = page.inner_text("main h2")
+        page.click("text=Watch >> nth=0")
+        page.get_by_role("dialog", name="Watch: Beta, Analyst").wait_for(timeout=5000)
+        page.evaluate("document.activeElement.blur()")  # as the Mac's WebKit: a press leaves no button focused
+        for key in ("1", "Enter", "s", "Tab", "Tab", "Tab", "Tab", "Enter"):
+            page.keyboard.press(key)
+        page.wait_for_timeout(300)
+        if page.get_by_role("dialog").count():  # Tab found the view's own Done, and nothing behind it
+            page.keyboard.press("Escape")
+        page.get_by_role("dialog").wait_for(state="detached", timeout=5000)
+        assert page.inner_text("main h2") == asked and answers == []
+        assert not any(tile.get("let_go") or tile.get("submitting") for tile in board.state()["tiles"])
+        page.keyboard.press("s")  # the card's own again
+        page.wait_for_function("was => document.querySelector('main h2').innerText !== was", arg=asked, timeout=5000)
+
+        page.get_by_role("button", name="Apply", exact=True).click()
+        page.click("[aria-label='Watch: Gamma, Tester']")
+        form = page.get_by_role("dialog")
+        form.get_by_text("This form has a captcha").wait_for(timeout=5000)
+        assert form.get_by_role("button", name="Open in Chrome").is_visible()
+        page.keyboard.press("Escape")
+        form.wait_for(state="detached", timeout=5000)
+        browser.close()
     assert errors == []
 
 

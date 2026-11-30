@@ -2,7 +2,7 @@
 // Jobs page's own (frontend/src/app/(seeker)/jobs: filter-query.ts, format.ts, filters.tsx; frontend/src/lib/match.ts):
 // a change there changes this too.
 import type { FilterName, Filters, Match, SavedFilters, Sort } from "./bridge.ts";
-import { ASKS_IN_WORDS, type Ask, type Job, type View } from "./view.ts";
+import { ASKS_IN_WORDS, jobKey, type Ask, type Job, type View } from "./view.ts";
 
 export type Option = { value: string; label: string };
 
@@ -282,22 +282,6 @@ function stageOf(job: Job): RunStage {
   return { words: filled ?? ASKS_IN_WORDS[job.ask!], step: filled ? 4 : 2, tone: job.ask === "submit" ? "ready" : "needs", key: job.key };
 }
 
-// One job by its link, as WorkIt and the run match links (workit.job_key): a Greenhouse job by its id, else the link
-// without its scheme, www., query, fragment and last slash. A link pasted in another form is the same job.
-export function jobKey(link: string): string {
-  try {
-    const url = new URL(link);
-    const id = /(^|\.)greenhouse\.io$/i.test(url.hostname)
-      ? (/^\/[\w-]+\/jobs\/(\d+)(\/|$)/.exec(url.pathname)?.[1] ?? (url.pathname.startsWith("/embed/job_app") ? url.searchParams.get("token") : null))
-      : null;
-    const job = [id, url.searchParams.get("gh_jid")].find((n) => n && /^\d+$/.test(n));
-    if (job) return `greenhouse:${job}`;
-  } catch {
-    // no web address: told by its own words
-  }
-  return link.replace(/^[a-z][a-z0-9+.-]*:\/\/(www\.)?/i, "").split("#")[0].split("?")[0].replace(/\/+$/, "").toLowerCase();
-}
-
 // What the window's run has of the jobs on the page, by jobKey of its link (the one the run was given, or its form's):
 // where each is now, and those that are over, which leave the list (sent, already applied to, taken down). One that
 // didn't go through stays the run's, which takes no posting twice (rehearsal's `posted`): its Try again is on home.
@@ -307,6 +291,7 @@ export function inRun(v: View): { stages: Map<string, RunStage>; over: Set<strin
   const ended = (job: Job) => job.stop === "applied" || job.stop === "closed";
   return {
     stages: new Map([
+      ...v.later.map((w): [string, RunStage] => [jobKey(w.link), { words: "Starts when this run ends", step: 1, tone: "waiting" }]),
       ...v.waiting.map((w): [string, RunStage] => [jobKey(w.link), { words: "Waiting to start", step: 1, tone: "waiting" }]),
       ...by(v.running ? v.stopped.filter((job) => !ended(job) && job.source.from !== "tracker") : [], stageOf),
       ...by([...v.working, ...v.todo], stageOf),

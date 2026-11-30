@@ -15,6 +15,8 @@ The check reads, once per run or rehearsal:
 - the Records: a rehearsal's or a run's Record of the same Application with
   `after-submit.png` (only a submit saves one), or whose README says submitted
   (a confirmation whose screenshot failed saves none);
+- the open-forms list: a form the student stopped after a Submit that the
+  job site never confirmed (`apply.batch`, `let_go`): it may have gone in;
 - the Waiting writes: an applied write WorkIt hasn't taken yet. WorkIt Auto
   Apply keeps no Tracker file and no Record past a submit (W11), so a
   submit made while WorkIt was down is only there until WorkIt has it.
@@ -30,10 +32,10 @@ checks still run.
 
 import threading
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from apply import build, tracker
+from apply import batch, build, tracker
 from apply.home import HOME
 from apply.model import Outcome, Posting, Status
 from apply.tracker import TRACKER, FileTracker
@@ -60,6 +62,11 @@ OUTCOMES = {Stage.INTERVIEWING: str(Outcome.INTERVIEW), Stage.OFFER: str(Outcome
 RECORDS = (HOME / "rehearsals", HOME / "apply-records")
 # The README line of a Record whose Application was sent (records.readme's "- Status: ...").
 SUBMITTED = f"- Status: {Status.SUBMITTED}"
+
+# A form stopped after a Submit the job site never confirmed counts as sent this long: by then its confirmation email
+# has come or won't. The window says it in its own words (window/src/view.ts, reason).
+MAYBE_FOR = timedelta(days=7)
+NEVER_CONFIRMED = "you pressed Submit, and the job site never confirmed it"
 
 
 @dataclass(frozen=True)
@@ -103,7 +110,7 @@ class Check:
         """The student's earlier application to `posting` (or the job at any of `links`), or None."""
         keys = {job_key(u) for u in (posting.url, *links) if u}
         found = next((a for k, a in self._workit().items() if k in keys), None)
-        return found or self._in_waiting(keys) or self._in_tracker(posting.id, keys) or self._in_records(posting.id)
+        return found or self._in_waiting(keys) or self._may_be_in(keys) or self._in_tracker(posting.id, keys) or self._in_records(posting.id)
 
     def problem(self) -> str:
         """Why the Applications Tracker on WorkIt could not be checked ("" when it was). Reads it, if not yet."""
@@ -139,6 +146,14 @@ class Check:
                 except Exception as error:
                     self._problem = f"{type(error).__name__}: {error}"
             return self._applied
+
+    def _may_be_in(self, keys: set[str]) -> Applied | None:
+        since = (datetime.now() - MAYBE_FOR).strftime("%Y-%m-%d")
+        for form in batch.forms():
+            if form.get("let_go") and form.get("status") == batch.SENT and str(form.get("updated") or "") >= since \
+                    and keys & {job_key(u) for u in (form.get("link"), form.get("posting_url")) if u}:
+                return Applied(None, NEVER_CONFIRMED)
+        return None
 
     def _in_waiting(self, keys: set[str]) -> Applied | None:
         try:

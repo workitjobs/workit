@@ -406,7 +406,7 @@ class Bridge:
         self._verifier: str | None = None  # this sign-in's PKCE verifier, till its code is traded
         self._report: dict | None = None  # the report the window showed, till Send Report sends it
         self._window = None  # the pywebview window, once run() made it
-        self._waiting: list[str] = []  # links sent in (send_links) that wait for the next run
+        self._waiting: list[str] = []  # links that wait for the next run: one list, which the board holds too (later)
         self._todo_scanning = threading.Lock()  # held while a to-do scan reads mail: one at a time
         self._todo_scan: dict | None = None  # what the last to-do scan did (todo_scan.Scan.shown), and when
 
@@ -418,14 +418,16 @@ class Bridge:
         return {"status": status, "type": kind, "base64": not text,
                 "body": data.decode() if text else base64.b64encode(data).decode()}
 
-    def frames(self, seen: dict | None = None) -> list[dict]:
-        """Each tile's frame newer than the number `seen` has for it, waiting up to FRAMES_WAIT for one."""
+    def frames(self, seen: dict | None = None, tile: int | None = None) -> list[dict]:
+        """Each tile's frame newer than the number `seen` has for it, or only `tile`'s, waiting up to FRAMES_WAIT for
+        one."""
         numbers = {int(tile): int(number) for tile, number in (seen or {}).items()}
         deadline = time.monotonic() + FRAMES_WAIT
-        while not (found := self._dashboard.new_frames(numbers)) and time.monotonic() < deadline:
+        while not (found := [f for f in self._dashboard.new_frames(numbers) if tile is None or f[0] == tile]) \
+                and time.monotonic() < deadline:
             time.sleep(FRAME_GAP)
-        return [{"tile": tile, "number": number, "jpeg": base64.b64encode(frame).decode()}
-                for tile, number, frame in found]
+        return [{"tile": k, "number": number, "jpeg": base64.b64encode(frame).decode()}
+                for k, number, frame in found]
 
     def open(self, path: str) -> bool:
         """A link of the page's to a file a tile or History lists: opened in the system's own app. Any other path
@@ -667,7 +669,8 @@ class Bridge:
 
     def start(self, links: list | None = None) -> dict:
         """Start a run of `links` (Start), one at a time: {started} or {error}. While a run goes (Find jobs beside it,
-        as a run of `apply app <link>` keeps going for hours), they join it as links sent in do (_join): {added}."""
+        as a run of `apply app <link>` keeps going for hours), they join it as links sent in do (_join): {added, later},
+        how many joined it and how many wait for it to end."""
         links = [str(link).strip() for link in links or [] if str(link).strip()]
         if self._start is None:
             return {"error": "This window can't start a run."}
@@ -675,8 +678,8 @@ class Bridge:
             return {"error": "Tick a job in your queue, or paste a job posting's link."}
         if self._running.is_set():
             self._unpick(links)
-            self._join(links)
-            return {"added": len(links)}
+            later = self._join(links)
+            return {"added": len(links) - later, "later": later}
         self._running.set()
         self._said = ""
         threading.Thread(target=self._run, args=(links,), daemon=True).start()
@@ -694,24 +697,32 @@ class Bridge:
         if self._running.is_set():
             self._join(links)
             return
-        links, self._waiting = self._waiting + links, []
+        links = self._waiting + links
+        self._waiting.clear()
         if links and "error" in self.start(links):
-            self._waiting = links
+            self._waiting.extend(links)
 
-    def _join(self, links: list[str]) -> None:
+    def _join(self, links: list[str]) -> int:
         """`links` into the run going, each into its Workers beside its forms (Dashboard.into); one the run won't
-        take waits for the next run."""
+        take waits for the next run, once, shown in the window with its Remove (Dashboard.later). How many wait."""
+        later = 0
         for link in links:
             try:
                 self._dashboard.into(link)
             except Refused:  # this run takes no new links (a CDP Worker), or it is ending
-                self._waiting.append(link)
+                later += 1
+                if workit.job_key(link) not in map(workit.job_key, self._waiting):
+                    self._waiting.append(link)
+        if later:
+            self._dashboard.later(self._waiting)
+        return later
 
     def show_board(self, board: Dashboard) -> None:
         """The window shows `board`: a run's own Apply window, or the queue again. It draws each queued job's logo,
         and names each other link as it waits to start (a link sent in or pasted)."""
         board.logos(self._queued)
         board.names_by(self._name)
+        board.later(self._waiting)
         self._dashboard = board
         if self._window is not None:
             self._window.load_html(self._page())

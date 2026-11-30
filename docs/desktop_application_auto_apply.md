@@ -1358,9 +1358,10 @@ removed), the queue with its usage line, and Settings. `tests/test_first_run.py`
 
 **The Student build's window shows the student page** (KAN-867,
 KAN-869), in place of the developer Apply window: one to-do card at a
-time, "Still working on", Applied (this run's, then those on WorkIt from
-before), the queue and Start when no run goes (Add jobs brings it back
-whenever no run is going; a run refuses a second), today's usage as a bar
+time, "Still working on", the Apply tab (every job being applied to and in
+the queue, each with its posting's link and its own Stop or Remove), Applied (this run's, then those
+on WorkIt from before), the queue and Start when no run goes (Add jobs brings it back
+whenever no run is going; a run refuses a second), Today's AI Usage as a bar
 (the share of the Usage cap used, never a token count, read again as each
 form is filled; KAN-837) with words from 80%, and the profile menu (the student's
 photo, name and email, Settings and Sign Out). Its source is
@@ -1370,7 +1371,7 @@ built by Vite into one self-contained file committed in the package
 checks the file matches its source. `app_window.student_page` puts SHIM
 and the window's token (`window.APPLY_TOKEN`) before its scripts. The page
 reads `/state` and sends `/answer`, `/approve`, `/show/<k>`,
-`/fill-again`, `/stop` (Stop applying) and `/remove` (one job not started
+`/fill-again`, `/input/<k>` (Fix here), `/let-go` (Stop, one application) and `/remove` (one job not started
 yet) with plain `fetch` and the token, which SHIM carries to the
 same handler and checks, with no port; it uses the bridge's app methods
 (queue, applied, start, status, usage, settings_state) only when the window has them. A

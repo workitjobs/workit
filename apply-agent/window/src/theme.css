@@ -84,10 +84,6 @@
   --text-heading--line-height: 2rem;
   --text-heading--font-weight: 700;
   --text-heading--letter-spacing: -0.02em;
-
-  --container-feed: 63rem; /* Find jobs, as wide as the website's Jobs page */
-  /* The window's own: its one column, narrower than any of the website's pages. */
-  --container-window: 37.5rem;
 }
 
 /* The window's one bar: its height, and where the header starts past the Mac's close, minimize and zoom buttons. The

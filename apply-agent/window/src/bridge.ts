@@ -56,6 +56,20 @@ export type SavedFilters = Partial<Record<"location" | "work_style" | "role" | "
 };
 // What the filters that WorkIt fills offer: places by code, roles and seasons by value.
 export type FilterOptions = { locations: { code: string; label: string }[]; roles: { value: string; label: string }[]; start_terms: { value: string }[] };
+// A press, a key, text, a pick or files over a form's live view (dashboard.Frames.input), and what its page answers: the
+// choices of a list it opened, or the text selected on it.
+type At = { x: number; y: number; w: number; h: number };
+export type Input =
+  | ({ type: "down" | "up"; button: string; clicks: number } & At)
+  | ({ type: "move" } & At)
+  | ({ type: "wheel"; dx: number; dy: number } & At)
+  | { type: "key"; key: string; modifiers?: string[] }
+  | { type: "text"; text: string }
+  | { type: "choose"; index: number }
+  | { type: "copy" }
+  | { type: "front" } // its tab comes forward in its Worker, so its screen is live
+  | { type: "files"; files: Upload[] };
+export type Replied = { menu?: { options: { label: string; disabled?: boolean }[]; selected: number }; text?: string };
 export type Frame = { tile: number; number: number; jpeg: string }; // one screen of a form being filled
 export type Who = { name: string; email: string }; // who is signed in (app_window.Bridge.account)
 // Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), the Safety
@@ -103,8 +117,9 @@ export type App = Partial<{
   filter_options(): Promise<FilterOptions>;
   count_matches(filters: Filters): Promise<{ jobs: number }>;
   // Each form's screen newer than the number `seen` has for its tile, as a JPEG: what a Worker's Chrome shows.
-  frames(seen: Record<number, number>): Promise<Frame[]>;
-  start(links: string[]): Promise<number>; // during a run, the links join it instead (Find jobs beside a run)
+  frames(seen: Record<number, number>, tile?: number): Promise<Frame[]>; // `tile`: only that one's
+  // During a run the links join it instead (Find jobs beside a run): how many did, and how many wait for it to end.
+  start(links: string[]): Promise<{ added?: number; later?: number }>;
   status(): Promise<{ running: boolean; said: string }>;
   usage(): Promise<Usage>;
   account(): Promise<Who>;
@@ -135,16 +150,14 @@ export type Bridge = {
   answer(id: string, question: string, answer: string | Upload): Promise<void>;
   approve(id: string, essays?: string[]): Promise<void>;
   open(worker: number): Promise<void>; // bring that form's Chrome window forward
+  input(worker: number, event: Input): Promise<Replied | null>; // the student's own press or key, on that form's page
   fillAgain(id: string): Promise<void>;
-  letGo(id: string): Promise<void>; // Not applying to this one: its held form closes, unsubmitted
+  letGo(id: string): Promise<void>; // Stop, or Not applying to this one: its form, filling or held, closes unsubmitted
   // Approve and submit: Apply presses the held form's Submit, once. `override`: Send anyway, past the Pre-submit
   // review's holds, for this reason (kept in the Record).
   submit(id: string, override?: string): Promise<void>;
   code(id: string, code: string): Promise<void>; // the code the job site emailed: Apply enters it and presses Submit
   cancelAuto(id: string): Promise<void>; // Cancel an Auto-submit countdown: the form waits for the student
-  // Stop applying: the run ends, nothing submitted, and app_window.Bridge shows the queue again. `newOnly`: no job
-  // waiting starts, and every filled form stays open for the student.
-  stop(newOnly?: boolean): Promise<void>;
   remove(link: string): Promise<void>; // take a job that hasn't started out of the run
   bank(): Promise<BankView>; // the Answer bank, as the Answers tab shows it (GET /answers)
   // One change to the Answer bank, sent to WorkIt (answers_tab.AnswersTab): the new view, or why WorkIt didn't save it.
@@ -225,12 +238,12 @@ export function routes(token: string, app: Promise<App> = appMethods()): Bridge 
     answer: (id, question, answer) => post("/answer", typeof answer === "string" ? { id, question, answer } : { id, question, answer: "", file: answer }),
     approve: (id, essays) => post("/approve", essays ? { id, essays } : { id }),
     open: (worker) => post(`/show/${worker}`, {}),
+    input: (worker, event) => post<Replied | null>(`/input/${worker}`, event),
     fillAgain: (id) => post("/fill-again", { id }),
     letGo: (id) => post("/let-go", { id }),
     submit: (id, override) => post("/submit", override ? { id, override } : { id }),
     code: (id, code) => post("/code", { id, code }),
     cancelAuto: (id) => post("/auto-cancel", { id }),
-    stop: (newOnly) => post("/stop", newOnly ? { new_only: true } : {}),
     remove: (link) => post("/remove", { link }),
     bank: async () => {
       const reply = await fetch("/answers").catch(() => {

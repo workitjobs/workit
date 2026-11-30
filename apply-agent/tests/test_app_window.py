@@ -265,7 +265,8 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
     assert "error" in bridge.start([])
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"started": 1}
     # One run at a time: a start during it joins it as a link sent in does; this run takes none, so it waits.
-    assert bridge.start(["https://jobs.lever.co/acme/2"]) == {"added": 1}
+    for _ in range(2):  # pressed twice: it waits once
+        assert bridge.start(["https://jobs.lever.co/acme/2"]) == {"added": 0, "later": 1}
     assert bridge._waiting == ["https://jobs.lever.co/acme/2"]
     for _ in range(100):
         if shown:
@@ -479,7 +480,7 @@ def test_find_jobs_keeps_its_filters_and_picks_over_a_run_but_not_what_the_run_t
     board.taking(lambda url, worker: {"tile": 0, "worker": worker})
     bridge._dashboard = board
     bridge.keep_find(kept("3", "4"))
-    assert bridge.start(["https://j/3"]) == {"added": 1}
+    assert bridge.start(["https://j/3"]) == {"added": 1, "later": 0}
     assert picked(bridge) == ["https://j/4"]
 
     failed = threading.Event()
@@ -919,6 +920,45 @@ def test_links_sent_in_start_a_run_once_signed_in_then_join_it_or_wait(board, tm
     wait(lambda: len(runs) == 2)
     assert runs[-1] == ["https://jobs.lever.co/acme/3"]
     go.set()
+
+
+def test_a_job_the_run_refuses_is_shown_can_be_removed_and_goes_with_the_runs_stop(board, tmp_path):
+    """Fault: a job that waits for the run to end is nowhere in the window, its Remove is refused, or it starts a run
+    by itself after the student removed it or the run was stopped (live, 2026-11-29)."""
+    import json
+    import threading
+
+    bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda links, show, jobs: None, name=lambda link: {"company": "Read"})
+    bridge._running.set()  # a run whose board takes no links
+    link = "https://jobs.lever.co/acme/{}".format
+    bridge._queued[link(1)] = {"company": "Acme", "title": "Intern", "logo_url": None, "company_domain": None}
+    bridge.show_board(board)
+    assert bridge.start([link(1), link(2)]) == {"added": 0, "later": 2}
+    for _ in range(100):
+        if board.state()["run"]["later"][1].get("company"):
+            break
+        threading.Event().wait(0.02)
+    assert board.state()["run"]["later"] == [{"link": link(1), "company": "Acme", "title": "Intern"},
+                                             {"link": link(2), "company": "Read"}]
+    post = lambda path, body: bridge.request("POST", path, {"X-Apply-Token": board.token}, json.dumps(body))["status"]
+    assert post("/remove", {"link": link(1)}) == 204
+    assert [job["link"] for job in board.state()["run"]["later"]] == [link(2)]
+    assert post("/remove", {"link": link(1)}) == 409  # gone: no job of the run's either
+
+    board.stopping(lambda new_only=False: bridge.start([link(3)]))  # a Start pressed as the run still ends
+    assert post("/stop", {}) == 204
+    assert bridge._waiting == [link(3)]
+    bridge.signed_in = lambda: True
+    bridge._first.step = lambda: READY
+    started = []
+    bridge._start = lambda links, show, jobs: started.append(links)
+    bridge._running.clear()
+    bridge._take_inbox(tmp_path)
+    for _ in range(100):
+        if started:
+            break
+        threading.Event().wait(0.02)
+    assert started == [[link(3)]]  # what was asked for after the stop, and nothing from before it
 
 
 def test_links_given_on_lines_of_one_argument_are_each_a_link():

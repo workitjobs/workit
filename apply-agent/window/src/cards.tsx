@@ -1,14 +1,15 @@
 // The one card the student acts on: the to-do at the top of the pile.
-import { ArrowSquareOutIcon, CaretDownIcon, CheckIcon, InfoIcon, UploadSimpleIcon, WarningIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, CheckIcon, CursorClickIcon, InfoIcon, UploadSimpleIcon, WarningIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { App, Bridge, Upload } from "./bridge.ts";
 import { Report } from "./report.tsx";
 import { said } from "./words.ts";
 import { Button, Logo, cx, pressed } from "./ui.tsx";
-import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, aiReview, answerOf, asking, changes, checks, clip, fileIn, filledIn, openLabel, reuse, toCheck, wantedFields } from "./view.ts";
+import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, aiReview, answerOf, asking, changes, checks, clip, fileIn, filledIn, openLabel, reuse, toCheck, wantedFields } from "./view.ts";
 
-type Props = { job: Job; bridge: Bridge; app: App; at: number; of: number; skip?: () => void; fail: (message: string) => void };
+// `look` opens a form's live view (live.tsx), in a window that has one: Fix here, over a form held for the student.
+type Props = { job: Job; bridge: Bridge; app: App; at: number; of: number; skip?: () => void; look?: (job: Job) => void; fail: (message: string) => void };
 
 export function TodoCard(props: Props) {
   const { job, at, of, skip } = props;
@@ -31,7 +32,7 @@ export function TodoCard(props: Props) {
       </div>
       <div className="px-6 pt-5 pb-6">
         <Body {...props} />
-        {job.held && job.worker !== undefined && !job.source.submitting && <LetGo key={job.key} {...props} />}
+        {job.held && job.worker !== undefined && !job.source.submitting && !job.source.sending && <LetGo key={job.key} {...props} />}
         <Report key={job.key} job={job} app={props.app} at="mt-5" />
       </div>
     </div>
@@ -50,7 +51,7 @@ function Body(props: Props) {
       return <Submit {...props} />;
     case "sign-in":
       return (
-        <Open title={`Sign in to ${site ?? job.company}`} button="Open sign-in page" note={`You only do this once. We'll remember it for every ${site ?? "job on this site"}${site ? " job" : ""}.`} {...props}>
+        <Open title={`Sign in to ${site ?? job.company}`} button="Open sign-in page" note={`You only do this once. We'll remember it for every ${site ?? "job on this site"}${site ? " job" : ""}.`} chrome="first" {...props}>
           {job.company} needs an account before you can apply. {HANDOFF["sign-in"]}
         </Open>
       );
@@ -65,7 +66,7 @@ function Body(props: Props) {
       );
     case "captcha":
       return (
-        <Open title="Show you're not a robot" button="Open the form" note="We carry on by ourselves once it's done." {...props}>
+        <Open title="Show you're not a robot" button="Open the form" note="We carry on by ourselves once it's done." chrome="only" {...props}>
           The form has a captcha. Only you can do it. {HANDOFF.captcha}
         </Open>
       );
@@ -95,18 +96,36 @@ function Body(props: Props) {
 const Title = ({ children }: { children: ReactNode }) => <h2 className="text-title">{children}</h2>;
 const Note = ({ children }: { children: ReactNode }) => <p className="mt-3 text-note text-ink-meta">{children}</p>;
 
+const IN_CHROME = "Open in Chrome";
+const canLook = ({ job, look }: Props) => !!look && !!job.held && job.worker !== undefined;
+const FixHere = ({ job, look, tone }: Props & { tone: "primary" | "secondary" }) => (
+  <Button tone={tone} size="lg" onClick={() => look!(job)}>
+    <CursorClickIcon className="size-4" /> Fix here
+  </Button>
+);
 const show = ({ job, bridge, fail }: Props) => job.worker !== undefined && bridge.open(job.worker).catch((e) => fail(e.message));
 
-// The button that brings the form's Chrome window forward. Once pressed, the card says it waits for the student there:
-// the window can't see Chrome's focus, so this is what it knows (the student opened it, and the job is still theirs).
-function OpenForm({ label, ...props }: Props & { label: string }) {
+// The student's way into a form held for them: Fix here, in this window (KAN-855), or its Chrome window. A sign-in wants
+// Chrome first (its saved passwords, Google's own page), and a captcha takes no relayed click, so it is Chrome's only.
+// Once Chrome is opened, the card says it waits for the student there: the window can't see Chrome's focus, so this is
+// what it knows (the student opened it, and the job is still theirs).
+type Chrome = { chrome?: "first" | "only" };
+function OpenForm({ label, chrome, ...props }: Props & Chrome & { label: string }) {
   const [opened, setOpened] = useState(false);
+  const here = chrome !== "only" && canLook(props);
+  const inChrome = (
+    <Button tone={here && !chrome ? "secondary" : "primary"} size="lg" onClick={() => (setOpened(true), show(props))}>
+      {here && !chrome ? IN_CHROME : label}
+      <ArrowSquareOutIcon className="size-4" />
+    </Button>
+  );
   return (
     <>
-      <Button tone="primary" size="lg" className="mt-5" onClick={() => (setOpened(true), show(props))}>
-        {label}
-        <ArrowSquareOutIcon className="size-4" />
-      </Button>
+      <div className="mt-5 flex flex-wrap gap-2.5">
+        {chrome && inChrome}
+        {here && <FixHere tone={chrome ? "secondary" : "primary"} {...props} />}
+        {!chrome && inChrome}
+      </div>
       {opened && (
         <p role="status" className="mt-3 animate-pulse text-note text-ink-meta">
           {WAITING_IN_CHROME}
@@ -116,7 +135,7 @@ function OpenForm({ label, ...props }: Props & { label: string }) {
   );
 }
 
-function Open({ title, button, note, children, ...props }: Props & { title: string; button: string; note?: string; children: ReactNode }) {
+function Open({ title, button, note, children, ...props }: Props & Chrome & { title: string; button: string; note?: string; children: ReactNode }) {
   return (
     <>
       <Title>{title}</Title>
@@ -184,6 +203,8 @@ const upload = (file: File) =>
     reader.onerror = () => fail(new Error(`Couldn't read ${file.name}.`));
     reader.readAsDataURL(file);
   });
+
+export const uploads = (files: FileList | null) => Promise.all([...(files ?? [])].map(upload));
 
 const pickClass = "hover:border-brand hover:bg-brand-tint hover:text-brand-ink";
 const picked = "border-brand bg-brand-tint text-brand-ink";
@@ -402,7 +423,7 @@ export const SUBMITTING = "Submitting. We'll mark it applied once the job site c
 export const SEND_ANYWAY_ASK = "Send it with the flagged answers as they are? It can't be undone.";
 export const WE_SUBMIT = "We press Submit for you, once. Or open the form and submit it yourself.";
 
-// Approve and submit, and Fix in the form. On a form with something to check, fixing comes first and submitting it
+// Approve and submit, and Fix here. On a form with something to check, fixing comes first and submitting it
 // as it is comes second. A form not held open (an earlier run's) can only be opened.
 function Decide({ fix, ...props }: Props & { fix?: boolean }) {
   const { job, bridge, fail } = props;
@@ -454,8 +475,9 @@ function Decide({ fix, ...props }: Props & { fix?: boolean }) {
         <Button tone={fix ? "secondary" : "primary"} size="lg" onClick={() => submit()}>
           {fix ? "Submit as it is" : "Approve and submit"}
         </Button>
-        <Button tone={fix ? "primary" : "secondary"} size="lg" onClick={() => show(props)}>
-          Fix in the form
+        {canLook(props) && <FixHere {...props} tone={fix ? "primary" : "secondary"} />}
+        <Button tone={canLook(props) || !fix ? "secondary" : "primary"} size="lg" onClick={() => show(props)}>
+          {canLook(props) ? IN_CHROME : "Fix in the form"}
           <ArrowSquareOutIcon className="size-4" />
         </Button>
       </div>
@@ -513,7 +535,7 @@ function LetGo({ job, bridge, fail }: Props) {
     );
   return (
     <div role="group" aria-label="Not applying to this one" className="mt-5 flex flex-wrap items-center gap-2 text-note">
-      <span className="text-ink-meta">{step === "closing" ? "Closing…" : "Close this form without applying? Nothing gets submitted."}</span>
+      <span className="text-ink-meta">{step === "closing" ? "Closing…" : job.source.maybe_sent ? MAYBE_SENT : "Close this form without applying? Nothing gets submitted."}</span>
       {step === "asking" && (
         <>
           <Button className="h-8 px-3 text-note" onClick={close}>

@@ -2,6 +2,7 @@
 // time, and the jobs WorkIt is still working on. A job is in one or the other.
 import type { ApplyState, Filled, Run, Shown, Waiting } from "./apply.ts";
 import type { AppliedJob, Queued, Usage } from "./bridge.ts";
+import type { LogoFields } from "./logo.ts";
 import { DEVELOPER, said, step } from "./words.ts";
 
 export type Status = "filling" | "checking" | "todo" | "submitted" | "stopped";
@@ -23,7 +24,8 @@ export type Job = {
   retry?: string; // what /fill-again names it by, when Apply holds its page to fill again: Try again
   step?: string; // what it is doing now, in the student's words, when Apply says
   since?: number; // when it took its status (ms since 1970), when Apply says: how long it has filled or waited
-  held?: boolean; // its form is open and waiting for the student: Stop applying or quitting closes it
+  held?: boolean; // its form is open and waiting for the student: Stop or quitting closes it
+  letGo?: string; // what /let-go names it by while its form is open, filling or held: Stop. None as it's submitted
   source: Shown; // the tile over its item, so a tile's to-do keeps the item's questions
   files?: Sent[]; // each file its form was given, with the link that opens it (none for an earlier run's)
 };
@@ -40,12 +42,15 @@ export type View = {
   queued: number; // waiting to start
   full?: number; // the open-form cap, when every slot holds a form waiting on the student and jobs wait for one
   waiting: Waits[]; // those of them Apply names: Remove takes one out
-  running: boolean; // a run's board, which Stop applying ends; not the idle board
-  held: number; // forms open and waiting for the student, which a full Stop closes
+  later: Waits[]; // what waits for this run to end, and starts the next one: Remove takes one out too
+  over: string[]; // the links of the jobs the student stopped: this run's, shown nowhere
+  running: boolean; // a run's board; not the idle board
 };
 
 // A job waiting to start, as a row shows it. `link` is what /remove names it by.
 export type Waits = { link: string; company: string; role: string; source: Waiting };
+
+const waits = (w: Waiting): Waits => ({ link: w.link, company: w.company || site(w.link), role: w.title || "", source: w });
 
 // A pasted link has no WorkIt job to name it: its site does.
 const site = (link: string) => {
@@ -87,6 +92,9 @@ export function classify(shown: Shown): { status: Status; ask?: Ask } {
   }
 }
 
+// A form open in a Worker now: being filled or checked, at a captcha its fill waits at, or held for the student.
+const openForm = (tile: Shown, c: ReturnType<typeof classify>) => c.status === "filling" || c.status === "checking" || (c.ask === "captcha" && !!tile.resume?.ok) || (!!tile.again && c.status !== "submitted");
+
 // How a job that didn't go through ended, which decides what the student can do next: a closed posting and one
 // already applied to have nothing to do; a failure can be tried again, or done on the company's own site; the rest
 // (not eligible, an employer's limit, today's usage limit) say their own reason.
@@ -94,6 +102,8 @@ export type Stop = "closed" | "applied" | "failed" | "limit" | "other";
 
 export const CLOSED = "This job was taken down. Nothing to do.";
 export const APPLIED = "You already applied. Nothing to do.";
+// already_applied.NEVER_CONFIRMED: a Submit pressed before, whose form was then stopped.
+export const MAYBE_APPLIED = "You pressed Submit on this one before, and it may have gone in. Check your email before you apply again.";
 export const COULDNT = "We couldn't finish filling this one.";
 
 export function stopOf(shown: Shown): Stop {
@@ -114,7 +124,7 @@ export const reason = (shown: Shown) => {
   const label = (shown.label ?? "").replace(/^Skipped: /, "");
   const stop = stopOf(shown);
   if (stop === "closed") return CLOSED;
-  if (stop === "applied") return APPLIED;
+  if (stop === "applied") return /never confirmed/.test(shown.why ?? label) ? MAYBE_APPLIED : APPLIED;
   if (/^today's limit reached/.test(label)) return "Today's limit was reached before it started";
   if (stop === "limit") return "Stopped at today's limit. Try again once it resets";
   if (stop === "failed") return COULDNT;
@@ -127,8 +137,24 @@ export const reason = (shown: Shown) => {
 // job offers nothing: there is nothing to do.
 export const stopActions = (job: Job, canOpenSite: boolean) => ({
   finish: job.stop === "failed" && !!job.held && job.worker !== undefined,
-  site: job.stop === "failed" && canOpenSite && !!job.source.posting_url,
+  site: (job.stop === "failed" || job.reason === MAYBE_APPLIED) && canOpenSite && !!job.source.posting_url,
 });
+
+// One job by its link, as WorkIt and the run match links (workit.job_key): a Greenhouse job by its id, else the link
+// without its scheme, www., query, fragment and last slash. A link pasted in another form is the same job.
+export function jobKey(link: string): string {
+  try {
+    const url = new URL(link);
+    const id = /(^|\.)greenhouse\.io$/i.test(url.hostname)
+      ? (/^\/[\w-]+\/jobs\/(\d+)(\/|$)/.exec(url.pathname)?.[1] ?? (url.pathname.startsWith("/embed/job_app") ? url.searchParams.get("token") : null))
+      : null;
+    const job = [id, url.searchParams.get("gh_jid")].find((n) => n && /^\d+$/.test(n));
+    if (job) return `greenhouse:${job}`;
+  } catch {
+    // no web address: told by its own words
+  }
+  return link.replace(/^[a-z][a-z0-9+.-]*:\/\/(www\.)?/i, "").split("#")[0].split("?")[0].replace(/\/+$/, "").toLowerCase();
+}
 
 // One job, one key: its posting, else its company and role when it has both, else its own id.
 const keyOf = (s: Shown) => String(s.posting_url || (s.company && s.role ? `${s.company}|${s.role}` : s.id));
@@ -149,11 +175,13 @@ export function view(state: ApplyState): View {
   });
   for (const item of state.items) if (!items.has(keyOf(item))) items.set(keyOf(item), item);
   const jobs: Job[] = [];
+  const over: string[] = [];
   for (const key of new Set([...tiles.keys(), ...items.keys()])) {
     const tile = tiles.get(key);
     const item = items.get(key);
     const shown = tile ? { ...item, ...tile } : item!;
     if (!tile && item!.tone === "idle") continue;
+    if (tile ? tile.let_go : item!.let_go) over.push(...[shown.link, shown.posting_url].filter((link) => link !== undefined));
     if (tile ? tile.let_go : item!.let_go) continue; // not applying to it: its card goes, with its item once its tile moves on
     const c = classify(shown);
     if (item?.answered && (!tile || c.status === "todo")) continue; // answered in the window: it waits on the student no more
@@ -171,6 +199,7 @@ export function view(state: ApplyState): View {
       step: c.status === "filling" ? step(shown.doing) : undefined,
       since: sinceOf(shown),
       held: !!tile?.again && c.status !== "submitted",
+      letGo: tile && openForm(tile, c) && !tile.submitting && !tile.coding && !tile.sending ? `tile-${tile.worker}` : undefined,
       source: { ...shown, questions: item?.questions ?? tile?.questions },
       files: sentOf(tile, item),
     });
@@ -181,9 +210,10 @@ export function view(state: ApplyState): View {
     applied: jobs.filter((j) => j.status === "submitted"),
     stopped: jobs.filter((j) => j.status === "stopped"),
     queued: state.run?.queued ?? 0,
-    waiting: (state.run?.waiting ?? []).map((w) => ({ link: w.link, company: w.company || site(w.link), role: w.title || "", source: w })),
+    waiting: (state.run?.waiting ?? []).map(waits),
+    later: (state.run?.later ?? []).map(waits),
+    over,
     running: !!state.run?.mode,
-    held: jobs.filter((j) => j.held).length,
     full: fullAt(state, jobs),
   };
 }
@@ -390,29 +420,18 @@ export const addsJobs = (v: View, canStart: boolean) => canStart && !v.running;
 // form closes, often hours, and Find jobs was out of reach all that time.
 export const findsJobs = (canStart: boolean, canMatch: boolean) => canStart && canMatch;
 
-// What Find jobs says once its picks joined the run going.
-export const joinedWords = (n: number) => (n === 1 ? "Added 1 job to this run." : `Added ${n} jobs to this run.`);
+// What Find jobs says of its picks once a run is going: how many joined it, and how many it couldn't take, which wait
+// for it to end (they are on the Apply tab, with their Remove).
+export const joinedWords = ({ added = 0, later = 0 }: { added?: number; later?: number }) =>
+  [added > 0 && `Added ${plural(added, "job")} to this run.`, later > 0 && `${plural(later, "job starts", "jobs start")} when this run ends. See the Apply tab.`].filter(Boolean).join(" ");
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-// Stop applying's question, and its buttons. With jobs still waiting to start, Stop new ones only comes first: it
-// keeps every filled form open. A full Stop names the filled forms it closes, so none is lost unawares.
 // The open-form cap reached (rehearsal.OPEN_FORMS): nothing fills, jobs wait, and the to-dos fill every slot.
 function fullAt(state: ApplyState, jobs: Job[]): number | undefined {
   const cap = state.run?.open_forms;
   const working = jobs.some((j) => j.status === "filling" || j.status === "checking");
   return cap && (state.run?.queued ?? 0) > 0 && !working && jobs.filter((j) => j.ask).length >= cap ? cap : undefined;
-}
-
-export function stopWords(v: Pick<View, "held" | "queued">): { ask: string; newOnly?: string; all: string } {
-  const forms = plural(v.held, "filled form");
-  if (v.queued > 0)
-    return {
-      ask: !v.held ? "Stop starting new jobs? Nothing gets submitted." : v.held === 1 ? "Stop starting new jobs? Your filled form stays open." : `Stop starting new jobs? Your ${forms} stay open.`,
-      newOnly: "Stop new ones only",
-      all: v.held ? `Stop and close ${v.held === 1 ? "it" : `all ${v.held}`}` : "Stop everything",
-    };
-  return { ask: v.held ? `Stop? ${forms} waiting for you will close. Nothing gets submitted.` : "Stop every application? Nothing gets submitted.", all: "Stop" };
 }
 
 // The run's count under the heading: "3 of 10 done · 2 need you · 4 filling · 1 waiting". Only this run's jobs count:
@@ -475,6 +494,37 @@ export function needsYou(todo: Job[], now: number): Need[] {
   return [...rows.filter((r) => r.ready), ...rows.filter((r) => !r.ready)].map(({ ready: _, ...row }) => row);
 }
 
+// One job on the Apply tab: what it is doing, and its posting's address when that is a web link.
+// `letGo` and `remove` are what its Stop and its Remove name it by, when it has one; `job` is one with a form open, whose
+// live view it opens.
+export type Listed = { key: string; company: string; role: string; words: string; link?: string; letGo?: string; remove?: string; job?: Job; source: LogoFields };
+
+// A link the page may show: a web address only, since a run takes whatever link it is given.
+const web = (...links: (string | undefined)[]) => links.find((link) => /^https?:\/\/\S+$/i.test(link ?? ""));
+
+// The Apply tab. Filling Now: the forms being filled or checked. Needs You: those waiting on the student, as home
+// orders them. In the Queue: the run's jobs not started yet, which start by themselves, then those that wait for the
+// run to end, then the rest of the student's Auto Apply queue on WorkIt (`queue`), which they start. A queued job this
+// run has had already is told by its jobKey, so it never shows twice, whatever form of its link the run was given; one
+// that ended shows on home or Applied instead.
+export function inProgress(v: View, queue: Queued[], now: number): { filling: Listed[]; needs: Listed[]; queued: Listed[] } {
+  const row = (j: Job, words: string): Listed => ({ key: j.key, company: j.company, role: j.role, words, link: web(j.source.posting_url, j.source.link), letGo: j.letGo, job: j.letGo || j.held ? j : undefined, source: j.source });
+  const asks = (j: Job) => [ASKS_IN_WORDS[j.ask!], ago(j.since, now)].filter(Boolean).join(" · ");
+  const had = new Set([...[...v.working, ...v.todo, ...v.applied, ...v.stopped].flatMap((j) => [j.source.link ?? "", j.source.posting_url ?? ""]), ...v.over, ...[...v.waiting, ...v.later].map((w) => w.link)].map(jobKey));
+  const waiting = (w: Waits, words: string): Listed => ({ key: w.link, company: w.company, role: w.role, words, link: web(w.link), remove: w.link, source: w.source });
+  return {
+    filling: v.working.map((j) => row(j, working(j, now))),
+    needs: v.todo.map((j) => row(j, asks(j))),
+    queued: [
+      ...v.waiting.map((w) => waiting(w, "Waiting to start")),
+      ...v.later.map((w) => waiting(w, "Starts when this run ends")),
+      ...queue
+        .filter((q) => !had.has(jobKey(q.url)))
+        .map((q) => ({ key: `queue ${q.url}`, company: q.company || site(q.url), role: q.title ?? "", words: "In your WorkIt queue", link: web(q.url), source: q })),
+    ],
+  };
+}
+
 // The page's heading: what the student should do now, in a few words. Questions count one by one, since a job
 // asks each on its own card.
 export function headline(v: View): string {
@@ -498,6 +548,20 @@ export function submittedLine(v: Pick<View, "applied">): string {
   const n = v.applied.filter((j) => j.source.from !== "tracker").length;
   return n ? `${plural(n, "application")} submitted this run.` : "";
 }
+
+// Whether a form's live view takes the student's clicks and keys (Fix here): one held for them, but for a captcha, which
+// takes no relayed click. Any other is only watched.
+export const fixes = (job: Job) => !!job.held && job.ask !== "captcha";
+
+// The live view's lines (live.tsx).
+export const LIVE_OPENING = "Opening the form…";
+export const NO_FORM_OPEN = "No form is open for this one.";
+export const LIVE_WATCH = "Just watching. WorkIt is filling this form.";
+export const LIVE_CAPTCHA = "This form has a captcha. Open it in Chrome and do it there: only you can.";
+export const LIVE_FIX = "Click and type in the form. Nothing is sent unless you press the form's own Submit.";
+export const LIVE_SLOW = "This view is slow. For a smooth one, turn on WorkIt Auto Apply in System Settings, Privacy & Security, Screen & System Audio Recording. Then open the app again.";
+// Asked before a form is closed whose Submit the job site never confirmed.
+export const MAYBE_SENT = "You pressed Submit on this one, and the job site never confirmed it. It may have been sent. Close its form?";
 
 export const WAITING_FOR_SCREEN = "Waiting for the form's screen… It can take a minute the first time.";
 
