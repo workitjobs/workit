@@ -269,8 +269,14 @@ Bridge sends no challenge, so a new host waits 5 s and gives up.
   extension connects again 2 s after its port closes, so a stopped Chrome
   that is still up says hello again, and the next start of that Worker
   could take the dead Chrome's connection.
-- **Still open (Windows), in Google Chrome:** a Worker from the seed
-  says hello (`apply plain seed` ends with "Setup is done"), Chrome shows
+- **Checked in Google Chrome 158 (2026-11-29).** A Worker from the seed
+  said hello: `apply plain seed` ended with "Done: a real Worker said
+  hello with extension 0.3.0" and "Setup is done" (P8's "Done when").
+  Then a rehearsal with `worker_mode: plain` filled a Greenhouse form in
+  a Worker from that seed, 22 of 29 fields, in 165 s: the Apply window,
+  Resume, answers typed on the form and in the window, and the Tracker
+  write all worked.
+- **Still open (Windows), in Google Chrome:** Chrome shows
   no warning bar for the switch, the window the extension opens takes no
   focus, and that window holds no tab of the last session, after a stop
   and after a click on X of the Worker's window. Also not checked: the
@@ -382,6 +388,8 @@ decisions beside D17 and D18.
   run with `repair.max_per_day`) starts `npm` by its bare name, which is
   `npm.cmd` on Windows: `subprocess` finds only an `.exe` so. `claude`
   from npm is `claude.cmd` too; the native installer's `claude.exe` works.
+- **The Dock, in words** (found 2026-11-29). A rehearsal's first lines
+  say "open it from Apply in the Dock" on Windows too. Not fixed.
 - **Smooth tiles.** The Swift capture helper is the Mac's. Elsewhere a
   tile shows about 2 frames a second until `Page.startScreencast` (W6).
 - **Focus.** Off the Mac, the extension's `windows.focus` brings a Worker
@@ -532,11 +540,13 @@ says so.
    `>` in Windows PowerShell 5.1 writes UTF-16, which Apply can't read.
    Only a rehearsal or the window makes that folder, so first
    `mkdir -Force $HOME\.config\apply`. Then
-   `uv run apply rehearse https://job-boards.greenhouse.io/formlabsinternships/jobs/8223362`.
+   `uv run apply rehearse <link>`, with the link of an open job posting
+   on a Greenhouse company job board (the posting this step named until
+   2026-11-29 closed, and Apply skipped it: "Closed ... (HTTP 404)").
+   **Never press Submit on the held form: it sends a real application.**
    The Apply window opens behind your work (P12), the form fills and is
    held, and the window closes when you end the run. Then the same
-   command through cmd, `cmd /c "uv run apply rehearse
-   https://job-boards.greenhouse.io/formlabsinternships/jobs/8223362 >
+   command through cmd, `cmd /c "uv run apply rehearse <link> >
    run.log 2>&1"`: it ends as before, and `run.log` holds the "→" (P13). Windows
    PowerShell 5.1 would save the output again in its own encoding.
 6. **M2, plain Workers.** `worker_mode: plain` and `plain_chrome: testing`,
