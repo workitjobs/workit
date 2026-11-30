@@ -30,11 +30,11 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
   // Why the last run couldn't start or stopped: it ends with the window's page loaded again, here.
   const [ended, setEnded] = useState("");
   useEffect(() => void app.status?.().then((s) => setEnded(s.said && said(s.said)), () => {}), [app]);
-  const { filling, needs, queued } = inProgress(v, Array.isArray(queue) ? queue : [], now);
-  const going = filling.length > 0 || needs.length > 0;
+  const { filling, needs, ready, queued } = inProgress(v, Array.isArray(queue) ? queue : [], now);
+  const going = filling.length > 0 || needs.length > 0 || ready.length > 0;
   const screens = useScreens(app.frames, !looking && [...filling, ...needs].some((j) => j.job));
   const tiles = (title: string, jobs: Listed[]) => (
-    <ul aria-label={title} className="grid items-start gap-4" style={{ gridTemplateColumns: columns(Math.max(filling.length, needs.length)) }}>
+    <ul aria-label={title} className="grid items-start gap-4" style={{ gridTemplateColumns: columns(Math.max(filling.length, needs.length, ready.length)) }}>
       {jobs.map((job) => (
         <Tile key={job.key} job={job} screen={job.job && screens[job.job.worker!]} {...acts} />
       ))}
@@ -84,6 +84,12 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
         <>
           <Heading title="Needs You" count={needs.length} />
           {tiles("Needs You", needs)}
+        </>
+      )}
+      {ready.length > 0 && (
+        <>
+          <Heading title="Ready to Submit" count={ready.length} />
+          {tiles("Ready to Submit", ready)}
         </>
       )}
       {filling.length > 0 && (
