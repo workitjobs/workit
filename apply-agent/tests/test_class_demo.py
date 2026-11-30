@@ -26,3 +26,11 @@ class ClassDemo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_find_jobs_lists_the_demo_jobs_first_and_a_pick_runs_just_those():
+    shown = demo.matches()
+    assert [job["company"] for job in shown] == ["Immuta", "Shield AI", "Hermeus", "Rhombus"]
+    assert all(job["auto_apply"] and job["company_domain"] for job in shown)
+    assert [form for form, _, _ in demo.picked([shown[3]["url"], shown[0]["url"]])] == ["lever-rhombus", "lever-immuta"]
+    assert len(demo.picked(["https://example.com/other"])) == 5

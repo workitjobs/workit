@@ -378,7 +378,7 @@ def app(demo: bool = False) -> None:
             if demo:  # the class demo: Start runs the saved forms of apply.plain.demo, never a queued posting
                 from apply.plain import demo as showcase
 
-                app_window.run(board, start=showcase.in_app, name=showcase.named)
+                app_window.run(board, start=showcase.in_app, name=showcase.named, pinned=showcase.matches)
             else:
                 app_window.run(board, start=runs.run)
     finally:

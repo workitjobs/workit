@@ -202,6 +202,7 @@ DOMAINS = {"Immuta": "immuta.com", "Shield AI": "shield.ai", "Hermeus": "hermeus
            "Cohere": "cohere.com"}
 # The one the demo asks about: its form waits on this question until it is answered in the window.
 ASKED = "What is the earliest date you could start this internship?"
+ASKS = "lever-rhombus"  # the saved form that asks it
 # A saved form whose job site refused applications that day: it ends as one that didn't go through.
 REFUSED = ("ashby-cohere", "Cohere", "Software Engineer Intern")
 
@@ -269,10 +270,20 @@ def named(link: str) -> dict:
     return queued().get(link, {})
 
 
+def matches() -> list[dict]:
+    """The demo's jobs as Find jobs' first cards (app_window.Bridge's `pinned`), so a pick of them starts the demo:
+    the showcase's, never the one whose site refused it."""
+    today = time.strftime("%Y-%m-%dT00:00:00Z", time.gmtime())
+    return [{"url": link, **job, "logo_url": None, "id": f"demo-{k}", "page": link, "auto_apply": True,
+             "applied": False, "match": 97 - 3 * k, "highlights": None, "location": None, "location_label": None,
+             "work_style": None, "job_type": "internship", "experience_level": "student", "posted_at": today}
+            for k, (link, job) in enumerate(list(queued().items())[:len(SHOWCASE)])]
+
+
 def in_app(links: list[str], show: Callable[..., None], jobs: dict[str, str] | None = None,
            pace: float = 2.0, kind: str = "testing") -> None:
-    """The class demo inside WorkIt Auto Apply's own window (`apply app --demo`): Start on the Apply tab runs the
-    showcase's saved forms, whatever was queued (`links` and `jobs` go unused), on a board the window shows like
+    """The class demo inside WorkIt Auto Apply's own window (`apply app --demo`): Start runs the showcase's saved
+    forms of the demo links picked (`jobs` goes unused), every one when none was, on a board the window shows like
     any run's. It stays till Stop, so the room can look at every form once all have ended."""
     from apply import app_window
     from apply.dashboard import Dashboard
@@ -280,7 +291,7 @@ def in_app(links: list[str], show: Callable[..., None], jobs: dict[str, str] | N
 
     _no_record()
     profile = _student_profile()
-    forms = [*SHOWCASE, REFUSED]
+    forms = picked(links)
     workers = PlainWorkers(kind=kind)
     stopped = threading.Event()
     try:
@@ -297,11 +308,17 @@ def in_app(links: list[str], show: Callable[..., None], jobs: dict[str, str] | N
             board.logos(queued())  # after show, which hands the board the queue's own (none for the demo's links)
             for k in range(len(forms)):
                 threading.Thread(target=_show_one, args=(board, running[k], k, *forms[k], pace,
-                                                         k == len(SHOWCASE) - 1, profile), daemon=True).start()
+                                                         forms[k][0] == ASKS, profile), daemon=True).start()
                 time.sleep(pace / 2)
             stopped.wait()
     finally:
         workers.stop_all()
+
+
+def picked(chosen: list[str]) -> list[tuple[str, str, str]]:
+    """The demo's saved forms of the `chosen` links, in the order picked; all of them when none is the demo's."""
+    by_link = dict(zip(links(), [*SHOWCASE, REFUSED], strict=True))
+    return [by_link[link] for link in dict.fromkeys(chosen) if link in by_link] or [*SHOWCASE, REFUSED]
 
 
 def _student_profile() -> ApplicantProfile | None:
