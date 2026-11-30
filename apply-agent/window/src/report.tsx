@@ -11,6 +11,20 @@ import type { Job } from "./view.ts";
 
 const NOTE_MAX = 2000; // apply.report.NOTE_MAX
 
+// What a report's file holds, in plain words (apply.report's TEXT_FILES and SCREENSHOTS). Review Report names each part
+// by its file ("answers.json (4 KB)"); the student reads what it holds. A file not named here shows as it came.
+const FILE_WORDS: Record<string, string> = {
+  "answers.json": "The answers we filled in",
+  "essays.md": "The essays we wrote",
+  "verification.json": "The check against your WorkIt profile",
+  "asks.json": "What we asked the AI about the form",
+  "page.html": "The form page's code",
+  "form.png": "A picture of the form",
+  "after-submit.png": "A picture of the page after you submitted",
+};
+const inWords = (part: string) =>
+  part.replace(/^(\S+\.(?:json|md|html|png)) \((.+)\)$/, (whole, file: string, size: string) => (FILE_WORDS[file] ? `${FILE_WORDS[file]} (${size})` : whole));
+
 // The app's window has the methods and the categories; a Developer checkout's served one has neither.
 export const canReport = (app: App) => !!window.REPORT_CATEGORIES && !!app.review_report && !!app.send_report;
 
@@ -101,7 +115,7 @@ export function ReportForm({ id, label, app, open, close, at }: { id: string; la
           <p className="font-semibold">What goes to WorkIt, and nothing else:</p>
           <ul className="mt-1 list-disc pl-5 text-ink-muted">
             {parts.map((part) => (
-              <li key={part}>{part}</li>
+              <li key={part}>{inWords(part)}</li>
             ))}
           </ul>
         </div>

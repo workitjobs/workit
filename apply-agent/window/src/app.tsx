@@ -103,6 +103,17 @@ export function App({ bridge }: { bridge: Bridge }) {
   const finds = !!app.matches && page !== "add";
   return (
     <div className="min-h-dvh">
+      {/* Skip to Content comes first and shows only once focused, so a keyboard user steps past the top bar to the page.
+          It moves the focus itself: the window's page has no address of its own for a #content to go to. */}
+      {!looked && (
+        <a
+          href="#content"
+          onClick={(e) => (e.preventDefault(), document.getElementById("content")?.focus())}
+          className="sr-only rounded-control bg-panel text-label text-ink shadow-lift focus:not-sr-only focus:fixed focus:top-2 focus:left-(--lights) focus:z-50 focus:px-3 focus:py-2"
+        >
+          Skip to Content
+        </a>
+      )}
       {/* A form open over the page has every press and key: Tab never reaches a button behind it. */}
       <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 max-lg:gap-2 bg-app/90 pr-5 pl-(--lights) inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
         <button className="flex cursor-pointer items-center gap-2.5 text-subtitle whitespace-nowrap" onClick={() => setPage(main)}>
@@ -139,10 +150,10 @@ export function App({ bridge }: { bridge: Bridge }) {
             </Tab>
           )}
         </nav>
-        <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} fail={setToast} />
+        <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} running={v.running} fail={setToast} />
       </header>
       {/* Every page fills the window, at one width. */}
-      <main inert={!!looked} className={cx("flex flex-col px-6 pb-16", first && finds ? "pt-3" : "pt-10")}>
+      <main id="content" tabIndex={-1} inert={!!looked} className={cx("flex flex-col px-6 pb-16 outline-none!", first && finds ? "pt-3" : "pt-10")}>
         <Limit usage={usage} run={state?.run} />
         {lost && (
           <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">

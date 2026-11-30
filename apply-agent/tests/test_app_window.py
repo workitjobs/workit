@@ -925,6 +925,15 @@ def test_terms_and_privacy_holds_the_license_and_opens_only_its_own_pages(board,
     assert opened == [f"{workit.LIVE.web}/terms", f"{workit.LIVE.web}/privacy", app_window.NOTICES.as_uri()]
 
 
+def test_open_workit_opens_only_the_websites_own_pages(board):
+    """Fault: Open WorkIt or the empty bank's buttons opening nothing, or the page opening any address it is given."""
+    opened = []
+    bridge = Bridge(board, WorkIt(workit.LIVE), opened.append)
+    assert not bridge.open_workit("https://example.com") and not bridge.open_workit("/home") and opened == []
+    assert bridge.open_workit("home") and bridge.open_workit("resumes") and bridge.open_workit("experiences")
+    assert opened == [f"{workit.LIVE.web}/home", f"{workit.LIVE.web}/resumes", f"{workit.LIVE.web}/experiences"]
+
+
 def test_app_pages_stay_light():
     """The student page is light only, so the connect screen and first run never turn dark beside it."""
     for page in (app_window.sign_in_page(), app_window.first_run_page()):  # the student page's own screens

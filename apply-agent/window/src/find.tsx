@@ -9,6 +9,7 @@ import {
   CircleNotchIcon,
   ClockIcon,
   ClockUserIcon,
+  FileArrowUpIcon,
   LightningIcon,
   MagnifyingGlassIcon,
   MapPinIcon,
@@ -23,7 +24,7 @@ import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "
 import type { App, Filters, Match, MatchPage, Sort } from "./bridge.ts";
 import { FilterRow, STYLE_ICON } from "./find-filters.tsx";
 import { ago, facts, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, stageMark, STEPS, tier, topPicks, type List, type RunStage } from "./find-view.ts";
-import { Button, GLYPH, Logo, cx } from "./ui.tsx";
+import { Button, GLYPH, Logo, cx, useDismiss } from "./ui.tsx";
 import { jobKey, notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
@@ -247,11 +248,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
           {why}
         </p>
       )}
-      {list?.emptyBank && (
-        <p className="mb-3 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
-          You have no experiences on WorkIt yet, so WorkIt can't match jobs to you. Add them on WorkIt first. Until then, these are the newest jobs.
-        </p>
-      )}
+      {list?.emptyBank && <BankPrompt app={app} />}
       {(!list || shown.length > 0) && !error && (
         <div className="mb-2 flex min-h-8 items-center justify-between text-ink-meta">
           <span role="status">{!list && (!slow ? "Finding jobs that fit you…" : sort === "match" ? "Still scoring jobs against your experience. The first search can take up to a minute." : "Still reading the newest jobs.")}</span>
@@ -268,7 +265,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
           <Button onClick={() => setTries(tries + 1)}>Try Again</Button>
         </div>
       ) : !list ? (
-        [0, 1, 2].map((i) => <div key={i} className="mb-3 h-52 animate-pulse rounded-card border border-border bg-panel" />)
+        <CardsSkeleton />
       ) : !shown.length && !list.more ? (
         <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-panel px-4 py-8 text-center text-ink-meta">
           {list.jobs.length ? "That's every job here: the rest are hidden, saved or applied to." : picksOn(filters!) || filters!.q?.length ? "No jobs match these filters. Loosen one, or clear them all." : "No jobs yet. New jobs land here as companies post them."}
@@ -387,8 +384,8 @@ const Card = memo(function Card({ job, picked, stage, mark, toggle, hide, open }
           </button>
         </div>
         <div className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2 border-t border-border pt-3">
-          <Fact icon={<MapPinIcon />} title={f.places.join("\n")}>
-            {f.places.length > 1 ? `${f.places[0]} +${f.places.length - 1} more` : f.places[0]}
+          <Fact icon={<MapPinIcon />} title={f.places.length > 1 ? "" : undefined}>
+            {f.places.length > 1 ? <Places places={f.places} /> : f.places[0]}
           </Fact>
           <Fact icon={<ClockUserIcon />}>{f.type}</Fact>
           <Fact icon={<MoneyIcon />}>{f.pay}</Fact>
@@ -493,11 +490,131 @@ const Fact = ({ icon, title, children }: { icon: ReactNode; title?: string; chil
   children ? (
     <span title={title ?? String(children)} className="flex min-w-0 items-center gap-2 text-body [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-ink-muted">
       {icon}
-      <span className="truncate">{children}</span>
+      {typeof children === "string" ? <span className="truncate">{children}</span> : children}
     </span>
   ) : (
     <span className="h-5" />
   );
+
+// A job in more than one place shows the first, then "+2 more", which opens every place in a small list: on hover, a
+// press or a key. The first place truncates and "+N more" never does, so the way to the rest always shows. A press on
+// it, or in its list, never picks the card. The list sits under the sticky search (z-5) and over the cards below.
+function Places({ places }: { places: string[] }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useDismiss(open, () => setOpen(false), [root], button);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  // The mouse opens it after a short rest, and closes it a moment after it leaves, so crossing the gap keeps it open.
+  const later = (to: boolean) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setOpen(to), to ? 150 : 200);
+  };
+  const [first, ...rest] = places;
+  return (
+    <span ref={root} className="relative flex min-w-0 items-baseline gap-1" onMouseEnter={() => later(true)} onMouseLeave={() => later(false)} onClick={(e) => e.stopPropagation()}>
+      <span className="truncate">{first}</span>
+      <button
+        ref={button}
+        type="button"
+        aria-expanded={open}
+        aria-label={`${rest.length} more ${rest.length === 1 ? "place" : "places"}`}
+        className="shrink-0 cursor-pointer whitespace-nowrap text-brand-ink underline decoration-dotted underline-offset-2 hover:text-brand-hover"
+        onClick={() => (clearTimeout(timer.current), setOpen(!open))}
+      >
+        +{rest.length} more
+      </button>
+      {open && (
+        <span role="group" aria-label={`${places.length} places`} className="absolute top-full left-0 z-4 mt-1 w-max max-w-72 cursor-default rounded-card border border-border bg-panel p-3 shadow-lift">
+          <span className="block text-note text-ink-meta">{places.length} places</span>
+          <span role="list" className="mt-1.5 flex flex-col gap-1">
+            {places.map((place) => (
+              <span role="listitem" key={place}>
+                {place}
+              </span>
+            ))}
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+// An empty experience bank: WorkIt has nothing to score jobs against, so the list is the newest jobs. Its two ways to
+// fill the bank open on WorkIt, in the student's own browser; back in the window, the list is read again.
+function BankPrompt({ app }: { app: App }) {
+  const go = (page: "resumes" | "experiences") => void app.open_workit?.(page).catch(() => {});
+  return (
+    <section aria-labelledby="find-bank" className="mb-3 rounded-card border border-border-surface bg-panel p-4">
+      <h2 id="find-bank" className="text-subtitle">
+        Add Your Experiences
+      </h2>
+      <p className="mt-1 text-ink-meta">You have no experiences on WorkIt yet, so WorkIt can't match jobs to you. Upload a resume to fill them in, or tell WorkIt about one thing you did. Until then, these are the newest jobs.</p>
+      {app.open_workit && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button tone="primary" size="sm" onClick={() => go("resumes")}>
+            <FileArrowUpIcon aria-hidden className="size-4" />
+            Upload a Resume
+            <ArrowSquareOutIcon aria-hidden className="size-3.5" />
+          </Button>
+          <Button size="sm" onClick={() => go("experiences")}>
+            <PlusIcon aria-hidden className="size-4" />
+            Add What You Did
+            <ArrowSquareOutIcon aria-hidden className="size-3.5" />
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Four cards in the job card's own shape while the first page is read: the logo tile; the badge, title and company;
+// the ruled facts in their 20px rows; the ruled buttons; and the match tile with its ring. The status line above says
+// what is happening, so these are hidden from screen readers.
+function CardsSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col gap-3">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="flex rounded-card border border-border-surface bg-panel">
+          <div className="flex min-w-0 flex-1 flex-col p-4">
+            <div className="flex items-start gap-3">
+              <Bone className="size-20 shrink-0" />
+              <div className="flex-1 space-y-2">
+                <Bone className="h-6 w-32 rounded-full" />
+                <Bone className="h-6 w-2/3" />
+                <Bone className="h-4 w-1/3" />
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2 border-t border-border pt-3">
+              {[0, 1, 2, 3, 4, 5].map((f) => (
+                <span key={f} className="flex h-5 items-center">
+                  <Bone className="h-3.5 w-4/5" />
+                </span>
+              ))}
+            </div>
+            <div className="mt-auto pt-3">
+              <div className="flex justify-end gap-2 border-t border-border pt-3">
+                <Bone className="h-9 w-28" />
+                <Bone className="h-9 w-40" />
+              </div>
+            </div>
+          </div>
+          <div className="flex w-60 shrink-0 p-2">
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-card bg-well px-4 py-3">
+              <Bone className="size-22 rounded-full" />
+              <Bone className="h-4 w-24" />
+              <Bone className="h-3 w-36" />
+              <Bone className="h-3 w-32" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const Bone = ({ className }: { className: string }) => <span className={cx("block animate-pulse rounded-control bg-ink/6 motion-reduce:animate-none", className)} />;
 
 function Ring({ score }: { score: number | null }) {
   const r = (64 - 5) / 2;

@@ -3,7 +3,7 @@
 //   window, app_window.SHIM carries each fetch to Dashboard.respond, with no port; a window
 //   dashboard.py serves gets the same calls over its own address.
 // - app methods: app_window.Bridge's js_api methods (queue, applied, matches and its filters, start, status, usage, account, settings_state and what
-//   Settings changes, legal, review_report, send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
+//   Settings changes, legal, open_workit, review_report, send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
 //   A Developer checkout's window has none, so the page shows the run as it is.
 // There is no pretend Apply: the page runs only in Apply's window, and is tested there (`uv run apply app`). A mock
 // gave a second way to test that never met the real Apply, and its fixtures shipped in every app's page (2026-11-28).
@@ -131,6 +131,9 @@ export type App = Partial<{
   set_best_model(on: boolean): Promise<unknown>;
   legal(): Promise<Legal>;
   open_legal(page: "terms" | "privacy" | "notices"): Promise<boolean>;
+  // A page of WorkIt's website in the student's own browser: its home (Open WorkIt), or where an empty experience bank
+  // fills (Find jobs). False: it opened nothing.
+  open_workit(page: "home" | "resumes" | "experiences"): Promise<boolean>;
   sign_out(): Promise<{ said?: string }>; // the window then shows the sign-in page
   remove_data(): Promise<{ said?: string }>;
   // A job's posting in the student's own browser: only a link a tile or item of this run lists. False: it opened nothing.
@@ -190,7 +193,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

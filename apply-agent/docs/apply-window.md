@@ -285,15 +285,20 @@ docstring first.
 - **The profile menu** (`window/src/account.tsx`, 2026-11-29) is the last
   thing in the header, as on the website (`account-menu.tsx`): the
   student's photo or initials, which opens on their name and email,
-  Settings and Sign Out. Settings has no tab in the header.
+  Open WorkIt, Settings and Sign Out. Settings has no tab in the header.
+  Open WorkIt opens WorkIt's home in the student's own browser
+  (`Bridge.open_workit`, 2026-11-30), where the rest of WorkIt is.
   `Bridge.account` gives the name and email (`WorkIt.account`, read once)
   and `Bridge.photo`, a call of its own so a slow photo never holds the
   name back, the photo as a `data:` URI. Never hand the page the photo's signed
   Supabase link: the window's own requests are not pinned, and
   `WorkIt.photo`'s go through `workit._send`, which is (D28), with no
   session on them. Without an answer from WorkIt the button shows a person
-  and the menu still has both rows. A Sign Out that is refused (a run is
-  going) says why in the toast.
+  and the menu still has its rows. **While a run goes, Sign Out is off,
+  with the reason under it** (2026-11-30): Apply refuses it then
+  (`Bridge.sign_out`). The menu asks `Bridge.status` as it opens, which
+  knows of a run before its board does. A Sign Out that is refused anyway
+  says why in the toast.
 - **The top bar shows the Safety level** (`settings.tsx`'s `Mode`), with
   Settings' own list to change it and its info icon. The window keeps the
   settings once (`useSettings`), for the top bar and Settings alike, so the
@@ -315,6 +320,11 @@ docstring first.
   (32px), all in `ui.tsx`. "Watch", "Report a problem" and "Show" were 14px
   tall, and a card's close 21px. Set a Button's height and text by its
   `size`, never by a class: `h-8` beside its `h-9` did nothing.
+- **Skip to Content** (2026-11-30) is the page's first link. It shows
+  only once Tab reaches it, and moves the focus past the top bar to the
+  page (`main#content`). It moves the focus itself: the window's page has
+  no address for `#content` to go to. While a form is open over the page,
+  it is gone, as the rest is (`inert`).
 - **The top bar's tabs** are `app.tsx`'s `Tab`, colored as `side-nav.tsx`'s
   items. The bar's rule is an inset shadow: a border takes a pixel off the
   bar, and its content sat half a pixel above the Mac's buttons.
@@ -682,6 +692,30 @@ for a student, not from `dashboard_page.py`.
     fails offers Try Again, in the row and in All Filters.
   - **Each card is drawn again only when its own job changes** (`memo`): the
     window's state comes each second, over every page loaded.
+  - **While the first page is read, four cards in a job card's shape
+    hold its place** (`CardsSkeleton`, 2026-11-30): its logo tile, its
+    lines, its facts, its buttons and its match ring, so the list lands
+    where they were. The status line above them still says what is
+    going on, and past a few seconds that scoring can take a minute.
+    Three plain grey boxes stood there before.
+  - **On a narrow window the filter row loses facets, not lines**
+    (`STEPS` in `find-filters.tsx`, 2026-11-30): Job Type goes first, then
+    Workplace, Role and Location, each at the row width it needs, measured
+    in the window's type with room for Clear. The row stays one line, and
+    All Filters still has every facet. A longer label moves the widths. The
+    smallest window (900 px) shows all four.
+  - **A job in more than one place shows the first, then "+2 more"**
+    (`Places`, 2026-11-30). A rest of the mouse on it, a press or Enter
+    opens every place in a small list; a press outside or Escape closes it.
+    A press on it never picks the card. It showed all places only in a
+    tooltip before.
+  - **An empty experience bank is a card with two buttons** (`BankPrompt`,
+    2026-11-30) over the newest jobs: Upload a Resume and Add What You Did
+    open WorkIt's Resumes and Experiences pages in the student's own browser
+    (`Bridge.open_workit`, which opens only `home`, `resumes` and
+    `experiences`). Back in the window, the list is read again (`emptyBank`
+    above). It was one line that said to add experiences on WorkIt, with
+    no way there.
   - A card's click or Add to Auto Apply picks it, Add my top 5 picks the
     first five, and Start applying runs the picked links through
     `Bridge.start`, as ticked queued jobs run. Find jobs stays in the
@@ -966,7 +1000,7 @@ for a student, not from `dashboard_page.py`.
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
   `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
   `Dashboard.respond`. `app`: `app_window.Bridge`'s `js_api` methods (`queue`, `applied`, `matches`, `start`,
-  `status`, `usage`, `account`, `photo`, `settings_state` and Settings' own, `review_report`, `send_report`), feature-detected at
+  `status`, `usage`, `account`, `photo`, `settings_state` and Settings' own, `open_workit`, `review_report`, `send_report`), feature-detected at
   `pywebviewready`; it never settles in a window that has none. With no
   `window.APPLY_TOKEN` the page only says it runs in Apply's window: there
   is no pretend Apply (2026-11-28). `src/mock.ts` and `npm run dev` gave a
@@ -978,7 +1012,11 @@ for a student, not from `dashboard_page.py`.
   `student_page` puts in from `report.CATEGORIES`), what happened, whether
   to include what was filled in and the log (ticked), and whether WorkIt
   may email the student. Review Report lists what goes; Send Report sends
-  that, named by the same id. A changed answer hides Send Report, and the
+  that, named by the same id. The list names each file by what it holds
+  ("The answers we filled in (4 KB)", `FILE_WORDS`, 2026-11-30), not by
+  its file name: a student can't read `answers.json`. A new file in
+  `report.TEXT_FILES` or `SCREENSHOTS` gets its words there, or shows by
+  its name. A changed answer hides Send Report, and the
   form is held still while a press is answered. A row's form opens under
   the row, so its logo and button stay where they were. Settings has the
   same form (`ReportForm`) with no Application, its id `""`. The Chromium test

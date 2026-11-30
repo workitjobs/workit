@@ -189,7 +189,8 @@ def settings(page):
 
 def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(monkeypatch):
     """Fault: the top bar's profile shows no photo or initials, or its menu another account, stays open past a press
-    outside or Escape, or a Sign Out that was refused says nothing."""
+    outside or Escape, Open WorkIt opens nothing, a Sign Out that was refused says nothing, or Sign Out can be pressed
+    while a run goes with no reason given."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -197,12 +198,14 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
     who, photo = {"name": "Test Ada Person", "email": "test.person@example.com"}, [None]
     answers = {"queue": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
                "sign_out": {"error": "A run is going: close its forms first."}}
-    calls, errors = [], []
+    calls, errors, browsed = [], [], []
     with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         bridge = Bridge(board, WorkIt(workit.LIVE))
 
         def call(name, args):
             calls.append(name)
+            if name == "open_workit":
+                browsed.append(args)
             if name in ("request", "settings_state"):
                 return getattr(bridge, name)(*args)
             return who if name == "account" else photo[0] if name == "photo" else answers.get(name, NOTHING.get(name, {}))
@@ -225,12 +228,12 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
         assert not page.locator("nav").get_by_text("Settings").count()  # the menu's alone
         profile.click()
         assert page.is_visible("text=Test Ada Person") and page.is_visible("text=test.person@example.com")
-        assert page.get_by_role("menuitem").all_inner_texts() == ["Settings", "Sign Out"]
+        assert page.get_by_role("menuitem").all_inner_texts() == ["Open WorkIt", "Settings", "Sign Out"]
         page.keyboard.press("Escape")
         assert not page.get_by_role("menu").count()
         # By keyboard: the arrows reach each row, around the end too.
         page.keyboard.press("Enter")
-        for row in ("Settings", "Sign Out", "Settings"):
+        for row in ("Open WorkIt", "Settings", "Sign Out", "Open WorkIt"):
             page.keyboard.press("ArrowDown")
             assert page.evaluate("document.activeElement.innerText") == row
         page.mouse.click(300, 700)  # a press outside
@@ -246,6 +249,16 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
         page.get_by_role("menuitem", name="Sign Out").click()
         page.wait_for_selector("text=WorkIt is already applying.", timeout=5000)
         assert calls.count("sign_out") == 1 and not page.get_by_role("menu").count()
+        profile.click()
+        page.get_by_role("menuitem", name="Open WorkIt").click()
+        assert browsed == [["home"]] and not page.get_by_role("menu").count()
+        # A run going, which Apply knows of before its board: Sign Out is off, and says why.
+        answers["status"] = {"running": True, "said": ""}
+        profile.click()
+        page.wait_for_selector("#sign-out-why", timeout=5000)
+        assert page.get_by_role("menuitem", name="Sign Out").is_disabled()
+        page.keyboard.press("Escape")
+        answers["status"] = {"running": False, "said": ""}
         # A photo stands in for the initials.
         photo[0] = f"data:image/png;base64,{pixel}"
         page = opened()
@@ -255,7 +268,7 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
         who["error"] = "WorkIt Auto Apply couldn't read your account."
         page = opened()
         page.get_by_role("button", name="Account menu").click(timeout=5000)
-        assert page.get_by_role("menuitem").all_inner_texts() == ["Settings", "Sign Out"]
+        assert page.get_by_role("menuitem").all_inner_texts() == ["Open WorkIt", "Settings", "Sign Out"]
         browser.close()
     assert errors == []
 

@@ -87,8 +87,11 @@ export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filt
   );
   const pick = (name: FilterName, values: string[]) => set({ ...filters, [name]: values });
   const picks = picksOn(filters);
+  // On a narrow window the facets step out one at a time, from the right, rather than wrap to a second line (STEPS).
+  // All Filters holds every facet, and counts their picks. A container, so the facets step out on the row's own width,
+  // not the window's.
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="@container mt-3 flex items-center gap-2">
       <Facet label={SORTS.find((s) => s.value === sort)!.label} name="Sort" Icon={ArrowsDownUpIcon}>
         {(close) =>
           SORTS.map((s) => (
@@ -99,10 +102,10 @@ export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filt
           ))
         }
       </Facet>
-      <Facet label="Location" Icon={MapPinIcon} count={filters.location?.length} disabled={!options.locations.length && !failed}>
+      <Facet label="Location" Icon={MapPinIcon} count={filters.location?.length} disabled={!options.locations.length && !failed} className={STEPS.location}>
         {() => (failed ? retry : <Places options={options.locations} values={filters.location ?? []} set={(v) => pick("location", v)} />)}
       </Facet>
-      <Facet label="Role" Icon={UserIcon} count={(filters.role?.length ?? 0) + (filters.custom_role?.length ?? 0)} disabled={!options.roles.length && !filters.custom_role?.length && !failed}>
+      <Facet label="Role" Icon={UserIcon} count={(filters.role?.length ?? 0) + (filters.custom_role?.length ?? 0)} disabled={!options.roles.length && !filters.custom_role?.length && !failed} className={STEPS.role}>
         {() => failed ? retry : (
           <Searched
             placeholder="Search roles"
@@ -115,10 +118,10 @@ export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filt
           />
         )}
       </Facet>
-      <Facet label="Workplace" Icon={BuildingOfficeIcon} count={filters.work_style?.length}>
+      <Facet label="Workplace" Icon={BuildingOfficeIcon} count={filters.work_style?.length} className={STEPS.workplace}>
         {() => WORKPLACE.map((o) => <Tick key={o.value} option={o} Icon={STYLE_ICON[o.value]} values={filters.work_style ?? []} set={(v) => pick("work_style", v)} />)}
       </Facet>
-      <Facet label="Job Type" Icon={ClockUserIcon} count={filters.job_type?.length}>
+      <Facet label="Job Type" Icon={ClockUserIcon} count={filters.job_type?.length} className={STEPS.jobType}>
         {() => JOB_TYPE.map((o) => <Tick key={o.value} option={o} values={filters.job_type ?? []} set={(v) => pick("job_type", v)} />)}
       </Facet>
       <div className="ml-auto flex items-center gap-2">
@@ -146,17 +149,28 @@ export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filt
   );
 }
 
+// The row width each facet needs to show: Sort, the facets up to it, Clear and All Filters, with their gaps. Each
+// leaves room for Clear whether it shows or not, so a pick never pushes a facet out. Measured in the window's own
+// type (2026-11-30: Sort 136px, each facet 128 to 132, Clear with All Filters 136, gaps 8), with a little to spare: a
+// longer label moves them. The smallest window (900px) shows all four.
+const STEPS = {
+  location: "hidden @min-[26.5rem]:block",
+  role: "hidden @min-[35rem]:block",
+  workplace: "hidden @min-[44rem]:block",
+  jobType: "hidden @min-[52.5rem]:block",
+};
+
 const ROW = "flex w-full cursor-pointer items-center justify-between gap-3 rounded-control px-2 py-2 text-left hover:bg-hover";
 
 // A filter's button and the list it opens: a press outside or Escape closes it. A closed one with a pick takes the
 // brand tint.
-function Facet({ label, name = label, Icon, count = 0, disabled, children }: { label: string; name?: string; Icon: Icon; count?: number; disabled?: boolean; children: (close: () => void) => ReactNode }) {
+function Facet({ label, name = label, Icon, count = 0, disabled, className, children }: { label: string; name?: string; Icon: Icon; count?: number; disabled?: boolean; className?: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useDismiss(open, () => setOpen(false), [root], button);
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className={cx("relative", className)}>
       <button
         ref={button}
         disabled={disabled}

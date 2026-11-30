@@ -98,6 +98,8 @@ INBOX_EVERY = 2.0
 CLOSE_GUARD_EVERY = 1.0  # how often the quit question's count of held forms is read again (guard_close)
 PID_NOTE = HOME / "app.pid"
 LINK = re.compile(r"^https?://\S+$")
+# The website's pages the window opens in the default browser (Bridge.open_workit), by their path.
+WORKIT_PAGES = ("home", "resumes", "experiences")
 
 
 def _light(style: str) -> str:
@@ -706,6 +708,14 @@ class Bridge:
             self._open_link(NOTICES.as_uri())
         else:
             return False
+        return True
+
+    def open_workit(self, page: str) -> bool:
+        """A page of WorkIt's website in the default browser: its home (the account menu's Open WorkIt), or where an
+        empty experience bank fills (Find jobs' Upload a Resume and Add What You Did). Any other page opens nothing."""
+        if page not in WORKIT_PAGES:
+            return False
+        self._open_link(f"{self._client.site.web}/{page}")
         return True
 
     def sign_out(self) -> dict:
