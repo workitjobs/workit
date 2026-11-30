@@ -374,6 +374,42 @@ def test_a_careers_page_with_a_greenhouse_job_is_filled_on_greenhouse(company, u
     assert (job_of(behind.url)["board"], job_of(behind.url)["job"]) == (board, job)
 
 
+class PageNamesBoard(BoardsOnly):
+    """IXL's careers site: its own form, which calls Greenhouse's job API for the board its name doesn't guess."""
+
+    def __init__(self, page: str, jobs: dict[str, str]):
+        super().__init__(jobs)
+        self.page = page
+
+    def fetch(self, url, body=None):
+        if "boards-api.greenhouse.io" not in url:
+            self.fetched.append(url)
+            return self.page.encode()
+        return super().fetch(url, body)
+
+
+def test_a_careers_page_that_names_its_board_is_filled_on_that_board():
+    """KAN-980: IXL's apply page is its own form on Greenhouse's API, its board `ixllearning`, which "IXL" and
+    ixl.com don't guess: the page's own calls name it."""
+    url = "https://www.ixl.com/company/careers/apply?gh_jid=8963039002"
+    page = ('<script>fetch("https://boards-api.greenhouse.io/v1/boards/ixllearning/jobs/8963039002?questions=true")'
+            '</script>')
+    site = PageNamesBoard(page, {"ixllearning": "8963039002"})
+
+    behind = board_behind(Posting("p", "IXL", "Software Engineer, Intern", url), site)
+
+    assert behind.url == "https://job-boards.greenhouse.io/embed/job_app?for=ixllearning&token=8963039002"
+    assert url in site.fetched  # read once the guesses missed
+
+
+def test_a_board_a_page_names_is_kept_only_if_greenhouse_has_the_job():
+    url = "https://www.ixl.com/company/careers/apply?gh_jid=8963039002"
+    page = '<script src="https://boards.greenhouse.io/embed/job_board/js?for=otherco"></script>'
+    posting = Posting("p", "IXL", "Intern", url)
+
+    assert board_behind(posting, PageNamesBoard(page, {})) == posting
+
+
 def test_a_careers_page_whose_board_is_not_found_stays_as_it_is():
     posting = Posting("p", "Mystery Co", "Intern", "https://mystery.example/jobs?gh_jid=123")
 
