@@ -163,7 +163,9 @@ def tile(target: str, seconds: float = 300, kind: str | None = None, show: Calla
 
 
 def _filled(page, target: str, url: str, real_url: str, profile: ApplicantProfile | None = None) -> list[str]:
-    """Fill the saved form on `page` as `profile` (default Test Person); the read-back, as lines."""
+    """Fill the saved form on `page` as `profile` (default Test Person), with ESSAYS for a given profile; the
+    read-back, as lines."""
+    given = profile is not None
     profile = profile or ApplicantProfile.load(SAMPLE / "applicant-profile.yaml")
     site = fill_engine.job_of(real_url)["site"]
     try:
@@ -173,6 +175,9 @@ def _filled(page, target: str, url: str, real_url: str, profile: ApplicantProfil
     posting = Posting(target, "Saved form", "Intern", real_url)
     planned = fill_engine.plan(questions, posting, profile)
     answers = {name: value for name, value in planned.answers.items() if value not in (None, "")}
+    if given:  # the student's own essays, as Apply drafts them from their story bank before a real run
+        answers |= {q.name: text for q in questions for start, text in ESSAYS.get(target, {}).items()
+                    if q.label.startswith(start) and q.name not in answers}
     left = []
     for _ in range(5):  # a field that needs the job system's live API (Lever's location search) is left
         try:
@@ -196,9 +201,43 @@ def _filled(page, target: str, url: str, real_url: str, profile: ApplicantProfil
 
 # The class demo (`apply plain showcase`): saved copies of real postings, each with the company and role it was for.
 SHOWCASE = [("lever-immuta", "Immuta", "Software Engineer Intern"), ("lever-shieldai", "Shield AI", "Software Engineer Intern"),
-            ("lever-hermeus", "Hermeus", "Software Engineering Intern"), ("lever-rhombus", "Rhombus", "Software Engineer Intern")]
+            ("lever-belvedere", "Belvedere Trading", "Software Engineer Intern"), ("lever-rhombus", "Rhombus", "Software Engineer Intern")]
+# Lisul's written answers for the demo's saved forms, by the start of each question's label: what Apply drafts from his
+# story bank in a real run, written out so the demo never waits on a model.
+ESSAYS = {
+    "lever-shieldai": {
+        "Tell us about your two strongest technical accomplishments": (
+            "First, at Clever Devices I pitched, led and built a computer-vision depot bus tracker: a YOLOv8 model with "
+            "OCR, homography and tracking that follows buses through the depot. I got it approved by the CTO and split "
+            "the work across a 13-intern team, and Clever Devices later rolled it out. Second, I wrote nearly all of "
+            "Stony Brook IEEE's 2025-26 Micromouse firmware in C++ on a Raspberry Pi Pico: a 100 Hz control loop with "
+            "linear and rotational PID across both cores, encoder-fed turns that keep speed through corners, and a new "
+            "A* planner with diagonal paths. Both are autonomy under real constraints, which is what draws me to "
+            "Shield AI."),
+        "Shield AI's mission is to protect": (
+            "Pursuing excellence. On Micromouse, the old robot stopped and spun in place on every turn. Instead of "
+            "tuning around it, I rewrote the firmware, gave rotation encoder feedback, and measured every turn until "
+            "it landed within about a degree. Leading as a servant shows up too: on a 13-intern team at Clever "
+            "Devices, I pitched our project, gave each intern a real piece to own, and took the integration and "
+            "debugging myself."),
+        "If you're interested in software development roles": (
+            "I wrote the Micromouse robot's firmware in C++ for the Raspberry Pi Pico (RP2040): dual-core control "
+            "loops, linear and rotational PID, sensor drivers with validated IMU packets, and an A* path planner with "
+            "diagonal moves. I also write C and assembly in Stony Brook's systems courses."),
+    },
+    "lever-belvedere": {
+        "Why do you want to work for Belvedere Trading": (
+            "I like problems where speed and correctness both matter, and trading systems are the sharpest version of "
+            "that. My Micromouse firmware runs a 100 Hz control loop where a late or wrong answer crashes the robot, "
+            "and the part I enjoyed most was squeezing out latency and errors. Belvedere builds its own trading "
+            "technology in-house, and I want to learn how a team builds software that is both that fast and that "
+            "reliable."),
+        "School Major": "Computer Science",
+        "What date are you available to begin employment": "May 2027",
+    },
+}
 # Each demo company's own website, where its logo comes from (logo.ts: Brandfetch's icon by domain), as WorkIt's queue gives it.
-DOMAINS = {"Immuta": "immuta.com", "Shield AI": "shield.ai", "Hermeus": "hermeus.com", "Rhombus": "rhombus.com",
+DOMAINS = {"Immuta": "immuta.com", "Shield AI": "shield.ai", "Belvedere Trading": "belvederetrading.com", "Rhombus": "rhombus.com",
            "Cohere": "cohere.com"}
 # The one the demo asks about: its form waits on this question until it is answered in the window.
 ASKED = "What is the earliest date you could start this internship?"
