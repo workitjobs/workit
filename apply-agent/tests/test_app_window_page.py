@@ -997,7 +997,8 @@ def test_fix_here_sends_the_students_clicks_keys_picks_and_files_to_the_held_for
 
 def test_no_key_reaches_the_card_behind_a_form_that_is_watched(monkeypatch):
     """Fault: a form is watched over a question, and a key typed there answers the question, or skips its card, unseen;
-    Escape leaves the student in the view; or a captcha's form says WorkIt is filling it, with no way to do it."""
+    Escape leaves the student in the view; or a captcha's form says WorkIt is filling it, with no way to do it. Or one
+    click on a choice sends it before Save, or the focus falls to the page once the answer is saved."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -1006,7 +1007,7 @@ def test_no_key_reaches_the_card_behind_a_form_that_is_watched(monkeypatch):
             sync_playwright() as playwright:
         board.run(mode="rehearsal")
         board.update(0, company="Acme", role="Intern", status="missing fact", posting_url="https://j/1", again=True,
-                     missing=["Do you need sponsorship?"], choices={"Do you need sponsorship?": ["Yes", "No"]},
+                     missing=["Do you need sponsorship?"], choices={"Do you need sponsorship?": {"kind": "select", "options": ["Yes", "No"]}},
                      why="Do you need sponsorship?")
         board.update(1, company="Beta", role="Analyst", status="filling", posting_url="https://j/2")
         board.update(2, company="Gamma", role="Tester", status="handoff", captcha=True, resume={"ok": True}, why="a captcha",
@@ -1045,6 +1046,15 @@ def test_no_key_reaches_the_card_behind_a_form_that_is_watched(monkeypatch):
         assert form.get_by_role("button", name="Open in Chrome").is_visible()
         page.keyboard.press("Escape")
         form.wait_for(state="detached", timeout=5000)
+
+        page.get_by_role("button", name="Answer: Acme, Intern").click()
+        page.get_by_role("button", name="Yes", exact=True).click(timeout=5000)
+        page.wait_for_timeout(300)
+        assert answers == []  # a click picks; only Save sends
+        page.get_by_role("button", name="Save", exact=True).click()
+        page.wait_for_selector("h2:has-text('Saved')", timeout=5000)
+        assert len(answers) == 1 and "Yes" in map(str, answers[0])
+        assert page.evaluate("document.activeElement.tagName") == "H2"  # the next step's title, not the page
         browser.close()
     assert errors == []
 

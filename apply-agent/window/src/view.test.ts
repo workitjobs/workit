@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working } from "./view.ts";
+import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -498,6 +498,13 @@ test("a run whose board never showed brings the queue back, saying why it didn't
   );
   assert.equal(notStarted({ running: false, said: "The run stopped: KeyError: 'x'" }), "Applying stopped because something went wrong. Press Start to try again.");
   assert.equal(notStarted(new Error("Apply didn't take that.")), "Your applications didn't start. Press Start to try again."); // status() itself failed
+});
+
+test("only a run stopped for want of Google Chrome brings the Download Chrome notice", () => {
+  // Fault: Chrome missing shows as a plain line with no way to get it, or another refusal gets the Chrome notice.
+  assert.ok(chromeMissing(notStarted({ running: false, said: "Google Chrome isn't installed. Install it." })));
+  assert.ok(!chromeMissing(notStarted({ running: false, said: "The run stopped: KeyError: 'x'" })));
+  assert.ok(!chromeMissing(""));
 });
 
 test("an Essay fact's card never says its answer is used on every application", () => {

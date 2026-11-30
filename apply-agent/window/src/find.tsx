@@ -24,8 +24,8 @@ import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "
 import type { App, Filters, Match, MatchPage, Sort } from "./bridge.ts";
 import { FilterRow, STYLE_ICON } from "./find-filters.tsx";
 import { ago, facts, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, stageMark, STEPS, tier, topPicks, type List, type RunStage } from "./find-view.ts";
-import { Button, GLYPH, Logo, cx, useDismiss } from "./ui.tsx";
-import { jobKey, notStarted, STARTING_WAIT, type View } from "./view.ts";
+import { Button, GLYPH, Logo, cx, useDismiss, ChromeNotice } from "./ui.tsx";
+import { jobKey, notStarted, STARTING_WAIT, type View, chromeMissing } from "./view.ts";
 import { said } from "./words.ts";
 
 // What Find jobs last showed: coming back finds the same list, every page of it until it is FRESH_FOR old, with the
@@ -243,11 +243,14 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
         </div>
         <FilterRow app={app} filters={filters ?? NO_FILTERS} set={setFilters} sort={sort} setSort={setSort} />
       </div>
-      {why && (
-        <p role="alert" className="mb-3 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
-          {why}
-        </p>
-      )}
+      {why &&
+        (chromeMissing(why) ? (
+          <ChromeNotice line={why} className="mb-3" />
+        ) : (
+          <p role="alert" className="mb-3 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
+            {why}
+          </p>
+        ))}
       {list?.emptyBank && <BankPrompt app={app} />}
       {(!list || shown.length > 0) && !error && (
         <div className="mb-2 flex min-h-8 items-center justify-between text-ink-meta">

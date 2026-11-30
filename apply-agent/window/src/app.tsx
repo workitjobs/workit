@@ -5,8 +5,8 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { AccountMenu } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
-import type { App as AppMethods, Bridge, Queued, Usage } from "./bridge.ts";
-import { TodoCard } from "./cards.tsx";
+import type { App as AppMethods, Bridge, Queued, Usage, AppliedJob } from "./bridge.ts";
+import { TodoCard, FocusFollows } from "./cards.tsx";
 import { Find } from "./find.tsx";
 import { LiveForm } from "./live.tsx";
 import { Progress } from "./progress.tsx";
@@ -15,8 +15,8 @@ import { topOnSwitch } from "./scroll.ts";
 import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
-import { Button, GLYPH, Logo, cx, pressed, useNow } from "./ui.tsx";
-import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
+import { Button, GLYPH, Logo, cx, pressed, useNow, ChromeNotice } from "./ui.tsx";
+import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working, appliedJobs, chromeMissing } from "./view.ts";
 import { said } from "./words.ts";
 
 type Fail = (message: string) => void;
@@ -321,15 +321,26 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; o
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
   }, [more, i, v]);
+  // Whether the focus is in the to-do card, so the next step's title takes it once a step ends (cards.tsx's Title).
+  // Read from where the focus lands, never from a blur: a button removed with its step fires none in WKWebView.
+  const card = useRef<HTMLDivElement>(null);
+  const follows = useRef(false);
+  useEffect(() => {
+    const landed = (e: FocusEvent) => void (follows.current = !!card.current?.contains(e.target as Node));
+    document.addEventListener("focusin", landed);
+    return () => document.removeEventListener("focusin", landed);
+  }, []);
   return (
     <>
       <h1 className="text-heading">{headline(v)}</h1>
       {runLine(v) && <p className="mt-1 text-body text-ink-meta">{runLine(v)}</p>}
       {v.todo.length ? (
         <>
-          <div className="mt-5">
-            <TodoCard job={v.todo[i]} bridge={bridge} app={app} look={look} at={kin(v.todo, i).indexOf(i)} of={kin(v.todo, i).length} skip={() => go(i + 1)} fail={fail} />
-          </div>
+          <FocusFollows value={follows}>
+            <div ref={card} className="mt-5">
+              <TodoCard job={v.todo[i]} bridge={bridge} app={app} look={look} at={kin(v.todo, i).indexOf(i)} of={kin(v.todo, i).length} skip={() => go(i + 1)} fail={fail} />
+            </div>
+          </FocusFollows>
           {more && <Needs v={v} at={i} go={go} now={now} />}
         </>
       ) : (
@@ -621,14 +632,17 @@ function Start({ app, back }: { app: AppMethods; back?: () => void }) {
       )}
       <div className="mt-6 flex justify-center">
         <Button tone="primary" size="lg" className="min-w-80" disabled={started || !links.length} onClick={start}>
-          {startWords(links.length)}
+          {started ? "Starting…" : startWords(links.length)}
         </Button>
       </div>
-      {why && (
-        <p role="alert" className="mt-3 text-center text-ink-meta">
-          {why}
-        </p>
-      )}
+      {why &&
+        (chromeMissing(why) ? (
+          <ChromeNotice line={why} className="mt-3" />
+        ) : (
+          <p role="alert" className="mt-3 text-center text-ink-meta">
+            {why}
+          </p>
+        ))}
       <p className="mt-4 text-center text-detail text-ink-meta">WorkIt submits a form only after you approve it.</p>
       {back && !started && (
         <div className="mt-6 text-center">
