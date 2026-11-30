@@ -16,7 +16,6 @@ import { BarTitle } from "./bar-title";
 import { Greeting } from "./greeting";
 import { ProfileCacheProvider } from "./profile-cache";
 import { getQueueCount } from "./auto-apply/applications";
-import { ProfileStrength } from "./profile-strength";
 import { QueueBadge } from "./queue-badge";
 import { ScrollMemory } from "./scroll-memory";
 import { SeekerNotificationsBell } from "./seeker-notifications-bell";
@@ -144,11 +143,6 @@ export default async function AppLayout({
       </a>
 
       <SeekerSidebar
-        card={
-          <Suspense fallback={null}>
-            <ProfileStrength />
-          </Suspense>
-        }
         queueBadge={
           <Suspense fallback={null}>
             <QueueCount />

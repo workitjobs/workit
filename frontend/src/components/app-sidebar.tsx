@@ -305,16 +305,12 @@ export function RailSidebarProvider(
 export function AppSidebar({
   groups,
   footer,
-  footerCard,
   label,
   variant = "docked",
   home,
   className,
 }: {
   groups: SidebarNavGroup[];
-  /** A card above the footer rows — the seeker's profile strength, which
-   *  draws a compact form of itself on the rail. */
-  footerCard?: ReactNode;
   /** Rows pinned to the bottom of the panel, apart from the sections: the
    *  things you visit to change how the app works rather than to work in it,
    *  like Settings. */
@@ -385,12 +381,11 @@ export function AppSidebar({
             ))}
           </SidebarContent>
 
-          {(footerCard || (footer && footer.length > 0)) && (
+          {footer && footer.length > 0 && (
             <SidebarFooter
               className={cn("gap-3 pb-3", rail && (tiles ? "px-2 pb-3" : "px-4 pb-4"))}
             >
-              {footerCard}
-              {footer && footer.length > 0 && <GlideMenu items={footer} pathname={pathname} />}
+              <GlideMenu items={footer} pathname={pathname} />
             </SidebarFooter>
           )}
         </nav>
