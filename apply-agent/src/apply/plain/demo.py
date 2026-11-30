@@ -162,9 +162,9 @@ def tile(target: str, seconds: float = 300, kind: str | None = None, show: Calla
                 workers.stop_all()
 
 
-def _filled(page, target: str, url: str, real_url: str) -> list[str]:
-    """Fill the saved form on `page` as Test Person; the read-back, as lines."""
-    profile = ApplicantProfile.load(SAMPLE / "applicant-profile.yaml")
+def _filled(page, target: str, url: str, real_url: str, profile: ApplicantProfile | None = None) -> list[str]:
+    """Fill the saved form on `page` as `profile` (default Test Person); the read-back, as lines."""
+    profile = profile or ApplicantProfile.load(SAMPLE / "applicant-profile.yaml")
     site = fill_engine.job_of(real_url)["site"]
     try:
         questions = fill_engine.read_questions(page, site)
@@ -197,6 +197,9 @@ def _filled(page, target: str, url: str, real_url: str) -> list[str]:
 # The class demo (`apply plain showcase`): saved copies of real postings, each with the company and role it was for.
 SHOWCASE = [("lever-immuta", "Immuta", "Software Engineer Intern"), ("lever-shieldai", "Shield AI", "Software Engineer Intern"),
             ("lever-hermeus", "Hermeus", "Software Engineering Intern"), ("lever-rhombus", "Rhombus", "Software Engineer Intern")]
+# Each demo company's own website, where its logo comes from (logo.ts: Brandfetch's icon by domain), as WorkIt's queue gives it.
+DOMAINS = {"Immuta": "immuta.com", "Shield AI": "shield.ai", "Hermeus": "hermeus.com", "Rhombus": "rhombus.com",
+           "Cohere": "cohere.com"}
 # The one the demo asks about: its form waits on this question until it is answered in the window.
 ASKED = "What is the earliest date you could start this internship?"
 # A saved form whose job site refused applications that day: it ends as one that didn't go through.
@@ -213,6 +216,7 @@ def showcase(show: Callable[[str], None] | None = None, pace: float = 2.0, kind:
     from apply.dashboard import Dashboard
     from apply.plain.tile import PortFrames
 
+    _no_record()
     forms = [*SHOWCASE, REFUSED]
     own = workers is None
     workers = workers or PlainWorkers(kind=kind)
@@ -239,10 +243,30 @@ def showcase(show: Callable[[str], None] | None = None, pace: float = 2.0, kind:
             workers.stop_all()
 
 
+def _no_record() -> None:
+    """The demo's ends go in a log of their own, never the checkout's record of what didn't go through (not_sent)."""
+    import tempfile
+
+    from apply import not_sent
+
+    not_sent.LOG = Path(tempfile.mkdtemp(prefix="apply-demo-")) / not_sent.LOG.name
+
+
 def links() -> list[str]:
     """The real posting link of each form the class demo fills, in its order: what `apply app --demo` queues."""
     return [json.loads((_saved(form) / "page.har").read_text(encoding="utf-8"))["log"]["entries"][0]["request"]["url"]
             for form, _, _ in [*SHOWCASE, REFUSED]]
+
+
+def queued() -> dict[str, dict]:
+    """What WorkIt's queue would say of each demo link (dashboard.QUEUED_JOB): its company, title and logo's domain."""
+    return {link: {"company": company, "title": role, "company_domain": DOMAINS[company]}
+            for link, (_, company, role) in zip(links(), [*SHOWCASE, REFUSED], strict=True)}
+
+
+def named(link: str) -> dict:
+    """A demo link's name and logo, for the queue's rows while it waits to start (Bridge's `name`)."""
+    return queued().get(link, {})
 
 
 def in_app(links: list[str], show: Callable[..., None], jobs: dict[str, str] | None = None,
@@ -254,6 +278,8 @@ def in_app(links: list[str], show: Callable[..., None], jobs: dict[str, str] | N
     from apply.dashboard import Dashboard
     from apply.plain.tile import PortFrames
 
+    _no_record()
+    profile = _student_profile()
     forms = [*SHOWCASE, REFUSED]
     workers = PlainWorkers(kind=kind)
     stopped = threading.Event()
@@ -268,13 +294,30 @@ def in_app(links: list[str], show: Callable[..., None], jobs: dict[str, str] | N
                 board.update(k, company=company, role=role, status="filling", job_system=form.split("-")[0],
                              doing="Opening the application")
             show(board)
+            board.logos(queued())  # after show, which hands the board the queue's own (none for the demo's links)
             for k in range(len(forms)):
                 threading.Thread(target=_show_one, args=(board, running[k], k, *forms[k], pace,
-                                                         k == len(SHOWCASE) - 1), daemon=True).start()
+                                                         k == len(SHOWCASE) - 1, profile), daemon=True).start()
                 time.sleep(pace / 2)
             stopped.wait()
     finally:
         workers.stop_all()
+
+
+def _student_profile() -> ApplicantProfile | None:
+    """The signed-in student's own profile from WorkIt, as a Start reads it; None (Test Person) when WorkIt doesn't
+    answer, so the demo fills all the same."""
+    from apply.home import HOME
+    from apply.profile import load_policies
+    from apply.student import profile_from_workit
+
+    profile = ApplicantProfile({}, HOME, load_policies())
+    try:
+        profile_from_workit(profile)
+    except Exception as error:
+        print(f"Demo fills as Test Person: your WorkIt profile didn't come ({error})", flush=True)
+        return None
+    return profile
 
 
 def _app_window(url: str) -> None:
@@ -285,7 +328,8 @@ def _app_window(url: str) -> None:
     subprocess.run(["open", "-na", "Google Chrome", "--args", f"--app={url}", "--window-size=1400,900"], check=False)
 
 
-def _show_one(board, running, k: int, form: str, company: str, role: str, pace: float, asks: bool) -> None:
+def _show_one(board, running, k: int, form: str, company: str, role: str, pace: float, asks: bool,
+              profile: ApplicantProfile | None = None) -> None:
     """Worker `k`'s part of the showcase: open, fill, then end as the demo says (see showcase)."""
     system = form.split("-")[0]
     caption = {"company": company, "role": role, "job_system": system}
@@ -297,7 +341,7 @@ def _show_one(board, running, k: int, form: str, company: str, role: str, pace: 
             board.update(k, **caption, status="filling", doing="Reading the form's questions")
             time.sleep(pace)
             board.update(k, **caption, status="filling", doing="Filling every answer from your profile")
-            _filled(page, form, url, real_url)
+            _filled(page, form, url, real_url, profile)
             time.sleep(pace)
         except Exception as e:  # the job site's own failure, as it happened: shown on the tile and noted
             board.update(k, **caption, status="failed", why=f"{company}'s job site said: {e}")

@@ -1158,12 +1158,14 @@ def _scan_todos_often(bridge: Bridge, sleep: Callable[[float], None] = time.slee
 
 
 def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
-        start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None) -> None:
-    """The window, till the student closes it: SIGN_IN, then FIRST_RUN, then the Apply window (Bridge._html)."""
+        start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None,
+        name: Callable[[str], dict] | None = None) -> None:
+    """The window, till the student closes it: SIGN_IN, then FIRST_RUN, then the Apply window (Bridge._html). `name`
+    names a waiting link no queue named (Bridge's)."""
     import webview  # here, not at the top: the bridge and its tests need no window
 
     steady_windows()
-    bridge = Bridge(dashboard, client, start=start)
+    bridge = Bridge(dashboard, client, start=start, name=name)
     window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
                                    min_size=(900, 600))
     bridge._window = window
