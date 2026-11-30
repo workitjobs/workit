@@ -517,7 +517,8 @@ export function inProgress(v: View, queue: Queued[], now: number): { filling: Li
   const waiting = (w: Waits, words: string): Listed => ({ key: w.link, company: w.company, role: w.role, words, link: web(w.link), remove: w.link, source: w.source });
   return {
     filling: v.working.map((j) => row(j, working(j, now))),
-    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, asks(j)), opens: j.ask === "question" ? "Answer" : "See what it needs" })),
+    // A question shows itself on its card, so the student sees what is asked before opening it.
+    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: j.ask === "question" ? "Answer" : "See what it needs" })),
     ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: "Review and submit" })),
     queued: [
       ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),

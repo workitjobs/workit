@@ -124,8 +124,9 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
 
 // Both sections' pictures are one size: the fuller section's fill its row, two to four across, fewer where the window is
 // too narrow for that many (gap-4 is 1rem).
-const columns = (most: number) => {
-  const across = Math.min(4, Math.max(2, most));
+// Always four across, so a card is the same size however many share its section.
+const columns = (_most: number) => {
+  const across = 4;
   return `repeat(auto-fill, minmax(max(15rem, calc((100% - ${across - 1}rem) / ${across} - 1px)), 1fr))`;
 };
 
