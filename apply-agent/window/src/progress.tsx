@@ -1,6 +1,5 @@
-// The Apply tab: every form being filled, then every one that waits on the student, all live at once, then every job in
-// the queue. Each job's title is its
-// posting's link. A form's picture opens it large, to watch it filled or to fix it there, and, while it can still be
+// The Apply tab: every form that waits on the student, then every one being filled, all live at once, then every job in
+// the queue. Each job's title is its posting's link. A form's picture opens it large, to watch it filled or to fix it there, and, while it can still be
 // stopped, it has its own Stop; a job in the queue its Remove.
 import { StopCircleIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
@@ -81,16 +80,16 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
   return (
     <>
       {top}
-      {filling.length > 0 && (
-        <>
-          <Heading title="Filling Now" count={filling.length} />
-          {tiles("Filling Now", filling)}
-        </>
-      )}
       {needs.length > 0 && (
         <>
           <Heading title="Needs You" count={needs.length} />
           {tiles("Needs You", needs)}
+        </>
+      )}
+      {filling.length > 0 && (
+        <>
+          <Heading title="Filling Now" count={filling.length} />
+          {tiles("Filling Now", filling)}
         </>
       )}
       <Heading title="In the Queue" count={queued.length} />

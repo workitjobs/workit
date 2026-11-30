@@ -395,9 +395,9 @@ for a student, not from `dashboard_page.py`.
 - **The Apply tab** (the most left one; `src/progress.tsx`,
   `view.inProgress`, 2026-11-29, In progress at first) lists every job the
   student has going. A job's title is its posting's link, opened in their
-  own browser (`target="_blank"`; a web address only). **Filling Now** is
-  the forms being filled or checked, and **Needs You** those waiting on the
-  student, shown only while there are any, each a grid that shows every
+  own browser (`target="_blank"`; a web address only). **Needs You** is the
+  forms waiting on the student, first since the window opens here, and
+  **Filling Now** those being filled or checked, each a grid that shows every
   form's screen at once, about once a second each (`live.useScreens`): nine forms' full screens at the rate one is watched
   at are more than the window can draw. One held for the student has a
   purple edge. Both

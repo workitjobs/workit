@@ -554,6 +554,8 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
                     li => [li.querySelector('div.font-semibold').textContent, li.querySelector('a').href,
                            li.querySelector('a').target])"""
         link = "https://jobs.lever.co/{}/1".format
+        # What waits on the student comes first, in sight as the window opens here.
+        assert page.locator("main h2").all_inner_texts() == ["Needs You (1)", "Filling Now (1)", "In the Queue (2)"]
         assert page.evaluate(rows, "Filling Now") == [["Acme", link("acme"), "_blank"]]
         assert page.evaluate(rows, "Needs You") == [["Delta", link("delta"), "_blank"]]
         assert page.evaluate(rows, "In the Queue") == [["Beta", link("beta"), "_blank"], ["Gamma", link("gamma"), "_blank"]]
