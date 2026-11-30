@@ -22,6 +22,16 @@ IN = "In: "  # opens a Missing fact's context line in its Tracker reason ("Missi
 SHORT = 60  # characters of a question quoted in a context line
 BARE = 3  # words (a format in brackets aside) a label has at most to say little alone, so the question before it is named
 
+# The questions asked of him only because AI was refused at the usage limit (worker._Planned.without_ai), by their
+# form's address: his answer, an essay for one company, or his Skip is that form's alone, never kept for another
+# (answers_tab.saving_answers). In memory, till that form is planned anew.
+ONLY_HERE: dict[str, set[str]] = {}
+
+
+def only_here(url: str, question: str) -> bool:
+    return question.strip() in ONLY_HERE.get(url, ())
+
+
 # --- What Apply already knows --------------------------------------------------
 
 # A question that asks for links, and the kinds of link it names.
@@ -129,7 +139,7 @@ def links(profile: ApplicantProfile) -> tuple[str, ...]:
     is listed once, from the Story bank or the resume, whose words say what it is."""
     own = [f"{LINK_NAMES.get(name, name.removesuffix('_url').replace('_', ' ').title())}: {url}"
            for name, url in (profile.get("links") or {}).items() if isinstance(url, str) and url.strip()]
-    bank = data_folder.STORY_BANK.read_text() if data_folder.STORY_BANK.is_file() else ""
+    bank = data_folder.story_bank()
     stories = [one_line(line).lstrip("-* ") for line in bank.splitlines() if URL.search(line)]
     pdf = profile.get("files.resume_pdf")
     on_resume = [f"{words} (on the resume): {url}" for words, url in
@@ -191,8 +201,10 @@ def known(asked: str, profile: ApplicantProfile, bank: AnswerBank | None = None,
     """What Apply already holds that answers `asked`, a line a fact; () when
     it holds nothing, and Lisul must be asked. An answer Lisul gave before
     (the profile's answered questions, the Answer bank, a Story bank line
-    from an earlier Essay fact) answers the same question. A question for
-    the graduation date is answered by the profile's (graduation). A question for
+    from an Essay fact a Developer checkout saved before essays.TOLD)
+    answers the same question; an Essay fact's answer is never kept now. A
+    question for the graduation date is answered by the profile's
+    (graduation). A question for
     links is answered by the links Apply holds when each kind it names
     (GitHub, LinkedIn, a site, a repo) is among them: those of its kinds.
     A Story bank line true of one company only is `employer`'s (essays.story_bank)."""

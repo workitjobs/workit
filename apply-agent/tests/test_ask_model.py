@@ -327,10 +327,10 @@ def test_workit_at_its_usage_cap_pauses_the_run_until_it_resets():
     midnight = datetime.fromtimestamp(datetime(2026, 11, 15, tzinfo=UTC).timestamp())  # local, as the Clock's
     usage = {"used": 80_000, "cap": 80_000, "resets_at": "2026-11-15T00:00:00Z"}
     asks, fake, _ = workit_ask(usage)
-    assert asks.reading() == UsageReading(limited=True, resets_at=midnight)
+    assert asks.reading() == UsageReading(limited=True, resets_at=midnight, capped=True)  # a rehearsal goes on at it
     assert fake.calls[0][:2] == ("GET", "/apply-app/usage")
-    asks, _, _ = workit_ask({**usage, "used": 79_999})
-    assert asks.reading() == UsageReading()
+    asks, _, _ = workit_ask({**usage, "used": 79_999, "bank_version": 4})
+    assert asks.reading() == UsageReading(bank_version=4)  # the Answer bank's, which the run follows (W11)
     asks, _, _ = workit_ask(workit.Unreachable("api.workitjobs.ai: timed out"))  # the next ask says so
     assert asks.reading() == UsageReading()
     # A Developer checkout's Max limit, past WorkIt's reset, still holds the run.
@@ -339,7 +339,7 @@ def test_workit_at_its_usage_cap_pauses_the_run_until_it_resets():
     assert asks.reading() == UsageReading(weekly=1.0, limited=True, resets_at=later)
     # A Developer checkout with no claude CLI: WorkIt's cap alone, never a rehearsal that fails at setup.
     asks, _, _ = workit_ask(usage, claude=_NoClaude(SetupError("install claude")))
-    assert asks.reading() == UsageReading(limited=True, resets_at=midnight)
+    assert asks.reading() == UsageReading(limited=True, resets_at=midnight, capped=True)
 
 
 def test_workit_busy_or_down_is_asked_again_and_a_misfit_is_not():

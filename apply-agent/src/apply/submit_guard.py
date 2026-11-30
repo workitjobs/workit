@@ -1649,6 +1649,19 @@ _TEMPLATE = r"""
       return apply(beacon, this, arguments.length > 1 ? [u, sent] : [u]);
     };
   }
+  // A send the browser keeps and makes by itself later, or as the page closes (the review of KAN-957): no listener is
+  // left to judge it as it goes, and Playwright routes none of it. So none is kept while the guard is on, whatever its
+  // body says, refused as the browser refuses one past its quota, which a page must expect. Only the application's is
+  // noted: a page's own analytics kept for later is no press of anyone's, and no Handoff.
+  const later = W.fetchLater;
+  if (typeof later === 'function') defineProp(W, 'fetchLater', {value: function fetchLater(input, init) {
+    if (lifted()) return apply(later, this, arguments);
+    let request = null;
+    try { request = arguments.length > 1 ? new Req(input, init) : new Req(input); } catch (e) {}
+    const method = request === null ? '' : reqMethod(request), url = request === null ? '' : reqUrl(request);
+    if (isFinal(method, url, null)) note(named(method, url));
+    throw new DOMExc('Blocked by the @NAME@', 'QuotaExceededError');
+  }, writable: true, configurable: true});
 
   // Uploads (KAN-795): a file goes only to the form's own site (apply.upload_origin). A frame that may not take one
   // (another site's: an ad, a widget, a hostile page's trap, any frame under one, or a pop-up a frame opened) is
@@ -1963,12 +1976,19 @@ CAPTCHA_TRY = "a click or key in a captcha"
 # worker stays refused. As a Handoff it stopped every SmartRecruiters form (live, 2026-11-13: "Apply blocked a
 # worker while the page is guarded while Claude filled the form"), whose page makes one as it opens.
 PAGE_WORKER = re.compile(r"^a (?:worker|shared worker|service worker|worklet) while the page is guarded$")
+# An ad or analytics pixel's own form post, made by the page's script with no click (Meta's Pixel posts its event
+# to facebook.com/tr into a hidden frame): refused, and nothing of the application in it. As a Handoff it held
+# Tesla's form (live, 2026-11-27: "Apply blocked a form submission (POST https://www.facebook.com/tr/, ...").
+PAGE_TRACKER = re.compile(
+    r"^a form submission \((?:POST|GET) https://(?:[\w-]+\.)*(?:facebook\.com/tr|google-analytics\.com|doubleclick\.net"
+    r"|bat\.bing\.com|analytics\.tiktok\.com|px\.ads\.linkedin\.com)\b[^)]*, by a script\)$")
 
 
 def drive_blocks(blocked: list[str]) -> list[str]:
     """What in `blocked` (DriveGuard.blocked) stops a model's drive: all but a click or key it tried in a
-    captcha (refused there, untouched) and a worker the page itself made (refused, PAGE_WORKER)."""
-    return [b for b in blocked if b != CAPTCHA_TRY and not PAGE_WORKER.match(b)]
+    captcha (refused there, untouched), a worker the page itself made (refused, PAGE_WORKER) and an ad or
+    analytics pixel's own post (refused, PAGE_TRACKER)."""
+    return [b for b in blocked if b != CAPTCHA_TRY and not PAGE_WORKER.match(b) and not PAGE_TRACKER.match(b)]
 _IN_CAPTCHA = r"""
     const eventType = get(EvP, 'type');
     const refuse = (event) => {

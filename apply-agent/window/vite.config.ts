@@ -11,7 +11,7 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 // build ships it with no Node; CI checks the committed file matches its source.
 //
 // Logos load from Brandfetch with WorkIt's public client id, the website's own NEXT_PUBLIC_BRANDFETCH_CLIENT_ID: from
-// the environment (CI's apply-window job sets it from the repo's variables, as deploy.yml does for the website), else
+// the environment (CI's apply-window job sets it from the repo's secrets, as deploy.yml does for the website), else
 // from frontend/.env.local or frontend/.env, else BRANDFETCH_CLIENT_ID. The committed page is built with it, and a
 // checkout's frontend/ seldom has it (.env.example leaves it empty), so the default keeps a plain `npm run build`
 // the same as the committed file.

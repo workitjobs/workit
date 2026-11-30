@@ -2,35 +2,89 @@
 // - routes: the Apply window's existing routes, through plain fetch with the window's token. In WorkIt Auto Apply's
 //   window, app_window.SHIM carries each fetch to Dashboard.respond, with no port; a window
 //   dashboard.py serves gets the same calls over its own address.
-// - app methods: app_window.Bridge's js_api methods (queue, applied, matches, start, status, usage, settings, review_report,
-//   send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
+// - app methods: app_window.Bridge's js_api methods (queue, applied, matches and its filters, start, status, usage, account, settings_state and what
+//   Settings changes, legal, review_report, send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
 //   A Developer checkout's window has none, so the page shows the run as it is.
-// - mock: fixtures, to design and screenshot the window with no Apply running (mock.ts).
+// There is no pretend Apply: the page runs only in Apply's window, and is tested there (`uv run apply app`). A mock
+// gave a second way to test that never met the real Apply, and its fixtures shipped in every app's page (2026-11-28).
 import type { ApplyState, QueuedJob } from "./apply.ts";
+import type { BankView } from "./bank.ts";
 import { said } from "./words.ts";
 
 export type Upload = { name: string; data: string }; // a file's name and its bytes in base64
 export type Queued = QueuedJob & { url: string }; // a job in the student's Auto Apply queue on WorkIt
 export type AppliedJob = Queued & { applied_at?: string | null }; // one the student applied to, on WorkIt
-// One of Find jobs' matches (app_window.Bridge.matches): a job as the queue names it, with its card's facts.
+// One of Find jobs' jobs (app_window.Bridge.matches): a job as the queue names it, with what its card shows.
 export type Match = Queued & {
   id: string;
-  match: number | null;
-  highlights: { text: string; detail?: string | null; met: boolean }[];
+  page: string; // its page on WorkIt's website
+  auto_apply: boolean; // Auto Apply fills its form
+  applied?: boolean; // sent, though WorkIt hasn't taken the record of it yet
+  match?: number | null;
+  highlights?: { text: string; detail?: string | null; met: boolean }[] | null;
   location?: string | null;
   location_label?: string | null;
   work_style?: "onsite" | "hybrid" | "remote" | null;
   job_type?: string | null;
   experience_level?: "student" | "new_grad" | "experienced" | null;
+  salary?: number | null;
   salary_min?: number | null;
   salary_max?: number | null;
+  salary_currency?: string | null;
   salary_period?: string | null;
+  min_years_experience?: number | null;
   start_term?: string | null;
   posted_at?: string | null;
 };
+// A page of Find jobs. `empty_bank`: nothing to score against, so Best Match is the newest first.
+export type MatchPage = { jobs: Match[]; more: boolean; empty_bank: boolean };
 // The Jobs page's filters Find jobs passes on, each a list of the values the website's own URL carries.
-export type Filters = Partial<Record<"q" | "location" | "work_style" | "role" | "experience" | "job_type" | "posted_within", string[]>>;
+export type FilterName =
+  | "q" | "location" | "work_style" | "role" | "custom_role" | "experience" | "job_type" | "posted_within"
+  | "min_pay" | "max_pay" | "pay_per" | "start_term" | "visa" | "auto_apply";
+export type Filters = Partial<Record<FilterName, string[]>>;
+export type Sort = "match" | "newest";
+// What Find jobs keeps when the window loads its page again, as a run starts or ends: what narrows its list, the picks
+// and the ids of the jobs hidden.
+export type FindKept = { filters: Filters; sort: Sort; picked: Match[]; hidden: string[] };
+// The student's saved preferences, as WorkIt holds them (backend/app/schemas/preferences.py).
+export type SavedFilters = Partial<Record<"location" | "work_style" | "role" | "custom_role" | "experience" | "job_type" | "start_term", string[]>> & {
+  min_pay?: number | null;
+  max_pay?: number | null;
+  pay_per?: "hour" | "year";
+  visa?: string | null;
+};
+// What the filters that WorkIt fills offer: places by code, roles and seasons by value.
+export type FilterOptions = { locations: { code: string; label: string }[]; roles: { value: string; label: string }[]; start_terms: { value: string }[] };
+// A press, a key, text, a pick or files over a form's live view (dashboard.Frames.input), and what its page answers: the
+// choices of a list it opened, or the text selected on it.
+type At = { x: number; y: number; w: number; h: number };
+export type Input =
+  | ({ type: "down" | "up"; button: string; clicks: number } & At)
+  | ({ type: "move" } & At)
+  | ({ type: "wheel"; dx: number; dy: number } & At)
+  | { type: "key"; key: string; modifiers?: string[] }
+  | { type: "text"; text: string }
+  | { type: "choose"; index: number }
+  | { type: "copy" }
+  | { type: "front" } // its tab comes forward in its Worker, so its screen is live
+  | { type: "files"; files: Upload[] };
+export type Replied = { menu?: { options: { label: string; disabled?: boolean }[]; selected: number }; text?: string };
 export type Frame = { tile: number; number: number; jpeg: string }; // one screen of a form being filled
+export type Who = { name: string; email: string }; // who is signed in (app_window.Bridge.account)
+// Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), the Safety
+// level, and what each level does: `differences`' rows are what a form asks, its examples, then each level's cell.
+export type SettingsState = {
+  workers: number;
+  automatic: number;
+  safety: string;
+  levels: Record<string, string>;
+  differences: string[][];
+  always: string[];
+  claude?: { best: boolean; login: string; dropped?: string | null }; // `apply app --max-plan` only
+};
+// The Privacy Notice (HTML), the license's text, and whether this copy holds the third-party notices.
+export type Legal = { privacy: string; license: string; notices: boolean };
 export type Usage = { used: number; cap: number; resets_at: string }; // model tokens today, and when the count resets
 
 // The application to-do tracker (developer only, apply.todos): one thing the student's mail asks them to do for an
@@ -55,16 +109,33 @@ export type Todos = { enabled: boolean; todos: Todo[]; scan: TodoScan | null; sc
 export type App = Partial<{
   queue(): Promise<Queued[]>;
   applied(): Promise<AppliedJob[]>;
-  matches(filters: Filters): Promise<Match[]>;
+  matches(filters: Filters, sort: Sort, offset: number, size: number): Promise<MatchPage>; // a page of Find jobs
+  find_kept(): Promise<Partial<FindKept>>; // what Find jobs last kept, over a load of the window's page
+  keep_find(kept: FindKept): Promise<unknown>;
+  stages(): Promise<Record<string, string>>; // each of the student's applications on WorkIt: its stage, by job id
+  saved_filters(): Promise<SavedFilters>;
+  filter_options(): Promise<FilterOptions>;
+  count_matches(filters: Filters): Promise<{ jobs: number }>;
   // Each form's screen newer than the number `seen` has for its tile, as a JPEG: what a Worker's Chrome shows.
-  frames(seen: Record<number, number>): Promise<Frame[]>;
-  start(links: string[]): Promise<number>; // during a run, the links join it instead (Find jobs beside a run)
+  frames(seen: Record<number, number>, tile?: number): Promise<Frame[]>; // `tile`: only that one's
+  // During a run the links join it instead (Find jobs beside a run): how many did, and how many wait for it to end.
+  start(links: string[]): Promise<{ added?: number; later?: number }>;
   status(): Promise<{ running: boolean; said: string }>;
   usage(): Promise<Usage>;
-  settings(): Promise<void>;
+  account(): Promise<Who>;
+  photo(): Promise<string | null>; // their photo as a data: URI, or null for initials
+  // Settings (settings.tsx): what it shows, each change as it is made, and what its buttons do.
+  settings_state(): Promise<SettingsState>;
+  set_workers(count: number): Promise<unknown>; // 0: Automatic
+  set_safety_level(level: string): Promise<unknown>;
+  set_best_model(on: boolean): Promise<unknown>;
+  legal(): Promise<Legal>;
+  open_legal(page: "terms" | "privacy" | "notices"): Promise<boolean>;
+  sign_out(): Promise<{ said?: string }>; // the window then shows the sign-in page
+  remove_data(): Promise<{ said?: string }>;
   // A job's posting in the student's own browser: only a link a tile or item of this run lists. False: it opened nothing.
   open_posting(url: string): Promise<boolean>;
-  // Report a problem with one Application (D26): what the report holds, a line each; then Send Report sends that
+  // Report a problem, with one Application or none (its id "") (D26): what the report holds, a line each; then Send Report sends that
   // same report, named by the same id.
   review_report(category: string, note: string, contact_ok: boolean, application_id: string, include: boolean): Promise<{ parts: string[] }>;
   send_report(application_id: string): Promise<{ said: string }>;
@@ -79,17 +150,20 @@ export type Bridge = {
   answer(id: string, question: string, answer: string | Upload): Promise<void>;
   approve(id: string, essays?: string[]): Promise<void>;
   open(worker: number): Promise<void>; // bring that form's Chrome window forward
+  input(worker: number, event: Input): Promise<Replied | null>; // the student's own press or key, on that form's page
   fillAgain(id: string): Promise<void>;
-  letGo(id: string): Promise<void>; // Not applying to this one: its held form closes, unsubmitted
+  letGo(id: string): Promise<void>; // Stop, or Not applying to this one: its form, filling or held, closes unsubmitted
   // Approve and submit: Apply presses the held form's Submit, once. `override`: Send anyway, past the Pre-submit
   // review's holds, for this reason (kept in the Record).
   submit(id: string, override?: string): Promise<void>;
   code(id: string, code: string): Promise<void>; // the code the job site emailed: Apply enters it and presses Submit
   cancelAuto(id: string): Promise<void>; // Cancel an Auto-submit countdown: the form waits for the student
-  // Stop applying: the run ends, nothing submitted, and app_window.Bridge shows the queue again. `newOnly`: no job
-  // waiting starts, and every filled form stays open for the student.
-  stop(newOnly?: boolean): Promise<void>;
   remove(link: string): Promise<void>; // take a job that hasn't started out of the run
+  bank(): Promise<BankView>; // the Answer bank, as the Answers tab shows it (GET /answers)
+  // One change to the Answer bank, sent to WorkIt (answers_tab.AnswersTab): the new view, or why WorkIt didn't save it.
+  changeBank(edit: "save" | "add" | "review" | "delete", body: { question: string; answer?: string | string[] }): Promise<BankView>;
+  // One change to a Needs you answer in the profile, sent to WorkIt (AnswersTab.save_answered, remove_answered).
+  changeAnswered(edit: "save" | "delete", body: { question: string; answer?: string }): Promise<BankView>;
   app: Promise<App>; // never settles in a window with no app methods
 };
 
@@ -115,7 +189,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "frames", "start", "status", "usage", "settings", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {
@@ -132,7 +206,7 @@ function appMethods(): Promise<App> {
 }
 
 export function routes(token: string, app: Promise<App> = appMethods()): Bridge {
-  const post = async (path: string, body: unknown) => {
+  const post = async <T = unknown>(path: string, body: unknown): Promise<T> => {
     const reply = await fetch(path, {
       method: "POST",
       body: JSON.stringify(body),
@@ -141,6 +215,7 @@ export function routes(token: string, app: Promise<App> = appMethods()): Bridge 
       throw new Error(UNANSWERED); // no answer at all: Apply stopped, or is restarting
     });
     if (!reply.ok) throw failed(((await reply.json().catch(() => ({}))) as { error?: string }).error);
+    return reply.json().catch(() => null) as Promise<T>;
   };
   return {
     watch(on, lost) {
@@ -163,19 +238,27 @@ export function routes(token: string, app: Promise<App> = appMethods()): Bridge 
     answer: (id, question, answer) => post("/answer", typeof answer === "string" ? { id, question, answer } : { id, question, answer: "", file: answer }),
     approve: (id, essays) => post("/approve", essays ? { id, essays } : { id }),
     open: (worker) => post(`/show/${worker}`, {}),
+    input: (worker, event) => post<Replied | null>(`/input/${worker}`, event),
     fillAgain: (id) => post("/fill-again", { id }),
     letGo: (id) => post("/let-go", { id }),
     submit: (id, override) => post("/submit", override ? { id, override } : { id }),
     code: (id, code) => post("/code", { id, code }),
     cancelAuto: (id) => post("/auto-cancel", { id }),
-    stop: (newOnly) => post("/stop", newOnly ? { new_only: true } : {}),
     remove: (link) => post("/remove", { link }),
+    bank: async () => {
+      const reply = await fetch("/answers").catch(() => {
+        throw new Error(UNANSWERED);
+      });
+      if (!reply.ok) throw failed(((await reply.json().catch(() => ({}))) as { error?: string }).error);
+      return reply.json();
+    },
+    changeBank: (edit, body) => post<BankView>(`/answers/bank/${edit}`, body),
+    changeAnswered: (edit, body) => post<BankView>(`/answers/answered/${edit}`, body),
     app,
   };
 }
 
 export async function connect(): Promise<Bridge> {
   if (window.APPLY_TOKEN) return routes(window.APPLY_TOKEN);
-  const { mock } = await import("./mock.ts");
-  return mock(new URLSearchParams(location.search).get("scenario") ?? "needs");
+  throw new Error("This page runs only in WorkIt Auto Apply's window. Start it with `uv run apply app`.");
 }

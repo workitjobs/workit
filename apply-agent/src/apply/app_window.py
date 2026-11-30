@@ -9,15 +9,16 @@ JavaScript bridge (js_api), which answers each one in this process through the s
 the server (Dashboard.respond). The tiles' frames come from Bridge.frames as the server's /frames stream would; a
 link to a file a tile lists opens in the system's own app.
 
-Signed out, the window first shows SIGN_IN: Sign In with WorkIt opens WorkIt's /app-sign-in page in the default
+Signed out, the window first shows SIGN_IN, which says that signing in agrees to the terms and links them
+(LEGAL, Terms and Privacy: Settings has the same). Sign In with WorkIt opens WorkIt's /app-sign-in page in the default
 browser with this sign-in's PKCE challenge (workit.pkce). The page's Open WorkIt Auto Apply opens its
 workit-auto-apply:// link, which the window takes and trades by itself: the built app claims the link (W8), and a
 checkout's window has a helper app claim it for it (apply.sign_in_link). Where there is no helper, the code is pasted
 in the box, which only WorkIt's admins' page shows.
 Then Bridge.trade signs in (WorkIt.trade). Next comes FIRST_RUN while any first-run step is left (apply.first_run:
-Chrome, the disclosure and license, Screen Recording, the seed), then the Apply window.
+Chrome, Screen Recording, the seed), then the Apply window.
 
-A run (W5 step 4): with no run going, the student page shows Find jobs, the student's best matches to pick from
+A run (W5 step 4): with no run going, the student page shows Find jobs, the website's Jobs page to pick jobs from
 (Bridge.matches, KAN-882; during a run its picks join the run, as links sent in do), and a step away the student's Auto Apply queue on WorkIt (Bridge.queue), a box to paste
 one posting's link and Start (Bridge.start), and says when today's model use nears the
 Usage cap (Bridge.usage). Start hands the links to `start` (apply.student.Runs), which rehearses them in the Workers
@@ -28,10 +29,11 @@ profile in use) says why in one line (Bridge.status).
 The app's pages load no web font: Google Fonts would be a request the privacy page doesn't name (FONTS). The
 student page carries its own Inter.
 
-Settings (W5 step 5) has Report a problem (D26, apply.report): the form's answers make a report (review_report),
-the window shows what it holds, and Send Report sends that same report (send_report). An Application's card sends
-its Application's id with the same call, for its record and log; its Send Report sends that id too, so a report
-another form reviewed since is never the one that goes.
+Settings (W5 step 5) is a page of the student page, like its others (window/src/settings.tsx; until 2026-11-29 it was a
+page of its own, which replaced the window's). It has Report a problem (D26, apply.report): the form's answers make a
+report (review_report), the window shows what it holds, and Send Report sends that same report (send_report). An
+Application's card sends its Application's id with the same call, for its record and log; its Send Report sends that
+id too, so a report another form reviewed since is never the one that goes.
 
 Links sent in (`uv run apply app <link>...`): an agent or a script hands the running window links with no
 port and no clicks. `send_links` writes them as one file in INBOX; the window takes them each INBOX_EVERY
@@ -61,11 +63,13 @@ import psutil
 
 from apply import (
     build,
+    company_site,
     first_run,
     queued_names,
     report,
     safety,
     sign_in_link,
+    title_bar,
     updates,
     workit,
 )
@@ -83,8 +87,6 @@ TITLE = "WorkIt Auto Apply"
 STUDENT_PAGE = Path(__file__).with_name("student_page") / "index.html"
 # WorkIt's logo, the built app's icon (scripts/build_app.py's ICON): a checkout's window shows it in the Dock too.
 ICON = Path(__file__).parents[2] / "assets" / "app-icon.png"
-# The Applicant profile's file, whose values a report's log is masked with (apply.report.build): never its folder.
-PROFILE = HOME / "applicant-profile.yaml"
 # How long Bridge.frames waits for a new frame before it answers none, so the page asks again.
 FRAMES_WAIT = 1.0
 # The Apply window's web font links, left out of the app's page: the system's fonts stand in.
@@ -101,7 +103,7 @@ READY_JS = """const ready = new Promise(done => (window.pywebview && window.pywe
 
 def _light(style: str) -> str:
     """The Apply window's style without its dark scheme: the student page is light only, so the app's own pages
-    (sign-in, first run, Settings) stay light too, and the window never turns dark between them."""
+    (sign-in, first run) stay light too, and the window never turns dark between them."""
     start = style.find("@media (prefers-color-scheme: dark)")
     if start < 0:
         return style
@@ -157,15 +159,104 @@ SHIM = r"""<script>
 })();
 </script>"""
 
+# The Privacy Notice sums up /privacy's WorkIt Auto Apply section (section 3.4): change the two together. Shown before
+# sign-in (LEGAL) and in the student page's Settings (Bridge.legal).
+PRIVACY_NOTICE = """<dl>
+<div><dt>Stays on your Mac</dt><dd>The app's Chrome profiles and their job-site sign-ins. Your WorkIt sign-in and your
+job-site passwords, in the Keychain. An open form's record and log, until WorkIt has what you sent or you let the
+form go.</dd></div>
+<div><dt>WorkIt</dt><dd>What each AI call needs, your applications' stages, your Auto Apply queue, the searches and
+filters you use in Find jobs, the answers you approve or edit, and each application you submit.
+<details><summary>More about what WorkIt gets</summary><ul>
+<li>A submitted application's questions and the answers the form sent, self-identification answers included, but never
+a password or an SSN. WorkIt shows them on that application's page.</li>
+<li>Your answers to the questions the app asks you, kept with your WorkIt profile. An answer for one application's
+essay goes only into the AI calls that write its essays, and is not kept.</li>
+<li>The short answers its AI drafts for your Answer bank, marked for your review.</li>
+<li>One application's record and log, only when you press Send Report.</li>
+</ul></details></dd></div>
+<div><dt>AI: Groq and Google (Gemini)</dt><dd>The AI prompts, sent by WorkIt with WorkIt's own key. They hold the job
+posting, the form's questions, your experiences, your writing samples and your answers, self-identification answers
+included. Private details, such as your name, contact details and street address, are replaced with placeholders.
+<p class="careful">Google's free tier may use the prompts and answers it gets to improve its products, and people at
+Google may read them. Groq may log them for up to 30 days.</p></dd></div>
+<div><dt>Job sites</dt><dd>Your answers, typed into each form as you would type them.</dd></div>
+<div><dt>Company logos</dt><dd>Brandfetch gets the website of each company whose logo the app shows. Without a logo
+there, it comes from the company's job board or Google's website icons.</dd></div>
+</dl>"""
+
+# Terms and Privacy: what signing in agrees to, over SIGN_IN in the same page, so a sign-in under way goes on behind it.
+LEGAL = """<main id="legal" hidden><style>
+  #legal { max-width: 44rem; margin: 5vh auto; display: flex; flex-direction: column; gap: 1.75rem; }
+  #legal header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between;
+                  align-items: center; padding: 0.8rem 0; background: var(--page); }
+  #legal h1, #legal h2, #legal p, #legal dl, #legal dd { margin: 0; }
+  #legal section { display: flex; flex-direction: column; align-items: flex-start; gap: 0.7rem; }
+  #legal dl { align-self: stretch; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  #legal dl > div { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; padding: 0.9rem 1.1rem; }
+  #legal dl > div + div { border-top: 1px solid var(--line); }
+  #legal dt { font-weight: 600; }
+  #legal dd { color: var(--body); }
+  #legal .careful { margin-top: 0.6rem; padding: 0.6rem 0.8rem; border-radius: 8px; background: var(--wait-tint);
+                    color: var(--wait); }
+  #legal details { margin-top: 0.4rem; }
+  #legal details ul { margin: 0.5rem 0 0; padding-left: 1.2rem; color: var(--body); }
+  #legal pre { align-self: stretch; box-sizing: border-box; margin: 0; max-height: 22rem; overflow: auto;
+               padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+               white-space: pre-wrap; font: 400 12.5px/1.6 var(--sans); color: var(--body); }
+</style>
+<header><h1 tabindex="-1">Terms and Privacy</h1><button id="legal-back">Back</button></header>
+<section><h2>Privacy Notice</h2>
+<p>What WorkIt Auto Apply keeps on your Mac, and what it sends.</p>
+{notice}
+<button data-legal="privacy">Read the Full Privacy Policy</button></section>
+<section><h2>License</h2>
+<p>The agreement for using WorkIt Auto Apply.</p>
+<pre id="license-text" tabindex="0" aria-label="License"></pre></section>
+<section><h2>Terms of Service</h2>
+<p>WorkIt's terms cover your account, and this app too.</p>
+<button data-legal="terms">Read the Terms of Service</button></section>
+<section id="notices" hidden><h2>Third-Party Notices</h2>
+<p>The licenses of other people's software in this app.</p>
+<button data-legal="notices">Read the Notices</button></section>
+</main>
+<script>
+(() => {
+  const legal = document.getElementById('legal'), under = document.querySelector('main:not(#legal)');
+  let from = null;
+  const show = on => { legal.hidden = !on; under.hidden = on; };
+  const open = async link => {
+    from = link;
+    show(true);
+    scrollTo(0, 0);
+    legal.querySelector('h1').focus();
+    await ready;
+    const got = await window.pywebview.api.legal();
+    document.getElementById('license-text').textContent = got.license;
+    document.getElementById('notices').hidden = !got.notices;
+  };
+  document.addEventListener('click', async event => {
+    const link = event.target.closest('[data-open-legal]'), page = event.target.closest('[data-legal]');
+    if (link) { event.preventDefault(); open(link); }
+    if (page) { await ready; window.pywebview.api.open_legal(page.dataset.legal); }
+  });
+  document.getElementById('legal-back').addEventListener('click', () => { show(false); if (from) from.focus(); });
+})();
+</script>""".replace("{notice}", PRIVACY_NOTICE)
+
 SIGN_IN = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
 <meta name="color-scheme" content="light"><style>{style}
   main.signin { max-width: 26rem; margin: 18vh auto; display: flex; flex-direction: column; gap: 0.9rem; }
   main.signin input { width: 100%; box-sizing: border-box; }
+  main.signin #start { margin: 0; }
+  main.signin .agree { margin: 0; color: var(--muted); font-size: 12.5px; }
 </style>
 <main class="signin">
 <h1>Sign In to WorkIt Auto Apply</h1>
 <p>Sign in with your WorkIt account in your browser. WorkIt Auto Apply finishes signing in when you come back.</p>
 <button class="primary" id="start">Sign In with WorkIt</button>
+<p class="agree">By signing in, you agree to the <a href="#legal" data-open-legal>Terms of Service, License and
+Privacy Policy</a>.</p>
 <form id="code" hidden><label>If WorkIt's page shows a code, paste it here
 <input id="pasted" autocomplete="off" spellcheck="false"></label><button class="primary">Continue</button></form>
 <p id="said" role="status"></p>
@@ -192,21 +283,8 @@ form.addEventListener('submit', async event => {
   const got = await window.pywebview.api.trade(document.getElementById('pasted').value);
   if (got.error) said.textContent = got.error;
 });
-</script>""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS)
-
-# What leaves the computer (section 3.4, /privacy): first run and Settings show it.
-DISCLOSURE = """<ul>
-<li><b>To WorkIt:</b> what each AI call needs, without your private details such as your contact details, street
-address and self-identification answers; your applications' stages; the answers you approve; your Auto Apply queue.
-One application's record and log go only when you press Send Report.</li>
-<li><b>To Groq and Google (Gemini):</b> the same AI prompts, sent by WorkIt with WorkIt's own key. Google's free
-tier may use the prompts and answers it gets to improve its products, and people at Google may read them.</li>
-<li><b>To job sites:</b> your answers, typed into each form as you would type them.</li>
-<li><b>To Brandfetch:</b> the website of each company in your queue, to show its logo, as WorkIt's website does.
-Without one there, the logo comes from the company's job board or Google's website icons the same way.</li>
-</ul>
-<p>The records of each application, the Chrome windows' profiles and sign-ins, and your job-site passwords (in the
-Keychain) stay on your Mac. WorkIt Auto Apply never presses Submit: you do.</p>"""
+</script>
+{legal}""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS).replace("{legal}", LEGAL)
 
 FIRST_RUN = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
 <meta name="color-scheme" content="light"><style>{style}
@@ -221,18 +299,6 @@ FIRST_RUN = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</ti
 <p>It fills each form in a Chrome window of its own, never in your own Chrome profiles.
 WorkIt Auto Apply goes on by itself once Chrome is installed.</p>
 <div class="row"><button class="primary" data-do="get_chrome">Download Google Chrome</button></div>
-</section>
-<section id="disclosure" hidden>
-<h1>What Leaves Your Mac</h1>
-{disclosure}
-<p>By pressing OK you agree to WorkIt Auto Apply's license.</p>
-<div class="row"><button class="primary" data-do="accept_disclosure">OK</button>
-<button data-do="show_license">Read the License</button></div>
-</section>
-<section id="safety" hidden>
-<h1>How Careful Should Apply Be?</h1>
-{levels}
-<p>{always} You can change it any time in Settings.</p>
 </section>
 <section id="screen" hidden>
 <h1>Allow Screen Recording</h1>
@@ -267,120 +333,22 @@ document.addEventListener('click', async event => {
   const button = event.target.closest('button[data-do]');
   if (!button) return;
   await ready;
-  show(await window.pywebview.api[button.dataset.do](...(button.dataset.level ? [button.dataset.level] : [])));
+  show(await window.pywebview.api[button.dataset.do]());
 });
 ready.then(async () => {
   show(await window.pywebview.api.first_run());
   setInterval(async () => show(await window.pywebview.api.first_run()), 1500);  // Chrome installed, the seed's steps
 });
-</script>""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS).replace("{disclosure}", DISCLOSURE).replace(
-    "{levels}", "".join(f'<div class="row"><button data-do="choose_safety" data-level="{level}">{html.escape(name)}'
-                        f'</button></div><p>{html.escape(words)}</p>' for level, (name, words) in safety.SAID.items())
-).replace("{always}", html.escape(safety.ALWAYS))
+</script>""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS)
 
-SETTINGS = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
+
+# What Remove All My Data leaves when it names submits WorkIt never got: nothing but that, since nothing else remembers
+# them. In Settings a click on another tab lost them.
+REMOVED = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
 <meta name="color-scheme" content="light"><style>{style}
-  main.settings { max-width: 34rem; margin: 8vh auto; display: flex; flex-direction: column; gap: 0.8rem; }
-  main.settings .row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-  main.settings .top { justify-content: space-between; align-items: center; }
+  main.removed { max-width: 34rem; margin: 18vh auto; display: flex; flex-direction: column; gap: 0.9rem; }
 </style>
-<main class="settings">
-<div class="row top"><h1>Settings</h1><button data-do="back">Back</button></div>
-<label>Workers at once <select id="workers"><option value="0" id="workers-auto">Automatic</option>
-<option>1</option><option>2</option><option>3</option><option>4</option></select></label>
-<p>Each Worker is a full Chrome, about 0.5 to 1 GB of memory. Automatic picks the count from this Mac's memory.
-The next Start uses the new count.</p>
-<label>How careful should Apply be? <select id="safety">{levels}</select></label>
-<p id="safety-said">{careful}</p>
-<p>{always} A policy you set yourself in policies.yaml wins over the level. The next Start uses the new level.</p>
-<div class="row"><button id="show-disclosure">What Leaves Your Mac</button>
-<button data-do="show_license">Read the License</button>
-<button data-do="show_notices" id="notices" hidden>Third-Party Notices</button></div>
-<div id="disclosure" hidden>{disclosure}</div>
-<section id="claude" hidden><h2>Claude (Developer)</h2>
-<label><input type="checkbox" id="best"> Write essays, cover letters and the final check with Opus 5.5</label>
-<p>Off, they run on Sonnet: slower to use up your plan, a little weaker.</p>
-<p id="claude-dropped" role="status"></p>
-<p id="claude-login"></p>
-<p>To use another subscription, run <code>claude setup-token</code>, then <code>uv run apply claude-token</code>
-and paste the token. <code>uv run apply claude-token --forget</code> goes back to your claude login.</p>
-</section>
-<h2>Report a Problem</h2>
-<form id="report">
-<label>What is it about <select id="report-category">{categories}</select></label>
-<label>What happened <textarea id="report-note" rows="4" maxlength="2000" style="width: 100%"></textarea></label>
-<label><input type="checkbox" id="report-contact"> WorkIt may email me about this</label>
-<div class="row"><button>Review Report</button></div>
-</form>
-<div id="report-review" hidden><p>What goes to WorkIt, and nothing else:</p><ul id="report-parts"></ul>
-<div class="row"><button class="primary" id="report-send">Send Report</button></div></div>
-<p id="report-said" role="status"></p>
-<div class="row"><button data-do="sign_out">Sign Out</button></div>
-<p>Remove All My Data deletes everything WorkIt Auto Apply keeps on this Mac: the Worker profiles and their
-sign-ins, the seed, the records and logs of your applications, and its WorkIt sign-in. Your WorkIt account stays.</p>
-<div class="row"><button id="remove">Remove All My Data</button>
-<button id="remove-sure" data-do="remove_data" hidden>Press Again to Remove Everything</button></div>
-<p id="said" role="status"></p>
-<div class="row"><button class="primary" data-do="back">Done</button></div>
-</main>
-<script>
-{ready}
-const said = document.getElementById('said'), count = document.getElementById('workers');
-document.getElementById('show-disclosure').addEventListener('click', () => {
-  const shown = document.getElementById('disclosure'); shown.hidden = !shown.hidden; });
-document.getElementById('remove').addEventListener('click', () => { document.getElementById('remove-sure').hidden = false; });
-count.addEventListener('change', async () => { await ready; await window.pywebview.api.set_workers(Number(count.value)); });
-const careful = document.getElementById('safety'), levels = {said};
-const sayLevel = () => { document.getElementById('safety-said').textContent = levels[careful.value]; };
-careful.addEventListener('change', async () => {
-  sayLevel(); await ready; await window.pywebview.api.set_safety_level(careful.value); });
-const best = document.getElementById('best');
-best.addEventListener('change', async () => { await ready; await window.pywebview.api.set_best_model(best.checked); });
-document.addEventListener('click', async event => {
-  const button = event.target.closest('button[data-do]');
-  if (!button) return;
-  await ready;
-  const got = await window.pywebview.api[button.dataset.do]();
-  said.textContent = (got && (got.error || got.said)) || '';
-});
-const report = document.getElementById('report'), review = document.getElementById('report-review');
-const reportSaid = document.getElementById('report-said');
-report.addEventListener('input', () => { review.hidden = true; });  // a changed answer: Review Report again
-report.addEventListener('submit', async event => {
-  event.preventDefault();
-  await ready;
-  const got = await window.pywebview.api.review_report(document.getElementById('report-category').value,
-    document.getElementById('report-note').value, document.getElementById('report-contact').checked);
-  reportSaid.textContent = got.error || '';
-  const parts = document.getElementById('report-parts');
-  parts.replaceChildren(...(got.parts || []).map(part => Object.assign(document.createElement('li'), {textContent: part})));
-  review.hidden = !got.parts;
-});
-document.getElementById('report-send').addEventListener('click', async () => {
-  await ready;
-  const got = await window.pywebview.api.send_report();
-  reportSaid.textContent = got.error || got.said;
-  if (!got.error) { review.hidden = true; report.reset(); }
-});
-ready.then(async () => {
-  const state = await window.pywebview.api.settings_state();
-  document.getElementById('workers-auto').textContent = `Automatic (${state.automatic} for this Mac)`;
-  count.value = String(state.workers || 0);
-  careful.value = state.safety; sayLevel();
-  document.getElementById('notices').hidden = !state.notices;
-  if (state.claude) {
-    document.getElementById('claude').hidden = false;
-    best.checked = state.claude.best;
-    document.getElementById('claude-login').textContent = `Claude signs in with ${state.claude.login}.`;
-    document.getElementById('claude-dropped').textContent = state.claude.dropped || '';
-  }
-});
-</script>""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS).replace("{disclosure}", DISCLOSURE).replace(
-    "{categories}", "".join(f'<option value="{key}">{html.escape(words)}</option>' for key, words in report.CATEGORIES.items())
-).replace("{levels}", "".join(f'<option value="{level}">{html.escape(name)}</option>' for level, (name, _) in safety.SAID.items())
-          ).replace("{careful}", html.escape(safety.SAID[safety.DEFAULT][1])).replace("{always}", html.escape(safety.ALWAYS)
-          ).replace("{said}", json.dumps({level: words for level, (_, words) in safety.SAID.items()}))
-
+<main class="removed"><h1>Your Data Is Removed</h1><p role="status">{said}</p></main>""".replace("{style}", APP_STYLE)
 
 # The page's charset meta, as the developer page (`<meta charset="utf-8">`) and Vite (`<meta charset="utf-8" />`)
 # write it: what goes before the page's scripts is put right after it.
@@ -413,11 +381,12 @@ class Bridge:
 
     def __init__(self, dashboard: Dashboard, client: workit.WorkIt | None = None,
                  open_link: Callable[[str], object] = webbrowser.open, first_run: FirstRun | None = None,
-                 start: Callable[[list[str], Callable[[Dashboard], None]], None] | None = None,
+                 start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None,
                  remove: Callable[[Callable[[], None]], str] = first_run.remove_all_data, link=sign_in_link,
                  forward: Callable[[], object] = lambda: bring_forward(), name: Callable[[str], dict] | None = None):
-        """`start(links, show)`, when given, runs `links` and calls `show(board)` with the run's own Apply window
-        (apply.student.Runs.run); the window then shows the student page. `name(link)` names a link that waits to
+        """`start(links, show, jobs)`, when given, runs `links` and calls `show(board)` with the run's own Apply window
+        (apply.student.Runs.run), `jobs` naming the WorkIt job of each link from the queue (`Posting.job_id`, which
+        the Answer bank's drafts send); the window then shows the student page. `name(link)` names a link that waits to
         start and no queue named (default apply.queued_names's, with plain reads)."""
         self._dashboard = self._idle = dashboard
         self._client = client or workit.WorkIt()
@@ -431,11 +400,14 @@ class Bridge:
         self._running = threading.Event()  # a run is going
         self._said = ""  # why the last run couldn't start or stopped
         self._queued: dict[str, dict] = {}  # each queued job (QUEUED_JOB) by its link, for a run's window (KAN-871)
+        self._jobs: dict[str, str] = {}  # each queued job's WorkIt id by its link (Posting.job_id), for the run
+        self._find_kept: dict = {}  # Find jobs' filters, picks and hidden jobs, over a load of the window's page
+        self._turned_off: list[re.Pattern] = []  # the links of the job systems WorkIt turned off (Find jobs)
         self._renamed: dict[str, dict] = {}  # what `name` gave each applied job whose title is a page's chrome
         self._verifier: str | None = None  # this sign-in's PKCE verifier, till its code is traded
         self._report: dict | None = None  # the report the window showed, till Send Report sends it
         self._window = None  # the pywebview window, once run() made it
-        self._waiting: list[str] = []  # links sent in (send_links) that wait for the next run
+        self._waiting: list[str] = []  # links that wait for the next run: one list, which the board holds too (later)
         self._todo_scanning = threading.Lock()  # held while a to-do scan reads mail: one at a time
         self._todo_scan: dict | None = None  # what the last to-do scan did (todo_scan.Scan.shown), and when
 
@@ -447,14 +419,16 @@ class Bridge:
         return {"status": status, "type": kind, "base64": not text,
                 "body": data.decode() if text else base64.b64encode(data).decode()}
 
-    def frames(self, seen: dict | None = None) -> list[dict]:
-        """Each tile's frame newer than the number `seen` has for it, waiting up to FRAMES_WAIT for one."""
+    def frames(self, seen: dict | None = None, tile: int | None = None) -> list[dict]:
+        """Each tile's frame newer than the number `seen` has for it, or only `tile`'s, waiting up to FRAMES_WAIT for
+        one."""
         numbers = {int(tile): int(number) for tile, number in (seen or {}).items()}
         deadline = time.monotonic() + FRAMES_WAIT
-        while not (found := self._dashboard.new_frames(numbers)) and time.monotonic() < deadline:
+        while not (found := [f for f in self._dashboard.new_frames(numbers) if tile is None or f[0] == tile]) \
+                and time.monotonic() < deadline:
             time.sleep(FRAME_GAP)
-        return [{"tile": tile, "number": number, "jpeg": base64.b64encode(frame).decode()}
-                for tile, number, frame in found]
+        return [{"tile": k, "number": number, "jpeg": base64.b64encode(frame).decode()}
+                for k, number, frame in found]
 
     def open(self, path: str) -> bool:
         """A link of the page's to a file a tile or History lists: opened in the system's own app. Any other path
@@ -499,6 +473,7 @@ class Bridge:
         except workit.WorkItError as error:
             return {"error": f"WorkIt couldn't sign you in ({error}). Try again."}
         self._verifier = None
+        self._find_kept = {}  # another student's, maybe
         if self._window is not None:
             self._window.load_html(self._html())
         return {"email": account.email}
@@ -523,19 +498,6 @@ class Bridge:
 
     def get_chrome(self) -> dict:
         self._open_link(CHROME_DOWNLOAD)
-        return self._first.state()
-
-    def accept_disclosure(self) -> dict:
-        self._first.accept()
-        return self._first.state()
-
-    def show_license(self) -> dict:
-        self._open_link(EULA.as_uri())
-        return self._first.state()
-
-    def choose_safety(self, level: str) -> dict:
-        if level in safety.LEVELS:
-            self._first.choose_safety(level)
         return self._first.state()
 
     def allow_screen(self) -> dict:
@@ -570,8 +532,11 @@ class Bridge:
             rows = self._applications("queued")
         except workit.WorkItError as error:
             return {"error": f"WorkIt Auto Apply couldn't read your queue ({error}). Paste a link instead."}
-        queued = [_job(row["job"]) for row in reversed(rows) if row.get("open")]
+        rows = [row for row in reversed(rows) if row.get("open")]
+        queued = company_site.fill([_job(row["job"]) for row in rows])
         self._queued |= {job["url"]: {key: job[key] for key in QUEUED_JOB} for job in queued}
+        # Only a queued job has the application on WorkIt that an Answer bank draft may name (W11); a match has none.
+        self._jobs |= {job["url"]: str(row["job"]["id"]) for job, row in zip(queued, rows, strict=True)}
         return queued
 
     def applied(self) -> list[dict] | dict:
@@ -582,7 +547,9 @@ class Bridge:
             rows = self._applications("applied")
         except workit.WorkItError as error:
             return {"error": f"WorkIt Auto Apply couldn't read what you applied to ({error})."}
-        return [self._named_again(_job(row["job"])) | {"applied_at": row.get("applied_at")} for row in rows]
+        # A job WorkIt no longer lists keeps no logo source there: its board names the company's (KAN-871).
+        return company_site.fill([self._named_again(_job(row["job"])) | {"applied_at": row.get("applied_at")}
+                                  for row in rows])
 
     def _named_again(self, job: dict) -> dict:
         """A job whose WorkIt title is a page's chrome (model.job_title), as Apply wrote it before it checked:
@@ -595,24 +562,101 @@ class Bridge:
             job["title"] = job_title((self._queued.get(url) or self._renamed.get(url) or {}).get("title") or "")
         return job
 
-    def matches(self, filters: dict | None = None) -> list[dict] | dict:
-        """Find jobs: the student's best matches that Auto Apply fills and they haven't queued or applied to, best
-        first, under the Jobs page's own filters (MATCH_FILTERS); each as queue() names a job, with the facts its
-        card shows (MATCH_FACTS), or {error}. Scoring takes WorkIt a while, so this waits up to MATCHES_WAIT."""
-        query = [("size", MATCHES)] + [
-            (key, value) for key, values in (filters or {}).items() if key in MATCH_FILTERS
-            for value in (values if isinstance(values, list) else [values]) if value not in (None, "")]
+    def matches(self, filters: dict | None = None, sort: str = "match", offset: int = 0, size: int = 0) -> dict:
+        """Find jobs: one page of the website's Jobs page, the `size` jobs (MATCHES) past the first `offset`, under its own
+        filters (MATCH_FILTERS) and in its order: the student's best first ("match"), else the newest first. As {jobs,
+        more, empty_bank}, each job as queue() names one, with what its card shows (MATCH_FACTS) and its page on
+        WorkIt; or {error}. With nothing to score against (an empty experience bank, a company account), `empty_bank`
+        is true and the jobs are the newest first, as the website's are. Scoring takes WorkIt a while, so this waits up
+        to MATCHES_WAIT."""
+        offset, size = max(0, int(offset)), min(int(size) or MATCHES, 2 * MATCHES)
+        # One past the page, so `more` needs no count.
+        query = urlencode([*_feed_query(filters), ("limit", size + 1), ("offset", offset)])
+        rows = None
         try:
-            rows = self._client.call("GET", f"/applicants/{self._client.applicant_id()}/auto-apply/matches?"
-                                     f"{urlencode(query)}", timeout=MATCHES_WAIT)
+            if sort == "match":
+                try:
+                    rows = self._client.call("GET", f"/jobs/recommended/{self._client.applicant_id()}?{query}",
+                                             timeout=MATCHES_WAIT)
+                except workit.WorkItError as error:
+                    if error.status not in (403, 404):  # jobs.EmptyBank's 404, a company account's 403
+                        raise
+            empty_bank = sort == "match" and rows is None
+            if rows is None:
+                rows = self._client.call("GET", f"/jobs?{query}", timeout=MATCHES_WAIT)
+        except (workit.NotLoggedIn, workit.LoginExpired):
+            return {"error": "Your WorkIt sign-in ended, so we couldn't find jobs for you. Sign out, then sign in again."}
         except workit.WorkItError as error:
-            if "experience bank is empty" in str(error):  # jobs.EmptyBank's 404
-                return {"error": "Add your experience on WorkIt first, so we can find jobs that fit you."}
-            return {"error": f"WorkIt Auto Apply couldn't find jobs for you ({error})."}
-        jobs = [_job(row) | {key: row.get(key) for key in MATCH_FACTS} for row in rows]
+            print(f"Find jobs: {error}", file=sys.stderr)  # its route and status are for the log, not the student
+            return {"error": "WorkIt didn't answer, so we couldn't find jobs for you. Try again in a minute."}
+        if offset == 0:
+            self._read_turned_off()
+        jobs = [_job(row) | {key: row.get(key) for key in MATCH_FACTS}
+                | {"page": f"{self._client.site.web}/jobs/{row['id']}"} for row in rows[:size]]
+        # Sent, but WorkIt hasn't taken the record yet (it was down, say), so it still lists the job.
+        sent = {workit.job_key(write.link) for write in workit.waiting_writes() if write.stage == workit.Stage.APPLIED}
+        for job in jobs:
+            job["auto_apply"] = bool(job["auto_apply"]) and not any(off.match(job["url"]) for off in self._turned_off)
+            job["applied"] = workit.job_key(job["url"]) in sent
+        company_site.fill(jobs)
         # A run started from these shows each job's logo, as one from the queue does.
         self._queued |= {job["url"]: {key: job[key] for key in QUEUED_JOB} for job in jobs}
-        return jobs
+        return {"jobs": jobs, "more": len(rows) > size, "empty_bank": empty_bank}
+
+    def find_kept(self) -> dict:
+        """What Find jobs last kept (keep_find), for the page the window loads as a run starts or ends; {} when nothing."""
+        return self._find_kept
+
+    def keep_find(self, kept: dict) -> dict:
+        """Find jobs' filters, order, picks and hidden jobs, held in memory while the app is open."""
+        self._find_kept = dict(kept)
+        return {}
+
+    def _read_turned_off(self) -> None:
+        """The links of the job systems WorkIt turned off (KAN-467): Find jobs offers none of their jobs to Auto Apply,
+        as the queue takes none. Read with each list's first page; one that can't be read keeps the last."""
+        try:
+            off = self._client.call("GET", "/extension/config")["disabled_job_systems"]
+            self._turned_off = [re.compile(system["link_pattern"], re.IGNORECASE) for system in off]
+        except (workit.WorkItError, KeyError, re.error):
+            pass
+
+    def stages(self) -> dict:
+        """Each of the student's applications on WorkIt, as its stage by its job's id, for Find jobs' cards: which are
+        in the queue, need them or were skipped, and which left the Jobs page. Or {error}."""
+        try:
+            rows = self._client.call("GET", f"/applicants/{self._client.applicant_id()}/applications")
+        except workit.WorkItError as error:
+            return {"error": str(error)}
+        # As queue() keeps them, so a queued job started from Find jobs names its WorkIt job too.
+        self._jobs |= {_job(row["job"])["url"]: str(row["job"]["id"]) for row in rows
+                       if row["stage"] == workit.Stage.QUEUED and row.get("open")}
+        return {str(row["job"]["id"]): row["stage"] for row in rows}
+
+    def saved_filters(self) -> dict:
+        """The student's saved preferences on WorkIt, which Find jobs opens with as the website's Jobs page does; or
+        {error}."""
+        try:
+            return self._client.call("GET", f"/applicants/{self._client.applicant_id()}/preferences")
+        except workit.WorkItError as error:
+            return {"error": str(error)}
+
+    def filter_options(self) -> dict:
+        """What Find jobs' Location, Role and Start Date filters offer, as the website's do: {locations, roles,
+        start_terms}; or {error}."""
+        try:
+            facets = self._client.call("GET", "/jobs/facets")
+            return {"locations": self._client.call("GET", "/jobs/locations"), "roles": facets["role"],
+                    "start_terms": facets["start_term"]}
+        except workit.WorkItError as error:
+            return {"error": str(error)}
+
+    def count_matches(self, filters: dict | None = None) -> dict:
+        """How many jobs these filters keep, for All Filters' button: {jobs}, or {error}."""
+        try:
+            return self._client.call("GET", f"/jobs/count?{urlencode(_feed_query(filters))}")
+        except workit.WorkItError as error:
+            return {"error": str(error)}
 
     def _applications(self, stage: str) -> list[dict]:
         return self._client.call("GET", f"/applicants/{self._client.applicant_id()}/applications?stage={stage}")
@@ -629,17 +673,22 @@ class Bridge:
 
     def start(self, links: list | None = None) -> dict:
         """Start a run of `links` (Start), one at a time: {started} or {error}. While a run goes (Find jobs beside it,
-        as a run of `apply app <link>` keeps going for hours), they join it as links sent in do (_join): {added}."""
+        as a run of `apply app <link>` keeps going for hours), they join it as links sent in do (_join): {added, later},
+        how many joined it and how many wait for it to end."""
         links = [str(link).strip() for link in links or [] if str(link).strip()]
         if self._start is None:
             return {"error": "This window can't start a run."}
         if not links:
             return {"error": "Tick a job in your queue, or paste a job posting's link."}
         if self._running.is_set():
-            self._join(links)
-            return {"added": len(links)}
+            self._unpick(links)
+            later = self._join(links)
+            return {"added": len(links) - later, "later": later}
         self._running.set()
         self._said = ""
+        # Until the run has a board of its own, the window without one says which jobs are on their way (the Apply tab).
+        self._idle.logos(self._queued)
+        self._idle.run(starting=links)
         threading.Thread(target=self._run, args=(links,), daemon=True).start()
         return {"started": len(links)}
 
@@ -655,51 +704,85 @@ class Bridge:
         if self._running.is_set():
             self._join(links)
             return
-        links, self._waiting = self._waiting + links, []
+        links = self._waiting + links
+        self._waiting.clear()
         if links and "error" in self.start(links):
-            self._waiting = links
+            self._waiting.extend(links)
 
-    def _join(self, links: list[str]) -> None:
+    def _join(self, links: list[str]) -> int:
         """`links` into the run going, each into its Workers beside its forms (Dashboard.into); one the run won't
-        take waits for the next run."""
+        take waits for the next run, once, shown in the window with its Remove (Dashboard.later). How many wait."""
+        later = 0
         for link in links:
             try:
                 self._dashboard.into(link)
             except Refused:  # this run takes no new links (a CDP Worker), or it is ending
-                self._waiting.append(link)
+                later += 1
+                if workit.job_key(link) not in map(workit.job_key, self._waiting):
+                    self._waiting.append(link)
+        if later:
+            self._dashboard.later(self._waiting)
+        return later
 
     def show_board(self, board: Dashboard) -> None:
         """The window shows `board`: a run's own Apply window, or the queue again. It draws each queued job's logo,
         and names each other link as it waits to start (a link sent in or pasted)."""
         board.logos(self._queued)
         board.names_by(self._name)
+        board.later(self._waiting)
         self._dashboard = board
         if self._window is not None:
             self._window.load_html(self._page())
 
+    def _unpick(self, links: list[str]) -> None:
+        """These are a run's now: no page shows them picked in Find jobs still."""
+        self._find_kept = self._find_kept | {"picked": [job for job in self._find_kept.get("picked") or [] if job.get("url") not in links]}
+
     def _run(self, links: list[str]) -> None:
+        def show(board: Dashboard) -> None:
+            self._unpick(links)  # only once the run has a board: a run that can't start leaves them picked
+            self.show_board(board)
+
         try:
-            self._start(links, self.show_board)
+            self._start(links, show, {link: self._jobs[link] for link in links if link in self._jobs})
         except SetupError as error:  # no engine (W7), a Worker profile in use, no Chrome: one sentence
             self._said = str(error)
         except Exception as error:
             self._said = f"The run stopped: {type(error).__name__}: {error}"
         finally:
+            self._idle.run(starting=[])
             self._running.clear()
             self.show_board(self._idle)
 
+    def drag_window(self, double: bool = False) -> None:
+        """A press on an empty part of the window's bar (apply.title_bar)."""
+        title_bar.drag(self._window, bool(double))
+
+    def account(self) -> dict:
+        """Who is signed in, for the top bar's profile menu: {name, email}; or {error}."""
+        try:
+            who = self._client.account()
+        except workit.WorkItError as error:
+            return {"error": f"WorkIt Auto Apply couldn't read your account ({error})."}
+        return {"name": who.full_name, "email": who.email}
+
+    def photo(self) -> str | None:
+        """Their photo as a data: URI, or None: the window loads none itself, since only WorkIt's own calls are pinned
+        (D28). A call of its own, so a slow one never holds back the name."""
+        photo = self._client.photo()
+        return f"data:image/webp;base64,{base64.b64encode(photo).decode()}" if photo else None
+
     # Settings (W5 step 5).
 
-    def settings(self) -> dict:
-        if self._window is not None:
-            self._window.load_html(SETTINGS)
-        return {}
-
     def settings_state(self) -> dict:
-        """With `apply app --max-plan` in a Developer checkout, `claude` too: the Best model's switch, which login
-        `claude -p` uses, and why the Best model last paused."""
+        """What the student page's Settings shows: the Worker count, and the Safety level with what each one does
+        (`differences`: what a form asks, its examples, then each of `levels`' cell). With `apply app --max-plan` in a
+        Developer checkout, `claude` too: the Best model's switch, which login `claude -p` uses, and why the Best model
+        last paused."""
+        submits = safety.SUBMITS if build.STUDENT else (*safety.SUBMITS[:-1], safety.AUTO_SUBMITS)  # a checkout's only
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
-                 "notices": NOTICES.is_file(), "safety": first_run.safety_level() or safety.DEFAULT}
+                 "safety": first_run.safety_level(), "levels": safety.NAMES, "always": list(safety.ALWAYS),
+                 "differences": [list(row) for row in (*safety.DIFFERENCES, submits)]}
         from apply import student
 
         if not build.STUDENT and os.environ.get(student.MAX_PLAN):
@@ -721,16 +804,23 @@ class Bridge:
         except ValueError as error:
             return {"error": str(error)}
 
-    def show_notices(self) -> dict:
-        if not NOTICES.is_file():
-            return {"error": "The third-party notices aren't in this copy of the app."}
-        self._open_link(NOTICES.as_uri())
-        return {}
+    # Terms and Privacy (LEGAL, and the student page's Settings), signed in or not.
 
-    def back(self) -> dict:
-        if self._window is not None:
-            self._window.load_html(self._page())
-        return {}
+    def legal(self) -> dict:
+        """The Privacy Notice's HTML, the app's license as its file has it, and whether this copy holds the
+        third-party notices."""
+        return {"privacy": PRIVACY_NOTICE, "license": EULA.read_text(encoding="utf-8"), "notices": NOTICES.is_file()}
+
+    def open_legal(self, page: str) -> bool:
+        """WorkIt's Terms of Service or Privacy Policy in the default browser, or the notices' file. Any other page
+        opens nothing."""
+        if page in ("terms", "privacy"):
+            self._open_link(f"{self._client.site.web}/{page}")
+        elif page == "notices" and NOTICES.is_file():
+            self._open_link(NOTICES.as_uri())
+        else:
+            return False
+        return True
 
     def sign_out(self) -> dict:
         if self._running.is_set():
@@ -813,7 +903,11 @@ class Bridge:
                 pass  # its keychain item couldn't be removed: the data folder still goes
 
         said = self._remove(forget)
-        if said.startswith("Removed") and self._window is not None:
+        if not said.startswith("Removed") or self._window is None:
+            return {"said": said}
+        if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
+            self._window.load_html(REMOVED.replace("{said}", html.escape(said)))
+        else:
             threading.Timer(2.0, self._window.destroy).start()
         return {"said": said}
 
@@ -829,8 +923,13 @@ class Bridge:
         row = self._application(str(application_id)) if application_id else None
         if application_id and row is None:
             return {"error": "WorkIt Auto Apply has nothing of that application on this computer."}
+        # A log goes masked with the student's profile, which is WorkIt's (W11): read only when one goes.
+        profile = lambda: self._client.applicant_profile()["profile"]
         try:
-            self._report = report.build(str(category), str(note), PROFILE, row, bool(include), bool(contact_ok))
+            self._report = report.build(str(category), str(note), profile, row, bool(include), bool(contact_ok))
+        except workit.WorkItError as error:
+            return {"error": f"WorkIt Auto Apply couldn't read your profile to hide your details in the log ({error}). "
+                             "Try again in a minute."}
         except ValueError as error:  # a category the server doesn't take, or no profile file to mask the log with
             return {"error": f"The report can't go as it is: {error}."}
         return {"parts": report.parts(self._report)}
@@ -856,8 +955,8 @@ class Bridge:
         row for it), its tile with its newest Record."""
         from apply.student import RECORDS  # here: apply.student imports this module
 
-        try:
-            if row := FileTracker().get(application_id):
+        try:  # WorkIt Auto Apply keeps no Tracker file (W11): reading one would leave its lock file behind
+            if not build.STUDENT and (row := FileTracker().get(application_id)):
                 return row
         except Exception:  # a Tracker that won't read: the run's tile may still name it
             pass
@@ -887,13 +986,26 @@ class Bridge:
         return self._page() if self._first.step() == READY else FIRST_RUN
 
 
-# Find jobs (Bridge.matches): how many to show, the Jobs page's filters it passes on, and what each card shows.
-MATCHES = 30
+# Find jobs (Bridge.matches): a page of it, as many as the website's (PAGE_SIZE, the Jobs page's filter-query.ts), the
+# Jobs page's filters it passes on, and what each card shows.
+MATCHES = 50
 MATCHES_WAIT = 90
-MATCH_FILTERS = frozenset({"q", "location", "work_style", "role", "experience", "job_type", "posted_within",
-                           "start_term", "visa"})
-MATCH_FACTS = ("id", "location", "location_label", "work_style", "job_type", "experience_level", "salary_min",
-               "salary_max", "salary_period", "start_term", "posted_at", "match", "highlights")
+MATCH_FILTERS = frozenset({"q", "location", "work_style", "role", "custom_role", "experience", "job_type",
+                           "posted_within", "min_pay", "max_pay", "pay_per", "start_term", "visa", "auto_apply"})
+MATCH_FACTS = ("id", "location", "location_label", "work_style", "job_type", "experience_level", "salary", "salary_min",
+               "salary_max", "salary_currency", "salary_period", "min_years_experience", "start_term", "posted_at",
+               "auto_apply", "match", "highlights")
+
+
+# The most values those routes take of one filter (backend routers/jobs.py read_filters): one more is a 422, for the whole
+# list. WorkIt offers more than 12 start seasons.
+MATCH_MOST = {"location": 60, "role": 60, "custom_role": 5, "start_term": 12}
+
+
+def _feed_query(filters: dict | None) -> list[tuple[str, str]]:
+    """Find jobs' filters as the Jobs page's routes take them: the ones those routes know, each value a pair."""
+    return [(key, value) for key, values in (filters or {}).items() if key in MATCH_FILTERS
+            for value in (values if isinstance(values, list) else [values])[:MATCH_MOST.get(key)] if value not in (None, "")]
 
 
 def _job(job: dict) -> dict:
@@ -981,7 +1093,7 @@ def send_links(links: list[str], inbox: Path = INBOX) -> Path:
     inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = inbox / f"{time.time_ns()}-{os.getpid()}.json"
     part = path.with_suffix(".part")
-    part.write_text(json.dumps({"links": list(links)}))
+    part.write_text(json.dumps({"links": list(links)}), encoding="utf-8")
     part.chmod(0o600)
     part.rename(path)
     return path
@@ -993,7 +1105,7 @@ def take_links(inbox: Path = INBOX) -> list[str]:
     links: list[str] = []
     for path in sorted(inbox.glob("*.json")):
         try:
-            links += [str(link).strip() for link in json.loads(path.read_text())["links"]]
+            links += [str(link).strip() for link in json.loads(path.read_text(encoding="utf-8"))["links"]]
         except (OSError, ValueError, KeyError, TypeError):
             pass
         path.unlink(missing_ok=True)
@@ -1007,7 +1119,7 @@ def take_links(inbox: Path = INBOX) -> list[str]:
 def running(note: Path = PID_NOTE) -> int | None:
     """The PID of the WorkIt Auto Apply window running now (run() notes it), or None."""
     try:
-        pid = int(note.read_text())
+        pid = int(note.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return pid if psutil.pid_exists(pid) else None
@@ -1050,7 +1162,7 @@ def _scan_todos_often(bridge: Bridge, sleep: Callable[[float], None] = time.slee
 
 
 def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
-        start: Callable[[list[str], Callable[[Dashboard], None]], None] | None = None) -> None:
+        start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None) -> None:
     """The window, till the student closes it: SIGN_IN, then FIRST_RUN, then the Apply window (Bridge._html)."""
     import webview  # here, not at the top: the bridge and its tests need no window
 
@@ -1059,13 +1171,14 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
                                    min_size=(900, 600))
     bridge._window = window
+    title_bar.join(window)
     late_replies(window)
     closing(window)
     window.events.closing += lambda: guard_close(window, bridge)
     threading.Thread(target=_guard_closes, args=(window, bridge), daemon=True, name="close-guard").start()
     sign_in_link.listen()  # the built app takes WorkIt's sign-in link from macOS itself (W8)
     PID_NOTE.parent.mkdir(parents=True, exist_ok=True)
-    PID_NOTE.write_text(str(os.getpid()))
+    PID_NOTE.write_text(str(os.getpid()), encoding="utf-8")
     threading.Thread(target=_watch_inbox, args=(bridge,), daemon=True, name="inbox").start()
     if todos_on():  # the application to-do tracker scans mail on open and every todo_scan.EVERY seconds
         threading.Thread(target=_scan_todos_often, args=(bridge,), daemon=True, name="todo-schedule").start()
@@ -1074,6 +1187,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
 
         threading.Thread(target=app_control.watch, args=(bridge,), daemon=True, name="control").start()
     updates.start()  # the built app's Sparkle updater (W8 step 3)
+    updates.eject_installer()  # the disk image the student installed from, once the app runs from Applications
     look_like_the_app()
     try:
         webview.start()  # no http_server: the page is a string, so pywebview opens no port either

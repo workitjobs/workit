@@ -13,8 +13,20 @@ of its own, so one engine pin serves both (moving it:
 `dist/engine.js` from that folder. The tests read the saved forms
 (`test/fixtures/`) from the same folder. The repairer works on the submodule path in its Repair worktree.
 
-Run `git submodule update --init` once per checkout. Without it, Apply
-cannot fill a form, and `uv run apply doctor` says so.
+Run `git submodule update --init` once per checkout, for engine work and the
+tests. Without it (no read access to the private fill-engine repo), and
+with no `APPLY_FILL_ENGINE`, a Developer checkout runs WorkIt's download as
+the Student build does (`fill_engine.no_checkout`, 2026-11-28): it needs the
+WorkIt sign-in, prints one line that says so, and doctor's "Fill engine"
+line names it. `no_checkout()` is decided once per process
+(`functools.cache`): a look at each call switched a running process to
+WorkIt's engine and back while `git submodule update` rewrote the bundle.
+That engine is the one WorkIt published for this version of
+Apply, which can differ from the commit the checkout pins. A folder
+`APPLY_FILL_ENGINE` names never falls back: with no bundle there, each form
+stops on EngineMissing, since a developer who named an engine branch would
+otherwise test WorkIt's published engine instead, unaware.
+`tests/test_engine_download.py` holds both cases.
 
 **Where the bundle comes from** (KAN-836, W7 of
 `../docs/desktop_application_auto_apply.md`). Every reader takes the

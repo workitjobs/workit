@@ -34,6 +34,22 @@ def signed_in(tmp_path):
         yield fake, client
 
 
+def test_a_form_stopped_after_an_unconfirmed_submit_counts_as_sent_for_a_week(tmp_path, signed_in, monkeypatch):
+    """Fault: a form the student pressed Submit on and stopped is filled and sent a second time; or it is blocked for
+    good, or one only stopped is."""
+    from apply import already_applied, batch
+
+    monkeypatch.setattr(batch, "PATH", tmp_path / "open-forms.json")
+    link = "https://jobs.lever.co/acme/9"
+    batch.note(link, status=batch.SENT)
+    assert check(tmp_path, signed_in[1]).of(posting(link, "request-9")) is None  # still held: its own run's to say
+    batch.note(link, status=batch.SENT, let_go=True)
+    found = check(tmp_path, signed_in[1]).of(posting(link, "request-9"))
+    assert already_applied.NEVER_CONFIRMED in found.said()
+    monkeypatch.setattr(already_applied, "MAYBE_FOR", -already_applied.MAYBE_FOR)  # a week on
+    assert check(tmp_path, signed_in[1]).of(posting(link, "request-9")) is None
+
+
 def check(tmp_path, client) -> Check:
     return Check(client, tmp_path / "tracker.json", (tmp_path / "rehearsals",))
 

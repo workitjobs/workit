@@ -68,6 +68,11 @@ class Stopped(Exception):
     """Lisul pressed Resume while Apply waited: the wait stops, and the fill goes on from the page."""
 
 
+class LetGo(BaseException):
+    """The student stopped this one application while it filled (Dashboard.let_go): the fill ends here, nothing sent.
+    Not an Exception: a step's own recovery never takes it for a field that failed, and goes on."""
+
+
 _here = threading.local()  # the rehearsal this thread fills, while `watching`
 
 
@@ -114,8 +119,17 @@ def _note_stalls(watch: _Watch, thread: int, traced: tuple | None, done: threadi
         trace.to(traced, "stuck", doing=watch.doing, seconds=round(time.time() - at), stack=stack)
 
 
+def check() -> None:
+    """End the fill here (LetGo) once the student stopped it: asked before each step of a fill and each AI call, so a
+    stopped one presses, types and asks nothing more. A press under way is never cut short."""
+    watch = _watch()
+    if watch and getattr(watch.board, "letting_go", lambda worker: False)(watch.worker):
+        raise LetGo
+
+
 def doing(what: str) -> None:
     """Say on the tile what Apply is doing now; it counts as progress."""
+    check()
     if watch := _watch():
         watch.doing, watch.at = what, time.time()
         watch.board.update(watch.worker, doing=what, progress_at=watch.at)
@@ -145,6 +159,7 @@ def stoppable() -> Iterator[None]:
 @contextmanager
 def waiting() -> Iterator[None]:
     """Apply waits on Claude: inside a `stoppable` step, the tile offers Resume until the call ends."""
+    check()
     watch = _watch()
     if not watch or not watch.stoppable:
         yield

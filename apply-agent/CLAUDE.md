@@ -19,8 +19,9 @@ the design doc's section 6 says where each workstream stands). It
 makes every model call through WorkIt's Model route and does no research
 (ADR 0005), downloads the Fill engine encrypted, puts the Worker extension
 on the Chrome Web Store through the Debugger API, and is compiled without
-the developer parts. Apply's code moves to the private repo
-`workitjobs/apply-agent` first (workstream W0). Read
+the developer parts. Moving Apply's code to the private repo
+`workitjobs/apply-agent` (workstream W0) is on hold since 2026-11-29: Apply
+stays here (the design doc's W0 says why). Read
 `../docs/desktop_application_auto_apply.md` before a change toward that:
 it splits the work into workstreams a session can take one at a time.
 `ask_model: workit` is the default (2026-11-14, KAN-723 D5): each text
@@ -85,23 +86,33 @@ has neither.
   extension's `windows.focus`). Per-OS code lives in one place for each job,
   with an entry for macOS, Windows and Linux picked by a `system` argument
   (`sys.platform`): Chrome's places and version (`chrome_finder.py`, the one
-  Chrome finder), which Chrome has a profile open (`browsers.chrome_pid`),
-  the plain Workers' channel (`plain/channel.py`), the native host's folder
-  (`native_host.chrome_hosts`), a Chrome's start
+  Chrome finder), the window's title bar joined with its page's header
+  (`title_bar.join`, the Mac's only), which Chrome has a profile open (`browsers.chrome_pid`),
+  the plain Workers' channel (`plain/channel.py`), a native host's files and
+  where Chrome finds them (`chrome_host`: a NativeMessagingHosts folder, or on
+  Windows a registry key and a `.bat`), a Chrome's start
   (`plain/launcher.start_in_background`: a Worker's in the
   background, the seed's in front; on the Mac through `open`, never as
   Apply's child, or macOS blames the built app for what Chrome's updater
   does: "prevented from modifying apps"), a link in
   the student's everyday Chrome (`captcha.to_everyday_chrome`: `open -a` on the
-  Mac, so Chrome never runs as Apply's child), showing a folder
-  (`plain/seed_setup.Desk.reveal`), a tile's capture (`window_capture.mode`),
+  Mac, so Chrome never runs as Apply's child), a developer's Apply window
+  (`dashboard.open_window`: the Dock app on the Mac, Chrome itself with
+  `--app` elsewhere, found by its profile), showing a folder
+  (`plain/seed_setup.reveal`), a tile's capture (`window_capture.mode`),
   and keeping the computer awake during a run
-  (`awake.command`: `caffeinate` on the Mac). FocusKeeper (`focus.py`) is the
-  Mac's only: elsewhere `focus.KEEPER` is a `NoKeeper`. A new Chrome path or OS
+  (`awake.awake`: `caffeinate` on the Mac, `SetThreadExecutionState` on Windows). FocusKeeper (`focus.py`) is the
+  Mac's only: elsewhere `focus.KEEPER` is a `NoKeeper`. So is ejecting the
+  installer's disk image (`updates.eject_installer`, `hdiutil`): elsewhere
+  it does nothing. A new Chrome path or OS
   call goes into one of these places, with a case for each OS in
   `tests/test_each_os.py` (in CI); never a `/Applications/` path, `open`,
-  `osascript`, `ps`, `fcntl`, `os.kill(pid, 0)` or a Unix socket anywhere else
-  (`tests/test_each_os.py` reads the source for the last three). Porting to
+  `osascript`, `ps`, `fcntl`, `os.kill(pid, 0)` or a Unix socket anywhere else.
+  Every text read or write names `encoding="utf-8"`: Windows' default is its
+  code page (cp1252). `tests/test_each_os.py` reads the source for
+  `fcntl`, `os.kill(pid, 0)`, a Unix socket and a missing encoding. `doctor`'s
+  checks read Chrome for `Machine.system`, so `tests/test_doctor.py` (in CI,
+  on Ubuntu) runs their Mac case on any OS. Porting to
   Windows: `../docs/windows_desktop.md` (KAN-929).
 - **In the Student build no model drives the browser** (D13, KAN-861, W2
   step 2, `docs/generic-filler.md`). A job system with no Filler gets the
@@ -157,20 +168,35 @@ has neither.
   `add` sends links as `apply app <link>` does. Submit only when Lisul says to, and never turn on `live_runs`. Use
   screen automation only when the command can't do the job, and say why
   (`docs/apply-window.md`, "The window from a terminal").
-- **After a restart of the Mac:** run `uv run apply reopen` (`docs/restart-recovery.md`). It never
-  types into a sign-in: Lisul signs in on each "needs sign-in" tile.
+  While the window is open it holds the browser profile and the WorkIt sign-in: a script that fills a form hits
+  `ProfileInUse`, and one that refreshes the WorkIt token can sign the window out (`LoginExpired`). Inspect with
+  `apply window ...`; quit the window before such a script.
+- **After a restart of the Mac:** run `uv run apply reopen` (`docs/restart-recovery.md`). It types
+  into a sign-in only from the sign-in vault (`docs/sign-in.md`); Lisul signs in on each other "needs sign-in" tile.
 - **A next posting on a job site a running Worker is signed in to:** send it
   into that Worker with `uv run apply rehearse --into`, never into a new
   rehearsal (`docs/plain-workers/guide.md`).
 - **Bot detection and captchas:** Apply never evades bot detection and never
   touches a captcha. It hands them to the user.
-- **The Fill engine:** run `git submodule update --init` once per checkout.
-  Without it, Apply cannot fill a form, and `uv run apply doctor` says so.
+- **The Fill engine:** run `git submodule update --init` once per checkout
+  for engine work and the tests. Without it, and with no `APPLY_FILL_ENGINE`,
+  a Developer checkout runs WorkIt's download, as the app does
+  (`fill_engine.no_checkout`, 2026-11-28), and says so once; doctor names it.
+  A folder `APPLY_FILL_ENGINE` names never falls back: a developer who named
+  an engine branch would otherwise test WorkIt's published engine, unaware.
   **Read the engine only through `fill_engine.source()`**, never
-  `fill_engine.ENGINE` (KAN-836, W7): with `fill_engine: workit`, and always
-  in the Student build, the engine is WorkIt's signed download, kept only in
-  memory, and no engine file may be written (`docs/fill-engine.md`, "Where
-  the bundle comes from").
+  `fill_engine.ENGINE` (KAN-836, W7): with `fill_engine: workit`, with no
+  engine checkout, and always in the Student build, the engine is WorkIt's
+  signed download, kept only in memory, and no engine file may be written
+  (`docs/fill-engine.md`, "Where the bundle comes from").
+- **The Student build is always on the live WorkIt** (`workit.site`,
+  2026-11-28). Only a Developer checkout reads the `APPLY_WORKIT_*`
+  variables: the pin covers only the live hosts (D28), so another host named
+  at launch got the session and the engine's download with no pin. And it
+  fails closed: a WorkIt call to a host with no pin raises before it is sent
+  (`workit._pinned`), so a later change that points a call elsewhere can't
+  send the session unpinned. Every WorkIt call goes through `workit._send`;
+  a new one must too.
 - **`README.md`** is a teammate's setup path, from a clone to a rehearsal. Its
   steps and doctor's fix lines say the same thing. When you change one,
   change the other.
@@ -181,7 +207,7 @@ Read the file that matches your change. Update it in the same PR: it counts as
 this folder's `CLAUDE.md` for its area.
 
 - `docs/fill-engine.md`: Apply's plan rules, `fill_engine.py`, `APPLY_FILL_ENGINE`, or what the plan answers from the Tracker, the Answer bank or a bare date.
-- `docs/workit.md`: a WorkIt call, `apply login`, `import-sheet`, `clean-tracker`, `sync-answers` (the Answer bank sync), a Tracker write, the already-applied check, the resume check, or the tailored resume.
+- `docs/workit.md`: a WorkIt call, `apply login`, `import-sheet`, `clean-tracker`, the Answer bank on WorkIt (W11), a Tracker write, the already-applied check, the resume check, or the tailored resume.
 - `docs/held-forms.md`: verifying, a flag, Resume, Regenerate, Ask Claude, Fill again (`apply fill-again`), page gates, a held form's job-site session (`keepalive.py`), or how a question reaches Needs you.
 - `docs/ask-model.md`: `ask_model`, `ask_model.py` (Groq, Gemini), the lean essay prompts, or another model behind `ask` (`Adapters.claude`).
 - `docs/prompts-and-gates.md`: a prompt, a length, cap or names gate, or the catch-all box rule.
@@ -190,7 +216,7 @@ this folder's `CLAUDE.md` for its area.
   build's Filler for a job system with no Filler of its own.
 - `docs/todo-tracker.md`: the developer-only application to-do tracker (`todos.py`, `todo_scan.py`, `apply app --todos`, `APPLY_DEV_TODOS`, the window's To-dos, `apply window todos`).
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
-- `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`, `keyring`), the Accounts tab, or `apply preflight`.
+- `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`, `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
 - `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_app.py`), changing what goes into the app, or launching and testing the built app.
 - `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt Auto Apply's window with no port (`apply app`, `app_window.py`), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
@@ -203,14 +229,17 @@ this folder's `CLAUDE.md` for its area.
 **Personal data is never in the repo.** WorkIt is a public repo. All of a
 person's data is in one folder, `APPLY_HOME` (default `~/.config/apply/`):
 
-- the applicant profile, answer bank, story bank, voice and story map;
+- the applicant profile, story bank, voice and story map (the Answer bank
+  is the one exception: it lives on WorkIt, W11, `docs/workit.md`, on
+  purpose: `docs/adr/0007-the-answer-bank-lives-on-workit.md`; in WorkIt
+  Auto Apply the profile, Story bank and voice are WorkIt's too, and a
+  Developer checkout sends its own with `uv run apply upload`);
 - the company briefs and stock answers;
 - a `policies.yaml` that overrides `policies.default.yaml` key by key.
 - the WorkIt login's lock (`workit-login.lock`); the login itself is in
   the system's keychain (`apply-workit`, `docs/workit.md`).
 - Apply's Tracker (`tracker.json`) and the writes that wait for WorkIt
-  (`workit-queue.json`, and the Answer bank's changes in
-  `workit-answers-queue.json`, KAN-746).
+  (`workit-queue.json`).
 - the tailored resumes that Apply gave to forms (`tailored/`, KAN-547).
 
 Apply also writes its output there: rehearsal records, Repairs, Traces and
@@ -220,13 +249,51 @@ WorkIt Auto Apply's own data folder is `home.APP_FOLDER`, each OS's
 standard place from `platformdirs` (D25); W5 makes it the Student build's
 `APPLY_HOME`.
 
+**WorkIt Auto Apply keeps on the Mac only what can't leave it** (W11,
+2026-11-27, `src/apply/local_data.py`): the Worker Chrome profiles and
+their seed, the keychain (its WorkIt sign-in, each job-site account's
+password, and the list of those accounts, `tracker.ACCOUNT_LIST`), each
+open form's working files while it is open (its Record, trace and dismissed
+flags; `open-forms.json`), small caches with no personal data, and the
+writes that wait for WorkIt. It writes no `tracker.json` (`KeychainTracker`:
+rows in memory for the run), no `sent/` copies, and deletes a tailored
+resume once the form has it (Fill again reads it from WorkIt again). At the
+student's Submit, what the form sent goes to WorkIt with the applied write
+(`rehearsal.sent_answers`, `PUT .../sent`), as the form showed it at the
+press: `apply.sent_capture` reads every question's field on each press of a
+button on the held form, the student's own edits included, and Approve and
+submit reads it just before Apply presses. The Sent resume goes by its id,
+only when the form took the resume (a file of its name among what it sent);
+once WorkIt has it, the application's files go (`local_data.forget`), and
+at once when the student lets a form go. `local_data.sweep` runs as the app
+opens: every application's files but an open form's, the profile's file
+copies, and an older version's `tracker.json`, its accounts moved into the
+keychain first; a sweep that fails (a keychain the student denied) never
+stops the window. **With no Tracker file and no Record past a submit, two
+things read elsewhere:** the already-applied check counts an applied write
+still waiting for WorkIt, so a submit made while WorkIt was down is never
+filled again, and each Start sends the waiting writes first
+(`student.send_waiting`); and what Lisul applied to before (the screener
+facts, other roles at the company) comes from WorkIt's Applications
+Tracker, which the check reads once a run into `tracker.ON_WORKIT`. Only
+`build.STUDENT`: a Developer checkout keeps all of these, which are its
+own. A Developer checkout also logs what didn't go through
+(`apply.not_sent`, KAN-979: each unsent ending's company, role, link,
+status and reason, never an answer; the newest 1000, printed by `apply
+didnt-go-through`); the Student build writes none.
+
 The repo holds only generic inputs: `policies.default.yaml` (with
 `live_runs` off) and the profile template. The Question types come from
 WorkIt (`GET /apply-app/types`, `apply.answering`) into the data folder's
 `question-types.json` when a run starts; the answering guides live only on
 the server (`../backend/app/apply_prompts/answering/`).
-When `APPLY_HOME` has no profile, Apply copies the Test Person sample data
-into it and the window shows "Sample data".
+In a Developer checkout, when `APPLY_HOME` has no profile, Apply copies the
+Test Person sample data into it and the window shows "Sample data".
+**WorkIt Auto Apply never does** (W11, 2026-11-24): its profile is WorkIt's,
+read at each Start with the files it names (`docs/workit.md`), and it keeps
+no profile file, so a first launch needs no `sample/`. `sample/` is a
+Developer checkout's only: kept in the repo, ignored for new files, and
+left out of the app's build.
 
 - Never commit a data file. `.gitignore` here lists each data file name.
 - **Agents: never read this folder raw.** Run `uv run apply data keys [FILE]`
@@ -241,7 +308,10 @@ into it and the window shows "Sample data".
   sign-in page: its challenge is no secret, and the mask hid it.
   Traces and Records are files on this Mac and keep the real values; `apply
   trace` prints through the same mask, which can't catch a value that no data
-  file holds.
+  file holds. The Answer bank's answers are on WorkIt, not in a file (W11):
+  a process learns them as its bank reads them, `apply trace` reads the bank
+  first (and says so when it can't), and a report's Trace takes the
+  window's own (`masked.Known.take`).
 - To stop raw reads in Claude Code, install
   `tools/block-apply-home-reads.sh` as a PreToolUse hook. Nothing installs it
   for you. In `~/.claude/settings.json`, with the path to your checkout:
@@ -619,7 +689,8 @@ app's build (W8) finds them.
   other than 2.10.1.
 - **A change to what the app sends off the Mac** (a model call's data, a
   new WorkIt route, a new outside service) updates the WorkIt Auto Apply
-  section of `/privacy` in the same PR (`../frontend/CLAUDE.md`, the legal
+  section of `/privacy`, and the app's Privacy Notice (`LEGAL` in
+  `src/apply/app_window.py`), in the same PR (`../frontend/CLAUDE.md`, the legal
   pages).
 
 ## Building the app
@@ -631,11 +702,12 @@ Any teammate's Mac builds the same app: it needs only Xcode's Command Line
 Tools, uv and the network, and any `python3` runs the script, macOS's own
 3.9 too (standard library only; checked 2026-11-21 in an empty environment
 with only the system folders and uv on the `PATH`).
-The app has only the compiler's ad-hoc signature, so it opens on the Mac
-that built it and nowhere else until step 2 (Developer ID and
-notarizing). Sparkle (step 3) is in every build. A developer's Mac makes
-test builds; releases come from `../.github/workflows/publish-app.yml` on a
-GitHub Mac (step 4, D32). `--release` makes the notices strict (above).
+A developer's Mac makes test builds, signed ad hoc, so each opens on the
+Mac that built it and nowhere else. Releases come only from
+`../.github/workflows/publish-app.yml` on a GitHub Mac (steps 2 and 4,
+D32), signed with WorkIt's Developer ID and notarized: no developer holds
+the certificate. Sparkle (step 3) is in every build. `--release` makes the
+notices strict (above).
 
 - **What ships is decided in three places only**: `INPUTS` and `LEAVE_OUT`
   in `scripts/build_app.py`, and `build.DEVELOPER`; beyond those, the
@@ -712,10 +784,9 @@ GitHub Mac (step 4, D32). `--release` makes the notices strict (above).
   folder, which the seed setup copies for Load unpacked, is there only for
   now: it shrinks to what the store copy needs once W6 ships it. The Test
   Person sample (`sample/`) is not in the app (2026-11-24): a student's app
-  has no Test Person, and its data comes from WorkIt (W11). Until W11 stops
-  `student.app` from copying it (`home.fill_from_sample`), a built app whose
-  data folder has no Applicant profile stops at launch, since the sample it
-  copies isn't there. A plain
+  has no Test Person, and its profile comes from WorkIt at each Start (W11,
+  `docs/workit.md`), so a first launch with an empty data folder opens
+  (`tests/test_profile_from_workit.py`). A plain
   Worker's wrapper starts the app's own program as the relay
   (`launcher.host_command`, `scripts/app_entry.py`), never `python3 -I
   host.py`. It names that program with `psutil.Process().exe()`, never
@@ -730,11 +801,38 @@ GitHub Mac (step 4, D32). `--release` makes the notices strict (above).
   docstring would turn into a check that always passes. Nuitka's report
   (`build/out/report.xml`) lists every module it compiled and why.
 - **The build ends with the DMG**, `build/out/WorkIt Auto Apply.dmg`: the
-  app (copied with `ditto`, which keeps its signatures), a link to
-  Applications, and `License.txt` and `Third-Party Notices.txt` beside them
-  (W10). The build mounts it read-only and refuses one whose app fails
-  `codesign --verify` or has no Applications link. A failed or refused build
-  leaves no DMG: the build deletes the last one when it starts.
+  app and a link to Applications, with WorkIt's arrow between them, as
+  other Mac apps' downloads look (KAN-950). `dmgbuild` (the `build` group,
+  so it never ships or joins the notices) copies the app with `ditto`,
+  which keeps its signatures, and writes Finder's layout file itself: no
+  Finder runs, which a GitHub Mac can't script. The arrow picture,
+  `assets/dmg-background.png` with its `@2x`, is drawn for `DMG_LAYOUT`'s
+  places by `scripts/dmg_background.py`: run it after a change to the
+  layout, and commit both pictures. The disk takes the app's icon through
+  Apple's `SetFile`, one of Xcode's tools; no GitHub Mac's list names it,
+  so a Mac without it builds the DMG with the plain disk icon and says so.
+  Never set dmgbuild's `hide_extensions`: it writes Finder's data onto the
+  app's folder, and codesign then refuses the app
+  ("Disallowed xattr com.apple.FinderInfo", found 2026-11-27); Finder
+  hides `.app` by itself unless the Mac shows every extension. The
+  license and the notices are not beside the app (they were until
+  2026-11-27): the app holds both, and Terms and Privacy, which sign-in
+  and Settings open, shows them (W10, 2026-11-29). The build mounts the DMG read-only and
+  refuses one whose app fails `codesign --verify` or has no Applications
+  link. A failed or refused build leaves no DMG: the build deletes the
+  last one when it starts.
+- **The app ejects the DMG it was installed from** (`updates.eject_installer`,
+  KAN-950) when it runs from anywhere else, at each launch, so the disk
+  leaves Finder's sidebar once the student opens the app from
+  Applications. It finds its disk by the bundle ID and build number of
+  the app on it, and never ejects a disk it runs from, directly or
+  through macOS's moved-aside copy of a downloaded app (App
+  Translocation). Only the disk
+  of this very build goes: a newer download the student hasn't dragged in
+  yet stays, since they may open the old app first.
+  `tests/test_updates.py` (in CI) holds each of those faults. The `.dmg`
+  file stays in Downloads: deleting it there needs the student's leave
+  for that folder, one more prompt (the user's call, 2026-11-27).
 - **The app's icon is `assets/app-icon.png`**: WorkIt's logo at 1024 px on
   Apple's macOS icon grid, an 824 px shape with a transparent margin, so it
   shows at the size of other apps' icons (the logo filled the whole canvas
@@ -758,17 +856,32 @@ GitHub Mac (step 4, D32). `--release` makes the notices strict (above).
   Tested end to end on 2026-11-24 (`docs/app-build.md`, "Test an update"):
   an older build installed a newer one on quit, and refused one that
   another key signed.
+- **`scripts/notarize_app.py` has Apple notarize a release** (W8 step 2,
+  KAN-950), run by `publish-app.yml` after the build signs the app and
+  the DMG with the Developer ID. It submits the DMG with an App Store
+  Connect API key, waits, prints Apple's reason for each refused file,
+  and staples the ticket to the DMG. That ticket covers the app in it:
+  Apple notarizes a DMG only when every program in it passes. A key
+  Apple declines stops it at once with the fix (`DECLINED`, in Apple's
+  words, checked on 2026-11-27 with a random key); a dropped connection
+  and a ticket not there yet are tried again, as is a timestamp Apple's
+  server misses in the build (`codesign`). It runs before
+  `publish_app.py`, since stapling changes the DMG and Sparkle's
+  signature covers every byte. Both check the ticket with `stapler
+  validate`, never `spctl`: on a Mac with Gatekeeper off, as a CI runner
+  can be, `spctl` answers "override=security disabled" and judges nothing.
 - **`scripts/publish_app.py` signs a release for Sparkle** (W8 step 4,
   KAN-941), run by `publish-app.yml` with the update key in
   `SPARKLE_PRIVATE_KEY` (`../.github/CLAUDE.md`, Publish WorkIt Auto
   Apply). It writes the DMG under its build's own name and the feed (one
-  item, the newest build), and it refuses three things every app would
-  silently fail on: a test build (`WorkItRelease` false: it can hold
-  untracked files and incomplete notices), a key whose signature the
-  app's `SUPublicEDKey` rejects (checked with `cryptography`, as an app
-  checks it), and a feed that ElementTree can't read or that offers
-  another file. **It keeps `sign_update`'s output out of the log:** on a
-  failure it prints its own message, because `sign_update`'s error repeats
+  item, the newest build), and it refuses four things that would fail on
+  every Mac: a test build (`WorkItRelease` false: it can hold untracked
+  files and incomplete notices), a DMG with no notarization ticket (macOS
+  blocks it), a key whose signature the app's `SUPublicEDKey` rejects
+  (checked with `cryptography`, as an app checks it), and a feed that
+  ElementTree can't read or that offers another file. **It keeps
+  `sign_update`'s output out of the log:** on a failure it prints its own
+  message, because `sign_update`'s error repeats
   the key it was given. The key reaches `sign_update` on stdin only, and
   the script removes it from its own environment first.
 - **`CFBundleVersion` is the build's UTC time** (`YYYYMMDDHHMM`), so it only
@@ -783,9 +896,28 @@ GitHub Mac (step 4, D32). `--release` makes the notices strict (above).
   `workit-auto-apply://`, WorkIt's sign-in link, `sign_in_link.SCHEME`) and
   `NSAppleEventsUsageDescription` (FocusKeeper's `osascript` sends System
   Events an Apple event as the app, and with no reason macOS refuses it
-  and never asks), and
-  signs it ad hoc again, since the edit breaks Nuitka's signature. The app is about 227 MB, Playwright's driver 128 MB of
-  it.
+  and never asks), and signs it again (below), since the edits break
+  Nuitka's signature. The app is about 227 MB, Playwright's driver 128 MB
+  of it.
+- **Every program in the app runs with the hardened runtime** (W8 step 2,
+  KAN-950, `sign_app`), in every build, so a test build fails where a
+  release would. Notarization needs it on every program. There is no
+  flag: the build signs with the Developer ID in the Mac's keychains
+  (`signer`), which only `publish-app.yml`'s run holds, and ad hoc on any
+  other Mac. It signs each program and library on its own, Sparkle's
+  parts in Sparkle's order, and the app last; never with `--deep`, which
+  gives every program the app's entitlements. Each program gets only its own exceptions
+  (`ENTITLEMENTS`): Node `allow-jit` (it crashed at start without it), and
+  the app Apple events (FocusKeeper). Node's own release asks for five
+  more, `get-task-allow` among them, which notarization refuses. A program
+  that needs another exception joins `ENTITLEMENTS` with the failure it
+  fixed. **A test build turns library validation off on the app alone:**
+  the hardened runtime loads a library only when one team signed it and
+  the program, every ad-hoc file is a team of its own, and the program
+  stopped at `libpython`. A Developer ID signs every file with one team,
+  so a release keeps the check. Tested on 2026-11-27 with an
+  ad-hoc build: the window (PyObjC, WebKit), Sparkle, the relay, the
+  capture helper and Node with Playwright's driver all ran.
 - **The app ships the window capture helper**, `window-capture` beside the
   program (`window_capture.BUNDLED`), which the build compiles with `swiftc`
   for macOS 13 and checks with `--check`. A Developer checkout builds it on

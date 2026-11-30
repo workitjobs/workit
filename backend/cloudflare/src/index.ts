@@ -25,6 +25,9 @@ const FORWARDED = [
   "TURNSTILE_SECRET_KEY",
   // Who reads fill reports (deps.py); unset, no one is an admin
   "WORKIT_ADMINS",
+  // Who fetches WorkIt Auto Apply's prompts (routers/apply_app.py's
+  // /prompt); unset, no one does
+  "DESKTOP_APP_DEVELOPERS",
   "SCOUT_ENDPOINTS",
   "SCOUT_ENDPOINTS_LARGE",
   "SCOUT_ENDPOINTS_SMALL",

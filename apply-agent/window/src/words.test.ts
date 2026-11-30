@@ -13,6 +13,10 @@ test("each refusal Apply's routes and app methods can send reads in the student'
     ["That question is no longer waiting for you.", "That question is already answered."],
     ["Write an answer.", "Type an answer first."],
     ["Not saved: [Errno 28] No space left on device", "Your answer wasn't saved. Try again."],
+    // The Answer bank's: WorkIt's rule keeps its reason, and no answer says to try again.
+    ["Not saved: WorkIt keeps it out of your Answer bank. It names Hooli, so it stays on this form.",
+     "WorkIt keeps this out of your Answer bank. It names Hooli, so it stays on this form."],
+    ["Not saved: WorkIt didn't answer.", "WorkIt didn't answer, so this isn't saved. Try again in a minute."],
     ["That is too big to be an answer.", "That file is too big to attach."],
     ["That essay is too long.", "That answer is too long."],
     ["Only the Apply window may answer for you.", "This window couldn't do that. Quit WorkIt Auto Apply and open it again."],
@@ -21,7 +25,7 @@ test("each refusal Apply's routes and app methods can send reads in the student'
     ["That form isn't held for you now: it's closed already.", "That form is already closed."],
     ["No such form.", "That didn't work. Try again."],
     ["WorkIt Auto Apply couldn't read your queue (WorkIt didn't answer). Paste a link instead.", "We couldn't read your Auto Apply queue on WorkIt. Paste a job's link instead."],
-    ["A run is going: its forms are in the window.", "WorkIt is already applying. Stop it first, or wait until it's done."],
+    ["A run is going: its forms are in the window.", "WorkIt is already applying. Stop each application in the Apply tab first, or wait until it's done."],
     ["The run stopped: KeyError: 'url'", "Applying stopped because something went wrong. Press Start to try again."],
     ["Google Chrome isn't installed: install it from https://www.google.com/chrome/", "Google Chrome isn't installed. Get it from google.com/chrome, then press Start again."],
   ];
@@ -37,5 +41,5 @@ test("a line in Apply's developer words never reaches the student; plain ones pa
 
 test("a route's refusal reaches the page in the student's words", async () => {
   globalThis.fetch = (async () => new Response(JSON.stringify({ error: "No run is going." }), { status: 409 })) as typeof fetch;
-  await assert.rejects(routes("tok", Promise.resolve({})).stop(), { message: "Nothing is being applied to right now." });
+  await assert.rejects(routes("tok", Promise.resolve({})).remove("https://q"), { message: "Nothing is being applied to right now." });
 });

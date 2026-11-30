@@ -84,6 +84,7 @@ from apply import (
     cli,
     cover_letter,
     doctor,
+    essays,
     fill_engine,
     gates,
     home,
@@ -225,6 +226,8 @@ def data_folder() -> Path:
     shutil.rmtree(home.HOME, ignore_errors=True)
     shutil.copytree(home.SAMPLE, home.HOME)
     shutil.copy(FIXTURES / "story-bank.md", home.STORY_BANK)
+    home.WORKIT = None  # a Developer command's files, unless the test makes them WorkIt Auto Apply's
+    essays.TOLD.clear()  # the Essay facts' answers a test gave, kept in memory only
     # WorkIt's Question types, as a run fetches them (GET /apply-app/types), saved from the server's own copy.
     shutil.copy(FIXTURES / "question-types.json", answering.CACHE)
     answering._served.cache_clear()
@@ -322,3 +325,17 @@ ENFOS_FORM = FORMS / "workable-enfos"
 ENFOS_URL = "https://apply.workable.com/enfos-inc/j/CA15908E0A/apply"
 
 
+
+
+@pytest.fixture(autouse=True)
+def _no_board_reads(monkeypatch):
+    """A job with no logo source reads its job board for one (apply.company_site); in a test, that board never
+    answers, unless the test gives it a page."""
+    from apply import company_site
+
+    def unreachable(url):
+        raise OSError(f"no job board in tests: {url}")
+
+    monkeypatch.setattr(company_site, "read", unreachable)
+    monkeypatch.setattr(company_site, "_found", {})
+    monkeypatch.setattr(company_site, "RETRY", 0)

@@ -11,8 +11,9 @@ navigation cut short (Workday's Save and Continue loads the next step) is made
 again on the new page.
 
 Where the bundle comes from (`source`): the engine checkout's file in a Developer checkout, or WorkIt's
-download in the Student build and wherever the policies say `fill_engine: workit` (apply.engine_download, W7):
-fetched once per process, checked, and kept only in memory. Either way every reader takes its text from
+download in the Student build, wherever the policies say `fill_engine: workit`, and in a Developer checkout with no
+engine checkout (`no_checkout`) (apply.engine_download, W7): fetched once per process, checked, and kept only in
+memory. Either way every reader takes its text from
 `source`: the page through page.evaluate, a plain Worker over native messaging, and Node on its stdin, so no
 plain engine file is written anywhere.
 
@@ -36,6 +37,7 @@ import mimetypes
 import os
 import re
 import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, is_dataclass, replace
@@ -47,9 +49,9 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from apply import asking, tracker
+from apply import asking, stuck, tracker
 from apply.adapters import JobSite, SetupError
-from apply.answer_bank import LISUL, AnswerBank
+from apply.answer_bank import AnswerBank
 from apply.model import (
     Answers,
     FillError,
@@ -65,6 +67,7 @@ from apply.model import (
 from apply.profile import ApplicantProfile
 
 # The Fill engine's checkout: the extension's submodule, so one engine pin serves both.
+CHOSEN = bool(os.environ.get("APPLY_FILL_ENGINE"))  # a developer named the engine checkout: no_checkout never applies
 ENGINE_DIR = Path(os.environ.get("APPLY_FILL_ENGINE")
                   or Path(__file__).resolve().parents[3] / "autofiller_extension" / "fill-engine").expanduser()
 ENGINE = ENGINE_DIR / "dist" / "engine.js"
@@ -132,10 +135,27 @@ _download_lock = threading.Lock()
 
 
 def from_workit() -> bool:
-    """Whether this process runs WorkIt's downloaded engine, not the checkout's file: always in the Student build."""
+    """Whether this process runs WorkIt's downloaded engine, not the checkout's file: always in the Student build,
+    with `fill_engine: workit`, and in a Developer checkout with no engine of its own (no_checkout)."""
     from apply import build
 
-    return build.STUDENT or _policy_says_workit()
+    return build.STUDENT or _policy_says_workit() or no_checkout()
+
+
+@functools.cache
+def no_checkout() -> bool:
+    """A Developer checkout with no Fill engine of its own: the submodule never fetched (no read access to the private
+    fill-engine repo) and no APPLY_FILL_ENGINE. It runs WorkIt's download, as the app does, so a developer needs the
+    engine repo only for engine work and the tests. A folder APPLY_FILL_ENGINE names never falls back: a developer
+    who named an engine branch would otherwise test WorkIt's published engine instead, unaware. Decided once per
+    process: while `git submodule update` rewrites the bundle, a look at each call switched a running process to
+    WorkIt's engine and back."""
+    return not CHOSEN and not ENGINE.exists()
+
+
+# Said once, at the download, when a checkout with no engine of its own runs WorkIt's.
+NO_CHECKOUT = ("No Fill engine in this checkout ({}): Apply runs WorkIt's download, as WorkIt Auto Apply does. "
+               "For the checkout's own engine, run `git submodule update --init` (read access to the fill-engine repo)")
 
 
 @functools.cache
@@ -151,7 +171,7 @@ def source() -> str:
     again at once, with no new download, until Apply restarts; any other is tried again at the next use."""
     if not from_workit():
         _built()
-        return ENGINE.read_text()
+        return ENGINE.read_text(encoding="utf-8")
     with _download_lock:
         if "text" not in _download:
             if "refused" in _download:
@@ -164,6 +184,8 @@ def source() -> str:
                 if refused.lasting:
                     _download["refused"] = refused
                 raise
+            if no_checkout():
+                print(NO_CHECKOUT.format(ENGINE_DIR), file=sys.stderr)
         return _download["text"]
 
 
@@ -370,8 +392,8 @@ def plan(questions: QuestionSet, posting: Posting, profile: ApplicantProfile, ba
     beside the form (the Posting description, Company material): an AI trap in it makes the
     Application a Handoff, and an AI ban in it bans AI-written text on the form."""
     bank = bank or AnswerBank()
-    entries = {question: {"answer": entry.answer, "own": entry.source == LISUL, "none": entry.none,
-                          "options": list(entry.options)} for question, entry in bank.answers().items()}
+    entries = {question: {"answer": entry.answer, "own": entry.own, "none": entry.none, "options": list(entry.options)}
+               for question, entry in bank.answers().items()}
     context = {"posting": posting, "today": (today or date.today()).isoformat(), "postingText": HostCall(functools.cache(posting_text)),
                "employerText": employer_text}
     asked = [_as_home_address(q) for q in questions]
@@ -457,7 +479,7 @@ def _local_path(answer: Any) -> bool:
 
 
 def remember(profile: ApplicantProfile, posting: Posting, question: Question, answer: str,
-             bank: AnswerBank | None = None, day: date | None = None) -> None:
+             bank: AnswerBank | None = None) -> None:
     """Add Lisul's answer to a Missing fact to the profile: as the fact the
     question asks for, or else by the question's wording. The caller saves it.
     A pick from a list that renders a fact the profile holds (a 3.85 on a GPA list in steps of 0.05, for a 3.86)
@@ -467,7 +489,7 @@ def remember(profile: ApplicantProfile, posting: Posting, question: Question, an
     if "fact" in change:
         profile.set(change["fact"], change["value"])
     elif "options" in change and bank is not None:
-        bank.answer(change["question"], change["answer"], day or date.today(), options=change["options"])
+        bank.answer(change["question"], change["answer"], options=change["options"])
     else:
         profile.set_answered(change["question"], change["answer"])
 
@@ -672,7 +694,8 @@ def forget_drafts(page: Page, site: Site) -> None:
 
 def call(page: Page, name: str, *args):
     """`FillEngine[name](*args)` in the page, and what it returns. The engine's
-    NoForm, Handoff and FillError raise Apply's own."""
+    NoForm, Handoff and FillError raise Apply's own. A fill the student stopped ends here (stuck.check)."""
+    stuck.check()
     for attempt in range(CALLS):
         try:
             if hasattr(page, "engine_call"):  # a plain Worker's page (apply.plain.page): the extension's own engine.call
@@ -717,8 +740,10 @@ class EngineMissing(FillError, SetupError):
 
 
 def _built() -> None:
+    """Only a folder APPLY_FILL_ENGINE names gets here with no bundle: a checkout with none runs WorkIt's (no_checkout)."""
     if not ENGINE.exists():
-        raise EngineMissing(f"the Fill engine isn't built at {ENGINE}: run `git submodule update --init`")
+        raise EngineMissing(f"the Fill engine isn't built at {ENGINE}: build it in that engine checkout, or unset "
+                            "APPLY_FILL_ENGINE to use this checkout's engine (or WorkIt's download without one)")
 
 
 def questions_arg(questions: QuestionSet) -> list[dict]:

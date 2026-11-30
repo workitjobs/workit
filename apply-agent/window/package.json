@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
     "build": "node scripts/build.mjs",
     "test": "node scripts/test.mjs"
   },

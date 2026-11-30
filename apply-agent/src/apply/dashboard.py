@@ -41,11 +41,13 @@ import secrets
 import signal
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 from collections import Counter
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,7 +57,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import psutil
 
-from apply import bot_signals, captcha, masked, stuck
+from apply import bot_signals, captcha, masked, not_sent, stuck
 from apply.answers_tab import AnswersTab, Refused
 from apply.asking import IN
 from apply.chrome_finder import NO_CHROME
@@ -247,6 +249,7 @@ LOGO = ("company_domain", "logo_url")  # what of it each tile and item of that j
 # Developer one) until paused_until.
 PAUSED_AT = "usage cap"
 
+MAYBE_SENT = "Closed it. It may have been sent: look for a confirmation email before you apply again."
 NOTICE_TITLE = "WorkIt Auto Apply"
 # What each kind of to-do asks, as a notification says it after the company's name.
 NOTICE_ACTIONS = {"held": "your OK needed", "missing fact": "question for you", "needs sign-in": "sign in needed",
@@ -440,7 +443,8 @@ class Frames(Protocol):
         """Replay a mouse or key event on Worker `worker`'s page, at page coordinates:
         {"type": "down"|"up", x, y, button, clicks} | {"type": "move", x, y}
         | {"type": "wheel", x, y, dx, dy} | {"type": "key", key, modifiers}
-        | {"type": "text", text}; or read the text selected on it, {"type": "copy"},
+        | {"type": "text", text}; or bring its tab forward in its Worker, {"type": "front"};
+        or read the text selected on it, {"type": "copy"},
         which returns {"text": ...}. A press on a <select> returns {"menu": {options,
         selected}}, as headless Chrome draws no menu of its own, and
         {"type": "choose", index} picks that option of it. {"type": "files", paths}
@@ -532,6 +536,10 @@ class Board(Protocol):
         its page is let go, unsubmitted. Each press is given once."""
         ...
 
+    def letting_go(self, worker: int) -> bool:
+        """let_go_asked, without taking the press: what a fill under way looks for (stuck.check)."""
+        ...
+
     def regenerations(self, worker: int) -> list[tuple[str, str]]:
         """The answers of Worker `worker`'s held form that Lisul asked in the
         window to have written again since it last asked, (question name, his
@@ -590,6 +598,9 @@ class NoBoard:
         return False
 
     def let_go_asked(self, worker: int) -> bool:
+        return False
+
+    def letting_go(self, worker: int) -> bool:
         return False
 
     def submit_asked(self, worker: int) -> bool:
@@ -684,6 +695,7 @@ class Dashboard:
         self._into: Callable[[str, int], dict] | None = None  # takes a new link into a Worker (taking)
         self._stop: Callable[[], None] | None = None  # ends the run (stopping)
         self._remove: Callable[[str], bool] | None = None  # takes a job not started out of the run (removing)
+        self._later: list[str] = []  # the links that wait for the next run, its owner's own list (later)
         quiet = quiet or (lambda k: False)
         self._quiet = lambda k: quiet(self.worker_of(k))
         self.accounts = accounts  # the Accounts tab: each Employer account, its password in Keychain
@@ -698,7 +710,7 @@ class Dashboard:
         self.everyday = everyday  # opens a bot-blocked posting in Lisul's everyday Chrome, when he presses it
         self.approve = approve
         self._approved: set[str] = set()  # the Holds Lisul approved in the window, by item id
-        self.show = (lambda k: show(self.worker_of(k))) if show else None
+        self._show, self.show = show, self._to_front if show else None
         self.answer = answer
         self._answered: dict[str, str] = {}  # each item's questions Lisul answered in the window, by "id|question"
         self._badge, self._badged = badge, 0
@@ -709,6 +721,7 @@ class Dashboard:
         # Every Application this run ended, newest last, kept after its Worker moves on: the Inbox and History.
         self._items: list[dict[str, object]] = []
         self._numbered = 0  # the last item's number, its id in the window
+        self._logged: dict[tuple, tuple] = {}  # each job's last ending in the log of what didn't go through, by item key
         self._run: dict[str, object] = {}  # what the run as a whole is doing (Board.run)
         self._lock = threading.Lock()
         handler = type("Handler", (_Handler,), {"dashboard": self})
@@ -724,6 +737,9 @@ class Dashboard:
         self._started = threading.Event()  # Lisul pressed Start
         self._to_fill: dict[int, list[tuple[str, str]]] = {}  # answers to fill on each Worker's open form (answered)
         self._resume: set[int] = set()  # the Workers whose paused form Lisul pressed Resume on (resumed)
+        # The Workers whose paused form had its last question answered in the window, by its posting: it goes on by
+        # itself once those answers are on the page, as if he pressed Resume (KAN-981).
+        self._answered_all: dict[int, str] = {}
         self._again: set[int] = set()  # the tiles whose held form was asked to fill again (fill_again_asked)
         self._letting_go: set[int] = set()  # the tiles whose held form the student isn't applying to (let_go_asked)
         self._submitting: set[int] = set()  # the tiles whose held form the student approved (submit_asked)
@@ -771,13 +787,18 @@ class Dashboard:
             worker = self.worker_of(tile)
             return tile not in self._tile_tabs and sum(shown == worker for shown in self._shown) > 1
 
+    def _to_front(self, tile: int) -> bool:
+        """Bring tile `tile`'s Chrome window forward, on its own form's tab: its Worker may show another form's."""
+        self._frames.input(tile, {"type": "front"})
+        return self._show(self.worker_of(tile))
+
     def taking(self, into: Callable[[str, int], dict]) -> None:
         """`into(url, worker)` starts a new link in Worker `worker`'s running browser, with a tile of its own
         (add_tile), and says which: `apply rehearse --into` sends it through POST /rehearse."""
         self._into = into
 
     def stopping(self, stop: Callable[..., None]) -> None:
-        """`stop()` ends the run: Stop applying in the student's window (KAN-874), through POST /stop.
+        """`stop()` ends the run: `apply window stop`, through POST /stop (KAN-874).
         `stop(new_only=True)` only stops new jobs from starting: Stop new ones only, which keeps held forms open."""
         self._stop = stop
 
@@ -786,6 +807,9 @@ class Dashboard:
         run to stop."""
         if self._stop is None:
             raise Refused("No run is going.", 409)
+        # At the press: what waited for this run to end never starts after it by itself. A Start pressed from now on,
+        # while the run still ends, is a new request and stays.
+        self._later.clear()
         if new_only:
             self._stop(new_only=True)
         else:
@@ -803,8 +827,20 @@ class Dashboard:
         it started already): Remove in the student's window (KAN-874), through POST /remove."""
         self._remove = remove
 
+    def later(self, links: list[str]) -> None:
+        """`links` wait for this run to end, and start the next one (app_window.Bridge): the list itself, not a copy,
+        so Remove and stop take its jobs out of it, and /state (run `later`) says it as it is now."""
+        self._later = links
+        self._name_waiting()
+
     def remove(self, link: str) -> None:
-        """Remove the job of `link`, not started yet, from the run. Raises Refused when it can't be."""
+        """Remove the job of `link`, not started yet, from the run, or from those that wait for it to end. Raises
+        Refused when it can't be."""
+        try:
+            self._later.remove(link)
+            return
+        except ValueError:
+            pass  # not one of those: one of the run's
         if self._remove is None:
             raise Refused("No run is going.", 409)
         if not self._remove(link):
@@ -889,18 +925,26 @@ class Dashboard:
         with self._lock:
             now, tile = self._now(), self._captions[worker]
             if caption.get("status") == "filling" and tile.get("status") != "filling":
+                # A let go asked of the last one's form isn't this one's; of this very posting's (filling again past a
+                # sign-in it was held at, say), it still is.
+                same = bool(caption.get("posting_url")) and caption.get("posting_url") == tile.get("posting_url")
+                kept = {"let_go": True} if same and tile.get("let_go") else {}
                 tile.clear()  # the next Application: none of the last one's caption
+                tile.update(kept)
                 self._picked[worker] = []
-                self._letting_go.discard(worker)  # a let go asked of the last one's form isn't this one's
+                if not kept:
+                    self._letting_go.discard(worker)
                 self._submitting.discard(worker)
                 self._cancelling.discard(worker)
+                self._answered_all.pop(worker, None)  # the pause it was for is over: never a later one's
                 self._codes.pop(worker, None)
                 self._overrides.pop(worker, None)
             if "files" in caption:  # the plan's files, and each one Lisul picked in the tile too
                 caption["files"] = list(caption["files"] or []) + [
                     f for f in self._picked[worker] if f not in (caption["files"] or [])]
             if caption.get("status") == "submitted":  # sent: its Missing facts and Essay facts ask him no more
-                caption = caption | {"missing": [], "choices": {}, "required": {}, "where": {}, "planned": {}}
+                caption = caption | {"missing": [], "choices": {}, "required": {}, "where": {}, "planned": {},
+                                     "let_go": False, "sending": False, "maybe_sent": False}
             moved = "status" in caption and caption["status"] != tile.get("status")
             tile.update(caption)
             if moved or not tile.get("since"):
@@ -909,6 +953,12 @@ class Dashboard:
             ended = "status" in caption and status not in ("", "filling", "paused")
             if ended:
                 self._end(worker, dict(tile), now)
+                # Paused on questions answered while it filled: it goes on as if they were answered now. Only with one
+                # still to go on the page (answered): a form that won't take one waits, never goes on again and again.
+                url, missing = tile.get("posting_url"), tile.get("missing")
+                if url and missing and self._to_fill.get(worker) and (tile.get("resume") or {}).get("ok") \
+                        and all(f"{url}|{q}" in self._answered for q in missing):
+                    self._answered_all[worker] = url
         if ended and self._notify:
             self._tell()
 
@@ -931,7 +981,7 @@ class Dashboard:
         with self._lock:
             if (namer := self._namer) is None:
                 return
-            links = [link for link in dict.fromkeys(map(str, self._run.get("waiting") or []))
+            links = [link for link in dict.fromkeys(map(str, [*(self._run.get("waiting") or []), *self._later]))
                      if link not in self._logos and link not in self._named]
             self._named |= {link: {} for link in links}  # being named: each link once
         for link in links:
@@ -967,7 +1017,8 @@ class Dashboard:
         """One notification of every item newly waiting on Lisul, unless the
         window is in front (he sees them); within a minute of the last, once that minute is up."""
         with self._lock:
-            new = [i for i in self._items if i["id"] not in self._told and verdict(i)["tone"] in ("needs", "ready")]
+            new = [i for i in self._items if i["id"] not in self._told and not i.get("let_go")
+                   and verdict(i)["tone"] in ("needs", "ready")]
             if not new:
                 return
             if time.monotonic() - self._focused_at < FOCUS_FRESH:
@@ -1006,13 +1057,34 @@ class Dashboard:
         with self._lock:
             pressed = worker in self._resume
             self._resume.discard(worker)
+            url = self._answered_all.get(worker)
+            if url is not None and not self._to_fill.get(worker):
+                del self._answered_all[worker]
+                caption = self._captions[worker] if 0 <= worker < len(self._captions) else {}
+                pressed = pressed or caption.get("posting_url") == url  # still the form he answered
             return pressed
+
+    def _go_on_once_answered(self, item: dict, key: str) -> None:
+        """Queue a Resume for `item`'s paused form once the window answered each of its questions: it goes on
+        when the answers are on the page (resumed). The caller holds the lock."""
+        worker, url = item.get("worker"), item.get("posting_url")
+        if not (isinstance(worker, int) and worker >= 0 and url and (item.get("resume") or {}).get("ok")):
+            return
+        if all(f"{key}|{q}" in self._answered for q in item.get("questions", [])):
+            self._answered_all[worker] = url
 
     def fill_again_asked(self, worker: int) -> bool:
         with self._lock:
             asked = worker in self._again
             self._again.discard(worker)
             return asked
+
+    def ask_again(self, worker: int) -> None:
+        """Worker `worker`'s form fills again from the start: an answer kept on the form as it was (a file, one AI would
+        have given) is asked again. A saved one fills in the new form, so nothing asks it."""
+        with self._lock:
+            if url := self._captions[worker].get("posting_url"):
+                self._answered = {k: v for k, v in self._answered.items() if not k.startswith(f"{url}|")}
 
     def let_go_asked(self, worker: int) -> bool:
         with self._lock:
@@ -1089,10 +1161,13 @@ class Dashboard:
         """Auto-submit's wait is over on tile `worker`: whether it may press, claimed under the lock, so a Cancel
         either lands first (False) or finds no countdown to cancel."""
         with self._lock:
+            if worker in self._letting_go:  # stopped since the hold last looked: the hold lets it go, and presses nothing
+                return False
             if worker in self._cancelling:
                 self._cancelling.discard(worker)
                 return False
             self._captions[worker]["auto_at"] = None
+            self._captions[worker]["submitting"] = True  # as approved by hand: nothing closes it while Apply presses
             return True
 
     def cancel_auto(self, key: str) -> str:
@@ -1109,19 +1184,35 @@ class Dashboard:
             self._cancelling.add(k)
         return "Cancelled. It waits for you to approve it."
 
+    def letting_go(self, worker: int) -> bool:
+        """Whether the student is letting tile `worker`'s form go: let_go_asked, without taking the press."""
+        with self._lock:
+            return worker in self._letting_go
+
     def let_go(self, key: str) -> str:
-        """Not applying to this one, on a tile's held form ("tile-<k>"): its page is let go, unsubmitted, and the
-        student's window shows it no more (`let_go` on its tile). Raises Refused when no form is held there."""
+        """Stop, or Not applying to this one, on a tile's form ("tile-<k>"), held, filling or at a captcha: its page is
+        let go, unsubmitted, and the student's window shows it no more (`let_go` on its tile). One still filling ends
+        at its next step (stuck.check). Raises Refused when no form is open there, or it is being submitted: closed
+        then, an application that went in would be recorded as never sent."""
         k = int(key.removeprefix("tile-")) if key.startswith("tile-") and key.removeprefix("tile-").isdigit() else -1
         with self._lock:
             if not 0 <= k < self._workers:
                 raise Refused("No such form.", 404)
             caption = self._captions[k]
-            if not caption.get("again") or caption.get("status") == "submitted":
+            if caption.get("submitting") or caption.get("coding") or caption.get("sending"):
+                raise Refused("It's being submitted now, so it can't be stopped.", 409)
+            status = caption.get("status")
+            # A form still filling, or whose fill waits at a captcha (Resume offered), in a run that looks for the
+            # press (stuck.check): a live run's doesn't, and would go on to send it.
+            filling = self._run.get("mode") == "rehearsal" and (
+                status == "filling" or status == "handoff" and bool(caption.get("captcha"))
+                and bool((caption.get("resume") or {}).get("ok")))
+            if not (caption.get("again") or filling) or status == "submitted":
                 raise Refused("That form isn't held for you now: it's closed already.", 409)
             caption["let_go"] = True
             self._letting_go.add(k)
-        return "Closed it, unsubmitted."
+            maybe = bool(caption.get("maybe_sent"))
+        return MAYBE_SENT if maybe else "Closed it, unsubmitted."
 
     def wanted(self, worker: int) -> list[tuple[str, Callable[[str], None]]]:
         with self._lock:
@@ -1222,7 +1313,7 @@ class Dashboard:
         when it can't: no context, an answer Claude did not write, or a form
         that is gone or filling again."""
         if not context.strip():
-            raise Refused("Type what Claude should know or change first.", 400)
+            raise Refused("Type what the AI should know or change first.", 400)
         state = self.state()
         if key.startswith("tile-") and key.removeprefix("tile-").isdigit():
             k = int(key.removeprefix("tile-"))
@@ -1313,8 +1404,14 @@ class Dashboard:
         key = (caption.get("company"), caption.get("role"), caption.get("posting_url"))
         self._items = [i for i in self._items if (i.get("company"), i.get("role"), i.get("posting_url")) != key]
         self._numbered += 1
-        self._items.append(caption | {"worker": worker, "at": now.isoformat(timespec="seconds"), "id": self._numbered})
+        at = now.isoformat(timespec="seconds")
+        self._items.append(caption | {"worker": worker, "at": at, "id": self._numbered})
         del self._items[:-MAX_ITEMS]
+        # What didn't go through, kept past the run (KAN-979): once per ending, as a tile tells its status again.
+        told = (caption.get("status"), caption.get("why"))
+        if not_sent.missed(caption) and self._logged.get(key) != told:
+            not_sent.write(caption, at)
+        self._logged[key] = told
 
     def to_page_event(self, worker: int, event: dict) -> dict | None:
         """A tile's event as the Worker's page takes it: a mouse event's tile
@@ -1325,7 +1422,7 @@ class Dashboard:
         if kind == "key":
             modifiers = [m for m in event.get("modifiers") or [] if m in MODIFIERS]
             return {"type": kind, "key": str(event.get("key", ""))} | ({"modifiers": modifiers} if modifiers else {})
-        if kind == "copy":
+        if kind in ("copy", "front"):
             return {"type": kind}
         if kind == "choose":
             return {"type": kind, "index": int(event.get("index", -1))}
@@ -1378,8 +1475,10 @@ class Dashboard:
             captions = [dict(caption) for caption in self._captions]
             items = [dict(item) for item in reversed(self._items)]
             run = dict(self._run)
-            if "waiting" in run:  # each link not started yet, named as the queue or names_by named it
-                run["waiting"] = [{"link": link} | self._queued_job(link) for link in run["waiting"]]
+            for links in ("waiting", "starting"):  # each link not started yet, named as the queue or names_by named it
+                if links in run:
+                    run[links] = [{"link": link} | self._queued_job(link) for link in run[links]]
+            run["later"] = [{"link": link} | self._queued_job(link) for link in self._later]
         # Paused until a usage limit resets (paused_until): the student's window says so, and when it goes on.
         run["paused"] = bool(run.get("paused_until"))
         if run["paused"]:
@@ -1678,6 +1777,11 @@ class _Handler(BaseHTTPRequestHandler):
             worker = int(parts.path.removeprefix("/input/"))
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             event = self.dashboard.to_page_event(worker, body)
+            if event and event["type"] in ("down", "key", "text", "choose", "files"):
+                try:  # theirs to send now: Auto-submit never sends a form in the middle of their change
+                    self.dashboard.cancel_auto(f"tile-{worker}")
+                except Refused:
+                    pass  # no countdown
             reply = self.dashboard._frames.input(worker, event) if event else None
             if reply is not None:
                 return self._send(200, "application/json", json.dumps(reply).encode())
@@ -1716,7 +1820,10 @@ class _Handler(BaseHTTPRequestHandler):
         listed = self._listed(path)
         if not listed:
             return self._json(404, {"error": "That file is gone."})
-        subprocess.run(["open", "-R", str(listed)], check=False)
+        from apply.plain.seed_setup import reveal
+
+        with suppress(OSError, subprocess.CalledProcessError):  # each OS's file manager (seed_setup.reveal)
+            reveal(listed)
         self._send(204, "text/plain", b"")
 
     def _from_window(self) -> bool:
@@ -1767,6 +1874,7 @@ class _Handler(BaseHTTPRequestHandler):
                  "bank/review": lambda: tab.review(body.get("question")),
                  "bank/delete": lambda: tab.delete(body.get("question")),
                  "answered/save": lambda: tab.save_answered(body.get("question"), body.get("answer")),
+                 "answered/delete": lambda: tab.remove_answered(body.get("question")),
                  "stock/save": lambda: tab.save_stock(body.get("key"), body.get("answer")),
                  "stock/keep": lambda: tab.keep_stock(body.get("type"), body.get("company"), body.get("question"),
                                                       body.get("answer")),
@@ -1840,6 +1948,7 @@ class _Handler(BaseHTTPRequestHandler):
             if _fills_in_place(item, question):
                 self.dashboard._to_fill.setdefault(item["worker"], []).append((question, answer))
                 message += " Claude fills it in on the open form now."
+                self.dashboard._go_on_once_answered(item, key)
         print(f"Answered in the window, for {item.get('company') or 'an application'}: {question} → {masked.sized(answer)}")
         self._json(200, {"message": message})
 
@@ -2175,6 +2284,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.dashboard._answered[f"{item['posting_url']}|{question}"] = str(answer or "")
             if isinstance(item.get("worker"), int) and item["worker"] >= 0:
                 self.dashboard._to_fill.setdefault(item["worker"], []).append((question, answer))
+                self.dashboard._go_on_once_answered(item, key)
         print(f"Answered in the window, for {item.get('company') or 'an application'}: {question} → {masked.sized(answer) if answer else 'skipped'}")
         self._json(200, {"message": message})
 
@@ -2269,6 +2379,9 @@ class _InProcess(_Handler):
             if name.lower() not in ("host", "content-length", "origin"):  # the page names none of these itself
                 handler.headers[name] = value
         handler.headers["Host"] = dashboard.url.removeprefix("http://")
+        # Only the app's own page reaches this (js_api): its origin is the window's. Without it /input refused every
+        # click and key of Fix here in the app's window (2026-11-15 to 2026-11-29).
+        handler.headers["Origin"] = dashboard.url
         handler.headers["Content-Length"] = str(len(body))
         handler.rfile = io.BytesIO(body)
         handler.sent = (500, "text/plain", b"no answer")
@@ -2588,23 +2701,26 @@ def _dispatch(page, event: dict) -> dict | None:
     return None
 
 
-def open_window(url: str, profile: Path, front: bool = True) -> None:
+def open_window(url: str, profile: Path, front: bool = True, system: str = sys.platform) -> None:
     """Open the dashboard as a Chrome app window, in a plain profile of its
     own (never a Worker profile), as the Apply app in the Dock (dock_app),
     and bring it to the front; or, not `front` (a run starting while Lisul
     works in another app), leave it behind his app till he clicks Apply.
+    Off the Mac it is the Chrome finder's Chrome itself (`_open_elsewhere`).
 
     Only one Chrome may use a profile: when one already shows this server's
     window it is brought forward, not launched again; one left showing an
     older server's window (a run gone by) is quit first."""
     profile.mkdir(parents=True, exist_ok=True)
     _OPENED[urlsplit(url).netloc] = profile
-    for pid, shown in _window_chromes(profile):
+    for pid, shown in _window_chromes(profile, system):
         if urlsplit(shown).netloc == urlsplit(url).netloc:
             if front:
-                raise_window(profile)
+                raise_window(profile, system=system)
             return
-        _quit(pid)
+        _quit(pid, system=system)
+    if system != "darwin":
+        return _open_elsewhere(url, profile, front, system)
     from apply import (
         dock_app,  # a Developer checkout's (apply.build): W5's window replaces this one
     )
@@ -2622,6 +2738,21 @@ def open_window(url: str, profile: Path, front: bool = True) -> None:
                 KEEPER.watch(pid, seconds=BEHIND_FOR)  # Chrome comes forward a moment after it starts, too
 
 
+def _open_elsewhere(url: str, profile: Path, front: bool, system: str) -> None:
+    """The window off the Mac (KAN-929): Google Chrome itself, with `--app` on the window's own profile, started by
+    each OS's background start (launcher.start_in_background). No Dock app and no AppleScript. With no Chrome the
+    run goes on, and the caller prints the window's address."""
+    from apply import chrome_finder
+    from apply.plain.launcher import start_in_background
+
+    if (binary := chrome_finder.find(system)) is None:
+        print(f"{NO_CHROME}. Till then, open {url} in a browser.", file=sys.stderr)
+        return
+    arguments = [str(binary), f"--app={url}", f"--user-data-dir={profile}", "--no-first-run",
+                 "--no-default-browser-check"]
+    start_in_background(arguments, profile, profile.with_suffix(".log"), system, front=front)
+
+
 def _launched(profile: Path, timeout: float = 10.0) -> list[int]:
     """The pids of the Chrome showing the window in `profile`, once it has started."""
     deadline = time.monotonic() + timeout
@@ -2634,11 +2765,20 @@ def _launched(profile: Path, timeout: float = 10.0) -> list[int]:
 _OPENED: dict[str, Path] = {}
 
 
-def _window_chromes(profile: Path) -> list[tuple[int, str]]:
+def _window_chromes(profile: Path, system: str = sys.platform) -> list[tuple[int, str]]:
     """Each Chrome (pid, the URL its window opened on) running the window in `profile`:
-    Chrome itself, not the `open` command that launched it with the same arguments."""
+    Chrome itself, not the `open` command that launched it with the same arguments. Off the Mac, with no pgrep:
+    the browser that holds the profile (browsers.chrome_pid), and the `--app` it started with."""
+    if system != "darwin":
+        from apply.browsers import chrome_pid
+
+        try:
+            arguments = psutil.Process(pid).cmdline() if (pid := chrome_pid(profile, system)) else []
+        except psutil.Error:  # it ended in between
+            arguments = []
+        return [(pid, a.removeprefix("--app=")) for a in arguments if a.startswith("--app=")][:1]
     found = subprocess.run(["pgrep", "-lf", f"MacOS/Google Chrome --app=.*--user-data-dir={profile}"],
-                           capture_output=True, text=True, check=False)
+                           capture_output=True, text=True, check=False, encoding="utf-8")
     chromes = []
     for line in found.stdout.splitlines():
         pid, _, command = line.partition(" ")
@@ -2648,8 +2788,20 @@ def _window_chromes(profile: Path) -> list[tuple[int, str]]:
     return chromes
 
 
-def _quit(pid: int, timeout: float = 10.0) -> None:
-    """Quit the window's Chrome as Cmd-Q would, and wait for it to be gone."""
+def _quit(pid: int, timeout: float = 10.0, system: str = sys.platform) -> None:
+    """Quit the window's Chrome as Cmd-Q would, and wait for it to be gone. Off the Mac through launcher.ask_to_quit:
+    on Windows a signal would kill it at once."""
+    if system != "darwin":
+        from apply.plain.launcher import Chrome, ask_to_quit
+
+        try:
+            process = psutil.Process(pid)
+        except psutil.Error:
+            return
+        ask_to_quit(Chrome(pid), system)
+        with suppress(psutil.Error):  # gone, or still up after `timeout`
+            process.wait(timeout)  # this process's own child is reaped here too
+        return
     try:
         os.kill(pid, signal.SIGTERM)
     except ProcessLookupError:
@@ -2661,29 +2813,34 @@ def _quit(pid: int, timeout: float = 10.0) -> None:
         time.sleep(0.1)
 
 
-def window_open(profile: Path) -> bool:
+def window_open(profile: Path, system: str = sys.platform) -> bool:
     """Whether the window opened in `profile` is still open."""
+    if system != "darwin":
+        return bool(_window_chromes(profile, system))
     found = subprocess.run(["pgrep", "-f", f"MacOS/Google Chrome --app=.*--user-data-dir={profile}"],
-                           capture_output=True, text=True, check=False)
+                           capture_output=True, text=True, check=False, encoding="utf-8")
     return bool(found.stdout.split())
 
 
-def raise_window(profile: Path, timeout: float = 10.0) -> bool:
+def raise_window(profile: Path, timeout: float = 10.0, system: str = sys.platform) -> bool:
     """Bring the dashboard window in front of every other window.
 
     It is a Chrome of its own, so Chrome's Dock icon finds Lisul's everyday
     Chrome, not this window, and a window opened behind others stays lost.
+    Off the Mac, with no AppleScript, it brings nothing forward: False.
     """
+    if system != "darwin":
+        return False
     deadline = time.monotonic() + timeout
     while True:
         # Chrome itself, not the `open` command that launched it with the same arguments.
         found = subprocess.run(["pgrep", "-f", f"MacOS/Google Chrome --app=.*--user-data-dir={profile}"],
-                               capture_output=True, text=True, check=False)
+                               capture_output=True, text=True, check=False, encoding="utf-8")
         for pid in found.stdout.split():
             script = (f'tell application "System Events" to tell (first process whose unix id is {pid})\n'
                       "if (count of windows) is 0 then return false\n"
                       "set frontmost to true\nreturn frontmost\nend tell")
-            raised = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, check=False)
+            raised = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, check=False, encoding="utf-8")
             if raised.stdout.strip() == "true":
                 return True
         if time.monotonic() >= deadline:

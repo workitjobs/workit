@@ -1,7 +1,7 @@
 """resume_readings: the model that replied and its tokens (KAN-955)
 
 Revision ID: 4c07869c8bf9
-Revises: b3e7a1c9d452
+Revises: c3f9a1d27b6e
 Create Date: 2026-11-27 12:00:00.000000
 
 The reading log (KAN-898) said a model read a resume, but not which one in
@@ -26,7 +26,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '4c07869c8bf9'
-down_revision: Union[str, Sequence[str], None] = 'b3e7a1c9d452'
+down_revision: Union[str, Sequence[str], None] = 'c3f9a1d27b6e'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

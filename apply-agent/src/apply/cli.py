@@ -1,6 +1,7 @@
 """The `apply` command."""
 
 import argparse
+import atexit
 import base64
 import imaplib
 import json
@@ -23,7 +24,6 @@ import yaml
 
 from apply import (
     already_applied,
-    answer_sync,
     answering,
     ask,
     batch,
@@ -55,8 +55,7 @@ from apply import (
 )
 from apply.accounts_tab import AccountsTab
 from apply.adapters import Adapters
-from apply.answer_bank import FILE as ANSWER_BANK
-from apply.answer_bank import AnswerBank
+from apply.answer_bank import OLD_FILE, AnswerBank, NotSaved, WorkItSource
 from apply.answers_tab import AnswersTab
 from apply.answers_tab import saving_answers as _answering
 from apply.applicant import as_applicant
@@ -69,9 +68,9 @@ from apply.gmail import live_mailbox
 from apply.home import HOME
 from apply.keychain import CHOSEN, EMPLOYER_ACCOUNTS, GMAIL, SystemKeychain
 from apply.match_queue import match_queue
-from apply.notify import SET_UP, TEST_PUSH, MacNotifier, RecordingNotifier, live_phone
+from apply.notify import SET_UP, TEST_PUSH, RecordingNotifier, desktop, live_phone
 from apply.plain.site import live_site
-from apply.profile import OVERRIDE, ApplicantProfile, load_policies
+from apply.profile import OVERRIDE, ApplicantProfile, ProfileError, load_policies
 from apply.records import FolderRecords, GitRecords
 from apply.repair import FOLDER as REPAIRS
 from apply.repair import RepairRequests
@@ -91,13 +90,61 @@ REHEARSALS = HOME / "rehearsals"
 RECORDS = HOME / "records"
 
 
+def utf8_streams(system: str = sys.platform, streams: tuple | None = None) -> None:
+    """On Windows a pipe or a file takes the code page (cp1252), which has no "→" or "✓", so Apply's output stopped
+    a command at its first such line there (`apply rehearse ... > run.log`). The console is UTF-8 already (KAN-929)."""
+    if system != "win32":
+        return
+    for stream in streams or (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):  # None in a window with no console
+            stream.reconfigure(encoding="utf-8")
+
+
 def main(argv: list[str] | None = None, adapters: Adapters | None = None) -> None:
-    """From the shell, every line goes out scrubbed of personal values (apply.masked, KAN-664). A test's fake
-    adapters print only what it made."""
+    """From the shell, every line goes out scrubbed of personal values (apply.masked, KAN-664), and as UTF-8. A
+    test's fake adapters print only what it made."""
     if adapters is not None:
         return _main(argv, adapters)
+    utf8_streams()
     with masked.output():
-        return _main(argv, adapters)
+        try:
+            return _main(argv, adapters)
+        except ProfileError as error:  # a broken profile file: its one sentence, never a traceback (2026-11-28)
+            sys.exit(f"apply: {error}. Fix it, then run the command again.")
+
+
+def _vault(action: str, host: str, email: str | None, store=None,
+           ask: Callable[[str], str] = input, secret: Callable[[str], str] | None = None,
+           terminal: Callable[[], bool] = lambda: sys.stdin.isatty()) -> None:
+    """`apply vault add|list|remove`. The password is asked for with getpass in Lisul's own terminal: never an
+    argument, an environment variable or piped input, so no agent or script hands one in or reads it back."""
+    import getpass
+
+    from apply import vault
+
+    store = store if store is not None else vault.store()
+    secret = secret or getpass.getpass
+    try:
+        if action == "list":
+            found = store.hosts()
+            print("\n".join(f"{name}\t{login}" for name, login in found) if found else "The vault is empty.")
+            return
+        name = vault.host(host)
+        if action == "remove":
+            print(f"Removed {name} from the vault." if store.remove(name) else f"The vault has no login for {name}.")
+            return
+        if not terminal():
+            raise SystemExit("apply vault add asks for the password in a terminal: run it in your own terminal.")
+        email = (email or ask(f"Email for {name}: ")).strip()
+        if "@" not in email:
+            raise SystemExit("Give the account's email.")
+        password = secret(f"Password for {email} at {name} (not shown): ")
+        if not password or password != secret("Again: "):
+            raise SystemExit("The passwords were empty or not the same: nothing saved.")
+        store.put(vault.Login(name, email, password))
+        print(f"Saved {email} for {name} in the vault. Apply signs in there by itself, on https://{name} only.")
+    except (ValueError, RuntimeError) as error:
+        raise SystemExit(str(error)) from None
 
 
 def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
@@ -179,14 +226,12 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
         "claude-token", help="developer checkout: keep the token `claude setup-token` prints in Keychain, so every "
                              "claude -p call signs in with it before your claude login. Paste it when asked")
     claude_token.add_argument("--forget", action="store_true", help="remove the kept token: back to your claude login")
-    commands.add_parser("login", help="log in to WorkIt one time, in your own browser, then paste the code it shows, "
-                                      "so Apply can call WorkIt as you; Apply keeps the login in the data folder")
-    sync_answers = commands.add_parser(
-        "sync-answers", help="send every answer in the Answer bank to your WorkIt account, so the extension fills "
-                             "them: a one-time catch-up. With workit_sync.answers on in policies.yaml, each change "
-                             "goes by itself after; WorkIt keeps any answer of its own that is newer")
-    sync_answers.add_argument("--profile", type=Path, default=DEFAULT_PROFILE,
-                              help="the Applicant profile (YAML); its Answer bank is beside it")
+    commands.add_parser("login", help="log in to WorkIt one time, in your own browser, which hands the sign-in back "
+                                      "to Apply (no code to paste on a Mac), so Apply can call WorkIt as you; Apply "
+                                      "keeps the login in your keychain")
+    commands.add_parser("upload", help="one time: send your own profile, Story bank and voice from the data folder to "
+                                       "WorkIt, which WorkIt Auto Apply (`apply app` too) reads; WorkIt keeps only what "
+                                       "it lacks, and your files stay for the other commands")
     import_sheet = commands.add_parser(
         "import-sheet", help="one time: put each submitted row of the Tracker Sheet into your WorkIt Applications "
                              "Tracker. It lists every add and skip first, and writes only when you type yes")
@@ -202,6 +247,17 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
                                  "Apply made, from Keychain, so Chrome offers to save its password: installs the "
                                  "Apply accounts host and lists Keychain's accounts in the Tracker")
     commands.add_parser("push-test", help="send one test push to your phone (ntfy), or say how to set it up")
+    vaulted = commands.add_parser(
+        "vault", help="the sign-in vault: job portal logins in Keychain that Apply types into a sign-in page by itself "
+                      "(docs/sign-in.md, \"Sign-in vault\")",
+    ).add_subparsers(dest="action", required=True)
+    vault_add = vaulted.add_parser("add", help="save the login for a portal host; asks for the password in this "
+                                               "terminal, never as an argument")
+    vault_add.add_argument("host", help="the sign-in page's host alone, like amazon.jobs")
+    vault_add.add_argument("--email", help="the account's email (asked for when not given)")
+    vaulted.add_parser("list", help="each saved host and its email, never a password")
+    vault_remove = vaulted.add_parser("remove", help="remove a host's login from Keychain")
+    vault_remove.add_argument("host")
     scheduled = commands.add_parser(
         "schedule", help="launchd jobs for the Daily sweep (`apply run` at policies.yaml's schedule.daily_sweep_at) "
                          "and the Requests check (`apply run --requests-only` every 5 minutes)",
@@ -251,6 +307,10 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
                                                 "generated files built in, LICENSE and NOTICE; never the engine")
     packaged.add_argument("--out", default="dist", help="the folder the zip and its unpacked copy go in (default: dist)")
     plain.add_parser("seed", help="guided one-time setup: open branded Chrome on the seed profile, confirm each step, check a real Worker")
+    missed = commands.add_parser("didnt-go-through", help="what didn't go through and why, newest last, as JSON: each "
+                                 "Application that ended unsent (couldn't finish, skipped, handed off, blocked, a "
+                                 "sign-in), kept past the run (KAN-979)")
+    missed.add_argument("--limit", type=int, default=50, help="the newest this many; 0 for all")
     asked = commands.add_parser("ask", help="Ask Claude to fix an open form in a running Apply window, in your own "
                                             "words; prints what Claude changed. It never submits")
     asked.add_argument("target", nargs="?", help="the form: its Application ID, or words of its company and role")
@@ -274,7 +334,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     window_commands.add_parser("applied", help="what you applied to on WorkIt, newest first (the window's Applied)")
     for name, does in (("submit", "Approve and submit: the run presses the held form's own Submit"),
                        ("cancel", "Cancel a held form's Auto-submit countdown"),
-                       ("skip", "Not applying to this one: the held form is let go, unsubmitted"),
+                       ("skip", "Not applying to this one: the form, held or still filling, is let go, unsubmitted"),
                        ("fill-again", "Try again: fill the held form anew"),
                        ("resume", "Resume a paused form, once you've finished its step (a sign-in) on its page: the "
                                   "fill goes on from the page as you left it, and never presses Submit")):
@@ -314,7 +374,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     data = commands.add_parser("data", help="what the data folder holds, masked: keys and shapes, never a value")
     data_commands = data.add_subparsers(dest="data_command", required=True)
     data_keys = data_commands.add_parser("keys", help="list the data files, or one file's keys, with each one's shape")
-    data_keys.add_argument("file", nargs="?", help="a file in the data folder, such as answer-bank.yaml")
+    data_keys.add_argument("file", nargs="?", help="a file in the data folder, such as story-bank.md")
     data_key = data_commands.add_parser("show-key", help="one key, masked, by its dotted name")
     data_key.add_argument("key", help="such as identity.email")
     data_key.add_argument("--file", help=f"a file in the data folder (default: {data_command.DEFAULT_FILE})")
@@ -323,9 +383,10 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
         masked.KNOWN.learn(getattr(args, "profile", None) or DEFAULT_PROFILE)
     if adapters is None and threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, _stop)  # `kill <pid>` closes the browsers and the window, as Ctrl-C does
-    # doctor only reads: it says the profile is missing. login and import-sheet need no profile.
-    if args.command not in ("doctor", "login", "import-sheet", "clean-tracker", "sync-answers", "plain", "ask", "fill-again",
-                            "preflight", "data", "window") and home.fill_from_sample():
+    # doctor only reads: it says the profile is missing. login and import-sheet need no profile. app's window reads the
+    # profile, Story bank and voice from WorkIt (W11, student.app), so Test Person there would only be a false notice.
+    if args.command not in ("doctor", "login", "upload", "import-sheet", "clean-tracker", "plain", "ask",
+                            "fill-again", "preflight", "data", "window", "app") and home.fill_from_sample():
         print(f"No Applicant profile yet: copied the Test Person sample data into {HOME}. Apply runs as Test Person "
               "(the window says Sample data) until you put your own files there.", file=sys.stderr)
 
@@ -340,7 +401,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
             _refuse_busy_worker_profiles(args.command)
             _refuse_stale_resume(profile, args.command)
             _send_waiting_writes()
-            adapters = live_adapters(profile, answer_bank=_answer_bank(args.profile.parent))
+            adapters = live_adapters(profile, answer_bank=_answer_bank(profile))
             WorkerBrowsers().seed(args.workers)
             try:
                 with _dashboard(adapters, args.workers, profile):
@@ -375,10 +436,9 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
             # Employer accounts it makes (their passwords in Keychain).
             adapters = live_adapters(profile, tracker=InMemoryTracker(), records=FolderRecords(REHEARSALS),
                                      notifier=RecordingNotifier(), phone=RecordingNotifier(),
-                                     answer_bank=_answer_bank(args.profile.parent))
+                                     answer_bank=_answer_bank(profile))
             print(f"Rehearsing {len(args.urls)} links; Apply submits nothing, and each page is yours once it stops. "
-                  f"Records go to {REHEARSALS}/; "
-                  f"answers Claude drafts go to the Answer bank, {args.profile.parent / ANSWER_BANK}.")
+                  f"Records go to {REHEARSALS}/; answers the model drafts go to your Answer bank on WorkIt.")
             for seeded in WorkerBrowsers().seed(len(args.urls)):
                 print(f"Signed {seeded.name} in to Google as a copy of a signed-in Worker profile.")
             _send_waiting_writes()
@@ -407,7 +467,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
         profiles = WorkerBrowsers().profiles
         url = profiles / DASHBOARD_URL
         if url.exists():  # the window of the run going: both tabs
-            dashboard.open_window(url.read_text().strip() + ("/#answers" if args.command == "answers" else ""),
+            dashboard.open_window(url.read_text(encoding="utf-8").strip() + ("/#answers" if args.command == "answers" else ""),
                                   profiles / "dashboard")
         else:
             _answers_window(args.profile, profiles / "answers")
@@ -424,6 +484,8 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
         path = trace.latest(args.query)
         if path is None:
             sys.exit(f"No Trace{' matches ' + repr(args.query) if args.query else ''} in {trace.TRACES}.")
+        if not args.path:
+            _mask_the_bank()
         print(path if args.path else f"{path}\n{trace.timeline(path)}")
     elif args.command == "doctor":
         sys.exit(doctor.run(live_machine(args.profile, usage=args.usage), sys.stdout))
@@ -460,6 +522,8 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
                 return
             print(f"Opening WorkIt Auto Apply with {len(args.links)} link(s): it starts them once you are signed in.")
         student.app()
+    elif args.command == "upload":
+        upload()
     elif args.command == "login":
         client = workit.WorkIt()
         try:
@@ -469,8 +533,6 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
         print(f"Logged in to WorkIt as {account.email}. Apply keeps the login in your keychain (apply-workit).")
         if account.account_type != "applicant":
             print(f"That is a {account.account_type} account: the Applications Tracker needs a student account.")
-    elif args.command == "sync-answers":
-        sys.exit(_sync_answers(args.profile.parent / ANSWER_BANK))
     elif args.command == "import-sheet":
         client = workit.WorkIt()
         if not client.logged_in():
@@ -510,7 +572,9 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     elif args.command == "sign-in":
         _sign_in(args.url, adapters.site if adapters else WorkerBrowsers(headless=False))
     elif args.command == "chrome-passwords":
-        _chrome_passwords(ApplicantProfile.load(args.profile).get("identity.email"))
+        _chrome_passwords(ApplicantProfile.load(DEFAULT_PROFILE).get("identity.email"))  # it takes no --profile
+    elif args.command == "vault":
+        _vault(args.action, getattr(args, "host", ""), getattr(args, "email", None))
     elif args.command == "push-test":
         _push_test(adapters.phone if adapters else live_phone())
     elif args.command == "schedule":
@@ -537,6 +601,9 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
         except data_command.Refused as refused:
             sys.exit(f"apply data: {refused}")
         print("\n".join(shown))
+    elif args.command == "didnt-go-through":
+        from apply import not_sent
+        print(json.dumps(not_sent.read(args.limit or None), indent=2, ensure_ascii=False))
     elif args.command == "ask":
         sys.exit(_ask(args.target, args.message, args.list))
     elif args.command == "window":
@@ -658,7 +725,7 @@ def _plain(args) -> None:
 
         archive = extension.package(Path(args.out))
         print(f"Chrome Web Store package: {archive} (unpacked beside it). Upload it in the Developer Dashboard.")
-        recorded, stamp = json.loads(extension.STORE.read_text()), extension.store_stamp()
+        recorded, stamp = json.loads(extension.STORE.read_text(encoding="utf-8")), extension.store_stamp()
         if any(recorded.get(key) != value for key, value in stamp.items()):
             print(f"store.json doesn't record what this package holds ({stamp}): bump its version and record these "
                   "before uploading (tests/test_worker_extension_store.py says how).")
@@ -751,7 +818,7 @@ def _story_map(args, claude) -> None:
         return
     answering.refresh(workit.WorkIt())  # the map tags stories by WorkIt's Question types
     built = story_map.build(claude or as_applicant(live_claude(load_policies()), ApplicantProfile.load(DEFAULT_PROFILE)))
-    old = yaml.safe_load(story_map.MAP.read_text()) if story_map.MAP.exists() else None
+    old = yaml.safe_load(story_map.MAP.read_text(encoding="utf-8")) if story_map.MAP.exists() else None
     print("\n".join(story_map.diff((old or {}).get("episodes") or [], built["episodes"])) or "No changes.")
     if built["dropped"]:
         print("Dropped by the checks:\n" + "\n".join(f"  {why}" for why in built["dropped"]))
@@ -837,7 +904,7 @@ def _dashboard(adapters: Adapters, tiles: int, profile: ApplicantProfile, worker
         adapters.board = board
         url = site.profiles / DASHBOARD_URL
         url.parent.mkdir(parents=True, exist_ok=True)
-        url.write_text(board.url)
+        url.write_text(board.url, encoding="utf-8")
         noted = ask.register(site.profiles / ask.WINDOWS, board.url, board.token, os.getpid())  # for `apply ask`
         dashboard.open_window(board.url, site.profiles / "dashboard", front=False)  # never pulls Lisul from his work
         print(f"Dashboard: {board.url} (open it from Apply in the Dock, or with: apply watch)")
@@ -948,7 +1015,10 @@ def _send_into(target: str, urls: list[str]) -> int:
 def _remembering(bank: AnswerBank) -> Callable[[str, str], str]:
     """Ask Claude's offer, saved on Lisul's click: his own answer in the Answer bank, for later forms."""
     def remember(question: str, answer: str) -> str:
-        bank.answer(question, answer, date.today())
+        try:
+            bank.answer(question, answer)
+        except NotSaved as unsaved:  # WorkIt's rule kept it out, or WorkIt didn't answer (W11)
+            return str(unsaved)
         return f"Saved to your answers: {question} → {answer}. Later forms that ask it get it."
     return remember
 
@@ -965,7 +1035,7 @@ def _mac_keychain_sites(run: Callable[..., subprocess.CompletedProcess] = subpro
     backfill."""
     if sys.platform != "darwin":
         return []
-    dumped = run(["security", "dump-keychain"], capture_output=True, text=True, check=True)
+    dumped = run(["security", "dump-keychain"], capture_output=True, text=True, check=True, encoding="utf-8")
     found, item = [], {}
     for line in dumped.stdout.splitlines() + ["keychain: end"]:
         if line.startswith("keychain:"):
@@ -998,7 +1068,7 @@ def _answers_window(profile: Path, window: Path) -> None:
         sheet[:] = sheet or [live_tracker()]
         return sheet[0]
 
-    tab = AnswersTab(_answer_bank(profile.parent), profile, held=lambda: tracker().rows())
+    tab = AnswersTab(_answer_bank(ApplicantProfile.load(profile)), profile, held=lambda: tracker().rows())
 
     with dashboard.Dashboard(0, dashboard.NoFrames(), tab, _applied_live, past=lambda: tracker().rows(),
                              answer=_answering(tracker, tab), approve=_approving(tracker),
@@ -1043,26 +1113,152 @@ def _window_context() -> dict:
     return {"tracker_url": f"{workit.site().web}/applications", "sweep_at": schedule.daily_sweep_at()}
 
 
-def _answer_bank(folder: Path) -> AnswerBank:
-    """The Answer bank in `folder`, which also sends each change to WorkIt once policies.yaml turns
-    workit_sync.answers on (answer_sync.py, KAN-746)."""
-    return answer_sync.bank(folder / ANSWER_BANK, load_policies())
+def _mask_the_bank() -> None:
+    """The Answer bank's answers into Apply's mask (apply.masked), for a command that prints a Trace: no file holds
+    them (W11), so a process that never read the bank doesn't know them. Signed out, or WorkIt down, the Trace
+    prints without them."""
+    try:
+        AnswerBank(WorkItSource()).load()  # its answers join masked.KNOWN as it reads them
+    except workit.WorkItError:
+        print("The Answer bank couldn't be read from WorkIt: its answers aren't masked in this Trace.", file=sys.stderr)
 
 
-def _sync_answers(path: Path, client: workit.WorkIt | None = None, queue: Path = answer_sync.QUEUE) -> int:
-    """`apply sync-answers`: push the whole Answer bank to WorkIt. 1 when it could not all go."""
-    client = client or workit.WorkIt()
-    if not client.logged_in():
-        print("apply sync-answers: no WorkIt login. Run `uv run apply login` first.", file=sys.stderr)
-        return 1
+def upload() -> None:
+    """`apply upload`: this checkout's own files onto WorkIt (W11), where WorkIt Auto Apply reads its profile, Story
+    bank and voice, a Developer checkout's `apply app` too. WorkIt keeps only what it lacks, so a second upload
+    changes nothing edited there since; the files stay, for every other command. Never Test Person's."""
+    from apply import writing
+
+    facts = _upload_profile()
+    files = [key for key, value in (facts.pop("files", None) or {}).items() if value]  # paths on this Mac: never sent
+    bank, voice = _upload_text(home.STORY_BANK), _upload_text(writing.VOICE)
+    if not _upload_facts(facts) and not bank.strip() and not voice.strip():
+        sys.exit(f"apply upload: {DEFAULT_PROFILE.name}, {home.STORY_BANK.name} and {writing.VOICE.name} in {HOME} "
+                 "hold nothing to send.")
+    try:
+        took = workit.WorkIt().upload_profile(facts, bank, voice)
+    except workit.WorkItError as error:
+        sys.exit(f"apply upload: {_upload_refused(error)} Your files are unchanged.")
+    print(_upload_took(took, files))
+
+
+AGAIN = "then run `uv run apply upload` again."
+# The file each part of the upload comes from, to name in a 422's field errors.
+UPLOAD_FILES = {"profile": "applicant-profile.yaml", "story_bank": "story-bank.md", "voice": "voice.md"}
+TEMPLATE = home.CODE / "applicant-profile.template.yaml"
+
+
+def _upload_profile() -> dict:
+    """The data folder's Applicant profile as `apply upload` sends it, or a sentence on what to fix
+    (profile.ProfileError: a broken YAML file, a list, a file that isn't UTF-8, a secret)."""
+    name = DEFAULT_PROFILE.name
+    if not DEFAULT_PROFILE.is_file():
+        sys.exit(f"apply upload: there is no {name} in {HOME} to send. Copy {TEMPLATE.name} from apply-agent/ "
+                 "there and fill it in, or fill in Application Info on WorkIt's website instead.")
+    try:
+        facts = ApplicantProfile.load(DEFAULT_PROFILE).facts()
+    except ProfileError as error:
+        sys.exit(f"apply upload: {error}. Fix it, {AGAIN}")
+    if facts.get("sample_data") is True:
+        sys.exit(f"apply upload: {name} is Test Person's sample data, which never goes to WorkIt. Put your own "
+                 f"profile there (from {TEMPLATE.name}), or delete its `sample_data: true` line if it is yours.")
+    return json.loads(json.dumps(facts, default=str))  # a YAML date or time as its text: JSON holds neither
+
+
+def _upload_text(path: Path) -> str:
+    """A file `apply upload` sends as text, "" when there is none, or a sentence when it can't be read."""
     if not path.is_file():
-        print(f"apply sync-answers: no Answer bank at {path}.", file=sys.stderr)
-        return 1
-    sent = answer_sync.AnswerSync(client, queue).push_all(AnswerBank(path))
-    print(answer_sync.report(sent))
-    if not answer_sync.enabled(load_policies()):
-        print(f"Later changes stay on this Mac: set workit_sync: {{answers: true}} in {OVERRIDE} to send each one.")
-    return 1 if sent.waiting or sent.problems else 0
+        return ""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        sys.exit(f"apply upload: {path.name} isn't UTF-8 text (byte {error.start}). Save it as UTF-8, {AGAIN}")
+    except OSError as error:
+        sys.exit(f"apply upload: {path.name} couldn't be read ({error.strerror}).")
+
+
+def _upload_facts(facts: dict, at: str = "") -> list[str]:
+    """The profile's facts WorkIt may take, by dotted key: every value but the sample flag (`upload` took the files
+    out)."""
+    found = []
+    for key, value in facts.items():
+        path = f"{at}{key}"
+        if isinstance(value, dict):
+            found += _upload_facts(value, f"{path}.")
+        elif value not in (None, "", []) and path != "sample_data":
+            found.append(path)
+    return found
+
+
+def _upload_fields(answer: object) -> list[str]:
+    """A 422's field errors as "<file>: <what is wrong>", by the file each part of the upload comes from."""
+    detail = answer.get("detail") if isinstance(answer, dict) else None
+    fields = []
+    for item in detail if isinstance(detail, list) else []:
+        if isinstance(item, dict):
+            loc = [str(part) for part in item.get("loc", []) if part != "body"]
+            fields.append(f"{UPLOAD_FILES.get(loc[0], loc[0]) if loc else 'the upload'}: {item.get('msg', 'refused')}")
+    return fields
+
+
+def _upload_refused(error: "workit.WorkItError") -> str:
+    """Why WorkIt refused an upload: a sign-in to renew, a 422's fields by the file they came from, else WorkIt's own
+    words, which the error carries. One line of advice ("Run `apply login`") told every developer to sign in,
+    whatever had failed (2026-11-28)."""
+    if isinstance(error, workit.NotLoggedIn):
+        return f"you aren't signed in to WorkIt. Run `uv run apply login`, {AGAIN}"
+    if isinstance(error, (workit.LoginExpired, workit.SignInOver)):
+        return f"your WorkIt sign-in has ended ({error}). Run `uv run apply login`, {AGAIN}"
+    if error.status == 422 and (fields := _upload_fields(error.answer)):
+        return f"WorkIt took nothing: {'; '.join(fields)}. Fix that, {AGAIN}"
+    return f"WorkIt didn't take the upload ({error})."
+
+
+def _upload_took(took: dict, files: list[str]) -> str:
+    """What WorkIt took and what it kept its own value for, by name, the files it never takes, and WorkIt's own
+    sentence on why the Story bank or the voice gave nothing. Counts alone said "took 0 profile facts" and nothing of
+    why (2026-11-28)."""
+    def some(n: int, thing: str) -> str:
+        return f"{n} {thing}{'' if n == 1 else 's'}"
+
+    def named(keys: list[str]) -> str:
+        return f" ({', '.join(keys[:8])}{f' and {len(keys) - 8} more' if len(keys) > 8 else ''})" if keys else ""
+
+    lines = [f"WorkIt took {some(took['facts'], 'profile fact')}{named(took.get('took') or [])}, "
+             f"{some(took['answered'], 'answer')} and {some(took['samples'], 'writing sample')}"
+             f"{', and your voice' if took['style_card'] else ''}: only what it lacked."]
+    if kept := took.get("kept") or []:
+        lines.append(f"It kept its own value for {some(len(kept), 'fact')}{named(kept)}: change those on the "
+                     "website, which wins over this file.")
+    if took.get("kept_answers"):
+        lines.append(f"It already had an answer for {some(took['kept_answers'], 'question')}, and kept its own "
+                     "(the website's Application Info lists them).")
+    if files:
+        lines.append(f"Not sent: {', '.join(f'files.{key}' for key in files)}, paths on this Mac. Upload your resume "
+                     "and transcript on the website.")
+    lines += [said for said in (took.get("samples_left_out"), took.get("style_card_left_out")) if said]
+    lines.append("Your files stay as they are.")
+    return "\n".join(lines)
+
+
+def _answer_bank(profile: ApplicantProfile) -> AnswerBank:
+    """The student's Answer bank, read from WorkIt now (W11): a Developer checkout's command needs it before it
+    starts, as WorkIt Auto Apply's run does. Test Person's (sample data) is memory only and keeps no drafts."""
+    if profile.get("sample_data") is True:
+        return AnswerBank(drafts=False)
+    bank = AnswerBank(WorkItSource())
+    try:
+        bank.load()
+    except workit.WorkItError as error:
+        sys.exit(f"The Answer bank is on WorkIt, which didn't answer ({error}). Run `uv run apply login` if you "
+                 "aren't signed in, then try again.")
+    try:
+        bank.upload(profile.folder)  # an answer-bank.yaml from before W11, sent once: a Developer checkout's alone
+    except Exception as error:  # WorkIt down or refusing: the command goes on, and the next start sends it
+        print(f"Your old {OLD_FILE} didn't reach WorkIt ({type(error).__name__}): the next command sends "
+              "it.", file=sys.stderr)
+    atexit.register(bank.close)  # the drafts still on their way to WorkIt get a few seconds when the command ends
+    return bank
 
 
 def live_tracker() -> WorkItTracker:
@@ -1171,11 +1367,11 @@ def live_repairer(branch: str | None = None, push: bool = True) -> Repairer:
     """The Repairer over the live Repair requests, merging into `branch`,
     else policies.yaml's repair.branch, else the branch Apply runs from."""
     policy = load_policies().get("repair") or {}
-    git = lambda *a: subprocess.run(["git", "-C", str(CHECKOUT), *a], check=True, capture_output=True, text=True).stdout.strip()
+    git = lambda *a: subprocess.run(["git", "-C", str(CHECKOUT), *a], check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
     claude = ClaudeCLI()
     return Repairer(
         repo=Path(git("rev-parse", "--show-toplevel")), requests=RepairRequests(REPAIRS), claude=claude, usage=claude,
-        notifier=MacNotifier(), tracker=live_tracker, branch=branch or policy.get("branch") or git("branch", "--show-current"),
+        notifier=desktop(), tracker=live_tracker, branch=branch or policy.get("branch") or git("branch", "--show-current"),
         policy=policy, push=push,
     )
 
@@ -1214,11 +1410,11 @@ def live_adapters(profile: ApplicantProfile, tracker=None, records=None, notifie
         usage=claude,
         clock=SystemClock(),
         records=_records(profile) if records is None else records,
-        notifier=MacNotifier() if notifier is None else notifier,
+        notifier=desktop() if notifier is None else notifier,
         phone=live_phone() if phone is None else phone,
         keychain=SystemKeychain() if keychain is None else keychain,
         repairs=RepairRequests(REPAIRS),
-        answer_bank=_answer_bank(profile.folder) if answer_bank is None else answer_bank,
+        answer_bank=_answer_bank(profile) if answer_bank is None else answer_bank,
         signed_in=site.signed_in(),  # by apply sign-in
         tailored=tailored.from_workit(),  # the student's tailored resume for each Posting (KAN-547)
         everyday=captcha.to_everyday_chrome,  # a bot-blocked posting goes to the student's own Chrome (KAN-590)

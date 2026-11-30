@@ -11,6 +11,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -28,6 +29,7 @@ from conftest import (
     SKYDIO_URL,
 )
 from fake_bamboohr import FakeBambooServer
+from fake_bank import Source
 from fake_jobvite import URL as JOBVITE_URL
 from fake_jobvite import FakeJobviteServer
 from fake_lever import FakeLeverServer
@@ -63,8 +65,25 @@ from test_greenhouse_filler import board_listing_schools
 from test_rippling_filler import RIPPLING_FORM, RIPPLING_URL
 from test_run_answers import profile_with
 
-from apply import auto_submit, batch, rehearsal, rescue, send_button, worker
-from apply.adapters import Adapters, ClaudeError, Drive, SetupError, UsageReading
+from apply import (
+    asking,
+    auto_submit,
+    batch,
+    essays,
+    rehearsal,
+    rescue,
+    send_button,
+    stuck,
+    worker,
+)
+from apply.adapters import (
+    Adapters,
+    ClaudeError,
+    Drive,
+    SetupError,
+    UsageLimitHit,
+    UsageReading,
+)
 from apply.answer_bank import AnswerBank
 from apply.ashby import AshbyFiller
 from apply.claude_fill import THANKS as FILL_THANKS
@@ -74,7 +93,7 @@ from apply.fillers import FILLERS
 from apply.greenhouse import GreenhouseFiller
 from apply.keychain import InMemoryKeychain
 from apply.lever import LeverFiller
-from apply.model import Posting
+from apply.model import Posting, Status
 from apply.notify import RecordingNotifier
 from apply.profile import ApplicantProfile
 from apply.records import FolderRecords
@@ -150,9 +169,61 @@ def test_a_rehearsal_fills_the_form_to_its_last_page_and_never_submits(monkeypat
     assert system in line and "ready to submit" in line and f"{done.filled}/{done.asked} fields filled" in line
 
 
-def test_at_a_usage_limit_no_form_opens_until_it_resets(monkeypatch, tmp_path):
-    # The Student build's limit is WorkIt's Usage cap (ask_model.WorkItAsk.reading). Opened at it, each form was
-    # refused at its first ask and ended paused, never started again.
+class NoAI(FakeClaude):
+    """WorkIt refusing each of `kinds` at the student's Usage cap (every kind, unless given)."""
+
+    def __init__(self, kinds=None, **more):
+        super().__init__(**more)
+        self._refused, self.refusals = kinds, []
+
+    def ask_kind(self, kind: str, data: dict) -> dict:
+        if self._refused is None or kind in self._refused:
+            self.refusals.append(kind)
+            raise UsageLimitHit(datetime(2026, 10, 16, 0, 0))
+        return super().ask_kind(kind, data)
+
+
+CAPPED = UsageReading(limited=True, resets_at=datetime(2026, 10, 16, 0, 0), capped=True)
+
+
+@pytest.mark.parametrize("system", SCRIPTED)
+def test_at_workits_usage_cap_a_form_fills_at_once_without_ai_and_its_ai_questions_are_the_students(
+        monkeypatch, tmp_path, system):
+    """Fault: the form waits for the reset though the Fill engine needs no AI, ends paused, drops an answer the engine
+    had, leaves an essay out of what the student is asked, or is shown as one AI checked."""
+    server, url, filler = SCRIPTED[system]
+    filled = {}
+    for name, claude in (("with", FakeClaude()), ("without", NoAI())):
+        monkeypatch.setitem(FILLERS, system, NeverSubmits(filler()))
+        (folder := tmp_path / name).mkdir()
+        board, clock = RecordingBoard(), FakeClock(NOW)
+        with server() as fake:
+            [done] = rehearse([url], fake, profile_with(folder), claude, clock=clock, board=board,
+                              usage=ScriptedUsage(lambda clock=clock: CAPPED if clock.now() < CAPPED.resets_at else UsageReading()))
+        assert done.outcome == "ready to submit", done.why
+        assert clock.slept == [] and fake.submissions == []
+        assert not any(r.get("paused_until") for r in board.runs)
+        assert done.no_ai is board.captions[0]["no_ai"] is (name == "without")
+        filled[name] = done
+    theirs = set(filled["without"].missing) - set(filled["with"].missing)
+    assert all(asking.only_here(url, asked) for asked in theirs)  # never saved for another form (answers_tab)
+    assert set(board.captions[0]["only_here"]) == theirs  # and its card never says it is
+    assert theirs == ({"Cover Letter"} if system == "greenhouse" else set())  # the form's one AI question
+    assert filled["without"].filled == filled["with"].filled - len(theirs)  # every answer the engine had
+    assert not filled["without"].problems and "review" not in filled["without"].why
+
+
+def test_a_form_whose_review_alone_is_refused_at_the_cap_keeps_its_essays_and_says_it_wasnt_checked(monkeypatch, tmp_path):
+    # Fault: the answers AI did write are lost, or the form is shown as checked.
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    with FakeJobServer(ARC_FORM) as fake:
+        [done] = rehearse([ARC_URL], fake, profile_with(tmp_path), claude := NoAI({"presubmit.review"}))
+    assert claude.refusals == ["presubmit.review"]
+    assert done.outcome == "ready to submit" and done.no_ai and done.missing == ()
+
+
+def test_at_a_developers_own_usage_limit_no_form_opens_until_it_resets(monkeypatch, tmp_path):
+    # Claude's limit, on the developer's plan. Opened at it, each form was refused at its first ask.
     monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
     reset = datetime(2026, 10, 16, 0, 0)
     opened_while_paused, board = [], RecordingBoard()
@@ -481,7 +552,7 @@ def _steps(step) -> list:
 def test_a_workday_rehearsal_answers_a_bare_from_for_its_school_and_banks_nothing_by_its_label(monkeypatch, tmp_path):
     monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
     world = experience_profile(graduation_day=21)
-    bank, claude = AnswerBank(tmp_path / "answer-bank.yaml"), FakeClaude(drafts={"From": "05/26/2027"})
+    bank, claude = AnswerBank(), FakeClaude(drafts={"From": "05/26/2027"})
 
     with FakeWorkdayServer(XCEL_FORM, steps=_steps(SCHOOL_QUESTIONS)) as server:
         [done] = rehearse([XCEL_URL], server, world.profile, claude, answer_bank=bank)
@@ -499,7 +570,7 @@ def test_a_bare_from_claude_drafts_is_told_its_section_and_banked_only_under_it(
     monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
     job = ("Application Questions 1 of 2", [WorkdayField("title", "Job Title", "text", True),
                                             WorkdayField("from", "From", "date", True, format="MM/DD/YYYY")])
-    bank, claude = AnswerBank(tmp_path / "answer-bank.yaml"), FakeClaude(drafts={"Job Title": "Intern", "From": "05/24/2027"})
+    bank, claude = AnswerBank(), FakeClaude(drafts={"Job Title": "Intern", "From": "05/24/2027"})
 
     world = experience_profile()  # kept: its folder holds the profile
     with FakeWorkdayServer(XCEL_FORM, steps=_steps(job)) as server:
@@ -513,13 +584,41 @@ def test_a_bare_from_claude_drafts_is_told_its_section_and_banked_only_under_it(
     assert server.submissions == []
 
 
+def test_a_draft_names_the_workit_job_the_queue_gave_its_link(monkeypatch, tmp_path):
+    """Fault: the draft named its company alone, which WorkIt's rule would have to trust (W11), not the job the
+    student's Auto Apply queue gave the link."""
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+
+    with FakeJobServer(ARC_FORM) as fake:
+        [done] = rehearse([ARC_URL], fake, profile_with(tmp_path), jobs={ARC_URL: "j1"})
+
+    assert done.outcome == "ready to submit", done.why
+    assert done.posting.job_id == "j1"  # the Worker's drafts send it (test_claude_answers)
+    assert fake.submissions == []
+
+
+def test_a_rehearsal_reads_the_bank_again_when_the_usage_reading_names_a_newer_version(monkeypatch, tmp_path):
+    """W11: the version rides on the usage reading each link already asks, so the bank costs no request of its own
+    unless it changed."""
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    workit = Source()  # at version 7
+    bank = AnswerBank(workit)
+    bank.load()
+
+    with FakeJobServer(ARC_FORM) as fake:
+        rehearse([ARC_URL], fake, profile_with(tmp_path), answer_bank=bank,
+                 usage=ScriptedUsage(lambda: UsageReading(bank_version=8)))
+
+    assert (workit.reads, workit.asked) == (2, 0)
+
+
 def test_the_pre_submit_reviews_fix_is_filled_before_the_form_shows_as_ready(monkeypatch, tmp_path):
     # A bare From nothing on the form places: Claude's draft is never banked, and when the review names the right
     # answer for a wrong one, that answer is filled and the form reviewed again, never left as a banner.
     monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
     bare = ("Application Questions 1 of 2", [WorkdayField("from", "From", "date", True, format="MM/DD/YYYY")])
     problem = "'From (MM/DD/YYYY)': 05/24/2027 is the internship start date, not his school start"
-    bank = AnswerBank(tmp_path / "answer-bank.yaml")
+    bank = AnswerBank()
     claude = FakeClaude(drafts={"From": "05/24/2027"},  # a number the profile holds (its earliest start), so it is used
                         # A fix for an answer from the profile is never taken (General Motors' degree, live).
                         reviews=[{"problems": [problem, "First Name: not his name"],
@@ -820,11 +919,13 @@ def test_lisuls_own_submit_on_a_held_page_is_kept_in_the_tracker_as_submitted(mo
     monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
     lisul_on_the_held_page(monkeypatch, lambda n: ["Submit application"])
     profile, tracker = ApplicantProfile.load(profile_with(tmp_path)), InMemoryTracker()
+    essays.TOLD[ARC_URL] = {"What did the boat do?": "It floated."}  # his answer to this form's Essay fact
 
     with FakeJobServer(ARC_FORM) as fake:
         lines = hold_until(fake, profile, lambda lines: "you submitted it" in lines[-1], submitted_to=tracker)
         submissions = fake.submissions
 
+    assert ARC_URL not in essays.TOLD  # never kept past its submit
     assert len(submissions) == 1  # Lisul's, sent from the held page
     [row] = tracker.rows()
     assert (row.status, row.date_applied, row.posting_url) == ("submitted", NOW.date(), ARC_URL)
@@ -1240,6 +1341,19 @@ def test_fill_again_from_the_window_fills_its_form_once_more_with_no_click_on_th
     assert filler.fills == 2 and submissions == []
 
 
+def test_fill_again_asks_again_what_was_kept_on_the_form_it_fills_anew(monkeypatch, tmp_path):
+    """Fault: an answer kept on the old form alone counts as answered, so the new form's question is hidden and blank."""
+    again = []
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    lisul_on_the_held_page(monkeypatch, lambda n: ["Fill again"] if n == 1 else [])
+    board = RecordingBoard()
+    board.ask_again = again.append
+    with FakeJobServer(ARC_FORM) as fake:
+        hold_until(fake, ApplicantProfile.load(profile_with(tmp_path)),
+                   lambda lines: sum("ready to submit" in line for line in lines) == 2, with_adapters={"board": board})
+    assert again == [0]
+
+
 class FailsOnce(Counted):
     """Counted whose first fill fails, as a page that broke mid-form."""
 
@@ -1318,7 +1432,9 @@ def test_each_links_tile_on_the_dashboard_says_what_it_is_and_how_it_ended(monke
     assert isinstance(board.captions[0].pop("doing"), str)
     assert isinstance(board.captions[0].pop("progress_at"), float)
     assert board.captions[0].pop("waiting") is False
-    # Nothing paused, waited, regenerated or refused it as a bot.
+    # Nothing paused, waited, regenerated or refused it as a bot, and AI checked it.
+    assert board.captions[0].pop("no_ai") is False
+    assert board.captions[0].pop("only_here") == []
     assert board.captions[0].pop("history") == []
     assert board.captions[0].pop("written") == []
     assert board.captions[0].pop("blocked") is False
@@ -2149,6 +2265,131 @@ def test_stop_new_ones_only_keeps_the_filled_form_held_and_starts_no_waiting_job
     assert seen == [True]  # and a second later it was still held, until the student stopped the run
     assert submissions == [] and opened == 1  # the waiting job never started
     assert rehearsal.STOPPED_NEW in lines and lines[-1] == rehearsal.STOPPED_APPLYING
+
+
+def test_stopping_one_application_mid_fill_ends_it_alone_and_the_next_job_fills(monkeypatch, tmp_path):
+    """Fault: Stop on one application leaves it filling to its end, hands its page over as if it were held, keeps its
+    Record, gives its place to no one, or ends the whole run."""
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    monkeypatch.setattr(rehearsal, "OPEN_FORMS", 0)  # with one Worker: one form open at once
+    later = ARC_URL + ("&" if "?" in ARC_URL else "?") + "copy=2"
+    lifted, saved, filled, lift, save = [], [], [], rehearsal.lift, rehearsal._save_record
+    monkeypatch.setattr(rehearsal, "lift", lambda page, **k: (lifted.append(page), lift(page, **k))[1])
+    monkeypatch.setattr(rehearsal, "_save_record", lambda done, *a: (saved.append(done.posting.url), save(done, *a))[1])
+
+    class Board(RecordingBoard):
+        pressed: set[int] = set()
+
+        def update(self, worker: int, **caption: object) -> None:
+            super().update(worker, **caption)
+            if str(caption.get("doing") or "").startswith("Filling"):
+                filled.append(worker)
+                if worker == 0:
+                    self.pressed = self.pressed | {0}  # the student presses Stop on the first, as it fills
+
+        def letting_go(self, worker: int) -> bool:
+            return worker in self.pressed
+
+        def let_go_asked(self, worker: int) -> bool:
+            if worker == 1:  # the second, once it is held, so the run ends
+                return bool(self.captions.get(1, {}).get("again"))
+            asked, self.pressed = worker in self.pressed, self.pressed - {worker}
+            return asked
+
+    board, lines = Board(), []
+    watchdog = threading.Timer(120, _thread.interrupt_main)  # a stop that never ends its fill fails, never hangs
+    watchdog.start()
+    try:
+        with FakeJobServer(ARC_FORM) as fake:
+            done = rehearsal.rehearse([ARC_URL, later], adapters(fake, board=board),
+                                      ApplicantProfile.load(profile_with(tmp_path)), 1, keep_open=True, out=lines.append)
+            opened, submissions = len(fake.workers), fake.submissions
+    finally:
+        watchdog.cancel()
+
+    assert (done[0].outcome, done[0].why) == (rehearsal.STOPPED_ONE, rehearsal.YOU_STOPPED)
+    assert done[1].outcome == rehearsal.READY
+    assert filled == [0, 1] and opened == 2 and submissions == []
+    assert len(lifted) <= 1  # the second's alone, if it was handed over before it was let go: never the stopped one's
+    assert saved == [later]
+    assert board.captions[0]["status"] == "skipped" and not board.captions[0].get("again")
+    assert rehearsal.STOPPED_APPLYING not in lines
+
+
+@pytest.mark.parametrize("ends", ["confirmed late", "never confirmed", "refused by the form"])
+def test_a_stop_after_a_submit_waits_for_the_job_site_and_never_forgets_a_form_that_may_have_gone_in(
+        monkeypatch, tmp_path, ends):
+    """The review of KAN-957. Fault: Stop closes a form whose Submit was just pressed, so an application that went in is
+    kept nowhere and is filled and sent again; or one the form itself refused counts as sent."""
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    monkeypatch.setattr(rehearsal, "CONFIRM_S", 2.5)
+    monkeypatch.setattr(rehearsal, "HEAL_AFTER_S", 0.5)
+    pressed_at, asked_at, in_list = [], [], {}
+    lisul_on_the_held_page(monkeypatch, lambda n: (pressed_at.append(time.monotonic()), ["Submit application"])[1])
+    monkeypatch.setattr(rehearsal, "_confirmed", lambda page, system: ends == "confirmed late" and bool(pressed_at)
+                        and time.monotonic() - pressed_at[0] > 1.5)
+    monkeypatch.setattr(rehearsal.refused_submit, "errors", lambda page: ["Phone is required"] if ends.startswith("refused") else [])
+    monkeypatch.setattr(rehearsal, "CLOSE_AFTER_S", 0.2)
+    monkeypatch.setattr(rehearsal.batch, "note", lambda url, **f: in_list.__setitem__(url, in_list.get(url, {}) | f))
+    monkeypatch.setattr(rehearsal.batch, "done", lambda url: in_list.pop(url, None))
+
+    class Board(RecordingBoard):
+        def let_go_asked(self, worker: int) -> bool:  # Stop was pressed as the page handed over; the hold asks for it
+            if pressed_at and not asked_at:
+                asked_at.append(time.monotonic())
+                return True
+            return False
+
+    board, tracker = Board(), InMemoryTracker()
+    watchdog = threading.Timer(120, _thread.interrupt_main)
+    watchdog.start()
+    try:
+        with FakeJobServer(ARC_FORM) as fake:
+            rehearsal.rehearse([ARC_URL], adapters(fake, board=board), ApplicantProfile.load(profile_with(tmp_path)), 1,
+                               keep_open=True, out=lambda line: None, submitted_to=tracker)
+    finally:
+        watchdog.cancel()
+
+    if ends == "confirmed late":
+        assert [row.status for row in tracker.rows()] == ["submitted"] and not asked_at  # it went in: recorded, never let go
+        assert board.captions[0]["status"] == "submitted" and ARC_URL not in in_list
+    elif ends == "never confirmed":
+        assert asked_at[0] - pressed_at[0] >= 2.5  # only once the wait was over
+        assert in_list[ARC_URL]["status"] == "sent" and in_list[ARC_URL]["let_go"] is True  # never filled as unsent again
+        assert board.captions[0]["maybe_sent"] is True and tracker.rows() == []
+    else:
+        assert asked_at[0] - pressed_at[0] < 2.5 and board.captions[0]["maybe_sent"] is False
+        assert ARC_URL not in in_list
+
+
+def test_a_form_stopped_after_a_pause_is_forgotten_under_the_name_its_pause_kept_it_by(monkeypatch, tmp_path):
+    """Fault: a stopped form whose page named its company after its link didn't leaves its paused Record on the Mac; or
+    a form paused on its questions doesn't say which are kept for it alone."""
+    url, board, paused = "https://careers.example/1", RecordingBoard(), []
+    monkeypatch.setattr(asking, "ONLY_HERE", {url: {"Why Acme?"}})
+
+    def by_filler(posting, site, profile, claude, accounts, apply, signed_in=None):
+        return apply(None, site)
+
+    def apply_to(posting, *args, on_pause=None, **kw):
+        on_pause(worker.Result(Status.HANDOFF, "sign in", named=("Acme Corp", "Intern"),
+                               missing=("Why Acme?", "Your manager's phone")), lambda page: "")
+        raise stuck.LetGo
+    monkeypatch.setattr(rehearsal, "by_filler", by_filler)
+    monkeypatch.setattr(rehearsal, "apply_to", apply_to)
+    monkeypatch.setattr(rehearsal, "resolve", lambda url, site: (Posting("id-1", "", "", url), None))
+    monkeypatch.setattr(rehearsal.greenhouse, "board_behind", lambda posting, site: posting)
+    monkeypatch.setattr(rehearsal.embedded, "form_behind", lambda posting, site, fetched: posting)
+    monkeypatch.setattr(rehearsal.description, "from_link", lambda posting, site: "")
+    monkeypatch.setattr(rehearsal, "_save_record", lambda *a: None)
+    site = rehearsal._Kept(SimpleNamespace(), 0)
+
+    done = rehearsal._rehearse(url, site, adapters(SimpleNamespace(), board=board), ApplicantProfile.load(
+        profile_with(tmp_path)), lambda: "", lambda posting: None, 0,
+        pause=lambda summary, blocked: paused.append(board.captions[0]["only_here"]) or True)
+
+    assert done.outcome == rehearsal.STOPPED_ONE and done.posting.company == "Acme Corp"
+    assert paused == [["Why Acme?"]]
 
 
 def test_no_more_forms_open_than_the_cap_until_the_student_finishes_one(monkeypatch, tmp_path):

@@ -10,9 +10,10 @@ import pytest
 from fake_workit import FakeWorkIt
 
 from apply import app_window, build, dashboard, first_run, workit
+from apply.answer_bank import AnswerBank
 from apply.app_window import FIRST_RUN, SHIM, Bridge
 from apply.dashboard import NO_PORT, Dashboard
-from apply.first_run import READY, SHOWN
+from apply.first_run import READY, SCREEN
 from apply.workit import WorkIt
 
 JPEG = b"\xff\xd8\xff\xe0 a frame"
@@ -134,7 +135,7 @@ def test_the_shim_comes_before_the_pages_scripts(board):
 def test_the_apps_window_shows_the_student_page_with_the_shim_and_the_token_before_its_scripts(board):
     """Fault: the app's window still shows the developer page, or the student page's first fetch goes out before the
     shim replaces fetch, or without the window's token, so every edit is refused."""
-    bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda links, show: None)
+    bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda links, show, jobs: None)
     page = bridge._page()
     assert page == app_window.student_page(board)
     assert "What should we apply to?" in page and "const workers" not in page
@@ -162,7 +163,7 @@ def test_a_window_that_runs_nothing_keeps_the_developer_page(board):
 def test_sign_in_opens_workits_page_and_its_code_signs_the_window_in(board, tmp_path):
     """Fault: the window keeps no verifier, shows the Apply window before first run is done, or never after it."""
     with FakeWorkIt() as fake:
-        opened, window, steps = [], Window(), Steps(SHOWN)
+        opened, window, steps = [], Window(), Steps(SCREEN)
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), opened.append, steps)
         bridge._window = window
         assert "error" in bridge.trade("a code")  # no sign-in started
@@ -208,7 +209,7 @@ def test_the_sign_in_pages_link_signs_the_window_in_with_nothing_pasted(board, t
     with FakeWorkIt() as fake:
         window, link, fronts = Window(), Link(), []
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), lambda url: None,
-                        Steps(SHOWN), link=link, forward=lambda: fronts.append(1))
+                        Steps(SCREEN), link=link, forward=lambda: fronts.append(1))
         bridge._window = window
         link.handed = "workit-auto-apply://signed-in?code=stale"
         assert bridge.take_link() == {} and link.handed  # no sign-in started: nothing taken
@@ -227,7 +228,7 @@ def test_a_link_for_another_sign_in_signs_nothing_in(board, tmp_path):
     with FakeWorkIt() as fake:
         link = Link()
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), lambda url: None,
-                        Steps(SHOWN), link=link, forward=lambda: None)
+                        Steps(SCREEN), link=link, forward=lambda: None)
         other = fake.browser(workit.sign_in_page(fake.site, workit.pkce()[1]))  # a code for someone else's challenge
         bridge.sign_in()
         link.handed = f"workit-auto-apply://signed-in?code={other}"
@@ -249,7 +250,7 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
 
     shown, go, runs = [], threading.Event(), []
 
-    def start(links, show):
+    def start(links, show, jobs):
         runs.append(links)
         with Dashboard(len(links), OneFrame(), serve=False) as run_board:
             show(run_board)
@@ -262,9 +263,13 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
     bridge = Bridge(board, WorkIt(workit.LIVE), start=start)
     bridge._window = window
     assert "error" in bridge.start([])
+    bridge._queued["https://jobs.lever.co/acme/1"] = {"company": "Acme", "title": "Intern"}
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"started": 1}
+    # On its way, in the window that has no run's board yet (the Apply tab).
+    assert board.state()["run"]["starting"] == [{"link": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}]
     # One run at a time: a start during it joins it as a link sent in does; this run takes none, so it waits.
-    assert bridge.start(["https://jobs.lever.co/acme/2"]) == {"added": 1}
+    for _ in range(2):  # pressed twice: it waits once
+        assert bridge.start(["https://jobs.lever.co/acme/2"]) == {"added": 0, "later": 1}
     assert bridge._waiting == ["https://jobs.lever.co/acme/2"]
     for _ in range(100):
         if shown:
@@ -278,6 +283,7 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
             break
         threading.Event().wait(0.02)
     assert window.loaded[-1] == app_window.student_page(board)  # the idle board: the queue again
+    assert board.state()["run"]["starting"] == []
     bridge.start(["https://jobs.lever.co/acme/3"])
     for _ in range(100):
         if bridge.status()["said"]:
@@ -292,7 +298,7 @@ def test_stop_applying_through_the_bridge_returns_the_window_to_the_queue(board)
 
     shown, stopped = [], threading.Event()
 
-    def start(links, show):
+    def start(links, show, jobs):
         with Dashboard(len(links), OneFrame(), serve=False) as run_board:
             run_board.stopping(stopped.set)  # as rehearsal.rehearse hands it its stop
             show(run_board)
@@ -318,58 +324,225 @@ def test_stop_applying_through_the_bridge_returns_the_window_to_the_queue(board)
 
 
 def test_the_queue_is_the_students_open_queued_jobs_oldest_first(board, tmp_path):
-    """Fault: a closed job in the queue, a job board's page where its employer's form was named, or a job without the
-    logo sources the website draws it with."""
+    """Fault: a closed job in the queue, a job board's page where its employer's form was named, a job without the
+    logo sources the website draws it with, or a Start of a queued job that doesn't name its WorkIt job (the Answer
+    bank's drafts name their form by it, W11), while a pasted link names one."""
+    import threading
+
     from fake_workit import Reply
 
     rows = [
-        {"job": {"apply_url": "https://www.linkedin.com/jobs/3", "form_url": "https://jobs.lever.co/acme/3",
+        {"job": {"id": "j3", "apply_url": "https://www.linkedin.com/jobs/3", "form_url": "https://jobs.lever.co/acme/3",
                  "company": "Acme", "title": "Intern", "logo_url": "https://www.google.com/s2/favicons?domain=acme.com",
                  "company_domain": "acme.com"}, "open": True},
-        {"job": {"apply_url": "https://boards.greenhouse.io/x/2", "company": "X", "title": "Gone"}, "open": False},
-        {"job": {"apply_url": "https://boards.greenhouse.io/y/1", "company": "Y", "title": "Analyst"}, "open": True},
+        {"job": {"id": "j2", "apply_url": "https://boards.greenhouse.io/x/2", "company": "X", "title": "Gone"},
+         "open": False},
+        {"job": {"id": "j1", "apply_url": "https://boards.greenhouse.io/y/1", "company": "Y", "title": "Analyst"},
+         "open": True},
     ]
+    started, ran = [], threading.Event()
+
+    def start(links, show, jobs):
+        started.append(jobs)
+        ran.set()
+
     with FakeWorkIt() as fake:
         fake.route("GET", f"/applicants/{fake.account['id']}/applications",
                    lambda seen, fake: Reply(200, rows) if seen.path.endswith("stage=queued") else Reply(400))
         client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
         workit.login(client, fake.browser)
-        assert Bridge(board, client).queue() == [
+        bridge = Bridge(board, client, start=start)
+        assert bridge.queue() == [
             {"url": "https://boards.greenhouse.io/y/1", "company": "Y", "title": "Analyst", "logo_url": None,
              "company_domain": None},
             {"url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern",
              "logo_url": "https://www.google.com/s2/favicons?domain=acme.com", "company_domain": "acme.com"},
         ]
+        bridge.start(["https://jobs.lever.co/acme/3", "https://jobs.lever.co/pasted/9"])
+        assert ran.wait(5)
+    assert started == [{"https://jobs.lever.co/acme/3": "j3"}]
 
 
-def test_find_jobs_lists_the_students_matches_with_their_filters_and_logos(board, tmp_path):
-    """Find jobs. Fault: the filters the student picked never reach WorkIt, a filter WorkIt doesn't take is passed
-    on, a card lacks its match or facts, or a run started from a match loses its logo."""
+def test_find_jobs_pages_the_websites_jobs_with_their_filters_and_logos(board, tmp_path, monkeypatch):
+    """Find jobs. Fault: the filters or the place the student reached never reach WorkIt, a filter WorkIt doesn't take
+    is passed on, a page doesn't say there is another, a card lacks its match or facts, or a run started from a match
+    loses its logo."""
     from fake_workit import Reply
 
-    rows = [{"id": "j1", "apply_url": "https://www.linkedin.com/jobs/3", "form_url": "https://jobs.lever.co/acme/3",
-             "company": "Acme", "title": "Intern", "company_domain": "acme.com", "logo_url": None, "match": 91,
-             "highlights": [{"text": "Uses 4 of your skills", "met": True}], "job_type": "internship",
-             "work_style": "hybrid", "location": "New York, NY", "salary_min": 40, "salary_max": 50,
-             "salary_period": "hour", "start_term": "Summer 2027", "posted_at": "2026-11-14T00:00:00+00:00",
-             "description": "not for the card"}]
+    row = {"id": "j1", "apply_url": "https://www.linkedin.com/jobs/3", "form_url": "https://jobs.lever.co/acme/3",
+           "company": "Acme", "title": "Intern", "company_domain": "acme.com", "logo_url": None, "match": 91,
+           "highlights": [{"text": "Uses 4 of your skills", "met": True}], "job_type": "internship",
+           "work_style": "hybrid", "location": "New York, NY", "salary_min": 40, "salary_max": 50,
+           "salary_period": "hour", "start_term": "Summer 2027", "posted_at": "2026-11-14T00:00:00+00:00",
+           "auto_apply": True, "description": "not for the card"}
     asked = []
     with FakeWorkIt() as fake:
-        fake.route("GET", f"/applicants/{fake.account['id']}/auto-apply/matches",
-                   lambda seen, fake: (asked.append(seen.path), Reply(200, rows))[1])
+        best, newest = f"/jobs/recommended/{fake.account['id']}", "/jobs"
+        fake.route("GET", best, lambda seen, fake: (asked.append(seen.path), Reply(200, [row] * 51))[1])
+        fake.route("GET", newest, lambda seen, fake: (asked.append(seen.path), Reply(200, [row]))[1])
         client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
         workit.login(client, fake.browser)
-        bridge = Bridge(board, client, start=lambda links, show: None)
-        jobs = bridge.matches({"job_type": ["internship"], "work_style": ["hybrid", "remote"], "q": "",
-                               "min_pay": 1})
-        assert asked[0].endswith("?size=30&job_type=internship&work_style=hybrid&work_style=remote")
-        assert jobs == [{"url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern",
-                         "logo_url": None, "company_domain": "acme.com"}
-                        | {key: rows[0].get(key) for key in app_window.MATCH_FACTS}]
+        bridge = Bridge(board, client, start=lambda links, show, jobs: None)
+        filters = {"job_type": ["internship"], "work_style": ["hybrid", "remote"], "q": "", "applicant": "x"}
+        got = bridge.matches(filters, "match", 100)
+        assert asked == [f"{best}?job_type=internship&work_style=hybrid&work_style=remote&limit=51&offset=100"]
+        assert len(got["jobs"]) == 50 and got["more"] and not got["empty_bank"]
+        assert got["jobs"][0] == (
+            {"url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern", "logo_url": None,
+             "company_domain": "acme.com"} | {key: row.get(key) for key in app_window.MATCH_FACTS}
+            | {"page": f"{fake.site.web}/jobs/j1", "applied": False})
         assert bridge._queued["https://jobs.lever.co/acme/3"]["company_domain"] == "acme.com"
-        fake.route("GET", f"/applicants/{fake.account['id']}/auto-apply/matches",
-                   lambda seen, fake: Reply(404, {"detail": "Your experience bank is empty"}))
-        assert "Add your experience" in bridge.matches()["error"]
+        # Newest reads the plain feed; so does Best Match with nothing to score against, as on the website.
+        assert bridge.matches(filters, "newest")["more"] is False
+        assert asked[1] == f"{newest}?job_type=internship&work_style=hybrid&work_style=remote&limit=51&offset=0"
+        fake.route("GET", best, lambda seen, fake: Reply(404, {"detail": "Your experience bank is empty"}))
+        got = bridge.matches()
+        assert got["empty_bank"] and [job["id"] for job in got["jobs"]] == ["j1"]
+        # Any other refusal is said, never passed off as an empty bank, and in no words of a route or a status.
+        for status in (422, 500):
+            fake.route("GET", best, lambda seen, fake, status=status: Reply(status, {"detail": "no such filter"}))
+            said = bridge.matches()["error"]
+            assert "couldn't find jobs" in said and "jobs/" not in said and str(status) not in said
+        fake.route("GET", best, lambda seen, fake: Reply(200, []))
+        monkeypatch.setattr(client, "call", lambda *a, **k: (_ for _ in ()).throw(workit.LoginExpired("WorkIt refused")))
+        assert "sign in again" in bridge.matches()["error"]
+
+
+def test_find_jobs_offers_auto_apply_none_of_a_job_system_workit_turned_off(board, tmp_path):
+    """Fault: a student picks a job whose job system WorkIt turned off because its fills break (KAN-467), or a config
+    that can't be read takes Find jobs down or turns the system on again."""
+    from fake_workit import Reply
+
+    rows = [{"id": str(n), "apply_url": url, "company": "Acme", "title": "Intern", "auto_apply": True}
+            for n, url in enumerate(("https://acme.wd1.myworkdayjobs.com/x/1", "https://jobs.lever.co/acme/1"))]
+    off = {"disabled_job_systems": [{"job_system": "workday", "name": "Workday",
+                                     "link_pattern": r"^https?://(?:[a-z0-9-]+\.)*(?:myworkdayjobs\.com)(?:[/:?#]|$)"}]}
+    with FakeWorkIt() as fake:
+        fake.route("GET", "/jobs", lambda seen, fake: Reply(200, rows))
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        bridge = Bridge(board, client)
+
+        def fills() -> list[bool]:
+            return [job["auto_apply"] for job in bridge.matches({}, "newest")["jobs"]]
+
+        fake.route("GET", "/extension/config", lambda seen, fake: Reply(200, {"disabled_job_systems": [
+            {"job_system": "workday", "name": "Workday"}]}))  # an API from before link_pattern
+        assert fills() == [True, True]
+        fake.route("GET", "/extension/config", lambda seen, fake: Reply(200, off))
+        assert fills() == [False, True]
+        fake.route("GET", "/extension/config", lambda seen, fake: Reply(500, {}))
+        assert fills() == [False, True]
+        fake.route("GET", "/extension/config", lambda seen, fake: Reply(200, {"disabled_job_systems": []}))
+        assert fills() == [True, True]
+
+
+def test_find_jobs_drops_a_job_whose_application_workit_hasnt_taken_yet(board, tmp_path, monkeypatch):
+    """Fault: a job applied to while WorkIt was down comes back to Find jobs as new, to be added again."""
+    from fake_workit import Reply
+
+    rows = [{"id": str(n), "apply_url": f"https://boards.greenhouse.io/acme/jobs/{n}", "company": "Acme", "title": "Intern",
+             "auto_apply": True} for n in (1, 2, 3)]
+    waiting = [workit.Write("a", "https://job-boards.greenhouse.io/embed/job_app?for=acme&token=1", "Acme", "Intern",
+                            workit.Stage.APPLIED),
+               workit.Write("b", "https://boards.greenhouse.io/acme/jobs/2", "Acme", "Intern", workit.Stage.NEEDS_YOU)]
+    monkeypatch.setattr(workit, "waiting_writes", lambda: waiting)
+    with FakeWorkIt() as fake:
+        fake.route("GET", "/jobs", lambda seen, fake: Reply(200, rows))
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        assert [job["applied"] for job in Bridge(board, client).matches({}, "newest")["jobs"]] == [True, False, False]
+
+
+def test_find_jobs_keeps_its_filters_and_picks_over_a_run_but_not_what_the_run_took(board):
+    """Fault: a run that starts or ends loads the page again and loses the student's filters and picks; a job the run
+    took is picked still; or one that couldn't start loses the picks it should be tried again with."""
+    import threading
+
+    def kept(*names: str) -> dict:
+        return {"filters": {"location": ["US-NY"]}, "sort": "newest", "picked": [{"url": f"https://j/{n}"} for n in names],
+                "hidden": ["x"]}
+
+    over = threading.Event()
+
+    def runs(links, show, jobs):
+        show(Dashboard(0, OneFrame(), serve=False))
+        over.set()
+
+    def picked(bridge: Bridge) -> list[str]:
+        return [job["url"] for job in bridge.find_kept()["picked"]]
+
+    bridge = Bridge(board, WorkIt(workit.LIVE), start=runs)
+    assert bridge.find_kept() == {}
+    bridge.keep_find(kept("1", "2"))
+    bridge.start(["https://j/1"])
+    assert over.wait(5)
+    assert picked(bridge) == ["https://j/2"]
+    assert bridge.find_kept() | {"picked": []} == kept()
+    # During a run, what joins it goes at once.
+    bridge._running.set()
+    board.taking(lambda url, worker: {"tile": 0, "worker": worker})
+    bridge._dashboard = board
+    bridge.keep_find(kept("3", "4"))
+    assert bridge.start(["https://j/3"]) == {"added": 1, "later": 0}
+    assert picked(bridge) == ["https://j/4"]
+
+    failed = threading.Event()
+
+    def cannot(links, show, jobs):
+        failed.set()
+        raise app_window.SetupError("Google Chrome isn't installed.")
+
+    bridge = Bridge(board, WorkIt(workit.LIVE), start=cannot)
+    bridge.keep_find(kept("1"))
+    bridge.start(["https://j/1"])
+    assert failed.wait(5)
+    assert picked(bridge) == ["https://j/1"]
+
+
+def test_find_jobs_marks_come_from_every_application_and_name_a_queued_jobs_workit_job(board, tmp_path):
+    """Fault: a job the student saved, applied to or must see to on WorkIt looks new in Find jobs, or a queued one
+    started from there no longer names its WorkIt job (the Answer bank's drafts read its company by it)."""
+    from fake_workit import Reply
+
+    rows = [{"job": {"id": stage, "apply_url": f"https://jobs.lever.co/acme/{stage}", "company": "Acme", "title": "Intern"},
+             "stage": stage, "open": True} for stage in ("saved", "queued", "needs_you", "applied")]
+    with FakeWorkIt() as fake:
+        fake.route("GET", f"/applicants/{fake.account['id']}/applications",
+                   lambda seen, fake: Reply(200, rows) if "stage=" not in seen.path else Reply(400))
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        bridge = Bridge(board, client)
+        assert bridge.stages() == {row["stage"]: row["stage"] for row in rows}
+        assert bridge._jobs == {"https://jobs.lever.co/acme/queued": "queued"}
+
+
+def test_find_jobs_filters_are_workits_own(board, tmp_path):
+    """Fault: Find jobs opens without the student's saved preferences, offers places or roles WorkIt lists no job for,
+    or counts another list than the one it shows."""
+    from fake_workit import Reply
+
+    asked = []
+    with FakeWorkIt() as fake:
+        saved = {"location": ["US-NY"], "job_type": ["internship"], "min_pay": None, "pay_per": "year"}
+        fake.route("GET", f"/applicants/{fake.account['id']}/preferences", lambda seen, fake: Reply(200, saved))
+        fake.route("GET", "/jobs/locations", lambda seen, fake: Reply(200, [{"code": "US", "label": "United States"}]))
+        fake.route("GET", "/jobs/facets", lambda seen, fake: Reply(200, {
+            "role": [{"value": "data_engineer", "label": "Data Engineer", "jobs": 3}],
+            "start_term": [{"value": "summer-2027", "jobs": 9}]}))
+        fake.route("GET", "/jobs/count", lambda seen, fake: (asked.append(seen.path), Reply(200, {"jobs": 4321}))[1])
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        bridge = Bridge(board, client)
+        assert bridge.saved_filters() == saved
+        options = bridge.filter_options()
+        assert options["locations"][0]["code"] == "US" and options["roles"][0]["value"] == "data_engineer"
+        assert options["start_terms"][0]["value"] == "summer-2027"
+        assert bridge.count_matches({"auto_apply": ["true"]}) == {"jobs": 4321}
+        assert asked == ["/jobs/count?auto_apply=true"]
+        # WorkIt offers more seasons than its route takes (13 to 12 on 2026-11-29): ticking each refused the whole list.
+        bridge.count_matches({"start_term": [f"summer-{2000 + n}" for n in range(13)]})
+        assert asked[-1].count("start_term=") == 12
 
 
 def test_applied_is_what_the_student_applied_to_on_workit_newest_first(board, tmp_path):
@@ -397,13 +570,33 @@ def test_applied_is_what_the_student_applied_to_on_workit_newest_first(board, tm
         assert "error" in Bridge(board, client).applied()
 
 
+def test_an_applied_job_workit_keeps_no_logo_for_takes_its_boards(board, tmp_path, monkeypatch):
+    """Fault (KAN-871): an applied job WorkIt no longer lists (no `company_domain`, no `logo_url`) shows a letter tile
+    on Applied, in the queue and on Find jobs, though its job board names the company's website."""
+    from fake_workit import Reply
+
+    from apply import company_site
+
+    strava = {"apply_url": "https://jobs.ashbyhq.com/Strava/9", "company": "Strava", "title": "Intern", "id": "j9"}
+    monkeypatch.setattr(company_site, "read", lambda url: '{"publicWebsite":"https://www.strava.com/"}'
+                        if url == "https://jobs.ashbyhq.com/Strava" else pytest.fail(f"read {url}"))
+    with FakeWorkIt() as fake:
+        fake.route("GET", f"/applicants/{fake.account['id']}/applications",
+                   lambda seen, fake: Reply(200, [{"job": strava, "applied_at": None, "open": True}]))
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        bridge = Bridge(board, client)
+        assert bridge.applied()[0]["company_domain"] == "strava.com"
+        assert bridge.queue()[0]["company_domain"] == "strava.com"
+
+
 def test_an_applied_jobs_chrome_title_takes_the_title_it_was_queued_with(board, tmp_path):
     """Fault: a title Apply wrote to WorkIt from a sign-in wall's page (model.job_title) shows on the Applied page,
     or a job no queue names keeps it where its listing names the role."""
     from fake_workit import Reply
 
     amazon = {"apply_url": "https://www.amazon.jobs/en/jobs/10593521/", "company": "Amazon"}
-    rows = {"queued": [{"job": amazon | {"title": "Software Dev Engineer Intern"}, "open": True}],
+    rows = {"queued": [{"job": amazon | {"id": "j1", "title": "Software Dev Engineer Intern"}, "open": True}],
             "applied": [{"job": amazon | {"title": "Log in or create account | Amazon.jobs"}, "applied_at": None},
                         {"job": {"apply_url": "https://jobs.lever.co/a/1", "company": "A", "title": "Sign in"},
                          "applied_at": None},
@@ -427,14 +620,14 @@ def test_a_runs_window_draws_each_queued_job_with_the_logo_the_queue_gave(board,
     """Fault: a job ticked in the queue lost its logo once its run started (KAN-871)."""
     from fake_workit import Reply
 
-    rows = [{"job": {"apply_url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern",
+    rows = [{"job": {"id": "j3", "apply_url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern",
                      "logo_url": "https://www.google.com/s2/favicons?domain=acme.com", "company_domain": "acme.com"},
              "open": True}]
     with FakeWorkIt() as fake:
         fake.route("GET", f"/applicants/{fake.account['id']}/applications", lambda seen, fake: Reply(200, rows))
         client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
         workit.login(client, fake.browser)
-        bridge = Bridge(board, client, start=lambda links, show: None)
+        bridge = Bridge(board, client, start=lambda links, show, jobs: None)
         bridge.queue()
     with Dashboard(1, OneFrame(), serve=False) as run_board:
         bridge.show_board(run_board)
@@ -447,14 +640,16 @@ def test_a_runs_window_names_each_job_waiting_to_start_as_the_queue_did(board, t
     """KAN-874. Fault: the jobs waiting to start show as bare links, so the student can't tell which to remove."""
     from fake_workit import Reply
 
-    rows = [{"job": {"apply_url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern",
+    rows = [{"job": {"id": "j3", "apply_url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern",
                      "logo_url": "https://www.google.com/s2/favicons?domain=acme.com", "company_domain": "acme.com"},
              "open": True}]
     with FakeWorkIt() as fake:
         fake.route("GET", f"/applicants/{fake.account['id']}/applications", lambda seen, fake: Reply(200, rows))
         client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
         workit.login(client, fake.browser)
-        bridge = Bridge(board, client, start=lambda links, show: None)
+        # A namer that finds nothing, as the default finds nothing for the pasted link: since #785 the default's
+        # request.resolve reads the live Feed, and its thread then failed on the tests' network block during a later test.
+        bridge = Bridge(board, client, start=lambda links, show, jobs: None, name=lambda link: {})
         bridge.queue()
     with Dashboard(2, OneFrame(), serve=False) as run_board:
         bridge.show_board(run_board)
@@ -500,10 +695,10 @@ def test_a_run_rehearses_its_links_with_the_students_worker_count_and_closes_its
         yield
         awake.append(False)
 
-    def rehearse(links, adapters, profile, workers):
+    def rehearse(links, adapters, profile, workers, submitted_to=None):  # the run's Tracker (#786)
         rehearsed.append((links, workers, adapters.board is shown[0], awake == [True]))
 
-    runs = student.Runs(profile, make=lambda profile: made, rehearse=rehearse, keep_awake=keep_awake)
+    runs = student.Runs(profile, AnswerBank(), make=lambda profile, bank: made, rehearse=rehearse, keep_awake=keep_awake)
     runs.run(["https://jobs.lever.co/acme/1", "https://jobs.lever.co/acme/2"], shown.append)
     assert rehearsed == [(["https://jobs.lever.co/acme/1", "https://jobs.lever.co/acme/2"], first_run.MOST_WORKERS, True,
                           True)]
@@ -534,13 +729,13 @@ def test_a_runs_board_takes_the_students_answer_through_the_route(monkeypatch, t
                            everyday=lambda url: None, board=None)
     replies = []
 
-    def rehearse(links, adapters, profile, workers):
+    def rehearse(links, adapters, profile, workers, submitted_to=None):  # the run's Tracker (#786)
         board = adapters.board
         board.update(0, company="Acme", posting_url=links[0], status="filling", missing=["When can you start?"])
         body = '{"id": "live-0", "question": "When can you start?", "answer": "June 2027"}'
         replies.append(Bridge(board, WorkIt(workit.LIVE)).request("POST", "/answer", {"X-Apply-Token": board.token}, body))
 
-    student.Runs(SimpleNamespace(get=lambda key: None), make=lambda profile: made, rehearse=rehearse) \
+    student.Runs(SimpleNamespace(get=lambda key: None), AnswerBank(), make=lambda profile, bank: made, rehearse=rehearse) \
         .run(["https://jobs.lever.co/acme/1"], lambda board: None)
     assert replies[0]["status"] == 200, replies[0]
     assert saved == [("When can you start?", "June 2027")]
@@ -593,6 +788,17 @@ def test_remove_all_my_data_only_in_the_student_build_and_never_during_a_run(boa
     bridge._running.clear()
     assert bridge.remove_data()["said"].startswith("Removed")
     assert not home.exists() and forgot == [True]
+
+
+def test_the_submits_workit_never_got_are_all_the_window_shows_once_the_data_is_gone(board):
+    """Fault: the only record of them is a line in Settings, which a click on another tab takes away, or the window
+    closes on it."""
+    window = Window()
+    said = f"Removed. {first_run.UNSENT}: <Acme>, Intern."
+    bridge = Bridge(board, WorkIt(workit.LIVE), remove=lambda forget: said)
+    bridge._window = window
+    assert bridge.remove_data() == {"said": said}
+    assert "&lt;Acme&gt;, Intern." in window.loaded[-1] and "<button" not in window.loaded[-1]
 
 
 def test_report_a_problem_sends_only_the_report_the_window_showed(board, tmp_path):
@@ -668,9 +874,24 @@ def test_kill_closes_the_window_instead_of_raising_inside_cocoa(quit_by):
     assert window.closed
 
 
+def test_terms_and_privacy_holds_the_license_and_opens_only_its_own_pages(board, tmp_path, monkeypatch):
+    """Fault: a signed-out student agreeing to a license the app can't show, or the page opening any address it is
+    given."""
+    opened = []
+    bridge = Bridge(board, WorkIt(workit.LIVE), opened.append)
+    monkeypatch.setattr(app_window, "NOTICES", tmp_path / "NOTICES.txt")
+    assert bridge.legal() == {"privacy": app_window.PRIVACY_NOTICE, "notices": False,
+                              "license": first_run.EULA.read_text(encoding="utf-8")}
+    assert not bridge.open_legal("notices") and not bridge.open_legal("https://example.com") and opened == []
+    assert bridge.open_legal("terms") and bridge.open_legal("privacy")
+    app_window.NOTICES.write_text("MIT")
+    assert bridge.legal()["notices"] and bridge.open_legal("notices")
+    assert opened == [f"{workit.LIVE.web}/terms", f"{workit.LIVE.web}/privacy", app_window.NOTICES.as_uri()]
+
+
 def test_app_pages_stay_light():
-    """The student page is light only, so sign-in, first run and Settings never turn dark beside it."""
-    for page in (app_window.SIGN_IN, app_window.FIRST_RUN, app_window.SETTINGS):
+    """The student page is light only, so sign-in and first run never turn dark beside it."""
+    for page in (app_window.SIGN_IN, app_window.FIRST_RUN):
         assert "prefers-color-scheme: dark" not in page
         assert '<meta name="color-scheme" content="light">' in page
     assert "prefers-color-scheme: dark" in app_window.STYLE  # the Developer dashboard keeps its dark scheme
@@ -683,7 +904,7 @@ def test_links_sent_in_start_a_run_once_signed_in_then_join_it_or_wait(board, tm
 
     inbox, runs, go, took = tmp_path / "inbox", [], threading.Event(), []
 
-    def start(links, show):
+    def start(links, show, jobs):
         runs.append(links)
         with Dashboard(len(links), OneFrame(), serve=False) as run_board:
             if len(runs) == 1:
@@ -697,7 +918,7 @@ def test_links_sent_in_start_a_run_once_signed_in_then_join_it_or_wait(board, tm
                 return
             threading.Event().wait(0.02)
 
-    steps = Steps(SHOWN)
+    steps = Steps(SCREEN)
     bridge = Bridge(board, WorkIt(workit.LIVE), first_run=steps, start=start)
     bridge.signed_in = lambda: True
     app_window.send_links(["https://jobs.lever.co/acme/1", "not a link", "https://jobs.lever.co/acme/1"], inbox)
@@ -713,7 +934,7 @@ def test_links_sent_in_start_a_run_once_signed_in_then_join_it_or_wait(board, tm
     go.set()
     wait(lambda: not bridge.status()["running"])
     go.clear()
-    bridge._start = lambda links, show: (runs.append(links), go.wait(5))
+    bridge._start = lambda links, show, jobs: (runs.append(links), go.wait(5))
     bridge._running.set()  # a run whose board takes no links
     app_window.send_links(["https://jobs.lever.co/acme/3"], inbox)
     bridge._take_inbox(inbox)
@@ -723,6 +944,45 @@ def test_links_sent_in_start_a_run_once_signed_in_then_join_it_or_wait(board, tm
     wait(lambda: len(runs) == 2)
     assert runs[-1] == ["https://jobs.lever.co/acme/3"]
     go.set()
+
+
+def test_a_job_the_run_refuses_is_shown_can_be_removed_and_goes_with_the_runs_stop(board, tmp_path):
+    """Fault: a job that waits for the run to end is nowhere in the window, its Remove is refused, or it starts a run
+    by itself after the student removed it or the run was stopped (live, 2026-11-29)."""
+    import json
+    import threading
+
+    bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda links, show, jobs: None, name=lambda link: {"company": "Read"})
+    bridge._running.set()  # a run whose board takes no links
+    link = "https://jobs.lever.co/acme/{}".format
+    bridge._queued[link(1)] = {"company": "Acme", "title": "Intern", "logo_url": None, "company_domain": None}
+    bridge.show_board(board)
+    assert bridge.start([link(1), link(2)]) == {"added": 0, "later": 2}
+    for _ in range(100):
+        if board.state()["run"]["later"][1].get("company"):
+            break
+        threading.Event().wait(0.02)
+    assert board.state()["run"]["later"] == [{"link": link(1), "company": "Acme", "title": "Intern"},
+                                             {"link": link(2), "company": "Read"}]
+    post = lambda path, body: bridge.request("POST", path, {"X-Apply-Token": board.token}, json.dumps(body))["status"]
+    assert post("/remove", {"link": link(1)}) == 204
+    assert [job["link"] for job in board.state()["run"]["later"]] == [link(2)]
+    assert post("/remove", {"link": link(1)}) == 409  # gone: no job of the run's either
+
+    board.stopping(lambda new_only=False: bridge.start([link(3)]))  # a Start pressed as the run still ends
+    assert post("/stop", {}) == 204
+    assert bridge._waiting == [link(3)]
+    bridge.signed_in = lambda: True
+    bridge._first.step = lambda: READY
+    started = []
+    bridge._start = lambda links, show, jobs: started.append(links)
+    bridge._running.clear()
+    bridge._take_inbox(tmp_path)
+    for _ in range(100):
+        if started:
+            break
+        threading.Event().wait(0.02)
+    assert started == [[link(3)]]  # what was asked for after the stop, and nothing from before it
 
 
 def test_links_given_on_lines_of_one_argument_are_each_a_link():
@@ -794,6 +1054,31 @@ def test_a_checkouts_window_shows_workits_name_and_logo_and_the_built_app_keeps_
     assert icons == [image]
 
 
+def test_the_profile_menus_account_is_workits_with_its_photo_fetched_with_no_session(board, tmp_path):
+    """Fault: the photo's signed link gets the session, the window loads it itself, or the name and email wait for it."""
+    from fake_workit import Reply
+
+    with FakeWorkIt() as fake:
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        bridge = Bridge(board, client)
+        avatar = f"/applicants/{fake.account['id']}/avatar"
+        assert bridge.account() == {"name": "Test Person", "email": "test.person@example.com"}
+        assert not any(seen.path == avatar for seen in fake.requests)
+        assert bridge.photo() is None  # the route not answering
+        fake.route("GET", avatar, lambda seen, fake: Reply(200, {"url": None}))
+        assert bridge.photo() is None  # no photo
+        fake.route("GET", avatar, lambda seen, fake: Reply(200, {"url": f"{fake.url}/storage/photo.webp?token=signed"}))
+        fake.route("GET", "/storage/photo.webp", lambda seen, fake: Reply(200, html="webp"))
+        assert bridge.photo() == "data:image/webp;base64,d2VicA=="
+        [photo] = [seen for seen in fake.requests if seen.path.startswith("/storage/")]
+        assert "authorization" not in photo.headers and "apikey" not in photo.headers
+        fake.route("GET", "/storage/photo.webp", lambda seen, fake: Reply(400, {"error": "expired"}))
+        assert bridge.photo() is None
+        client.sign_out()
+        assert "error" in bridge.account() and bridge.photo() is None  # never the last account's
+
+
 def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(monkeypatch):
     from apply import claude_cli, student
 
@@ -815,13 +1100,21 @@ def test_settings_shows_and_changes_the_safety_level():
 
     with Dashboard(1, OneFrame(), serve=False) as board:
         bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert bridge.settings_state()["safety"] == "careful"
+        assert bridge.settings_state()["safety"] == "balanced"
         assert bridge.set_safety_level("full_auto") == {"safety": "full_auto"}
         assert bridge.settings_state()["safety"] == "full_auto"
         assert profile.load_policies()["auto_submit"] is True
         assert "error" in bridge.set_safety_level("yolo") and bridge.settings_state()["safety"] == "full_auto"
-    assert all(f'data-level="{level}"' in app_window.FIRST_RUN and f'<option value="{level}">' in app_window.SETTINGS
-               for level in ("careful", "balanced", "full_auto"))
+        assert list(bridge.settings_state()["levels"]) == ["careful", "balanced", "full_auto"]
+
+
+def test_only_a_developer_checkouts_settings_says_full_auto_submits(monkeypatch):
+    """Fault: a student told that Full auto submits without them, which the Student build never does."""
+    with Dashboard(1, OneFrame(), serve=False) as board:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        assert "10 minutes" in bridge.settings_state()["differences"][-1][-1]
+        monkeypatch.setattr(build, "STUDENT", True)
+        assert "10 minutes" not in str(bridge.settings_state())
 
 
 def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_path, monkeypatch):
@@ -831,8 +1124,8 @@ def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_p
     monkeypatch.setattr(first_run, "memory", lambda: 8 * first_run.GB)
     with Dashboard(1, OneFrame(), serve=False) as board:
         bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert bridge.settings_state() | {"notices": None, "safety": None} == {
-            "workers": 0, "automatic": 2, "notices": None, "safety": None}
+        state = bridge.settings_state()
+        assert (state["workers"], state["automatic"]) == (0, 2)
         assert bridge.set_workers(3) == {"workers": 3} and bridge.settings_state()["workers"] == 3
         assert bridge.set_workers(0) == {"workers": 2} and bridge.settings_state()["workers"] == 0
 

@@ -279,10 +279,16 @@ async def get_company_member(
     return account
 
 
-def is_admin(account: AuthenticatedAccount) -> bool:
-    '''whether the account is one of WorkIt's admins: its email or id is on WORKIT_ADMINS (app/config.py)'''
-    allowed = set(get_settings().admins)
+def listed(account: AuthenticatedAccount, entries: list[str]) -> bool:
+    '''whether the account's email or id is among `entries`, a list setting from app/config.py
+    (`admins`, `developers`)'''
+    allowed = set(entries)
     return str(account.email).lower() in allowed or str(account.id).lower() in allowed
+
+
+def is_admin(account: AuthenticatedAccount) -> bool:
+    '''whether the account is one of WorkIt's admins: on WORKIT_ADMINS (app/config.py)'''
+    return listed(account, get_settings().admins)
 
 
 async def get_admin(

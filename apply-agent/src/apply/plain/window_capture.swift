@@ -188,6 +188,16 @@ final class Capturer {
 
 let capturer = Capturer()
 
+// Never outlive Apply or the Worker's Chrome (KAN-1003): helpers whose stdin was never closed kept filming at 30 fps
+// for hours after both were gone. So it also exits once its parent changes or is launchd (Apply quit), or <pid> is gone.
+let parent = getppid()
+let watchdog = DispatchSource.makeTimerSource(queue: .global())
+watchdog.schedule(deadline: .now() + 1, repeating: 1)
+watchdog.setEventHandler {
+    if getppid() != parent || getppid() == 1 || (kill(pid, 0) != 0 && errno == ESRCH) { exit(0) }
+}
+watchdog.resume()
+
 Task.detached {
     while let line = readLine() {
         let parts = line.split(separator: " ", maxSplits: 6, omittingEmptySubsequences: false)
