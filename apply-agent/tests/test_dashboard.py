@@ -1322,6 +1322,24 @@ def test_a_rehearsed_answer_goes_to_its_open_form_but_a_runs_and_an_essays_do_no
         assert board.answered(0) == board.answered(1) == []  # each given once; a run's goes on from its Tracker row
 
 
+def test_a_paused_form_goes_on_by_itself_once_its_last_answer_is_on_the_page():
+    """KAN-981 (Brian, 2026-11-29): a form paused on questions only he knows stayed paused after he answered them all,
+    so he pressed Fill again, which starts it over. Fault: the last answer queues no Resume, or the Resume goes before
+    the answers are filled in, or it goes on while a question still waits."""
+    with Dashboard(1, FakeFrames({}), answer=lambda *a: "Saved.") as board:
+        board.update(0, company="ZOLL", posting_url="https://z.example/1", status="handoff",
+                     missing=["Speaking", "Writing"], resume={"ok": True, "why": "Answer the questions"})
+        [item] = board.state()["items"]
+        post_answer(board, item, "Speaking", "5 - Fluent")
+        assert board.answered(0) == [("Speaking", "5 - Fluent")]
+        assert not board.resumed(0)  # "Writing" still waits on him
+
+        post_answer(board, item, "Writing", "3 - Intermediate")
+        assert not board.resumed(0)  # not before the answer is on the page
+        assert board.answered(0) == [("Writing", "3 - Intermediate")]
+        assert board.resumed(0) and not board.resumed(0)  # then it goes on, once
+
+
 @pytest.mark.parametrize("answer_first", [False, True])
 def test_a_form_sent_with_questions_open_shows_as_sent_and_leaves_needs_you(answer_first):
     # Saronic, 2026-11-04: Lisul sent the held form himself, and its tile still asked its Missing and Essay facts.
