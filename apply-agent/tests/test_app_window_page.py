@@ -476,6 +476,62 @@ def test_report_a_problem_on_an_applications_row_reviews_and_sends_with_its_id(m
     assert errors == []
 
 
+def test_the_applied_table_searches_sorts_and_keeps_report_a_problem_in_a_rows_menu(monkeypatch):
+    """Fault: the Applied page loses a WorkIt job's Date Applied, its search or Sort, a row's Open on WorkIt, or the
+    Report a problem a submitted Application had (now in its ⋯ menu), or offers it on a job this computer has no
+    Application for."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    answers = {"applied": [{"url": "https://jobs.lever.co/abc/1", "company": "Abc", "title": "Analyst", "applied_at": "2026-11-02T10:00:00Z"}],
+               "review_report": {"parts": ["Your words"]}}
+    calls, errors = [], []
+    with Dashboard(1, OneFrame(), serve=False, tracker_url="https://workitjobs.ai/applications") as board, \
+            sync_playwright() as playwright:
+        board.update(0, company="Acme", role="Intern", application_id="gh-2", status="submitted",
+                     posting_url="https://boards.greenhouse.io/acme/jobs/2")
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+
+        def call(name, args):
+            if name == "request":
+                return bridge.request(*args)
+            if name == "review_report":
+                calls.append([name, *args])
+            return answers.get(name, NOTHING.get(name, {}))
+
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1100, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", call)
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.get_by_role("button", name="Applied", exact=True).click(timeout=5000)
+        page.wait_for_selector("tbody >> text=Analyst", timeout=5000)
+        jobs = lambda: page.locator("tbody tr td:first-child p:first-child").all_inner_texts()
+        assert jobs() == ["Intern", "Analyst"]  # the latest applied first
+        assert page.locator("tbody tr").nth(1).locator("time").inner_text().startswith("Nov 2")
+        assert page.get_by_role("link", name="Open on WorkIt").get_attribute("href") == "https://workitjobs.ai/applications"
+        page.get_by_label("Search applications").fill("abc")
+        assert jobs() == ["Analyst"]
+        page.get_by_label("Search applications").fill("")
+        page.get_by_role("button", name="Sort by Date Applied").click()
+        page.get_by_role("menuitemradio", name="Company (A to Z)").click()
+        assert jobs() == ["Analyst", "Intern"]
+        page.get_by_role("button", name="More actions for Analyst").click()
+        assert page.get_by_role("menuitem").all_inner_texts() == ["Open on WorkIt"]  # no Application on this computer
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="More actions for Intern").click()
+        assert page.get_by_role("menuitem", name="Open on WorkIt").get_attribute("href") == "https://workitjobs.ai/applications?q=Acme"
+        page.get_by_role("menuitem", name="Report a problem").click()
+        page.fill("textarea", "It sent the wrong resume.")
+        page.click("text=Review Report")
+        page.wait_for_selector("text=Your words", timeout=5000)
+        browser.close()
+    assert calls == [["review_report", "form", "It sent the wrong resume.", False, "gh-2", True]]
+    assert errors == []
+
+
 def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initials(monkeypatch):
     """Fault: a broken image in a queue row, or the initials kept when the scraper's logo loads (KAN-871)."""
     import base64
