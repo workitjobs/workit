@@ -68,7 +68,7 @@ from enum import StrEnum
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from apply import build, locks
 from apply.home import HOME
@@ -653,9 +653,17 @@ def pkce() -> tuple[str, str]:
     return verifier, base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
 
 
-def sign_in_page(at: Site, challenge: str) -> str:
-    """WorkIt's sign-in page for the app (`frontend/src/app/app-sign-in/`)."""
-    return f"{at.web}/app-sign-in?challenge={challenge}"
+def sign_in_page(at: Site, challenge: str, code: bool = False) -> str:
+    """WorkIt's sign-in page for the app (`frontend/src/app/app-sign-in/`). `code`: ask it for the code to paste,
+    where no workit-auto-apply:// link can reach the app (a terminal's `apply login`, a window with no link helper);
+    the page shows one only then, and only to WorkIt's admins (KAN-934)."""
+    return f"{at.web}/app-sign-in?challenge={challenge}" + ("&code=1" if code else "")
+
+
+def sign_up_page(at: Site, challenge: str) -> str:
+    """WorkIt's Create Account page, which goes back to the app's sign-in page with `challenge` once the account
+    signs in (KAN-934): `/signup`'s `next`, one of the pages `frontend/src/lib/sign-in-next.ts` allows."""
+    return f"{at.web}/signup?next={quote(f'/app-sign-in?challenge={challenge}', safe='')}"
 
 
 def _paste(url: str) -> str:
@@ -663,7 +671,7 @@ def _paste(url: str) -> str:
     macOS hands the page's `workit-auto-apply://` link only to the built app (W8)."""
     # Straight to the terminal: the shell's masked output (apply.masked) hides the challenge, a long opaque value,
     # and a developer whose browser doesn't open needs the link. The challenge is no secret; its verifier is.
-    print(f"Sign in to WorkIt in your browser ({url}), press Sign In to the App, then copy the code here.",
+    print(f"Sign in to WorkIt in your browser ({url}), press Connect, then copy the code here.",
           file=sys.__stdout__ or sys.stdout)
     webbrowser.open(url)
     return input("Code: ")
@@ -700,7 +708,7 @@ def login(client: WorkIt, browser: Callable[[str], str] = _by_link) -> Account:
     """Sign in to WorkIt in the student's own browser and keep the session: `apply login`. `browser(url)`
     opens WorkIt's sign-in page and returns the code it gave, or its link (`_by_link` by default)."""
     verifier, challenge = pkce()
-    return client.trade(browser(sign_in_page(client.site, challenge)), verifier)
+    return client.trade(browser(sign_in_page(client.site, challenge, code=True)), verifier)
 
 
 def _send(method: str, url: str, body: Any, token: str | None, apikey: str | None = None,

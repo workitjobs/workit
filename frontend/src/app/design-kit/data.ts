@@ -688,7 +688,7 @@ export const ANIMATIONS: {
     token: "--animate-draw-x",
     cls: "animate-draw-x",
     demo: "bar",
-    role: "A bar drawing across: Waiting to Hear Back, Profile Strength",
+    role: "A bar drawing across: Waiting to Hear Back, the application timeline",
   },
   {
     token: "--animate-ring-fill",

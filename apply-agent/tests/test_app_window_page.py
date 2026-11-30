@@ -15,6 +15,8 @@ from apply.workit import WorkIt
 # pywebview's window.pywebview.api, played by one exposed function, put in once the page has loaded, as pywebview does.
 PYWEBVIEW = """window.pywebview = {api: new Proxy({}, {get: (_, name) => (...args) => window.__bridge(name, args)})};
 dispatchEvent(new Event('pywebviewready'));"""
+# What the app's methods give the page it opens on, Find jobs, with nothing to show.
+NOTHING = {"queue": [], "applied": [], "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False}}
 
 
 def test_the_pages_requests_frames_and_file_links_go_through_the_bridge(tmp_path, monkeypatch):
@@ -54,8 +56,8 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
     errors = []
     answers = {
-        "first_run": {"step": "seed", "lines": ["Now: Turn on Developer mode."], "running": True, "waiting": True,
-                      "failed": ""},
+        "first_run": {"step": "seed", "stage": "developer", "lines": ["Now: Turn on Developer mode."], "running": True,
+                      "waiting": True, "failed": ""},
         "queue": [{"url": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}],
         # Find jobs, where the page opens (KAN-882), as Bridge.matches answers.
         "matches": {"jobs": [], "more": False, "empty_bank": False},
@@ -67,31 +69,35 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         bridge = Bridge(board, WorkIt(workit.LIVE))  # the page's own requests (its state poll) get real answers
         browser = playwright.chromium.launch()
         pages = []
-        for html in (app_window.SIGN_IN, app_window.FIRST_RUN, app_window.student_page(board)):
+        for html in (app_window.sign_in_page(), app_window.first_run_page(), app_window.student_page(board)):
             page = browser.new_page()  # a page each, as the window loads each one anew
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.route("**/*", lambda route: route.abort())
             page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request"
-                                 else answers.get(name, {}))
+                                 else answers.get(name, NOTHING.get(name, {})))
             page.set_content(html, wait_until="domcontentloaded")
             page.evaluate(PYWEBVIEW)
             pages.append(page)
         sign_in, first_run, queue = pages
-        # What signing in agrees to is one click away, and Back finds the sign-in as it was left.
-        sign_in.click("#start")
-        sign_in.wait_for_selector("#code", state="visible", timeout=5000)
-        sign_in.click(".agree a")
-        sign_in.wait_for_function("document.getElementById('license-text').textContent.includes('License Agreement')",
-                                  timeout=5000)
-        assert sign_in.is_visible("#legal") and not sign_in.is_visible("#start")
+        # The connect screen (KAN-934): drawn by the student page. What connecting agrees to is one click away, and
+        # Back finds the screen as it was left; Create one reaches the bridge.
+        sign_in.wait_for_selector("text=Connect your WorkIt account", timeout=5000)
+        sign_in.click("text=Terms of Service, License and Privacy Policy")
+        sign_in.get_by_role("button", name="Show License").click(timeout=5000)  # from Bridge.legal
+        sign_in.wait_for_selector("text=End User License Agreement", timeout=5000)
+        assert not sign_in.is_visible("text=Connect your WorkIt account")
         # Fault: Back scrolled off the window with the page, which left no way out in sight.
         sign_in.evaluate("scrollTo(0, document.body.scrollHeight)")
-        assert 0 <= sign_in.locator("#legal-back").bounding_box()["y"] < 100
-        sign_in.click("#legal-back")
-        assert sign_in.is_visible("#code") and not sign_in.is_visible("#legal")
-        first_run.wait_for_function("!document.getElementById('seed').hidden", timeout=5000)
-        assert first_run.inner_text("#seed-lines") == "Now: Turn on Developer mode."
-        assert first_run.is_visible("#seed-again") and not first_run.is_visible("#seed-start")
+        assert 0 <= sign_in.get_by_role("button", name="Back").bounding_box()["y"] < 100
+        sign_in.get_by_role("button", name="Back").click()
+        sign_in.click("text=Create one")
+        sign_in.wait_for_selector("text=Finish setting up on WorkIt", timeout=5000)
+        assert not sign_in.get_by_label("Code from WorkIt").count()  # the code box only where no link can arrive
+        # First run (KAN-934): drawn by the student page; a setup waiting on Try Again offers it, not Set Up, and
+        # keeps the setup's own lines under "Show details", which shows only when something went wrong.
+        first_run.wait_for_selector("text=Make sure the extension is on", timeout=5000)
+        assert first_run.is_visible("text=Try Again") and not first_run.is_visible("text=Set Up")
+        assert "Now: Turn on Developer mode." in first_run.text_content("details")  # folded, still there
         queue.get_by_role("button", name="Find jobs").click(timeout=5000)
         queue.click("text=Your queue · paste a link")  # the queue is a click away from Find jobs
         queue.wait_for_selector("text=What should we apply to?", timeout=5000)
@@ -126,7 +132,7 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         def call(name, args):
             if name == "drag_window":
                 moves.append(args)
-            return getattr(bridge, name)(*args) if name in ("request", "settings_state") else answers.get(name, {})
+            return getattr(bridge, name)(*args) if name in ("request", "settings_state") else answers.get(name, NOTHING.get(name, {}))
 
         browser = playwright.chromium.launch()
 
@@ -166,9 +172,10 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         page.locator("#mode").dispatch_event("mousedown", {"button": 0, "clientX": 300, "clientY": 26, "bubbles": True})
         page.mouse.click(40, 300)  # below the bar
         assert len(moved(page)) == 3
-        sign_in = opened(app_window.SIGN_IN)
+        sign_in = opened(app_window.sign_in_page())  # the connect screen's top row is the bar too
+        sign_in.wait_for_selector("text=Connect in Browser", timeout=5000)
         sign_in.mouse.click(450, 20)
-        sign_in.click("#start")
+        sign_in.click("text=Connect in Browser")
         assert len(moved(sign_in)) == 4
         browser.close()
     assert errors == []
@@ -198,7 +205,7 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
             calls.append(name)
             if name in ("request", "settings_state"):
                 return getattr(bridge, name)(*args)
-            return who if name == "account" else photo[0] if name == "photo" else answers.get(name, {})
+            return who if name == "account" else photo[0] if name == "photo" else answers.get(name, NOTHING.get(name, {}))
 
         browser = playwright.chromium.launch()
 
@@ -281,7 +288,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
             if name == "settings_state":
                 return kept
             calls.append([name, *args])
-            return answers.get(name, {})
+            return answers.get(name, NOTHING.get(name, {}))
 
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 1280, "height": 820})
@@ -380,7 +387,7 @@ def test_the_top_bar_shows_and_changes_the_safety_level_settings_shows(monkeypat
 
         def call(name, args):
             real = name in ("request", "settings_state", "set_safety_level")
-            return getattr(bridge, name)(*args) if real else answers.get(name, {})
+            return getattr(bridge, name)(*args) if real else answers.get(name, NOTHING.get(name, {}))
 
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 900, "height": 600})  # app_window.run's min_size
@@ -428,7 +435,7 @@ def test_report_a_problem_on_an_applications_row_reviews_and_sends_with_its_id(m
                 return bridge.request(*args)
             if name in answers:
                 calls.append([name, *args])
-            return answers.get(name, {})
+            return answers.get(name, NOTHING.get(name, {}))
 
         browser = playwright.chromium.launch()
         page = browser.new_page()
@@ -437,7 +444,8 @@ def test_report_a_problem_on_an_applications_row_reviews_and_sends_with_its_id(m
         page.expose_function("__bridge", call)
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
-        page.click("header >> text=WorkIt Auto Apply", timeout=5000)  # home, from Apply
+        page.get_by_role("button", name="Apply", exact=True).click(timeout=5000)
+        page.get_by_role("button", name="1 application didn't go through. See why").click()
         page.click("text=Report a problem", timeout=5000)  # the "Didn't go through" row's
         page.select_option("select", "answer")  # apply.report's categories, put in the page
         page.fill("textarea", "It picked the wrong school.")
@@ -476,7 +484,7 @@ def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initial
         page.route("**/*", lambda route: route.fulfill(body=png, content_type="image/png") if route.request.url == logo
                    else route.abort())
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request"
-                             else {"queue": queue, "matches": [], "status": {"running": False, "said": ""}}.get(name, {}))
+                             else {"queue": queue, "matches": [], "status": {"running": False, "said": ""}}.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         page.get_by_role("button", name="Find jobs").click(timeout=5000)
@@ -512,10 +520,11 @@ def test_open_cover_letter_on_a_flagged_held_form_opens_the_pdf_it_was_given(tmp
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args)
-                             if name in ("request", "open") else {})
+                             if name in ("request", "open") else NOTHING.get(name, {}))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
-        page.click("header >> text=WorkIt Auto Apply", timeout=5000)  # home, from Apply
+        page.get_by_role("button", name="Apply", exact=True).click(timeout=5000)
+        page.get_by_role("button", name="See what it needs: ENFOS, Intern").click()
         page.click("text=Open cover letter", timeout=5000)
         page.wait_for_timeout(300)
         browser.close()
@@ -545,7 +554,7 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             {"queue": queue, "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False}, "status": {"running": True, "said": ""}}.get(name, {}))
+                             {"queue": queue, "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False}, "status": {"running": True, "said": ""}}.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         page.get_by_role("button", name="Apply", exact=True).click(timeout=5000)
@@ -596,7 +605,7 @@ def test_the_apply_tab_with_nothing_going_says_so_and_a_job_just_added_shows_the
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
                              {"queue": queue, "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
-                              "status": {"running": False, "said": ""}}.get(name, {}))
+                              "status": {"running": False, "said": ""}}.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         apply_tab = page.get_by_role("button", name="Apply", exact=True)
@@ -623,9 +632,10 @@ def test_the_apply_tab_with_nothing_going_says_so_and_a_job_just_added_shows_the
     assert errors == []
 
 
-def test_the_window_opens_on_apply_from_which_every_to_do_and_every_end_is_a_click_away(monkeypatch):
-    """Fault: it opens on another page; a question or a form ready to
-    submit has no way from Apply to its card; or a job that didn't go through, or a run that didn't start, is nowhere."""
+def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_click_away(monkeypatch):
+    """Fault: it opens on another page than Find jobs, also by its logo or a tab pressed again, or a run that starts
+    isn't shown; a question or a form ready to submit has no way from Apply to its card; or a job that didn't go through,
+    or a run that didn't start, is nowhere."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -633,38 +643,63 @@ def test_the_window_opens_on_apply_from_which_every_to_do_and_every_end_is_a_cli
     with Dashboard(3, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         bridge = Bridge(board, WorkIt(workit.LIVE))
         browser = playwright.chromium.launch()
-        page = browser.new_page(viewport={"width": 1100, "height": 820})
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        page.route("**/*", lambda route: route.abort())
-        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             {"queue": [], "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
-                              "applied": [], "status": status}.get(name, {}))
-        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
-        page.evaluate(PYWEBVIEW)
-        page.wait_for_selector("h1:has-text('Apply')", timeout=5000)
+
+        def opened():
+            page = browser.new_page(viewport={"width": 1100, "height": 820})
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.route("**/*", lambda route: route.abort())
+            page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                                 {"queue": [], "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
+                                  "applied": [], "status": status}.get(name, NOTHING.get(name, {})))
+            page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+            page.evaluate(PYWEBVIEW)
+            return page
+        finds = lambda page: page.get_by_label("Search jobs").wait_for(timeout=5000)
+        press = lambda page, name: page.get_by_role("button", name=name, exact=True).click(timeout=5000)
+        applies = lambda page: page.wait_for_selector("h1:has-text('Apply')", timeout=5000)
+
+        page = opened()
+        finds(page)
+        for tab in ("Applied", "Answers"):
+            press(page, tab)
+            page.get_by_label("Search jobs").wait_for(state="detached", timeout=5000)
+            press(page, tab)  # off it, back to Find jobs
+            finds(page)
+        press(page, "Apply")
+        applies(page)
         page.get_by_text("Google Chrome isn't installed.").wait_for(timeout=5000)  # why the run before didn't start
+        press(page, "Apply")  # a press on the page it shows stays there
+        applies(page)
+        page.click("header >> text=WorkIt Auto Apply")
+        finds(page)
+        waits = opened()
+        finds(waits)
 
         board.run(mode="rehearsal")
         for k, (company, caption) in enumerate([("Acme", {"missing": ["Notice period"], "required": {"Notice period": True}}),
                                                 ("Beta", {}), ("Gamma", {})]):
             board.update(k, company=company, role="Intern", posting_url=f"https://j/{k}", again=True,
                          status="failed" if company == "Gamma" else "ready to submit", **caption)
-        page.get_by_role("button", name="Answer: Acme, Intern").click(timeout=5000)
-        page.wait_for_selector("h2:has-text('Notice period')", timeout=5000)  # its card, on home
-        page.get_by_role("button", name="Apply", exact=True).click()
+        applies(waits)  # a run started: it shows, on the page it opened on and on Find jobs picked since
+        applies(page)
+        press(waits, "Find jobs")
+        waits.wait_for_timeout(1500)
+        finds(waits)  # it stays open beside a run going
+        page = opened()
+        applies(page)
         page.wait_for_timeout(300)
-        assert page.get_by_text("Google Chrome isn't installed.").count() == 0  # a run goes
-        page.get_by_role("button", name="Review and submit: Beta, Intern").click(timeout=5000)
+        assert page.get_by_text("Google Chrome isn't installed.").count() == 0
+        press(page, "Answer: Acme, Intern")
+        page.wait_for_selector("h2:has-text('Notice period')", timeout=5000)  # its card, on home
+        page.click("header >> text=WorkIt Auto Apply")
+        finds(page)
+        press(page, "Apply")
+        press(page, "Review and submit: Beta, Intern")
         page.get_by_role("button", name="Approve and submit").wait_for(timeout=5000)
-        page.get_by_role("button", name="Apply", exact=True).click()
-        page.get_by_role("button", name="Apply", exact=True).click()  # a press on the page it shows stays there
-        page.wait_for_selector("h1:has-text('Apply')", timeout=5000)
-        page.get_by_role("button", name="1 application didn't go through. See why").click(timeout=5000)
+        press(page, "Apply")
+        press(page, "1 application didn't go through. See why")
         page.wait_for_selector("h3:has-text(\"Didn't go through\")", timeout=5000)
         assert "Gamma" in page.inner_text("main")
-        page.get_by_role("button", name="Answers", exact=True).click()
-        page.get_by_role("button", name="Answers", exact=True).click()  # off it, back to Apply
-        page.wait_for_selector("h1:has-text('Apply')", timeout=5000)
         browser.close()
     assert errors == []
 
@@ -689,14 +724,15 @@ def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch)
             page.route("**/*", lambda route: route.abort())
             page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
                                  {"queue": [], "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
-                                  "applied": [], "usage": usage, "status": {"running": False, "said": ""}}.get(name, {}))
+                                  "applied": [], "usage": usage, "status": {"running": False, "said": ""}}.get(name, NOTHING.get(name, {})))
             page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
             page.evaluate(PYWEBVIEW)
             page.get_by_text("Today's AI Usage").wait_for(timeout=5000)
             return page
-        page = opened()  # nothing going, at the cap: it opens on Apply
+        page = opened()  # nothing going, at the cap: it opens on Find jobs
+        assert page.get_by_text(AI_UP).count() == page.get_by_text("today's limit").count() == 0
+        page.get_by_role("button", name="Apply", exact=True).click()
         page.get_by_text(AI_UP).wait_for(timeout=5000)
-        assert page.get_by_text("today's limit").count() == 0
         page.get_by_role("button", name="Applied", exact=True).click()
         assert page.get_by_text(AI_UP).count() == 0
 
@@ -738,14 +774,13 @@ def test_the_apply_tab_shows_every_forms_screen_at_once_and_a_click_on_one_never
             return painter.screenshot(type="jpeg")
         shown |= {0: (paint("rgb(255,0,0)"), 1), 1: (paint("rgb(0,0,255)"), 1)}
         board.run(mode="rehearsal")
-        board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://j/1")
         board.update(1, company="Beta", role="Analyst", status="ready to submit", again=True, posting_url="https://j/2")
         bridge = Bridge(board, WorkIt(workit.LIVE))
         page = browser.new_page(viewport={"width": 1280, "height": 820})
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in ("request", "frames") else
-                             {"queue": [], "applied": []}.get(name, {}))
+                             {"queue": [], "applied": []}.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         page.get_by_role("button", name="Apply", exact=True).click()
@@ -754,6 +789,10 @@ def test_the_apply_tab_shows_every_forms_screen_at_once_and_a_click_on_one_never
                             const c = document.createElement('canvas').getContext('2d'); c.drawImage(image, 0, 0);
                             const [r, g, b] = c.getImageData(image.naturalWidth / 2, image.naturalHeight / 2, 1, 1).data;
                             return r > 200 && b < 60 ? 'red' : b > 200 && r < 60 ? 'blue' : g > 100 && r < 60 ? 'green' : 'other'; }"""
+        # A form ready to submit has its screen with no other form open.
+        page.wait_for_function(f"({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
+        assert page.locator("main h2").first.inner_text() == "Ready to Submit (1)"
+        board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://j/1")
         page.wait_for_function(f"({color})('Watch: Acme, Intern') === 'red' && ({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
         shown[0] = (paint("rgb(0,128,0)"), 2)  # its form moved on
         page.wait_for_function(f"({color})('Watch: Acme, Intern') === 'green'", timeout=8000)
@@ -805,7 +844,7 @@ def test_fix_here_sends_the_students_clicks_keys_picks_and_files_to_the_held_for
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in ("request", "frames") else
-                             {"queue": [], "applied": []}.get(name, {}))
+                             {"queue": [], "applied": []}.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         page.get_by_role("button", name="Apply", exact=True).click()
@@ -909,10 +948,11 @@ def test_no_key_reaches_the_card_behind_a_form_that_is_watched(monkeypatch):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in ("request", "frames") else
-                             {"queue": [], "applied": []}.get(name, {}))
+                             {"queue": [], "applied": []}.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
-        page.click("header >> text=WorkIt Auto Apply", timeout=5000)  # home, from Apply
+        page.get_by_role("button", name="Apply", exact=True).click(timeout=5000)
+        page.get_by_role("button", name="Answer: Acme, Intern").click()
         page.wait_for_selector("h2:has-text('Do you need sponsorship?')", timeout=5000)
         asked = page.inner_text("main h2")
         page.click("text=Watch >> nth=0")
@@ -973,7 +1013,7 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
                              matches(*args) if name == "matches" else
                              (started.append(args[0]), {"started": 1})[1] if name == "start" else
-                             next(options, answers[name]) if name == "filter_options" else answers.get(name, {}))
+                             next(options, answers[name]) if name == "filter_options" else answers.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         page.get_by_role("button", name="Find jobs").click(timeout=5000)
@@ -1081,7 +1121,7 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             (sent.append([name, *args]), answers.get(name, {}))[1])
+                             (sent.append([name, *args]), answers.get(name, NOTHING.get(name, {})))[1])
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         # Adding takes a moment, in which the student goes on picking.
@@ -1183,7 +1223,7 @@ def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             matches(*args) if name == "matches" else answers.get(name, {}))
+                             matches(*args) if name == "matches" else answers.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         page.get_by_role("button", name="Find jobs").click(timeout=5000)
@@ -1198,7 +1238,7 @@ def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again
         page = browser.new_page(viewport={"width": 1280, "height": 820})
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             matches(*args) if name == "matches" else answers.get(name, {}))
+                             matches(*args) if name == "matches" else answers.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate("""() => { const call = window.__bridge; const landed = new Promise((d) => (window.land = d));
             window.__bridge = async (name, args) => { if (name === 'saved_filters') await landed; return call(name, args); }; }""")
@@ -1242,7 +1282,7 @@ def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_wo
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.route("**/*", lambda route: route.abort())
             page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                                 matches(*args) if name == "matches" else answers.get(name, {}))
+                                 matches(*args) if name == "matches" else answers.get(name, NOTHING.get(name, {})))
             page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
             # WorkIt's lists never land on the first page, till it is let go.
             page.evaluate("""() => { const call = window.__bridge; let land; const landed = new Promise((d) => (land = d));
@@ -1308,7 +1348,7 @@ def test_the_answers_page_keeps_an_open_edit_hides_self_identification_and_undoe
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request"
-                             else answers.get(name, {}))
+                             else answers.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         page.click("header >> text=Answers")

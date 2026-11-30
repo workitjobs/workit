@@ -1,6 +1,9 @@
 """The company's website for a job WorkIt gave no logo source (apply.company_site, KAN-871): read from its job board,
 so the window draws its logo, not its initials. No network: each board is a fake page."""
 
+import threading
+import time
+
 import pytest
 
 from apply import company_site
@@ -65,6 +68,25 @@ def test_each_board_is_read_once_and_a_failed_read_again():
     assert [job.get("company_domain") for job in filled] == ["strava.com", "strava.com", "scout.space"]
     company_site.fill([{"url": STRAVA, "company": "Strava"}], fetch)
     assert read.count("https://jobs.ashbyhq.com/Strava") == 1  # one read for both jobs of the board, then kept
+
+
+def test_a_board_that_answers_slowly_never_holds_up_the_list_and_its_logo_shows_at_the_next_look(monkeypatch):
+    """Fault: Find jobs, Apply and Applied wait for every board of their jobs, so a few that don't answer keep the whole
+    list off the screen, at each look."""
+    monkeypatch.setattr(company_site, "PATIENCE", 0.2)
+    answers = threading.Event()
+
+    def fetch(url):
+        if url.endswith("/Strava"):
+            answers.wait(5)
+        return board(url)
+
+    began = time.monotonic()
+    jobs = company_site.fill([{"url": STRAVA, "company": "Strava"}, {"url": SCOUT, "company": "Scout Space"}], fetch)
+    assert time.monotonic() - began < 2
+    assert jobs[0].get("company_domain") is None and jobs[1]["logo_url"] == SCOUT_LOGO
+    answers.set()
+    assert company_site.fill([{"url": STRAVA, "company": "Strava"}], fetch)[0]["company_domain"] == "strava.com"
 
 
 def refused(url):

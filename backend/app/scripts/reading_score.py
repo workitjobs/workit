@@ -136,7 +136,10 @@ class CachedLLM:
         self.calls = 0
         self.meter: list[dict] = []
 
-    async def complete_json(self, messages, schema, *, identity, **kwargs):
+    async def complete_json(self, messages, schema, *, identity, answered=None, **kwargs):
+        # `answered` (KAN-955) is an object the call fills in, new on every
+        # reading: in the key, its address made each key new and no reply was
+        # ever read back. The score keeps its own meter, so it passes none on.
         body = json.dumps([self.models, list(messages), sorted(kwargs.items())], sort_keys=True, default=str)
         path = CACHE / f"{hashlib.sha256(body.encode()).hexdigest()[:24]}.json"
         if path.exists() and not self.fresh:

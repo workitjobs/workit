@@ -640,10 +640,15 @@ export function asking(source: Shown, done: string[]): Asked | undefined {
 }
 
 // What the card says becomes of an answer: an Essay fact's (apply.essays.ASK) is kept for that application's essay
-// alone and never saved, so it is never "every application that asks" (2026-11-26).
+// alone and never saved, so it is never "every application that asks" (2026-11-26); nor is one in `here`, kept for this
+// form alone (what AI would have written but for the usage limit, a bare date).
 export const ESSAY_FACT = "Essay fact: ";
-export const reuse = (question: string) =>
-  question.startsWith(ESSAY_FACT) ? "We use this for this application's essay only." : "You answer this once. We'll use it on every application that asks.";
+export const reuse = (question: string, here: string[] = []) =>
+  question.startsWith(ESSAY_FACT)
+    ? "We use this for this application's essay only."
+    : here.includes(question)
+      ? "We use this for this application only."
+      : "You answer this once. We'll use it on every application that asks.";
 
 // What /answer gets for the options picked: several joined by "; " in the form's order, as the Answer cell holds them.
 export const answerOf = (asked: Asked, picks: string[]) => asked.options.filter((o) => picks.includes(o)).join("; ");

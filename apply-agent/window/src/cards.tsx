@@ -338,7 +338,7 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
         </form>
       )}
       {(form === "buttons" || form === "list") && skip && <div className="mt-3">{skip}</div>}
-      {form !== "file" && <Note>{reuse(question)}</Note>}
+      {form !== "file" && <Note>{reuse(question, job.source.only_here)}</Note>}
     </>
   );
 }

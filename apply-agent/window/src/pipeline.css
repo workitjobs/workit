@@ -1,0 +1,285 @@
+/*
+ * The connect screen's four cells (pipeline.tsx): the website's pipeline loop and its cells' entrance, copied from
+ * frontend/src/app/(landing)/landing.css (the `.pipe` rules and `load-frame`). Change them with the website's.
+ */
+
+/* A scene is drawn at 252px wide with every size in em; the box is a size container and the stage's em is 16px at
+   that width, so the scene scales as one piece. */
+.pipe-scene {
+  container-type: inline-size;
+}
+.pipe-stage {
+  position: absolute;
+  inset: 0;
+  font-size: calc(100cqi / 15.75);
+  color: var(--color-ink);
+}
+
+/*
+ * The loop, on one clock: five slots of --pipe-slot, a cell's own (--i, 0 to 3) then a rest with all four done, at
+ * whose end every cell clears together. Each piece picks its cell's window through --p1 to --p3. Opacity and
+ * transform only; with reduced motion nothing moves and every piece shows finished.
+ */
+.pipe {
+  --pipe-slot: 3.2s;
+}
+.pipe-anim {
+  --p1: clamp(0, 1 - var(--i), 1);
+  --p2: clamp(0, 2 - var(--i), 1);
+  --p3: clamp(0, 3 - var(--i), 1);
+  animation-duration: calc(var(--pipe-slot) * 5);
+  animation-delay: 1.7s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+.pipe-fill {
+  animation-name: pipe-fill;
+  animation-timing-function: linear;
+}
+.pipe-grow-a,
+.pipe-grow-b {
+  transform-origin: left;
+}
+.pipe-grow-a {
+  animation-name: pipe-grow-a;
+}
+.pipe-grow-b {
+  animation-name: pipe-grow-b;
+}
+.pipe-pop-a {
+  animation-name: pipe-pop-a;
+}
+.pipe-pop-b {
+  animation-name: pipe-pop-b;
+}
+.pipe-in-a {
+  animation-name: pipe-in-a;
+}
+.pipe-in-c {
+  animation-name: pipe-in-c;
+}
+@keyframes pipe-fill {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  20% {
+    transform: scaleX(var(--p1));
+  }
+  40% {
+    transform: scaleX(var(--p2));
+  }
+  60% {
+    transform: scaleX(var(--p3));
+  }
+  80%,
+  96% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+@keyframes pipe-grow-a {
+  0%,
+  3% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  9%,
+  23% {
+    transform: scaleX(var(--p1));
+  }
+  29%,
+  43% {
+    transform: scaleX(var(--p2));
+  }
+  49%,
+  63% {
+    transform: scaleX(var(--p3));
+  }
+  69%,
+  96% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+@keyframes pipe-grow-b {
+  0%,
+  8% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  14%,
+  28% {
+    transform: scaleX(var(--p1));
+  }
+  34%,
+  48% {
+    transform: scaleX(var(--p2));
+  }
+  54%,
+  68% {
+    transform: scaleX(var(--p3));
+  }
+  74%,
+  96% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+@keyframes pipe-pop-a {
+  0%,
+  8% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  11%,
+  28% {
+    opacity: var(--p1);
+    transform: scale(calc(0.6 + 0.4 * var(--p1)));
+  }
+  31%,
+  48% {
+    opacity: var(--p2);
+    transform: scale(calc(0.6 + 0.4 * var(--p2)));
+  }
+  51%,
+  68% {
+    opacity: var(--p3);
+    transform: scale(calc(0.6 + 0.4 * var(--p3)));
+  }
+  71%,
+  96% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes pipe-pop-b {
+  0%,
+  13% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  16%,
+  33% {
+    opacity: var(--p1);
+    transform: scale(calc(0.6 + 0.4 * var(--p1)));
+  }
+  36%,
+  53% {
+    opacity: var(--p2);
+    transform: scale(calc(0.6 + 0.4 * var(--p2)));
+  }
+  56%,
+  73% {
+    opacity: var(--p3);
+    transform: scale(calc(0.6 + 0.4 * var(--p3)));
+  }
+  76%,
+  96% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes pipe-in-a {
+  0%,
+  2% {
+    opacity: 0;
+    transform: translateY(-0.6em);
+  }
+  7%,
+  22% {
+    opacity: var(--p1);
+    transform: translateY(calc(-0.6em * (1 - var(--p1))));
+  }
+  27%,
+  42% {
+    opacity: var(--p2);
+    transform: translateY(calc(-0.6em * (1 - var(--p2))));
+  }
+  47%,
+  62% {
+    opacity: var(--p3);
+    transform: translateY(calc(-0.6em * (1 - var(--p3))));
+  }
+  67%,
+  96% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+}
+@keyframes pipe-in-c {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translate(0.9em, 0.9em);
+  }
+  18%,
+  34% {
+    opacity: var(--p1);
+    transform: translate(calc(0.9em * (1 - var(--p1))), calc(0.9em * (1 - var(--p1))));
+  }
+  38%,
+  54% {
+    opacity: var(--p2);
+    transform: translate(calc(0.9em * (1 - var(--p2))), calc(0.9em * (1 - var(--p2))));
+  }
+  58%,
+  74% {
+    opacity: var(--p3);
+    transform: translate(calc(0.9em * (1 - var(--p3))), calc(0.9em * (1 - var(--p3))));
+  }
+  78%,
+  96% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pipe-anim {
+    animation: none;
+  }
+}
+
+/* On load each cell is drawn out from its top left corner, 160ms apart, and the loop starts as the last closes. */
+@media (prefers-reduced-motion: no-preference) {
+  .pipe li {
+    animation: load-frame 0.6s cubic-bezier(0.65, 0, 0.35, 1) calc(0.6s + var(--i) * 0.16s) backwards;
+  }
+}
+@keyframes load-frame {
+  from {
+    clip-path: inset(0 100% 100% 0);
+  }
+  to {
+    clip-path: inset(0 -1rem -1rem 0);
+  }
+}

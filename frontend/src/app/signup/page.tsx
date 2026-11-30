@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { AuthAlternatives } from "@/components/auth-alternatives";
 import { AuthCard } from "@/components/auth-card";
 import { TextLink } from "@/components/ui/text-link";
-import { redirectIfSignedIn } from "@/lib/session";
+import { getSessionUser, redirectIfSignedIn } from "@/lib/session";
+import { signInNext, withNext } from "@/lib/sign-in-next";
 
 import { SignupForm } from "./signup-form";
 
@@ -33,10 +35,19 @@ const FORM_ID = "create-account";
  * fields open (hidden today, KAN-239) until it is taller than the frame; the
  * frame's lines grow with the page from there.
  */
-export default async function SignUpPage() {
+export default async function SignUpPage({ searchParams }: PageProps<"/signup">) {
   // Request time, not build time: the session check needs the Supabase keys,
   // which CI's build has none of (the seeker layout's rule).
   await connection();
+  // Where a sign-in goes back to, as on /login (lib/sign-in-next.ts): the
+  // desktop app's Create a WorkIt Account sends its sign-in page (KAN-934).
+  // Google and LinkedIn take it to the callback, which follows it for an
+  // account that already exists; a new account goes to onboarding first, and
+  // the student then signs in from the app again. Email sign-up drops it: the
+  // confirm email's link is Supabase's template's. Signed in already, the
+  // visitor goes straight there.
+  const back = signInNext((await searchParams).next);
+  if (back && (await getSessionUser().catch(() => null))) redirect(back);
   await redirectIfSignedIn();
 
   return (
@@ -45,11 +56,11 @@ export default async function SignUpPage() {
       subtitle="Join WorkIt to find your next role or your next hire"
       footer={
         <>
-          Already have an account? <TextLink href="/login">Sign In</TextLink>
+          Already have an account? <TextLink href={withNext("/login", back)}>Sign In</TextLink>
         </>
       }
     >
-      <AuthAlternatives label="Or sign up with email" />
+      <AuthAlternatives label="Or sign up with email" next={back ?? undefined} />
 
       <SignupForm formId={FORM_ID} />
     </AuthCard>

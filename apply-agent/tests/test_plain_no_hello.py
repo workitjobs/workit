@@ -16,11 +16,14 @@ from apply.plain.launcher import PlainWorkers
 class _Bridge:
     """The Workers' socket, played: no Worker ever says hello, and each wait is counted."""
 
-    def __init__(self, path: Path):
-        self.path, self.waits = path, 0
+    def __init__(self, path: Path, started: list):
+        self.path, self.waits, self.started, self.forgot = path, 0, started, []
 
     def start(self) -> None:
         pass
+
+    def forget(self, worker: int) -> None:
+        self.forgot.append((worker, len(self.started)))  # with how many Chromes had started by then
 
     def stop(self) -> None:
         pass
@@ -38,7 +41,7 @@ def workers(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "start_in_background",
                         lambda *a, **k: started.append(a) or SimpleNamespace(pid=os.getpid(), poll=lambda: 0))
     workers = PlainWorkers(tmp_path, kind="chrome", extension_dir=tmp_path)
-    workers.bridge = _Bridge(tmp_path / "socket")  # its own, for its profiles folder (KAN-929's P5): played here
+    workers.bridge = _Bridge(tmp_path / "socket", started)  # its own, for its profiles folder (KAN-929's P5): played here
     workers.prepare = lambda worker=None: {}
     (workers.seed / "Default").mkdir(parents=True)
     (workers.seed / "Default" / "Preferences").write_text("{}")
@@ -54,6 +57,8 @@ def test_after_one_worker_sends_no_hello_the_next_fails_at_once_with_the_same_fi
     with pytest.raises(TimeoutError) as second:
         workers.launch(1)
     assert workers.bridge.waits == 1 and len(workers.started) == 1  # no second Chrome, no second wait
+    # What its last Chrome left is dropped before its Chrome starts (KAN-973): later, it would drop the new hello.
+    assert workers.bridge.forgot == [(0, 0)]
     assert "`uv run apply plain seed`" in str(first.value) and str(first.value) in str(second.value)
 
 

@@ -11,8 +11,8 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
   port (KAN-723, W5 of `../docs/desktop_application_auto_apply.md`, D12).
   Apply makes a PKCE verifier (`workit.pkce`) and opens WorkIt's
   `/app-sign-in?challenge=...` page in the default browser. The student
-  signs in there as on the website (password, Google or LinkedIn), and
-  the page opens its `workit-auto-apply://` link, which the sign-in helper
+  signs in there as on the website (password, Google or LinkedIn) and
+  presses Connect, and the page opens its `workit-auto-apply://` link, which the sign-in helper
   below catches; `apply login` takes it from there (`workit._by_link`,
   2026-11-28) and trades its one-time code. `WorkIt.trade` sends the code and the
   verifier to `POST /apply-app/session`, which answers a new Supabase

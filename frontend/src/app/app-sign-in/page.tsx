@@ -6,18 +6,22 @@ import { Logo } from "@/components/logo";
 import { SkylineBackdrop } from "@/components/skyline";
 import { getSessionUser } from "@/lib/session";
 
+import { switchAccount } from "./actions";
 import { SignInForm } from "./sign-in-form";
 
 export const metadata: Metadata = {
-  title: "Sign In to WorkIt Auto Apply",
-  description: "Sign in to the WorkIt Auto Apply desktop app.",
+  title: "Connect WorkIt Auto Apply",
+  description: "Connect the WorkIt Auto Apply desktop app to your WorkIt account.",
 };
 
 /** RFC 7636's S256 challenge: base64url with no padding, 43 characters. */
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 
 /**
- * WorkIt Auto Apply's sign-in (KAN-723, W5 of
+ * WorkIt Auto Apply's sign-in, worded as connecting the app to the account
+ * the student already has, in as few words as the step needs: the title, the
+ * account it connects, one button and one safety line (KAN-934; the app's
+ * own screen says the same) (KAN-723, W5 of
  * docs/desktop_application_auto_apply.md, D12). The desktop app opens this
  * page in the default browser with its PKCE challenge. Signed out, the
  * student signs in first and comes back (/login's `next`). The button asks
@@ -34,7 +38,7 @@ export default async function AppSignInPage({
 }) {
   // Request time: it reads the session.
   await connection();
-  const raw = (await searchParams).challenge;
+  const { challenge: raw, code } = await searchParams;
   const challenge = typeof raw === "string" && CHALLENGE.test(raw) ? raw : null;
 
   const user = await getSessionUser();
@@ -48,19 +52,25 @@ export default async function AppSignInPage({
       <div className="max-w-auth rounded-card border-border-surface bg-surface shadow-card w-full border p-6">
         <Logo size="card" className="mx-auto" />
 
-        <h1 className="text-title text-ink mt-2.5 text-center">Sign In to WorkIt Auto Apply</h1>
+        <h1 className="text-title text-ink mt-2.5 text-center">Connect WorkIt Auto Apply</h1>
         {challenge && user ? (
           <>
-            <p className="text-body text-ink-muted mt-1 text-center">
-              The desktop app on this computer wants to use your WorkIt account
-              {user.email ? (
-                <>
-                  , <span className="text-ink font-semibold">{user.email}</span>
-                </>
-              ) : null}
-              .
-            </p>
-            <SignInForm challenge={challenge} />
+            {user.email && (
+              <p className="text-body text-ink-muted mt-1 text-center">
+                as <span className="text-ink font-semibold">{user.email}</span>
+              </p>
+            )}
+            {/* `code=1`: the app asked for the code to paste, since no link can reach it (not a Mac, `apply login`). */}
+            <SignInForm challenge={challenge} wantsCode={code === "1"} />
+            {/* A browser signed in to another WorkIt account than the student meant: sign this browser out and
+          come back here (actions.ts). */}
+            <form action={switchAccount} className="text-note text-ink-meta mt-3">
+              <input type="hidden" name="challenge" value={challenge} />
+              Not you?{" "}
+              <button type="submit" className="text-brand hover:text-brand-hover cursor-pointer">
+                Use another account
+              </button>
+            </form>
           </>
         ) : (
           <p role="alert" className="text-body text-ink-muted mt-1 text-center">

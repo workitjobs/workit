@@ -90,7 +90,9 @@ has neither.
   (`title_bar.join`, the Mac's only), which Chrome has a profile open (`browsers.chrome_pid`),
   the plain Workers' channel (`plain/channel.py`), a native host's files and
   where Chrome finds them (`chrome_host`: a NativeMessagingHosts folder, or on
-  Windows a registry key and a `.bat`), a Chrome's start
+  Windows a registry key and a `.bat`), a Worker's command line
+  (`PlainWorkers.arguments`: on Windows `--keep-alive-for-test` too, or a
+  Chrome with no window quits at once, KAN-973), a Chrome's start
   (`plain/launcher.start_in_background`: a Worker's in the
   background, the seed's in front; on the Mac through `open`, never as
   Apply's child, or macOS blames the built app for what Chrome's updater
@@ -168,6 +170,9 @@ has neither.
   `add` sends links as `apply app <link>` does. Submit only when Lisul says to, and never turn on `live_runs`. Use
   screen automation only when the command can't do the job, and say why
   (`docs/apply-window.md`, "The window from a terminal").
+  While the window is open it holds the browser profile and the WorkIt sign-in: a script that fills a form hits
+  `ProfileInUse`, and one that refreshes the WorkIt token can sign the window out (`LoginExpired`). Inspect with
+  `apply window ...`; quit the window before such a script.
 - **After a restart of the Mac:** run `uv run apply reopen` (`docs/restart-recovery.md`). It types
   into a sign-in only from the sign-in vault (`docs/sign-in.md`); Lisul signs in on each other "needs sign-in" tile.
 - **A next posting on a job site a running Worker is signed in to:** send it
@@ -686,7 +691,7 @@ app's build (W8) finds them.
   other than 2.10.1.
 - **A change to what the app sends off the Mac** (a model call's data, a
   new WorkIt route, a new outside service) updates the WorkIt Auto Apply
-  section of `/privacy`, and the app's Privacy Notice (`LEGAL` in
+  section of `/privacy`, and the app's Privacy Notice (`PRIVACY_NOTICE` in
   `src/apply/app_window.py`), in the same PR (`../frontend/CLAUDE.md`, the legal
   pages).
 

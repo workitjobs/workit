@@ -49,6 +49,7 @@ export type Shown = {
   choices?: Record<string, Choice>;
   required?: Record<string, boolean>;
   planned?: Record<string, string>;
+  only_here?: string[]; // the questions whose answers are kept for this form alone
   essays?: { question: string; text: string }[];
   written?: { name: string; label: string }[]; // each answer the AI wrote on the form, marked there (regenerate.form_of)
   flags?: { field: string; why: string }[];

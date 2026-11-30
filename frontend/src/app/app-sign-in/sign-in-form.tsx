@@ -1,6 +1,6 @@
 "use client";
 
-import { WarningCircleIcon } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon, WarningCircleIcon } from "@phosphor-icons/react/ssr";
 import { useActionState, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -15,33 +15,60 @@ function appLink(code: string): string {
 }
 
 /**
- * Sign In asks for the code; then the page opens the app's link, with no
+ * Connect asks for the code; then the page opens the app's link, with no
  * code on screen and no link to copy, so nobody can talk a student into
  * sending one (docs/auth.md). Open WorkIt Auto Apply opens it again, a click
  * of its own for a browser that wants one. Only for WorkIt's admins (the
  * API's `paste`) the page shows the code too, for a Developer checkout,
  * which macOS can't hand the link.
  */
-export function SignInForm({ challenge }: { challenge: string }) {
+export function SignInForm({
+  challenge,
+  wantsCode = false,
+}: {
+  challenge: string;
+  wantsCode?: boolean;
+}) {
   const [state, formAction, pending] = useActionState(startAppSignIn, INITIAL_STATE);
   const [said, setSaid] = useState<string | null>(null);
+  // The code, only for WorkIt's admins (`paste`) and only when the app asked for one (`wantsCode`).
+  const paste = state.paste && wantsCode;
 
   useEffect(() => {
-    if (state.code && !state.paste) window.location.assign(appLink(state.code));
-  }, [state.code, state.paste]);
+    if (state.code && !paste) window.location.assign(appLink(state.code));
+  }, [state.code, paste]);
 
   if (state.code) {
     const code = state.code;
     const open = (
-      <Button onClick={() => window.location.assign(appLink(code))}>Open WorkIt Auto Apply</Button>
+      <Button variant="secondary" onClick={() => window.location.assign(appLink(code))}>
+        Open WorkIt Auto Apply
+      </Button>
     );
-    if (!state.paste)
+    // Connected: the page has opened the app's link. The button is only for a browser that
+    // asked first, or an app that didn't come forward.
+    // Connected: Connect's own click opened the app's link (a browser opens another app only from a click on
+    // the page, so Connect gets the code and opens the app in one press). The link is for a browser that
+    // asked first and was refused, or an app that didn't come forward.
+    if (!paste)
       return (
-        <div className="mt-6 flex flex-col gap-2.5">
-          {open}
-          <p className="text-note text-ink-meta mt-2">
-            WorkIt Auto Apply opens and finishes signing in. If it didn&apos;t open, press Open
-            WorkIt Auto Apply, or start again from the app.
+        <div className="mt-6 flex flex-col gap-3">
+          <p
+            role="status"
+            className="text-body text-positive-ink flex items-center gap-2 font-medium"
+          >
+            <CheckCircleIcon weight="fill" className="size-5" aria-hidden />
+            Connected. Go back to the app.
+          </p>
+          <p className="text-note text-ink-meta">
+            App didn&apos;t open?{" "}
+            <button
+              type="button"
+              onClick={() => window.location.assign(appLink(code))}
+              className="text-brand hover:text-brand-hover cursor-pointer"
+            >
+              Open it again
+            </button>
           </p>
         </div>
       );
@@ -49,8 +76,7 @@ export function SignInForm({ challenge }: { challenge: string }) {
       <div className="mt-6 flex flex-col gap-2.5">
         {open}
         <p className="text-note text-ink-meta mt-2">
-          If the app didn&apos;t open, copy this code into it. Use it only in WorkIt Auto Apply on
-          this computer: WorkIt never asks for it anywhere else. It works once, for 5 minutes.
+          Paste this code into WorkIt Auto Apply on this computer. It works once, for 5 minutes.
         </p>
         <code className="text-label text-ink bg-surface-tint rounded-control px-3 py-2 break-all">
           {code}
@@ -85,11 +111,12 @@ export function SignInForm({ challenge }: { challenge: string }) {
           {state.error}
         </p>
       )}
-      <Button type="submit" disabled={pending}>
-        Sign In to the App
+      <Button type="submit" size="lg" disabled={pending}>
+        Connect
       </Button>
-      <p className="text-note text-ink-meta mt-2">
-        Only continue if you just opened this page from WorkIt Auto Apply.
+      {/* The page hands this account to whatever opened it: a link someone sent must not. */}
+      <p className="text-note text-ink-meta mt-1 text-center">
+        Didn&apos;t start this in the app? Close this page.
       </p>
     </form>
   );

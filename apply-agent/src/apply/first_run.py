@@ -11,7 +11,7 @@ the window checks after sign-in and before the Apply window, one step at a time,
 
 Chrome and the seed are looked at again at each launch; the Screen Recording ask is kept as done in the data folder
 (STATE), with Settings' Worker count (`workers`). The terms are no step here: signing in agrees to them
-(app_window.SIGN_IN). Nor is the Safety level (apply.safety): it is balanced until Settings changes it.
+(app_window.sign_in_page). Nor is the Safety level (apply.safety): it is balanced until Settings changes it.
 
 `remove_all_data` is Settings' Remove All My Data (D25), in the Student build only: with the data folder, it removes
 the job-site passwords the Tracker's Employer accounts name.
@@ -43,6 +43,8 @@ CHROME_DOWNLOAD = "https://www.google.com/chrome/"
 WORKERS, AUTOMATIC_MOST, MOST_WORKERS = 2, 3, 4
 GB = 2**30
 CHROME, SCREEN, SEED, READY = "chrome", "screen", "seed", "ready"
+# The seed's setup, as the window draws it (FirstRun.stage).
+OPEN, DEVELOPER, EXTENSION, CHECK = "open", "developer", "extension", "check"
 
 
 def _kept(state: Path) -> dict:
@@ -287,9 +289,24 @@ class FirstRun:
         return READY
 
     def state(self) -> dict:
-        """The step, and the seed's setup as the window shows it."""
-        return {"step": self.step(), "lines": list(self._said), "running": self.seeding(),
-                "waiting": self._waiting, "failed": self._failed}
+        """The step, and the seed's setup as the window shows it: its wizard's lines, and `stage`, the setup's step
+        as data, for the window's picture of it (KAN-934)."""
+        step = self.step()
+        return {"step": step, "stage": self.stage() if step == SEED else "", "lines": list(self._said),
+                "running": self.seeding(), "waiting": self._waiting, "failed": self._failed}
+
+    def stage(self) -> str:
+        """Where the seed's setup is: OPEN before it runs (Chrome opens on its own profile once the student presses
+        Set Up), then the first unsaved step the seed's preference files show, DEVELOPER or EXTENSION, then CHECK
+        once both are saved and the wizard starts one real Worker to see it say hello."""
+        if not self.seeding():
+            return OPEN
+        problem = self._problem()
+        if problem is None:
+            return CHECK
+        from apply.plain import seed_setup
+
+        return DEVELOPER if getattr(problem, "step", "") == seed_setup.DEVELOPER else EXTENSION
 
     def allow_screen(self) -> None:
         self._ask()

@@ -36,7 +36,7 @@ import threading
 import time
 import traceback
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -46,6 +46,7 @@ from urllib.parse import urlsplit
 from apply import (
     already_applied,
     ashby,
+    asking,
     auto_submit,
     batch,
     bot_signals,
@@ -1175,6 +1176,10 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
         files[:] = given
         board.update(n, files=given)
 
+    def here_only(missing: Iterable[str]) -> list[str]:
+        """The questions whose answers no other form gets (answers_tab.saving_answers): their card never says one does."""
+        return [q for q in missing if asking.only_here(posting.url, q) or on_page.bare(q)]
+
     def on_pause(stopped: Result, blocked: Callable[[object], str]) -> bool:
         at = adapters.clock.now().strftime("%H:%M")
         summary = _summary(named(posting, stopped), stopped, site, claude.spent() - spent, time.monotonic() - started)
@@ -1195,6 +1200,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
             trace.event("pause", reason=stopped.reason)
             board.update(n, status=summary.outcome, line=summary.line(), why=one_line(summary.why),
                          filled=summary.filled, asked=summary.asked, missing=list(summary.missing), resume={"ok": True},
+                         only_here=here_only(summary.missing),
                          history=list(history))
             _noted(url, site, adapters, summary.posting, summary.outcome, summary)
             if not (went := pause(summary, blocked)):
@@ -1292,6 +1298,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
         filled = Filled((), {}, {}, shot, html=site.html()) if shot or paused is None else paused
     _save_record(rehearsed, result, filled, adapters, shown)
     board.update(n, status=rehearsed.outcome, line=rehearsed.line(), why=one_line(rehearsed.why), no_ai=rehearsed.no_ai,
+                 only_here=here_only(rehearsed.missing),
                  filled=rehearsed.filled, asked=rehearsed.asked, missing=list(rehearsed.missing),
                  drafted=[f"{q} → {a}" for q, a in result.drafted], choices=result.choices, required=result.required,
                  where=result.where, history=list(history), blocked=bot_signals.BLOCKED in result.bot_signals,  # Open in my Chrome, on his press

@@ -1,8 +1,8 @@
 # WorkIt Auto Apply on Windows
 
 **Status (KAN-929):** being built. P1 to P5, P7 to P9, P12, P13 and
-P11's keep awake, notices and temp folder are built and tested on the Mac. Nothing has run on Windows yet: section 7's
-check list is next. This note takes F4 and W4's "Found on the way" list
+P11's keep awake, notices and temp folder are built and tested on the Mac. The Windows checks began on 2026-11-29:
+P6 was measured and fixed there (KAN-973), and section 7's check list goes on. This note takes F4 and W4's "Found on the way" list
 (`desktop_application_auto_apply.md`) one problem at a time. Paths
 without a folder are under `apply-agent/src/apply/`.
 
@@ -222,22 +222,66 @@ Bridge sends no challenge, so a new host waits 5 s and gives up.
   gives the host its data folder (`APPLY_HOME`). `doctor` reads the
   manifest that the key names (`chrome_host.found`), and its test of
   that runs on the Mac and in CI (`Machine.system`).
-- **Still open (Windows):** Chrome runs the `.bat` and the host says
-  hello; a venv's `python.exe`, a launcher, finds psutil under `-I`;
-  `chcp 65001` in the hidden cmd.exe that Chrome starts, with a user
+- **Measured (2026-11-29).** Chrome found the key and ran the `.bat`,
+  the host said hello for a Worker on Chrome for Testing, and a venv's
+  `python.exe` finds psutil under `-I`.
+- **Still open (Windows):** `chcp 65001` in the hidden cmd.exe that Chrome starts, with a user
   folder such as `C:\Users\Łukasz`.
 - **Done when.** A plain Worker on Chrome for Testing says hello on
   Windows.
 
-### P6. A Worker with no window at start (`--no-startup-window`)
+### P6. A Worker with no window at start (`--no-startup-window`): built
 
 - **What it is.** A Worker's Chrome starts with no window, so it takes no
   focus. The extension opens the window, unfocused, after its hello.
-- **What breaks.** Not checked on Windows. On Linux, such a Chrome quits
-  at once (`apply-agent/docs/research/held-forms-after-a-crash.md`).
-- **Fix.** Measure first, once P4 and P5 work. If Chrome quits, start it
-  with a window and let the OS keep that window behind.
-- **Done when.** It is measured, and the result is written here.
+- **What broke** (measured on Windows 11, Google Chrome 158, 2026-11-29,
+  KAN-973). On Windows such a Chrome quits within a second, before the
+  Worker extension loads, so no Worker said hello: `apply plain seed`
+  ended with "no hello from plain Worker 1 in 30 s". On empty profiles,
+  after 5 s: with a window, alive; with `--no-startup-window`, gone; with
+  `--no-startup-window --keep-alive-for-test`, alive. On Linux it quits
+  too (`apply-agent/docs/research/held-forms-after-a-crash.md`), not
+  fixed here.
+- **Built.** On Windows only, a Worker's command line adds
+  `--keep-alive-for-test` (`launcher.KEEP_ALIVE`, in
+  `PlainWorkers.arguments`). The Mac's command line is unchanged. The
+  real Worker test on Chrome for Testing
+  (`tests/test_plain_workers.py`, the hello) fails without it and passes
+  with it on Windows.
+- **Why not a window at start,** which this note planned first. With
+  `--restore-last-session`, a window at start loads the last session's
+  tabs, so a job page loads before Apply guards it
+  (`apply-agent/docs/restart-recovery.md`). It would also make a second
+  window beside the one the extension opens. That way needs the last
+  session's tabs cleared first and the guards' adversarial review
+  (KAN-666).
+- **What it costs.** It is a Chrome test switch, which a later Chrome may
+  drop: the real Worker test then fails. And a Chrome kept alive ignores
+  a close of its windows (P7).
+- **Measured in review (2026-11-29, Chrome for Testing 156, a probe
+  extension, not the Worker extension).** No tab of the last session
+  loaded again in four cases: every window closed and a new one made in
+  the same Chrome; a close, a kill and a new start; a kill with the page
+  open and a new start; a click on X and a new window. `navigator
+  .webdriver` stayed false, and Chrome showed no bar for the switch.
+- **Built with it: a stopped Worker's connection is forgotten before its
+  Chrome starts again** (`Bridge.forget`, in `PlainWorkers.launch`). The
+  extension connects again 2 s after its port closes, so a stopped Chrome
+  that is still up says hello again, and the next start of that Worker
+  could take the dead Chrome's connection.
+- **Checked in Google Chrome 158 (2026-11-29).** A Worker from the seed
+  said hello: `apply plain seed` ended with "Done: a real Worker said
+  hello with extension 0.3.0" and "Setup is done" (P8's "Done when").
+  Then a rehearsal with `worker_mode: plain` filled a Greenhouse form in
+  a Worker from that seed, 22 of 29 fields, in 165 s: the Apply window,
+  Resume, answers typed on the form and in the window, and the Tracker
+  write all worked.
+- **Still open (Windows), in Google Chrome:** Chrome shows
+  no warning bar for the switch, the window the extension opens takes no
+  focus, and that window holds no tab of the last session, after a stop
+  and after a click on X of the Worker's window. Also not checked: the
+  switch with Chrome's "Continue running background apps" setting off,
+  or under a school's policy that turns it off.
 
 ### P7. Stopping a Chrome cleanly: built from the Mac
 
@@ -250,13 +294,34 @@ Bridge sends no challenge, so a new host waits 5 s and gives up.
 - **Built.** `launcher.ask_to_quit` is the one ask, for a Worker
   (`_stop`, `reclaim`) and the seed (`Desk.terminate`): SIGTERM on macOS
   and Linux, and on Windows `taskkill /PID <pid>` with no `/F`, which asks
-  the windows to close, as a click on X does (with `CREATE_NO_WINDOW`:
+  its window to close, as a click on X does (with `CREATE_NO_WINDOW`:
   from the app, a console program would flash a console). A Worker that is still up
   after `STOP_WAIT` is killed, as before. The seed is never killed: the
   wizard says what to close, and waits.
-- **Still open (Windows):** Chrome saves on that close, and a Worker with
-  no window (P6) has nothing to close, so it waits 10 s and is killed.
-  And a close, as a click on X, runs a page's "Leave site?" check
+- **Measured (2026-11-29, Chrome 158).** The seed's Chrome saved
+  Developer mode and the loaded extension on that close. A Worker's
+  Chrome, kept alive (P6), does not quit on it: `taskkill` with no `/F`
+  closed its window and the process stayed, with a window and with none.
+  So every Worker's stop on Windows waits `STOP_WAIT` (10 s) and ends in
+  a kill. A kill keeps the session cookies that Chrome has written
+  (`apply-agent/docs/restart-recovery.md`); a sign-in from the last
+  seconds before the stop may be lost. With two windows open, one
+  `taskkill` closed only the newer one.
+- **Not fixed: a Worker's stop on Windows** (found in review,
+  2026-11-29). Each of these comes from the kept-alive Chrome:
+  - Each stop takes 10 s: a form's end holds its Worker for that long
+    (`PlainSite.release`), a failed start says so 10 s later, and
+    `apply plain seed` ends 10 s later.
+  - Orphan Workers are stopped one at a time (`launcher.reclaim_all`), so
+    four of them hold a run's start for 40 s.
+  - When Apply ends with no stop of its own (a crash, a closed console)
+    and the student closes each Worker's window, each Chrome stays up
+    with no window and no taskbar entry until the next Apply reclaims
+    it. Its extension starts the host every 2 s meanwhile, and `apply
+    plain seed` refuses to run ("a plain Worker ... is running"): the
+    wizard reclaims no orphan.
+- **Still open (Windows):** a Worker signed in to a job site is still
+  signed in after its stop. And a close, as a click on X, runs a page's "Leave site?" check
   (`beforeunload`): a job site's form that Apply typed into can keep its
   Worker open, and then the kill after 10 s loses its sign-ins.
 - **Done when.** On Windows, a setting changed in the seed's Chrome is on
@@ -323,6 +388,8 @@ decisions beside D17 and D18.
   run with `repair.max_per_day`) starts `npm` by its bare name, which is
   `npm.cmd` on Windows: `subprocess` finds only an `.exe` so. `claude`
   from npm is `claude.cmd` too; the native installer's `claude.exe` works.
+- **The Dock, in words** (found 2026-11-29). A rehearsal's first lines
+  say "open it from Apply in the Dock" on Windows too. Not fixed.
 - **Smooth tiles.** The Swift capture helper is the Mac's. Elsewhere a
   tile shows about 2 frames a second until `Page.startScreencast` (W6).
 - **Focus.** Off the Mac, the extension's `windows.focus` brings a Worker
@@ -385,7 +452,7 @@ Windows entry, since the Mac has none.
 | Problem | Kind of fix |
 |---|---|
 | P1 to P5, P9 | Built (above) |
-| P6 no startup window | Measure first. A Windows entry only if Chrome quits |
+| P6 no startup window | Built: a Windows entry in `PlainWorkers.arguments` |
 | P7 clean quit | Built: `taskkill` with no `/F` in `ask_to_quit`'s Windows entry |
 | P8 wizard words | Built: a Windows text in the same function |
 | P10 package | Windows-only build, installer and signing scripts, outside Apply's code |
@@ -407,6 +474,8 @@ CLAUDE.md`, "Every test earns its place"). The built fixes' tests are in
 | P5 | Built: `tests/test_each_os.py`, the tile's `chrome_of` under the same fake | The tile takes cmd.exe for a Worker's Chrome |
 | P5 | Built: `tests/test_each_os.py`, with a fake `winreg`: the key names the manifest, the `.bat` passes Chrome's arguments and echoes nothing, and only the Worker extension may call the host | Chrome on Windows finds no host, or the host gets a broken port |
 | P5 | Built: `tests/test_each_os.py`, the accounts host's key, `.bat` and `chrome_host.found` | The accounts host can't start on Windows, or reads another data folder |
+| P6 | Built: `tests/test_each_os.py`, a Worker's command line on each OS | A Worker on Windows quits before its hello, or the Mac's command line changes |
+| P6 | Built: `tests/test_plain_bridge.py` (`Bridge.forget`) and `tests/test_plain_no_hello.py` (`launch` calls it before the Chrome starts) | A Worker's next start takes the stopped Chrome's connection or refusal |
 | P7 | Built: `tests/test_plain_seed_setup.py`, the seed's Chrome is asked with `taskkill` and no `/F`, never killed; `tests/test_each_os.py`, a Worker is asked first and killed only after `STOP_WAIT`, and a reused PID is never asked | A forced stop loses the student's clicks and the Workers' sign-ins |
 | P8 | Built: `tests/test_plain_seed_setup.py`, every line the wizard says on Windows | A Windows user is told Finder and Cmd keys |
 | P12 | Built: `tests/test_each_os.py`, the window on Windows opens, is found by its profile, isn't opened twice, and an older one is asked to close | A developer's run on Windows stops at its start |
@@ -423,7 +492,8 @@ CLAUDE.md`, "Every test earns its place"). The built fixes' tests are in
 - **The tests' Chrome reaper does nothing off POSIX**
   (`tests/chrome_reaper.py`): a test run that is killed on Windows leaves
   its Chromes open. Close them in Task Manager.
-- **No test checks** P6, whether Chrome saves at P7's stop, or the host
+- **No test checks** a real Worker's start on Windows in CI (P6: only
+  its command line), whether Chrome saves at P7's stop, or the host
   under a school's managed Chrome. Check them by hand on Windows, and
   write each result in section 8.
 
@@ -432,16 +502,17 @@ CLAUDE.md`, "Every test earns its place"). The built fixes' tests are in
 | Step | Goal | Problems | Setting | What works after it |
 |---|---|---|---|---|
 | M1 | A developer runs CDP Workers | P1, P2, P3, P12 (built) | `worker_mode: cdp` | Every host fills except Lever, SmartRecruiters and Workable |
-| M2 | A developer runs plain Workers, with no seed | P4, P5, P9 (built), P6 | `plain_chrome: testing` | Every host fills, with no seed |
+| M2 | A developer runs plain Workers, with no seed | P4, P5, P6, P9 (built) | `plain_chrome: testing` | Every host fills, with no seed |
 | M3 | A user runs the app | P7, P8, P10, P11 | the Student build | The download, the seed in Google Chrome, first run |
 
-**The Windows checks come last** (decided 2026-11-24). Fixes go on from a
-Mac until every blocker seems fixed. Then a teammate runs all the checks
-on Windows at once: M1 with `worker_mode: cdp`, then plain Workers, then
-section 8. Each result goes into this note.
+**The Windows checks came last** (decided 2026-11-24): fixes went on
+from a Mac until every blocker seemed fixed. A teammate on Windows began
+the checks on 2026-11-29 and fixes what they find there: M1 with
+`worker_mode: cdp`, then plain Workers, then section 8. Each result goes
+into this note.
 
 **Next: the Windows checks below.** Every fix that a Mac can make is in.
-P6 and the "Still open (Windows)" lines need a Windows computer.
+The "Still open (Windows)" lines need a Windows computer.
 
 ### The Windows checks, in order
 
@@ -469,18 +540,20 @@ says so.
    `>` in Windows PowerShell 5.1 writes UTF-16, which Apply can't read.
    Only a rehearsal or the window makes that folder, so first
    `mkdir -Force $HOME\.config\apply`. Then
-   `uv run apply rehearse https://job-boards.greenhouse.io/formlabsinternships/jobs/8223362`.
+   `uv run apply rehearse <link>`, with the link of an open job posting
+   on a Greenhouse company job board (the posting this step named until
+   2026-11-29 closed, and Apply skipped it: "Closed ... (HTTP 404)").
+   **Never press Submit on the held form: it sends a real application.**
    The Apply window opens behind your work (P12), the form fills and is
    held, and the window closes when you end the run. Then the same
-   command through cmd, `cmd /c "uv run apply rehearse
-   https://job-boards.greenhouse.io/formlabsinternships/jobs/8223362 >
+   command through cmd, `cmd /c "uv run apply rehearse <link> >
    run.log 2>&1"`: it ends as before, and `run.log` holds the "→" (P13). Windows
    PowerShell 5.1 would save the output again in its own encoding.
 6. **M2, plain Workers.** `worker_mode: plain` and `plain_chrome: testing`,
    then the same rehearsal. The Worker says hello (P4, P5). If it never
    does, look in Task Manager for a `chrome.exe` with `plain-1` in its
    command line: none means that Chrome quit at its start with no window
-   (P6). Then `uv run pytest -q tests/test_plain_workers.py
+   (P6, fixed: Chrome may have dropped `--keep-alive-for-test`). Then `uv run pytest -q tests/test_plain_workers.py
    tests/test_plain_guards.py tests/test_plain_routing.py`.
 7. **P7, a clean stop.** In a plain Worker, sign in to a job site, end the
    run, and rehearse that site again: you are still signed in. Do it once
@@ -504,8 +577,21 @@ says so.
   D21's reason against it (Allow User Scripts) is out of date since
   KAN-839 removed user scripts. Not checked: its bot signals on the
   protected hosts. It is built for testing, and doesn't update itself.
-- Does Chrome save when `taskkill` with no `/F` stops it?
-- Does `--no-startup-window` keep Chrome running on Windows?
+- Does Chrome save when `taskkill` with no `/F` stops it? The seed's
+  does (2026-11-29). A Worker's is kept alive and does not quit (P7).
+- Does `--no-startup-window` keep Chrome running on Windows? No
+  (2026-11-29): P6.
+- **The check list's step 2 on Windows (2026-11-29):**
+  `tests/test_each_os.py` and `tests/test_restart.py` fail in 15 tests
+  and `tests/test_plain_bridge.py` in 3, with and without P6's fix. Not
+  looked into yet. `tests/test_plain_workers.py`, the real Worker on
+  Chrome for Testing, passes with the fix.
+- **A Developer checkout's sign-in on Windows** (found 2026-11-29).
+  Nothing claims the page's `workit-auto-apply://` link, and the page
+  shows its code only to WorkIt's admins, so `apply login` can't finish
+  for any other account. Until Apply claims the link on Windows: copy the
+  link from the browser's console ("Failed to launch ...") and paste it
+  at `Code:`.
 - How long does `chrome_pid`'s scan take on Windows (P3)? If it is too
   slow: if Chrome deletes its `lockfile` as it closes (Chromium's source
   seems to say so, not checked), a profile with no `lockfile` has no
