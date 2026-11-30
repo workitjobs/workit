@@ -906,8 +906,9 @@ for a student, not from `dashboard_page.py`.
   board's logo link or upload, an Oracle site's links, or a link on the
   board whose name matches the board or company (`stated_site`). Each board
   is read once a session. A board that names nothing (a Greenhouse board
-  with no logo, an Ashby board since renamed) keeps the initials: its row
-  belongs in the scraper's `checked_websites.csv`. A link sent in or pasted is named in the
+  with no logo, an Ashby board since renamed) keeps the initials until its
+  row is in the scraper's `checked_websites.csv`, which `company_site`
+  reads first, keyed by board as the scraper keys it. A link sent in or pasted is named in the
   background as it waits (`Dashboard.names_by`, `apply.queued_names`), with
   plain reads and no browser: WorkIt's job when WorkIt lists the link (its
   logo sources too), else its job system's names (`request.resolve`), and a

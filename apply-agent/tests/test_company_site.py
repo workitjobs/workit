@@ -65,3 +65,21 @@ def test_each_board_is_read_once_and_a_failed_read_again():
     assert [job.get("company_domain") for job in filled] == ["strava.com", "strava.com", "scout.space"]
     company_site.fill([{"url": STRAVA, "company": "Strava"}], fetch)
     assert read.count("https://jobs.ashbyhq.com/Strava") == 1  # one read for both jobs of the board, then kept
+
+
+def refused(url):
+    raise OSError("HTTP 403")
+
+
+@pytest.mark.parametrize(("link", "company", "domain"), [
+    ("https://job-boards.greenhouse.io/ecjobb/jobs/8230777", "CarGurus Early Careers", "cargurus.com"),
+    ("https://job-boards.greenhouse.io/studentprogram/jobs/5286753007", "Student Program Job Board", "esri.com"),
+    ("https://jobs.ashbyhq.com/saronic/60afb634-5515-4347-824a-3816735541c2/application", "Saronic", "saronic.com"),
+    ("https://sonos.wd1.myworkdayjobs.com/sonos/job/Boston-MA/Intern_R1", "Sonos", "sonos.com"),
+    ("https://asml.wd3.myworkdayjobs.com/en-US/asmlext1/job/San-Jose-CA-USA/Intern_J1", "ASML", "asml.com"),
+])
+def test_a_board_in_the_scrapers_checked_list_takes_its_checked_site(link, company, domain):
+    """Fault: a board that names no site (a board titled "CarGurus Early Careers", an Ashby board that 404s, a Workday
+    site that refuses plain reads) keeps its initials though the scraper's checked_websites.csv has its site, keyed by
+    the board as the scraper keys it."""
+    assert company_site.logo(link, company, refused) == {"company_domain": domain}
