@@ -249,6 +249,23 @@ def test_a_closed_worker_is_gone(bridge):
         connection.call("ping")
 
 
+def test_a_stopped_workers_connection_is_forgotten_before_its_chrome_starts_again(bridge):
+    """Fault: a stopped Chrome that is still up says hello again, and the Worker's next start takes that dead
+    Chrome's connection, or its refusal, for the new one's (on Windows, every stop: launcher.KEEP_ALIVE)."""
+    sock = fake_worker(bridge)
+    read(sock)
+    left = bridge.wait_for(0, timeout=5)
+    bridge.forget(0)
+    assert left.closed.wait(5) and bridge.connection(0) is None
+    refused = fake_worker(bridge, origin="chrome-extension://another/")  # the stopped Chrome's, refused once more
+    assert read(refused)["type"] == "refuse"
+    with bridge._changed:  # the bridge notes the refusal after it sends the frame
+        assert bridge._changed.wait_for(lambda: 0 in bridge._refused, 5)
+    bridge.forget(0)
+    with pytest.raises(TimeoutError):  # not Refused: the next start waits for the new Chrome's own hello
+        bridge.wait_for(0, timeout=0)
+
+
 def test_the_host_relays_both_ways_and_finds_its_worker_from_its_chrome(tmp_path):
     """The real host script, started as Chrome starts it, between a fake extension's pipes and the bridge. Faults:
     the host takes its Worker or its channel from anything but the Chrome that started it (on Windows one wrapper

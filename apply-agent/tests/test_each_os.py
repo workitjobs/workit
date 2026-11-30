@@ -296,6 +296,16 @@ def test_off_the_mac_chrome_starts_as_a_plain_background_process(tmp_path, syste
     assert (tmp_path / "plain-1.log").exists()
 
 
+@pytest.mark.parametrize("system, kept_alive", [("darwin", False), ("linux", False), ("win32", True)])
+def test_on_windows_a_worker_with_no_window_is_kept_alive(tmp_path, monkeypatch, system, kept_alive):
+    """Fault: a Worker's Chrome on Windows starts with no window and nothing to keep it up, so it quits before its
+    extension says hello (P6); or the Mac's Chrome, which needs no such switch, gets one. Linux quits too and is
+    not fixed yet: its case is True on the day it is."""
+    monkeypatch.setattr(launcher, "BRANDED", tmp_path / "chrome")
+    command = PlainWorkers(tmp_path / "profiles", kind="chrome").arguments(0, system)
+    assert (launcher.KEEP_ALIVE in command) is kept_alive
+
+
 def test_on_the_mac_chrome_starts_through_open_g(tmp_path, monkeypatch):
     ran = []
     monkeypatch.setattr(launcher.subprocess, "run", lambda argv, **kwargs: ran.append(argv))

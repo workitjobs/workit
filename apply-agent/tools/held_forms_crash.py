@@ -41,11 +41,11 @@ from pathlib import Path
 from apply.browsers import WorkerBrowsers, chrome_pid
 from apply.chrome_finder import FOR_TESTING_LINUX, chrome_for_testing
 from apply.plain.demo import _filled, _saved, replay
-from apply.plain.launcher import PlainWorkers
+from apply.plain.launcher import KEEP_ALIVE, PlainWorkers
 from apply.plain.page import PortPage
 
 FORMS = ("lever-immuta", "lever-shieldai")  # one held form in each tab
-LINUX = ("--no-sandbox", "--keep-alive-for-test") if sys.platform.startswith("linux") else ()
+LINUX = ("--no-sandbox", KEEP_ALIVE) if sys.platform.startswith("linux") else ()
 APPLY = Path(__file__).resolve().parents[1]
 PR_SET_CHILD_SUBREAPER = 36  # prctl(2), Linux
 BACK = 15.0  # s after the restart for restored tabs to load
@@ -84,8 +84,8 @@ class Workers(PlainWorkers):
 
     restoring = False
 
-    def arguments(self, worker: int) -> list[str]:
-        arguments = super().arguments(worker)
+    def arguments(self, worker: int, system: str = sys.platform) -> list[str]:
+        arguments = super().arguments(worker, system)
         return [a for a in arguments if a != "--no-startup-window"] if self.restoring else arguments
 
 
