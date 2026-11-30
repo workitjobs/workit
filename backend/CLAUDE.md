@@ -1321,7 +1321,9 @@ Find files with a directory listing; these are the rules for where code goes.
   `resume_readings`, `app/models/CLAUDE.md`): `read_upload` writes the
   route, the reader, the reason `read_resume` gives for saving the
   parser's reading (`Reading.reason`), the time, the counts and the model's
-  fields the check dropped (`checked_drafts`, `unbacked_skills`), never the
+  fields the check dropped (`checked_drafts`, `unbacked_skills`), the model
+  that replied and its tokens (KAN-955: `complete_json`'s `answered`,
+  through `Reading.model`, `input_tokens` and `output_tokens`), never the
   text, with the use, so a failed save keeps neither; the reason changes
   nothing the reading saves. `app.scripts.reading_report` counts them by
   day, reader and reason (KAN-806 needs those numbers). Tests:
