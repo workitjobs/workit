@@ -197,8 +197,12 @@ goes on from the step that the page shows.
   each question a paused form waits on (`POST /answer`, skips and files too), `Board.resumed` gives
   one Resume, but only once those answers are on the page (`answered` emptied) and the tile still
   holds that posting. Before, the form stayed paused after his last answer, and Fill again, which
-  starts the form over, looked like the only way on (Brian, 2026-11-29). Test:
-  `tests/test_dashboard.py -k paused_form_goes_on`.
+  starts the form over, looked like the only way on (Brian, 2026-11-29). Questions answered while the
+  form still filled count too: it goes on as it pauses on them, unless none is left to put on the page
+  (the form wouldn't take it), so it never goes on and pauses again and again. A fill that starts or
+  goes on drops the Resume it gave, so a captcha's never ends a later pause with a new question
+  waiting. Tests: `tests/test_dashboard.py -k "paused_form_goes_on or answered_while_it_filled or
+  answer_given_at_a_captcha"`.
 - Signing in on a paused page never ends Resume: a press on a sign-in, account or code step is not
   his Submit, on any job system (KAN-781, `docs/sign-in.md`). Only the application's own Submit, or a
   confirmation page after any press of his, makes the form his to send (`rehearsal.SENT`).

@@ -43,6 +43,18 @@ def test_a_broken_line_is_skipped_not_fatal(tmp_path, monkeypatch):
     assert [e["company"] for e in not_sent.read()] == ["A", "B"]
 
 
+def test_a_log_that_cant_be_written_or_read_never_stops_the_run(tmp_path, monkeypatch):
+    # A page's words cut in the middle of an emoji (JavaScript's slice) hold half of it, which no file can take; and a
+    # line cut off as the Mac went down is no text. Fault: either raises in the fill's own thread, at its end.
+    log = tmp_path / "didnt-go-through.jsonl"
+    monkeypatch.setattr(not_sent, "LOG", log)
+    not_sent.write({"company": "A", "status": "failed", "why": "Sorry \ud83d"}, "2026-11-30T00:00:00")
+    assert [e["why"] for e in not_sent.read()] == ["Sorry ?"]
+    log.write_bytes(b'{"company": "\xf0\x9f\n')
+    not_sent.write({"company": "B", "status": "failed", "why": "x"}, "2026-11-30T00:00:00")
+    assert [e["company"] for e in not_sent.read()] == ["B"]
+
+
 def test_the_cli_prints_the_newest_entries(tmp_path, monkeypatch, capsys):
     from apply import cli
     monkeypatch.setattr(not_sent, "LOG", tmp_path / "didnt-go-through.jsonl")

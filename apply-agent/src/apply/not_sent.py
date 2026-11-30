@@ -30,9 +30,9 @@ def write(caption: dict, at: str) -> None:
     entry = {"at": at} | {k: one_line(str(caption[k])) for k in FIELDS[1:] if caption.get(k)}
     with suppress(OSError):
         LOG.parent.mkdir(parents=True, exist_ok=True)
-        with LOG.open("a", encoding="utf-8") as log:
+        with LOG.open("a", encoding="utf-8", errors="replace") as log:  # a page's words may hold half an emoji
             log.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        lines = LOG.read_text(encoding="utf-8").splitlines(keepends=True)
+        lines = LOG.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
         if len(lines) > KEEP:
             LOG.write_text("".join(lines[-KEEP:]), encoding="utf-8")
 
@@ -41,7 +41,7 @@ def read(limit: int | None = None) -> list[dict]:
     """The log, oldest first: the newest `limit` entries, or all. A line that isn't JSON is skipped."""
     entries = []
     with suppress(FileNotFoundError):
-        for line in LOG.read_text(encoding="utf-8").splitlines():
+        for line in LOG.read_text(encoding="utf-8", errors="replace").splitlines():
             with suppress(ValueError):
                 if isinstance(entry := json.loads(line), dict):
                     entries.append(entry)

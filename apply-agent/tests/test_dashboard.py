@@ -1229,7 +1229,7 @@ def test_each_question_card_says_where_it_sits_or_which_essay_it_is_for(window):
     planned.questions, planned.written, planned.lisuls, planned.found = [worked, start, end], [essay], {}, {}
     planned._rehearse, planned.missing, planned._on_missing = True, (), lambda *heard: None
     planned.profile = type("Profile", (), {"get": lambda self, key: None})()  # made up: it holds nothing
-    planned._bank = AnswerBank()
+    planned._bank, planned.briefs = AnswerBank(), {}
     planned.posting = Posting("p", "Example Co", "Software Engineer Intern", "https://jobs.example.com/example/1")
     planned._missing([start], ["Essay fact: What did the robot do?"])
 
@@ -1338,6 +1338,39 @@ def test_a_paused_form_goes_on_by_itself_once_its_last_answer_is_on_the_page():
         assert not board.resumed(0)  # not before the answer is on the page
         assert board.answered(0) == [("Writing", "3 - Intermediate")]
         assert board.resumed(0) and not board.resumed(0)  # then it goes on, once
+
+
+def test_a_form_that_pauses_on_questions_answered_while_it_filled_goes_on_once_and_never_loops():
+    """KAN-981: a form asks its Missing facts while it fills. Fault: answered then, it pauses on them with no question
+    left to answer, and waits for a Resume nobody knows to press; or it goes on and pauses, over and over, on an
+    answer the form won't take."""
+    paused = {"status": "handoff", "missing": ["Speaking"], "resume": {"ok": True}, "why": "Answer the question"}
+    with Dashboard(1, FakeFrames({}), answer=lambda *a: "Saved.") as board:
+        board.update(0, company="ZOLL", posting_url="https://z.example/1", status="filling", missing=["Speaking"])
+        post_answer(board, board.state()["items"][0], "Speaking", "5 - Fluent")
+        assert not board.resumed(0)  # still filling: no pause to end
+        board.update(0, **paused)
+        assert not board.resumed(0)  # not before the answer is on the page
+        assert board.answered(0) == [("Speaking", "5 - Fluent")]
+        assert board.resumed(0) and not board.resumed(0)
+
+        board.update(0, company="ZOLL", posting_url="https://z.example/1", status="filling")
+        board.update(0, **paused)  # the form wouldn't take it: theirs now
+        assert board.answered(0) == [] and not board.resumed(0)
+
+
+def test_an_answer_given_at_a_captcha_never_ends_a_later_pause():
+    """KAN-981: the last question asked so far, answered at a captcha, queued a Resume that the captcha's end never
+    took. Fault: the form's next pause ends by itself, with a new question still waiting."""
+    with Dashboard(1, FakeFrames({}), answer=lambda *a: "Saved.") as board:
+        told = {"company": "ZOLL", "posting_url": "https://z.example/1"}
+        board.update(0, **told, status="filling", missing=["Speaking"])
+        board.update(0, status="handoff", captcha=True, resume={"ok": True}, why="Do the captcha")
+        post_answer(board, board.state()["items"][0], "Speaking", "5 - Fluent")
+        board.update(0, **told, status="filling")  # the captcha is done
+        board.update(0, status="handoff", missing=["Speaking", "Salary"], resume={"ok": True}, why="Answer the questions")
+        assert board.answered(0) == [("Speaking", "5 - Fluent")]
+        assert not board.resumed(0)  # "Salary" waits
 
 
 @pytest.mark.parametrize("answer_first", [False, True])

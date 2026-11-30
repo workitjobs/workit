@@ -936,6 +936,7 @@ class Dashboard:
                     self._letting_go.discard(worker)
                 self._submitting.discard(worker)
                 self._cancelling.discard(worker)
+                self._answered_all.pop(worker, None)  # the pause it was for is over: never a later one's
                 self._codes.pop(worker, None)
                 self._overrides.pop(worker, None)
             if "files" in caption:  # the plan's files, and each one Lisul picked in the tile too
@@ -952,6 +953,12 @@ class Dashboard:
             ended = "status" in caption and status not in ("", "filling", "paused")
             if ended:
                 self._end(worker, dict(tile), now)
+                # Paused on questions answered while it filled: it goes on as if they were answered now. Only with one
+                # still to go on the page (answered): a form that won't take one waits, never goes on again and again.
+                url, missing = tile.get("posting_url"), tile.get("missing")
+                if url and missing and self._to_fill.get(worker) and (tile.get("resume") or {}).get("ok") \
+                        and all(f"{url}|{q}" in self._answered for q in missing):
+                    self._answered_all[worker] = url
         if ended and self._notify:
             self._tell()
 
