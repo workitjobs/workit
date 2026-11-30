@@ -1769,7 +1769,8 @@ the row names the signed-in sender, who alone can read it back. The popup's Requ
 (KAN-369) sends `POST /job-system-requests` (`routers/job_system_requests.py`):
 the host alone, no account in the row. The off switch (KAN-467) reads `GET
 /extension/config` (`routers/extension_config.py`), public and sent with no
-token: it names only the job systems turned off. The Rules table (KAN-756's
+token: it names only the job systems turned off (its `link_pattern` is for
+WorkIt Auto Apply; the extension knows a system by the engine's `jobOf`). The Rules table (KAN-756's
 contract, KAN-773; `src/background/rules.js`) is `POST /extension/rules/token`
 with the posting's link, then `GET /extension/rules` with that site token
 (`routers/extension_rules.py`): the account's watermarked copy of the

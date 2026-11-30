@@ -197,7 +197,7 @@ and a Load More button under them (jobs/feed-list.tsx, KAN-171; a button, not
 page numbers, as the team chose) that adds the next 50 with the same filters
 through jobs/actions.ts. A fetch asks for one past the page, so the button shows
 only when there is more. Loaded pages are kept for a return (jobs/feed-pages.ts:
-30 minutes, one list, its own query only), so Back finds the list as long as it
+60 minutes, one list, its own query only), so Back finds the list as long as it
 was; a fresh arrival at the list's page (a sidebar link, a reload) drops them
 and starts at the first 50.
 
@@ -372,7 +372,7 @@ draws no rail. `FeedList` writes the list as it shows it
 (`jobs/shown-list.ts`, sessionStorage `workit:shown-list`) with its own
 query, order and application stages, and the rail's Load More continues it with
 the same actions, keeping what it loads with the feed's pages so Back finds the
-list as long as it was. A list over 30 minutes old is fetched again (on /jobs,
+list as long as it was. A list over 60 minutes old is fetched again (on /jobs,
 which fetches nothing, it stays shown), and a job opened
 with no list (a shared link) shows the newest roles. **A job's Save buttons
 follow each other**: a click writes the job's stage into the shown list, and

@@ -2,18 +2,16 @@
 the window checks after sign-in and before the Apply window, one step at a time, in this order.
 
 1. Google Chrome (D21): the Chrome finder's. Missing, the window links its download and looks again.
-2. The disclosure (D8, W10): what leaves the computer, and the app's license. Accepted once for each DISCLOSURE.
-   Then the Safety level (apply.safety), "How careful should Apply be?": asked once, until one is chosen here, in
-   Settings or in a Developer checkout's policies.yaml.
-3. Screen Recording, on a Mac only: asked once. Without it, a form's live view in the window (Fix here) is about two
+2. Screen Recording, on a Mac only: asked once. Without it, a form's live view in the window (Fix here) is about two
    frames a second (W2), so the student may skip it.
-4. The seed: `apply plain seed`'s guided setup (apply.plain.seed_setup.Wizard), its words in the window, until a
+3. The seed: `apply plain seed`'s guided setup (apply.plain.seed_setup.Wizard), its words in the window, until a
    real Worker says hello. It stays the way in until a Chrome Web Store copy can be used (W6). Only Workers on Google
    Chrome need it (plain_chrome: chrome, the default): Chrome for Testing (plain_chrome: testing) loads the worker
    extension itself, so the step is skipped.
 
-Chrome and the seed are looked at again at each launch; the disclosure and the Screen Recording ask are kept as done
-in the data folder (STATE), with Settings' Worker count (`workers`).
+Chrome and the seed are looked at again at each launch; the Screen Recording ask is kept as done in the data folder
+(STATE), with Settings' Worker count (`workers`). The terms are no step here: signing in agrees to them
+(app_window.SIGN_IN). Nor is the Safety level (apply.safety): it is balanced until Settings changes it.
 
 `remove_all_data` is Settings' Remove All My Data (D25), in the Student build only: with the data folder, it removes
 the job-site passwords the Tracker's Employer accounts name.
@@ -35,8 +33,6 @@ from apply.tracker import ACCOUNT_LIST, TRACKER, FileTracker, accounts_in
 from apply.workit import QUEUE, Stage, WaitingWrites, waiting_writes
 
 STATE = safety.STATE
-# The disclosure's version: a new text is shown again to everyone who accepted an older one.
-DISCLOSURE = 3  # 2: logos load from Brandfetch (KAN-871); 3: your answers and Story bank lines go to WorkIt (W11)
 EULA = CODE / "legal" / "EULA.txt"
 # The third-party notices: W8 puts them in the app's bundle; a checkout makes them with scripts/third_party_notices.py.
 NOTICES = CODE / "dist" / "THIRD-PARTY-NOTICES.txt"
@@ -46,7 +42,7 @@ CHROME_DOWNLOAD = "https://www.google.com/chrome/"
 # can't be read. Four is the student's own choice only.
 WORKERS, AUTOMATIC_MOST, MOST_WORKERS = 2, 3, 4
 GB = 2**30
-CHROME, SHOWN, SAFETY, SCREEN, SEED, READY = "chrome", "disclosure", "safety", "screen", "seed", "ready"
+CHROME, SCREEN, SEED, READY = "chrome", "screen", "seed", "ready"
 
 
 def _kept(state: Path) -> dict:
@@ -57,9 +53,18 @@ def _kept(state: Path) -> dict:
     return kept if isinstance(kept, dict) else {}
 
 
+_writing = threading.Lock()  # one change of app.json at a time: the window's calls each come in a thread of their own
+
+
 def _keep(state: Path, **values: object) -> None:
-    state.parent.mkdir(parents=True, exist_ok=True)
-    state.write_text(json.dumps(_kept(state) | values, indent=1) + "\n", encoding="utf-8")
+    """`values` over what `state` keeps (None: no longer kept), written whole or not at all: a level that can't be read
+    is Balanced, so a file emptied by a full disk had Auto Apply agree to what a Careful student kept to themselves."""
+    with _writing:
+        kept = {key: value for key, value in (_kept(state) | values).items() if value is not None}
+        state.parent.mkdir(parents=True, exist_ok=True)
+        part = state.with_name(state.name + ".new")
+        part.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
+        part.replace(state)
 
 
 def memory() -> int | None:
@@ -97,14 +102,7 @@ def workers(state: Path | None = None) -> int:
 
 def set_workers(count: int | None, state: Path | None = None) -> int:
     """Keep Settings' Worker count; None goes back to Automatic."""
-    path = state or STATE
-    if count is None:
-        kept = _kept(path)
-        kept.pop("workers", None)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
-    else:
-        _keep(path, workers=min(max(int(count), 1), MOST_WORKERS))
+    _keep(state or STATE, workers=None if count is None else min(max(int(count), 1), MOST_WORKERS))
     return workers(state)
 
 
@@ -118,10 +116,9 @@ def set_best_model(on: bool, state: Path | None = None) -> bool:
     return best_model(state)
 
 
-def safety_level(state: Path | None = None) -> str | None:
-    """The Safety level chosen (apply.safety): a Developer checkout's policies.yaml's, else the window's; None
-    until one is."""
-    return safety.level_of({} if build.STUDENT else _own_policies(), state or STATE)
+def safety_level(state: Path | None = None) -> str:
+    """The Safety level (apply.safety): a Developer checkout's policies.yaml's, else the window's, else the default."""
+    return safety.level_of({} if build.STUDENT else _own_policies(), state or STATE) or safety.DEFAULT
 
 
 def set_safety_level(level: str, state: Path | None = None) -> str:
@@ -280,15 +277,10 @@ class FirstRun:
         self._failed = ""  # why the last seed setup stopped
 
     def step(self) -> str:
-        """The first step not done: CHROME, SHOWN, SAFETY, SCREEN, SEED, or READY."""
+        """The first step not done: CHROME, SCREEN, SEED, or READY."""
         if self._chrome() is None:
             return CHROME
-        kept = self._kept()
-        if kept.get("disclosure") != DISCLOSURE:
-            return SHOWN
-        if safety_level(self._state) is None:
-            return SAFETY
-        if self._screen() is False and not kept.get("screen_asked"):
+        if self._screen() is False and not self._kept().get("screen_asked"):
             return SCREEN
         if self.seeding() or self._problem() is not None:
             return SEED
@@ -298,12 +290,6 @@ class FirstRun:
         """The step, and the seed's setup as the window shows it."""
         return {"step": self.step(), "lines": list(self._said), "running": self.seeding(),
                 "waiting": self._waiting, "failed": self._failed}
-
-    def accept(self) -> None:
-        self._keep(disclosure=DISCLOSURE)
-
-    def choose_safety(self, level: str) -> None:
-        set_safety_level(level, self._state)
 
     def allow_screen(self) -> None:
         self._ask()

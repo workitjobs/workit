@@ -788,8 +788,10 @@ Find files with a directory listing; these are the rules for where code goes.
   `hosts.py` `JOB_SYSTEMS`; any other is 422) and on again with `DELETE`,
   both behind `get_admin` (`WORKIT_ADMINS`, as fix reports). `GET
   /extension/config` is public and answers `{"disabled_job_systems":
-  [{"job_system", "name"}]}`; the extension reads it every 15 minutes and
-  fills none of them, with no Store release. The list lives in the database,
+  [{"job_system", "name", "link_pattern"}]}`; the extension reads it every 15
+  minutes and fills none of them, with no Store release. `link_pattern`
+  (`hosts.py`) is for a client with a link and no engine: WorkIt Auto Apply's
+  Find jobs, which offers none of their jobs. The list lives in the database,
   not in config: the backend's small settings are env vars
   (`app/config.py`), but changing one needs a redeploy
   (Infisical's `workit-prod/api`), and an admin must flip this in minutes. The queue

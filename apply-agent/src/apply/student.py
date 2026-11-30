@@ -1,5 +1,6 @@
 """The Student build's own path (KAN-723, W3): WorkIt Auto Apply is compiled from this module, with every module in
-`apply.build.DEVELOPER` left out. It fills and holds forms as `apply rehearse` does, and never submits.
+`apply.build.DEVELOPER` left out. It fills and holds forms as `apply rehearse` does, and submits only what the
+student approves (ADR 0006).
 
 `adapters()` gives a run everything outside Apply, with each developer part replaced by one that does nothing:
 no `claude -p` (no drive, no research), no Gmail, no notifications or phone push, and no Repairs. W5's window
@@ -185,7 +186,8 @@ def free(site) -> None:
 
 class Runs:
     """The window's runs (W5 step 4): each Start rehearses its links in the Workers and shows the run's own Apply
-    window, its tiles, while it goes. Apply never presses Submit: each form is held for the student."""
+    window, its tiles, while it goes. Each form is held for the student, and Apply presses Submit only once they
+    approve it (ADR 0006)."""
 
     def __init__(self, profile: ApplicantProfile, bank: AnswerBank,
                  make: Callable[[ApplicantProfile, AnswerBank], Adapters] = adapters,

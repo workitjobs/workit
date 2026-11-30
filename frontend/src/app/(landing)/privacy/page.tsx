@@ -195,13 +195,13 @@ export default function PrivacyPage() {
           write that application&apos;s essays and is not kept; each application you submit, with
           its questions and the answers the form sent (never a password or an SSN, but any
           self-identification answers it asked, such as gender or disability, are among them), which
-          WorkIt shows on that application&apos;s page; and your Auto Apply queue, as the Chrome
-          extension does; and, only when you send a report from the app&apos;s &ldquo;Report a
-          problem&rdquo; form, what you write there and, if you choose to include them, one
-          application&apos;s record and its step-by-step log, with your personal details hidden in
-          the log. If you allow it, we may email you about your report. We use a report only to fix
-          the problem it shows, and we delete it once that problem is fixed. The app sends no
-          analytics and no automatic crash reports.
+          WorkIt shows on that application&apos;s page; your Auto Apply queue, as the Chrome
+          extension does; the searches and filters you use in Find jobs; and, only when you send a
+          report from the app&apos;s &ldquo;Report a problem&rdquo; form, what you write there and,
+          if you choose to include them, one application&apos;s record and its step-by-step log,
+          with your personal details hidden in the log. If you allow it, we may email you about your
+          report. We use a report only to fix the problem it shows, and we delete it once that
+          problem is fixed. The app sends no analytics and no automatic crash reports.
         </li>
         <li>
           <strong>Your Answer bank.</strong> Your answers to short questions that forms ask once,

@@ -63,7 +63,9 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
 - The API checks the bearer token (`backend/app/deps.py`, `security.py`).
   `call(method, path, body)` sends one request as the student. On a 401 it
   refreshes one time and tries again. `applicant_id()` is the student's id
-  for the paths, read from `GET /auth/me` one time per client. Code outside
+  for the paths, read from `GET /auth/me` one time per client (`account()`).
+  `photo()` is their profile photo (`GET /applicants/{id}/avatar`, then its signed
+  Supabase link, with no session), for the window's profile menu. Code outside
   `WorkIt` uses only its public methods.
 - `workit.Stage` names WorkIt's application stages, and
   `workit.APPLIED_STAGES` is applied or later. Use them; do not write a
@@ -487,6 +489,9 @@ WorkIt one time per run or rehearsal, through `WorkIt.applications`.
   - Apply's Tracker (`tracker.json`) has a submitted row with the same
     Application ID or job;
   - a Record of the same Application has `after-submit.png`;
+  - a form of the same job was stopped in the last week after a Submit the
+    job site never confirmed (the open-forms list, `sent` with `let_go`):
+    it may have gone in;
   - an applied write for the same job still waits for WorkIt
     (`workit-queue.json`). WorkIt Auto Apply keeps no `tracker.json` and no
     Record past a submit (W11), so this is what knows a submit made while

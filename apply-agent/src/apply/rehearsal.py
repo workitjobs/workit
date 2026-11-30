@@ -128,6 +128,7 @@ READY = "ready to submit"
 SIGN_IN = "needs sign-in"
 FAILED = "failed"
 ALREADY = "already applied"  # the student applied to it before: its form was never opened (KAN-621)
+STOPPED_ONE, YOU_STOPPED = "skipped", "you stopped it"  # the student stopped this one application while it filled
 # How each job system shows that an application went in; any other, by its words.
 CONFIRMED = {"greenhouse": greenhouse.confirmed, "lever": lever.confirmed, "ashby": ashby.confirmed,
              "workday": workday.confirmed, "eightfold": eightfold.confirmed}
@@ -382,6 +383,7 @@ def rehearse(
     idle: set[threading.Thread] = set()
     waiting: dict[int, str] = dict(enumerate(urls))  # links not started yet, by tile: the window's "queued"
     dropped: set[int] = set()  # links taken out of the run before they started (remove)
+    let_go_of: set[int] = set()  # links whose form the student stopped, or isn't applying to
     # Each posting's tile in this run, by its key (workit.job_key): a link sent in again, as the same or another link
     # to that posting (a Greenhouse board's link, then its embed's), joins it no more (KAN-839).
     posted = {workit.job_key(url): n for n, url in reversed(list(enumerate(urls)))}
@@ -415,7 +417,7 @@ def rehearse(
     closed_to_new = threading.Event()  # Stop new ones only: no link waits to start, and none is taken in
 
     def stop(new_only: bool = False) -> None:
-        """End the run (Stop applying in the student's window): no link waiting starts, and each held page is let
+        """End the run (`apply window stop`): no link waiting starts, and each held page is let
         go, unsubmitted. A fill under way goes on to its own end, which never submits, unless the run's Workers
         close first. With `new_only` (Stop new ones only), only the links waiting go: a fill under way ends held
         as any does, and each held page stays the student's until they close it or stop the run."""
@@ -486,6 +488,7 @@ def rehearse(
         done = None
         first = []  # the link's first summary went to `finished` (at its first pause, else at its end)
         after = []  # how the hold of a pause ended, when Lisul didn't press Resume: AGAIN, or "" (closed)
+        may_be_in = False  # a Submit was pressed on its page, and nothing showed that it didn't go in (sending)
 
         def submitted(page) -> None:  # Lisul sent the form from the held page
             if done.saved is not None:  # what it sent, as the form showed it at the press, for the applied write
@@ -520,6 +523,13 @@ def rehearse(
             why = TURNED_DOWN.format(captcha.blocked(done.posting.company, done.posting.url, said))
             adapters.board.update(n, status="handoff", why=why, blocked=True, resume=None)
             out(" | ".join([done.posting.company or done.title or url, done.posting.title or done.title, why]))
+
+        def sending(now: bool, maybe: bool) -> None:
+            """A Submit was pressed on the held form, and the job site may still confirm it (`now`): Stop waits for
+            that. Once it won't, `maybe` says it may have gone in all the same; else nothing did."""
+            nonlocal may_be_in
+            may_be_in = now or maybe
+            adapters.board.update(n, sending=now, maybe_sent=may_be_in)
 
         def sent() -> None:  # Lisul pressed the held form's Submit: its Resume goes on no more, so the window says so
             adapters.board.resumed(n)  # a Resume pressed before it waits no more
@@ -616,7 +626,7 @@ def rehearse(
             adapters.board.update(n, again=True)
             auto = _Auto(done, adapters, profile, n, submitted_to or adapters.tracker)
             return {"fill_again": lambda: getattr(adapters.board, "fill_again_asked", lambda k: False)(n),
-                    "let_go": let_go,
+                    "let_go": let_go, "sending": sending,
                     "held": lambda: done.holding(), "dismiss": lambda: done.dismiss_holds(),
                     "note": lambda: (done.warning(), done.wrong()), "keep": keep,
                     "approve": lambda: auto.due(getattr(adapters.board, "submit_asked", lambda k: False)(n)),
@@ -631,7 +641,11 @@ def rehearse(
             so the next job opens even while this page is slow to let go (KAN-839)."""
             if not getattr(adapters.board, "let_go_asked", lambda k: False)(n):
                 return False
-            batch.done(url)  # not applying: no restart brings it back
+            let_go_of.add(n)
+            if may_be_in:  # never forgotten as unsent: filled again, it could go in twice (already_applied)
+                batch.note(url, status=batch.SENT, let_go=True)
+            else:
+                batch.done(url)  # not applying: no restart brings it back
             if build.STUDENT:  # and nothing of it stays on the Mac (W11)
                 from apply import (
                     local_data,  # here: local_data imports the worker, which imports this module's peers
@@ -753,8 +767,12 @@ def rehearse(
                     print(f"Couldn't close Browser {site.worker + 1}: {type(error).__name__}: {error}", file=sys.stderr)
 
         gate.acquire()
-        _after_the_limit(adapters)  # holding its Worker's turn: no form opens while the usage is limited
+        # Holding its Worker's turn: no form opens while the usage is limited. It ends once this job won't run.
+        _after_the_limit(adapters, lambda: stopped.is_set() or n in dropped)
         if not slot.held or not started(n):  # removed while it waited for its turn, or the run ended
+            with writing:
+                if not waiting:  # the last job the limit held up: nothing is paused now
+                    adapters.board.run(paused_until=None)
             gate.release()
             leave_room()
             start.leave(n)
@@ -884,7 +902,9 @@ def rehearse(
             raise Refused(f"Browser {worker + 1} isn't a running plain Worker: start one with `apply rehearse` "
                           "(worker_mode: plain), then send links into it.", 409)
         with writing:
-            if (same := posted.get(workit.job_key(url))) is not None and same not in dropped:
+            if (same := posted.get(workit.job_key(url))) is not None and same in let_go_of:
+                raise Refused("You stopped this one: this run takes it no more.", 409)
+            if same is not None and same not in dropped:
                 out(f"{url} | already in this run: it is the same posting, so it isn't taken twice")
                 return {"tile": same, "worker": worker, "already": True}
             n = adapters.board.add_tile(worker)
@@ -967,7 +987,7 @@ def rehearse(
     return ended
 
 
-def _after_the_limit(adapters: Adapters) -> None:
+def _after_the_limit(adapters: Adapters, ended: Callable[[], bool] = lambda: False) -> None:
     """Wait while a usage limit holds (the Student build's is WorkIt's Usage cap, ask_model.WorkItAsk.reading), the
     window saying until when. Without it, at the cap each link left opened its form, was refused at its first ask
     and ended paused, never started again.
@@ -975,9 +995,13 @@ def _after_the_limit(adapters: Adapters) -> None:
     It never raises. A reading that fails (a Developer checkout's `claude -p` logged out, or its probe refused) is
     no limit: the form's own calls say what is wrong, inside the link's try. Raised here, before that try, the
     link's thread ended holding its Worker's turn, and the run waited on its summary until Ctrl-C. Then the Answer
-    bank follows WorkIt's version, from the same reading (AnswerBank.follow, W11)."""
+    bank follows WorkIt's version, from the same reading (AnswerBank.follow, W11).
+
+    `ended()`, the job won't run (the student removed it, or stopped the run), ends the wait at once, with no reading
+    for the jobs behind it. It slept to the reset, deaf to both: a run stopped or emptied at the cap went on for
+    hours, holding its Worker's turn, and took in no other job (live, 2026-11-29)."""
     paused, version = False, None
-    while True:
+    while not ended():
         try:
             reading = adapters.usage.reading()
         except (SetupError, ClaudeError):
@@ -987,8 +1011,10 @@ def _after_the_limit(adapters: Adapters) -> None:
             break
         until = reading.resets_at or adapters.clock.now() + UNKNOWN_RESET_WAIT
         adapters.board.run(paused_until=until.isoformat(timespec="minutes"))
-        adapters.clock.sleep_until(until)
+        adapters.clock.sleep_until(until, ended)
         paused = True
+    if ended():
+        return  # another job may still wait for the reset, so the window goes on saying it is paused
     if paused:
         adapters.board.run(paused_until=None)
     adapters.answer_bank.follow(version)  # the link's form plans with WorkIt's bank as it is now (W11)
@@ -1228,6 +1254,11 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
                                                        anyway=bool(anyway), fetched=fetched, draft=draft),
                     signed_in=adapters.signed_in,
                 )
+                stuck.check()  # stopped as it ended: never shown, or told, as a form to submit
+            except stuck.LetGo:  # no Record and no Repair: hold() lets its page go before it lifts any guard
+                board.update(n, status=STOPPED_ONE, why=YOU_STOPPED)
+                # As a pause named it, when one did: its Record is kept under that company, and goes by it (local_data).
+                return Rehearsed(shown[-1].posting if shown else posting, STOPPED_ONE, YOU_STOPPED)
             except SetupError as error:  # the Mac's setup, not Apply's code: its one line says how to fix it
                 result = Result(Status.FAILED, f"setup: {error}")
             except BaseException as error:
@@ -2032,7 +2063,8 @@ class _Kept:
              changed: Callable[[], None] = lambda: None, override: Callable[[], bool] = lambda: False,
              heal: "Callable[[object, list[refused_submit.FieldError]], bool]" = lambda page, found: False,
              unsent: Callable[[str], None] = lambda why: None, code_given: Callable[[], str] = lambda: "",
-             code_said: Callable[[str], None] = lambda why: None, signing_in: bool = False) -> str:
+             code_said: Callable[[str], None] = lambda why: None, signing_in: bool = False,
+             sending: Callable[[bool, bool], None] = lambda now, maybe: None) -> str:
         """Each answer Lisul gives in the window meanwhile, of `answers()`,
         `fill(page, question, answer)` puts on the page. Keep the page open where it stopped until `release` is set or its
         window is closed. Apply is done with it, so it is Lisul's: the submit
@@ -2085,10 +2117,16 @@ class _Kept:
         `signing_in`: the page is held at a sign-in ("needs sign-in"), before any Submit: a code given then is the
         sign-in's (Oracle's "Confirm your identity"). Apply enters it with both guards on and presses that step's
         own Verify, never a Submit (code_box.sign_in), and `resume(page)` goes on with the fill once it is signed in.
+        `sending(now, maybe)` hears each time a Submit pressed on the page (theirs, or Apply's for them) starts or stops
+        waiting for the job system's confirmation: CONFIRM_S at most, and not past the form's own errors. `let_go()`
+        isn't asked meanwhile, nor once it went in: closed then, an application that went in would be forgotten.
         "" when the page closed, `release` was set or `let_go()` said so."""
-        if self._page is None or release.is_set():
+        if let_go() or self._page is None or release.is_set():  # let go while it filled: the guard never comes off
             return ""
         pressed, final, signing, again, hooks, regenerates = [], [], [], [], self._hooks, []
+        # When a Submit was pressed last (0: none, or nothing of it went in), whether the job site may still confirm it,
+        # and which press of Apply's own was counted.
+        submitted_at, flying, counted = [0.0], False, 0.0
 
         def heard(words: str, account: bool = False) -> None:
             if account:  # a sign-in, account or code step's press sends no application: Resume still goes on (KAN-781)
@@ -2097,8 +2135,13 @@ class _Kept:
                 pressed.append(words)
                 if FINAL.search(words):  # the form's own Submit: the form is his to send (KAN-690)
                     final.append(words)
+                    submitted_at[0] = time.monotonic()
             if code:
                 code.pressed(words)
+        def none_sent() -> None:  # the job site, or the form, showed that the Submit pressed sent nothing
+            nonlocal flying
+            submitted_at[0], flying = 0.0, False
+            sending(False, False)
         form_held = held  # the Pre-submit review's holds alone, which Send anyway lifts (a stay press's it doesn't)
         if keep:  # a stay press holds Submit too, until his Dismiss, which takes back both (apply.keepalive)
             held_by_form, dismiss_form = held, dismiss
@@ -2179,9 +2222,19 @@ class _Kept:
                     blocked, self._dismissed = False, True
                     applied_dismissed(self._page)
                     hand_over()
+                if not kept:
+                    if (newest := max(pressing, coding)) > counted:  # Apply's own press, once
+                        submitted_at[0], counted = newest, newest
+                    began, age = submitted_at[0], time.monotonic() - submitted_at[0]
+                    if flying and age > HEAL_AFTER_S and refused_submit.errors(self._page) \
+                            and not _confirmed(self._page, job_system):
+                        none_sent()  # the form's own errors: only a new press may go in
+                    elif flying != (waits := bool(began) and age <= CONFIRM_S):
+                        flying = waits
+                        sending(waits, True)
                 if again or (fill_again() and not pressed):
                     return AGAIN
-                if let_go():  # Not applying to this one: let go, as if its window closed
+                if not (flying or kept) and let_go():  # Not applying to this one: let go, as if its window closed
                     return ""
                 if approve():
                     if override() and holding and (now := held()) != holding:
@@ -2213,6 +2266,7 @@ class _Kept:
                         and (said := refused_submit.new_site_error(self._page, site_said))
                         and not _confirmed(self._page, job_system)):
                     pressing = 0.0  # the site's own toast: nothing went in, read at once, as it goes within seconds
+                    none_sent()
                     unsent((OTHER_TAB_REFUSED if refused_submit.OTHER_TAB.search(said) else SITE_REFUSED).format(said=said))
                 if pressing and not kept and not told and not turned_down and code_box.new_boxes(self._page, codes):
                     pressing = 0.0  # a code step: it went on, and the code is asked for (code), not handed over
@@ -2233,8 +2287,10 @@ class _Kept:
                             heard(unsure.words)
                             pressing = time.monotonic()
                         except Exception:
+                            none_sent()
                             unsent(REFUSED.format(said=refused_submit.words(found)))
                     else:
+                        none_sent()
                         unsent((STILL_REFUSED if retried else REFUSED).format(said=refused_submit.words(found)))
                 if (given := code_given()) and signing_in and not (pressed or kept or blocked):
                     try:  # the sign-in's code: no application is sent, so no Submit is held for it (KAN-781)
@@ -2289,6 +2345,7 @@ class _Kept:
                 if pressing and not kept and not told and not turned_down and time.monotonic() - pressing > CONFIRM_S:
                     pressing = 0.0
                     if never_sent(self._page, pressed_on):  # nothing went in: the student's to send, never marked sent
+                        none_sent()
                         unsent(NOT_SENT)
                     else:
                         approved(UNCONFIRMED, True)
@@ -2340,6 +2397,7 @@ class _Kept:
                     challenged()
                 if pressed and not kept and not turned_down and (why := captcha.blocks(self._page)):
                     turned_down = True
+                    none_sent()
                     refused(why)
                 if (pressed or signing or unheard) and not kept and _confirmed(self._page, job_system):
                     kept = True

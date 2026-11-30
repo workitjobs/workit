@@ -1649,6 +1649,19 @@ _TEMPLATE = r"""
       return apply(beacon, this, arguments.length > 1 ? [u, sent] : [u]);
     };
   }
+  // A send the browser keeps and makes by itself later, or as the page closes (the review of KAN-957): no listener is
+  // left to judge it as it goes, and Playwright routes none of it. So none is kept while the guard is on, whatever its
+  // body says, refused as the browser refuses one past its quota, which a page must expect. Only the application's is
+  // noted: a page's own analytics kept for later is no press of anyone's, and no Handoff.
+  const later = W.fetchLater;
+  if (typeof later === 'function') defineProp(W, 'fetchLater', {value: function fetchLater(input, init) {
+    if (lifted()) return apply(later, this, arguments);
+    let request = null;
+    try { request = arguments.length > 1 ? new Req(input, init) : new Req(input); } catch (e) {}
+    const method = request === null ? '' : reqMethod(request), url = request === null ? '' : reqUrl(request);
+    if (isFinal(method, url, null)) note(named(method, url));
+    throw new DOMExc('Blocked by the @NAME@', 'QuotaExceededError');
+  }, writable: true, configurable: true});
 
   // Uploads (KAN-795): a file goes only to the form's own site (apply.upload_origin). A frame that may not take one
   // (another site's: an ad, a widget, a hostile page's trap, any frame under one, or a pop-up a frame opened) is

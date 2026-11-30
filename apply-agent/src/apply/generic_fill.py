@@ -34,7 +34,7 @@ from pathlib import Path
 
 from playwright.sync_api import Page
 
-from apply import captcha, description, fill_engine, form_tree, upload_origin
+from apply import captcha, description, fill_engine, form_tree, stuck, upload_origin
 from apply.account_pages import SENDS
 from apply.adapters import JobSite, SetupError, UsageLimitHit
 from apply.attach import RESUME, attach_resume, clear_pop_up
@@ -215,6 +215,7 @@ class GenericFiller:
                 value = answers.get(name)
                 if value is None or value == "" or value == []:
                     continue
+                stuck.check()
                 self._fill_one(page, name, labels.get(name, field.label), field, value)
             self._check_step(page, here)
             nxt = self._next(page)
@@ -227,6 +228,7 @@ class GenericFiller:
                 raise Handoff(TOO_MANY_STEPS)
             if _submits_a_sending_form(page, nxt):
                 raise Handoff(SENDING_FORM.format(nxt, self._steps))
+            stuck.check()
             press_step(page, self._guard, nxt)
             self._guard.arm()  # press_step rests the guard once its press is done: driving again
             self._blocked()

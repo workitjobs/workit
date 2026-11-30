@@ -49,7 +49,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from apply import asking, tracker
+from apply import asking, stuck, tracker
 from apply.adapters import JobSite, SetupError
 from apply.answer_bank import AnswerBank
 from apply.model import (
@@ -694,7 +694,8 @@ def forget_drafts(page: Page, site: Site) -> None:
 
 def call(page: Page, name: str, *args):
     """`FillEngine[name](*args)` in the page, and what it returns. The engine's
-    NoForm, Handoff and FillError raise Apply's own."""
+    NoForm, Handoff and FillError raise Apply's own. A fill the student stopped ends here (stuck.check)."""
+    stuck.check()
     for attempt in range(CALLS):
         try:
             if hasattr(page, "engine_call"):  # a plain Worker's page (apply.plain.page): the extension's own engine.call

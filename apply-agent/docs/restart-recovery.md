@@ -64,7 +64,8 @@ changes: as the form starts filling, at each pause, as it goes on, and as each f
 
 - **A form leaves it** when the job system confirms that Lisul's own Submit went in
   (`rehearsal`'s `submitted`), and when the already-applied check finds he applied before (KAN-621).
-  A Submit press with no confirmation yet is `sent`: it stays, his.
+  A Submit press with no confirmation yet is `sent`: it stays, his, and so does one he stopped then
+  (`let_go`), so the already-applied check knows it may have gone in.
 - **A form stays** when Lisul closes its tab, when Apply stops (Ctrl-C, SIGTERM, a crash) and when
   the Mac restarts. `apply reopen` brings it back (KAN-720).
 - **One lock** (`open-forms.lock`, `apply.locks`) for every process on the data folder, and each write

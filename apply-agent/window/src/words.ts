@@ -20,7 +20,7 @@ const SAID: [RegExp, string | ((raw: string) => string)][] = [
   [/^That form isn't held for you now/, "That form is closed now, so it can't be tried again."],
   [/^(No such |Not an? )/, "That didn't work. Try again."],
   [/couldn't read your queue/, "We couldn't read your Auto Apply queue on WorkIt. Paste a job's link instead."],
-  [/^A run is going/, "WorkIt is already applying. Stop it first, or wait until it's done."],
+  [/^A run is going/, "WorkIt is already applying. Stop each application in the Apply tab first, or wait until it's done."],
   [/^The run stopped: /, "Applying stopped because something went wrong. Press Start to try again."],
   [/^Google Chrome isn't installed/, "Google Chrome isn't installed. Get it from google.com/chrome, then press Start again."],
 ];

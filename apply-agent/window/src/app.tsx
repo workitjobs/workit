@@ -1,17 +1,21 @@
 // The window: one screen that answers "what do I do now?".
-import { ArrowClockwiseIcon, ArrowSquareOutIcon, CheckIcon, GearSixIcon, ListChecksIcon, MagnifyingGlassIcon, NotebookIcon, PlusIcon, StopCircleIcon, XIcon } from "@phosphor-icons/react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowClockwiseIcon, ArrowSquareOutIcon, CheckIcon, CursorClickIcon, ListChecksIcon, MagnifyingGlassIcon, NotebookIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { AccountMenu } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
-import { AnswerBank } from "./answers.tsx";
+import { AnswersPage } from "./answers.tsx";
 import type { AppliedJob, App as AppMethods, Bridge, Queued, Usage } from "./bridge.ts";
 import { TodoCard } from "./cards.tsx";
 import { Find } from "./find.tsx";
+import { LiveForm } from "./live.tsx";
+import { Progress } from "./progress.tsx";
 import { Report } from "./report.tsx";
 import { topOnSwitch } from "./scroll.ts";
+import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
-import { Button, Logo, cx, pressed } from "./ui.tsx";
-import { type Job, type View, type Waits, addsJobs, findsJobs, joinedWords, appliedJobs, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, WAITING_FOR_SCREEN, startWords, stopActions, submittedLine, stopWords, usageLine, usedShare, view, needsYou, runLine, working } from "./view.ts";
+import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
+import { type Job, type Place, type View, type Waits, addsJobs, fixes, findsJobs, joinedWords, appliedJobs, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 import { said } from "./words.ts";
 
 type Fail = (message: string) => void;
@@ -19,7 +23,8 @@ type Fail = (message: string) => void;
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
   const [app, setApp] = useState<AppMethods>({});
-  const [page, setPage] = useState<"home" | "applied" | "add" | "find" | "answers" | "todos">("home");
+  const [page, setPage] = useState<"home" | "progress" | "applied" | "add" | "find" | "answers" | "todos" | "settings">("home");
+  const [openAt, setOpenAt] = useState(""); // the to-do Find jobs opened home at, by its key
   const [todosOn, setTodosOn] = useState(false); // the developer to-do tracker's flag is on (apply.todos)
   const [toast, setToast] = useState("");
   const [lost, setLost] = useState(false); // /state's last ask got no answer: Apply stopped, or is restarting
@@ -39,7 +44,26 @@ export function App({ bridge }: { bridge: Bridge }) {
     const t = setTimeout(() => setToast(""), 5000);
     return () => clearTimeout(t);
   }, [toast]);
+  const settings = useSettings(app, setToast, page === "settings");
   const v = useMemo(() => state && view(state), [state]);
+  // The form whose live view is open, by its job: kept here, not on its card, so a new to-do that takes the card's place
+  // never closes it under the student's hands.
+  const [looking, setLooking] = useState("");
+  const looked = v && [...v.todo, ...v.working, ...v.stopped].find((j) => j.key === looking && (j.held || j.letGo)); // its form is open: filling, at a captcha, or held
+  const look = app.frames && ((job: Job) => setLooking(job.key));
+  useEffect(() => {
+    if (!v || !looking || looked) return;
+    const sent = v.applied.find((j) => j.key === looking);
+    if (sent) setToast(`${sent.company}: submitted.`);
+    setLooking(""); // sent, stopped, or its form closed
+  }, [v, looking, looked]);
+  // The live view brought its form's tab forward: the one being filled in the same Worker comes back once it closes, or
+  // its screen stays as it was.
+  const filling = useRef<Job[]>([]);
+  filling.current = v?.working ?? [];
+  useEffect(() => {
+    if (looked) return () => filling.current.forEach((j) => j.worker !== undefined && bridge.input(j.worker, { type: "front" }).catch(() => {}));
+  }, [looked?.key]);
   useEffect(() => {
     if (v) document.title = v.todo.length ? `WorkIt Auto Apply (${v.todo.length})` : "WorkIt Auto Apply";
   }, [v]);
@@ -50,6 +74,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (v?.running && !wasRunning.current && (page === "add" || page === "find")) setPage("home");
     if (v) wasRunning.current = v.running;
   }, [v?.running, page]);
+  useEffect(() => void (page !== "home" && setOpenAt("")), [page]);
   // Each page opens at its top, never at the last page's scroll (scroll.ts). Before paint, so it never flashes.
   const [toTop] = useState(() => topOnSwitch(window));
   useLayoutEffect(() => toTop(page), [toTop, page]);
@@ -58,9 +83,11 @@ export function App({ bridge }: { bridge: Bridge }) {
   // Add jobs brings it back once there is something else to show.
   const first =
     !!app.queue &&
+    page !== "progress" &&
     page !== "applied" &&
     page !== "answers" &&
     page !== "todos" &&
+    page !== "settings" &&
     (page === "add" || page === "find" || (!v.todo.length && !v.working.length && !v.queued && !v.applied.length && !v.stopped.length));
   const add = () => setPage("add");
   // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches; the queue and a
@@ -68,13 +95,18 @@ export function App({ bridge }: { bridge: Bridge }) {
   const finds = !!app.matches && page !== "add";
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-10 flex h-13 items-center gap-2 border-b border-border bg-app/90 pr-5 pl-21 backdrop-blur">
-        <button className="flex cursor-pointer items-center gap-2 font-semibold" onClick={() => setPage("home")}>
+      {/* A form open over the page has every press and key: Tab never reaches a button behind it. */}
+      <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-2 border-b border-border bg-app/90 pr-5 pl-(--lights) backdrop-blur">
+        <button className="flex cursor-pointer items-center gap-2 font-semibold whitespace-nowrap" onClick={() => setPage("home")}>
           <span className="grid size-5.5 place-items-center rounded-control bg-brand text-note text-on-brand">W</span>
           WorkIt Auto Apply
         </button>
-        <nav className="ml-auto flex items-center gap-1 text-note">
-          {v.running && !first && <Stop v={v} bridge={bridge} fail={setToast} />}
+        <Mode app={app} settings={settings} />
+        {/* With the developer's To-dos, the smallest window has no room for the icons too. */}
+        <nav className={cx("ml-auto flex items-center gap-1 text-note", todosOn && "max-lg:[&_svg]:hidden")}>
+          <Button tone="quiet" className={cx("h-8 px-3", page === "progress" && "bg-hover text-ink")} onClick={() => setPage(page === "progress" ? "home" : "progress")}>
+            Apply
+          </Button>
           {findsJobs(!!app.start, !!app.matches) && (
             <Button tone="quiet" className={cx("h-8 px-3", first && finds && "bg-hover text-ink")} onClick={() => setPage("find")}>
               <MagnifyingGlassIcon className="size-4" /> Find jobs
@@ -98,14 +130,11 @@ export function App({ bridge }: { bridge: Bridge }) {
               <ListChecksIcon className="size-4" /> To-dos
             </Button>
           )}
-          {app.settings && (
-            <Button tone="quiet" className="h-8 px-3" onClick={() => app.settings!().catch((e: Error) => setToast(e.message))}>
-              <GearSixIcon className="size-4" /> Settings
-            </Button>
-          )}
         </nav>
+        <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} fail={setToast} />
       </header>
-      <main className={cx("mx-auto flex flex-col px-6 pb-16", first && finds ? "max-w-3xl pt-6" : "max-w-window pt-12")}>
+      {/* Every page fills the window, at one width. */}
+      <main inert={!!looked} className={cx("flex flex-col px-6 pb-16", first && finds ? "pt-3" : "pt-10")}>
         <Limit app={app} run={state?.run} filling={v.working.map((j) => j.key).join("\n")} />
         {lost && (
           <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-note text-ink-meta">
@@ -113,20 +142,25 @@ export function App({ bridge }: { bridge: Bridge }) {
           </p>
         )}
         {page === "answers" ? (
-          <AnswerBank bridge={bridge} />
+          <AnswersPage bridge={bridge} />
         ) : page === "todos" && todosOn ? (
           <Todos app={app} fail={setToast} />
+        ) : page === "settings" ? (
+          <Settings app={app} settings={settings} fail={setToast} />
+        ) : page === "progress" ? (
+          <Progress v={v} bridge={bridge} app={app} look={look} looking={!!looked} fail={setToast} add={findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : app.queue && addsJobs(v, !!app.start) ? add : undefined} />
         ) : page === "applied" ? (
           <Applied jobs={v.applied} app={app} />
         ) : first && finds ? (
-          <Find app={app} queue={v.running ? undefined : add} joined={v.running ? (n) => (setPage("home"), setToast(joinedWords(n))) : undefined} />
+          <Find app={app} v={v} open={(key) => (setOpenAt(key), setPage("home"))} queue={v.running ? undefined : add} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
         ) : first ? (
           <Start app={app} back={page === "add" ? () => setPage("home") : undefined} />
         ) : (
-          <Home v={v} bridge={bridge} app={app} fail={setToast} add={app.queue && addsJobs(v, !!app.start) ? add : undefined} applied={() => setPage("applied")} />
+          <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} add={app.queue && addsJobs(v, !!app.start) ? add : undefined} applied={() => setPage("applied")} />
         )}
       </main>
-      {toast && <div role="alert" className="rise fixed right-4 bottom-4 rounded-card bg-ink px-4 py-2.5 text-note text-on-brand shadow-lift">{toast}</div>}
+      {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
+      {toast && <div role="alert" className="rise fixed right-4 bottom-4 z-40 rounded-card bg-ink px-4 py-2.5 text-note text-on-brand shadow-lift">{toast}</div>}
     </div>
   );
 }
@@ -145,48 +179,7 @@ function Connecting({ lost }: { lost: boolean }) {
   );
 }
 
-// Stop applying: asked once more, naming the filled forms a full Stop closes. Nothing is submitted. While jobs wait to
-// start, Stop new ones only comes first: none of them starts, and every filled form stays open (`stopWords`). A full
-// Stop ends the run; app_window.Bridge then shows the queue again (the page reloads).
-function Stop({ v, bridge, fail }: { v: View; bridge: Bridge; fail: Fail }) {
-  const [step, setStep] = useState<"idle" | "asking" | "stopping">("idle");
-  const words = stopWords(v);
-  const stop = (newOnly: boolean) => {
-    setStep("stopping");
-    bridge.stop(newOnly).then(
-      () => newOnly && (setStep("idle"), fail(v.held ? "No new jobs will start. Your filled forms stay open." : "No new jobs will start.")),
-      (e: Error) => (setStep("idle"), fail(e.message)),
-    );
-  };
-  if (step === "idle")
-    return (
-      <Button tone="quiet" className="h-8 px-3" onClick={() => setStep("asking")}>
-        <StopCircleIcon className="size-4" /> Stop applying
-      </Button>
-    );
-  return (
-    <span role="group" aria-label="Stop applying" className="flex items-center gap-1">
-      <span className="px-1 text-ink-meta">{step === "stopping" ? "Stopping…" : words.ask}</span>
-      {step === "asking" && (
-        <>
-          {words.newOnly && (
-            <Button tone="primary" className="h-8 px-3" onClick={() => stop(true)}>
-              {words.newOnly}
-            </Button>
-          )}
-          <Button tone={words.newOnly ? "secondary" : "primary"} className="h-8 px-3" onClick={() => stop(false)}>
-            {words.all}
-          </Button>
-          <Button tone="quiet" className="h-8 px-3" onClick={() => setStep("idle")}>
-            Keep going
-          </Button>
-        </>
-      )}
-    </span>
-  );
-}
-
-// Today's usage: a bar of the share of the Usage cap used, never a token count. It is read each minute, and again
+// Today's AI Usage: a bar of the share of the Usage cap used, never a token count. It is read each minute, and again
 // whenever a form leaves "Still working on" (`filling` changes), so the bar moves on by what that form used. A failed
 // reading keeps the last one, so a WorkIt hiccup doesn't make the bar vanish; a reading from before a newer one
 // started is dropped (`live`), so a slow one can't move the bar back. From 80% the words say so; at the cap (or a run
@@ -215,10 +208,10 @@ function Limit({ app, run, filling }: { app: AppMethods; run?: Run; filling: str
       {usage && (
         <section className="order-last mt-12 border-t border-border pt-4">
           <div className="flex items-baseline justify-between gap-4 text-note text-ink-meta">
-            <span>Today's usage</span>
+            <span>Today's AI Usage</span>
             <span>{usageLine(usage)}</span>
           </div>
-          <div role="progressbar" aria-label="Today's usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border">
+          <div role="progressbar" aria-label="Today's AI Usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border">
             <span className={cx("block h-full rounded-full transition-[width] duration-700", share >= 80 ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
           </div>
           {!reached && line && <p role="status" className="mt-1.5 text-note text-ink-meta">{line}</p>}
@@ -226,16 +219,6 @@ function Limit({ app, run, filling }: { app: AppMethods; run?: Run; filling: str
       )}
     </>
   );
-}
-
-// The time now, again each 30 s, so each "12 min" on the page keeps counting.
-function useNow(): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
-  }, []);
-  return now;
 }
 
 // Every to-do in one list, under the card, so the one to act on comes first and the rest stay in sight: a row jumps
@@ -263,19 +246,24 @@ function Needs({ v, at, go, now }: { v: View; at: number; go: (at: number) => vo
   );
 }
 
-function Home({ v, bridge, app, fail, add, applied }: { v: View; bridge: Bridge; app: AppMethods; fail: Fail; add?: () => void; applied: () => void }) {
+function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; openAt: string; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail; add?: () => void; applied: () => void }) {
   const submitted = !v.todo.length && !v.working.length && !v.queued ? submittedLine(v) : "";
   // Which to-do is on top. Skip moves it to the next one; a done one leaves the pile by itself.
-  const [at, setAt] = useState(0);
-  const i = v.todo.length ? at % v.todo.length : 0;
+  const [top, setTop] = useState<Place>({ key: openAt, at: 0 });
+  const i = placeOf(v.todo, top);
+  const go = (to: number) => setTop({ key: v.todo[to % v.todo.length].key, at: to % v.todo.length });
+  useEffect(() => {
+    const job = v.todo[i];
+    if (job && (job.key !== top.key || i !== top.at)) setTop({ key: job.key, at: i });
+  }, [v, i, top]);
   const more = v.todo.length > 1;
   const now = useNow();
   useEffect(() => {
     if (!more) return;
-    const down = (e: KeyboardEvent) => pressed(e, 0) === "skip" && setAt(i + 1);
+    const down = (e: KeyboardEvent) => pressed(e, 0) === "skip" && go(i + 1);
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
-  }, [more, i]);
+  }, [more, i, v]);
   return (
     <>
       <h1 className="text-heading">{headline(v)}</h1>
@@ -283,9 +271,9 @@ function Home({ v, bridge, app, fail, add, applied }: { v: View; bridge: Bridge;
       {v.todo.length ? (
         <>
           <div className="mt-5">
-            <TodoCard job={v.todo[i]} bridge={bridge} app={app} at={i} of={v.todo.length} skip={() => setAt(i + 1)} fail={fail} />
+            <TodoCard job={v.todo[i]} bridge={bridge} app={app} look={look} at={i} of={v.todo.length} skip={() => go(i + 1)} fail={fail} />
           </div>
-          {more && <Needs v={v} at={i} go={setAt} now={now} />}
+          {more && <Needs v={v} at={i} go={go} now={now} />}
         </>
       ) : (
         <div className="rise mt-6 flex items-center gap-4 rounded-shell border border-border bg-panel px-6 py-5">
@@ -318,9 +306,13 @@ function Home({ v, bridge, app, fail, add, applied }: { v: View; bridge: Bridge;
       {(v.working.length > 0 || v.queued > 0 || v.waiting.length > 0) && (
         <section className="mt-10">
           <h3 className="mb-2 text-note font-semibold text-ink-meta">Still working on</h3>
-          {v.working.map((job) => (
-            <Row key={job.key} job={job} watch={app.frames} now={now} />
-          ))}
+          {v.working.length > 0 && (
+            <Rows>
+              {v.working.map((job) => (
+                <Row key={job.key} job={job} look={look} now={now} />
+              ))}
+            </Rows>
+          )}
           {v.queued > 0 && <p className="px-0.5 pt-2 text-note text-ink-meta">and {v.queued} more waiting to start</p>}
           {v.full && (
             <p className="px-0.5 pt-1 text-note text-ink-meta">
@@ -328,17 +320,23 @@ function Home({ v, bridge, app, fail, add, applied }: { v: View; bridge: Bridge;
               submit, let go of, or close one.
             </p>
           )}
-          {v.waiting.map((w) => (
-            <Waiting key={w.link} job={w} bridge={bridge} fail={fail} />
-          ))}
+          {v.waiting.length > 0 && (
+            <Rows className="mt-3">
+              {v.waiting.map((w) => (
+                <Waiting key={w.link} job={w} bridge={bridge} fail={fail} />
+              ))}
+            </Rows>
+          )}
         </section>
       )}
       {v.stopped.length > 0 && (
         <section className="mt-10">
           <h3 className="mb-2 text-note font-semibold text-ink-meta">Didn't go through</h3>
-          {v.stopped.map((job) => (
-            <Stopped key={job.key} job={job} bridge={bridge} app={app} fail={fail} />
-          ))}
+          <Rows>
+            {v.stopped.map((job) => (
+              <Stopped key={job.key} job={job} bridge={bridge} app={app} look={look} fail={fail} />
+            ))}
+          </Rows>
         </section>
       )}
     </>
@@ -347,7 +345,7 @@ function Home({ v, bridge, app, fail, add, applied }: { v: View; bridge: Bridge;
 
 // A job that failed or was skipped, with why, and Try again where Apply still holds its form to fill anew. Once
 // pressed, the job moves to "Still working on" as Apply starts filling it.
-function Stopped({ job, bridge, app, fail }: { job: Job; bridge: Bridge; app: AppMethods; fail: Fail }) {
+function Stopped({ job, bridge, app, look, fail }: { job: Job; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail }) {
   const [trying, setTrying] = useState(false);
   const retry = () => {
     setTrying(true);
@@ -371,6 +369,11 @@ function Stopped({ job, bridge, app, fail }: { job: Job; bridge: Bridge; app: Ap
       </div>
       {(finish || site) && (
         <div className="mt-1.5 flex flex-wrap gap-2 pl-11">
+          {finish && look && (
+            <Button tone="quiet" className="h-8 px-3 text-note" onClick={() => look(job)}>
+              <CursorClickIcon className="size-3.5" /> Finish it here
+            </Button>
+          )}
           {finish && (
             <Button tone="quiet" className="h-8 px-3 text-note" onClick={() => bridge.open(job.worker!).catch((e: Error) => fail(e.message))}>
               <ArrowSquareOutIcon className="size-3.5" /> Open the form and finish it yourself
@@ -387,6 +390,10 @@ function Stopped({ job, bridge, app, fail }: { job: Job; bridge: Bridge; app: Ap
     </div>
   );
 }
+
+// A list of jobs in a box, a line between each two: a row runs across the whole window, and the line is what leads the
+// eye from a company to its status.
+const Rows = ({ className, children }: { className?: string; children: ReactNode }) => <div className={cx("divide-y divide-border overflow-hidden rounded-card border border-border bg-panel px-4", className)}>{children}</div>;
 
 // A job not started yet. Remove takes it out of this run; it leaves the list once Apply drops it.
 function Waiting({ job, bridge, fail }: { job: Waits; bridge: Bridge; fail: Fail }) {
@@ -410,11 +417,9 @@ function Waiting({ job, bridge, fail }: { job: Waits; bridge: Bridge; fail: Fail
 }
 
 // `app` on the Applied page, where a submitted Application has Report a problem; none for a job still being filled.
-// `watch`, on a job still being filled: Watch shows its form as the Worker's Chrome has it now.
-function Row({ job, app, watch, now = Date.now() }: { job: Job; app?: AppMethods; watch?: AppMethods["frames"]; now?: number }) {
+// `look`, on a job still being filled: Watch opens its form's live view.
+function Row({ job, app, look, now = Date.now() }: { job: Job; app?: AppMethods; look?: (job: Job) => void; now?: number }) {
   const submitted = job.status === "submitted";
-  const [watching, setWatching] = useState(false);
-  const live = !!watch && job.worker !== undefined && !submitted;
   return (
     <div className="py-2.5">
       <div className="flex items-center gap-3">
@@ -429,9 +434,9 @@ function Row({ job, app, watch, now = Date.now() }: { job: Job; app?: AppMethods
           </span>
         ) : (
           <span className="w-36 text-right">
-            {live && (
-              <button onClick={() => setWatching(!watching)} className="mb-1 text-note font-semibold text-brand-ink hover:underline">
-                {watching ? "Hide" : "Watch"}
+            {look && job.worker !== undefined && (
+              <button onClick={() => look(job)} className="mb-1 text-note font-semibold text-brand-ink hover:underline">
+                Watch
               </button>
             )}
             <span className="block text-note text-ink-meta">{working(job, now)}</span>
@@ -447,36 +452,6 @@ function Row({ job, app, watch, now = Date.now() }: { job: Job; app?: AppMethods
         )}
       </div>
       {app && <Under job={job} app={app} />}
-      {live && watching && <Live tile={job.worker!} frames={watch!} />}
-    </div>
-  );
-}
-
-// A form as its Worker's Chrome shows it, newest screen first: each call waits for a newer one than it has.
-function Live({ tile, frames }: { tile: number; frames: NonNullable<AppMethods["frames"]> }) {
-  const [shot, setShot] = useState("");
-  useEffect(() => {
-    let on = true;
-    const seen: Record<number, number> = {}; // every tile's last screen, or each call answers at once with the others'
-    (async () => {
-      while (on) {
-        const found = await frames(seen).catch(() => []);
-        if (!on) return;
-        for (const f of found) seen[f.tile] = f.number;
-        const mine = found.find((f) => f.tile === tile);
-        if (mine) setShot(`data:image/jpeg;base64,${mine.jpeg}`);
-        if (!found.length) await new Promise((r) => setTimeout(r, 500));
-      }
-    })();
-    return () => void (on = false);
-  }, [tile, frames]);
-  return (
-    <div className="mt-3 overflow-hidden rounded-card border border-border bg-panel">
-      {shot ? (
-        <img src={shot} alt="The form as it's being filled" className="block w-full" />
-      ) : (
-        <p className="px-4 py-10 text-center text-note text-ink-meta">{WAITING_FOR_SCREEN}</p>
-      )}
     </div>
   );
 }
@@ -596,15 +571,17 @@ function Start({ app, back }: { app: AppMethods; back?: () => void }) {
           />
         </>
       )}
-      <Button tone="primary" size="lg" className="mt-6 w-full" disabled={started || !links.length} onClick={start}>
-        {startWords(links.length)}
-      </Button>
+      <div className="mt-6 flex justify-center">
+        <Button tone="primary" size="lg" className="min-w-80" disabled={started || !links.length} onClick={start}>
+          {startWords(links.length)}
+        </Button>
+      </div>
       {why && (
         <p role="alert" className="mt-3 text-center text-note text-ink-meta">
           {why}
         </p>
       )}
-      <p className="mt-4 text-center text-note text-ink-meta">WorkIt never presses Submit for you.</p>
+      <p className="mt-4 text-center text-note text-ink-meta">WorkIt submits a form only after you approve it.</p>
       {back && !started && (
         <div className="mt-6 text-center">
           <Button tone="quiet" onClick={back}>
@@ -629,7 +606,11 @@ function Applied({ jobs, app }: { jobs: Job[]; app: AppMethods }) {
       <h1 className="text-heading">Applied</h1>
       <p className="mt-1 text-body text-ink-meta">Everything you submitted, today and before. It's in your Tracker on WorkIt too.</p>
       <div className="mt-6">{all.length ? (
-          all.map((job) => <Row key={job.key} job={job} app={app} />)
+          <Rows>
+            {all.map((job) => (
+              <Row key={job.key} job={job} app={app} />
+            ))}
+          </Rows>
         ) : (
           <p className={cx("text-ink-meta", earlier === undefined && "animate-pulse")}>{earlier === undefined ? "Finding what you applied to…" : "Nothing submitted yet."}</p>
         )}</div>

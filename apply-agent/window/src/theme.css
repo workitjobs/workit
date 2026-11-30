@@ -23,6 +23,8 @@
   --color-border: #e8e8e8;
   --color-border-surface: #d9d9d9;
   --color-border-control: #929292;
+  --color-border-strong: #dee5ee;
+  --color-well: #f5f5f5;
 
   --color-ink: #121a28;
   --color-ink-muted: #3b3e46;
@@ -40,19 +42,27 @@
   --color-positive: #17b076;
   --color-positive-ink: #107a52;
   --color-positive-tint: #e3f7f0;
+  --color-warning: #8a5a00;
   --color-warning-deep: #a16207;
   --color-warning-tint: #fdf0d9;
   --color-warning-fill: #f2a516;
+  --color-danger: #c02a3d;
+  --color-danger-tint: #fce9eb;
   --color-advanced: #2f5fd6;
   --color-advanced-tint: #e3ebff;
   --color-updates-ink: #a01f81;
   --color-inert-tint: #e8ecef;
+  --color-match-excellent: #139564;
+  --color-match-good: #b98600;
+  --color-match-fair: #d9620d;
+  --color-match-weak: #c02a3d;
   /* The window's own: a company tile's pink, beside the website's tints above. */
   --color-updates-tint: #fbe7f3;
 
   --radius-control: 0.5rem;
   --radius-card: 0.625rem;
   --radius-shell: 1.25rem;
+  --shadow-panel: 0 1px 2px rgb(18 26 40 / 0.05);
   --shadow-lift: 0 2px 4px rgb(18 26 40 / 0.04), 0 10px 24px rgb(18 26 40 / 0.08);
 
   /* The type scale (frontend/docs/design.md, Legibility): each kind of text has one size. */
@@ -74,11 +84,14 @@
   --text-heading--line-height: 2rem;
   --text-heading--font-weight: 700;
   --text-heading--letter-spacing: -0.02em;
-
-  /* The window's own: its one column, narrower than any of the website's pages. */
-  --container-window: 37.5rem;
 }
 
+/* The window's one bar: its height, and where the header starts past the Mac's close, minimize and zoom buttons. The
+ * window says both (apply/title_bar.py); these are for a window that has a title bar of its own. */
+:root {
+  --bar: 3.25rem;
+  --lights: 1.25rem;
+}
 html,
 body {
   background: var(--color-app);

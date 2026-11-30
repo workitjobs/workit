@@ -1,5 +1,5 @@
-"""WorkIt Auto Apply's first run (KAN-858, W5 step 3): Chrome, the disclosure and license, the Safety level,
-Screen Recording, then the seed, one step at a time, with fakes for each check. No window and no browser: in CI."""
+"""WorkIt Auto Apply's first run (KAN-858, W5 step 3): Chrome, Screen Recording,
+then the seed, one step at a time, with fakes for each check. No window and no browser: in CI."""
 
 import json
 import threading
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from apply import build, first_run, profile
-from apply.first_run import CHROME, READY, SAFETY, SCREEN, SEED, SHOWN, FirstRun
+from apply.first_run import CHROME, READY, SCREEN, SEED, FirstRun
 
 CHROME_BINARY = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
@@ -28,21 +28,17 @@ class Mac:
 
 
 def test_each_step_comes_in_order_and_what_is_done_stays_done(tmp_path):
-    """Fault: a step skipped, or the disclosure or the Screen Recording ask shown again at every launch."""
+    """Fault: a step skipped, or the Screen Recording ask shown again at every launch."""
     mac, state = Mac(), tmp_path / "app.json"
     run = mac.first_run(state)
     assert run.step() == CHROME
     mac.chrome = CHROME_BINARY
-    assert run.step() == SHOWN
-    run.accept()
-    assert run.step() == SAFETY
-    run.choose_safety("careful")
-    assert run.step() == SCREEN
+    assert run.step() == SCREEN  # the Safety level is Settings' alone
     run.skip_screen()
     assert run.step() == SEED and mac.asked == 0
     mac.problem = None
     assert run.step() == READY
-    # The next launch: Chrome and the seed are looked at again; the disclosure and the ask are kept.
+    # The next launch: Chrome and the seed are looked at again; the ask is kept.
     assert mac.first_run(state).step() == READY
     mac.chrome = None
     assert mac.first_run(state).step() == CHROME
@@ -53,26 +49,39 @@ def test_allow_asks_macos_once_and_a_granted_or_other_os_skips_the_step(tmp_path
     mac = Mac()
     run = mac.first_run(tmp_path / "app.json")
     mac.chrome = CHROME_BINARY
-    run.accept()
-    run.choose_safety("balanced")
     run.allow_screen()
     assert mac.asked == 1 and run.step() == SEED
     for screen in (True, None):  # granted already, or not a Mac: nothing to ask
         mac.screen = screen
         other = mac.first_run(tmp_path / f"{screen}.json")
-        other.accept()
         assert other.step() == SEED
 
 
-# Fault: the Safety level asked at every launch, asked though policies.yaml names one, or kept where it isn't read.
-def test_the_safety_level_is_asked_once_and_kept_where_it_is_read(tmp_path, monkeypatch):
-    mac, state = Mac(), tmp_path / "app.json"
-    mac.chrome = CHROME_BINARY
-    run = mac.first_run(state)
-    run.accept()
+# Fault: a full disk, or a crash, as the Worker count is kept empties app.json, and a Careful student is on Balanced.
+def test_a_change_that_cant_be_written_leaves_the_safety_level_as_it_was(tmp_path, monkeypatch):
+    monkeypatch.setattr(build, "STUDENT", True)
+    state = tmp_path / "app.json"
+    first_run.set_safety_level("careful", state)
+    first_run.set_workers(3, state)
+    first_run.set_workers(None, state)
+    assert json.loads(state.read_text()) == {"safety_level": "careful"}  # Automatic keeps no count
+
+    def full(path, *args, **kwargs):  # what write_text does on a full disk: it empties the file, then fails
+        path.open("w").close()
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Path, "write_text", full)
+    with pytest.raises(OSError, match="No space left"):
+        first_run.set_workers(2, state)
+    assert first_run.safety_level(state) == "careful"
+
+
+# Fault: Settings' Safety level kept where it isn't read, or read before one is chosen as another than balanced.
+def test_the_safety_level_is_balanced_until_settings_changes_it_and_kept_where_it_is_read(tmp_path, monkeypatch):
+    state = tmp_path / "app.json"
+    assert first_run.safety_level(state) == "balanced" and not state.exists()
     profile.OVERRIDE.write_text("# mine\nlive_runs: true\n")
-    run.choose_safety("full_auto")
-    assert run.step() == SCREEN and mac.first_run(state).step() == SCREEN
+    first_run.set_safety_level("full_auto", state)
     assert json.loads(state.read_text())["safety_level"] == "full_auto"
     assert profile.OVERRIDE.read_text() == "# mine\nlive_runs: true\nsafety_level: full_auto\n"  # comments kept
     assert profile.load_policies()["sign_self_id"] is True
@@ -84,12 +93,12 @@ def test_the_safety_level_is_asked_once_and_kept_where_it_is_read(tmp_path, monk
         first_run.set_safety_level("careful", state)
     assert json.loads(state.read_text())["safety_level"] == "full_auto"
     profile.OVERRIDE.write_text(mine)
-    other = tmp_path / "other.json"  # a policies.yaml naming one: never asked
+    other = tmp_path / "other.json"  # a policies.yaml names one
     assert first_run.safety_level(other) == "full_auto"
-    monkeypatch.setattr(build, "STUDENT", True)  # the Student build reads no policies.yaml: asked, kept in app.json
-    assert first_run.safety_level(other) is None
-    first_run.set_safety_level("balanced", other)
-    assert first_run.safety_level(other) == "balanced" and "balanced" not in profile.OVERRIDE.read_text()
+    monkeypatch.setattr(build, "STUDENT", True)  # the Student build reads no policies.yaml: kept in app.json
+    assert first_run.safety_level(other) == "balanced"
+    first_run.set_safety_level("careful", other)
+    assert first_run.safety_level(other) == "careful" and "careful" not in profile.OVERRIDE.read_text()
 
 
 def test_the_seed_runs_in_its_own_thread_and_try_again_answers_it(tmp_path):
@@ -105,8 +114,6 @@ def test_the_seed_runs_in_its_own_thread_and_try_again_answers_it(tmp_path):
         return False  # stopped before a Worker said hello
 
     run = mac.first_run(tmp_path / "app.json", seeding)
-    run.accept()
-    run.choose_safety("careful")
     run.start_seed()
     assert asked.wait(5)
     for _ in range(50):
@@ -132,8 +139,6 @@ def test_workers_on_chrome_for_testing_skip_the_seed_step(tmp_path, monkeypatch)
     monkeypatch.setenv("APPLY_PLAIN_CHROME", "testing")
     assert seed_problem() is None
     run = FirstRun(tmp_path / "app.json", chrome=lambda: CHROME_BINARY, screen=lambda: True)
-    run.accept()
-    run.choose_safety("careful")
     assert run.step() == READY
 
 

@@ -201,7 +201,7 @@ class WorkIt:
         self.site = at or site()
         self.login = login
         self.keychain = keychain or SystemKeychain(WORKIT)
-        self._account: Account | None = None  # the signed-in account, read once for the writes
+        self._account: Account | None = None  # the signed-in account (`account`)
 
     def logged_in(self) -> bool:
         """Whether the keychain holds a login. A keychain that won't answer is no login, as a missing one."""
@@ -397,11 +397,25 @@ class WorkIt:
                 else f"/applicants/{me}/documents/transcript/bytes")
         return self._call("GET", path, binary=True)[0]
 
-    def applicant_id(self) -> str:
-        """The signed-in student's id, read once (`GET /auth/me`): the writes name it in their paths."""
+    def account(self) -> Account:
+        """The signed-in account, read once (`GET /auth/me`)."""
         if self._account is None:
             self._account = self.me()
-        return self._account.id
+        return self._account
+
+    def applicant_id(self) -> str:
+        """The signed-in student's id: the writes name it in their paths."""
+        return self.account().id
+
+    def photo(self) -> bytes | None:
+        """The student's profile photo on WorkIt (always a WebP, docs/avatar.md), or None: they have none, or it
+        couldn't be read. Its signed link is on the Supabase host and carries no session."""
+        try:
+            url = self.call("GET", f"/applicants/{self.applicant_id()}/avatar")["url"]
+            status, photo, _ = _send("GET", url, None, None, binary=True) if url else (404, None, None)
+        except WorkItError:
+            return None
+        return photo if status == 200 else None
 
     def trade(self, code: str, verifier: str) -> Account:
         """The sign-in page's one-time `code` and this sign-in's PKCE `verifier`, traded for a session of

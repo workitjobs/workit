@@ -86,7 +86,8 @@ has neither.
   extension's `windows.focus`). Per-OS code lives in one place for each job,
   with an entry for macOS, Windows and Linux picked by a `system` argument
   (`sys.platform`): Chrome's places and version (`chrome_finder.py`, the one
-  Chrome finder), which Chrome has a profile open (`browsers.chrome_pid`),
+  Chrome finder), the window's title bar joined with its page's header
+  (`title_bar.join`, the Mac's only), which Chrome has a profile open (`browsers.chrome_pid`),
   the plain Workers' channel (`plain/channel.py`), a native host's files and
   where Chrome finds them (`chrome_host`: a NativeMessagingHosts folder, or on
   Windows a registry key and a `.bat`), a Chrome's start
@@ -685,7 +686,8 @@ app's build (W8) finds them.
   other than 2.10.1.
 - **A change to what the app sends off the Mac** (a model call's data, a
   new WorkIt route, a new outside service) updates the WorkIt Auto Apply
-  section of `/privacy` in the same PR (`../frontend/CLAUDE.md`, the legal
+  section of `/privacy`, and the app's Privacy Notice (`LEGAL` in
+  `src/apply/app_window.py`), in the same PR (`../frontend/CLAUDE.md`, the legal
   pages).
 
 ## Building the app
@@ -811,8 +813,8 @@ notices strict (above).
   ("Disallowed xattr com.apple.FinderInfo", found 2026-11-27); Finder
   hides `.app` by itself unless the Mac shows every extension. The
   license and the notices are not beside the app (they were until
-  2026-11-27): the app holds both, the first run shows the license and
-  Settings links both (W10). The build mounts the DMG read-only and
+  2026-11-27): the app holds both, and Terms and Privacy, which sign-in
+  and Settings open, shows them (W10, 2026-11-29). The build mounts the DMG read-only and
   refuses one whose app fails `codesign --verify` or has no Applications
   link. A failed or refused build leaves no DMG: the build deletes the
   last one when it starts.

@@ -2,15 +2,18 @@
 // helpers): one answer to each one-off question, which every later form takes. `own` is false on an AI draft that
 // waits for the student's review; `none` is a multi-select's "none of these" (answer []).
 export type BankRow = { question: string; answer: string | string[]; own: boolean; none: boolean };
+export type Pairs = [key: string, value: string][];
+// A fact: its dotted key, its value as one text, and for a list of records (jobs, schools) each record's own pairs.
+export type Fact = [key: string, value: string, records?: Pairs[]];
 // The Answers tab's view as GET /answers gives it (answers_tab.AnswersTab.view): the bank, and while it hasn't come
 // from WorkIt yet, why. Then the rest a form may need (W11): the student's Needs you answers, the profile WorkIt gave
-// (each section's facts as [dotted key, value]), their Stock answers, their voice (the style card), and why the
-// profile hasn't come yet.
+// (each section's facts, drawn by facts.ts), their Stock answers, their voice (the style card), and why the profile
+// hasn't come yet.
 export type BankView = {
   bank: { question: string; answer: string | string[]; reviewed: boolean }[];
   bank_note: string;
   answered?: { question: string; answer: string | string[] }[];
-  profile?: { section: string; facts: [string, string][] }[];
+  profile?: { section: string; facts: Fact[] }[];
   stock?: { key: string; answer: string }[];
   voice?: string;
   profile_note?: string;

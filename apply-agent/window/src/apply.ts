@@ -33,6 +33,11 @@ export type Shown = {
   refill?: boolean;
   again?: boolean;
   let_go?: boolean; // the student isn't applying to it: its page is let go, and it shows no more
+  sending?: boolean; // a Submit was pressed on its page, and the job site may still confirm it: it can't be stopped
+  maybe_sent?: boolean; // a Submit was pressed and never confirmed: it may have gone in
+  resume?: { ok: boolean }; // its fill waits, and goes on from its page
+  file?: string; // its page asks for a file: "selectSingle" or "selectMultiple"
+  capture?: string; // its live view is slow: no Screen Recording (macOS)
   submitting?: boolean; // the student pressed Approve and submit: Apply presses Submit and waits for the confirmation
   submit_said?: string; // why Apply didn't press Submit for them (dismiss a note on the form first, say)
   coding?: boolean; // Apply enters the emailed code the student gave, presses Submit and waits for the confirmation
@@ -85,6 +90,7 @@ export type Run = {
   mode?: string; // "rehearsal" while a run goes; none on the idle board
   queued?: number;
   waiting?: Waiting[]; // the links not started yet, named as the queue named them
+  later?: Waiting[]; // the links that wait for this run to end, and start the next one
   paused?: boolean; // paused until a usage limit resets
   reason?: string; // why it's paused: "usage cap"
   paused_until?: string | null; // when it goes on (local time)

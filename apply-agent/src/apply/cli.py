@@ -334,7 +334,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     window_commands.add_parser("applied", help="what you applied to on WorkIt, newest first (the window's Applied)")
     for name, does in (("submit", "Approve and submit: the run presses the held form's own Submit"),
                        ("cancel", "Cancel a held form's Auto-submit countdown"),
-                       ("skip", "Not applying to this one: the held form is let go, unsubmitted"),
+                       ("skip", "Not applying to this one: the form, held or still filling, is let go, unsubmitted"),
                        ("fill-again", "Try again: fill the held form anew"),
                        ("resume", "Resume a paused form, once you've finished its step (a sign-in) on its page: the "
                                   "fill goes on from the page as you left it, and never presses Submit")):

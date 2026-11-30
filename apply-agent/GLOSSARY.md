@@ -185,7 +185,7 @@ The extension through which a plain Worker reads and fills a form. It lives only
 _Avoid_: helper extension, plugin, "the extension" (that is WorkIt's)
 
 **Safety level**:
-The one setting "How careful should Apply be?", asked once in the first run and changed in Settings or as `safety_level` in policies.yaml: careful (today's behaviour), balanced (arbitration and privacy acknowledgments ticked, opinion questions answered from the closest backed facts) or full_auto (also self-ID signatures signed, the High-stakes essay and Calibration run holds lifted, ready forms auto-submitted). It sets those policies' defaults (`apply.safety`); a key set in policies.yaml wins. No level touches the hard guards: bot checks and captchas, invented facts or essays naming the tools that wrote them, take-home tests, and the company and daily caps.
+The one setting "How careful should Auto Apply be?", changed in the window's Settings or as `safety_level` in policies.yaml. It is balanced until the applicant changes it. Careful leaves every attestation and acknowledgment to the applicant. Balanced ticks arbitration and privacy acknowledgments, and answers opinion questions from the closest backed facts. Full_auto also ticks every other agreement, signs, and lifts the High-stakes essay and Calibration run holds; a Developer checkout then auto-submits ready forms. It sets those policies' defaults (`apply.safety`); a key set in policies.yaml wins. No level touches the hard guards: bot checks and captchas, invented facts or essays naming the tools that wrote them, take-home tests, and the company and daily caps.
 _Avoid_: autonomy level, mode, risk setting
 
 **Seed**:

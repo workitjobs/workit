@@ -11,6 +11,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -64,7 +65,16 @@ from test_greenhouse_filler import board_listing_schools
 from test_rippling_filler import RIPPLING_FORM, RIPPLING_URL
 from test_run_answers import profile_with
 
-from apply import auto_submit, batch, essays, rehearsal, rescue, send_button, worker
+from apply import (
+    auto_submit,
+    batch,
+    essays,
+    rehearsal,
+    rescue,
+    send_button,
+    stuck,
+    worker,
+)
 from apply.adapters import Adapters, ClaudeError, Drive, SetupError, UsageReading
 from apply.answer_bank import AnswerBank
 from apply.ashby import AshbyFiller
@@ -75,7 +85,7 @@ from apply.fillers import FILLERS
 from apply.greenhouse import GreenhouseFiller
 from apply.keychain import InMemoryKeychain
 from apply.lever import LeverFiller
-from apply.model import Posting
+from apply.model import Posting, Status
 from apply.notify import RecordingNotifier
 from apply.profile import ApplicantProfile
 from apply.records import FolderRecords
@@ -2180,6 +2190,124 @@ def test_stop_new_ones_only_keeps_the_filled_form_held_and_starts_no_waiting_job
     assert seen == [True]  # and a second later it was still held, until the student stopped the run
     assert submissions == [] and opened == 1  # the waiting job never started
     assert rehearsal.STOPPED_NEW in lines and lines[-1] == rehearsal.STOPPED_APPLYING
+
+
+def test_stopping_one_application_mid_fill_ends_it_alone_and_the_next_job_fills(monkeypatch, tmp_path):
+    """Fault: Stop on one application leaves it filling to its end, hands its page over as if it were held, keeps its
+    Record, gives its place to no one, or ends the whole run."""
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    monkeypatch.setattr(rehearsal, "OPEN_FORMS", 0)  # with one Worker: one form open at once
+    later = ARC_URL + ("&" if "?" in ARC_URL else "?") + "copy=2"
+    lifted, saved, filled, lift, save = [], [], [], rehearsal.lift, rehearsal._save_record
+    monkeypatch.setattr(rehearsal, "lift", lambda page, **k: (lifted.append(page), lift(page, **k))[1])
+    monkeypatch.setattr(rehearsal, "_save_record", lambda done, *a: (saved.append(done.posting.url), save(done, *a))[1])
+
+    class Board(RecordingBoard):
+        pressed: set[int] = set()
+
+        def update(self, worker: int, **caption: object) -> None:
+            super().update(worker, **caption)
+            if str(caption.get("doing") or "").startswith("Filling"):
+                filled.append(worker)
+                if worker == 0:
+                    self.pressed = self.pressed | {0}  # the student presses Stop on the first, as it fills
+
+        def letting_go(self, worker: int) -> bool:
+            return worker in self.pressed
+
+        def let_go_asked(self, worker: int) -> bool:
+            if worker == 1:  # the second, once it is held, so the run ends
+                return bool(self.captions.get(1, {}).get("again"))
+            asked, self.pressed = worker in self.pressed, self.pressed - {worker}
+            return asked
+
+    board, lines = Board(), []
+    watchdog = threading.Timer(120, _thread.interrupt_main)  # a stop that never ends its fill fails, never hangs
+    watchdog.start()
+    try:
+        with FakeJobServer(ARC_FORM) as fake:
+            done = rehearsal.rehearse([ARC_URL, later], adapters(fake, board=board),
+                                      ApplicantProfile.load(profile_with(tmp_path)), 1, keep_open=True, out=lines.append)
+            opened, submissions = len(fake.workers), fake.submissions
+    finally:
+        watchdog.cancel()
+
+    assert (done[0].outcome, done[0].why) == (rehearsal.STOPPED_ONE, rehearsal.YOU_STOPPED)
+    assert done[1].outcome == rehearsal.READY
+    assert filled == [0, 1] and opened == 2 and submissions == []
+    assert len(lifted) <= 1  # the second's alone, if it was handed over before it was let go: never the stopped one's
+    assert saved == [later]
+    assert board.captions[0]["status"] == "skipped" and not board.captions[0].get("again")
+    assert rehearsal.STOPPED_APPLYING not in lines
+
+
+@pytest.mark.parametrize("ends", ["confirmed late", "never confirmed", "refused by the form"])
+def test_a_stop_after_a_submit_waits_for_the_job_site_and_never_forgets_a_form_that_may_have_gone_in(
+        monkeypatch, tmp_path, ends):
+    """The review of KAN-957. Fault: Stop closes a form whose Submit was just pressed, so an application that went in is
+    kept nowhere and is filled and sent again; or one the form itself refused counts as sent."""
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    monkeypatch.setattr(rehearsal, "CONFIRM_S", 2.5)
+    monkeypatch.setattr(rehearsal, "HEAL_AFTER_S", 0.5)
+    pressed_at, asked_at, in_list = [], [], {}
+    lisul_on_the_held_page(monkeypatch, lambda n: (pressed_at.append(time.monotonic()), ["Submit application"])[1])
+    monkeypatch.setattr(rehearsal, "_confirmed", lambda page, system: ends == "confirmed late" and bool(pressed_at)
+                        and time.monotonic() - pressed_at[0] > 1.5)
+    monkeypatch.setattr(rehearsal.refused_submit, "errors", lambda page: ["Phone is required"] if ends.startswith("refused") else [])
+    monkeypatch.setattr(rehearsal, "CLOSE_AFTER_S", 0.2)
+    monkeypatch.setattr(rehearsal.batch, "note", lambda url, **f: in_list.__setitem__(url, in_list.get(url, {}) | f))
+    monkeypatch.setattr(rehearsal.batch, "done", lambda url: in_list.pop(url, None))
+
+    class Board(RecordingBoard):
+        def let_go_asked(self, worker: int) -> bool:  # Stop was pressed as the page handed over; the hold asks for it
+            if pressed_at and not asked_at:
+                asked_at.append(time.monotonic())
+                return True
+            return False
+
+    board, tracker = Board(), InMemoryTracker()
+    watchdog = threading.Timer(120, _thread.interrupt_main)
+    watchdog.start()
+    try:
+        with FakeJobServer(ARC_FORM) as fake:
+            rehearsal.rehearse([ARC_URL], adapters(fake, board=board), ApplicantProfile.load(profile_with(tmp_path)), 1,
+                               keep_open=True, out=lambda line: None, submitted_to=tracker)
+    finally:
+        watchdog.cancel()
+
+    if ends == "confirmed late":
+        assert [row.status for row in tracker.rows()] == ["submitted"] and not asked_at  # it went in: recorded, never let go
+        assert board.captions[0]["status"] == "submitted" and ARC_URL not in in_list
+    elif ends == "never confirmed":
+        assert asked_at[0] - pressed_at[0] >= 2.5  # only once the wait was over
+        assert in_list[ARC_URL]["status"] == "sent" and in_list[ARC_URL]["let_go"] is True  # never filled as unsent again
+        assert board.captions[0]["maybe_sent"] is True and tracker.rows() == []
+    else:
+        assert asked_at[0] - pressed_at[0] < 2.5 and board.captions[0]["maybe_sent"] is False
+        assert ARC_URL not in in_list
+
+
+def test_a_form_stopped_after_a_pause_is_forgotten_under_the_name_its_pause_kept_it_by(monkeypatch, tmp_path):
+    """Fault: a stopped form whose page named its company after its link didn't leaves its paused Record on the Mac."""
+    def by_filler(posting, site, profile, claude, accounts, apply, signed_in=None):
+        return apply(None, site)
+
+    def apply_to(posting, *args, on_pause=None, **kw):
+        on_pause(worker.Result(Status.HANDOFF, "sign in", named=("Acme Corp", "Intern")), lambda page: "")
+        raise stuck.LetGo
+    monkeypatch.setattr(rehearsal, "by_filler", by_filler)
+    monkeypatch.setattr(rehearsal, "apply_to", apply_to)
+    monkeypatch.setattr(rehearsal, "resolve", lambda url, site: (Posting("id-1", "", "", url), None))
+    monkeypatch.setattr(rehearsal.greenhouse, "board_behind", lambda posting, site: posting)
+    monkeypatch.setattr(rehearsal.embedded, "form_behind", lambda posting, site, fetched: posting)
+    monkeypatch.setattr(rehearsal.description, "from_link", lambda posting, site: "")
+    monkeypatch.setattr(rehearsal, "_save_record", lambda *a: None)
+    site = rehearsal._Kept(SimpleNamespace(), 0)
+
+    done = rehearsal._rehearse("https://careers.example/1", site, adapters(SimpleNamespace()), ApplicantProfile.load(
+        profile_with(tmp_path)), lambda: "", lambda posting: None, 0, pause=lambda summary, blocked: True)
+
+    assert done.outcome == rehearsal.STOPPED_ONE and done.posting.company == "Acme Corp"
 
 
 def test_no_more_forms_open_than_the_cap_until_the_student_finishes_one(monkeypatch, tmp_path):

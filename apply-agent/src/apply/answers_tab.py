@@ -251,16 +251,18 @@ def _shown(entry: Entry) -> dict:
             "source": "lisul" if entry.own else "claude", "reviewed": entry.own}
 
 
-def _flat(value: Any, prefix: str = "", files: bool = False) -> list[list[str]]:
-    """A section's facts as [dotted key, readable value] pairs, secrets left out."""
+def _flat(value: Any, prefix: str = "", files: bool = False) -> list[list]:
+    """A section's facts as [dotted key, readable value] pairs, secrets left out. A list of records (jobs, past
+    schools) has each record's own pairs third, which WorkIt Auto Apply's window draws as a row each."""
     if not isinstance(value, dict):
-        return [[prefix, _text(value, files)]]
+        listed = isinstance(value, list) and value and all(isinstance(v, dict) for v in value)
+        return [[prefix, _text(value, files), *([[_flat(v, files=files) for v in value]] if listed else [])]]
     pairs = []
     for k, v in value.items():
         if SECRET.search(str(k)):
             continue
         name = f"{prefix}.{k}" if prefix else str(k)
-        pairs += _flat(v, name, files) if isinstance(v, dict) and v else [[name, _text(v, files)]]
+        pairs += _flat(v, name, files) if v != {} else [[name, ""]]
     return pairs
 
 

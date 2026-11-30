@@ -1,40 +1,135 @@
-// Answer Bank: the student's Answer bank, with the website's design (Application Info's Answer Bank,
-// frontend/src/app/(seeker)/auto-apply/info/answer-bank.tsx): read once, then changed one answer at a time through the
-// Answers tab's routes (answers_tab.AnswersTab), each of which goes to WorkIt and answers the new view. Edit and Add
-// save the student's own words; Reviewed takes a draft's flag off; Remove deletes at once, with Undo for an answer of
-// their own (a draft is drafted again the next time a form asks). A save WorkIt's rule keeps out says why and keeps
-// the text. Under it, the rest a form may need (./profile.tsx).
-import { CheckIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import { useEffect, useState, type FormEvent } from "react";
+// Answers: what WorkIt Auto Apply answers forms with, laid out as the website's Application Info
+// (frontend/src/app/(seeker)/auto-apply/info): a menu beside one part at a time, each part its cards. First the Answer
+// Bank, which the student edits here, with the Needs you answers under it; then the rest a form may need (profile.tsx),
+// to read. One read (GET /answers); each change answers the new view.
+import { CheckIcon, ChatCenteredTextIcon, FolderSimpleIcon, GraduationCapIcon, IdentificationCardIcon, NotebookIcon, PencilSimpleIcon, PlusIcon, StampIcon, TrashIcon, UserFocusIcon, XIcon, type Icon } from "@phosphor-icons/react";
+import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 
+import { Action, Answer, Answers, AnswerBox, Card } from "./answer-card.tsx";
 import type { Bridge } from "./bridge.ts";
 import { answerText, parseAnswer, rows, sameQuestion, type BankRow, type BankView } from "./bank.ts";
-import { FromWorkIt } from "./profile.tsx";
-import { Button, ICON_BUTTON as ICON, TEXT_BOX as BOX } from "./ui.tsx";
+import { factCards, type CardKey } from "./facts.ts";
+import { FactCards, NeedsYouAnswers, StockAnswers, StyleCard } from "./profile.tsx";
+import { topOnSwitch } from "./scroll.ts";
+import { Button, cx } from "./ui.tsx";
+
+// The menu, in order, with the website's names and glyphs where it has the same part: each profile card's part, and
+// where on WorkIt its facts change.
+const BANK = "answer-bank";
+const PARTS: { key: string; label: string; Icon: Icon; cards: CardKey[]; where: string }[] = [
+  { key: BANK, label: "Answer Bank", Icon: NotebookIcon, cards: [], where: "" },
+  { key: "contact", label: "Contact & Links", Icon: IdentificationCardIcon, cards: ["contact"], where: "My Profile" },
+  { key: "work-authorization", label: "Work Authorization", Icon: StampIcon, cards: ["work-authorization"], where: "Application Info" },
+  { key: "self-identification", label: "Self-Identification", Icon: UserFocusIcon, cards: ["self-identification"], where: "Application Info" },
+  { key: "application-answers", label: "Application Answers", Icon: ChatCenteredTextIcon, cards: ["application-answers"], where: "Application Info" },
+  { key: "experience", label: "Education & Work", Icon: GraduationCapIcon, cards: ["education", "experience"], where: "Experiences" },
+  { key: "files", label: "Files & Writing", Icon: FolderSimpleIcon, cards: ["files"], where: "Documents and Application Info" },
+];
+
+export function AnswersPage({ bridge }: { bridge: Bridge }) {
+  const [view, setView] = useState<BankView | Error | null>(null);
+  const [picked, setPicked] = useState(BANK);
+  const [toTop] = useState(() => topOnSwitch(window));
+  useLayoutEffect(() => toTop(picked), [toTop, picked]);
+  const [reading, setReading] = useState(false);
+  const read = () => {
+    setReading(true);
+    bridge.bank().then(setView, setView).finally(() => setReading(false));
+  };
+  useEffect(read, [bridge]);
+
+  const got = view && !(view instanceof Error) ? view : null;
+  const cards = factCards(got?.profile);
+  const writing = !!got && (!!got.stock?.length || !!got.voice);
+  const parts = PARTS.filter((p) => p.key === BANK || cards.some((c) => p.cards.includes(c.key)) || (p.key === "files" && writing));
+  const part = parts.find((p) => p.key === picked) ?? parts[0];
+  const failed = view instanceof Error ? view.message : (got?.bank_note ?? "") || (got?.profile_note ?? "");
+  return (
+    <>
+      <h1 className="text-heading">Answers</h1>
+      <p className="mt-1 text-ink-meta">What WorkIt Auto Apply fills into your forms. Only you can see these.</p>
+      {failed && (
+        <div role="alert" className="mt-6 flex items-center gap-4 rounded-card border border-border-surface bg-panel px-4 py-3 text-ink-meta">
+          <p className="min-w-0 flex-1">{failed}</p>
+          <Button disabled={reading} onClick={read}>
+            {reading ? "Trying…" : "Try Again"}
+          </Button>
+        </div>
+      )}
+      {view === null && <p className="mt-8 animate-pulse text-ink-meta">Reading your answers…</p>}
+      {got && (
+        <div className="mt-6 grid grid-cols-[14rem_minmax(0,1fr)] gap-8">
+          <nav aria-label="Your answers" className="sticky top-[calc(var(--bar,3.25rem)+1.5rem)] self-start">
+            <ul className="grid gap-1">
+              {parts.map(({ key, label, Icon }) => (
+                <li key={key}>
+                  <button
+                    aria-current={key === part.key ? "page" : undefined}
+                    onClick={() => setPicked(key)}
+                    className={cx(
+                      "flex w-full cursor-pointer items-center gap-2.5 rounded-control px-3 py-2 text-left whitespace-nowrap transition-colors",
+                      key === part.key ? "bg-brand-tint font-semibold text-brand" : "font-medium text-ink-muted hover:bg-hover hover:text-ink",
+                    )}
+                  >
+                    <Icon className="size-4.5 shrink-0" />
+                    {label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="min-w-0">
+            {/* Kept mounted, only hidden, so an answer being edited survives a look at another part. */}
+            <div hidden={part.key !== BANK}>
+              <div className="grid gap-4">
+                <AnswerBank view={got} onView={setView} bridge={bridge} />
+                <NeedsYouAnswers view={got} onView={setView} bridge={bridge} />
+              </div>
+            </div>
+            {part.key !== BANK && (
+              <div key={part.key} className="grid gap-4">
+                <FactCards cards={cards.filter((c) => part.cards.includes(c.key))} />
+                {part.key === "files" && <StockAnswers view={got} />}
+                {part.key === "files" && <StyleCard voice={got.voice ?? ""} />}
+                <p className="px-1 text-body text-ink-meta">From WorkIt, read again at each Start. Change it on WorkIt, in {part.where}.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
 
 const INTRO =
   "Your answers to the short questions forms ask once, such as how you heard about a company. WorkIt fills each one " +
   "into every later form that asks it, from the extension and from WorkIt Auto Apply. Answers its AI drafted show " +
   "Needs Review until you check them.";
 
-export function AnswerBank({ bridge }: { bridge: Bridge }) {
-  const [view, setView] = useState<BankView | Error | null>(null);
+const UNDO_FOR = 8_000; // how long a removed answer's Undo stays, as the website's toast does
+
+// The student's Answer bank, as the website's card (answer-bank.tsx there): each change goes to WorkIt and answers the
+// new view (answers_tab.AnswersTab). Edit and Add save the student's own words; Reviewed takes a draft's flag off;
+// Remove deletes at once, with Undo for an answer of their own (a draft is drafted again the next time a form asks). A
+// save WorkIt's rule keeps out says why and keeps the text.
+function AnswerBank({ view, onView, bridge }: { view: BankView; onView: (view: BankView) => void; bridge: Bridge }) {
   const [editing, setEditing] = useState<string | null>(null); // the question whose box is open; "" for Add
   const [question, setQuestion] = useState("");
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [removed, setRemoved] = useState<BankRow | null>(null);
+  const [held, setHeld] = useState(false); // the pointer or the keyboard is on the Undo: it stays
   useEffect(() => {
-    bridge.bank().then(setView, setView);
-  }, [bridge]);
-
-  if (view === null) return <p className="animate-pulse text-ink-meta">Reading your answers…</p>;
-  if (view instanceof Error) return <p role="alert" className="text-ink-meta">{view.message}</p>;
+    if (!removed || held) return;
+    const t = setTimeout(() => setRemoved(null), UNDO_FOR);
+    return () => clearTimeout(t);
+  }, [removed, held]);
   const list = rows(view);
+  const drafts = list.filter((row) => !row.own).length;
 
   const change = (edit: "save" | "add" | "review" | "delete", body: { question: string; answer?: string | string[] }) =>
-    bridge.changeBank(edit, body).then(setView);
+    bridge.changeBank(edit, body).then((next) => (setError(""), onView(next)));
 
   function open(row: BankRow | null) {
     setEditing(row ? row.question : "");
@@ -62,106 +157,108 @@ export function AnswerBank({ bridge }: { bridge: Bridge }) {
 
   const act = (edit: "review" | "delete", row: BankRow) =>
     change(edit, { question: row.question }).then(
-      () => setRemoved(edit === "delete" ? row : null),
+      () => (setHeld(false), setRemoved(edit === "delete" ? row : null)),
+      (err: Error) => setError(err.message),
+    );
+  const undo = (row: BankRow) =>
+    change("add", { question: row.question, answer: row.answer }).then(
+      () => setRemoved(null),
       (err: Error) => setError(err.message),
     );
 
   const box = (row?: BankRow) => (
-    <form onSubmit={submit} className="mt-3 grid gap-3">
-      {!row && (
-        <label className="grid gap-1 text-note font-semibold">
-          Question
-          <input value={question} maxLength={2000} onChange={(e) => setQuestion(e.target.value)} className={BOX} />
-        </label>
-      )}
-      <label className="grid gap-1 text-note font-semibold">
-        Answer
-        <textarea
-          autoFocus={!!row}
-          rows={3}
-          maxLength={20000}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && !saving && setEditing(null)}
-          className={BOX}
-        />
-      </label>
-      {Array.isArray(row?.answer) && <p className="text-note text-ink-meta">Separate the options with semicolons. Leave it empty for none of them.</p>}
-      {error && (
-        <p role="alert" className="text-note text-warning-deep">
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button type="button" disabled={saving} onClick={() => setEditing(null)}>
-          Cancel
-        </Button>
-        <Button type="submit" tone="primary" disabled={saving}>
-          {saving ? "Saving…" : "Save"}
-        </Button>
-      </div>
-    </form>
+    <AnswerBox
+      text={text}
+      onText={setText}
+      question={row ? undefined : { value: question, onChange: setQuestion }}
+      hint={Array.isArray(row?.answer) ? "Separate the options with semicolons. Leave it empty for none of them." : undefined}
+      error={error}
+      saving={saving}
+      onSave={submit}
+      onCancel={() => (setEditing(null), setError(""))}
+    />
   );
+  // Until the bank has come from WorkIt it takes no change (answers_tab), so Add waits with it.
+  const adds = editing === null && !view.bank_note;
 
   return (
     <>
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-heading">Answer Bank</h1>
-        {editing === null && !view.bank_note && (
-          <Button tone="quiet" className="h-8 px-3" onClick={() => open(null)}>
-            <PlusIcon className="size-4" /> Add answer
+      <Card
+        Icon={NotebookIcon}
+        title="Answer Bank"
+        about={INTRO}
+        under={list.length > 0 && `${list.length} ${list.length === 1 ? "answer" : "answers"}${drafts ? ` · ${drafts} to review` : ""}`}
+        actions={
+          adds &&
+          list.length > 0 && (
+            <Action label="Add Answer" tip="Add" onClick={() => open(null)}>
+              <PlusIcon />
+            </Action>
+          )
+        }
+      >
+        {adds && !list.length && (
+          <Button className="mt-4" onClick={() => open(null)}>
+            <PlusIcon className="size-4" /> Add Answer
           </Button>
         )}
-      </div>
-      <p className="mt-1 text-body text-ink-meta">{INTRO}</p>
-      {view.bank_note && <p className="mt-4 rounded-card border border-border bg-panel px-4 py-3 text-note text-ink-meta">{view.bank_note}</p>}
+        {editing === null && error && (
+          <p role="alert" className="mt-4 text-body text-danger">
+            {error}
+          </p>
+        )}
+        {editing === "" && box()}
+        {list.length > 0 && (
+          <Answers>
+            {list.map((row) => (
+              <Answer
+                key={row.question}
+                question={row.question}
+                answer={row.none ? "None of these" : answerText(row.answer)}
+                badge={row.own ? undefined : "Needs Review"}
+                box={editing === row.question && box(row)}
+                actions={
+                  editing === null && (
+                    <>
+                      {!row.own && (
+                        <Action label={`Mark Reviewed: ${row.question}`} tip="Reviewed" onClick={() => act("review", row)}>
+                          <CheckIcon />
+                        </Action>
+                      )}
+                      <Action label={`Edit: ${row.question}`} tip="Edit" onClick={() => open(row)}>
+                        <PencilSimpleIcon />
+                      </Action>
+                      <Action label={`Remove: ${row.question}`} tip="Remove" onClick={() => act("delete", row)}>
+                        <TrashIcon />
+                      </Action>
+                    </>
+                  )
+                }
+              />
+            ))}
+          </Answers>
+        )}
+      </Card>
       {removed && (
-        <p role="status" className="mt-4 flex items-center gap-3 text-note text-ink-meta">
-          {removed.own ? "The answer is removed." : "The answer is removed. WorkIt drafts it again the next time a form asks."}
+        <div
+          role="status"
+          onPointerEnter={() => setHeld(true)}
+          onPointerLeave={() => setHeld(false)}
+          onFocus={() => setHeld(true)}
+          onBlur={() => setHeld(false)}
+          className="rise fixed right-4 bottom-4 z-40 flex max-w-md items-center gap-3 rounded-card bg-ink py-2.5 pr-2 pl-4 text-on-brand shadow-lift"
+        >
+          <p className="min-w-0 flex-1">{removed.own ? "The answer is removed." : "The answer is removed. WorkIt drafts it again the next time a form asks."}</p>
           {removed.own && (
-            <button className="font-semibold text-brand-ink hover:underline" onClick={() => change("add", { question: removed.question, answer: removed.answer }).then(() => setRemoved(null), (err: Error) => setError(err.message))}>
+            <button className="h-9 cursor-pointer rounded-control border border-on-brand/50 px-3 text-label hover:bg-on-brand/12" onClick={() => undo(removed)}>
               Undo
             </button>
           )}
-        </p>
+          <button aria-label="Close" className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-on-brand/80 hover:text-on-brand" onClick={() => setRemoved(null)}>
+            <XIcon className="size-3.5" />
+          </button>
+        </div>
       )}
-      {editing === null && error && (
-        <p role="alert" className="mt-4 text-note text-warning-deep">
-          {error}
-        </p>
-      )}
-      {editing === "" && box()}
-      <div className="mt-6 divide-y divide-border">
-        {!list.length && !view.bank_note && editing !== "" && <p className="text-ink-meta">No answers yet.</p>}
-        {list.map((row) => (
-          <div key={row.question} className="py-3">
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold">{row.question}</div>
-                {editing !== row.question && <div className="whitespace-pre-line text-body text-ink-muted">{row.none ? "None of these" : answerText(row.answer)}</div>}
-                {!row.own && <span className="mt-1 inline-block rounded-full bg-warning-tint px-2 py-0.5 text-note font-semibold text-warning-deep">Needs Review</span>}
-              </div>
-              {editing === null && (
-                <div className="flex gap-1">
-                  {!row.own && (
-                    <button className={ICON} aria-label={`Mark Reviewed: ${row.question}`} title="Reviewed" onClick={() => act("review", row)}>
-                      <CheckIcon className="size-4" />
-                    </button>
-                  )}
-                  <button className={ICON} aria-label={`Edit: ${row.question}`} title="Edit" onClick={() => open(row)}>
-                    <PencilSimpleIcon className="size-4" />
-                  </button>
-                  <button className={ICON} aria-label={`Remove: ${row.question}`} title="Remove" onClick={() => act("delete", row)}>
-                    <TrashIcon className="size-4" />
-                  </button>
-                </div>
-              )}
-            </div>
-            {editing === row.question && box(row)}
-          </div>
-        ))}
-      </div>
-      <FromWorkIt view={view} onView={setView} bridge={bridge} />
     </>
   );
 }
