@@ -47,6 +47,8 @@ test("a saved or applied job leaves the list, and one the queue has says so", ()
 test("the same order and filters are the same list", () => {
   const one = listKey("match", { auto_apply: ["true"], location: ["US-NY", "US-CA"], work_style: [] });
   assert.equal(one, listKey("match", { location: ["US-CA", "US-NY"], auto_apply: ["true"] }));
+  // Fault: Clear, with no search typed, threw here and the window went blank.
+  assert.equal(listKey("match", { auto_apply: ["true"], q: undefined }), listKey("match", NO_FILTERS));
   assert.notEqual(one, listKey("newest", { location: ["US-CA", "US-NY"], auto_apply: ["true"] }));
 });
 

@@ -237,7 +237,7 @@ export const listKey = (sort: Sort, filters: Filters): string =>
   JSON.stringify([
     sort,
     Object.entries(filters)
-      .filter(([, values]) => values.length)
+      .filter(([, values]) => values?.length) // Clear leaves a search that was never typed as no list at all
       .map(([name, values]) => [name, [...values].sort()])
       .sort(),
   ]);
