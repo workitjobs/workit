@@ -201,15 +201,15 @@ def _filled(page, target: str, url: str, real_url: str, profile: ApplicantProfil
 
 # The class demo (`apply plain showcase`): saved copies of real postings, each with the company and role it was for.
 SHOWCASE = [("lever-immuta", "Immuta", "Software Engineer Intern"), ("lever-shieldai", "Shield AI", "Software Engineer Intern"),
-            ("lever-belvedere", "Belvedere Trading", "Software Engineer Intern"), ("lever-rhombus", "Rhombus", "Software Engineer Intern")]
+            ("lever-belvedere", "Belvedere Trading", "Software Engineer Intern"), ("lever-xcimer", "Xcimer Energy", "Computational and Software Engineering Intern")]
 # Lisul's written answers for the demo's saved forms, by the start of each question's label: what Apply drafts from his
 # story bank in a real run, written out so the demo never waits on a model.
 ESSAYS = {
     "lever-shieldai": {
         "Tell us about your two strongest technical accomplishments": (
-            "First, at Clever Devices I pitched, led and built a computer-vision depot bus tracker: a YOLOv8 model with "
+            "First, at Hitachi Rail I pitched, led and built a computer-vision depot bus tracker: a YOLOv8 model with "
             "OCR, homography and tracking that follows buses through the depot. I got it approved by the CTO and split "
-            "the work across a 13-intern team, and Clever Devices later rolled it out. Second, I wrote nearly all of "
+            "the work across a 13-intern team. Second, I wrote nearly all of "
             "Stony Brook IEEE's 2025-26 Micromouse firmware in C++ on a Raspberry Pi Pico: a 100 Hz control loop with "
             "linear and rotational PID across both cores, encoder-fed turns that keep speed through corners, and a new "
             "A* planner with diagonal paths. Both are autonomy under real constraints, which is what draws me to "
@@ -217,8 +217,8 @@ ESSAYS = {
         "Shield AI's mission is to protect": (
             "Pursuing excellence. On Micromouse, the old robot stopped and spun in place on every turn. Instead of "
             "tuning around it, I rewrote the firmware, gave rotation encoder feedback, and measured every turn until "
-            "it landed within about a degree. Leading as a servant shows up too: on a 13-intern team at Clever "
-            "Devices, I pitched our project, gave each intern a real piece to own, and took the integration and "
+            "it landed within about a degree. Leading as a servant shows up too: on a 13-intern team at Hitachi "
+            "Rail, I pitched our project, gave each intern a real piece to own, and took the integration and "
             "debugging myself."),
         "If you're interested in software development roles": (
             "I wrote the Micromouse robot's firmware in C++ for the Raspberry Pi Pico (RP2040): dual-core control "
@@ -234,14 +234,29 @@ ESSAYS = {
             "reliable."),
         "School Major": "Computer Science",
         "What date are you available to begin employment": "May 2027",
+        "Are you able to perform the essential functions": "Yes",
+        "Veteran status": "I am not a veteran",
+    },
+    "lever-immuta": {
+        "Immuta has my consent to contact me": "Yes",
+    },
+    "lever-xcimer": {
+        "Veteran status": "I am not a veteran",
+        "Please share your previous internship": (
+            "Hitachi Rail, software engineering intern: I pitched and led a computer-vision depot bus tracker (YOLOv8, "
+            "OCR, homography and tracking) across a 13-intern team, and built a GTFS-Realtime adapter that handled more "
+            "than 500 buses at once on MBTA's live feed. Clever Devices, software engineering intern: I built a fuzzer "
+            "for the Fleet Manager REST API that found several unhandled exceptions. Stony Brook IEEE Micromouse: I "
+            "wrote nearly all of the 2025-26 robot's C++ firmware on a Raspberry Pi Pico, with dual-core PID control "
+            "at 100 Hz and an A* planner with diagonal paths."),
     },
 }
 # Each demo company's own website, where its logo comes from (logo.ts: Brandfetch's icon by domain), as WorkIt's queue gives it.
-DOMAINS = {"Immuta": "immuta.com", "Shield AI": "shield.ai", "Belvedere Trading": "belvederetrading.com", "Rhombus": "rhombus.com",
+DOMAINS = {"Immuta": "immuta.com", "Shield AI": "shield.ai", "Belvedere Trading": "belvederetrading.com", "Xcimer Energy": "xcimer.com",
            "Cohere": "cohere.com"}
 # The one the demo asks about: its form waits on this question until it is answered in the window.
 ASKED = "What is the earliest date you could start this internship?"
-ASKS = "lever-rhombus"  # the saved form that asks it
+ASKS = "lever-xcimer"  # the saved form that asks it
 # A saved form whose job site refused applications that day: it ends as one that didn't go through.
 REFUSED = ("ashby-cohere", "Cohere", "Software Engineer Intern")
 
