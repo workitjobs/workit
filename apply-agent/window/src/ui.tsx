@@ -1,12 +1,13 @@
 // The window's small parts, styled as WorkIt's (frontend/src/components/ui).
-import { useState, type ButtonHTMLAttributes } from "react";
+import { CaretDownIcon } from "@phosphor-icons/react";
+import { useState, type ButtonHTMLAttributes, type SelectHTMLAttributes } from "react";
 
 import { logoSources, type LogoFields } from "./logo.ts";
 import { shortcut } from "./view.ts";
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "secondary" | "quiet"; size?: "md" | "lg" };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "secondary" | "quiet" | "danger"; size?: "md" | "lg" };
 
 export function Button({ tone = "secondary", size = "md", className, ...props }: ButtonProps) {
   return (
@@ -18,9 +19,20 @@ export function Button({ tone = "secondary", size = "md", className, ...props }:
         tone === "primary" && "bg-brand font-semibold text-on-brand hover:bg-brand-hover active:bg-brand-active",
         tone === "secondary" && "border border-border-surface bg-panel text-ink hover:bg-hover",
         tone === "quiet" && "text-ink-meta hover:bg-hover hover:text-ink",
+        tone === "danger" && "bg-danger font-semibold text-on-brand hover:bg-danger/90",
         className,
       )}
     />
+  );
+}
+
+// A list to pick one from, drawn as Find jobs' filters are: the system's own arrow replaced by theirs.
+export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className="relative inline-grid">
+      <select {...props} className={cx("h-9 cursor-pointer appearance-none rounded-control border border-border-surface bg-panel pr-8 pl-3 text-label hover:bg-hover", className)} />
+      <CaretDownIcon aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-ink-meta" />
+    </span>
   );
 }
 

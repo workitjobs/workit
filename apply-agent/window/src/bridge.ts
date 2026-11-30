@@ -2,8 +2,8 @@
 // - routes: the Apply window's existing routes, through plain fetch with the window's token. In WorkIt Auto Apply's
 //   window, app_window.SHIM carries each fetch to Dashboard.respond, with no port; a window
 //   dashboard.py serves gets the same calls over its own address.
-// - app methods: app_window.Bridge's js_api methods (queue, applied, matches and its filters, start, status, usage, settings, review_report,
-//   send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
+// - app methods: app_window.Bridge's js_api methods (queue, applied, matches and its filters, start, status, usage, settings_state and what
+//   Settings changes, legal, review_report, send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
 //   A Developer checkout's window has none, so the page shows the run as it is.
 // There is no pretend Apply: the page runs only in Apply's window, and is tested there (`uv run apply app`). A mock
 // gave a second way to test that never met the real Apply, and its fixtures shipped in every app's page (2026-11-28).
@@ -53,6 +53,19 @@ export type SavedFilters = Partial<Record<"location" | "work_style" | "role" | "
 // What the filters that WorkIt fills offer: places by code, roles and seasons by value.
 export type FilterOptions = { locations: { code: string; label: string }[]; roles: { value: string; label: string }[]; start_terms: { value: string }[] };
 export type Frame = { tile: number; number: number; jpeg: string }; // one screen of a form being filled
+// Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), the Safety
+// level, and what each level does: `differences`' rows are what a form asks, its examples, then each level's cell.
+export type SettingsState = {
+  workers: number;
+  automatic: number;
+  safety: string;
+  levels: Record<string, string>;
+  differences: string[][];
+  always: string[];
+  claude?: { best: boolean; login: string; dropped?: string | null }; // `apply app --max-plan` only
+};
+// The Privacy Notice (HTML), the license's text, and whether this copy holds the third-party notices.
+export type Legal = { privacy: string; license: string; notices: boolean };
 export type Usage = { used: number; cap: number; resets_at: string }; // model tokens today, and when the count resets
 
 // The application to-do tracker (developer only, apply.todos): one thing the student's mail asks them to do for an
@@ -87,10 +100,18 @@ export type App = Partial<{
   start(links: string[]): Promise<number>; // during a run, the links join it instead (Find jobs beside a run)
   status(): Promise<{ running: boolean; said: string }>;
   usage(): Promise<Usage>;
-  settings(): Promise<void>;
+  // Settings (settings.tsx): what it shows, each change as it is made, and what its buttons do.
+  settings_state(): Promise<SettingsState>;
+  set_workers(count: number): Promise<unknown>; // 0: Automatic
+  set_safety_level(level: string): Promise<unknown>;
+  set_best_model(on: boolean): Promise<unknown>;
+  legal(): Promise<Legal>;
+  open_legal(page: "terms" | "privacy" | "notices"): Promise<boolean>;
+  sign_out(): Promise<{ said?: string }>; // the window then shows the sign-in page
+  remove_data(): Promise<{ said?: string }>;
   // A job's posting in the student's own browser: only a link a tile or item of this run lists. False: it opened nothing.
   open_posting(url: string): Promise<boolean>;
-  // Report a problem with one Application (D26): what the report holds, a line each; then Send Report sends that
+  // Report a problem, with one Application or none (its id "") (D26): what the report holds, a line each; then Send Report sends that
   // same report, named by the same id.
   review_report(category: string, note: string, contact_ok: boolean, application_id: string, include: boolean): Promise<{ parts: string[] }>;
   send_report(application_id: string): Promise<{ said: string }>;
@@ -146,7 +167,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "settings", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "applied", "matches", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

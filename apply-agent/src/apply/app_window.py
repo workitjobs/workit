@@ -10,7 +10,7 @@ the server (Dashboard.respond). The tiles' frames come from Bridge.frames as the
 link to a file a tile lists opens in the system's own app.
 
 Signed out, the window first shows SIGN_IN, which says that signing in agrees to the terms and links them
-(LEGAL, Terms and Privacy: Settings shows it too). Sign In with WorkIt opens WorkIt's /app-sign-in page in the default
+(LEGAL, Terms and Privacy: Settings has the same). Sign In with WorkIt opens WorkIt's /app-sign-in page in the default
 browser with this sign-in's PKCE challenge (workit.pkce). The page's Open WorkIt Auto Apply opens its
 workit-auto-apply:// link, which the window takes and trades by itself: the built app claims the link (W8), and a
 checkout's window has a helper app claim it for it (apply.sign_in_link). Where there is no helper, the code is pasted
@@ -29,10 +29,11 @@ profile in use) says why in one line (Bridge.status).
 The app's pages load no web font: Google Fonts would be a request the privacy page doesn't name (FONTS). The
 student page carries its own Inter.
 
-Settings (W5 step 5) has Report a problem (D26, apply.report): the form's answers make a report (review_report),
-the window shows what it holds, and Send Report sends that same report (send_report). An Application's card sends
-its Application's id with the same call, for its record and log; its Send Report sends that id too, so a report
-another form reviewed since is never the one that goes.
+Settings (W5 step 5) is a page of the student page, like its others (window/src/settings.tsx; until 2026-11-29 it was a
+page of its own, which replaced the window's). It has Report a problem (D26, apply.report): the form's answers make a
+report (review_report), the window shows what it holds, and Send Report sends that same report (send_report). An
+Application's card sends its Application's id with the same call, for its record and log; its Send Report sends that
+id too, so a report another form reviewed since is never the one that goes.
 
 Links sent in (`uv run apply app <link>...`): an agent or a script hands the running window links with no
 port and no clicks. `send_links` writes them as one file in INBOX; the window takes them each INBOX_EVERY
@@ -45,7 +46,6 @@ pywebview gives the page every public method of Bridge, and nothing whose name s
 
 import atexit
 import base64
-import html
 import json
 import os
 import re
@@ -100,7 +100,7 @@ READY_JS = """const ready = new Promise(done => (window.pywebview && window.pywe
 
 def _light(style: str) -> str:
     """The Apply window's style without its dark scheme: the student page is light only, so the app's own pages
-    (sign-in, first run, Settings) stay light too, and the window never turns dark between them."""
+    (sign-in, first run) stay light too, and the window never turns dark between them."""
     start = style.find("@media (prefers-color-scheme: dark)")
     if start < 0:
         return style
@@ -156,8 +156,33 @@ SHIM = r"""<script>
 })();
 </script>"""
 
-# Terms and Privacy: what signing in agrees to, over SIGN_IN and Settings in the same page, so a sign-in under way goes
-# on behind it. The Privacy Notice sums up /privacy's WorkIt Auto Apply section (section 3.4): change the two together.
+# The Privacy Notice sums up /privacy's WorkIt Auto Apply section (section 3.4): change the two together. Shown before
+# sign-in (LEGAL) and in the student page's Settings (Bridge.legal).
+PRIVACY_NOTICE = """<dl>
+<div><dt>Stays on your Mac</dt><dd>The app's Chrome profiles and their job-site sign-ins. Your WorkIt sign-in and your
+job-site passwords, in the Keychain. An open form's record and log, until WorkIt has what you sent or you let the
+form go.</dd></div>
+<div><dt>WorkIt</dt><dd>What each AI call needs, your applications' stages, your Auto Apply queue, the searches and
+filters you use in Find jobs, the answers you approve or edit, and each application you submit.
+<details><summary>More about what WorkIt gets</summary><ul>
+<li>A submitted application's questions and the answers the form sent, self-identification answers included, but never
+a password or an SSN. WorkIt shows them on that application's page.</li>
+<li>Your answers to the questions the app asks you, kept with your WorkIt profile. An answer for one application's
+essay goes only into the AI calls that write its essays, and is not kept.</li>
+<li>The short answers its AI drafts for your Answer bank, marked for your review.</li>
+<li>One application's record and log, only when you press Send Report.</li>
+</ul></details></dd></div>
+<div><dt>AI: Groq and Google (Gemini)</dt><dd>The AI prompts, sent by WorkIt with WorkIt's own key. They hold the job
+posting, the form's questions, your experiences, your writing samples and your answers, self-identification answers
+included. Private details, such as your name, contact details and street address, are replaced with placeholders.
+<p class="careful">Google's free tier may use the prompts and answers it gets to improve its products, and people at
+Google may read them. Groq may log them for up to 30 days.</p></dd></div>
+<div><dt>Job sites</dt><dd>Your answers, typed into each form as you would type them.</dd></div>
+<div><dt>Company logos</dt><dd>Brandfetch gets the website of each company whose logo the app shows. Without a logo
+there, it comes from the company's job board or Google's website icons.</dd></div>
+</dl>"""
+
+# Terms and Privacy: what signing in agrees to, over SIGN_IN in the same page, so a sign-in under way goes on behind it.
 LEGAL = """<main id="legal" hidden><style>
   #legal { max-width: 44rem; margin: 5vh auto; display: flex; flex-direction: column; gap: 1.75rem; }
   #legal header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between;
@@ -180,29 +205,7 @@ LEGAL = """<main id="legal" hidden><style>
 <header><h1 tabindex="-1">Terms and Privacy</h1><button id="legal-back">Back</button></header>
 <section><h2>Privacy Notice</h2>
 <p>What WorkIt Auto Apply keeps on your Mac, and what it sends.</p>
-<dl>
-<div><dt>Stays on your Mac</dt><dd>The app's Chrome profiles and their job-site sign-ins. Your WorkIt sign-in and your
-job-site passwords, in the Keychain. An open form's record and log, until WorkIt has what you sent or you let the
-form go.</dd></div>
-<div><dt>WorkIt</dt><dd>What each AI call needs, your applications' stages, your Auto Apply queue, the searches and
-filters you use in Find jobs, the answers you approve or edit, and each application you submit.
-<details><summary>More about what WorkIt gets</summary><ul>
-<li>A submitted application's questions and the answers the form sent, self-identification answers included, but never
-a password or an SSN. WorkIt shows them on that application's page.</li>
-<li>Your answers to the questions the app asks you, kept with your WorkIt profile. An answer for one application's
-essay goes only into the AI calls that write its essays, and is not kept.</li>
-<li>The short answers its AI drafts for your Answer bank, marked for your review.</li>
-<li>One application's record and log, only when you press Send Report.</li>
-</ul></details></dd></div>
-<div><dt>AI: Groq and Google (Gemini)</dt><dd>The AI prompts, sent by WorkIt with WorkIt's own key. They hold the job
-posting, the form's questions, your experiences, your writing samples and your answers, self-identification answers
-included. Private details, such as your name, contact details and street address, are replaced with placeholders.
-<p class="careful">Google's free tier may use the prompts and answers it gets to improve its products, and people at
-Google may read them. Groq may log them for up to 30 days.</p></dd></div>
-<div><dt>Job sites</dt><dd>Your answers, typed into each form as you would type them.</dd></div>
-<div><dt>Company logos</dt><dd>Brandfetch gets the website of each company whose logo the app shows. Without a logo
-there, it comes from the company's job board or Google's website icons.</dd></div>
-</dl>
+{notice}
 <button data-legal="privacy">Read the Full Privacy Policy</button></section>
 <section><h2>License</h2>
 <p>The agreement for using WorkIt Auto Apply.</p>
@@ -236,7 +239,7 @@ there, it comes from the company's job board or Google's website icons.</dd></di
   });
   document.getElementById('legal-back').addEventListener('click', () => { show(false); if (from) from.focus(); });
 })();
-</script>"""
+</script>""".replace("{notice}", PRIVACY_NOTICE)
 
 SIGN_IN = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
 <meta name="color-scheme" content="light"><style>{style}
@@ -334,123 +337,6 @@ ready.then(async () => {
   setInterval(async () => show(await window.pywebview.api.first_run()), 1500);  // Chrome installed, the seed's steps
 });
 </script>""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS)
-
-SETTINGS = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
-<meta name="color-scheme" content="light"><style>{style}
-  main.settings { max-width: 34rem; margin: 8vh auto; display: flex; flex-direction: column; gap: 0.8rem; }
-  main.settings .row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-  main.settings .top { justify-content: space-between; align-items: center; }
-  /* Remove All My Data's red: the one action here that can't be undone. White on #b42318 is 6.5:1. */
-  main.settings button.danger { background: #b42318; border-color: transparent; color: #fff; }
-  main.settings button.danger:hover { background: #912018; color: #fff; }
-  main.settings .confirm { border: 1px solid #f04438; background: #fef3f2; border-radius: 8px; padding: 0.8rem 1rem; }
-  main.settings .confirm ul { margin: 0.4rem 0 0.6rem; padding-left: 1.2rem; }
-</style>
-<main class="settings">
-<div class="row top"><h1>Settings</h1><button data-do="back">Back</button></div>
-<label>Workers at once <select id="workers"><option value="0" id="workers-auto">Automatic</option>
-<option>1</option><option>2</option><option>3</option><option>4</option></select></label>
-<p>Each Worker is a full Chrome, about 0.5 to 1 GB of memory. Automatic picks the count from this Mac's memory.
-The next Start uses the new count.</p>
-<label>How careful should Apply be? <select id="safety">{levels}</select></label>
-<p id="safety-said">{careful}</p>
-<p>{always} A policy you set yourself in policies.yaml wins over the level. The next Start uses the new level.</p>
-<div class="row"><button data-open-legal>Terms and Privacy</button></div>
-<section id="claude" hidden><h2>Claude (Developer)</h2>
-<label><input type="checkbox" id="best"> Write essays, cover letters and the final check with Opus 5.5</label>
-<p>Off, they run on Sonnet: slower to use up your plan, a little weaker.</p>
-<p id="claude-dropped" role="status"></p>
-<p id="claude-login"></p>
-<p>To use another subscription, run <code>claude setup-token</code>, then <code>uv run apply claude-token</code>
-and paste the token. <code>uv run apply claude-token --forget</code> goes back to your claude login.</p>
-</section>
-<h2>Report a Problem</h2>
-<form id="report">
-<label>What is it about <select id="report-category">{categories}</select></label>
-<label>What happened <textarea id="report-note" rows="4" maxlength="2000" style="width: 100%"></textarea></label>
-<label><input type="checkbox" id="report-contact"> WorkIt may email me about this</label>
-<div class="row"><button>Review Report</button></div>
-</form>
-<div id="report-review" hidden><p>What goes to WorkIt, and nothing else:</p><ul id="report-parts"></ul>
-<div class="row"><button class="primary" id="report-send">Send Report</button></div></div>
-<p id="report-said" role="status"></p>
-<div class="row"><button data-do="sign_out">Sign Out</button></div>
-<h2>Remove All My Data</h2>
-<p>Deletes what WorkIt Auto Apply keeps on this Mac. Your WorkIt account, and what it holds, stays.</p>
-<div class="row"><button id="remove" class="danger">Remove All My Data</button></div>
-<div id="remove-confirm" class="confirm" role="alertdialog" aria-labelledby="remove-title" hidden>
-<p id="remove-title"><strong>Remove all of WorkIt Auto Apply's data from this Mac?</strong> This deletes:</p>
-<ul>
-<li>The Chrome windows it fills forms in, with every job site you signed in to there</li>
-<li>The job-site accounts' passwords it made for you, from your Keychain</li>
-<li>Its WorkIt sign-in: you sign in again the next time you open it</li>
-<li>Any form still open, with what was filled in it</li>
-</ul>
-<p>You can't undo this. WorkIt Auto Apply closes when it's done.</p>
-<div class="row"><button class="danger" data-do="remove_data">Remove Everything</button>
-<button id="remove-cancel">Cancel</button></div>
-</div>
-<p id="said" role="status"></p>
-<div class="row"><button class="primary" data-do="back">Done</button></div>
-</main>
-<script>
-{ready}
-const said = document.getElementById('said'), count = document.getElementById('workers');
-const removing = open => {  // Remove All My Data asks first, saying what goes
-  document.getElementById('remove-confirm').hidden = !open; document.getElementById('remove').hidden = open; };
-document.getElementById('remove').addEventListener('click', () => removing(true));
-document.getElementById('remove-cancel').addEventListener('click', () => removing(false));
-count.addEventListener('change', async () => { await ready; await window.pywebview.api.set_workers(Number(count.value)); });
-const careful = document.getElementById('safety'), levels = {said};
-const sayLevel = () => { document.getElementById('safety-said').textContent = levels[careful.value]; };
-careful.addEventListener('change', async () => {
-  sayLevel(); await ready; await window.pywebview.api.set_safety_level(careful.value); });
-const best = document.getElementById('best');
-best.addEventListener('change', async () => { await ready; await window.pywebview.api.set_best_model(best.checked); });
-document.addEventListener('click', async event => {
-  const button = event.target.closest('button[data-do]');
-  if (!button) return;
-  await ready;
-  const got = await window.pywebview.api[button.dataset.do]();
-  said.textContent = (got && (got.error || got.said)) || '';
-});
-const report = document.getElementById('report'), review = document.getElementById('report-review');
-const reportSaid = document.getElementById('report-said');
-report.addEventListener('input', () => { review.hidden = true; });  // a changed answer: Review Report again
-report.addEventListener('submit', async event => {
-  event.preventDefault();
-  await ready;
-  const got = await window.pywebview.api.review_report(document.getElementById('report-category').value,
-    document.getElementById('report-note').value, document.getElementById('report-contact').checked);
-  reportSaid.textContent = got.error || '';
-  const parts = document.getElementById('report-parts');
-  parts.replaceChildren(...(got.parts || []).map(part => Object.assign(document.createElement('li'), {textContent: part})));
-  review.hidden = !got.parts;
-});
-document.getElementById('report-send').addEventListener('click', async () => {
-  await ready;
-  const got = await window.pywebview.api.send_report();
-  reportSaid.textContent = got.error || got.said;
-  if (!got.error) { review.hidden = true; report.reset(); }
-});
-ready.then(async () => {
-  const state = await window.pywebview.api.settings_state();
-  document.getElementById('workers-auto').textContent = `Automatic (${state.automatic} for this Mac)`;
-  count.value = String(state.workers || 0);
-  careful.value = state.safety; sayLevel();
-  if (state.claude) {
-    document.getElementById('claude').hidden = false;
-    best.checked = state.claude.best;
-    document.getElementById('claude-login').textContent = `Claude signs in with ${state.claude.login}.`;
-    document.getElementById('claude-dropped').textContent = state.claude.dropped || '';
-  }
-});
-</script>
-{legal}""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS).replace("{legal}", LEGAL).replace(
-    "{categories}", "".join(f'<option value="{key}">{html.escape(words)}</option>' for key, words in report.CATEGORIES.items())
-).replace("{levels}", "".join(f'<option value="{level}">{html.escape(name)}</option>' for level, (name, _) in safety.SAID.items())
-          ).replace("{careful}", html.escape(safety.SAID[safety.DEFAULT][1])).replace("{always}", html.escape(safety.ALWAYS)
-          ).replace("{said}", json.dumps({level: words for level, (_, words) in safety.SAID.items()}))
 
 
 # The page's charset meta, as the developer page (`<meta charset="utf-8">`) and Vite (`<meta charset="utf-8" />`)
@@ -815,16 +701,15 @@ class Bridge:
 
     # Settings (W5 step 5).
 
-    def settings(self) -> dict:
-        if self._window is not None:
-            self._window.load_html(SETTINGS)
-        return {}
-
     def settings_state(self) -> dict:
-        """With `apply app --max-plan` in a Developer checkout, `claude` too: the Best model's switch, which login
-        `claude -p` uses, and why the Best model last paused."""
+        """What the student page's Settings shows: the Worker count, and the Safety level with what each one does
+        (`differences`: what a form asks, its examples, then each of `levels`' cell). With `apply app --max-plan` in a
+        Developer checkout, `claude` too: the Best model's switch, which login `claude -p` uses, and why the Best model
+        last paused."""
+        submits = safety.SUBMITS if build.STUDENT else (*safety.SUBMITS[:-1], safety.AUTO_SUBMITS)  # a checkout's only
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
-                 "safety": first_run.safety_level()}
+                 "safety": first_run.safety_level(), "levels": safety.NAMES, "always": list(safety.ALWAYS),
+                 "differences": [list(row) for row in (*safety.DIFFERENCES, submits)]}
         from apply import student
 
         if not build.STUDENT and os.environ.get(student.MAX_PLAN):
@@ -846,11 +731,12 @@ class Bridge:
         except ValueError as error:
             return {"error": str(error)}
 
-    # Terms and Privacy (LEGAL), signed in or not.
+    # Terms and Privacy (LEGAL, and the student page's Settings), signed in or not.
 
     def legal(self) -> dict:
-        """The app's license, as its file has it, and whether this copy holds the third-party notices."""
-        return {"license": EULA.read_text(encoding="utf-8"), "notices": NOTICES.is_file()}
+        """The Privacy Notice's HTML, the app's license as its file has it, and whether this copy holds the
+        third-party notices."""
+        return {"privacy": PRIVACY_NOTICE, "license": EULA.read_text(encoding="utf-8"), "notices": NOTICES.is_file()}
 
     def open_legal(self, page: str) -> bool:
         """WorkIt's Terms of Service or Privacy Policy in the default browser, or the notices' file. Any other page
@@ -862,11 +748,6 @@ class Bridge:
         else:
             return False
         return True
-
-    def back(self) -> dict:
-        if self._window is not None:
-            self._window.load_html(self._page())
-        return {}
 
     def sign_out(self) -> dict:
         if self._running.is_set():

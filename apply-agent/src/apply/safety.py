@@ -70,20 +70,34 @@ LEVELS: dict[str, dict] = {
     },
 }
 
-# The window's words for each level (Settings).
-SAID = {
-    CAREFUL: ("Careful", "You tick every acknowledgment and signature, answer opinion questions yourself, and approve "
-                         "every Ashby essay and your first ten Applications. Nothing is submitted without you."),
-    BALANCED: ("Balanced", "Apply ticks arbitration and privacy acknowledgments and answers opinion questions from your "
-                           "own facts. Essays and your first ten Applications still wait for you."),
-    FULL_AUTO: ("Full auto", "Apply also ticks every certification, acknowledgment and consent box, agrees to the "
-                             "background and drug checks an offer depends on, signs e-signatures and self-identification forms with your "
-                             "name and today's date, holds nothing "
-                             "just for review, and (in a Developer checkout) submits a ready form after a 10-minute countdown."),
-}
-ALWAYS = ("At every level, Apply never does a bot check or captcha, never ticks a box meant to catch bots, never "
-          "invents a fact or names the tools that wrote an essay, never does a take-home test, and keeps to the "
-          "company and daily caps.")
+# Settings' words. Each row of DIFFERENCES is what a form asks, with examples, then who does it at careful, balanced
+# and full_auto, as the Fill engine's plan and the app's window really do it (tests/test_safety.py plans each one).
+# The app fills every form to its last page and waits for Approve and submit, so the High-stakes essay and Calibration
+# run holds change nothing in it and aren't named. Nor are the company and daily caps: only `apply run` keeps them.
+NAMES = {CAREFUL: "Careful", BALANCED: "Balanced", FULL_AUTO: "Full auto"}
+DIFFERENCES = (
+    ("Privacy, GDPR and personal data consents", "Beyond a privacy policy: letting a company share or keep your data",
+     "You", "Auto Apply agrees", "Auto Apply agrees"),
+    ("Arbitration agreements", "Including giving up a jury trial or a class action",
+     "You", "Auto Apply agrees", "Auto Apply agrees"),
+    ("Opinion questions your experiences and answers don't cover", "“What's your favorite product?”",
+     "You", "Auto Apply answers from your closest facts", "Auto Apply answers from your closest facts"),
+    ("Every other agreement, acknowledgment or certification", "“I certify this is true”, “I completed this myself”, "
+     "terms of service, a code of conduct, a non-compete, also when a box above adds one",
+     "You", "You", "Auto Apply agrees"),
+    ("Background, drug and reference checks", "“Are you willing to take a drug test?”", "You", "You", "Auto Apply says yes"),
+    ("Signatures", "Your name, initials and the date, and a disability self-identification form's signature",
+     "You", "You", "Auto Apply signs with your name and today's date"),
+)
+SUBMITS = ("Pressing Submit", "", "After you approve", "After you approve", "After you approve")
+# Auto-submit (apply.auto_submit), which only a Developer checkout has: SUBMITS' last cell there.
+AUTO_SUBMITS = "After you approve, or 10 minutes after a form is ready unless you cancel"
+ALWAYS = (
+    "Auto Apply ticks a box that only asks you to accept a privacy policy, to follow an AI or interview policy, or to "
+    "confirm that your answers are true, and most “I understand” boxes.",
+    "You do captchas and bot checks, videos, take-home tests, and any question that asks whether you used AI.",
+    "You tick a box that states a fact about you that your profile doesn't have, such as a driver's license.",
+)
 
 # Policies a level must never set: what stays the applicant's, or stays capped, whatever they choose.
 HARD_GUARDS = frozenset({"company_cap", "daily_cap", "captcha_wait_minutes", "page_gates", "live_runs",

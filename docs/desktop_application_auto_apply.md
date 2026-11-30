@@ -1341,7 +1341,8 @@ presses Start applying, which runs them as ticked queued jobs run; the
 queue and a pasted link are one click away
 (`apply-agent/docs/apply-window.md`).
 
-**Built (KAN-858, step 5): Settings and notices** (`SETTINGS`): the Worker
+**Built (KAN-858, step 5): Settings and notices** (a page of the student
+page since 2026-11-29, `window/src/settings.tsx`): the Worker
 count (one to four, D24), Terms and Privacy (the Privacy Notice, the
 license and the third-party notices), Sign Out (`WorkIt.sign_out` ends this session at
 Supabase and forgets it), and Remove All My Data (D25): the login and the
@@ -1371,7 +1372,7 @@ reads `/state` and sends `/answer`, `/approve`, `/show/<k>`,
 `/fill-again`, `/stop` (Stop applying) and `/remove` (one job not started
 yet) with plain `fetch` and the token, which SHIM carries to the
 same handler and checks, with no port; it uses the bridge's app methods
-(queue, applied, start, status, usage, settings) only when the window has them. A
+(queue, applied, start, status, usage, settings_state) only when the window has them. A
 Developer checkout's window, which runs nothing, keeps the developer page.
 A run's board takes the student's answers (`answers_tab.saving_answers`).
 

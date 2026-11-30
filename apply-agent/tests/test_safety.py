@@ -4,7 +4,8 @@ import json
 
 import pytest
 
-from apply import auto_submit, build, profile, safety
+from apply import auto_submit, build, essays, fill_engine, home, profile, safety
+from apply.model import Posting, Question
 
 
 @pytest.fixture
@@ -86,3 +87,73 @@ def test_the_student_build_keeps_its_level_in_app_json(mine, monkeypatch, tmp_pa
     applicant = tmp_path / "applicant-profile.yaml"
     applicant.write_text("identity: {}\n")
     assert auto_submit.on(profile.ApplicantProfile.load(applicant)) is False
+
+
+def asks(label, *options, kind="select"):
+    return Question(name=label, label=label, kind=kind, required=True, options=options)
+
+
+def opinion(label):
+    return asks(label, kind="textarea")
+
+
+# Settings' words (safety.DIFFERENCES, ALWAYS) against what the Fill engine plans: forms' questions for each row, and
+# for each line of ALWAYS, and whether Auto Apply does it at careful, balanced and full_auto.
+# Fault: Settings tells a student that a level leaves a box to them, and the plan ticks or signs it; or the reverse.
+ROWS = {
+    "Privacy, GDPR and personal data consents": [
+        asks("GDPR Acknowledgement", "I Acknowledge/Accept this Statement"),
+        asks("I agree to the Privacy Policy, including sharing my data with partner companies.", "I agree"),
+        asks("I consent to the retention of my personal data for 2 years.", "Yes", "No")],
+    "Arbitration agreements": [
+        asks("Arbitration Agreement: I agree to binding arbitration.", "I agree"),
+        asks("I agree to waive my right to a jury trial and class action and to arbitrate.", "I agree")],
+    "Opinion questions your experiences and answers don't cover": [
+        opinion("What is your favorite product and why?"), opinion("Describe yourself in three words")],
+    "Every other agreement, acknowledgment or certification": [
+        asks("I certify that the information in this application is true and complete.", "I certify"),
+        asks("I acknowledge that I have personally completed this application.", "I acknowledge"),
+        asks("I agree to the Terms of Service.", "I agree"), asks("I agree to the Code of Conduct.", "I agree"),
+        asks("I agree to a non-compete for 12 months.", "I agree"),
+        asks("I agree to the Privacy Policy and the Code of Conduct.", "I agree"),
+        asks("I agree to the arbitration agreement and the Terms of Use.", "I agree")],
+    "Background, drug and reference checks": [
+        asks("Are you willing to take a drug test?", "Yes", "No"),
+        asks("Are you willing to undergo a background check?", "Yes", "No"),
+        asks("Can you pass a reference check?", "Yes", "No")],
+    "Signatures": [
+        asks("E-Signature: Full Name", kind="text"), asks("Signature date", kind="text"),
+        asks("Please type your initials to acknowledge the statement above.", kind="text"),
+        asks("Disability self-identification signature: Name", kind="text")],
+}
+ALWAYS = {
+    0: [asks("I have read and agree to the Privacy Policy.", "I agree"),
+        asks("Do you acknowledge and agree to comply with Acme's AI policy during the interview process?", "Yes", "No"),
+        asks("I confirm all answers provided by me within this application are true and correct.", "I confirm"),
+        asks("I understand that employment is at-will.", "I understand")],
+    1: [asks("Please record a 60 second video introducing yourself (link)", kind="text"),
+        asks("Link to your completed take-home challenge", kind="text"),
+        asks("Did you use AI to complete this application?", "Yes", "No")],
+    2: [asks("I certify that I have a valid driver's license.", "Yes")],
+}
+
+
+def auto_apply_does(level, questions, policies):
+    """Whether Auto Apply does each of `questions` at `level`, by its label: answered in the plan, or an opinion question
+    written from the closest facts."""
+    policies.write_text(f"safety_level: {level}\n")
+    applicant = profile.ApplicantProfile.load(home.SAMPLE / "applicant-profile.yaml")
+    posting = Posting("p", "Acme", "Intern", "https://jobs.lever.co/acme/1", "lever")
+    # Each alone: one that asks whether AI was used hands off the form's essays.
+    return {q.label: essays.closest(q, applicant) if q.kind == "textarea"
+            else q.name in fill_engine.plan([q], posting, applicant).answers for q in questions}
+
+
+def test_settings_says_what_each_level_really_does(mine):
+    assert list(ROWS) == [row[0] for row in safety.DIFFERENCES] and list(ALWAYS) == list(range(len(safety.ALWAYS)))
+    for at, level in enumerate(safety.LEVELS):
+        for asked, _, *cells in safety.DIFFERENCES:
+            does = cells[at] != "You"
+            assert auto_apply_does(level, ROWS[asked], mine[0]) == {q.label: does for q in ROWS[asked]}, (level, asked)
+        for line, questions in ALWAYS.items():
+            assert auto_apply_does(level, questions, mine[0]) == {q.label: line == 0 for q in questions}, (level, line)

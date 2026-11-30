@@ -118,7 +118,7 @@ docstring first.
   frame streams (`/frames`, `/stream/k`) never go through it, since their
   answer never ends: the shim makes `/frames` from `Bridge.frames`.
 - A `js_api` method's return that comes back after its page was
-  replaced (`load_html`: Go on, Back, the board), such as a `matches`
+  replaced (`load_html`: Go on, the board), such as a `matches`
   wait of up to 90 seconds, finds no callback on the new page.
   `late_replies` drops it, so pywebview's reply thread logs no
   JavascriptException; any other script's error still raises.
@@ -153,7 +153,9 @@ docstring first.
   signed out, `FIRST_RUN` while `first_run.FirstRun.step()` isn't
   `READY`, else the student page (`Bridge._page`, `student_page`; see
   below). A window given no `start` (a Developer checkout's) keeps the
-  developer page (`page`). A new screen is a page constant here and one branch there.
+  developer page (`page`). A new screen before
+  the student page is a page constant here and one branch there; any other
+  is a page of the student page, with its tab in the header.
 - Sign-in (`SIGN_IN`, KAN-883): Sign In with WorkIt calls `Bridge.sign_in`,
   which first readies the helper that takes the page's
   `workit-auto-apply://` link (`sign_in_link.ready`, then `clear` to
@@ -168,14 +170,25 @@ docstring first.
 - **Terms and Privacy** (`LEGAL`, 2026-11-29) holds the Privacy Notice, the
   license's whole text, and links to the Terms of Service, the Privacy
   Policy and the third-party notices. Sign-in says that signing in agrees
-  to the terms, with one link to the page; Settings has one button for it.
-  It is in the same document as `SIGN_IN` and `SETTINGS`, shown over them,
+  to the terms, with one link to the page.
+  It is in the same document as `SIGN_IN`, shown over it,
   never a page of its own: a `load_html` would stop the sign-in's poll for
-  its link. Its header stays in view, so Back does too. `Bridge.open_legal`
+  its link. Its header stays in view, so Back does too. Settings shows the
+  same Privacy Notice (`PRIVACY_NOTICE`, the one copy of its words) and
+  license in place, from `Bridge.legal`. `Bridge.open_legal`
   opens only those pages. The Privacy Notice sums up `/privacy`'s WorkIt
   Auto Apply section and never promises more than it: the first-run screen
   it replaced said AI calls hold no self-identification answers and that
   the app never presses Submit, and neither was true.
+- **Settings is a page of the student page** (`window/src/settings.tsx`,
+  2026-11-29), like Applied and Answers: the window's header stays, its
+  button is a tab, and a second press goes back. It was a page constant of
+  its own that `load_html` put over the window, with its own style and
+  Back, and it looked like another app. `Bridge.settings_state` gives all
+  it shows, the Safety levels' words too; each change saves as it is made
+  (`set_workers`, `set_safety_level`, `set_best_model`), and one that
+  isn't kept goes back to what was. Add a setting there as a `Row` of a
+  `Section`, and its value to `settings_state`.
 - First run's steps and the app's settings (`app.json` in the data folder:
   the Safety level, the Screen Recording ask, the Worker
   count, which is Automatic, from the computer's memory, until Settings
@@ -187,7 +200,15 @@ docstring first.
   worker extension with `--load-extension`, so first run skips the step.
 - The Safety level (`apply/safety.py`) is a select in Settings, Balanced
   until the student changes it. No first-run step asks it (2026-11-29).
-  In a Developer checkout the choice
+  Its info icon opens what each level does: `safety.DIFFERENCES` and
+  `ALWAYS`, which `tests/test_safety.py` plans on forms' real wordings, so
+  a change to what a level or the Fill engine ticks or signs changes the
+  words too. The screen it replaced said Careful leaves every
+  acknowledgment to the student, and the plan ticks "I understand" and
+  plain privacy consents at every level. The holds and the company and
+  daily caps aren't named: this window holds every form till it is
+  approved, and only `apply run` keeps the caps. In a Developer checkout
+  the Submit row says Full auto's Auto-submit, and the choice
   is written to policies.yaml too (round trip, comments kept), since a
   `safety_level` there wins over app.json; the Student build reads only
   app.json and never auto-submits, whatever the level.
@@ -635,7 +656,7 @@ for a student, not from `dashboard_page.py`.
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
   `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
   `Dashboard.respond`. `app`: `app_window.Bridge`'s `js_api` methods (`queue`, `applied`, `matches`, `start`,
-  `status`, `usage`, `settings`, `review_report`, `send_report`), feature-detected at
+  `status`, `usage`, `settings_state` and Settings' own, `review_report`, `send_report`), feature-detected at
   `pywebviewready`; it never settles in a window that has none. With no
   `window.APPLY_TOKEN` the page only says it runs in Apply's window: there
   is no pretend Apply (2026-11-28). `src/mock.ts` and `npm run dev` gave a
@@ -649,7 +670,8 @@ for a student, not from `dashboard_page.py`.
   may email the student. Review Report lists what goes; Send Report sends
   that, named by the same id. A changed answer hides Send Report, and the
   form is held still while a press is answered. A row's form opens under
-  the row, so its logo and button stay where they were. The Chromium test
+  the row, so its logo and button stay where they were. Settings has the
+  same form (`ReportForm`) with no Application, its id `""`. The Chromium test
   (`tests/test_app_window_page.py`) drives it on the real page.
 - **Logos (KAN-871)** come as the website finds them (`jobLogo`):
   Brandfetch's icon by `company_domain`, through `fallback/404` and

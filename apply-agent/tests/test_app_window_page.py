@@ -46,8 +46,7 @@ def test_the_pages_requests_frames_and_file_links_go_through_the_bridge(tmp_path
 
 def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
     """Fault: a script error in a page of the app's own (a line break inside a string, say), which leaves its buttons
-    dead: the sign-in, first run, the student page with the queue and the usage line, and Settings with its Report a
-    Problem form."""
+    dead: the sign-in, first run, and the student page with the queue and the usage line."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -60,17 +59,13 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         "matches": {"jobs": [], "more": False, "empty_bank": False},
         "usage": {"used": 72000, "cap": 80000, "resets_at": "2026-11-16T00:00:00Z"},
         "status": {"running": False, "said": ""},
-        "settings_state": {"workers": 3, "automatic": 2, "claude": {
-            "best": True, "login": "your setup token in Keychain", "dropped": "Opus paused: near the 5-hour limit."}},
         "legal": {"license": "WorkIt Auto Apply: End User License Agreement", "notices": True},
-        "review_report": {"parts": ["Your words"]},
-        "send_report": {"said": "Sent. WorkIt keeps your report until its problem is fixed, then deletes it."},
     }
     with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         bridge = Bridge(board, WorkIt(workit.LIVE))  # the page's own requests (its state poll) get real answers
         browser = playwright.chromium.launch()
         pages = []
-        for html in (app_window.SIGN_IN, app_window.FIRST_RUN, app_window.student_page(board), app_window.SETTINGS):
+        for html in (app_window.SIGN_IN, app_window.FIRST_RUN, app_window.student_page(board)):
             page = browser.new_page()  # a page each, as the window loads each one anew
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.route("**/*", lambda route: route.abort())
@@ -79,7 +74,7 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
             page.set_content(html, wait_until="domcontentloaded")
             page.evaluate(PYWEBVIEW)
             pages.append(page)
-        sign_in, first_run, queue, settings = pages
+        sign_in, first_run, queue = pages
         # What signing in agrees to is one click away, and Back finds the sign-in as it was left.
         sign_in.click("#start")
         sign_in.wait_for_selector("#code", state="visible", timeout=5000)
@@ -108,36 +103,107 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
                                                   body: JSON.stringify({id: 'tile-0'})}).then(r => r.status)"""
         assert queue.evaluate(sent, "not the token") == 403
         assert queue.evaluate(f"({sent})(window.APPLY_TOKEN)") != 403
-        settings.wait_for_function("document.getElementById('workers').value === '3'", timeout=5000)
-        assert settings.inner_text("#workers-auto") == "Automatic (2 for this Mac)"
-        assert settings.locator("#workers option").all_inner_texts()[1:] == ["1", "2", "3", "4"]  # four by choice
-        assert not settings.is_visible("#remove-confirm")
-        settings.click("text=Terms and Privacy")
-        settings.wait_for_selector("#notices", state="visible", timeout=5000)
-        assert not settings.is_visible("#workers")
-        settings.click("#legal-back")
-        assert settings.is_visible("#workers")
-        assert settings.is_checked("#best")
-        assert settings.inner_text("#claude-login") == "Claude signs in with your setup token in Keychain."
-        assert settings.inner_text("#claude-dropped") == "Opus paused: near the 5-hour limit."
-        settings.click("#remove")
-        # One press only asks, saying what goes; Cancel puts the button back, and nothing was removed.
-        assert "Keychain" in settings.inner_text("#remove-confirm") and not settings.is_visible("#remove")
-        settings.click("#remove-cancel")
-        assert settings.is_visible("#remove") and not settings.is_visible("#remove-confirm")
-        # Report a problem: what goes is shown before Send Report, and a changed answer is shown again first.
-        settings.fill("#report-note", "The window froze.")
-        settings.click("#report button")
-        settings.wait_for_selector("#report-send", state="visible", timeout=5000)
-        assert settings.inner_text("#report-parts") == "Your words"
-        settings.fill("#report-note", "The window froze twice.")
-        assert not settings.is_visible("#report-send")
-        settings.click("#report button")
-        settings.click("#report-send")
-        settings.wait_for_function("document.getElementById('report-said').textContent.startsWith('Sent.')",
-                                   timeout=5000)
-        assert not settings.is_visible("#report-send") and settings.input_value("#report-note") == ""
         browser.close()
+    assert errors == []
+
+
+def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
+    """Fault: Settings loads a page of its own over the window, with its own Back; a control there shows a value other
+    than the one kept, or saves another; or one press of Remove removes."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    notices = tmp_path / "NOTICES.txt"
+    notices.write_text("MIT")
+    monkeypatch.setattr(app_window, "NOTICES", notices)
+    calls, errors = [], []
+    said = "Sent. WorkIt keeps your report until its problem is fixed, then deletes it."
+    answers = {
+        "queue": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
+        "review_report": {"parts": ["Your words"]}, "send_report": {"said": said},
+        "set_workers": {"workers": 4}, "set_safety_level": {"error": "That level couldn't be kept."},
+        "set_best_model": {"best": False}, "sign_out": {"error": "A run is going: close its forms first."},
+    }
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        kept = bridge.settings_state() | {"workers": 3, "automatic": 2, "claude": {
+            "best": True, "login": "your setup token in Keychain", "dropped": "Opus paused: near the 5-hour limit."}}
+
+        def call(name, args):
+            if name in ("request", "legal"):
+                return getattr(bridge, name)(*args)
+            if name == "settings_state":
+                return kept
+            calls.append([name, *args])
+            return answers.get(name, {})
+
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", call)
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.click("nav >> text=Settings", timeout=5000)
+        # In place: the window's own header stays, with Settings the page picked, and no Back.
+        page.wait_for_selector("h1:text-is('Settings')", timeout=5000)
+        assert page.is_visible("nav >> text=Answers") and not page.get_by_role("button", name="Back").count()
+        page.wait_for_selector("#workers", timeout=5000)
+        assert page.input_value("#workers") == "3"
+        assert page.locator("#workers option").all_inner_texts() == ["Automatic (2 for this Mac)", "1", "2", "3", "4"]
+        page.select_option("#workers", "4")
+        assert page.input_value("#workers") == "4"
+        # A level that couldn't be kept goes back to the one that is, and says so.
+        page.select_option("#safety", "full_auto")
+        page.wait_for_selector("text=That level couldn't be kept.", timeout=5000)
+        assert page.input_value("#safety") == "balanced"
+        # The info icon opens what each level does; Escape or a click beside it closes it.
+        info = page.get_by_role("button", name="What each level does")
+        info.click()
+        assert page.locator("thead th").all_inner_texts()[1:] == ["Careful", "Balanced", "Full auto"]
+        assert "10 minutes" in page.locator("tbody tr:last-child td").last.inner_text()  # a Developer checkout's Auto-submit
+        page.keyboard.press("Escape")
+        assert not page.is_visible("table")
+        info.click()
+        page.click("h1")
+        assert not page.is_visible("table")
+        assert page.is_visible("text=Claude signs in with your setup token in Keychain.")
+        assert page.is_visible("text=Opus paused: near the 5-hour limit.")
+        page.uncheck("#best")
+        # Terms and Privacy opens in place too, and the website's pages in the browser.
+        page.get_by_role("button", name="Show Privacy Notice").click()
+        assert page.is_visible("dt:text-is('Job sites')")
+        page.get_by_role("button", name="Show License").click()
+        assert "License" in page.inner_text("pre")
+        page.get_by_role("button", name="View Third-Party Notices").click()
+        # One press of Remove only asks, saying what goes; Cancel removes nothing.
+        page.get_by_role("button", name="Remove", exact=True).click()
+        assert "Keychain" in page.get_by_role("alertdialog").inner_text()
+        page.get_by_role("button", name="Cancel").click()
+        assert not page.get_by_role("alertdialog").count()
+        page.get_by_role("button", name="Sign Out").click()
+        page.wait_for_selector("text=WorkIt is already applying.", timeout=5000)
+        # Report a problem, with no Application: shown before Send Report, and a changed answer shown again first.
+        page.get_by_role("button", name="Report", exact=True).click()
+        page.fill("textarea", "The window froze.")
+        page.click("text=Review Report")
+        page.wait_for_selector("text=Your words", timeout=5000)
+        page.fill("textarea", "The window froze twice.")
+        send = page.get_by_role("button", name="Send Report")  # the notice above names it too
+        assert not send.count()
+        page.click("text=Review Report")
+        send.click()
+        page.wait_for_selector("text=Sent. WorkIt keeps your report", timeout=5000)
+        # A second press of Settings goes back, as each page's button does.
+        page.click("nav >> text=Settings")
+        page.wait_for_selector("h1:text-is('Settings')", state="detached", timeout=5000)
+        browser.close()
+    changes = [c for c in calls if c[0] in ("set_workers", "set_safety_level", "set_best_model", "open_legal",
+                                            "remove_data", "sign_out", "review_report", "send_report")]
+    assert changes == [["set_workers", 4], ["set_safety_level", "full_auto"], ["set_best_model", False],
+                       ["open_legal", "notices"], ["sign_out"],
+                       ["review_report", "app", "The window froze.", False, "", True],
+                       ["review_report", "app", "The window froze twice.", False, "", True], ["send_report", ""]]
     assert errors == []
 
 

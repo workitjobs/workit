@@ -9,6 +9,7 @@ import { TodoCard } from "./cards.tsx";
 import { Find } from "./find.tsx";
 import { Report } from "./report.tsx";
 import { topOnSwitch } from "./scroll.ts";
+import { Settings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Button, Logo, cx, pressed } from "./ui.tsx";
 import { type Job, type View, type Waits, addsJobs, findsJobs, joinedWords, appliedJobs, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, WAITING_FOR_SCREEN, startWords, stopActions, submittedLine, stopWords, usageLine, usedShare, view, needsYou, runLine, working } from "./view.ts";
@@ -19,7 +20,7 @@ type Fail = (message: string) => void;
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
   const [app, setApp] = useState<AppMethods>({});
-  const [page, setPage] = useState<"home" | "applied" | "add" | "find" | "answers" | "todos">("home");
+  const [page, setPage] = useState<"home" | "applied" | "add" | "find" | "answers" | "todos" | "settings">("home");
   const [todosOn, setTodosOn] = useState(false); // the developer to-do tracker's flag is on (apply.todos)
   const [toast, setToast] = useState("");
   const [lost, setLost] = useState(false); // /state's last ask got no answer: Apply stopped, or is restarting
@@ -61,6 +62,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     page !== "applied" &&
     page !== "answers" &&
     page !== "todos" &&
+    page !== "settings" &&
     (page === "add" || page === "find" || (!v.todo.length && !v.working.length && !v.queued && !v.applied.length && !v.stopped.length));
   const add = () => setPage("add");
   // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches; the queue and a
@@ -98,8 +100,8 @@ export function App({ bridge }: { bridge: Bridge }) {
               <ListChecksIcon className="size-4" /> To-dos
             </Button>
           )}
-          {app.settings && (
-            <Button tone="quiet" className="h-8 px-3" onClick={() => app.settings!().catch((e: Error) => setToast(e.message))}>
+          {app.settings_state && (
+            <Button tone="quiet" className={cx("h-8 px-3", page === "settings" && "bg-hover text-ink")} onClick={() => setPage(page === "settings" ? "home" : "settings")}>
               <GearSixIcon className="size-4" /> Settings
             </Button>
           )}
@@ -116,6 +118,8 @@ export function App({ bridge }: { bridge: Bridge }) {
           <AnswerBank bridge={bridge} />
         ) : page === "todos" && todosOn ? (
           <Todos app={app} fail={setToast} />
+        ) : page === "settings" ? (
+          <Settings app={app} fail={setToast} />
         ) : page === "applied" ? (
           <Applied jobs={v.applied} app={app} />
         ) : first && finds ? (

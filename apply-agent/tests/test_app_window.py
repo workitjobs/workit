@@ -773,7 +773,8 @@ def test_terms_and_privacy_holds_the_license_and_opens_only_its_own_pages(board,
     opened = []
     bridge = Bridge(board, WorkIt(workit.LIVE), opened.append)
     monkeypatch.setattr(app_window, "NOTICES", tmp_path / "NOTICES.txt")
-    assert bridge.legal() == {"license": first_run.EULA.read_text(encoding="utf-8"), "notices": False}
+    assert bridge.legal() == {"privacy": app_window.PRIVACY_NOTICE, "notices": False,
+                              "license": first_run.EULA.read_text(encoding="utf-8")}
     assert not bridge.open_legal("notices") and not bridge.open_legal("https://example.com") and opened == []
     assert bridge.open_legal("terms") and bridge.open_legal("privacy")
     app_window.NOTICES.write_text("MIT")
@@ -782,8 +783,8 @@ def test_terms_and_privacy_holds_the_license_and_opens_only_its_own_pages(board,
 
 
 def test_app_pages_stay_light():
-    """The student page is light only, so sign-in, first run and Settings never turn dark beside it."""
-    for page in (app_window.SIGN_IN, app_window.FIRST_RUN, app_window.SETTINGS):
+    """The student page is light only, so sign-in and first run never turn dark beside it."""
+    for page in (app_window.SIGN_IN, app_window.FIRST_RUN):
         assert "prefers-color-scheme: dark" not in page
         assert '<meta name="color-scheme" content="light">' in page
     assert "prefers-color-scheme: dark" in app_window.STYLE  # the Developer dashboard keeps its dark scheme
@@ -933,7 +934,16 @@ def test_settings_shows_and_changes_the_safety_level():
         assert bridge.settings_state()["safety"] == "full_auto"
         assert profile.load_policies()["auto_submit"] is True
         assert "error" in bridge.set_safety_level("yolo") and bridge.settings_state()["safety"] == "full_auto"
-    assert all(f'<option value="{level}">' in app_window.SETTINGS for level in ("careful", "balanced", "full_auto"))
+        assert list(bridge.settings_state()["levels"]) == ["careful", "balanced", "full_auto"]
+
+
+def test_only_a_developer_checkouts_settings_says_full_auto_submits(monkeypatch):
+    """Fault: a student told that Full auto submits without them, which the Student build never does."""
+    with Dashboard(1, OneFrame(), serve=False) as board:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        assert "10 minutes" in bridge.settings_state()["differences"][-1][-1]
+        monkeypatch.setattr(build, "STUDENT", True)
+        assert "10 minutes" not in str(bridge.settings_state())
 
 
 def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_path, monkeypatch):
@@ -943,8 +953,8 @@ def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_p
     monkeypatch.setattr(first_run, "memory", lambda: 8 * first_run.GB)
     with Dashboard(1, OneFrame(), serve=False) as board:
         bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert bridge.settings_state() | {"safety": None} == {
-            "workers": 0, "automatic": 2, "safety": None}
+        state = bridge.settings_state()
+        assert (state["workers"], state["automatic"]) == (0, 2)
         assert bridge.set_workers(3) == {"workers": 3} and bridge.settings_state()["workers"] == 3
         assert bridge.set_workers(0) == {"workers": 2} and bridge.settings_state()["workers"] == 0
 
