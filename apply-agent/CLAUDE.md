@@ -250,10 +250,7 @@ standard place from `platformdirs` (D25); W5 makes it the Student build's
 their seed, the keychain (its WorkIt sign-in, each job-site account's
 password, and the list of those accounts, `tracker.ACCOUNT_LIST`), each
 open form's working files while it is open (its Record, trace and dismissed
-flags; `open-forms.json`), small caches with no personal data, the
-log of what didn't go through (`apply.not_sent`, KAN-979: each unsent
-ending's company, role, link, status and reason, never an answer; the
-newest 1000, printed by `apply didnt-go-through`), and the
+flags; `open-forms.json`), small caches with no personal data, and the
 writes that wait for WorkIt. It writes no `tracker.json` (`KeychainTracker`:
 rows in memory for the run), no `sent/` copies, and deletes a tailored
 resume once the form has it (Fill again reads it from WorkIt again). At the
@@ -276,7 +273,10 @@ filled again, and each Start sends the waiting writes first
 facts, other roles at the company) comes from WorkIt's Applications
 Tracker, which the check reads once a run into `tracker.ON_WORKIT`. Only
 `build.STUDENT`: a Developer checkout keeps all of these, which are its
-own.
+own. A Developer checkout also logs what didn't go through
+(`apply.not_sent`, KAN-979: each unsent ending's company, role, link,
+status and reason, never an answer; the newest 1000, printed by `apply
+didnt-go-through`); the Student build writes none.
 
 The repo holds only generic inputs: `policies.default.yaml` (with
 `live_runs` off) and the profile template. The Question types come from

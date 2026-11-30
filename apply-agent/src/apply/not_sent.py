@@ -2,11 +2,13 @@
 skipped, handed off, blocked, a captcha, a sign-in, a question only the student can answer), one JSON line each in
 the data folder, so a run's misses outlast the window's History. A sent form and one held for the student's OK
 aren't misses. Each line names the job and the reason only: never an answer, a file or a screenshot.
-`apply didnt-go-through` prints it."""
+`apply didnt-go-through` prints it. A Developer checkout's only: the Student build keeps no job history on the
+Mac (W11), so it writes none."""
 
 import json
 from contextlib import suppress
 
+from apply import build
 from apply.home import HOME
 from apply.model import one_line
 
@@ -23,6 +25,8 @@ def missed(caption: dict) -> bool:
 
 def write(caption: dict, at: str) -> None:
     """Add one ending to the log, keeping the newest KEEP. A log that can't be written never stops the run."""
+    if build.STUDENT:
+        return
     entry = {"at": at} | {k: one_line(str(caption[k])) for k in FIELDS[1:] if caption.get(k)}
     with suppress(OSError):
         LOG.parent.mkdir(parents=True, exist_ok=True)

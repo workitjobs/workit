@@ -4,7 +4,7 @@ import json
 
 from test_dashboard import FakeFrames
 
-from apply import not_sent
+from apply import build, not_sent
 from apply.dashboard import Dashboard
 
 
@@ -51,3 +51,10 @@ def test_the_cli_prints_the_newest_entries(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["apply", "didnt-go-through", "--limit", "2"])
     cli.main()
     assert [e["company"] for e in json.loads(capsys.readouterr().out)] == ["C1", "C2"]
+
+
+def test_the_student_build_keeps_no_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(not_sent, "LOG", tmp_path / "didnt-go-through.jsonl")
+    monkeypatch.setattr(build, "STUDENT", True)
+    not_sent.write({"company": "A", "status": "failed", "why": "x"}, "2026-11-30T00:00:00")
+    assert not_sent.read() == []
