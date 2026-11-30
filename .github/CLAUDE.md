@@ -744,6 +744,22 @@ not a re-run.
   Testing, where Google expires a refresh token after 7 days: set it to
   In production, then mint a new token (above).
 
+## Chrome publish check (`workflows/chrome-publish-check.yml`, KAN-949)
+
+Mondays at 13:00 UTC, or by hand: checks the `CHROME_*` secrets above
+without uploading anything. It gets an access token from the refresh token,
+then reads the item's `fetchStatus`. A failure means:
+
+- **"The refresh token no longer works"** (`invalid_grant`): mint a new
+  one (above). If it happens again within a week, the consent screen is
+  back in Testing.
+- **"The Store refused the item"** (`PERMISSION_DENIED`): the account that
+  signed the token doesn't own the item, or `CHROME_PUBLISHER_ID` or
+  `CHROME_EXTENSION_ID` is wrong.
+
+GitHub turns off a scheduled workflow after 60 days without a commit to
+the repo; re-enable it from the Actions tab.
+
 ## Publish the Fill engine (`workflows/publish-engine.yml`, KAN-836)
 
 Signs the engine that `main`'s fill-engine pointer records and puts it last
