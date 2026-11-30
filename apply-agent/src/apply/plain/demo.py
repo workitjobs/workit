@@ -316,9 +316,9 @@ def in_app(links: list[str], show: Callable[..., None], jobs: dict[str, str] | N
 
 
 def picked(chosen: list[str]) -> list[tuple[str, str, str]]:
-    """The demo's saved forms of the `chosen` links, in the order picked; all of them when none is the demo's."""
+    """The demo's saved forms of the `chosen` links, in the order picked; the showcase's when none is the demo's."""
     by_link = dict(zip(links(), [*SHOWCASE, REFUSED], strict=True))
-    return [by_link[link] for link in dict.fromkeys(chosen) if link in by_link] or [*SHOWCASE, REFUSED]
+    return [by_link[link] for link in dict.fromkeys(chosen) if link in by_link] or list(SHOWCASE)
 
 
 def _student_profile() -> ApplicantProfile | None:
