@@ -385,10 +385,12 @@ for a student, not from `dashboard_page.py`.
     page on WorkIt (`page`) in the student's own browser, which has its
     description, Tailor, Save and Scout. There is no split view.
   - `Bridge.matches` passes on only the Jobs page's own filters
-    (`MATCH_FILTERS`), gives each job as the queue names one with its
+    (`MATCH_FILTERS`), and no more values of one than its route takes
+    (`MATCH_MOST`: 13 start seasons, where it takes 12, refused the list), gives each job as the queue names one with its
     card's facts (`MATCH_FACTS`), and keeps each one's logo by its link, as
     `Bridge.queue` does. A refusal other than an empty bank's 404 or a
-    company account's 403 is an error with Try Again, never an empty list.
+    company account's 403 is an error with Try Again, never an empty list,
+    in words with no route or status in them.
   - **The last list is kept** in memory (`kept` in `find.tsx`), with its
     pages, filters, order, picks and hidden jobs, so coming back from
     another page shows it as it was with no read. It ages after 60 minutes
@@ -400,7 +402,11 @@ for a student, not from `dashboard_page.py`.
     `find_kept`), in memory, till another sign-in. A run that has its board
     takes its own jobs out of the picks (`_unpick`); one that couldn't
     start leaves them, to try again. One list, not one
-    for each filter: those only grew. Its name (`listKey`) leaves out an
+    for each filter: those only grew. A list of newest jobs shown for
+    want of experiences (`emptyBank`) is never kept, and is read again as
+    the student comes back to the window: told to add them on WorkIt, they
+    still saw the notice for the hour. A hidden job comes back with Show
+    the job you hid, under the list. Its name (`listKey`) leaves out an
     empty filter and the order picks were made in.
   - **A card follows its job through the run** (`inRun`, `Stage`,
     2026-11-29; it said only "In progress"): Waiting to start,
@@ -409,7 +415,7 @@ for a student, not from `dashboard_page.py`.
     over a bar of four parts (`STEPS`). One that waits on the student says
     what it asks, in home's words, and its button opens that to-do
     on home. A job is told by the link the run was given or its form's
-    address. One that failed says Didn't go through, with See why, and is
+    address, in any form of it (`jobKey`, as `workit.job_key`). One that failed says Didn't go through, with See why, and is
     not offered again while the run goes: the run takes no posting twice
     (`posted` in `rehearsal.py`), so an add did nothing and the toast said
     "Added 1 job". Its Try again is on home.
@@ -433,8 +439,8 @@ for a student, not from `dashboard_page.py`.
   - **The next page skips no job** (`nextPage`): it starts one earlier for
     each job known to have left, and 10 earlier again (`OVERLAP`) for those
     that closed, and a job already shown is not added again.
-  - **Add my top 5 takes each company and title once** (`topPicks`), and no
-    job WorkIt has already. The website's list holds one posting per office
+  - **Add my top 5 takes each company and title once** (`topPicks`), no
+    job WorkIt has already, and five in all: a second press adds no more. The website's list holds one posting per office
     (34 of 500 internships on 2026-11-29 repeat one), and a top 5 of one
     role was five applications to it.
   - **A job system WorkIt turned off** (KAN-467) is not offered to Auto

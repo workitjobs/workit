@@ -95,6 +95,12 @@ export function withPay(filters: Filters, min: number | null, max: number | null
   };
 }
 
+// A pay figure as typed ("80,000", "$45"), or none: WorkIt takes one past 0 and up to 10 million.
+export function payTyped(text: string): number | null {
+  const n = Number(text.replace(/[$,\s]/g, ""));
+  return n > 0 && n <= 10_000_000 ? n : null;
+}
+
 // Which pay units these job types are paid in, hourly first; both when none is picked.
 export function payUnits(jobTypes: string[]): PayPer[] {
   const paid: Record<string, PayPer[]> = { internship: ["hour"], part_time: ["hour"], contract: ["hour", "year"], full_time: ["year"] };
@@ -165,13 +171,12 @@ const PERIOD: Record<string, string> = { hour: "hr", week: "wk", month: "mo", ye
 export function pay(job: Pick<Match, "salary" | "salary_min" | "salary_max" | "salary_currency" | "salary_period">): string {
   const one = job.salary ?? job.salary_min ?? job.salary_max;
   if (!job.salary_currency || !job.salary_period || one == null) return "";
-  const money = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: job.salary_currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-    notation: "compact",
-  });
+  let money: Intl.NumberFormat;
+  try {
+    money = new Intl.NumberFormat("en-US", { style: "currency", currency: job.salary_currency, minimumFractionDigits: 0, maximumFractionDigits: 2, notation: "compact" });
+  } catch {
+    return ""; // no currency code ("US$", as a job board wrote it): one posting's must not take the page down
+  }
   const range =
     job.salary_min != null && job.salary_max != null && job.salary_min !== job.salary_max
       ? `${money.format(job.salary_min)} - ${money.format(job.salary_max)}`
@@ -248,13 +253,15 @@ const ON_PAGE: Record<string, string> = { queued: "In your queue", needs_you: "N
 export const stageMark = (stage?: string) => ON_PAGE[stage ?? ""] ?? "";
 export const leaves = (stage?: string) => !!stage && !(stage in ON_PAGE);
 
-// Add my top 5: the best five that Auto Apply fills and `skip` doesn't leave out, one for each company and title. Some
-// roles are listed once per office, and five offices of one role are not five jobs.
+// What Add my top 5 adds: the best five that Auto Apply fills and `skip` doesn't leave out, one for each company and
+// title, less those `picked` already (so a second press adds no more). Some roles are listed once per office, and five
+// offices of one role are not five jobs.
 export function topPicks(jobs: Match[], picked: Match[], skip: (job: Match) => boolean): Match[] {
   const role = (job: Match) => `${job.company}\n${job.title}`.toLowerCase();
-  const seen = new Set(picked.map(role));
-  const top = jobs.filter((job) => job.auto_apply && !skip(job) && !seen.has(role(job)) && seen.add(role(job)));
-  return top.slice(0, 5);
+  const seen = new Set<string>();
+  const top = jobs.filter((job) => job.auto_apply && !skip(job) && !seen.has(role(job)) && seen.add(role(job))).slice(0, 5);
+  const had = new Set(picked.map(role));
+  return top.filter((job) => !had.has(role(job)));
 }
 
 // Where Apply is with a job, as its card says it. `step`: how far along STEPS it is. `tone`: it waits its turn, Apply is at
@@ -275,16 +282,32 @@ function stageOf(job: Job): RunStage {
   return { words: filled ?? ASKS_IN_WORDS[job.ask!], step: filled ? 4 : 2, tone: job.ask === "submit" ? "ready" : "needs", key: job.key };
 }
 
-// What the window's run has of the jobs on the page, by link (the one the run was given, or its form's): where each is
-// now, and those that are over, which leave the list (sent, already applied to, taken down). One that didn't go through
-// stays the run's, which takes no posting twice (rehearsal's `posted`): its Try again is on home.
+// One job by its link, as WorkIt and the run match links (workit.job_key): a Greenhouse job by its id, else the link
+// without its scheme, www., query, fragment and last slash. A link pasted in another form is the same job.
+export function jobKey(link: string): string {
+  try {
+    const url = new URL(link);
+    const id = /(^|\.)greenhouse\.io$/i.test(url.hostname)
+      ? (/^\/[\w-]+\/jobs\/(\d+)(\/|$)/.exec(url.pathname)?.[1] ?? (url.pathname.startsWith("/embed/job_app") ? url.searchParams.get("token") : null))
+      : null;
+    const job = [id, url.searchParams.get("gh_jid")].find((n) => n && /^\d+$/.test(n));
+    if (job) return `greenhouse:${job}`;
+  } catch {
+    // no web address: told by its own words
+  }
+  return link.replace(/^[a-z][a-z0-9+.-]*:\/\/(www\.)?/i, "").split("#")[0].split("?")[0].replace(/\/+$/, "").toLowerCase();
+}
+
+// What the window's run has of the jobs on the page, by jobKey of its link (the one the run was given, or its form's):
+// where each is now, and those that are over, which leave the list (sent, already applied to, taken down). One that
+// didn't go through stays the run's, which takes no posting twice (rehearsal's `posted`): its Try again is on home.
 export function inRun(v: View): { stages: Map<string, RunStage>; over: Set<string> } {
-  const links = (job: Job) => [job.source.link, job.source.posting_url].filter((link): link is string => !!link);
+  const links = (job: Job) => [job.source.link, job.source.posting_url].filter((link): link is string => !!link).map(jobKey);
   const by = <T>(jobs: Job[], of: (job: Job) => T) => jobs.flatMap((job) => links(job).map((link): [string, T] => [link, of(job)]));
   const ended = (job: Job) => job.stop === "applied" || job.stop === "closed";
   return {
     stages: new Map([
-      ...v.waiting.map((w): [string, RunStage] => [w.link, { words: "Waiting to start", step: 1, tone: "waiting" }]),
+      ...v.waiting.map((w): [string, RunStage] => [jobKey(w.link), { words: "Waiting to start", step: 1, tone: "waiting" }]),
       ...by(v.running ? v.stopped.filter((job) => !ended(job) && job.source.from !== "tracker") : [], stageOf),
       ...by([...v.working, ...v.todo], stageOf),
     ]),

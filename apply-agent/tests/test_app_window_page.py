@@ -446,6 +446,10 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         page.click("text=Find jobs")
         page.wait_for_selector("[data-job=j99]", timeout=5000)
         assert len(asked) == 2 and page.is_visible("text=1 job ready") and not page.is_visible("[data-job=j6]")
+        # A job hidden by mistake comes back.
+        page.click("text=Show the job you hid")
+        page.wait_for_selector("[data-job=j6]", timeout=5000)
+        page.locator("[data-job=j6] >> [aria-label^='Not interested']").click()
         # Jobs saved on WorkIt, a View Job away, leave the list as the student comes back, and the next page skips none.
         stages.update({"j7": "saved", "j8": "saved"})
         page.locator("[data-job=j7] >> text=View Job").evaluate("a => a.addEventListener('click', e => e.preventDefault())")
@@ -473,18 +477,25 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         page.click("dialog button:has-text('Show')")
         page.wait_for_selector("dialog", state="detached", timeout=5000)
         assert cards.count() == 117 and asked[2:] == []
+        # Words typed as the panel opens, which the search box takes meanwhile, are not lost by Show.
+        page.fill("[aria-label='Search jobs']", "robots")
         page.click("[aria-label^='All Filters']")
+        page.wait_for_function("!document.querySelector('[data-job=j99]')", timeout=5000)
         page.click("dialog >> text=Remote")
         page.wait_for_selector("text=Show 4,321 Jobs", timeout=5000)
         page.click("text=Show 4,321 Jobs")
         page.wait_for_function("!document.querySelector('[data-job=j99]')", timeout=5000)
         page.wait_for_selector("[data-job=j49]", timeout=5000)
-        remote = {"auto_apply": ["true"], "location": ["US-NY"], "work_style": ["remote"]}
-        assert asked[2:] == [(remote, "match", 0)]
+        remote = {"auto_apply": ["true"], "location": ["US-NY"], "work_style": ["remote"], "q": ["robots"]}
+        assert asked[-1] == (remote, "match", 0)
         page.click("[aria-label='Sort by Best Match']")
         page.click("role=menuitemradio[name='Newest']")
         page.wait_for_selector("[data-job=j49]", timeout=5000)
-        assert asked[3:] == [(remote, "newest", 0)]
+        assert asked[-1] == (remote, "newest", 0)
+        # Clear shows every job Auto Apply fills, under the search still typed.
+        page.click("button:has-text('Clear')")
+        page.wait_for_selector("[data-job=j49]", timeout=5000)
+        assert asked[-1] == ({"auto_apply": ["true"], "q": ["robots"]}, "newest", 0)
         # A job Auto Apply can't fill opens its posting; it is never picked.
         assert page.locator("[data-job=j1] >> text=Apply Now").get_attribute("href") == feed[1]["url"]
         page.locator("[data-job=j1] aside").click()
@@ -563,6 +574,17 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
         assert not page.is_visible("[data-job=j2] >> text=Add to Auto Apply")
         board.run(queued=1, waiting=[link(2)])
         says(2, "Waiting to start")
+        # Left while it adds: what was sent is picked no more on the way back.
+        page.click("text=Add to this run")
+        page.click("text=Answers")
+        page.wait_for_function("document.querySelectorAll('[data-job]').length === 0", timeout=5000)
+        page.wait_for_timeout(1500)  # the answer to the add, which lands while Find jobs is away
+        page.click("text=Find jobs")
+        page.wait_for_selector("[data-job=j3] >> text=Add to Auto Apply", timeout=5000)
+        assert not page.is_visible("text=job ready")
+        page.locator("[data-job=j3] >> text=Add to Auto Apply").click()
+        page.wait_for_selector("text=1 job ready", timeout=5000)
+        page.wait_for_timeout(300)  # keep_find's call, on its way through the bridge
         # Kept for the page the window loads as a run starts or ends.
         assert [job["url"] for job in [call for call in sent if call[0] == "keep_find"][-1][1]["picked"]] == [link(3)]
         # Home opened at one job stays on it as another comes first.
@@ -616,5 +638,95 @@ def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again
         assert asked == [({"auto_apply": ["true"], "q": ["robots"]}, "newest")]
         assert page.input_value("[aria-label='Search jobs']") == "robots"
         assert page.is_visible("text=1 job ready") and not page.is_visible("[data-job=j2]")
+        page.close()
+        # With nothing kept it opens on the saved preferences, and words typed while those are read wait for them.
+        answers["find_kept"] = {}
+        asked.clear()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             matches(*args) if name == "matches" else answers.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate("""() => { const call = window.__bridge; const landed = new Promise((d) => (window.land = d));
+            window.__bridge = async (name, args) => { if (name === 'saved_filters') await landed; return call(name, args); }; }""")
+        page.evaluate(PYWEBVIEW)
+        page.fill("[aria-label='Search jobs']", "drones")
+        page.wait_for_timeout(700)  # past the half second the box waits
+        page.evaluate("land()")
+        page.wait_for_selector("[data-job=j0]", timeout=5000)
+        page.wait_for_timeout(900)
+        assert asked[-1] == ({"auto_apply": ["true"], "location": ["US-CA"], "q": ["drones"]}, "match")
+        browser.close()
+    assert errors == []
+
+
+def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_workits_lists(monkeypatch):
+    """Fault: told to add their experiences on WorkIt, a student who did still sees the notice and the newest jobs, for an
+    hour; a page of scored jobs is put under the newest ones; or All Filters says there is nothing while it loads."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    feed = [{"id": f"j{n}", "url": f"https://jobs.lever.co/acme/{n}", "page": "https://workitjobs.ai/jobs/x", "company": "Acme",
+             "title": f"Intern {n}", "auto_apply": True, "highlights": []} for n in range(120)]
+    bank, asked, errors = {"empty": True}, [], []
+    answers = {"queue": [], "applied": [], "stages": {}, "status": {"running": False, "said": ""}, "saved_filters": {},
+               "find_kept": {}, "count_matches": {"jobs": 9},
+               "filter_options": {"locations": [{"code": "US", "label": "United States"}], "roles": [],
+                                  "start_terms": [{"value": "summer-2027"}]}}
+
+    def matches(filters, sort, offset, size):
+        asked.append(offset)
+        return {"jobs": feed[offset:offset + size], "more": offset + size < len(feed), "empty_bank": bank["empty"]}
+
+    notice = "text=You have no experiences on WorkIt yet"
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        for back in ("focus", "page", "more"):
+            bank["empty"] = True
+            page = browser.new_page(viewport={"width": 1280, "height": 820})
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.route("**/*", lambda route: route.abort())
+            page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                                 matches(*args) if name == "matches" else answers.get(name, {}))
+            page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+            # WorkIt's lists never land on the first page, till it is let go.
+            page.evaluate("""() => { const call = window.__bridge; let land; const landed = new Promise((d) => (land = d));
+                window.land = land; window.__bridge = async (name, args) => {
+                    if (name === 'filter_options') await landed;
+                    return call(name, args); }; }""")
+            page.evaluate(PYWEBVIEW)
+            page.wait_for_selector(notice, timeout=5000)
+            if back == "focus":
+                page.click("[aria-label^='All Filters']")
+                page.wait_for_selector("dialog >> text=Loading…", timeout=5000)
+                assert not page.is_visible("text=No start dates in the feed yet.")
+                page.evaluate("land()")
+                page.wait_for_selector("dialog >> text=Search a season", timeout=5000)
+                page.keyboard.press("Escape")
+                bank["empty"] = False
+                page.evaluate("dispatchEvent(new Event('focus'))")
+            elif back == "page":
+                bank["empty"] = False
+                page.click("text=Answers")
+                page.click("text=Find jobs")
+            else:
+                bank["empty"] = False
+                asked.clear()
+                page.click("text=Load More Jobs")
+                page.wait_for_selector(notice, state="detached", timeout=5000)
+                page.wait_for_selector("[data-job=j49]", timeout=5000)
+                assert asked == [40, 0] and page.locator("[data-job]").count() == 50
+            page.wait_for_selector(notice, state="detached", timeout=5000)
+            page.wait_for_selector("[data-job=j0]", timeout=5000)
+            assert not page.is_visible(notice), back
+            # Clear, with no search ever typed, once took the whole page down.
+            page.click("button[aria-label^=Workplace]")
+            page.click("label:has-text('Remote')")
+            page.keyboard.press("Escape")
+            page.click("button:has-text('Clear')")
+            page.wait_for_selector("button:has-text('Clear')", state="detached", timeout=5000)
+            page.wait_for_selector("[data-job=j0]", timeout=5000)
+            page.close()
         browser.close()
     assert errors == []

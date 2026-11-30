@@ -569,8 +569,11 @@ class Bridge:
             empty_bank = sort == "match" and rows is None
             if rows is None:
                 rows = self._client.call("GET", f"/jobs?{query}", timeout=MATCHES_WAIT)
+        except (workit.NotLoggedIn, workit.LoginExpired):
+            return {"error": "Your WorkIt sign-in ended, so we couldn't find jobs for you. Sign out, then sign in again."}
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't find jobs for you ({error})."}
+            print(f"Find jobs: {error}", file=sys.stderr)  # its route and status are for the log, not the student
+            return {"error": "WorkIt didn't answer, so we couldn't find jobs for you. Try again in a minute."}
         if offset == 0:
             self._read_turned_off()
         jobs = [_job(row) | {key: row.get(key) for key in MATCH_FACTS}
@@ -705,7 +708,7 @@ class Bridge:
 
     def _unpick(self, links: list[str]) -> None:
         """These are a run's now: no page shows them picked in Find jobs still."""
-        self._find_kept |= {"picked": [job for job in self._find_kept.get("picked") or [] if job.get("url") not in links]}
+        self._find_kept = self._find_kept | {"picked": [job for job in self._find_kept.get("picked") or [] if job.get("url") not in links]}
 
     def _run(self, links: list[str]) -> None:
         def show(board: Dashboard) -> None:
@@ -955,10 +958,15 @@ MATCH_FACTS = ("id", "location", "location_label", "work_style", "job_type", "ex
                "auto_apply", "match", "highlights")
 
 
+# The most values those routes take of one filter (backend routers/jobs.py read_filters): one more is a 422, for the whole
+# list. WorkIt offers more than 12 start seasons.
+MATCH_MOST = {"location": 60, "role": 60, "custom_role": 5, "start_term": 12}
+
+
 def _feed_query(filters: dict | None) -> list[tuple[str, str]]:
     """Find jobs' filters as the Jobs page's routes take them: the ones those routes know, each value a pair."""
     return [(key, value) for key, values in (filters or {}).items() if key in MATCH_FILTERS
-            for value in (values if isinstance(values, list) else [values]) if value not in (None, "")]
+            for value in (values if isinstance(values, list) else [values])[:MATCH_MOST.get(key)] if value not in (None, "")]
 
 
 def _job(job: dict) -> dict:

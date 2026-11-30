@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
 import type { Match } from "./bridge.ts";
-import { ago, facts, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, pay, payUnits, picksOn, placesFrom, placesOf, seasonLabel, stageMark, ticksFrom, tier, topPicks, withPay, type List } from "./find-view.ts";
+import { ago, facts, fromSaved, inRun, jobKey, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, pay, payTyped, payUnits, picksOn, placesFrom, placesOf, seasonLabel, stageMark, ticksFrom, tier, topPicks, withPay, type List } from "./find-view.ts";
 import { view } from "./view.ts";
 
 const job = (id: string, over: Partial<Match> = {}): Match => ({ id, url: `https://j/${id}`, page: `https://w/jobs/${id}`, company: "Acme", title: "Intern", auto_apply: true, ...over });
@@ -35,7 +35,9 @@ test("every page together is WorkIt's list, whichever jobs left it in between", 
 test("Add my top 5 takes each role once, of the jobs Auto Apply fills and nothing has yet", () => {
   const jobs = [job("a"), job("b", { company: "ACME" }), job("c", { title: "Analyst", auto_apply: false }), job("d", { title: "Designer" }), job("e", { title: "Editor" }), ...["f", "g", "h", "i"].map((id) => job(id, { title: id }))];
   assert.deepEqual(topPicks(jobs, [], (j) => j.id === "d").map((j) => j.id), ["a", "e", "f", "g", "h"]);
-  assert.deepEqual(topPicks(jobs, [job("z")], () => false).map((j) => j.id), ["d", "e", "f", "g", "h"]);
+  // One of them picked already, at this office or another, is one of the five; pressed again, it adds no more.
+  assert.deepEqual(topPicks(jobs, [job("z")], () => false).map((j) => j.id), ["d", "e", "f", "g"]);
+  assert.deepEqual(topPicks(jobs, topPicks(jobs, [], () => false), () => false), []);
 });
 
 test("a saved or applied job leaves the list, and one the queue has says so", () => {
@@ -76,7 +78,7 @@ test("a card follows its job through the run, by the link the run was given or i
     }),
   );
   const said = (n: number) => {
-    const s = run.stages.get(`https://j/${n}`);
+    const s = run.stages.get(`j/${n}`);
     return s && [s.words, s.step, s.tone, s.key !== undefined];
   };
   assert.deepEqual([1, 2, 3].map(said), [
@@ -93,15 +95,27 @@ test("a card follows its job through the run, by the link the run was given or i
   assert.deepEqual([13].map(said), [["Waiting to start", 1, "waiting", false]]);
   // The run takes no posting twice: one that failed is not offered again, and says why.
   assert.deepEqual(said(9), ["Didn't go through", 2, "stopped", true]);
-  assert.ok(run.stages.get("https://j/9")!.why);
+  assert.ok(run.stages.get("j/9")!.why);
   assert.deepEqual([8, 10, 11, 12].map(said), [undefined, undefined, undefined, undefined]);
-  assert.deepEqual(run.stages.get("https://form/6"), run.stages.get("https://j/6"));
+  assert.deepEqual(run.stages.get("form/6"), run.stages.get("j/6"));
   // Sent, taken down and already applied to are over; one that failed stays, and one let go is new.
-  assert.deepEqual([6, 8, 9, 10, 11, 12].map((n) => run.over.has(`https://j/${n}`)), [false, true, false, true, true, false]);
+  assert.deepEqual([6, 8, 9, 10, 11, 12].map((n) => run.over.has(`j/${n}`)), [false, true, false, true, true, false]);
   // With no run going, or from an earlier one, a job that failed can be added to the next.
   const failed = (over: Partial<Shown>) => ({ tone: "failed" as const, company: "C", role: "Intern", posting_url: "https://j/1", status: "failed", ...over });
   assert.equal(inRun(view({ tiles: [], items: [failed({})] })).stages.size, 0);
   assert.equal(inRun(view({ tiles: [], items: [failed({ from: "tracker" })], run: { mode: "rehearsal" } })).stages.size, 0);
+});
+
+// Fault: a job pasted in another form of its link looks new on its card, where adding it does nothing. As workit.job_key.
+test("a job is the same in any form of its link", () => {
+  const one = "greenhouse:4001";
+  for (const link of ["https://boards.greenhouse.io/acme/jobs/4001", "https://job-boards.greenhouse.io/acme/jobs/4001?gh_src=x#app", "https://boards.greenhouse.io/embed/job_app?for=acme&token=4001", "https://acme.com/careers?gh_jid=4001"])
+    assert.equal(jobKey(link), one, link);
+  assert.equal(jobKey("https://www.Lever.co/Acme/1/?x=1#y"), jobKey("http://lever.co/acme/1"));
+  assert.notEqual(jobKey("https://jobs.lever.co/acme/1"), jobKey("https://jobs.lever.co/acme/2"));
+  assert.equal(jobKey("not a link"), "not a link");
+  const run = inRun(view({ tiles: [], items: [], run: { mode: "rehearsal", waiting: [{ link: "https://job-boards.greenhouse.io/acme/jobs/4001" }] } }));
+  assert.ok(run.stages.has(jobKey("https://boards.greenhouse.io/acme/jobs/4001")));
 });
 
 test("Find jobs opens under the student's saved preferences, on the jobs Auto Apply fills", () => {
@@ -122,6 +136,11 @@ test("a pay range goes with its unit, the right way round, and none sends none",
   assert.deepEqual(withPay({ q: ["x"] }, 50, 40, "hour"), { q: ["x"], min_pay: ["40"], max_pay: ["50"], pay_per: ["hour"] });
   assert.deepEqual(withPay({ min_pay: ["40"], pay_per: ["hour"] }, null, null, "hour"), {});
   assert.deepEqual([payUnits([]), payUnits(["internship"]), payUnits(["full_time"]), payUnits(["internship", "full_time"])], [["hour", "year"], ["hour"], ["year"], ["hour", "year"]]);
+});
+
+// Fault: "80,000" was no number, so the filter was left off with no word said.
+test("a pay figure is read as a person types it", () => {
+  assert.deepEqual(["80,000", "$45", " 1 000 ", "45.5", "", "0", "-5", "lots", "99999999"].map(payTyped), [80000, 45, 1000, 45.5, null, null, null, null, null]);
 });
 
 test("All Filters counts each filter with a pick, pay and role once, and the search never", () => {
@@ -150,6 +169,8 @@ test("pay reads as the website's card has it", () => {
   assert.equal(of(150000, 180000, "year"), "$150K - $180K/yr");
   assert.equal(of(null, null, "month", 6000), "$6K/mo");
   assert.equal(of(null, null), "");
+  // Fault: one posting's odd currency threw, and the whole page went blank.
+  assert.equal(pay({ salary: 5, salary_currency: "US$", salary_period: "hour" }), "");
 });
 
 test("a place is tidied as the website's is", () => {
