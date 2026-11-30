@@ -34,7 +34,7 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
   const going = filling.length > 0 || needs.length > 0 || ready.length > 0;
   const screens = useScreens(app.frames, !looking && [...filling, ...needs, ...ready].some((j) => j.job));
   const tiles = (title: string, jobs: Listed[]) => (
-    <ul aria-label={title} className="grid items-start gap-4" style={{ gridTemplateColumns: columns(Math.max(filling.length, needs.length, ready.length)) }}>
+    <ul aria-label={title} className="grid items-start gap-4" style={{ gridTemplateColumns: COLUMNS }}>
       {jobs.map((job) => (
         <Tile key={job.key} job={job} screen={job.job && screens[job.job.worker!]} {...acts} />
       ))}
@@ -122,13 +122,9 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
   );
 }
 
-// Both sections' pictures are one size: the fuller section's fill its row, two to four across, fewer where the window is
-// too narrow for that many (gap-4 is 1rem).
-// Always four across, so a card is the same size however many share its section.
-const columns = (_most: number) => {
-  const across = 4;
-  return `repeat(auto-fill, minmax(max(15rem, calc((100% - ${across - 1}rem) / ${across} - 1px)), 1fr))`;
-};
+// Always four across, fewer where the window is too narrow for that many (gap-4 is 1rem), so a card is the same size
+// however many share its section.
+const COLUMNS = "repeat(auto-fill, minmax(max(15rem, calc((100% - 3rem) / 4 - 1px)), 1fr))";
 
 const Heading = ({ title, count }: { title: string; count: number }) => <h2 className="mt-8 mb-2.5 text-subtitle">{count ? `${title} (${count})` : title}</h2>;
 

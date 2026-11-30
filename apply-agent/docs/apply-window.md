@@ -407,13 +407,13 @@ for a student, not from `dashboard_page.py`.
   `view.inProgress`, 2026-11-29, In progress at first) lists every job the
   student has going. A job's title is its posting's link, opened in their
   own browser (`target="_blank"`; a web address only). **Needs You** is the
-  forms waiting on the student, first since the window opens here, and
-  **Filling Now** those being filled or checked, each a grid that shows every
-  form's screen at once, about once a second each (`live.useScreens`): nine forms' full screens at the rate one is watched
-  at are more than the window can draw. One held for the student has a
-  purple edge. Both
-  sections' pictures are one size: the fuller section's fill its row, two to
-  four across. A picture is a button that opens its form large, to watch it
+  forms waiting on the student, first, **Ready to Submit** those filled and
+  checked, and **Filling Now** those being filled or checked, each a grid
+  that shows every form's screen at once, about once a second each
+  (`live.useScreens`): nine forms' full screens at the rate one is watched at
+  are more than the window can draw. One held for the student has a purple
+  edge. Every picture is one size, four across, fewer where the window is
+  narrow. A picture is a button that opens its form large, to watch it
   or fix it there, and never takes a click for the form: at that size it
   could land on its Submit. The grid asks for screens while any of its
   sections has a form open (with **Ready to Submit** left out, a run whose
@@ -910,8 +910,9 @@ for a student, not from `dashboard_page.py`.
   `publicWebsite`, Lever's footer, Workday's home link, a Greenhouse
   board's logo link or upload, an Oracle site's links, or a link on the
   board whose name matches the board or company (`stated_site`). Each board
-  is read once a session. A board that names nothing (a Greenhouse board
-  with no logo, an Ashby board since renamed) keeps the initials until its
+  is read once a session, and a list waits 4 seconds for its boards, no more
+  (`PATIENCE`): a logo that comes later shows at the next look. A board that
+  names nothing (a Greenhouse board with no logo, an Ashby board since renamed) keeps the initials until its
   row is in the scraper's `checked_websites.csv`, which `company_site`
   reads first, keyed by board as the scraper keys it. A link sent in or pasted is named in the
   background as it waits (`Dashboard.names_by`, `apply.queued_names`), with

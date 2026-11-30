@@ -569,10 +569,10 @@ class Bridge:
     def matches(self, filters: dict | None = None, sort: str = "match", offset: int = 0, size: int = 0) -> dict:
         """Find jobs: one page of the website's Jobs page, the `size` jobs (MATCHES) past the first `offset`, under its own
         filters (MATCH_FILTERS) and in its order: the student's best first ("match"), else the newest first. As {jobs,
-        more, empty_bank}, each job as queue() names one, with what its card shows (MATCH_FACTS) and its page on
-        WorkIt; or {error}. With nothing to score against (an empty experience bank, a company account), `empty_bank`
-        is true and the jobs are the newest first, as the website's are. Scoring takes WorkIt a while, so this waits up
-        to MATCHES_WAIT."""
+        read, more, empty_bank}, each job as queue() names one, with what its card shows (MATCH_FACTS) and its page on
+        WorkIt, and how many of WorkIt's were `read` (`keep` may show fewer); or {error}. With nothing to score against
+        (an empty experience bank, a company account), `empty_bank` is true and the jobs are the newest first, as the
+        website's are. Scoring takes WorkIt a while, so this waits up to MATCHES_WAIT."""
         offset, size = max(0, int(offset)), min(int(size) or MATCHES, 2 * MATCHES)
         # One past the page, so `more` needs no count.
         query = urlencode([*_feed_query(filters), ("limit", size + 1), ("offset", offset)])
@@ -610,7 +610,7 @@ class Bridge:
         company_site.fill(jobs)
         # A run started from these shows each job's logo, as one from the queue does.
         self._queued |= {job["url"]: {key: job[key] for key in QUEUED_JOB} for job in jobs}
-        return {"jobs": jobs, "more": len(rows) > size, "empty_bank": empty_bank}
+        return {"jobs": jobs, "read": len(rows[:size]), "more": len(rows) > size, "empty_bank": empty_bank}
 
     def find_kept(self) -> dict:
         """What Find jobs last kept (keep_find), for the page the window loads as a run starts or ends; {} when nothing."""

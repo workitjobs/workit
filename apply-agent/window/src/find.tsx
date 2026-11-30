@@ -39,7 +39,7 @@ const kept = {
   picked: new Map<string, Match>(),
   hidden: new Set<string>(),
 };
-const firstPage = (page: MatchPage): List => ({ jobs: page.jobs, next: page.jobs.length, more: page.more, emptyBank: page.empty_bank, at: Date.now() });
+const firstPage = (page: MatchPage): List => ({ jobs: page.jobs, next: page.read ?? page.jobs.length, more: page.more, emptyBank: page.empty_bank, at: Date.now() });
 
 // How long "Finding jobs that fit you…" shows before the page says the first search is slow.
 const SLOW_MATCHES = 6_000;

@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 
-from apply import not_sent
+from apply import build, not_sent
 from apply.plain import demo
 
 
@@ -41,3 +41,9 @@ def test_find_jobs_shows_only_known_names_internships_in_the_demo():
     assert not demo.shows({"company": "Meow", "title": "Software Engineer Intern"})
     assert not demo.shows({"company": "Nokia", "title": "Optical Engineer"})
     assert not demo.shows({"company": "Keysight Technologies", "title": "Agentic AI PhD Intern"})
+
+
+def test_the_students_app_leaves_the_demo_out():
+    """Fault: student.app imports the demo for `apply app --demo`, so the compile took it, with a developer's own
+    essays, into every student's app."""
+    assert demo.__name__ in build.DEVELOPER

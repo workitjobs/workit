@@ -18,7 +18,8 @@ A board in the scraper's `checked_websites.csv` (a person checked its site: scra
 first, unread, keyed as the scraper keys boards: one titled "CarGurus Early Careers", an Ashby board that 404s, a
 Workday site that refuses plain reads (Sonos).
 
-Each board is read once a session (`_found`), with plain reads only, a few at a time (`fill`)."""
+Each board is read once a session (`_found`), with plain reads only, a few at a time (`fill`), and a list waits PATIENCE
+for them, no more."""
 
 import csv
 import html
@@ -27,7 +28,6 @@ import threading
 import time
 import urllib.request
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -37,6 +37,7 @@ from apply.queued_names import registered_domain
 TIMEOUT = 8  # seconds for each read; a board that doesn't answer leaves its row on its initials
 READERS = 8  # boards read at once
 RETRY = 1.0  # seconds before a board that failed is read once more
+PATIENCE = 4.0  # seconds a list waits for its boards: the logo of one that answers later shows at the next look
 
 ASHBY = re.compile(r'"publicWebsite":"(https?://[^"]+)"')
 LEVER = re.compile(r'class="main-footer-text"><p><a href="(https?://[^"]+)"')
@@ -75,16 +76,29 @@ def read(url: str) -> str:
 
 def fill(jobs: list[dict], fetch: Callable[[str], str] | None = None) -> list[dict]:
     """Each of `jobs` (with `url` and `company`) that has neither logo source gets the one its board names, in place;
-    `jobs` back. A board that can't be read leaves its jobs as they were."""
+    `jobs` back. A board that can't be read, or isn't by PATIENCE, leaves its jobs as they were: 20 that never answered
+    kept a list off the screen for 15 s or more, at each look."""
     bare = [job for job in jobs if not job.get("company_domain") and not job.get("logo_url")]
     # One job of each board: two reads of one board at once are what its rate limit refuses (Workday's 429).
     first = {board(job["url"])[0]: job for job in reversed(bare)}
-    if first:
-        with ThreadPoolExecutor(READERS) as pool:
-            found = dict(zip(first, pool.map(lambda job: logo(job["url"], job.get("company") or "", fetch or read),
-                                              first.values()), strict=True))
-        for job in bare:
-            job.update(found[board(job["url"])[0]])
+    left, found = list(first.items()), {}
+
+    def reading() -> None:
+        while True:
+            try:
+                key, job = left.pop()
+            except IndexError:
+                return
+            found[key] = logo(job["url"], job.get("company") or "", fetch or read)
+
+    readers = [threading.Thread(target=reading, daemon=True) for _ in left[:READERS]]
+    for reader in readers:
+        reader.start()
+    until = time.monotonic() + PATIENCE
+    for reader in readers:
+        reader.join(max(0, until - time.monotonic()))
+    for job in bare:
+        job.update(found.get(board(job["url"])[0], {}))
     return jobs
 
 

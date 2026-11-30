@@ -125,7 +125,7 @@ has neither.
   `src/apply/build.py`). WorkIt Auto Apply is compiled from `apply.student`
   without the modules in `build.DEVELOPER` (`claude -p`, Claude fill, Rescue,
   Ask Claude, Repairs, Gmail, notifications, the Dock keeper, the Sheet,
-  `cli.py`). So a module on the Student path never imports one of them at its
+  `cli.py`, the class demo). So a module on the Student path never imports one of them at its
   top: import it inside the function that uses it, behind `if build.STUDENT`
   or in a path the Student build never runs (a Developer checkout's command).
   A function the Student build does run counts too: `plain/fixed.functions()`

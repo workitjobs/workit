@@ -31,6 +31,11 @@ test("every page together is WorkIt's list, whichever jobs left it in between", 
   assert.deepEqual(got.jobs.map((j) => j.id).filter((id) => live.includes(id)), live);
 });
 
+// Fault: Load More in the class demo, which shows a few of each page's jobs, read the same page again for good.
+test("the next page starts past what was read, however few of it are shown", () => {
+  assert.equal(nextList(list(["a"], { next: 50 }), { jobs: [job("b")], more: true, read: 60 }, 40, 0).next, 100);
+});
+
 // Fault: five offices of one role are five applications, or a job WorkIt has already is picked again.
 test("Add my top 5 takes each role once, of the jobs Auto Apply fills and nothing has yet", () => {
   const jobs = [job("a"), job("b", { company: "ACME" }), job("c", { title: "Analyst", auto_apply: false }), job("d", { title: "Designer" }), job("e", { title: "Editor" }), ...["f", "g", "h", "i"].map((id) => job(id, { title: id }))];

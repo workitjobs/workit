@@ -36,6 +36,7 @@ DEVELOPER = frozenset({
     "apply.doctor",
     "apply.cli",  # every command that runs from a terminal
     "apply.app_control",  # `apply window`: the window read and driven from a terminal
+    "apply.plain.demo",  # the class demo (`apply app --demo`, `apply plain`), which holds a developer's own essays
 })
 
 # The Student build's policies, laid over policies.default.yaml. It reads no policies.yaml, so every key is the
