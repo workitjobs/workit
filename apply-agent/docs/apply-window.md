@@ -414,6 +414,12 @@ for a student, not from `dashboard_page.py`.
   `jobKey`, in any form of its link, so it shows once. A section with
   nothing in it is not shown, and with nothing at all the page is one
   sentence that says so, with a link to Find jobs.
+  **The window opens on Apply** (2026-11-30; it opened on home, or Find jobs
+  with nothing going), as each run's start and end load it again too, and a
+  tab pressed again goes back to it. Home, with the to-do cards, is the
+  logo's and the Needs You tiles' ("Answer", "Review and submit", "See what
+  it needs", `Listed.opens`). Apply says why a run couldn't start
+  (`status.said`), and links to the jobs that didn't go through.
 - **Notifications and the Dock badge.** While the window is behind, a
   macOS notification titled "WorkIt Auto Apply" names each form newly
   waiting and what it asks ("Amazon: sign in needed", "Stripe: ready to

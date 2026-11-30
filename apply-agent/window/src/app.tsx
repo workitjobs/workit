@@ -23,7 +23,7 @@ type Fail = (message: string) => void;
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
   const [app, setApp] = useState<AppMethods>({});
-  const [page, setPage] = useState<"home" | "progress" | "applied" | "add" | "find" | "answers" | "todos" | "settings">("home");
+  const [page, setPage] = useState<"home" | "progress" | "applied" | "add" | "find" | "answers" | "todos" | "settings">("progress"); // it opens on Apply
   const [openAt, setOpenAt] = useState(""); // the to-do Find jobs opened home at, by its key
   const [todosOn, setTodosOn] = useState(false); // the developer to-do tracker's flag is on (apply.todos)
   const [toast, setToast] = useState("");
@@ -68,11 +68,11 @@ export function App({ bridge }: { bridge: Bridge }) {
   useEffect(() => {
     if (v) document.title = v.todo.length ? `WorkIt Auto Apply (${v.todo.length})` : "WorkIt Auto Apply";
   }, [v]);
-  // A run started from Find jobs or the queue: its board is home now. Only as it starts: Find jobs stays open beside
+  // A run started from Find jobs or the queue: it shows on Apply now. Only as it starts: Find jobs stays open beside
   // a run going.
   const wasRunning = useRef(false);
   useEffect(() => {
-    if (v?.running && !wasRunning.current && (page === "add" || page === "find")) setPage("home");
+    if (v?.running && !wasRunning.current && (page === "add" || page === "find")) setPage("progress");
     if (v) wasRunning.current = v.running;
   }, [v?.running, page]);
   useEffect(() => void (page !== "home" && setOpenAt("")), [page]);
@@ -91,6 +91,8 @@ export function App({ bridge }: { bridge: Bridge }) {
     page !== "settings" &&
     (page === "add" || page === "find" || (!v.todo.length && !v.working.length && !v.queued && !v.applied.length && !v.stopped.length));
   const add = () => setPage("add");
+  // A job's to-do, on home: from its tile on Apply, or its card in Find jobs.
+  const open = (key: string) => (setOpenAt(key), setPage("home"));
   // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches; the queue and a
   // pasted link stay a click away from it.
   const finds = !!app.matches && page !== "add";
@@ -105,7 +107,7 @@ export function App({ bridge }: { bridge: Bridge }) {
         <Mode app={app} settings={settings} />
         {/* With the developer's To-dos, a window below the default width has no room for the icons too. */}
         <nav className={cx("ml-auto flex items-center gap-1", todosOn && "max-xl:[&_svg]:hidden")}>
-          <Tab icon={LightningIcon} on={page === "progress"} press={() => setPage(page === "progress" ? "home" : "progress")}>
+          <Tab icon={LightningIcon} on={page === "progress"} press={() => setPage("progress")}>
             Apply
           </Tab>
           {findsJobs(!!app.start, !!app.matches) && (
@@ -119,15 +121,15 @@ export function App({ bridge }: { bridge: Bridge }) {
             </Tab>
           )}
           {(!first || app.applied) && (
-            <Tab icon={CheckCircleIcon} on={page === "applied"} press={() => setPage(page === "applied" ? "home" : "applied")}>
+            <Tab icon={CheckCircleIcon} on={page === "applied"} press={() => setPage(page === "applied" ? "progress" : "applied")}>
               Applied
             </Tab>
           )}
-          <Tab icon={NotebookIcon} on={page === "answers"} press={() => setPage(page === "answers" ? "home" : "answers")}>
+          <Tab icon={NotebookIcon} on={page === "answers"} press={() => setPage(page === "answers" ? "progress" : "answers")}>
             Answers
           </Tab>
           {todosOn && (
-            <Tab icon={ListChecksIcon} on={page === "todos"} press={() => setPage(page === "todos" ? "home" : "todos")}>
+            <Tab icon={ListChecksIcon} on={page === "todos"} press={() => setPage(page === "todos" ? "progress" : "todos")}>
               To-dos
             </Tab>
           )}
@@ -149,13 +151,13 @@ export function App({ bridge }: { bridge: Bridge }) {
         ) : page === "settings" ? (
           <Settings app={app} settings={settings} fail={setToast} />
         ) : page === "progress" ? (
-          <Progress v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} fail={setToast} add={findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : app.queue && addsJobs(v, !!app.start) ? add : undefined} />
+          <Progress v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} add={findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : app.queue && addsJobs(v, !!app.start) ? add : undefined} />
         ) : page === "applied" ? (
           <Applied jobs={v.applied} app={app} />
         ) : first && finds ? (
-          <Find app={app} v={v} open={(key) => (setOpenAt(key), setPage("home"))} queue={v.running ? undefined : add} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
+          <Find app={app} v={v} open={open} queue={v.running ? undefined : add} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
         ) : first ? (
-          <Start app={app} back={page === "add" ? () => setPage("home") : undefined} />
+          <Start app={app} back={page === "add" ? () => setPage("progress") : undefined} />
         ) : (
           <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} add={app.queue && addsJobs(v, !!app.start) ? add : undefined} applied={() => setPage("applied")} />
         )}

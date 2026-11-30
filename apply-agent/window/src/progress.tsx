@@ -9,8 +9,9 @@ import type { App, Bridge, Queued } from "./bridge.ts";
 import { useScreens } from "./live.tsx";
 import { Button, cx, Logo, useNow } from "./ui.tsx";
 import { AI_UP, fixes, inProgress, type Job, type Listed, LIVE_OPENING, MAYBE_SENT, NO_FORM_OPEN, type View } from "./view.ts";
+import { said } from "./words.ts";
 
-type Acts = { bridge: Bridge; look?: (job: Job) => void; fail: (message: string) => void };
+type Acts = { bridge: Bridge; look?: (job: Job) => void; open: (key: string) => void; fail: (message: string) => void };
 
 // `add` opens where the student picks jobs, when the window can start any. `looking`: a form is open large over this.
 // `warn`: forms are filled without AI (view.aiUp).
@@ -27,6 +28,9 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
     );
     return () => void (live = false);
   }, [app]);
+  // Why the last run couldn't start or stopped: it ends with the window's page loaded again, here.
+  const [ended, setEnded] = useState("");
+  useEffect(() => void app.status?.().then((s) => setEnded(s.said && said(s.said)), () => {}), [app]);
   const { filling, needs, queued } = inProgress(v, Array.isArray(queue) ? queue : [], now);
   const going = filling.length > 0 || needs.length > 0;
   const screens = useScreens(app.frames, !looking && [...filling, ...needs].some((j) => j.job));
@@ -45,9 +49,19 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
           {AI_UP}
         </p>
       )}
+      {ended && !v.running && (
+        <p role="alert" className="mt-4 text-warning-deep">
+          {ended}
+        </p>
+      )}
+      {v.stopped.length > 0 && (
+        <button onClick={() => acts.open("")} className="mt-2 cursor-pointer self-start font-semibold text-brand-ink hover:underline">
+          {v.stopped.length === 1 ? "1 application didn't go through. See why" : `${v.stopped.length} applications didn't go through. See why`}
+        </button>
+      )}
     </>
   );
-  if (!going && !queued.length && Array.isArray(queue))
+  if (!going && !queued.length && !v.stopped.length && Array.isArray(queue))
     return (
       <>
         {top}
@@ -143,7 +157,7 @@ function useEnding(fail: Acts["fail"]) {
 }
 
 // One form, live. Its picture is a button, never the form itself: a click on a small picture must not land on its Submit.
-function Tile({ job, screen, bridge, look, fail }: Acts & { job: Listed; screen?: string }) {
+function Tile({ job, screen, bridge, look, open, fail }: Acts & { job: Listed; screen?: string }) {
   const { step, setStep, end } = useEnding(fail);
   const named = nameOf(job);
   const form = job.job;
@@ -173,6 +187,11 @@ function Tile({ job, screen, bridge, look, fail }: Acts & { job: Listed; screen?
       </div>
       <div className="flex min-h-11 items-center justify-between gap-2 py-1 pr-1.5 pl-3">
         <span className="min-w-0 truncate text-note text-ink-meta">{step === "ending" ? "Stopping…" : job.words}</span>
+        {job.opens && (
+          <Button className="ml-auto h-8 px-3" onClick={() => open(job.key)} aria-label={`${job.opens}: ${named}`}>
+            {job.opens}
+          </Button>
+        )}
         {job.letGo && (
           <Button tone="quiet" className="h-8 px-2 text-note" disabled={step !== "idle"} onClick={() => setStep("asking")} aria-label={`Stop applying: ${named}`}>
             <StopCircleIcon className="size-4" /> Stop
@@ -197,7 +216,7 @@ function Tile({ job, screen, bridge, look, fail }: Acts & { job: Listed; screen?
 }
 
 // One job in the queue. Remove asks nothing: nothing of it has started.
-function Waiting({ job, bridge, fail }: Acts & { job: Listed }) {
+function Waiting({ job, bridge, fail }: Pick<Acts, "bridge" | "fail"> & { job: Listed }) {
   const { step, end } = useEnding(fail);
   return (
     <li className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-0">

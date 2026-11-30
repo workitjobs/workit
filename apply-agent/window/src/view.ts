@@ -499,7 +499,8 @@ export function needsYou(todo: Job[], now: number): Need[] {
 // One job on the Apply tab: what it is doing, and its posting's address when that is a web link.
 // `letGo` and `remove` are what its Stop and its Remove name it by, when it has one; `job` is one with a form open, whose
 // live view it opens.
-export type Listed = { key: string; company: string; role: string; words: string; link?: string; letGo?: string; remove?: string; job?: Job; source: LogoFields };
+// `opens` is what its button that opens its to-do on home says, for one that waits on the student.
+export type Listed = { key: string; company: string; role: string; words: string; link?: string; letGo?: string; remove?: string; job?: Job; opens?: string; source: LogoFields };
 
 // A link the page may show: a web address only, since a run takes whatever link it is given.
 const web = (...links: (string | undefined)[]) => links.find((link) => /^https?:\/\/\S+$/i.test(link ?? ""));
@@ -516,7 +517,7 @@ export function inProgress(v: View, queue: Queued[], now: number): { filling: Li
   const waiting = (w: Waits, words: string): Listed => ({ key: w.link, company: w.company, role: w.role, words, link: web(w.link), remove: w.link, source: w.source });
   return {
     filling: v.working.map((j) => row(j, working(j, now))),
-    needs: v.todo.map((j) => row(j, asks(j))),
+    needs: v.todo.map((j) => ({ ...row(j, asks(j)), opens: j.ask === "submit" ? "Review and submit" : j.ask === "question" ? "Answer" : "See what it needs" })),
     queued: [
       ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),
       ...v.waiting.map((w) => waiting(w, "Waiting to start")),
