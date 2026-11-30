@@ -1,12 +1,12 @@
-"""The Safety level (GLOSSARY): one setting, "How careful should Apply be?", that sets several answer and hold
-policies at once. It is asked once in the first run (apply.first_run), changed in the window's Settings, and kept
-as `safety_level` in the developer's policies.yaml (a Developer checkout) or in the data folder's app.json (the
-Student build, which reads no policies.yaml).
+"""The Safety level (GLOSSARY): one setting, "How careful should Auto Apply be?", that sets several answer and hold
+policies at once. It is balanced until the applicant changes it in the window's Settings, the one place that shows
+it (no first-run step asks it, 2026-11-29), and kept as `safety_level` in the developer's policies.yaml (a Developer
+checkout) or in the data folder's app.json (the Student build, which reads no policies.yaml).
 
-- careful: today's behaviour. Every attestation and acknowledgment is the applicant's to tick, an opinion question
-  with no backed fact waits for them, every Ashby essay and the first ten Applications are held, nothing auto-submits.
-- balanced: arbitration, GDPR and privacy acknowledgments are ticked and opinion questions are answered from the
-  closest backed facts; the holds stay and nothing auto-submits.
+- careful: every attestation and acknowledgment is the applicant's to tick, an opinion question with no backed fact
+  waits for them, every Ashby essay and the first ten Applications are held, nothing auto-submits.
+- balanced (the default): arbitration, GDPR and privacy acknowledgments are ticked and opinion questions are answered
+  from the closest backed facts; the holds stay and nothing auto-submits.
 - full_auto: balanced, and every certification, acknowledgment, release and consent box is ticked (truth
   certifications, "I have personally completed this application", reference and background-check releases, at-will,
   drug-test and security-check acknowledgments), a background check, drug screen or reference check an offer depends
@@ -28,7 +28,7 @@ from apply.home import HOME
 # Where the window keeps what the first run and Settings chose (apply.first_run's STATE).
 STATE = HOME / "app.json"
 CAREFUL, BALANCED, FULL_AUTO = "careful", "balanced", "full_auto"
-DEFAULT = CAREFUL
+DEFAULT = BALANCED
 KEY = "safety_level"
 
 LEVELS: dict[str, dict] = {
@@ -70,7 +70,7 @@ LEVELS: dict[str, dict] = {
     },
 }
 
-# The window's words for each level (first run and Settings).
+# The window's words for each level (Settings).
 SAID = {
     CAREFUL: ("Careful", "You tick every acknowledgment and signature, answer opinion questions yourself, and approve "
                          "every Ashby essay and your first ten Applications. Nothing is submitted without you."),

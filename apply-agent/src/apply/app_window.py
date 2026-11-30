@@ -16,7 +16,7 @@ workit-auto-apply:// link, which the window takes and trades by itself: the buil
 checkout's window has a helper app claim it for it (apply.sign_in_link). Where there is no helper, the code is pasted
 in the box, which only WorkIt's admins' page shows.
 Then Bridge.trade signs in (WorkIt.trade). Next comes FIRST_RUN while any first-run step is left (apply.first_run:
-Chrome, the Safety level, Screen Recording, the seed), then the Apply window.
+Chrome, Screen Recording, the seed), then the Apply window.
 
 A run (W5 step 4): with no run going, the student page shows Find jobs, the website's Jobs page to pick jobs from
 (Bridge.matches, KAN-882; during a run its picks join the run, as links sent in do), and a step away the student's Auto Apply queue on WorkIt (Bridge.queue), a box to paste
@@ -294,11 +294,6 @@ FIRST_RUN = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</ti
 WorkIt Auto Apply goes on by itself once Chrome is installed.</p>
 <div class="row"><button class="primary" data-do="get_chrome">Download Google Chrome</button></div>
 </section>
-<section id="safety" hidden>
-<h1>How Careful Should Apply Be?</h1>
-{levels}
-<p>{always} You can change it any time in Settings.</p>
-</section>
 <section id="screen" hidden>
 <h1>Allow Screen Recording</h1>
 <p>WorkIt Auto Apply shows each form live in its window, so you can fix it there. With Screen Recording on, that
@@ -332,16 +327,13 @@ document.addEventListener('click', async event => {
   const button = event.target.closest('button[data-do]');
   if (!button) return;
   await ready;
-  show(await window.pywebview.api[button.dataset.do](...(button.dataset.level ? [button.dataset.level] : [])));
+  show(await window.pywebview.api[button.dataset.do]());
 });
 ready.then(async () => {
   show(await window.pywebview.api.first_run());
   setInterval(async () => show(await window.pywebview.api.first_run()), 1500);  // Chrome installed, the seed's steps
 });
-</script>""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS).replace(
-    "{levels}", "".join(f'<div class="row"><button data-do="choose_safety" data-level="{level}">{html.escape(name)}'
-                        f'</button></div><p>{html.escape(words)}</p>' for level, (name, words) in safety.SAID.items())
-).replace("{always}", html.escape(safety.ALWAYS))
+</script>""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS)
 
 SETTINGS = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
 <meta name="color-scheme" content="light"><style>{style}
@@ -607,11 +599,6 @@ class Bridge:
         self._open_link(CHROME_DOWNLOAD)
         return self._first.state()
 
-    def choose_safety(self, level: str) -> dict:
-        if level in safety.LEVELS:
-            self._first.choose_safety(level)
-        return self._first.state()
-
     def allow_screen(self) -> dict:
         self._first.allow_screen()
         return self._first.state()
@@ -837,7 +824,7 @@ class Bridge:
         """With `apply app --max-plan` in a Developer checkout, `claude` too: the Best model's switch, which login
         `claude -p` uses, and why the Best model last paused."""
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
-                 "safety": first_run.safety_level() or safety.DEFAULT}
+                 "safety": first_run.safety_level()}
         from apply import student
 
         if not build.STUDENT and os.environ.get(student.MAX_PLAN):

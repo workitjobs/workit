@@ -1296,16 +1296,17 @@ window:
 
 1. Google Chrome (D21): the Chrome finder's; missing, Download Google
    Chrome, and the window goes on by itself once it is installed.
-2. The Safety level, once. (Until 2026-11-29, a screen of what leaves the
-   Mac and the license came first, with an OK; signing in agrees to them
-   now, as other apps do, and Terms and Privacy holds both. With that
-   screen went the app's one way to show a changed text again; the
-   license's section 13 promises a notice in the app before an important
-   change, so the first such change needs one.)
-3. Screen Recording, on a Mac only: asked once (`Quartz`'s
+   (Until 2026-11-29, a screen of what leaves the Mac and the license came
+   next, with an OK; signing in agrees to them now, as other apps do, and
+   Terms and Privacy holds both. With that screen went the app's one way
+   to show a changed text again; the license's section 13 promises a
+   notice in the app before an important change, so the first such change
+   needs one. The Safety level was a step of its own until then too: it is
+   Balanced now for everyone who hasn't changed it in Settings.)
+2. Screen Recording, on a Mac only: asked once (`Quartz`'s
    `CGRequestScreenCaptureAccess`, which pywebview's pyobjc brings), or
    Not Now. Without it, Fix here's view is about two frames a second (W2).
-4. The seed: `apply plain seed`'s wizard in its own thread, its lines in
+3. The seed: `apply plain seed`'s wizard in its own thread, its lines in
    the window and its "press Return" as Try Again, till a real Worker says
    hello. The way in until a store copy can be used (W6). Skipped when
    the Workers run on Chrome for Testing (`plain_chrome: testing`), which

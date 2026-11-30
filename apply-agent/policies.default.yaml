@@ -22,9 +22,9 @@ phone_push: false
 # itself. After that it is a Handoff. 0: no wait, a Handoff at once.
 captcha_wait_minutes: 15
 
-# Safety level: "How careful should Apply be?" (apply.safety). The first run
-# asks it once and Settings changes it; it sets the policies below that each
-# level names, and a key you set yourself in policies.yaml wins over its level.
+# Safety level: "How careful should Auto Apply be?" (apply.safety). balanced until
+# the window's Settings changes it; it sets the policies below that each level
+# names, and a key you set yourself in policies.yaml wins over its level.
 #   careful    every attestation, acknowledgment and signature is yours to
 #              tick; an opinion question no fact backs waits for you; every
 #              Ashby essay and the first 10 Applications are held; nothing
@@ -46,9 +46,9 @@ captcha_wait_minutes: 15
 # hidden from people, invents a fact or names the tools
 # that wrote an essay, does a take-home test, or lifts company_cap or
 # daily_cap. The Student build keeps the level in its app.json instead.
-safety_level: careful
+safety_level: balanced
 
-# Set by the Safety level (careful: all false). tick_arbitration ticks an
+# Set by the Safety level (here, balanced's). tick_arbitration ticks an
 # arbitration, GDPR or privacy acknowledgment that commits you to nothing
 # else; sign_self_id signs a voluntary self-ID form (Form CC-305) where it
 # must be signed; answer_opinion_questions answers "what's your favorite..."
@@ -57,10 +57,10 @@ safety_level: careful
 # or consent box ("I certify this application is true", "I have personally
 # completed this application", background-check releases); one that states a
 # fact of yours ("I have a valid driver's license") still follows your profile.
-tick_arbitration: false
+tick_arbitration: true
 tick_attestations: false
 sign_self_id: false
-answer_opinion_questions: false
+answer_opinion_questions: true
 
 # "I certify / I agree / I acknowledge" boxes are ticked only when what they
 # certify is true of the Applicant profile. false: never tick one (each becomes

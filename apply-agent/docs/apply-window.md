@@ -185,8 +185,9 @@ docstring first.
   Google Chrome (`plain_chrome: chrome`, the default). With
   `plain_chrome: testing` or `APPLY_PLAIN_CHROME=testing`, Workers load the
   worker extension with `--load-extension`, so first run skips the step.
-- The Safety level (`apply/safety.py`) is first run's step after Google
-  Chrome and a select in Settings. In a Developer checkout the choice
+- The Safety level (`apply/safety.py`) is a select in Settings, Balanced
+  until the student changes it. No first-run step asks it (2026-11-29).
+  In a Developer checkout the choice
   is written to policies.yaml too (round trip, comments kept), since a
   `safety_level` there wins over app.json; the Student build reads only
   app.json and never auto-submits, whatever the level.

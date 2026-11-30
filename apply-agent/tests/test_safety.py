@@ -16,13 +16,15 @@ def mine(tmp_path, monkeypatch):
     return policies, state
 
 
-# Fault: a level changing what an applicant who never chose one gets.
-def test_no_level_is_careful_and_changes_nothing(mine):
+# Fault: an applicant who never opened Settings given another level than balanced, in a checkout or the Student build.
+@pytest.mark.parametrize("student", [False, True])
+def test_no_level_is_balanced(mine, monkeypatch, student):
+    monkeypatch.setattr(build, "STUDENT", student)
     rules = profile.load_policies()
-    assert rules["safety_level"] == "careful"
+    assert rules["safety_level"] == "balanced"
     assert (rules["calibration_run"], rules["high_stakes_job_systems"], rules["auto_submit"]) == (10, ["ashby"], False)
-    assert not any(rules[key] for key in ("tick_arbitration", "tick_attestations", "sign_self_id",
-                                          "answer_opinion_questions", "auto_submit_essays"))
+    assert rules["tick_arbitration"] is rules["answer_opinion_questions"] is True
+    assert not any(rules[key] for key in ("tick_attestations", "sign_self_id", "auto_submit_essays"))
     assert rules["willing_to_undergo_checks"] is None
 
 
@@ -59,10 +61,10 @@ def test_policies_yaml_beats_the_windows_choice(mine):
     assert profile.load_policies()["tick_arbitration"] is False
 
 
-# Fault: a misspelt level taken as some other level's policies.
-def test_an_unknown_level_is_careful(mine):
+# Fault: a misspelt level stopping the run, or kept as a level no policy knows.
+def test_an_unknown_level_is_the_default(mine):
     mine[0].write_text("safety_level: yolo\n")
-    assert profile.load_policies()["safety_level"] == "careful"
+    assert profile.load_policies()["safety_level"] == "balanced"
 
 
 # Fault: a level lifting a hard guard (the caps, captchas, live runs), whatever the applicant chose.
@@ -77,7 +79,7 @@ def test_the_student_build_keeps_its_level_in_app_json(mine, monkeypatch, tmp_pa
     policies, state = mine
     monkeypatch.setattr(build, "STUDENT", True)
     policies.write_text("safety_level: full_auto\n")
-    assert profile.load_policies()["safety_level"] == "careful"
+    assert profile.load_policies()["safety_level"] == "balanced"
     state.write_text(json.dumps({"safety_level": "full_auto"}))
     rules = profile.load_policies()
     assert rules["sign_self_id"] is True

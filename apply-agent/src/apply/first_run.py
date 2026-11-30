@@ -2,18 +2,16 @@
 the window checks after sign-in and before the Apply window, one step at a time, in this order.
 
 1. Google Chrome (D21): the Chrome finder's. Missing, the window links its download and looks again.
-2. The Safety level (apply.safety), "How careful should Apply be?": asked once, until one is chosen here, in
-   Settings or in a Developer checkout's policies.yaml.
-3. Screen Recording, on a Mac only: asked once. Without it, a form's live view in the window (Fix here) is about two
+2. Screen Recording, on a Mac only: asked once. Without it, a form's live view in the window (Fix here) is about two
    frames a second (W2), so the student may skip it.
-4. The seed: `apply plain seed`'s guided setup (apply.plain.seed_setup.Wizard), its words in the window, until a
+3. The seed: `apply plain seed`'s guided setup (apply.plain.seed_setup.Wizard), its words in the window, until a
    real Worker says hello. It stays the way in until a Chrome Web Store copy can be used (W6). Only Workers on Google
    Chrome need it (plain_chrome: chrome, the default): Chrome for Testing (plain_chrome: testing) loads the worker
    extension itself, so the step is skipped.
 
 Chrome and the seed are looked at again at each launch; the Screen Recording ask is kept as done in the data folder
 (STATE), with Settings' Worker count (`workers`). The terms are no step here: signing in agrees to them
-(app_window.SIGN_IN).
+(app_window.SIGN_IN). Nor is the Safety level (apply.safety): it is balanced until Settings changes it.
 
 `remove_all_data` is Settings' Remove All My Data (D25), in the Student build only: with the data folder, it removes
 the job-site passwords the Tracker's Employer accounts name.
@@ -44,7 +42,7 @@ CHROME_DOWNLOAD = "https://www.google.com/chrome/"
 # can't be read. Four is the student's own choice only.
 WORKERS, AUTOMATIC_MOST, MOST_WORKERS = 2, 3, 4
 GB = 2**30
-CHROME, SAFETY, SCREEN, SEED, READY = "chrome", "safety", "screen", "seed", "ready"
+CHROME, SCREEN, SEED, READY = "chrome", "screen", "seed", "ready"
 
 
 def _kept(state: Path) -> dict:
@@ -116,10 +114,9 @@ def set_best_model(on: bool, state: Path | None = None) -> bool:
     return best_model(state)
 
 
-def safety_level(state: Path | None = None) -> str | None:
-    """The Safety level chosen (apply.safety): a Developer checkout's policies.yaml's, else the window's; None
-    until one is."""
-    return safety.level_of({} if build.STUDENT else _own_policies(), state or STATE)
+def safety_level(state: Path | None = None) -> str:
+    """The Safety level (apply.safety): a Developer checkout's policies.yaml's, else the window's, else the default."""
+    return safety.level_of({} if build.STUDENT else _own_policies(), state or STATE) or safety.DEFAULT
 
 
 def set_safety_level(level: str, state: Path | None = None) -> str:
@@ -278,11 +275,9 @@ class FirstRun:
         self._failed = ""  # why the last seed setup stopped
 
     def step(self) -> str:
-        """The first step not done: CHROME, SAFETY, SCREEN, SEED, or READY."""
+        """The first step not done: CHROME, SCREEN, SEED, or READY."""
         if self._chrome() is None:
             return CHROME
-        if safety_level(self._state) is None:
-            return SAFETY
         if self._screen() is False and not self._kept().get("screen_asked"):
             return SCREEN
         if self.seeding() or self._problem() is not None:
@@ -293,9 +288,6 @@ class FirstRun:
         """The step, and the seed's setup as the window shows it."""
         return {"step": self.step(), "lines": list(self._said), "running": self.seeding(),
                 "waiting": self._waiting, "failed": self._failed}
-
-    def choose_safety(self, level: str) -> None:
-        set_safety_level(level, self._state)
 
     def allow_screen(self) -> None:
         self._ask()

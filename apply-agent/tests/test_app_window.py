@@ -13,7 +13,7 @@ from apply import app_window, build, dashboard, first_run, workit
 from apply.answer_bank import AnswerBank
 from apply.app_window import FIRST_RUN, SHIM, Bridge
 from apply.dashboard import NO_PORT, Dashboard
-from apply.first_run import READY, SAFETY
+from apply.first_run import READY, SCREEN
 from apply.workit import WorkIt
 
 JPEG = b"\xff\xd8\xff\xe0 a frame"
@@ -163,7 +163,7 @@ def test_a_window_that_runs_nothing_keeps_the_developer_page(board):
 def test_sign_in_opens_workits_page_and_its_code_signs_the_window_in(board, tmp_path):
     """Fault: the window keeps no verifier, shows the Apply window before first run is done, or never after it."""
     with FakeWorkIt() as fake:
-        opened, window, steps = [], Window(), Steps(SAFETY)
+        opened, window, steps = [], Window(), Steps(SCREEN)
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), opened.append, steps)
         bridge._window = window
         assert "error" in bridge.trade("a code")  # no sign-in started
@@ -209,7 +209,7 @@ def test_the_sign_in_pages_link_signs_the_window_in_with_nothing_pasted(board, t
     with FakeWorkIt() as fake:
         window, link, fronts = Window(), Link(), []
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), lambda url: None,
-                        Steps(SAFETY), link=link, forward=lambda: fronts.append(1))
+                        Steps(SCREEN), link=link, forward=lambda: fronts.append(1))
         bridge._window = window
         link.handed = "workit-auto-apply://signed-in?code=stale"
         assert bridge.take_link() == {} and link.handed  # no sign-in started: nothing taken
@@ -228,7 +228,7 @@ def test_a_link_for_another_sign_in_signs_nothing_in(board, tmp_path):
     with FakeWorkIt() as fake:
         link = Link()
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), lambda url: None,
-                        Steps(SAFETY), link=link, forward=lambda: None)
+                        Steps(SCREEN), link=link, forward=lambda: None)
         other = fake.browser(workit.sign_in_page(fake.site, workit.pkce()[1]))  # a code for someone else's challenge
         bridge.sign_in()
         link.handed = f"workit-auto-apply://signed-in?code={other}"
@@ -810,7 +810,7 @@ def test_links_sent_in_start_a_run_once_signed_in_then_join_it_or_wait(board, tm
                 return
             threading.Event().wait(0.02)
 
-    steps = Steps(SAFETY)
+    steps = Steps(SCREEN)
     bridge = Bridge(board, WorkIt(workit.LIVE), first_run=steps, start=start)
     bridge.signed_in = lambda: True
     app_window.send_links(["https://jobs.lever.co/acme/1", "not a link", "https://jobs.lever.co/acme/1"], inbox)
@@ -928,13 +928,12 @@ def test_settings_shows_and_changes_the_safety_level():
 
     with Dashboard(1, OneFrame(), serve=False) as board:
         bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert bridge.settings_state()["safety"] == "careful"
+        assert bridge.settings_state()["safety"] == "balanced"
         assert bridge.set_safety_level("full_auto") == {"safety": "full_auto"}
         assert bridge.settings_state()["safety"] == "full_auto"
         assert profile.load_policies()["auto_submit"] is True
         assert "error" in bridge.set_safety_level("yolo") and bridge.settings_state()["safety"] == "full_auto"
-    assert all(f'data-level="{level}"' in app_window.FIRST_RUN and f'<option value="{level}">' in app_window.SETTINGS
-               for level in ("careful", "balanced", "full_auto"))
+    assert all(f'<option value="{level}">' in app_window.SETTINGS for level in ("careful", "balanced", "full_auto"))
 
 
 def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_path, monkeypatch):
