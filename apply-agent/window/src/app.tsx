@@ -15,7 +15,7 @@ import { topOnSwitch } from "./scroll.ts";
 import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
-import { type Job, type Place, type View, type Waits, addsJobs, fixes, findsJobs, joinedWords, appliedJobs, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
+import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, appliedJobs, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 import { said } from "./words.ts";
 
 type Fail = (message: string) => void;
@@ -46,6 +46,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   }, [toast]);
   const settings = useSettings(app, setToast, page === "settings");
   const v = useMemo(() => state && view(state), [state]);
+  const usage = useUsage(app, (v?.working ?? []).map((j) => j.key).join("\n"));
   // The form whose live view is open, by its job: kept here, not on its card, so a new to-do that takes the card's place
   // never closes it under the student's hands.
   const [looking, setLooking] = useState("");
@@ -135,7 +136,7 @@ export function App({ bridge }: { bridge: Bridge }) {
       </header>
       {/* Every page fills the window, at one width. */}
       <main inert={!!looked} className={cx("flex flex-col px-6 pb-16", first && finds ? "pt-3" : "pt-10")}>
-        <Limit app={app} run={state?.run} filling={v.working.map((j) => j.key).join("\n")} />
+        <Limit usage={usage} run={state?.run} />
         {lost && (
           <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-note text-ink-meta">
             {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
@@ -148,7 +149,7 @@ export function App({ bridge }: { bridge: Bridge }) {
         ) : page === "settings" ? (
           <Settings app={app} settings={settings} fail={setToast} />
         ) : page === "progress" ? (
-          <Progress v={v} bridge={bridge} app={app} look={look} looking={!!looked} fail={setToast} add={findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : app.queue && addsJobs(v, !!app.start) ? add : undefined} />
+          <Progress v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} fail={setToast} add={findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : app.queue && addsJobs(v, !!app.start) ? add : undefined} />
         ) : page === "applied" ? (
           <Applied jobs={v.applied} app={app} />
         ) : first && finds ? (
@@ -182,10 +183,9 @@ function Connecting({ lost }: { lost: boolean }) {
 // Today's AI Usage: a bar of the share of the Usage cap used, never a token count. It is read each minute, and again
 // whenever a form leaves "Still working on" (`filling` changes), so the bar moves on by what that form used. A failed
 // reading keeps the last one, so a WorkIt hiccup doesn't make the bar vanish; a reading from before a newer one
-// started is dropped (`live`), so a slow one can't move the bar back. From 80% the words say so; at the cap (or a run
-// paused at it) a banner on top, so no "We're on it" below reads as if applying goes on. The bar itself sits at the
-// foot of the page (`order-last`): it is worth a glance, never the first thing to read.
-function Limit({ app, run, filling }: { app: AppMethods; run?: Run; filling: string }) {
+// started is dropped (`live`), so a slow one can't move the bar back. At the cap forms fill on without AI, and the
+// Apply tab says so (view.aiUp).
+function useUsage(app: AppMethods, filling: string): Usage | null {
   const [usage, setUsage] = useState<Usage | null>(null);
   useEffect(() => {
     if (!app.usage) return;
@@ -198,13 +198,19 @@ function Limit({ app, run, filling }: { app: AppMethods; run?: Run; filling: str
       clearInterval(t);
     };
   }, [app, filling]);
+  return usage;
+}
+
+// The bar sits at the foot of the page (`order-last`): it is worth a glance, never the first thing to read. From 80%
+// the words say so. A run paused (a developer's, at Claude's own limit) has a banner on top, so no "We're on it" below
+// reads as if applying goes on.
+function Limit({ usage, run }: { usage: Usage | null; run?: Run }) {
   const line = limit(usage, undefined, run);
-  const reached = !!run?.paused || (!!usage && usage.used >= usage.cap);
   if (!usage && !line) return null;
   const share = usage ? usedShare(usage) : 0;
   return (
     <>
-      {reached && line && <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p>}
+      {run?.paused && line && <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p>}
       {usage && (
         <section className="order-last mt-12 border-t border-border pt-4">
           <div className="flex items-baseline justify-between gap-4 text-note text-ink-meta">
@@ -214,7 +220,7 @@ function Limit({ app, run, filling }: { app: AppMethods; run?: Run; filling: str
           <div role="progressbar" aria-label="Today's AI Usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border">
             <span className={cx("block h-full rounded-full transition-[width] duration-700", share >= 80 ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
           </div>
-          {!reached && line && <p role="status" className="mt-1.5 text-note text-ink-meta">{line}</p>}
+          {!run?.paused && line && <p role="status" className="mt-1.5 text-note text-ink-meta">{line}</p>}
         </section>
       )}
     </>

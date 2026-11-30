@@ -37,7 +37,7 @@ from apply import (
     worker,
     writing,
 )
-from apply.adapters import Adapters
+from apply.adapters import Adapters, UsageLimitHit
 from apply.answer_bank import AnswerBank, key
 from apply.cli import main
 from apply.cover_letter import is_cover_letter
@@ -2256,6 +2256,46 @@ def test_the_reviews_fix_over_a_profile_choice_its_profile_reason_backs_is_kept_
     assert row.status == "submitted", row.reason
     assert sent_answer(form, RELOCATE) == fix
     assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 2
+
+
+def test_a_trial_fix_whose_second_review_is_refused_at_the_usage_limit_goes_back_to_the_plans_answer(monkeypatch):
+    # Fault: a fix over a profile answer, kept only once the second review passes it, stays on the form unreviewed.
+    form, claude, planned, fix = _relocating(monkeypatch, SAYS_PROFILE)
+    ask, reviews = claude.ask_kind, []
+
+    def ask_kind(kind, data):
+        if kind == "presubmit.review":
+            reviews.append(kind)
+            if len(reviews) > 1:
+                raise UsageLimitHit(None)
+        return ask(kind, data)
+    claude.ask_kind = ask_kind
+
+    result = worker.apply_to(Posting("p", "Pylon", "Software Engineer Intern", "https://jobs.example.com/example/1"), form,
+                             Browser(), ApplicantProfile.load(PROFILE), claude, rehearse=True)
+
+    assert [filled[RELOCATE] for filled in form.filled] == [planned, fix, planned]
+    assert result.no_ai and result.status == "held" and not any(RELOCATE in p for p in result.problems)
+
+
+@pytest.mark.parametrize("refused", ["presubmit.replan", "presubmit.fix"])
+def test_a_rehearsal_goes_on_when_the_usage_limit_refuses_a_second_look_at_its_answers(refused):
+    # Fault: a filled form ends paused as AI is refused a replan or a fix, and what the review found is lost.
+    form = ResearchForm("Northwood Space", glitches=1 if refused == "presubmit.replan" else 0)
+    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[] if form._glitches else [["First name: not the legal one"]])
+    ask = claude.ask_kind
+
+    def ask_kind(kind, data):
+        if kind == refused:
+            raise UsageLimitHit(None)
+        return ask(kind, data)
+    claude.ask_kind = ask_kind
+
+    result = worker.apply_to(Posting("p", "Northwood Space", "Intern", "https://jobs.example.com/example/1"), form, Browser(),
+                             ApplicantProfile.load(PROFILE), claude, rehearse=True)
+
+    assert result.status == "held" and result.no_ai and result.filled is not None
+    assert ("First name: not the legal one" in result.reason) is (refused == "presubmit.fix")
 
 
 def test_the_reviews_fix_is_filled_on_a_question_and_its_repeat_when_its_reason_quotes_them(monkeypatch):

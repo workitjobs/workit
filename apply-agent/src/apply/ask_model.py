@@ -446,9 +446,9 @@ class WorkItAsk:
 
     def reading(self) -> UsageReading:
         """The run's usage (Adapters.usage): `claude`'s (a Developer checkout's Max windows), and limited from the
-        moment today's use reaches WorkIt's Usage cap (GET /apply-app/usage) until it resets, so no form opens until
-        then (rehearsal._after_the_limit, orchestrator._resume_at), and the Answer bank's version (W11), which the
-        run follows (AnswerBank.follow). WorkIt not answering reads as not limited: the next ask says what is wrong
+        moment today's use reaches WorkIt's Usage cap (GET /apply-app/usage) until it resets, so a live run starts no
+        Application until then (orchestrator._resume_at); a rehearsal fills on without AI (`capped`). And the Answer
+        bank's version (W11), which the run follows (AnswerBank.follow). WorkIt not answering reads as not limited: the next ask says what is wrong
         itself."""
         try:
             reading = self._claude.reading()
@@ -467,15 +467,15 @@ class WorkItAsk:
                      self._now() + timedelta(minutes=1))
         if reading.limited and reading.resets_at:
             resets = max(resets, reading.resets_at)
-        return replace(reading, limited=True, resets_at=resets)
+        return replace(reading, limited=True, resets_at=resets, capped=not reading.limited)
 
     def ask(self, *, model: str, system: str, prompt: str, schema: dict) -> dict:
         raise SetupError("ask_model: workit sends each call as a kind and its data, never a prompt (D5, KAN-723)")
 
     def ask_kind(self, kind: str, data: dict) -> dict:
         """WorkIt's answer. Its per-minute limit is waited out once, and WorkIt down or every model busy
-        (BUSY_WAITS); its Usage cap raises UsageLimitHit, which pauses the run until the cap resets (midnight
-        UTC)."""
+        (BUSY_WAITS); its Usage cap raises UsageLimitHit: a rehearsal's form goes on without AI (worker), and a
+        live run pauses until the cap resets (midnight UTC)."""
         return self._post("/apply-app/ask", {"kind": kind, "version": VERSIONS.get(kind, 1), "data": data}, kind)
 
     def _post(self, path: str, body: dict, kind: str) -> dict:

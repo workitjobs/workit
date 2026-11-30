@@ -205,7 +205,7 @@ WorkIt's way for a Student build to call a model. WorkIt holds the provider keys
 _Avoid_: proxy, AI gateway, model API
 
 **Usage cap**:
-The model use that one student may spend in one month in a Student build. The Apply window shows the use; at the cap, a run pauses.
+The model use that one student may spend in one day (UTC) in a Student build. The Apply window shows the use; at the cap, forms fill without AI until it resets, and the student checks them.
 _Avoid_: quota, limit, credits
 
 **Apply window**:

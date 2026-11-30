@@ -75,7 +75,14 @@ from apply import (
     stuck,
     worker,
 )
-from apply.adapters import Adapters, ClaudeError, Drive, SetupError, UsageReading
+from apply.adapters import (
+    Adapters,
+    ClaudeError,
+    Drive,
+    SetupError,
+    UsageLimitHit,
+    UsageReading,
+)
 from apply.answer_bank import AnswerBank
 from apply.ashby import AshbyFiller
 from apply.claude_fill import THANKS as FILL_THANKS
@@ -161,9 +168,59 @@ def test_a_rehearsal_fills_the_form_to_its_last_page_and_never_submits(monkeypat
     assert system in line and "ready to submit" in line and f"{done.filled}/{done.asked} fields filled" in line
 
 
-def test_at_a_usage_limit_no_form_opens_until_it_resets(monkeypatch, tmp_path):
-    # The Student build's limit is WorkIt's Usage cap (ask_model.WorkItAsk.reading). Opened at it, each form was
-    # refused at its first ask and ended paused, never started again.
+class NoAI(FakeClaude):
+    """WorkIt refusing each of `kinds` at the student's Usage cap (every kind, unless given)."""
+
+    def __init__(self, kinds=None, **more):
+        super().__init__(**more)
+        self._refused, self.refusals = kinds, []
+
+    def ask_kind(self, kind: str, data: dict) -> dict:
+        if self._refused is None or kind in self._refused:
+            self.refusals.append(kind)
+            raise UsageLimitHit(datetime(2026, 10, 16, 0, 0))
+        return super().ask_kind(kind, data)
+
+
+CAPPED = UsageReading(limited=True, resets_at=datetime(2026, 10, 16, 0, 0), capped=True)
+
+
+@pytest.mark.parametrize("system", SCRIPTED)
+def test_at_workits_usage_cap_a_form_fills_at_once_without_ai_and_its_ai_questions_are_the_students(
+        monkeypatch, tmp_path, system):
+    """Fault: the form waits for the reset though the Fill engine needs no AI, ends paused, drops an answer the engine
+    had, leaves an essay out of what the student is asked, or is shown as one AI checked."""
+    server, url, filler = SCRIPTED[system]
+    filled = {}
+    for name, claude in (("with", FakeClaude()), ("without", NoAI())):
+        monkeypatch.setitem(FILLERS, system, NeverSubmits(filler()))
+        (folder := tmp_path / name).mkdir()
+        board, clock = RecordingBoard(), FakeClock(NOW)
+        with server() as fake:
+            [done] = rehearse([url], fake, profile_with(folder), claude, clock=clock, board=board,
+                              usage=ScriptedUsage(lambda clock=clock: CAPPED if clock.now() < CAPPED.resets_at else UsageReading()))
+        assert done.outcome == "ready to submit", done.why
+        assert clock.slept == [] and fake.submissions == []
+        assert not any(r.get("paused_until") for r in board.runs)
+        assert done.no_ai is board.captions[0]["no_ai"] is (name == "without")
+        filled[name] = done
+    theirs = set(filled["without"].missing) - set(filled["with"].missing)
+    assert theirs == ({"Cover Letter"} if system == "greenhouse" else set())  # the form's one AI question
+    assert filled["without"].filled == filled["with"].filled - len(theirs)  # every answer the engine had
+    assert not filled["without"].problems and "review" not in filled["without"].why
+
+
+def test_a_form_whose_review_alone_is_refused_at_the_cap_keeps_its_essays_and_says_it_wasnt_checked(monkeypatch, tmp_path):
+    # Fault: the answers AI did write are lost, or the form is shown as checked.
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    with FakeJobServer(ARC_FORM) as fake:
+        [done] = rehearse([ARC_URL], fake, profile_with(tmp_path), claude := NoAI({"presubmit.review"}))
+    assert claude.refusals == ["presubmit.review"]
+    assert done.outcome == "ready to submit" and done.no_ai and done.missing == ()
+
+
+def test_at_a_developers_own_usage_limit_no_form_opens_until_it_resets(monkeypatch, tmp_path):
+    # Claude's limit, on the developer's plan. Opened at it, each form was refused at its first ask.
     monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
     reset = datetime(2026, 10, 16, 0, 0)
     opened_while_paused, board = [], RecordingBoard()
@@ -1359,7 +1416,8 @@ def test_each_links_tile_on_the_dashboard_says_what_it_is_and_how_it_ended(monke
     assert isinstance(board.captions[0].pop("doing"), str)
     assert isinstance(board.captions[0].pop("progress_at"), float)
     assert board.captions[0].pop("waiting") is False
-    # Nothing paused, waited, regenerated or refused it as a bot.
+    # Nothing paused, waited, regenerated or refused it as a bot, and AI checked it.
+    assert board.captions[0].pop("no_ai") is False
     assert board.captions[0].pop("history") == []
     assert board.captions[0].pop("written") == []
     assert board.captions[0].pop("blocked") is False

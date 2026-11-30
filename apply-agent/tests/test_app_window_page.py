@@ -575,6 +575,94 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
     assert errors == []
 
 
+def test_the_apply_tab_with_nothing_going_says_so_and_a_job_just_added_shows_there(monkeypatch):
+    """Fault: the empty Apply tab shows empty lists, or no way on; or it says nothing has been added of a job the
+    student just started, or one in their queue."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    errors, queue = [], []
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1100, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             {"queue": queue, "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
+                              "status": {"running": False, "said": ""}}.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        apply_tab = page.get_by_role("button", name="Apply", exact=True)
+        apply_tab.click(timeout=5000)
+        empty = "This page shows applications you are applying to and your queue. Nothing has been added, go apply to some jobs."
+        page.get_by_text(empty).wait_for(timeout=5000)
+        assert page.locator("main h2, main ul").count() == 0
+        page.get_by_role("button", name="go apply to some jobs").click()
+        page.get_by_label("Search jobs").wait_for(timeout=5000)  # Find jobs
+        apply_tab.click()
+        board.run(starting=["https://jobs.lever.co/acme/1"])
+        page.wait_for_selector("ul[aria-label='In the Queue'] >> text=Starting…", timeout=5000)
+        assert page.get_by_text("Nothing has been added").count() == 0
+        assert page.get_by_role("button", name="Remove").count() == 0  # no run takes it yet
+        board.run(starting=[])
+        page.get_by_text(empty).wait_for(timeout=5000)
+        queue.append({"url": "https://jobs.lever.co/beta/1", "company": "Beta", "title": "Intern"})
+        page.get_by_role("button", name="go apply to some jobs").click()
+        apply_tab.click()
+        page.wait_for_selector("ul[aria-label='In the Queue'] >> text=Beta", timeout=5000)
+        assert page.get_by_text("Nothing has been added").count() == 0
+        assert page.locator("main h2").all_inner_texts() == ["In the Queue (1)"]
+        browser.close()
+    assert errors == []
+
+
+AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy."
+
+
+def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch):
+    """Fault: no warning at the Usage cap, or once it reset for a form AI never checked; one on every page; or a window
+    that says applying is paused while forms fill on."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    errors, usage = [], {"used": 80_000, "cap": 80_000, "resets_at": "2026-12-01T00:00:00Z"}
+    with Dashboard(1, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+
+        def opened():
+            page = browser.new_page(viewport={"width": 1100, "height": 820})
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.route("**/*", lambda route: route.abort())
+            page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                                 {"queue": [], "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
+                                  "applied": [], "usage": usage, "status": {"running": False, "said": ""}}.get(name, {}))
+            page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+            page.evaluate(PYWEBVIEW)
+            page.get_by_text("Today's AI Usage").wait_for(timeout=5000)
+            return page
+        apply_tab = lambda page: page.get_by_role("button", name="Apply", exact=True).click()
+
+        page = opened()  # nothing going, at the cap
+        assert page.get_by_text(AI_UP).count() == page.get_by_text("today's limit").count() == 0
+        apply_tab(page)
+        page.get_by_text(AI_UP).wait_for(timeout=5000)
+        page.get_by_role("button", name="Applied", exact=True).click()
+        assert page.get_by_text(AI_UP).count() == 0
+
+        usage["used"] = 10  # it reset: the next form is AI's again, and the held one still isn't checked
+        board.run(mode="rehearsal")
+        board.update(0, company="Acme", role="Intern", status="ready to submit", again=True, no_ai=True, posting_url="https://j/1")
+        page = opened()
+        apply_tab(page)
+        page.get_by_text(AI_UP).wait_for(timeout=5000)
+        board.update(0, status="submitted")
+        page.get_by_text(AI_UP).wait_for(state="hidden", timeout=5000)
+        browser.close()
+    assert errors == []
+
+
 def test_the_apply_tab_shows_every_forms_screen_at_once_and_a_click_on_one_never_reaches_its_page(monkeypatch):
     """Fault: a form's screen is missing till it is opened, is another form's, or stays as it was; or a click on its
     small picture lands on the form (on its Submit)."""

@@ -1468,8 +1468,9 @@ class Dashboard:
             captions = [dict(caption) for caption in self._captions]
             items = [dict(item) for item in reversed(self._items)]
             run = dict(self._run)
-            if "waiting" in run:  # each link not started yet, named as the queue or names_by named it
-                run["waiting"] = [{"link": link} | self._queued_job(link) for link in run["waiting"]]
+            for links in ("waiting", "starting"):  # each link not started yet, named as the queue or names_by named it
+                if links in run:
+                    run[links] = [{"link": link} | self._queued_job(link) for link in run[links]]
             run["later"] = [{"link": link} | self._queued_job(link) for link in self._later]
         # Paused until a usage limit resets (paused_until): the student's window says so, and when it goes on.
         run["paused"] = bool(run.get("paused_until"))

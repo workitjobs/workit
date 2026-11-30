@@ -30,6 +30,7 @@ class Done:
     form: object = None
     saved: object = None
     why: str = ""
+    no_ai: bool = False
     title: str = ""
 
 
@@ -55,6 +56,11 @@ def why(d, tracker=None, profile=None):
 
 def test_a_clean_form_on_a_known_job_system_can_go():
     assert why(done()) == ""
+
+
+def test_a_form_ai_never_checked_waits_for_the_student():
+    """Fault: a form filled at the usage limit, with no Pre-submit review, sends itself."""
+    assert why(done(no_ai=True)) == auto_submit.NO_AI
 
 
 def test_anything_that_needs_a_person_keeps_it_for_the_student():

@@ -468,10 +468,8 @@ class GenericFiller:
             return None
         try:
             place = self._pick(label, options, answer)
-        except UsageLimitHit:
-            raise  # the day's model use is spent: the run pauses
         except Exception:
-            return None  # no model's pick: the field is the student's, as one code can't match
+            return None  # no model's pick (the usage limit's too): the field is the student's, as one code can't match
         if place is None:
             return None
         self.picked.append((label, options[place]))
@@ -555,7 +553,10 @@ class GenericFiller:
             if any(SENDS.search(n) for n in names):
                 return None
             raise Handoff(UNCLEAR.format(self._steps + 1))
-        place = self._next_button(nexts) if self._next_button else None
+        try:
+            place = self._next_button(nexts) if self._next_button else None
+        except UsageLimitHit:
+            place = None  # theirs to press
         if place is None:
             raise Handoff(MANY_NEXT.format(self._steps + 1, ", ".join(repr(n) for n in nexts[:4])))
         return nexts[place]

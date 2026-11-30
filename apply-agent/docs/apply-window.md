@@ -391,12 +391,15 @@ for a student, not from `dashboard_page.py`.
   four across. A picture is a button that opens its form large, to watch it
   or fix it there, and never takes a click for the form: at that size it
   could land on its Submit. The grid asks for no screens while a form is
-  open large or the window is hidden. **In the Queue** is the run's jobs not
-  started ("Waiting to start"), then those that wait for the run to end
+  open large or the window is hidden. **In the Queue** is the jobs a Start
+  just took ("Starting…", `run.starting`, which the window has before the run
+  has a board), then the run's jobs not started ("Waiting to start"), then those that wait for the run to end
   ("Starts when this run ends"), then the rest of their Auto Apply queue on
   WorkIt ("In your WorkIt queue"), which is read once as the page opens and
   doesn't start by itself. A queued job this run has had is told by its
-  `jobKey`, in any form of its link, so it shows once.
+  `jobKey`, in any form of its link, so it shows once. A section with
+  nothing in it is not shown, and with nothing at all the page is one
+  sentence that says so, with a link to Find jobs.
 - **Notifications and the Dock badge.** While the window is behind, a
   macOS notification titled "WorkIt Auto Apply" names each form newly
   waiting and what it asks ("Amazon: sign in needed", "Stripe: ready to
@@ -668,13 +671,16 @@ for a student, not from `dashboard_page.py`.
   reading that arrives late never moves the bar back. The share is rounded
   down: rounded, 79,700 of 80,000 read "100% used" while forms still
   filled. From 80% the bar turns amber and says "You're
-  close to today's limit."; at the cap a banner on top says when applying
-  works again. A Student run waits at the cap until it resets
-  (`rehearsal._after_the_limit`): its `paused_until` makes `run.paused`,
-  and the banner says when it starts again. A job that reached the cap
-  mid-form ends there and reads "Stopped at today's limit. Try again once
-  it resets" (Try again where its page is held), from UsageLimitHit's
-  "Usage limit reached" (before KAN-837, "Max usage limit hit").
+  close to today's limit." At the cap forms fill on without AI
+  (`ask-model.md`), and the Apply tab alone says so, over its lists
+  (`view.aiUp`): "Your AI usage is up. Form answers are not checked or
+  filled by AI, you should review them for accuracy." It stays, the usage
+  reset since, while a form filled so (`no_ai`) waits on the student. A
+  developer's run that waits at Claude's own limit
+  (`rehearsal._after_the_limit`: its `paused_until` makes `run.paused`) has
+  a banner on every page that says when it starts again; one refused
+  mid-drive (Claude fill) reads "Stopped at today's limit. Try again once it
+  resets", from UsageLimitHit's "Usage limit reached".
 - **Stop and Remove, one application at a time** (KAN-957, 2026-11-29;
   KAN-874's Stop applying in the header, for the whole run, until then).
   On the Apply tab, each application whose form is open has Stop
@@ -708,8 +714,9 @@ for a student, not from `dashboard_page.py`.
   one), and shows in no list while that run goes (`View.over`). A form still
   filling is taken only from a rehearsal's board: a live run looks for no
   Stop, and would send it.
-- **A job paused at the Usage cap hears Remove and Stop**
-  (`_after_the_limit`'s `ended`): it slept to the reset, so a run whose last
+- **A job paused at a developer's usage limit hears Remove and Stop**
+  (`_after_the_limit`'s `ended`; the Usage cap's wait too, till 2026-11-30):
+  it slept to the reset, so a run whose last
   waiting job was removed at the cap went on for hours and took no other
   job (live, 2026-11-29).
 - **A job the run can't take waits for it to end, in sight** (`run.later`,
@@ -815,7 +822,7 @@ for a student, not from `dashboard_page.py`.
   submitted.
 - **`src/view.ts`** turns `Dashboard.state()` into that pile and that list
   (`view`), names the pile in the heading (`headline`), says the Usage
-  cap in words (`limit`) and gives its bar's share and line (`usedShare`,
+  cap in words (`limit`, `aiUp`) and gives its bar's share and line (`usedShare`,
   `usageLine`). For the start screen it picks what Start runs
   (`chosen`: the ticked jobs, then a pasted link not ticked already) and
   says why there is no queue to tick (`queueNote`). A tile wins over its

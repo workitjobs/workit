@@ -8,12 +8,13 @@ import { useEffect, useState } from "react";
 import type { App, Bridge, Queued } from "./bridge.ts";
 import { useScreens } from "./live.tsx";
 import { Button, cx, Logo, useNow } from "./ui.tsx";
-import { fixes, inProgress, type Job, type Listed, LIVE_OPENING, MAYBE_SENT, NO_FORM_OPEN, type View } from "./view.ts";
+import { AI_UP, fixes, inProgress, type Job, type Listed, LIVE_OPENING, MAYBE_SENT, NO_FORM_OPEN, type View } from "./view.ts";
 
 type Acts = { bridge: Bridge; look?: (job: Job) => void; fail: (message: string) => void };
 
 // `add` opens where the student picks jobs, when the window can start any. `looking`: a form is open large over this.
-export function Progress({ v, app, add, looking, ...acts }: Acts & { v: View; app: App; add?: () => void; looking: boolean }) {
+// `warn`: forms are filled without AI (view.aiUp).
+export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: View; app: App; add?: () => void; looking: boolean; warn: boolean }) {
   const now = useNow();
   // The student's Auto Apply queue on WorkIt, read once as the page opens: null while it is read. The run's own jobs
   // come with each state, so a queued job that starts moves up by itself.
@@ -27,6 +28,7 @@ export function Progress({ v, app, add, looking, ...acts }: Acts & { v: View; ap
     return () => void (live = false);
   }, [app]);
   const { filling, needs, queued } = inProgress(v, Array.isArray(queue) ? queue : [], now);
+  const going = filling.length > 0 || needs.length > 0;
   const screens = useScreens(app.frames, !looking && [...filling, ...needs].some((j) => j.job));
   const tiles = (title: string, jobs: Listed[]) => (
     <ul aria-label={title} className="grid items-start gap-4" style={{ gridTemplateColumns: columns(Math.max(filling.length, needs.length)) }}>
@@ -35,11 +37,42 @@ export function Progress({ v, app, add, looking, ...acts }: Acts & { v: View; ap
       ))}
     </ul>
   );
-  return (
+  const top = (
     <>
       <h1 className="text-heading">Apply</h1>
-      <Heading title="Filling Now" count={filling.length} />
-      {filling.length > 0 ? tiles("Filling Now", filling) : <p className="text-note text-ink-meta">Nothing is being filled right now.</p>}
+      {warn && (
+        <p role="status" className="mt-4 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">
+          {AI_UP}
+        </p>
+      )}
+    </>
+  );
+  if (!going && !queued.length && Array.isArray(queue))
+    return (
+      <>
+        {top}
+        <p className="mt-2 text-body text-ink-meta">
+          This page shows applications you are applying to and your queue. Nothing has been added,{" "}
+          {add ? (
+            <button onClick={add} className="cursor-pointer font-semibold text-brand-ink hover:underline">
+              go apply to some jobs
+            </button>
+          ) : (
+            "go apply to some jobs"
+          )}
+          .
+        </p>
+      </>
+    );
+  return (
+    <>
+      {top}
+      {filling.length > 0 && (
+        <>
+          <Heading title="Filling Now" count={filling.length} />
+          {tiles("Filling Now", filling)}
+        </>
+      )}
       {needs.length > 0 && (
         <>
           <Heading title="Needs You" count={needs.length} />
@@ -61,7 +94,7 @@ export function Progress({ v, app, add, looking, ...acts }: Acts & { v: View; ap
           We couldn't read your Auto Apply queue on WorkIt.
         </p>
       )}
-      {add && !filling.length && !needs.length && (
+      {add && !going && (
         <Button tone="primary" className="mt-8 self-start" onClick={add}>
           Choose jobs to apply to
         </Button>
