@@ -30,6 +30,9 @@ session cookie and a 24-hour one (2026-11-06):
 | Crash (SIGKILL), 35 s after sign-in | kept | kept |
 | Crash (SIGKILL), 2 s after sign-in | gone | gone |
 
+On Windows a Worker's stop always ends in a kill (`../../docs/windows_desktop.md`, P6 and P7): the crash rows
+apply there, not the clean quit's.
+
 What it covers, and what it doesn't:
 
 - **Covers:** a clean quit of the Worker's Chrome: Apply's SIGTERM, Cmd-Q, a macOS restart or

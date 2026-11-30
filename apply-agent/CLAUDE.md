@@ -90,7 +90,9 @@ has neither.
   (`title_bar.join`, the Mac's only), which Chrome has a profile open (`browsers.chrome_pid`),
   the plain Workers' channel (`plain/channel.py`), a native host's files and
   where Chrome finds them (`chrome_host`: a NativeMessagingHosts folder, or on
-  Windows a registry key and a `.bat`), a Chrome's start
+  Windows a registry key and a `.bat`), a Worker's command line
+  (`PlainWorkers.arguments`: on Windows `--keep-alive-for-test` too, or a
+  Chrome with no window quits at once, KAN-973), a Chrome's start
   (`plain/launcher.start_in_background`: a Worker's in the
   background, the seed's in front; on the Mac through `open`, never as
   Apply's child, or macOS blames the built app for what Chrome's updater
