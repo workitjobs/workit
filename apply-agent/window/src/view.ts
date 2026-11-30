@@ -455,6 +455,14 @@ export function ago(since: number | undefined, now: number): string {
   return min < 60 ? `${min} min` : min % 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min / 60} h`;
 }
 
+// The to-do on top, told by its key: a new one that comes before it, or one that leaves, never puts another job's card
+// under the student. Once it leaves itself, the one that took its place (`at`) shows.
+export type Place = { key: string; at: number };
+export function placeOf(todo: Job[], top: Place): number {
+  const found = todo.findIndex((j) => j.key === top.key);
+  return found >= 0 ? found : todo.length ? top.at % todo.length : 0;
+}
+
 export type Need = { key: string; company: string; role: string; words: string; at: number }; // at: its place in `todo`
 
 // The "Needs you" list over the card: one row per to-do, forms ready to submit first, then the order of `todo`.

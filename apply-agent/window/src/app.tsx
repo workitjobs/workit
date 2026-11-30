@@ -13,7 +13,7 @@ import { topOnSwitch } from "./scroll.ts";
 import { Settings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Button, Logo, cx, pressed } from "./ui.tsx";
-import { type Job, type View, type Waits, addsJobs, findsJobs, joinedWords, appliedJobs, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, WAITING_FOR_SCREEN, startWords, stopActions, submittedLine, stopWords, usageLine, usedShare, view, needsYou, runLine, working } from "./view.ts";
+import { type Job, type Place, type View, type Waits, addsJobs, findsJobs, joinedWords, appliedJobs, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, WAITING_FOR_SCREEN, startWords, stopActions, submittedLine, stopWords, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 import { said } from "./words.ts";
 
 type Fail = (message: string) => void;
@@ -267,16 +267,21 @@ function Needs({ v, at, go, now }: { v: View; at: number; go: (at: number) => vo
 function Home({ v, bridge, app, fail, add, applied }: { v: View; bridge: Bridge; app: AppMethods; fail: Fail; add?: () => void; applied: () => void }) {
   const submitted = !v.todo.length && !v.working.length && !v.queued ? submittedLine(v) : "";
   // Which to-do is on top. Skip moves it to the next one; a done one leaves the pile by itself.
-  const [at, setAt] = useState(0);
-  const i = v.todo.length ? at % v.todo.length : 0;
+  const [top, setTop] = useState<Place>({ key: "", at: 0 });
+  const i = placeOf(v.todo, top);
+  const go = (to: number) => setTop({ key: v.todo[to % v.todo.length].key, at: to % v.todo.length });
+  useEffect(() => {
+    const job = v.todo[i];
+    if (job && (job.key !== top.key || i !== top.at)) setTop({ key: job.key, at: i });
+  }, [v, i, top]);
   const more = v.todo.length > 1;
   const now = useNow();
   useEffect(() => {
     if (!more) return;
-    const down = (e: KeyboardEvent) => pressed(e, 0) === "skip" && setAt(i + 1);
+    const down = (e: KeyboardEvent) => pressed(e, 0) === "skip" && go(i + 1);
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
-  }, [more, i]);
+  }, [more, i, v]);
   return (
     <>
       <h1 className="text-heading">{headline(v)}</h1>
@@ -284,9 +289,9 @@ function Home({ v, bridge, app, fail, add, applied }: { v: View; bridge: Bridge;
       {v.todo.length ? (
         <>
           <div className="mt-5">
-            <TodoCard job={v.todo[i]} bridge={bridge} app={app} at={i} of={v.todo.length} skip={() => setAt(i + 1)} fail={fail} />
+            <TodoCard job={v.todo[i]} bridge={bridge} app={app} at={i} of={v.todo.length} skip={() => go(i + 1)} fail={fail} />
           </div>
-          {more && <Needs v={v} at={i} go={setAt} now={now} />}
+          {more && <Needs v={v} at={i} go={go} now={now} />}
         </>
       ) : (
         <div className="rise mt-6 flex items-center gap-4 rounded-shell border border-border bg-panel px-6 py-5">

@@ -651,6 +651,11 @@ for a student, not from `dashboard_page.py`.
   item for the same posting, but the job keeps the item's `id` and questions (what `/answer` names),
   and the tile's place on the board (what `/show/<k>` names). Its tests:
   `npm test` (Node's test runner, in CI).
+- **The to-do on top stays the same job** (`view.placeOf`, 2026-11-29): home
+  tells it by its key, so a new to-do that comes before it (a sign-in) or
+  one that leaves moves the rows around it and never the card. It was told
+  by its place, and the card became another job's while the student read
+  it, with the same button. Once it leaves, the one in its place shows.
 - **Questions.** A question to-do asks its job's questions one at a time;
   once one is answered the next shows at once, before Apply's next state
   drops the answered one. `asking` picks each question's form from

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { addsJobs, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedJobs, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, stopWords, usageLine, usedShare, view, wantedFields, ago, needsYou, runLine, working } from "./view.ts";
+import { addsJobs, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedJobs, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, stopWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -664,4 +664,17 @@ test("a held form's flag on its cover letter opens the very file the form was gi
   assert.equal(view({ tiles: [], items: [{ ...held, id: "live-0" }] }).todo[0].files, undefined);
   // A file named only by its name: "Open" and the name.
   assert.equal(openLabel({ label: "Portfolio", name: "work.pdf", link: "/file/0/0" }), "Open work.pdf");
+});
+
+// Fault: the to-do being read gives way to another job's as the list moves, so its button acts on the wrong application.
+test("the to-do on top stays the same job while the list moves around it", () => {
+  const todos = (...ns: number[]) => view({ tiles: ns.map((n) => ({ tone: "ready" as const, company: `C${n}`, role: "Intern", posting_url: `https://j/${n}` })), items: [] }).todo;
+  const top = { key: "https://j/2", at: 1 };
+  assert.equal(placeOf(todos(1, 2), top), 1);
+  assert.equal(placeOf(todos(3, 1, 2), top), 2);
+  assert.equal(placeOf(todos(2), top), 0);
+  // It left: the one in its place, or the first when it was last. None: nothing to show.
+  assert.equal(placeOf(todos(1, 3), top), 1);
+  assert.equal(placeOf(todos(1), top), 0);
+  assert.equal(placeOf([], top), 0);
 });
