@@ -63,6 +63,7 @@ import psutil
 
 from apply import (
     build,
+    company_site,
     first_run,
     queued_names,
     report,
@@ -532,7 +533,7 @@ class Bridge:
         except workit.WorkItError as error:
             return {"error": f"WorkIt Auto Apply couldn't read your queue ({error}). Paste a link instead."}
         rows = [row for row in reversed(rows) if row.get("open")]
-        queued = [_job(row["job"]) for row in rows]
+        queued = company_site.fill([_job(row["job"]) for row in rows])
         self._queued |= {job["url"]: {key: job[key] for key in QUEUED_JOB} for job in queued}
         # Only a queued job has the application on WorkIt that an Answer bank draft may name (W11); a match has none.
         self._jobs |= {job["url"]: str(row["job"]["id"]) for job, row in zip(queued, rows, strict=True)}
@@ -546,7 +547,9 @@ class Bridge:
             rows = self._applications("applied")
         except workit.WorkItError as error:
             return {"error": f"WorkIt Auto Apply couldn't read what you applied to ({error})."}
-        return [self._named_again(_job(row["job"])) | {"applied_at": row.get("applied_at")} for row in rows]
+        # A job WorkIt no longer lists keeps no logo source there: its board names the company's (KAN-871).
+        return company_site.fill([self._named_again(_job(row["job"])) | {"applied_at": row.get("applied_at")}
+                                  for row in rows])
 
     def _named_again(self, job: dict) -> dict:
         """A job whose WorkIt title is a page's chrome (model.job_title), as Apply wrote it before it checked:
@@ -595,6 +598,7 @@ class Bridge:
         for job in jobs:
             job["auto_apply"] = bool(job["auto_apply"]) and not any(off.match(job["url"]) for off in self._turned_off)
             job["applied"] = workit.job_key(job["url"]) in sent
+        company_site.fill(jobs)
         # A run started from these shows each job's logo, as one from the queue does.
         self._queued |= {job["url"]: {key: job[key] for key in QUEUED_JOB} for job in jobs}
         return {"jobs": jobs, "more": len(rows) > size, "empty_bank": empty_bank}

@@ -570,6 +570,26 @@ def test_applied_is_what_the_student_applied_to_on_workit_newest_first(board, tm
         assert "error" in Bridge(board, client).applied()
 
 
+def test_an_applied_job_workit_keeps_no_logo_for_takes_its_boards(board, tmp_path, monkeypatch):
+    """Fault (KAN-871): an applied job WorkIt no longer lists (no `company_domain`, no `logo_url`) shows a letter tile
+    on Applied, in the queue and on Find jobs, though its job board names the company's website."""
+    from fake_workit import Reply
+
+    from apply import company_site
+
+    strava = {"apply_url": "https://jobs.ashbyhq.com/Strava/9", "company": "Strava", "title": "Intern", "id": "j9"}
+    monkeypatch.setattr(company_site, "read", lambda url: '{"publicWebsite":"https://www.strava.com/"}'
+                        if url == "https://jobs.ashbyhq.com/Strava" else pytest.fail(f"read {url}"))
+    with FakeWorkIt() as fake:
+        fake.route("GET", f"/applicants/{fake.account['id']}/applications",
+                   lambda seen, fake: Reply(200, [{"job": strava, "applied_at": None, "open": True}]))
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        bridge = Bridge(board, client)
+        assert bridge.applied()[0]["company_domain"] == "strava.com"
+        assert bridge.queue()[0]["company_domain"] == "strava.com"
+
+
 def test_an_applied_jobs_chrome_title_takes_the_title_it_was_queued_with(board, tmp_path):
     """Fault: a title Apply wrote to WorkIt from a sign-in wall's page (model.job_title) shows on the Applied page,
     or a job no queue names keeps it where its listing names the role."""
