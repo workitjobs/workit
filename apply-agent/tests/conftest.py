@@ -338,3 +338,4 @@ def _no_board_reads(monkeypatch):
 
     monkeypatch.setattr(company_site, "read", unreachable)
     monkeypatch.setattr(company_site, "_found", {})
+    monkeypatch.setattr(company_site, "RETRY", 0)

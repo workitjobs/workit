@@ -11,6 +11,7 @@ jobs on 2026-11-30 (Strava, Etched, Lockheed Martin). Their boards still name th
 - Any other page (an Eightfold job, a Workday job's own JSON, a Greenhouse board with nothing above) counts a link
   it holds only when the domain's name is in the board's name or the company's (`stated_site`): never a domain
   guessed from a name.
+- An Oracle careers site lists its sites, which link the company's own (`recruitingCESites`).
 - A company careers page (`careers.withwaymo.com?gh_jid=`) is the employer's own site.
 
 Each board is read once a session (`_found`), with plain reads only, a few at a time (`fill`)."""
@@ -18,6 +19,7 @@ Each board is read once a session (`_found`), with plain reads only, a few at a 
 import html
 import re
 import threading
+import time
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +30,7 @@ from apply.queued_names import registered_domain
 
 TIMEOUT = 8  # seconds for each read; a board that doesn't answer leaves its row on its initials
 READERS = 8  # boards read at once
+RETRY = 1.0  # seconds before a board that failed is read once more
 
 ASHBY = re.compile(r'"publicWebsite":"(https?://[^"]+)"')
 LEVER = re.compile(r'class="main-footer-text"><p><a href="(https?://[^"]+)"')
@@ -53,11 +56,14 @@ def fill(jobs: list[dict], fetch: Callable[[str], str] | None = None) -> list[di
     """Each of `jobs` (with `url` and `company`) that has neither logo source gets the one its board names, in place;
     `jobs` back. A board that can't be read leaves its jobs as they were."""
     bare = [job for job in jobs if not job.get("company_domain") and not job.get("logo_url")]
-    if bare:
+    # One job of each board: two reads of one board at once are what its rate limit refuses (Workday's 429).
+    first = {board(job["url"])[0]: job for job in reversed(bare)}
+    if first:
         with ThreadPoolExecutor(READERS) as pool:
-            found = list(pool.map(lambda job: logo(job["url"], job.get("company") or "", fetch or read), bare))
-        for job, sources in zip(bare, found, strict=True):
-            job.update(sources)
+            found = dict(zip(first, pool.map(lambda job: logo(job["url"], job.get("company") or "", fetch or read),
+                                              first.values()), strict=True))
+        for job in bare:
+            job.update(found[board(job["url"])[0]])
     return jobs
 
 
@@ -69,10 +75,14 @@ def logo(link: str, company: str, fetch: Callable[[str], str]) -> dict:
     with _lock:
         if key in _found:
             return _found[key]
-    try:
-        found = _read(pages, name, company, fetch)
-    except Exception:
-        return {}  # not kept: the next look reads it again
+    for attempt in range(2):  # once more after a moment: a board's rate limit, a slow answer
+        try:
+            found = _read(pages, name, company, fetch)
+            break
+        except Exception:
+            if attempt:
+                return {}  # not kept: the next look reads it again
+            time.sleep(RETRY)
     with _lock:
         _found[key] = found
     return found
@@ -98,6 +108,8 @@ def board(link: str) -> tuple[str, list[str], str]:
         cxs = f"https://{host}/wday/cxs/{tenant}/{path[at]}"
         job = [f"{cxs}/{'/'.join(path[at + 1:])}"] if path[at + 1:at + 2] == ["job"] else []
         return f"workday/{tenant}/{path[at]}", [f"{cxs}/approot", *job], tenant
+    if host.endswith(".oraclecloud.com") and "CandidateExperience" in path:
+        return f"oracle/{host}", [f"https://{host}/hcmRestApi/resources/latest/recruitingCESites?onlyData=true"], ""
     if host.endswith(".eightfold.ai"):
         return f"eightfold/{host}", [link], host.split(".")[0]
     if host and not _vendor(host):

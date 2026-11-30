@@ -16,6 +16,8 @@ PAGES = {
     "https://job-boards.greenhouse.io/workshop": '"logo":{"href":"https://useworkshop.com/hiring/","url":null}',
     "https://job-boards.greenhouse.io/arc": '"logo":{"href":null,"url":null}',
     "https://boards-api.greenhouse.io/v1/boards/arc/jobs?content=true": "See https://www.eeoc.gov/ and apply.",
+    "https://icfcjb.fa.ocs.oraclecloud.com/hcmRestApi/resources/latest/recruitingCESites?onlyData=true":
+        '{"items":[{"SiteName":"Careers","Link":"https://careers.honeywell.com/us/en"}]}',
     LOCKHEED: '<a href="https://jobs.lever.co/x">x</a> <a href="https://www.lockheedmartin.com/en-us/">LM</a>',
 }
 
@@ -32,6 +34,8 @@ def board(url):
     (SCOUT, "Scout Space", {"logo_url": SCOUT_LOGO}),
     ("https://job-boards.greenhouse.io/workshop/jobs/1", "Workshop", {"company_domain": "useworkshop.com"}),
     (LOCKHEED, "Lockheed Martin", {"company_domain": "lockheedmartin.com"}),
+    ("https://icfcjb.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/Aerospace/job/119718",
+     "Honeywell Aerospace", {"company_domain": "honeywell.com"}),
     ("https://careers.withwaymo.com/jobs?gh_jid=8221198", "Waymo", {"company_domain": "withwaymo.com"}),
     ("https://job-boards.greenhouse.io/arc/jobs/2", "Arc", {}),
     ("https://www.linkedin.com/jobs/view/1", "Acme", {}),
@@ -60,4 +64,4 @@ def test_each_board_is_read_once_and_a_failed_read_again():
     filled = company_site.fill([dict(job) for job in jobs] + [{"url": SCOUT, "company_domain": "scout.space"}], fetch)
     assert [job.get("company_domain") for job in filled] == ["strava.com", "strava.com", "scout.space"]
     company_site.fill([{"url": STRAVA, "company": "Strava"}], fetch)
-    assert read.count("https://jobs.ashbyhq.com/Strava") <= 2  # the two at once may both read it; never a third
+    assert read.count("https://jobs.ashbyhq.com/Strava") == 1  # one read for both jobs of the board, then kept
