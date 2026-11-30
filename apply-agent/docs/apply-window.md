@@ -896,8 +896,18 @@ for a student, not from `dashboard_page.py`.
 - **Logos (KAN-871)** come as the website finds them (`jobLogo`):
   Brandfetch's icon by `company_domain`, through `fallback/404` and
   WorkIt's public client id, then the scraper's `logo_url`, then the
+  site's own icon (Google's favicon service, by `company_domain`), then the
   initials tile (`src/logo.ts`, `Logo` in `src/ui.tsx`). No domain is
-  guessed from a name. A link sent in or pasted is named in the
+  guessed from a name. A job WorkIt keeps neither source for (one it no
+  longer lists, or one sent in by link: 56 of one student's 196 applied
+  jobs on 2026-11-30) takes the one its job board names
+  (`apply.company_site`, for Applied, the queue and Find jobs): Ashby's
+  `publicWebsite`, Lever's footer, Workday's home link, a Greenhouse
+  board's logo link or upload, an Oracle site's links, or a link on the
+  board whose name matches the board or company (`stated_site`). Each board
+  is read once a session. A board that names nothing (a Greenhouse board
+  with no logo, an Ashby board since renamed) keeps the initials: its row
+  belongs in the scraper's `checked_websites.csv`. A link sent in or pasted is named in the
   background as it waits (`Dashboard.names_by`, `apply.queued_names`), with
   plain reads and no browser: WorkIt's job when WorkIt lists the link (its
   logo sources too), else its job system's names (`request.resolve`), and a
