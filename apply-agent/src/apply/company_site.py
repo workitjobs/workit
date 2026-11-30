@@ -14,8 +14,13 @@ jobs on 2026-11-30 (Strava, Etched, Lockheed Martin). Their boards still name th
 - An Oracle careers site lists its sites, which link the company's own (`recruitingCESites`).
 - A company careers page (`careers.withwaymo.com?gh_jid=`) is the employer's own site.
 
+A board in the scraper's `checked_websites.csv` (a person checked its site: scraper/docs/logos.md) takes that site
+first, unread, keyed as the scraper keys boards: one titled "CarGurus Early Careers", an Ashby board that 404s, a
+Workday site that refuses plain reads (Sonos).
+
 Each board is read once a session (`_found`), with plain reads only, a few at a time (`fill`)."""
 
+import csv
 import html
 import re
 import threading
@@ -23,6 +28,7 @@ import time
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from apply.browsers import USER_AGENT
@@ -40,6 +46,21 @@ GREENHOUSE_LOGO = re.compile(r'"logo":\{"href":(null|"https?://[^"]+"),"url":(nu
 VENDORS = ("ashbyhq.com", "lever.co", "greenhouse.io", "myworkdayjobs.com", "myworkdaysite.com", "myworkday.com",
            "workday.com", "eightfold.ai", "oraclecloud.com", "icims.com", "smartrecruiters.com", "workable.com",
            "jibeapply.com", "successfactors.com", "taleo.net", "linkedin.com", "indeed.com", "google.com")
+
+# The scraper's checked sites, by board (`greenhouse/ecjobb`, `workday/sonos.wd1/sonos`), in lower case. Empty in a
+# checkout without the scraper beside apply-agent.
+CHECKED_CSV = Path(__file__).resolve().parents[3] / "scraper" / "checked_websites.csv"
+
+
+def _checked(path: Path) -> dict[str, str]:
+    if not path.is_file():
+        return {}
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = csv.DictReader(line for line in handle if not line.startswith("#"))
+        return {row["board"].lower(): row["website"] for row in rows}
+
+
+CHECKED = _checked(CHECKED_CSV)
 
 _found: dict[str, dict] = {}  # each board's answer, by its key (`board`)
 _lock = threading.Lock()
@@ -72,6 +93,8 @@ def logo(link: str, company: str, fetch: Callable[[str], str]) -> dict:
     key, pages, name = board(link)
     if not key:
         return {}
+    if site := CHECKED.get(key.lower()):
+        return {"company_domain": registered_domain(site)}
     with _lock:
         if key in _found:
             return _found[key]
@@ -104,10 +127,11 @@ def board(link: str) -> tuple[str, list[str], str]:
                                            f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true"], token
     if host.endswith((".myworkdayjobs.com", ".myworkdaysite.com")) and path:
         tenant = host.split(".")[0]
+        instance = host.split(".myworkday")[0]  # sonos.wd1: the scraper's key holds the instance
         at = 1 if re.fullmatch(r"[a-z]{2}-[A-Z]{2}", path[0]) and len(path) > 1 else 0
         cxs = f"https://{host}/wday/cxs/{tenant}/{path[at]}"
         job = [f"{cxs}/{'/'.join(path[at + 1:])}"] if path[at + 1:at + 2] == ["job"] else []
-        return f"workday/{tenant}/{path[at]}", [f"{cxs}/approot", *job], tenant
+        return f"workday/{instance}/{path[at]}", [f"{cxs}/approot", *job], tenant
     if host.endswith(".oraclecloud.com") and "CandidateExperience" in path:
         return f"oracle/{host}", [f"https://{host}/hcmRestApi/resources/latest/recruitingCESites?onlyData=true"], ""
     if host.endswith(".eightfold.ai"):
