@@ -293,6 +293,22 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   team, deploy that branch to the preview (`../.github/CLAUDE.md`, "Deploy
   preview"). **To bring it back, revert the revert commit**: a new PR from
   the old branch shows no changes, since git counts it as merged.
+- **The redesigned home page is also at `/new`** (2026-11-30, KAN-933),
+  beside the current one at `/`, which the team keeps live for now. It is
+  `app/(home-new)/`: a copy of the redesign branch's `(landing)` folder,
+  with only `/new` and `/new/download` as pages (Pricing, Features and the
+  rest link to the current pages). Search engines skip both and their
+  canonical stays `/`. Nothing in `(landing)` imports from `(home-new)`, or
+  the other way round, so a change to one page never changes the other;
+  its CSS is scoped to `.home-new`, never `.landing`, so the two pages'
+  styles never meet after a client-side move between them. Outside the
+  folder it added only what no current page reads: `lib/use-mac.ts`,
+  `lib/auto-apply-desktop.ts` (its Download goes to `/new/download`),
+  `components/auto-apply-desktop/`, `MatchGlyph` in `match-badge.tsx` (the
+  badge's ring, drawn the same) and the gold tokens in `globals.css`. Work
+  that builds on the redesign (the sign-in screens' frame, KAN-935) imports
+  from `(home-new)`. When the team makes the redesign the home page, move
+  `(home-new)` over `(landing)` in one PR, not file by file.
 - **The page at `/` is the landing page, `app/(landing)/`**, ported from
   the team's Astro marketing site (`WorkIt-Website`, kept outside this repo)
   in place of the old Job Seeker / Hiring chooser. Its components keep the
