@@ -370,10 +370,13 @@ docstring first.
   left shows only what to do now, by `stage`, and one waiting line; the
   setup's own lines (paths, timings) show under "Show details" only when
   the setup failed or waits on Try Again. On the folder stage the two ways to add the
-  folder are two options of their own (drag it from the Finder window the
-  setup opened, or Load unpacked and paste its path), the path with a Copy
-  button (2026-11-30: as one sentence with an "Or" they read as one long
-  instruction). The window is no secure page, so Copy goes through a text
+  folder are two rows of the app's icon-row pattern with an "or" between
+  them, never numbered (they are alternatives, not steps): drag it from the
+  Finder window the setup opened, or Load unpacked and paste its path. The
+  path shows `~` for the home folder and breaks only after a slash, with an
+  icon-only Copy at its end that turns to a check (2026-11-30, the user's
+  review: as one sentence with an "Or" they read as one long instruction,
+  and boxed "Option 1/2" cards with a text Copy button read as heavy). The window is no secure page, so Copy goes through a text
   box and `execCommand`, as `live.tsx`'s copy does.
   The page asks `first_run` every
   1.5 s and calls `go_on` once the step is `ready`, showing "You're all set"
