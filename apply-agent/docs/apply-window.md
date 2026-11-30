@@ -193,8 +193,15 @@ docstring first.
   no title bar of its own: the page fills it, and the close, minimize and
   zoom buttons sit on the header's line. macOS's bar over the header said
   the app's name a second time. An empty toolbar in macOS's unified style
-  makes the title bar as tall as the header (52 px), so macOS centers the
-  buttons itself. Set the toolbar, then its style: the other way round
+  moves the buttons down to a taller bar's line, and the header is as tall
+  as puts its middle on that line (52 px). Measure it from the buttons,
+  never from the title bar (`contentLayoutRect`): in the built app, linked
+  with the macOS 26 SDK, that is 66 px with the buttons still centered at
+  26, and the buttons sat above the header's words (2026-11-30). The
+  toolbar's view is hidden: with that SDK it covers those 66 px and takes
+  each press, so no tab answered. A Developer checkout's Python is linked
+  with an older SDK and shows neither, so **check a change to the bar in
+  the built app**. Set the toolbar, then its style: the other way round
   the buttons stay in the corner, with no error. A window in full screen
   has no such toolbar, which macOS would keep on screen over the header.
   `title_bar` tells each page where things are before it draws: `--bar`

@@ -2,12 +2,14 @@
 zoom buttons on its line. macOS's title bar over it said the app's name a second time.
 
 The page fills the whole window (a full-size content view under a clear title bar with no title). An empty toolbar in
-macOS's unified style makes the title bar as tall as the header, so macOS itself centers the buttons on it, through a
-resize too. A window in full screen has no such toolbar: macOS would keep it on screen, over the header.
+macOS's unified style moves the buttons down to a taller bar's line, through a resize too, and the header is as tall as
+puts its middle on that line. A window in full screen has no such toolbar: macOS would keep it on screen, over the
+header.
 
-The page is told where things are (PAGE, a user script, so it knows before it draws): --bar, the bar's height, and
---lights, where the header may start. WKWebView takes every press in the bar, so a press on an empty part of it calls
-Bridge.drag_window, and macOS moves the window from there; a double click does what System Settings says it does.
+The page is told where things are (PAGE, a user script, so it knows before it draws): --bar, the header's height, and
+--lights, where it may start. The toolbar's view is hidden, so WKWebView takes every press in the bar, and a press on an
+empty part of it calls Bridge.drag_window, and macOS moves the window from there; a double click does what System
+Settings says it does.
 
 On a Mac only: any other OS keeps its own title bar, and the page's defaults (window/src/theme.css).
 """
@@ -74,9 +76,11 @@ def _join(window) -> None:
     _unify(native, toolbar)
     native.setFrame_display_(frame, True)  # the size it was made: the style change took the title bar's height off it
     native.layoutIfNeeded()
-    bar = native.frame().size.height - native.contentLayoutRect().size.height
     zoom = native.standardWindowButton_(AppKit.NSWindowZoomButton)
     end = zoom.convertRect_toView_(zoom.bounds(), None)
+    # The header's middle is the buttons', never the title bar's (contentLayoutRect): in an app built with the macOS 26
+    # SDK that is 66 tall, and its buttons are still centered 26 from the top.
+    bar = 2 * (native.frame().size.height - end.origin.y - end.size.height / 2)
     lights = f"{end.origin.x + end.size.width + GAP:g}px"
 
     def tell(start: str) -> None:
@@ -102,11 +106,21 @@ def _join(window) -> None:
 
 
 def _unify(native, toolbar) -> None:
-    """The toolbar first: a style set before there is one is taken, and the buttons stay in the title bar's corner."""
+    """The toolbar first: a style set before there is one is taken, and the buttons stay in the title bar's corner. Its
+    view is hidden: in an app built with the macOS 26 SDK it takes every press on the header, and no tab answers."""
     import AppKit
 
     native.setToolbar_(toolbar)
     native.setToolbarStyle_(AppKit.NSWindowToolbarStyleUnified)
+    for view in _toolbar_views(native.contentView().superview()):
+        view.setHidden_(True)
+
+
+def _toolbar_views(view) -> list:
+    found = []
+    for part in view.subviews():
+        found += [part] if part.className() == "NSToolbarView" else _toolbar_views(part)
+    return found
 
 
 def _user_script(source: str):
