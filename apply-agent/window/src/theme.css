@@ -8,11 +8,21 @@
   font-display: swap;
   src: url(@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) format("woff2-variations");
 }
+/* Plus Jakarta Sans, the website's headline face (frontend/src/app/fonts.ts), latin only: the connect screen's
+ * heading, as the website's auth screens set theirs (KAN-934). */
+@font-face {
+  font-family: "Plus Jakarta Sans Variable";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url(@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2) format("woff2-variations");
+}
 
 /* WorkIt's design kit (frontend/src/app/globals.css), the tokens this window uses,
  * under the same names, so a class reads the same here as on the website. */
 @theme static {
   --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Inter Variable", system-ui, sans-serif;
   --font-weight-normal: 400;
   --font-weight-medium: 450;
 
@@ -56,6 +66,10 @@
   --color-match-good: #b98600;
   --color-match-fair: #d9620d;
   --color-match-weak: #c02a3d;
+  /* The pipeline's products (pipeline.tsx), the website's tokens under the same names. */
+  --color-matching: #f97b2f;
+  --color-matching-ink: #b9480e;
+  --color-updates: #bd3a9b;
   /* The window's own: a company tile's pink, beside the website's tints above. */
   --color-updates-tint: #fbe7f3;
 
@@ -87,6 +101,11 @@
   --text-heading--line-height: 2rem;
   --text-heading--font-weight: 700;
   --text-heading--letter-spacing: -0.02em;
+
+  /* The website's drafting grid (the marketing pages and the auth screens' frame): its hairlines and its marks. */
+  --color-grid: rgb(15 23 42 / 0.08);
+  /* A piece of mock UI floating over colour (the website's --mk-shadow-float). */
+  --shadow-float: 0 0 0 1px rgb(15 23 42 / 0.05), 0 1px 2px rgb(15 23 42 / 0.06), 0 14px 30px -14px rgb(15 23 42 / 0.28);
 }
 
 /* The window's one bar: its height, and where the header starts past the Mac's close, minimize and zoom buttons. The

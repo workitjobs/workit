@@ -56,8 +56,8 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
     errors = []
     answers = {
-        "first_run": {"step": "seed", "lines": ["Now: Turn on Developer mode."], "running": True, "waiting": True,
-                      "failed": ""},
+        "first_run": {"step": "seed", "stage": "developer", "lines": ["Now: Turn on Developer mode."], "running": True,
+                      "waiting": True, "failed": ""},
         "queue": [{"url": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}],
         # Find jobs, where the page opens (KAN-882), as Bridge.matches answers.
         "matches": {"jobs": [], "more": False, "empty_bank": False},
@@ -69,7 +69,7 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         bridge = Bridge(board, WorkIt(workit.LIVE))  # the page's own requests (its state poll) get real answers
         browser = playwright.chromium.launch()
         pages = []
-        for html in (app_window.SIGN_IN, app_window.FIRST_RUN, app_window.student_page(board)):
+        for html in (app_window.sign_in_page(), app_window.first_run_page(), app_window.student_page(board)):
             page = browser.new_page()  # a page each, as the window loads each one anew
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.route("**/*", lambda route: route.abort())
@@ -79,21 +79,25 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
             page.evaluate(PYWEBVIEW)
             pages.append(page)
         sign_in, first_run, queue = pages
-        # What signing in agrees to is one click away, and Back finds the sign-in as it was left.
-        sign_in.click("#start")
-        sign_in.wait_for_selector("#code", state="visible", timeout=5000)
-        sign_in.click(".agree a")
-        sign_in.wait_for_function("document.getElementById('license-text').textContent.includes('License Agreement')",
-                                  timeout=5000)
-        assert sign_in.is_visible("#legal") and not sign_in.is_visible("#start")
+        # The connect screen (KAN-934): drawn by the student page. What connecting agrees to is one click away, and
+        # Back finds the screen as it was left; Create one reaches the bridge.
+        sign_in.wait_for_selector("text=Connect your WorkIt account", timeout=5000)
+        sign_in.click("text=Terms of Service, License and Privacy Policy")
+        sign_in.get_by_role("button", name="Show License").click(timeout=5000)  # from Bridge.legal
+        sign_in.wait_for_selector("text=End User License Agreement", timeout=5000)
+        assert not sign_in.is_visible("text=Connect your WorkIt account")
         # Fault: Back scrolled off the window with the page, which left no way out in sight.
         sign_in.evaluate("scrollTo(0, document.body.scrollHeight)")
-        assert 0 <= sign_in.locator("#legal-back").bounding_box()["y"] < 100
-        sign_in.click("#legal-back")
-        assert sign_in.is_visible("#code") and not sign_in.is_visible("#legal")
-        first_run.wait_for_function("!document.getElementById('seed').hidden", timeout=5000)
-        assert first_run.inner_text("#seed-lines") == "Now: Turn on Developer mode."
-        assert first_run.is_visible("#seed-again") and not first_run.is_visible("#seed-start")
+        assert 0 <= sign_in.get_by_role("button", name="Back").bounding_box()["y"] < 100
+        sign_in.get_by_role("button", name="Back").click()
+        sign_in.click("text=Create one")
+        sign_in.wait_for_selector("text=Finish setting up on WorkIt", timeout=5000)
+        assert not sign_in.get_by_label("Code from WorkIt").count()  # the code box only where no link can arrive
+        # First run (KAN-934): drawn by the student page; a setup waiting on Try Again offers it, not Set Up, and
+        # keeps the setup's own lines under "Show details", which shows only when something went wrong.
+        first_run.wait_for_selector("text=Make sure the extension is on", timeout=5000)
+        assert first_run.is_visible("text=Try Again") and not first_run.is_visible("text=Set Up")
+        assert "Now: Turn on Developer mode." in first_run.text_content("details")  # folded, still there
         queue.get_by_role("button", name="Find jobs").click(timeout=5000)
         queue.click("text=Your queue · paste a link")  # the queue is a click away from Find jobs
         queue.wait_for_selector("text=What should we apply to?", timeout=5000)
@@ -168,9 +172,10 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         page.locator("#mode").dispatch_event("mousedown", {"button": 0, "clientX": 300, "clientY": 26, "bubbles": True})
         page.mouse.click(40, 300)  # below the bar
         assert len(moved(page)) == 3
-        sign_in = opened(app_window.SIGN_IN)
+        sign_in = opened(app_window.sign_in_page())  # the connect screen's top row is the bar too
+        sign_in.wait_for_selector("text=Connect in Browser", timeout=5000)
         sign_in.mouse.click(450, 20)
-        sign_in.click("#start")
+        sign_in.click("text=Connect in Browser")
         assert len(moved(sign_in)) == 4
         browser.close()
     assert errors == []

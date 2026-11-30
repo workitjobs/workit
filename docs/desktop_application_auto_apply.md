@@ -1289,8 +1289,8 @@ runs `apply.student.app`, the Student build's entry point.
   Fonts would be a request the privacy page doesn't name. The system's
   fonts stand in.
 
-**Built (KAN-858, step 3): first run** (`apply/first_run.py`, `FIRST_RUN`
-in `app_window.py`). After sign-in, one step at a time, before the Apply
+**Built (KAN-858, step 3): first run** (`apply/first_run.py`, drawn by
+the student page's `window/src/first-run.tsx` since KAN-934). After sign-in, one step at a time, before the Apply
 window:
 
 1. Google Chrome (D21): the Chrome finder's; missing, Download Google

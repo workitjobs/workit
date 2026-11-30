@@ -255,7 +255,8 @@ function Problem({ app }: { app: App }) {
   );
 }
 
-function TermsAndPrivacy({ app, fail }: { app: App; fail: (message: string) => void }) {
+// Also the connect screen's (sign-in.tsx), before sign-in: what connecting agrees to.
+export function TermsAndPrivacy({ app, fail }: { app: App; fail: (message: string) => void }) {
   const [legal, setLegal] = useState<Legal | null>(null);
   useEffect(() => {
     let live = true;

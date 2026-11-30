@@ -691,7 +691,7 @@ app's build (W8) finds them.
   other than 2.10.1.
 - **A change to what the app sends off the Mac** (a model call's data, a
   new WorkIt route, a new outside service) updates the WorkIt Auto Apply
-  section of `/privacy`, and the app's Privacy Notice (`LEGAL` in
+  section of `/privacy`, and the app's Privacy Notice (`PRIVACY_NOTICE` in
   `src/apply/app_window.py`), in the same PR (`../frontend/CLAUDE.md`, the legal
   pages).
 

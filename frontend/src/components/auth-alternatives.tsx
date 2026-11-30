@@ -28,8 +28,8 @@ export function SoonBadge() {
  * Each button is its own form posting to `signInWithOAuth` (#58,
  * src/lib/oauth-actions.ts), which sends the browser to the provider and back
  * through /auth/callback. A first sign-in there becomes an applicant account
- * and starts on onboarding; see that route. `next` is /login's: a returning
- * sign-in goes back there too (lib/sign-in-next.ts).
+ * and starts on onboarding; see that route. `next` is /login's or /signup's:
+ * a returning sign-in goes back there too (lib/sign-in-next.ts).
  *
  * The divider's 20px and the row's 20px below it match the gap between the
  * account-type switcher and the form above.

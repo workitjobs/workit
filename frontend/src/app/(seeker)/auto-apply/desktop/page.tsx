@@ -185,8 +185,9 @@ export default function AutoApplyDesktopPage() {
       {/* Setup, in one line: the app walks the student through each step
           on its first run, so the page does not draw them. */}
       <p className="text-body text-ink-meta">
-        Setup takes a few minutes. Open the download, sign in with WorkIt and add the app&apos;s
-        Chrome extension. The app guides you through each step, then shows your Auto Apply queue.
+        Setup takes a few minutes. Open the download, connect your WorkIt account and add the
+        app&apos;s Chrome extension. The app guides you through each step, then shows your Auto
+        Apply queue.
       </p>
     </div>
   );

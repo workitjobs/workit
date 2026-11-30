@@ -9,13 +9,14 @@ JavaScript bridge (js_api), which answers each one in this process through the s
 the server (Dashboard.respond). The tiles' frames come from Bridge.frames as the server's /frames stream would; a
 link to a file a tile lists opens in the system's own app.
 
-Signed out, the window first shows SIGN_IN, which says that signing in agrees to the terms and links them
-(LEGAL, Terms and Privacy: Settings has the same). Sign In with WorkIt opens WorkIt's /app-sign-in page in the default
-browser with this sign-in's PKCE challenge (workit.pkce). The page's Open WorkIt Auto Apply opens its
-workit-auto-apply:// link, which the window takes and trades by itself: the built app claims the link (W8), and a
-checkout's window has a helper app claim it for it (apply.sign_in_link). Where there is no helper, the code is pasted
-in the box, which only WorkIt's admins' page shows.
-Then Bridge.trade signs in (WorkIt.trade). Next comes FIRST_RUN while any first-run step is left (apply.first_run:
+Signed out, the window first shows the student page's connect screen (sign_in_page, KAN-934), which says that
+connecting agrees to the terms and shows them in place (Terms and Privacy, from Bridge.legal: Settings has the same).
+Connect in Browser opens WorkIt's /app-sign-in page in the default browser with this sign-in's PKCE challenge
+(workit.pkce), and Create one opens /signup with that page as its `next` (workit.sign_up_page). The page's Connect
+opens its workit-auto-apply:// link, which the window takes and trades by itself: the built app claims the link (W8),
+and a checkout's window has a helper app claim it for it (apply.sign_in_link). Where there is no helper, the code is
+pasted in the box the screen shows instead (Bridge.takes_link); only WorkIt's admins' page shows a code.
+Then Bridge.trade signs in (WorkIt.trade). Next comes first run (first_run_page) while any first-run step is left (apply.first_run:
 Chrome, Screen Recording, the seed), then the Apply window.
 
 A run (W5 step 4): with no run going, the student page shows Find jobs, the website's Jobs page to pick jobs from
@@ -97,8 +98,6 @@ INBOX_EVERY = 2.0
 CLOSE_GUARD_EVERY = 1.0  # how often the quit question's count of held forms is read again (guard_close)
 PID_NOTE = HOME / "app.pid"
 LINK = re.compile(r"^https?://\S+$")
-READY_JS = """const ready = new Promise(done => (window.pywebview && window.pywebview.api) ? done()
-                                   : addEventListener('pywebviewready', () => done(), {once: true}));"""
 
 
 def _light(style: str) -> str:
@@ -160,7 +159,7 @@ SHIM = r"""<script>
 </script>"""
 
 # The Privacy Notice sums up /privacy's WorkIt Auto Apply section (section 3.4): change the two together. Shown before
-# sign-in (LEGAL) and in the student page's Settings (Bridge.legal).
+# sign-in (the connect screen's Terms and Privacy) and in the student page's Settings, both from Bridge.legal.
 PRIVACY_NOTICE = """<dl>
 <div><dt>Stays on your Mac</dt><dd>The app's Chrome profiles and their job-site sign-ins. Your WorkIt sign-in and your
 job-site passwords, in the Keychain. An open form's record and log, until WorkIt has what you sent or you let the
@@ -185,161 +184,11 @@ Google may read them. Groq may log them for up to 30 days.</p></dd></div>
 there, it comes from the company's job board or Google's website icons.</dd></div>
 </dl>"""
 
-# Terms and Privacy: what signing in agrees to, over SIGN_IN in the same page, so a sign-in under way goes on behind it.
-LEGAL = """<main id="legal" hidden><style>
-  #legal { max-width: 44rem; margin: 5vh auto; display: flex; flex-direction: column; gap: 1.75rem; }
-  #legal header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between;
-                  align-items: center; padding: 0.8rem 0; background: var(--page); }
-  #legal h1, #legal h2, #legal p, #legal dl, #legal dd { margin: 0; }
-  #legal section { display: flex; flex-direction: column; align-items: flex-start; gap: 0.7rem; }
-  #legal dl { align-self: stretch; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-  #legal dl > div { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; padding: 0.9rem 1.1rem; }
-  #legal dl > div + div { border-top: 1px solid var(--line); }
-  #legal dt { font-weight: 600; }
-  #legal dd { color: var(--body); }
-  #legal .careful { margin-top: 0.6rem; padding: 0.6rem 0.8rem; border-radius: 8px; background: var(--wait-tint);
-                    color: var(--wait); }
-  #legal details { margin-top: 0.4rem; }
-  #legal details ul { margin: 0.5rem 0 0; padding-left: 1.2rem; color: var(--body); }
-  #legal pre { align-self: stretch; box-sizing: border-box; margin: 0; max-height: 22rem; overflow: auto;
-               padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
-               white-space: pre-wrap; font: 400 12.5px/1.6 var(--sans); color: var(--body); }
-</style>
-<header><h1 tabindex="-1">Terms and Privacy</h1><button id="legal-back">Back</button></header>
-<section><h2>Privacy Notice</h2>
-<p>What WorkIt Auto Apply keeps on your Mac, and what it sends.</p>
-{notice}
-<button data-legal="privacy">Read the Full Privacy Policy</button></section>
-<section><h2>License</h2>
-<p>The agreement for using WorkIt Auto Apply.</p>
-<pre id="license-text" tabindex="0" aria-label="License"></pre></section>
-<section><h2>Terms of Service</h2>
-<p>WorkIt's terms cover your account, and this app too.</p>
-<button data-legal="terms">Read the Terms of Service</button></section>
-<section id="notices" hidden><h2>Third-Party Notices</h2>
-<p>The licenses of other people's software in this app.</p>
-<button data-legal="notices">Read the Notices</button></section>
-</main>
-<script>
-(() => {
-  const legal = document.getElementById('legal'), under = document.querySelector('main:not(#legal)');
-  let from = null;
-  const show = on => { legal.hidden = !on; under.hidden = on; };
-  const open = async link => {
-    from = link;
-    show(true);
-    scrollTo(0, 0);
-    legal.querySelector('h1').focus();
-    await ready;
-    const got = await window.pywebview.api.legal();
-    document.getElementById('license-text').textContent = got.license;
-    document.getElementById('notices').hidden = !got.notices;
-  };
-  document.addEventListener('click', async event => {
-    const link = event.target.closest('[data-open-legal]'), page = event.target.closest('[data-legal]');
-    if (link) { event.preventDefault(); open(link); }
-    if (page) { await ready; window.pywebview.api.open_legal(page.dataset.legal); }
-  });
-  document.getElementById('legal-back').addEventListener('click', () => { show(false); if (from) from.focus(); });
-})();
-</script>""".replace("{notice}", PRIVACY_NOTICE)
-
-SIGN_IN = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
-<meta name="color-scheme" content="light"><style>{style}
-  main.signin { max-width: 26rem; margin: 18vh auto; display: flex; flex-direction: column; gap: 0.9rem; }
-  main.signin input { width: 100%; box-sizing: border-box; }
-  main.signin #start { margin: 0; }
-  main.signin .agree { margin: 0; color: var(--muted); font-size: 12.5px; }
-</style>
-<main class="signin">
-<h1>Sign In to WorkIt Auto Apply</h1>
-<p>Sign in with your WorkIt account in your browser. WorkIt Auto Apply finishes signing in when you come back.</p>
-<button class="primary" id="start">Sign In with WorkIt</button>
-<p class="agree">By signing in, you agree to the <a href="#legal" data-open-legal>Terms of Service, License and
-Privacy Policy</a>.</p>
-<form id="code" hidden><label>If WorkIt's page shows a code, paste it here
-<input id="pasted" autocomplete="off" spellcheck="false"></label><button class="primary">Continue</button></form>
-<p id="said" role="status"></p>
-</main>
-<script>
-{ready}
-const said = document.getElementById('said'), form = document.getElementById('code');
-let poll;
-document.getElementById('start').addEventListener('click', async () => {
-  await ready;
-  clearInterval(poll);
-  await window.pywebview.api.sign_in();
-  form.hidden = false;
-  said.textContent = 'Sign in on the WorkIt page that opened in your browser, then press Open WorkIt Auto Apply.';
-  // The page's link comes back through the helper (apply.sign_in_link): the window signs in by itself.
-  poll = setInterval(async () => {
-    const got = await window.pywebview.api.take_link();
-    if (got.error) { clearInterval(poll); said.textContent = got.error; }
-  }, 1000);
-});
-form.addEventListener('submit', async event => {
-  event.preventDefault();
-  said.textContent = 'Signing in…';
-  const got = await window.pywebview.api.trade(document.getElementById('pasted').value);
-  if (got.error) said.textContent = got.error;
-});
-</script>
-{legal}""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS).replace("{legal}", LEGAL)
-
-FIRST_RUN = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
-<meta name="color-scheme" content="light"><style>{style}
-  main.first { max-width: 34rem; margin: 12vh auto; display: flex; flex-direction: column; gap: 0.9rem; }
-  main.first section { display: flex; flex-direction: column; gap: 0.8rem; }
-  main.first .row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-  main.first pre { white-space: pre-wrap; max-height: 16rem; overflow: auto; font: inherit; }
-</style>
-<main class="first">
-<section id="chrome" hidden>
-<h1>WorkIt Auto Apply Needs Google Chrome</h1>
-<p>It fills each form in a Chrome window of its own, never in your own Chrome profiles.
-WorkIt Auto Apply goes on by itself once Chrome is installed.</p>
-<div class="row"><button class="primary" data-do="get_chrome">Download Google Chrome</button></div>
-</section>
-<section id="screen" hidden>
-<h1>Allow Screen Recording</h1>
-<p>WorkIt Auto Apply shows each form live in its window, so you can fix it there. With Screen Recording on, that
-view is smooth; without it, it shows about two frames a second. macOS asks you once, and System Settings keeps the
-switch (Privacy &amp; Security, Screen &amp; System Audio Recording).</p>
-<div class="row"><button class="primary" data-do="allow_screen">Allow</button>
-<button data-do="skip_screen">Not Now</button></div>
-</section>
-<section id="seed" hidden>
-<h1>Set Up the Worker Extension</h1>
-<p>WorkIt Auto Apply opens Chrome on a profile of its own. There you turn on Developer mode and load the Worker
-extension's folder; WorkIt Auto Apply watches, then checks one Worker. It takes about a minute.</p>
-<div class="row"><button class="primary" id="seed-start" data-do="start_seed">Set Up</button>
-<button id="seed-again" data-do="seed_again" hidden>Try Again</button></div>
-<pre id="seed-lines" role="log"></pre>
-<p id="seed-failed" role="alert"></p>
-</section>
-</main>
-<script>
-{ready}
-let going = false;
-const show = state => {
-  for (const section of document.querySelectorAll('section')) section.hidden = section.id !== state.step;
-  if (state.step === 'ready' && !going) { going = true; window.pywebview.api.go_on(); return; }
-  document.getElementById('seed-lines').textContent = state.lines.join('\\n');
-  document.getElementById('seed-start').hidden = state.running;
-  document.getElementById('seed-again').hidden = !state.waiting;
-  document.getElementById('seed-failed').textContent = state.failed;
-};
-document.addEventListener('click', async event => {
-  const button = event.target.closest('button[data-do]');
-  if (!button) return;
-  await ready;
-  show(await window.pywebview.api[button.dataset.do]());
-});
-ready.then(async () => {
-  show(await window.pywebview.api.first_run());
-  setInterval(async () => show(await window.pywebview.api.first_run()), 1500);  // Chrome installed, the seed's steps
-});
-</script>""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS)
+# The student page's own screens before the Apply window (KAN-934): the page draws the connect screen
+# (window/src/sign-in.tsx) signed out, and first run (window/src/first-run.tsx) while a step is left, in place of the
+# Apply window, when APPLY_SCREEN is set before its scripts. Neither needs a token, since neither makes a route call.
+SIGN_IN_SCREEN = '<script>window.APPLY_SCREEN = "sign-in";</script>'
+FIRST_RUN_SCREEN = '<script>window.APPLY_SCREEN = "first-run";</script>'
 
 
 # What Remove All My Data leaves when it names submits WorkIt never got: nothing but that, since nothing else remembers
@@ -375,6 +224,19 @@ def student_page(dashboard: Dashboard) -> str:
     return _before_scripts(STUDENT_PAGE.read_text(encoding="utf-8"), SHIM + token)
 
 
+def first_run_page() -> str:
+    """The student page drawing first run (KAN-934): Chrome, Screen Recording and the Chrome extension, one at a
+    time, from Bridge.first_run's state and its buttons' methods. The window shows it signed in while a step is left."""
+    return _before_scripts(STUDENT_PAGE.read_text(encoding="utf-8"), SHIM + FIRST_RUN_SCREEN)
+
+
+def sign_in_page() -> str:
+    """The student page drawing its connect screen (KAN-934): Connect in Browser and Create one (Bridge.sign_in,
+    Bridge.sign_up), the wait for the browser's link (Bridge.take_link), the pasted code (Bridge.trade), and Terms and
+    Privacy (Bridge.legal, Bridge.open_legal). The window shows it signed out."""
+    return _before_scripts(STUDENT_PAGE.read_text(encoding="utf-8"), SHIM + SIGN_IN_SCREEN)
+
+
 class Bridge:
     """What the window's page may call (pywebview's js_api): the Apply window's routes, its frames and files, and
     the sign-in. `open_link` opens a URL in the default browser, or a file in the system's own app."""
@@ -405,6 +267,7 @@ class Bridge:
         self._turned_off: list[re.Pattern] = []  # the links of the job systems WorkIt turned off (Find jobs)
         self._renamed: dict[str, dict] = {}  # what `name` gave each applied job whose title is a page's chrome
         self._verifier: str | None = None  # this sign-in's PKCE verifier, till its code is traded
+        self._takes_link = True  # the last sign-in's link can reach this window (takes_link)
         self._report: dict | None = None  # the report the window showed, till Send Report sends it
         self._window = None  # the pywebview window, once run() made it
         self._waiting: list[str] = []  # links that wait for the next run: one list, which the board holds too (later)
@@ -453,10 +316,29 @@ class Bridge:
 
     def sign_in(self) -> str:
         """WorkIt's sign-in page in the default browser, for a new sign-in: its URL."""
-        self._link.ready()  # before the page opens: its link must find the helper registered
+        return self._begin(workit.sign_in_page)
+
+    def sign_up(self) -> str:
+        """WorkIt's Create Account page in the default browser, for a new sign-in (KAN-934): its URL. It goes back
+        to the sign-in page with this sign-in's challenge once the account signs in, so an account that already
+        exists comes back as Sign In's does. A new one goes to onboarding first; the student then presses Connect in
+        Browser again, which starts a new sign-in."""
+        return self._begin(workit.sign_up_page)
+
+    def takes_link(self) -> bool:
+        """Whether the browser's workit-auto-apply:// link can reach this window (KAN-934): the helper registered,
+        or the built app's own claim. Where it can't (not a Mac, a data folder in a temp folder), the connect screen
+        asks for the pasted code at once; where it can, it never shows the code box, since only WorkIt's admins are
+        ever shown a code."""
+        return self._takes_link
+
+    def _begin(self, page: Callable[..., str]) -> str:
+        self._takes_link = self._link.ready()  # before the page opens: its link must find the helper registered
         self._link.clear()
         self._verifier, challenge = workit.pkce()
-        url = workit.sign_in_page(self._client.site, challenge)
+        # Where no link can reach this window, the sign-in page shows the code to paste (KAN-934).
+        url = page(self._client.site, challenge, True) if page is workit.sign_in_page and not self._takes_link \
+            else page(self._client.site, challenge)
         self._open_link(url)
         return url
 
@@ -464,14 +346,18 @@ class Bridge:
         """The code WorkIt's page gave, for a session; then the window shows the Apply window. {email}, or {error}
         with what to do."""
         if self._verifier is None:
-            return {"error": "Press Sign In with WorkIt first."}
+            return {"error": "Press Connect in Browser first."}
         try:
             account = self._client.trade(str(code), self._verifier)
         except workit.SignInOver:
             self._verifier = None  # spent: a new sign-in makes a new one
-            return {"error": "That code didn't work. Press Sign In with WorkIt again."}
+            return {"error": "That code didn't work. Press Connect in Browser again."}
         except workit.WorkItError as error:
-            return {"error": f"WorkIt couldn't sign you in ({error}). Try again."}
+            # The code is spent at its first trade, right or not, so a new try needs a new sign-in. The student
+            # reads plain words; the host and status ("api.workitjobs.ai: 500") go to the log (KAN-934).
+            print(f"WorkIt Auto Apply: the sign-in's trade failed: {error}", file=sys.stderr)
+            self._verifier = None
+            return {"error": "WorkIt couldn't finish connecting. Press Connect in Browser to try again."}
         self._verifier = None
         self._find_kept = {}  # another student's, maybe
         if self._window is not None:
@@ -491,7 +377,7 @@ class Bridge:
         self._forward()
         return got
 
-    # First run (apply.first_run): each answers the steps' state, which FIRST_RUN shows.
+    # First run (apply.first_run): each answers the steps' state, which first_run_page shows.
 
     def first_run(self) -> dict:
         return self._first.state()
@@ -804,7 +690,7 @@ class Bridge:
         except ValueError as error:
             return {"error": str(error)}
 
-    # Terms and Privacy (LEGAL, and the student page's Settings), signed in or not.
+    # Terms and Privacy (the connect screen's and the student page's Settings), signed in or not.
 
     def legal(self) -> dict:
         """The Privacy Notice's HTML, the app's license as its file has it, and whether this copy holds the
@@ -830,7 +716,7 @@ class Bridge:
         except workit.WorkItError as error:
             return {"error": f"WorkIt Auto Apply couldn't sign out ({error})."}
         if self._window is not None:
-            self._window.load_html(SIGN_IN)
+            self._window.load_html(sign_in_page())
         return {}
 
     # Application to-dos (developer only, apply.todos): off, each refuses and the page shows no To-dos.
@@ -980,10 +866,11 @@ class Bridge:
         return student_page(self._dashboard) if self._start is not None else page(self._dashboard)
 
     def _html(self) -> str:
-        """What the window shows now: SIGN_IN signed out, FIRST_RUN while a step is left, else the Apply window."""
+        """What the window shows now: the connect screen signed out, first run while a step is left, else the Apply
+        window."""
         if not self.signed_in():
-            return SIGN_IN
-        return self._page() if self._first.step() == READY else FIRST_RUN
+            return sign_in_page()
+        return self._page() if self._first.step() == READY else first_run_page()
 
 
 # Find jobs (Bridge.matches): a page of it, as many as the website's (PAGE_SIZE, the Jobs page's filter-query.ts), the
@@ -1163,7 +1050,7 @@ def _scan_todos_often(bridge: Bridge, sleep: Callable[[float], None] = time.slee
 
 def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
         start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None) -> None:
-    """The window, till the student closes it: SIGN_IN, then FIRST_RUN, then the Apply window (Bridge._html)."""
+    """The window, till the student closes it: the connect screen, then first run, then the Apply window (Bridge._html)."""
     import webview  # here, not at the top: the bridge and its tests need no window
 
     steady_windows()

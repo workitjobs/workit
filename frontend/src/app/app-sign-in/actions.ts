@@ -1,7 +1,11 @@
 "use server";
 
+import { redirect } from "next/navigation";
+
 import { apiFetch, extractErrorMessage } from "@/lib/auth";
 import { getAccessToken } from "@/lib/session";
+import { signInNext } from "@/lib/sign-in-next";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type AppSignInState = { code: string | null; paste: boolean; error: string | null };
 
@@ -29,10 +33,32 @@ export async function startAppSignIn(
       },
       token,
     );
-    if (!res.ok) return { code: null, paste: false, error: await extractErrorMessage(res) };
+    if (!res.ok) {
+      // Which refusal it was, for the server's log: a body with no message shows the student only "Something
+      // went wrong" (KAN-934 saw one and could not tell why).
+      console.warn("app sign-in: the API refused a code", res.status);
+      return { code: null, paste: false, error: await extractErrorMessage(res) };
+    }
     const { code, paste } = (await res.json()) as { code: string; paste: boolean };
     return { code, paste, error: null };
   } catch {
     return { code: null, paste: false, error: "Could not reach the server." };
   }
+}
+
+/**
+ * The Connect page's "Not you? Use another account" (KAN-934): a browser
+ * signed in to one WorkIt account, when the student meant another, would
+ * connect the app to the wrong one. It signs this browser out (local scope:
+ * the student's other devices and apps stay signed in) and goes to /login,
+ * which comes back to this connect page with the same challenge.
+ */
+export async function switchAccount(formData: FormData): Promise<void> {
+  const challenge = String(formData.get("challenge") ?? "");
+  const supabase = await createSupabaseServerClient();
+  await supabase.auth.signOut({ scope: "local" });
+  const back = /^[A-Za-z0-9_-]{43}$/.test(challenge)
+    ? signInNext(`/app-sign-in?challenge=${challenge}`)
+    : null;
+  redirect(back ? `/login?next=${encodeURIComponent(back)}` : "/login");
 }

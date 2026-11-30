@@ -95,8 +95,8 @@ source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
     clipboard into the address bar, turn on Developer mode, then Load
     unpacked the folder the app puts on the clipboard. It ends when a real
     Worker says hello through the app's relay.
-- **Sign-in:** Settings, Sign Out, then Sign In with WorkIt. The browser
-  asks to open WorkIt Auto Apply; the app comes to the front, signed in. A
+- **Sign-in:** Settings, Sign Out, then Connect in Browser, and Connect on
+  WorkIt's page. The browser asks to open WorkIt Auto Apply; the app comes to the front, signed in. A
   checkout's sign-in helper also claims `workit-auto-apply://`. If the link
   goes to it, unregister it (`lsregister -u ~/.config/apply/"WorkIt Auto
   Apply Sign-In.app"`, the full `lsregister` path is in

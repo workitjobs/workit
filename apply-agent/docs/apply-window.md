@@ -149,37 +149,103 @@ docstring first.
 - pywebview gives the page every public method and attribute of
   `Bridge`, nested ones too, and nothing whose name starts with `_`. Keep
   every reference the page must not call behind an underscore.
-- What the window shows comes from one place, `Bridge._html`: `SIGN_IN`
-  signed out, `FIRST_RUN` while `first_run.FirstRun.step()` isn't
-  `READY`, else the student page (`Bridge._page`, `student_page`; see
-  below). A window given no `start` (a Developer checkout's) keeps the
-  developer page (`page`). A new screen before
-  the student page is a page constant here and one branch there; any other
+- What the window shows comes from one place, `Bridge._html`: the connect
+  screen signed out (`sign_in_page`), first run (`first_run_page`) while
+  `first_run.FirstRun.step()` isn't `READY`, else the student page
+  (`Bridge._page`, `student_page`; see below). A window given no `start`
+  (a Developer checkout's) keeps the developer page (`page`). A new screen
+  before the student page is a screen of the student page, asked for by
+  `window.APPLY_SCREEN` (KAN-934), and one branch in `main.tsx`; any other
   is a page of the student page, with its way in from the header.
-- Sign-in (`SIGN_IN`, KAN-883): Sign In with WorkIt calls `Bridge.sign_in`,
-  which first readies the helper that takes the page's
-  `workit-auto-apply://` link (`sign_in_link.ready`, then `clear` to
-  forget an old link), then opens WorkIt's page. The screen asks
-  `Bridge.take_link` each second; once the helper has the link,
-  `take_link` trades its code as a pasted one (`Bridge.trade`) and brings
-  the window in front of the browser (`bring_forward`), signed in or
-  saying why not. The built app needs no helper: it claims the link
-  itself and takes it from macOS (`sign_in_link.listen`, set up in `run`
-  before the window starts). Without either (off a Mac, a data folder in a
-  temp folder) the code box still works. `docs/workit.md` has the PKCE flow.
-- **Terms and Privacy** (`LEGAL`, 2026-11-29) holds the Privacy Notice, the
+- Sign-in (KAN-883, KAN-934): the student page draws the connect screen
+  (`window/src/sign-in.tsx`) when `sign_in_page` sets
+  `window.APPLY_SCREEN = "sign-in"`, with no token, since it makes no
+  route call. **It is worded as connecting the app to the WorkIt account
+  the student already has** (decided 2026-11-22): "Sign in" twice, then
+  "Finish in your browser" on a button while "Create Account" still
+  showed, read as steps that went nowhere. Connecting agrees to the terms
+  (Terms and Privacy, below): no first-run screen asks for them. The browser's page uses the
+  same word (`/app-sign-in`: "Connect WorkIt Auto Apply", the account it
+  connects, a Connect button and one safety line), so a change of
+  words changes both. Three states, each saying one thing:
+  - **First:** "Connect your WorkIt account", what the app uses from
+    WorkIt, **Connect in Browser**, the line on the terms, and "No WorkIt
+    account yet? Create one".
+  - **Waiting for the browser:** "Waiting for WorkIt…", a spinner and one
+    way out, "Page didn't open? Open it again". No button to press, no
+    Create one and no Cancel: the next step is in the browser (whose
+    `/login` offers Create Account too), and the window goes on by itself.
+  - **No link can arrive** (`Bridge.takes_link` false: not a Mac, a data
+    folder in a temp folder; the app then opens the page with `code=1`,
+    the only case the page shows an admin the code): "Paste your code" with its box and Connect,
+    in the waiting state's place, since nothing else will come. Where the
+    link can arrive, the screen never shows a code box: only WorkIt's
+    admins are ever shown a code, and a box beside the spinner read as a
+    step every student had to take.
+  - **After Create one:** "Finish setting up on WorkIt" and Connect in
+    Browser again with Back. A new account goes to onboarding first, and
+    an email sign-up's confirm link can't carry `next`, so nothing comes
+    back by itself; the screen waits on no link here.
+
+  It wears the website's auth screens' look, the login redesign of
+  2026-11-22 (`frontend/src/components/auth-frame.tsx`): a white page on
+  the marketing pages' drafting grid, with a top row for the logo (the
+  window's one bar, below: `--bar` tall, the logo past `--lights`), the
+  grid's rails, a foot row with Privacy and Terms (opened in the default
+  browser) and ink marks where lines meet; the form is the left half's
+  column with no card, its heading in Plus Jakarta Sans and left aligned,
+  centred on the half's height, level with the right half's middle rule
+  (the website's column hangs from the top, since its forms grow as they
+  fail; each state here is a whole screen).
+  The right half is the home hero's four products two by two, as on the
+  website (`window/src/pipeline.tsx` and `pipeline.css`, copies of
+  `PipelineQuad` and its loop in `frontend/src/app/(landing)/`), with
+  their fixed demo data written in the copy, the window's own logos
+  (Brandfetch, then initials) and Phosphor's bolt for Auto Apply. The
+  frame (`Frame` in `window/src/frame.tsx`), the cells and the logo
+  (`window/src/workit-logo.tsx`) are copies: change each with the
+  website's. **Its sizes are the website's, in px** (written when a rem
+  here was 14px; they hold at 16px too), but for the top row, which is the
+  window's bar.
+  Its button is the marketing site's call to action (the auth screens'
+  `AuthSubmit`: violet, an arrow tile whose arrow slides on hover), with
+  an up-right arrow, since it opens the browser; only this screen has it,
+  and the app's other screens keep `ui.tsx`'s `Button`. It has no email,
+  password, Google or LinkedIn: Google refuses sign-in in an app's own web
+  view, and the app never sees a password (D12). The website's own
+  `/app-sign-in` page moves into the same frame once the login redesign
+  merges.
+
+  Connect in Browser calls `Bridge.sign_in`, which first readies the helper
+  that takes the page's `workit-auto-apply://` link (`sign_in_link.ready`,
+  then `clear` to forget an old link), then opens WorkIt's page. Create one
+  calls `Bridge.sign_up`, the same with WorkIt's `/signup`
+  (`workit.sign_up_page`), whose `next` is that page: an account that
+  already exists comes back as Connect in Browser's does. While it waits
+  the screen asks `Bridge.take_link` each second; once the helper has the
+  link, `take_link` trades its code as a pasted one (`Bridge.trade`) and
+  brings the window in front of the browser (`bring_forward`), signed in
+  or saying why not. A trade the API refuses or fails is said in plain
+  words ("WorkIt couldn't finish connecting"), with the host and status in
+  the log, and needs a new sign-in: the code is spent at its first trade.
+  `docs/workit.md` has the PKCE flow. The page waits for each bridge method wrapped, never
+  `window.pywebview.api` itself: a promise settled with an object that
+  answers `then` waits on it forever, and the page test's stand-in answers
+  every name.
+- **Terms and Privacy** (2026-11-29) holds the Privacy Notice, the
   license's whole text, and links to the Terms of Service, the Privacy
-  Policy and the third-party notices. Sign-in says that signing in agrees
-  to the terms, with one link to the page.
-  It is in the same document as `SIGN_IN`, shown over it,
-  never a page of its own: a `load_html` would stop the sign-in's poll for
-  its link. Its header stays in view, so Back does too. Settings shows the
-  same Privacy Notice (`PRIVACY_NOTICE`, the one copy of its words) and
-  license in place, from `Bridge.legal`. `Bridge.open_legal`
-  opens only those pages. The Privacy Notice sums up `/privacy`'s WorkIt
-  Auto Apply section and never promises more than it: the first-run screen
-  it replaced said AI calls hold no self-identification answers and that
-  the app never presses Submit, and neither was true.
+  Policy and the third-party notices: `TermsAndPrivacy` in
+  `window/src/settings.tsx`, the one copy, which Settings shows and the
+  connect screen opens. The connect screen says that connecting agrees to
+  the terms, with one link that opens them in place, over the screen, with
+  Back in the bar. The screen stays mounted under it, never a page of its
+  own: a `load_html` would stop the sign-in's poll for its link. The
+  Privacy Notice's words are `PRIVACY_NOTICE`, the one copy, from
+  `Bridge.legal`. `Bridge.open_legal` opens only those pages. The Privacy
+  Notice sums up `/privacy`'s WorkIt Auto Apply section and never promises
+  more than it: the first-run screen it replaced said AI calls hold no
+  self-identification answers and that the app never presses Submit, and
+  neither was true.
 - **Settings is a page of the student page** (`window/src/settings.tsx`,
   2026-11-29), like Applied and Answers: the window's header stays. The
   profile menu opens it. It was a page constant of
@@ -279,6 +345,25 @@ docstring first.
   is written to policies.yaml too (round trip, comments kept), since a
   `safety_level` there wins over app.json; the Student build reads only
   app.json and never auto-submits, whatever the level.
+- First run's screens (KAN-934) are the student page's too
+  (`window/src/first-run.tsx`, `first_run_page` sets
+  `window.APPLY_SCREEN = "first-run"`), in the connect screen's frame
+  (`window/src/frame.tsx`): the step's words and one main button on the
+  left, and on the right one round glass chip (the site's `.glass-card`, its blur frosting the home tour's brand backdrop, `backdrop()` in the site's `features/catalog.ts`, which fills the half; copied, so change them with the site's; flat, since a blur inside a 3D turn drew nothing; no ground shadow) (`window/src/coin.tsx`)
+  floating and tilting, its face
+  the step's mark (Chrome, a monitor with a record dot), with
+  "Step N of 3" under it; it pops in with the next mark as the step
+  changes. The Chrome extension's step is Chrome's puzzle piece, but for
+  `FirstRun.state`'s `developer` stage, where it is the Developer mode
+  switch the student turns on, and its `check` stage, the piece with a
+  check (a browser icon at the start read as no extension at all); the
+  left shows only what to do now, by `stage`, and one waiting line; the
+  setup's own lines (paths, timings) show under "Show details" only when
+  the setup failed or waits on Try Again.
+  The page asks `first_run` every
+  1.5 s and calls `go_on` once the step is `ready`, showing "You're all set"
+  till the Apply window loads. There is no mock: check either screen in
+  the real window (`uv run apply app`), signed out for the connect screen.
 - A run is `student.Runs.run` in a thread of the bridge's: one at a time,
   its own `Dashboard(serve=False)` shown while it goes, the queue's again
   after. A `SetupError` (no engine, a profile in use) is its one-line

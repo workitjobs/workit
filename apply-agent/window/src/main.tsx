@@ -4,8 +4,16 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./app.tsx";
 import { connect } from "./bridge.ts";
+import { FirstRun, firstRunApi } from "./first-run.tsx";
+import { SignIn, signInApi } from "./sign-in.tsx";
 
-connect().then(
-  (bridge) => createRoot(document.getElementById("root")!).render(<App bridge={bridge} />),
-  (error: Error) => { document.getElementById("root")!.textContent = error.message; },
-);
+const root = createRoot(document.getElementById("root")!);
+// Signed out, app_window.sign_in_page asks for the connect screen, and while a first-run step is left first_run_page
+// asks for first run (KAN-934); else the Apply window.
+if (window.APPLY_SCREEN === "sign-in") root.render(<SignIn api={signInApi()} />);
+else if (window.APPLY_SCREEN === "first-run") root.render(<FirstRun api={firstRunApi()} />);
+else
+  connect().then(
+    (bridge) => root.render(<App bridge={bridge} />),
+    (error: Error) => { document.getElementById("root")!.textContent = error.message; },
+  );

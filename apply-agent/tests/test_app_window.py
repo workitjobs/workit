@@ -5,13 +5,14 @@ and no browser: in CI. tests/test_app_window_page.py runs the page's shim in Chr
 import base64
 import sys
 import types
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fake_workit import FakeWorkIt
 
 from apply import app_window, build, dashboard, first_run, workit
 from apply.answer_bank import AnswerBank
-from apply.app_window import FIRST_RUN, SHIM, Bridge
+from apply.app_window import SHIM, Bridge, first_run_page
 from apply.dashboard import NO_PORT, Dashboard
 from apply.first_run import READY, SCREEN
 from apply.workit import WorkIt
@@ -166,6 +167,7 @@ def test_sign_in_opens_workits_page_and_its_code_signs_the_window_in(board, tmp_
         opened, window, steps = [], Window(), Steps(SCREEN)
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), opened.append, steps)
         bridge._window = window
+        assert bridge._html() == app_window.sign_in_page()  # signed out: the student page's connect screen
         assert "error" in bridge.trade("a code")  # no sign-in started
 
         url = bridge.sign_in()
@@ -175,12 +177,12 @@ def test_sign_in_opens_workits_page_and_its_code_signs_the_window_in(board, tmp_
 
         url = bridge.sign_in()
         assert bridge.trade(fake.browser(url)) == {"email": "test.person@example.com"}
-        assert bridge.signed_in() and window.loaded == [FIRST_RUN]
+        assert bridge.signed_in() and window.loaded == [first_run_page()]
         bridge.go_on()
-        assert window.loaded == [FIRST_RUN]  # a step is left: still first run
+        assert window.loaded == [first_run_page()]  # a step is left: still first run
         steps.now = READY
         bridge.go_on()
-        assert window.loaded == [FIRST_RUN, app_window.page(board)]
+        assert window.loaded == [first_run_page(), app_window.page(board)]
 
 
 class Link:
@@ -219,8 +221,42 @@ def test_the_sign_in_pages_link_signs_the_window_in_with_nothing_pasted(board, t
         assert bridge.take_link() == {} and fronts == []  # the student hasn't pressed Open WorkIt Auto Apply yet
         link.handed = "workit-auto-apply://signed-in?code=" + fake.browser(url)
         assert bridge.take_link() == {"email": "test.person@example.com"}
-        assert bridge.signed_in() and window.loaded == [FIRST_RUN]
+        assert bridge.signed_in() and window.loaded == [first_run_page()]
         assert fronts == [1]  # Fault: the window stayed behind the browser, so the student didn't see it sign in
+
+
+def test_create_a_workit_account_comes_back_to_the_apps_sign_in(board, tmp_path):
+    """Fault (KAN-934): Create one opens a sign-up that never leads back to the app, or the window keeps no verifier
+    for it, so an account that signs in there can't finish the app's sign-in."""
+    with FakeWorkIt() as fake:
+        opened, link = [], Link()
+        bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), opened.append,
+                        Steps(SCREEN), link=link, forward=lambda: None)
+        url = bridge.sign_up()
+        assert opened == [url] and link.calls == ["ready", "clear"]
+        page = urlsplit(url)
+        assert f"{page.scheme}://{page.netloc}" == fake.url and page.path == "/signup"
+        back = parse_qs(page.query)["next"][0]  # where /signup sends an account once it signs in
+        assert back.startswith("/app-sign-in?challenge=")
+        link.handed = "workit-auto-apply://signed-in?code=" + fake.browser(fake.url + back)
+        assert bridge.take_link() == {"email": "test.person@example.com"} and bridge.signed_in()
+
+
+def test_the_connect_screen_asks_for_the_code_only_where_no_link_can_arrive(board, tmp_path):
+    """Fault (KAN-934): where the browser's link can't reach the window (no helper: not a Mac, a data folder in a temp
+    folder), the screen waits on a spinner for a link that never comes; or, where it can, it shows every student a code
+    box that only WorkIt's admins can fill."""
+    class NoHelper(Link):
+        def ready(self) -> bool:
+            super().ready()
+            return False
+
+    with FakeWorkIt() as fake:
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        helped = Bridge(board, client, lambda url: None, Steps(SCREEN), link=Link(), forward=lambda: None)
+        assert "code=1" not in helped.sign_in() and helped.takes_link()  # the website shows no code either
+        unhelped = Bridge(board, client, lambda url: None, Steps(SCREEN), link=NoHelper(), forward=lambda: None)
+        assert "code=1" in unhelped.sign_in() and not unhelped.takes_link()  # it asks the website for the code
 
 
 def test_a_link_for_another_sign_in_signs_nothing_in(board, tmp_path):
@@ -890,10 +926,9 @@ def test_terms_and_privacy_holds_the_license_and_opens_only_its_own_pages(board,
 
 
 def test_app_pages_stay_light():
-    """The student page is light only, so sign-in and first run never turn dark beside it."""
-    for page in (app_window.SIGN_IN, app_window.FIRST_RUN):
+    """The student page is light only, so the connect screen and first run never turn dark beside it."""
+    for page in (app_window.sign_in_page(), app_window.first_run_page()):  # the student page's own screens
         assert "prefers-color-scheme: dark" not in page
-        assert '<meta name="color-scheme" content="light">' in page
     assert "prefers-color-scheme: dark" in app_window.STYLE  # the Developer dashboard keeps its dark scheme
 
 
