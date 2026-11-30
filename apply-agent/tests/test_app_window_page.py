@@ -495,3 +495,126 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         assert started == [[feed[2]["url"]]]
         browser.close()
     assert errors == []
+
+
+def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(monkeypatch):
+    """Fault: a card keeps its first words while Apply fills, checks and holds its job; its button opens another job's
+    to-do; or a job that was sent stays listed, and can be added again."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    link = "https://jobs.lever.co/acme/{}".format
+    feed = [{"id": f"j{n}", "url": link(n), "page": f"https://workitjobs.ai/jobs/j{n}", "company": f"Acme {n}",
+             "title": "Intern", "auto_apply": True, "match": 90, "highlights": []} for n in range(5)]
+    errors, sent = [], []
+    answers = {"queue": [], "applied": [], "stages": {}, "saved_filters": {}, "status": {"running": True, "said": ""},
+               "start": {"added": 1, "later": 0}, "matches": {"jobs": feed, "more": False, "empty_bank": False},
+               "filter_options": {"locations": [], "roles": [], "start_terms": []}}
+    with Dashboard(2, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        board.run(mode="rehearsal", queued=1, waiting=[link(0)])
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             (sent.append([name, *args]), answers.get(name, {}))[1])
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        # Adding takes a moment, in which the student goes on picking.
+        page.evaluate("""() => { const call = window.__bridge;
+            window.__bridge = (name, args) => new Promise((done) => setTimeout(() => done(call(name, args)),
+                                                                               name === 'start' ? 1000 : 0)); }""")
+        page.click("text=Find jobs")
+
+        def says(job: int, words: str) -> None:
+            page.wait_for_selector(f"[data-job=j{job}] [role=status]:has-text('{words}')", timeout=5000)
+
+        def tile(k: int, job: int, **fields) -> None:
+            board.update(k, company=f"Acme {job}", role="Intern", posting_url=link(job), **fields)
+
+        says(0, "Waiting to start")
+        assert page.is_visible("[data-job=j1] >> text=Add to Auto Apply")
+        assert not page.is_visible("[data-job=j0] >> text=Add to Auto Apply")
+        board.run(queued=0, waiting=[])
+        tile(0, 0, status="filling")
+        says(0, "Filling it out")
+        tile(0, 0, status="filling", verifying=True)
+        says(0, "Checking the answers")
+        tile(0, 0, status="ready to submit", verifying=False)
+        tile(1, 1, status="held", why="Asks for your OK")
+        says(0, "Filled, ready to submit")
+        says(1, "Filled, needs your OK")
+        # Each card's button opens its own job's to-do.
+        page.click("[data-job=j0] >> text=Review and submit")
+        page.wait_for_selector("main .rise:has-text('Acme 0')", timeout=5000)
+        page.click("text=Find jobs")
+        page.click("[data-job=j1] >> text=See what it needs")
+        page.wait_for_selector("main .rise:has-text('Acme 1')", timeout=5000)
+        page.click("text=Find jobs")
+        # Add to this run stays here: the job says so at once, and one picked meanwhile stays picked.
+        page.locator("[data-job=j2] >> text=Add to Auto Apply").click()
+        page.click("text=Add to this run")
+        says(2, "Starting")
+        page.locator("[data-job=j3] >> text=Add to Auto Apply").click()
+        page.wait_for_selector("text=Added 1 job to this run.", timeout=5000)
+        assert [call for call in sent if call[0] == "start"] == [["start", [link(2)]]]
+        assert page.is_visible("[data-job=j3] >> text=Added") and page.is_visible("text=1 job ready")
+        assert not page.is_visible("[data-job=j2] >> text=Add to Auto Apply")
+        board.run(queued=1, waiting=[link(2)])
+        says(2, "Waiting to start")
+        # Kept for the page the window loads as a run starts or ends.
+        assert [job["url"] for job in [call for call in sent if call[0] == "keep_find"][-1][1]["picked"]] == [link(3)]
+        # Home opened at one job stays on it as another comes first.
+        page.click("[data-job=j0] >> text=Review and submit")
+        page.wait_for_selector("main .rise:has-text('Acme 0')", timeout=5000)
+        tile(1, 1, status="needs sign-in", why="Sign in")
+        page.wait_for_selector("main >> text=Sign in needed", timeout=5000)
+        assert "Acme 0" in page.inner_text("main .rise >> nth=0")
+        page.click("text=Find jobs")
+        # Sent: it leaves the list by itself. One that failed says so, and is not offered again: the run takes it once.
+        says(0, "Filled, ready to submit")
+        tile(0, 0, status="submitted")
+        page.wait_for_selector("[data-job=j0]", state="detached", timeout=5000)
+        tile(1, 1, status="failed", why="TimeoutError: the page")
+        says(1, "go through")
+        assert not page.is_visible("[data-job=j1] >> text=Add to Auto Apply")
+        page.click("[data-job=j1] >> text=See why")
+        page.wait_for_selector("h3:has-text(\"Didn't go through\")", timeout=5000)
+        browser.close()
+    assert errors == []
+
+
+def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again(monkeypatch):
+    """Fault: a run that starts or ends sends a student back to the first filters, with their picks and hidden jobs gone."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    feed = [{"id": f"j{n}", "url": f"https://jobs.lever.co/acme/{n}", "page": "https://workitjobs.ai/jobs/x", "company": "Acme",
+             "title": f"Intern {n}", "auto_apply": True, "match": 90, "highlights": []} for n in range(3)]
+    asked, errors = [], []
+    answers = {"queue": [], "applied": [], "stages": {}, "status": {"running": False, "said": ""},
+               "saved_filters": {"location": ["US-CA"]}, "filter_options": {"locations": [], "roles": [], "start_terms": []},
+               "find_kept": {"filters": {"auto_apply": ["true"], "q": ["robots"]}, "sort": "newest", "picked": [feed[1]],
+                             "hidden": ["j2"]}}
+
+    def matches(filters, sort, offset, size):
+        asked.append((filters, sort))
+        return {"jobs": feed, "more": False, "empty_bank": False}
+
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             matches(*args) if name == "matches" else answers.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.wait_for_selector("[data-job=j1] >> text=Added", timeout=5000)
+        assert asked == [({"auto_apply": ["true"], "q": ["robots"]}, "newest")]
+        assert page.input_value("[aria-label='Search jobs']") == "robots"
+        assert page.is_visible("text=1 job ready") and not page.is_visible("[data-job=j2]")
+        browser.close()
+    assert errors == []

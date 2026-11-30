@@ -22,6 +22,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
   const [app, setApp] = useState<AppMethods>({});
   const [page, setPage] = useState<"home" | "applied" | "add" | "find" | "answers" | "todos" | "settings">("home");
+  const [openAt, setOpenAt] = useState(""); // the to-do Find jobs opened home at, by its key
   const [todosOn, setTodosOn] = useState(false); // the developer to-do tracker's flag is on (apply.todos)
   const [toast, setToast] = useState("");
   const [lost, setLost] = useState(false); // /state's last ask got no answer: Apply stopped, or is restarting
@@ -52,6 +53,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (v?.running && !wasRunning.current && (page === "add" || page === "find")) setPage("home");
     if (v) wasRunning.current = v.running;
   }, [v?.running, page]);
+  useEffect(() => void (page !== "home" && setOpenAt("")), [page]);
   // Each page opens at its top, never at the last page's scroll (scroll.ts). Before paint, so it never flashes.
   const [toTop] = useState(() => topOnSwitch(window));
   useLayoutEffect(() => toTop(page), [toTop, page]);
@@ -120,11 +122,11 @@ export function App({ bridge }: { bridge: Bridge }) {
         ) : page === "applied" ? (
           <Applied jobs={v.applied} app={app} />
         ) : first && finds ? (
-          <Find app={app} v={v} queue={v.running ? undefined : add} joined={v.running ? (n) => (setPage("home"), setToast(joinedWords(n))) : undefined} />
+          <Find app={app} v={v} open={(key) => (setOpenAt(key), setPage("home"))} queue={v.running ? undefined : add} joined={v.running ? (n) => setToast(joinedWords(n)) : undefined} />
         ) : first ? (
           <Start app={app} back={page === "add" ? () => setPage("home") : undefined} />
         ) : (
-          <Home v={v} bridge={bridge} app={app} fail={setToast} add={app.queue && addsJobs(v, !!app.start) ? add : undefined} applied={() => setPage("applied")} />
+          <Home v={v} openAt={openAt} bridge={bridge} app={app} fail={setToast} add={app.queue && addsJobs(v, !!app.start) ? add : undefined} applied={() => setPage("applied")} />
         )}
       </main>
       {toast && <div role="alert" className="rise fixed right-4 bottom-4 rounded-card bg-ink px-4 py-2.5 text-note text-on-brand shadow-lift">{toast}</div>}
@@ -264,10 +266,10 @@ function Needs({ v, at, go, now }: { v: View; at: number; go: (at: number) => vo
   );
 }
 
-function Home({ v, bridge, app, fail, add, applied }: { v: View; bridge: Bridge; app: AppMethods; fail: Fail; add?: () => void; applied: () => void }) {
+function Home({ v, openAt, bridge, app, fail, add, applied }: { v: View; openAt: string; bridge: Bridge; app: AppMethods; fail: Fail; add?: () => void; applied: () => void }) {
   const submitted = !v.todo.length && !v.working.length && !v.queued ? submittedLine(v) : "";
   // Which to-do is on top. Skip moves it to the next one; a done one leaves the pile by itself.
-  const [top, setTop] = useState<Place>({ key: "", at: 0 });
+  const [top, setTop] = useState<Place>({ key: openAt, at: 0 });
   const i = placeOf(v.todo, top);
   const go = (to: number) => setTop({ key: v.todo[to % v.todo.length].key, at: to % v.todo.length });
   useEffect(() => {

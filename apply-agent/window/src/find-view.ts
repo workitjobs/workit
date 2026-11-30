@@ -2,7 +2,7 @@
 // Jobs page's own (frontend/src/app/(seeker)/jobs: filter-query.ts, format.ts, filters.tsx; frontend/src/lib/match.ts):
 // a change there changes this too.
 import type { FilterName, Filters, Match, SavedFilters, Sort } from "./bridge.ts";
-import type { Job, View } from "./view.ts";
+import { ASKS_IN_WORDS, type Ask, type Job, type View } from "./view.ts";
 
 export type Option = { value: string; label: string };
 
@@ -257,10 +257,39 @@ export function topPicks(jobs: Match[], picked: Match[], skip: (job: Match) => b
   return top.slice(0, 5);
 }
 
-// The links of the jobs this run is applying to (or waits to start), and of those it applied to.
-export function inRun(v: View): { going: Set<string>; applied: Set<string> } {
-  const links = (jobs: Job[]) => jobs.flatMap((j) => [j.source.link, j.source.posting_url]).filter((link): link is string => !!link);
-  return { going: new Set([...links([...v.working, ...v.todo]), ...v.waiting.map((w) => w.link)]), applied: new Set(links(v.applied)) };
+// Where Apply is with a job, as its card says it. `step`: how far along STEPS it is. `tone`: it waits its turn, Apply is at
+// work on it, it waits on the student, its form is filled and theirs to send, or it didn't go through (`why`). `key`: its
+// place on home, when there is something to see there.
+export type RunStage = { words: string; step: number; tone: "waiting" | "working" | "needs" | "ready" | "stopped"; key?: string; why?: string };
+export const STEPS = ["Waiting", "Filling", "Checking", "Filled"];
+
+// A to-do on a form that is filled already; any other stopped the filling.
+const FILLED: Partial<Record<Ask, string>> = { submit: "Filled, ready to submit", approve: "Filled, needs your OK", check: "Filled, an answer to check", code: "Filled, code needed" };
+
+function stageOf(job: Job): RunStage {
+  if (job.status === "stopped") return { words: "Didn't go through", step: 2, tone: "stopped", key: job.key, why: job.reason };
+  if (job.source.submitting || job.source.coding) return { words: "Submitting", step: 4, tone: "working" };
+  if (job.status === "checking") return { words: "Checking the answers", step: 3, tone: "working" };
+  if (job.status === "filling") return { words: job.step ?? "Filling it out", step: 2, tone: "working" };
+  const filled = FILLED[job.ask!];
+  return { words: filled ?? ASKS_IN_WORDS[job.ask!], step: filled ? 4 : 2, tone: job.ask === "submit" ? "ready" : "needs", key: job.key };
+}
+
+// What the window's run has of the jobs on the page, by link (the one the run was given, or its form's): where each is
+// now, and those that are over, which leave the list (sent, already applied to, taken down). One that didn't go through
+// stays the run's, which takes no posting twice (rehearsal's `posted`): its Try again is on home.
+export function inRun(v: View): { stages: Map<string, RunStage>; over: Set<string> } {
+  const links = (job: Job) => [job.source.link, job.source.posting_url].filter((link): link is string => !!link);
+  const by = <T>(jobs: Job[], of: (job: Job) => T) => jobs.flatMap((job) => links(job).map((link): [string, T] => [link, of(job)]));
+  const ended = (job: Job) => job.stop === "applied" || job.stop === "closed";
+  return {
+    stages: new Map([
+      ...v.waiting.map((w): [string, RunStage] => [w.link, { words: "Waiting to start", step: 1, tone: "waiting" }]),
+      ...by(v.running ? v.stopped.filter((job) => !ended(job) && job.source.from !== "tracker") : [], stageOf),
+      ...by([...v.working, ...v.todo], stageOf),
+    ]),
+    over: new Set([...v.applied, ...v.stopped.filter(ended)].flatMap(links)),
+  };
 }
 
 // A page's jobs, and how many of the last page's are asked for again with it.

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Shown } from "./apply.ts";
 import type { Match } from "./bridge.ts";
 import { ago, facts, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, pay, payUnits, picksOn, placesFrom, placesOf, seasonLabel, stageMark, ticksFrom, tier, topPicks, withPay, type List } from "./find-view.ts";
 import { view } from "./view.ts";
@@ -49,18 +50,56 @@ test("the same order and filters are the same list", () => {
   assert.notEqual(one, listKey("newest", { location: ["US-CA", "US-NY"], auto_apply: ["true"] }));
 });
 
-test("a job this run has is told by the link the run was given, and one applied to is apart", () => {
-  const v = view({
-    tiles: [
-      { tone: "filling", company: "A", posting_url: "https://form/1", link: "https://j/1" },
-      { tone: "submitted", company: "B", posting_url: "https://j/2" },
-    ],
-    items: [],
-    run: { mode: "rehearsal", waiting: [{ link: "https://j/3", company: "C" }] },
-  });
-  const { going, applied } = inRun(v);
-  assert.deepEqual(["https://j/1", "https://j/2", "https://j/3"].map((l) => going.has(l)), [true, false, true]);
-  assert.deepEqual([...applied], ["https://j/2"]);
+// Fault: a card says nothing, or the wrong thing, of where Apply is with its job; or one that is over stays listed.
+test("a card follows its job through the run, by the link the run was given or its form's, and leaves once it is over", () => {
+  const tile = (n: number, over: Partial<Shown>): Shown => ({ tone: "filling", company: `C${n}`, role: "Intern", posting_url: `https://form/${n}`, link: `https://j/${n}`, ...over });
+  const run = inRun(
+    view({
+      tiles: [
+        tile(1, {}),
+        tile(2, { doing: "Writing answers: 2 of 3" }),
+        tile(3, { tone: "verifying" }),
+        tile(4, { tone: "needs", kind: "missing fact" }),
+        tile(5, { tone: "needs", kind: "check" }),
+        tile(6, { tone: "ready" }),
+        tile(7, { tone: "ready", submitting: true }),
+        tile(8, { tone: "submitted" }),
+        tile(9, { tone: "failed", status: "failed" }),
+        tile(10, { tone: "failed", status: "closed" }),
+        tile(11, { tone: "failed", status: "already applied" }),
+        tile(12, { tone: "ready", let_go: true }),
+      ],
+      items: [],
+      run: { mode: "rehearsal", waiting: [{ link: "https://j/13" }] },
+    }),
+  );
+  const said = (n: number) => {
+    const s = run.stages.get(`https://j/${n}`);
+    return s && [s.words, s.step, s.tone, s.key !== undefined];
+  };
+  assert.deepEqual([1, 2, 3].map(said), [
+    ["Filling it out", 2, "working", false],
+    ["Writing answers", 2, "working", false],
+    ["Checking the answers", 3, "working", false],
+  ]);
+  assert.deepEqual([4, 5, 6, 7].map(said), [
+    ["Question for you", 2, "needs", true],
+    ["Filled, an answer to check", 4, "needs", true],
+    ["Filled, ready to submit", 4, "ready", true],
+    ["Submitting", 4, "working", false],
+  ]);
+  assert.deepEqual([13].map(said), [["Waiting to start", 1, "waiting", false]]);
+  // The run takes no posting twice: one that failed is not offered again, and says why.
+  assert.deepEqual(said(9), ["Didn't go through", 2, "stopped", true]);
+  assert.ok(run.stages.get("https://j/9")!.why);
+  assert.deepEqual([8, 10, 11, 12].map(said), [undefined, undefined, undefined, undefined]);
+  assert.deepEqual(run.stages.get("https://form/6"), run.stages.get("https://j/6"));
+  // Sent, taken down and already applied to are over; one that failed stays, and one let go is new.
+  assert.deepEqual([6, 8, 9, 10, 11, 12].map((n) => run.over.has(`https://j/${n}`)), [false, true, false, true, true, false]);
+  // With no run going, or from an earlier one, a job that failed can be added to the next.
+  const failed = (over: Partial<Shown>) => ({ tone: "failed" as const, company: "C", role: "Intern", posting_url: "https://j/1", status: "failed", ...over });
+  assert.equal(inRun(view({ tiles: [], items: [failed({})] })).stages.size, 0);
+  assert.equal(inRun(view({ tiles: [], items: [failed({ from: "tracker" })], run: { mode: "rehearsal" } })).stages.size, 0);
 });
 
 test("Find jobs opens under the student's saved preferences, on the jobs Auto Apply fills", () => {

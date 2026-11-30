@@ -390,6 +390,7 @@ class Bridge:
         self._said = ""  # why the last run couldn't start or stopped
         self._queued: dict[str, dict] = {}  # each queued job (QUEUED_JOB) by its link, for a run's window (KAN-871)
         self._jobs: dict[str, str] = {}  # each queued job's WorkIt id by its link (Posting.job_id), for the run
+        self._find_kept: dict = {}  # Find jobs' filters, picks and hidden jobs, over a load of the window's page
         self._turned_off: list[re.Pattern] = []  # the links of the job systems WorkIt turned off (Find jobs)
         self._renamed: dict[str, dict] = {}  # what `name` gave each applied job whose title is a page's chrome
         self._verifier: str | None = None  # this sign-in's PKCE verifier, till its code is traded
@@ -459,6 +460,7 @@ class Bridge:
         except workit.WorkItError as error:
             return {"error": f"WorkIt couldn't sign you in ({error}). Try again."}
         self._verifier = None
+        self._find_kept = {}  # another student's, maybe
         if self._window is not None:
             self._window.load_html(self._html())
         return {"email": account.email}
@@ -573,11 +575,23 @@ class Bridge:
             self._read_turned_off()
         jobs = [_job(row) | {key: row.get(key) for key in MATCH_FACTS}
                 | {"page": f"{self._client.site.web}/jobs/{row['id']}"} for row in rows[:size]]
+        # Sent, but WorkIt hasn't taken the record yet (it was down, say), so it still lists the job.
+        sent = {workit.job_key(write.link) for write in workit.waiting_writes() if write.stage == workit.Stage.APPLIED}
         for job in jobs:
             job["auto_apply"] = bool(job["auto_apply"]) and not any(off.match(job["url"]) for off in self._turned_off)
+            job["applied"] = workit.job_key(job["url"]) in sent
         # A run started from these shows each job's logo, as one from the queue does.
         self._queued |= {job["url"]: {key: job[key] for key in QUEUED_JOB} for job in jobs}
         return {"jobs": jobs, "more": len(rows) > size, "empty_bank": empty_bank}
+
+    def find_kept(self) -> dict:
+        """What Find jobs last kept (keep_find), for the page the window loads as a run starts or ends; {} when nothing."""
+        return self._find_kept
+
+    def keep_find(self, kept: dict) -> dict:
+        """Find jobs' filters, order, picks and hidden jobs, held in memory while the app is open."""
+        self._find_kept = dict(kept)
+        return {}
 
     def _read_turned_off(self) -> None:
         """The links of the job systems WorkIt turned off (KAN-467): Find jobs offers none of their jobs to Auto Apply,
@@ -647,6 +661,7 @@ class Bridge:
         if not links:
             return {"error": "Tick a job in your queue, or paste a job posting's link."}
         if self._running.is_set():
+            self._unpick(links)
             self._join(links)
             return {"added": len(links)}
         self._running.set()
@@ -688,9 +703,17 @@ class Bridge:
         if self._window is not None:
             self._window.load_html(self._page())
 
+    def _unpick(self, links: list[str]) -> None:
+        """These are a run's now: no page shows them picked in Find jobs still."""
+        self._find_kept |= {"picked": [job for job in self._find_kept.get("picked") or [] if job.get("url") not in links]}
+
     def _run(self, links: list[str]) -> None:
+        def show(board: Dashboard) -> None:
+            self._unpick(links)  # only once the run has a board: a run that can't start leaves them picked
+            self.show_board(board)
+
         try:
-            self._start(links, self.show_board, {link: self._jobs[link] for link in links if link in self._jobs})
+            self._start(links, show, {link: self._jobs[link] for link in links if link in self._jobs})
         except SetupError as error:  # no engine (W7), a Worker profile in use, no Chrome: one sentence
             self._said = str(error)
         except Exception as error:

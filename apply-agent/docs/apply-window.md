@@ -395,15 +395,38 @@ for a student, not from `dashboard_page.py`.
     (`FRESH_FOR`, the website's `LIST_FRESH_FOR`: the two change together),
     checked as the student comes back or changes a filter, since jobs close.
     **A run that starts or ends loads the window's page again**
-    (`Bridge.show_board`), which starts Find jobs over. One list, not one
+    (`Bridge.show_board`), which reads the list anew; the Bridge keeps the
+    filters, order, picks and hidden jobs over it (`keep_find`,
+    `find_kept`), in memory, till another sign-in. A run that has its board
+    takes its own jobs out of the picks (`_unpick`); one that couldn't
+    start leaves them, to try again. One list, not one
     for each filter: those only grew. Its name (`listKey`) leaves out an
     empty filter and the order picks were made in.
-  - **What the student does to a job changes the list at once.** One this run
-    is applying to says In progress, and one it applied to leaves. A job
+  - **A card follows its job through the run** (`inRun`, `Stage`,
+    2026-11-29; it said only "In progress"): Waiting to start,
+    Filling it out (or the step `words.step` knows:
+    "Writing answers"), Checking the answers, then Filled, ready to submit,
+    over a bar of four parts (`STEPS`). One that waits on the student says
+    what it asks, in home's words, and its button opens that to-do
+    on home. A job is told by the link the run was given or its form's
+    address. One that failed says Didn't go through, with See why, and is
+    not offered again while the run goes: the run takes no posting twice
+    (`posted` in `rehearsal.py`), so an add did nothing and the toast said
+    "Added 1 job". Its Try again is on home.
+  - **Add to this run stays on Find jobs** (2026-11-29; it went home). The
+    jobs sent say Starting until the run shows their stage, and only they
+    are unpicked: a job picked while it says "Adding…" stays picked.
+  - **A job that is over leaves the list at once**: sent, already applied to,
+    or found taken down. WorkIt leaves an applied one out of every list read
+    later; one whose applied write still waits for WorkIt
+    (`workit.waiting_writes`) is told by `Match.applied`, so it never comes
+    back as new.
+  - **What the student does to a job on WorkIt changes the list too.** A job
     saved or applied to on WorkIt leaves too, and a queued, Needs you or
     Skipped one says so: `Bridge.stages` reads every application's stage as
     Find jobs opens, and again when the student comes back from a link of
-    it (View Job), the one time they were away changing it. The old route
+    it (View Job), the one time they were away changing it. The run's own
+    stage shows before WorkIt's mark. The old route
     left out every job with an application; the website's leaves out only
     the saved and applied ones, so a form that waits for the student looked
     new (2026-11-29).

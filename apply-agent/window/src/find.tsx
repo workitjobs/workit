@@ -6,6 +6,8 @@ import {
   BuildingOfficeIcon,
   CalendarBlankIcon,
   CheckIcon,
+  CircleNotchIcon,
+  ClockIcon,
   ClockUserIcon,
   LightningIcon,
   MagnifyingGlassIcon,
@@ -13,20 +15,21 @@ import {
   MoneyIcon,
   PlusIcon,
   StepsIcon,
+  WarningCircleIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { App, Filters, Match, Sort } from "./bridge.ts";
 import { FilterRow, STYLE_ICON } from "./find-filters.tsx";
-import { ago, facts, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, stageMark, tier, topPicks, type List } from "./find-view.ts";
+import { ago, facts, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, stageMark, STEPS, tier, topPicks, type List, type RunStage } from "./find-view.ts";
 import { Button, Logo, cx } from "./ui.tsx";
 import { notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
 // What Find jobs last showed: coming back finds the same list, every page of it until it is FRESH_FOR old, with the
 // picks made and the jobs hidden. Only while the window's page is loaded: a run that starts or ends loads it again
-// (app_window.Bridge.show_board), which starts Find jobs over.
+// (app_window.Bridge.show_board), and the Bridge keeps what narrows the list, the picks and the jobs hidden over that.
 const kept = {
   filters: null as Filters | null,
   sort: "match" as Sort,
@@ -40,7 +43,8 @@ const kept = {
 const SLOW_MATCHES = 6_000;
 
 // During a run (`joined`), Start applying adds the picks to it, and the queue's link is gone: the queue starts runs.
-export function Find({ app, v, queue, joined }: { app: App; v: View; queue?: () => void; joined?: (n: number) => void }) {
+// `open` goes to a job's to-do on home, by its key.
+export function Find({ app, v, open, queue, joined }: { app: App; v: View; open: (key: string) => void; queue?: () => void; joined?: (n: number) => void }) {
   // Null until the student's saved preferences are read: the list opens under them, as the website's does.
   const [filters, setFilters] = useState<Filters | null>(kept.filters);
   const [sort, setSort] = useState<Sort>(kept.sort);
@@ -55,7 +59,11 @@ export function Find({ app, v, queue, joined }: { app: App; v: View; queue?: () 
   // The stage of each application the student has on WorkIt, by its job's id.
   const [stages, setStages] = useState(kept.stages);
   useEffect(() => void Object.assign(kept, { hidden, picked, stages }), [hidden, picked, stages]);
+  useEffect(() => {
+    if (filters) app.keep_find?.({ filters, sort, picked: [...picked.values()], hidden: [...hidden] }).catch(() => {});
+  }, [app, filters, sort, picked, hidden]);
   const [starting, setStarting] = useState(false);
+  const [sent, setSent] = useState<Set<string>>(new Set()); // the links handed to a run, till it shows their stage
   const [why, setWhy] = useState(""); // why the last run couldn't start or stopped
   useEffect(() => {
     app.status?.().then(
@@ -64,8 +72,16 @@ export function Find({ app, v, queue, joined }: { app: App; v: View; queue?: () 
     );
     if (kept.filters) return;
     const none = () => setFilters((f) => f ?? NO_FILTERS);
-    if (app.saved_filters) app.saved_filters().then((saved) => setFilters((f) => f ?? fromSaved(saved)), none);
-    else none();
+    const saved = () => (app.saved_filters ? app.saved_filters().then((s) => setFilters((f) => f ?? fromSaved(s)), none) : none());
+    if (!app.find_kept) return void saved();
+    app.find_kept().then((had) => {
+      if (!had.filters) return saved();
+      setPicked(new Map((had.picked ?? []).map((job) => [job.url, job])));
+      setHidden(new Set(had.hidden));
+      setSort(had.sort ?? "match");
+      setQ(had.filters.q?.[0] ?? "");
+      setFilters(had.filters);
+    }, saved);
   }, [app]);
   // What the student saves or applies to on WorkIt's website, a job's page away, changes the list here: read as Find
   // jobs opens, and again when they come back from a link of it.
@@ -118,11 +134,11 @@ export function Find({ app, v, queue, joined }: { app: App; v: View; queue?: () 
     const t = setTimeout(() => setSlow(true), SLOW_MATCHES);
     return () => clearTimeout(t);
   }, [list, error]);
-  const { going, applied } = inRun(v);
-  // A job WorkIt lists no more: applied to in this run, or saved or applied to anywhere.
-  const gone = (j: Match) => applied.has(j.url) || leaves(stages[j.id]);
+  const run = inRun(v);
+  // A job with nothing left to do: over in this run, or saved or applied to anywhere. WorkIt lists it no more.
+  const gone = (j: Match) => j.applied || run.over.has(j.url) || leaves(stages[j.id]);
   const shown = (list?.jobs ?? []).filter((j) => !hidden.has(j.id) && !gone(j));
-  const ready = [...picked.values()].filter((j) => !going.has(j.url) && !gone(j));
+  const ready = [...picked.values()].filter((j) => !run.stages.has(j.url) && !gone(j));
   // After a page loads, the keyboard goes on from its first job, where the button was.
   const cards = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState("");
@@ -146,7 +162,6 @@ export function Find({ app, v, queue, joined }: { app: App; v: View; queue?: () 
       () => kept.key === key && (setLoading(false), setMoreError(true)),
     );
   };
-  // Each card is drawn again only when its own job changes: the window's state comes each second, over every page.
   const toggle = useCallback(
     (job: Match) =>
       setPicked((was) => {
@@ -162,7 +177,7 @@ export function Find({ app, v, queue, joined }: { app: App; v: View; queue?: () 
   }, []);
   const top = () => {
     const next = new Map(picked);
-    topPicks(shown, ready, (j) => going.has(j.url) || !!stages[j.id]).forEach((j) => next.set(j.url, j));
+    topPicks(shown, ready, (j) => run.stages.has(j.url) || sent.has(j.url) || !!stages[j.id]).forEach((j) => next.set(j.url, j));
     setPicked(next);
   };
   // A run whose board never shows: once STARTING_WAIT has passed, and each 5 s after, ask whether it still goes (as
@@ -173,18 +188,26 @@ export function Find({ app, v, queue, joined }: { app: App; v: View; queue?: () 
     let timer = setTimeout(function look() {
       app.status!().then(notStarted, (e: Error) => notStarted(e)).then((line) => {
         if (!live) return;
-        if (line) setStarting(false), setWhy(line);
+        if (line) setStarting(false), setSent(new Set()), setWhy(line);
         else timer = setTimeout(look, 5_000);
       });
     }, STARTING_WAIT);
     return () => ((live = false), clearTimeout(timer));
   }, [starting, app]);
   const start = () => {
+    const links = new Set(ready.map((j) => j.url));
     setStarting(true);
+    setSent(links);
     setWhy("");
-    app.start!(ready.map((j) => j.url)).then(
-      () => joined && (setStarting(false), setPicked(new Map()), joined(ready.length)),
-      (e: Error) => (setStarting(false), setWhy(e.message)),
+    app.start!([...links]).then(
+      () => {
+        if (!joined) return; // the run's own board comes, with the window's page loaded again
+        setPicked((was) => new Map([...was].filter(([url]) => !links.has(url)))); // a job picked meanwhile stays
+        setStarting(false);
+        joined(links.size);
+        setTimeout(() => setSent((now) => (now === links ? new Set() : now)), STAGE_COMES);
+      },
+      (e: Error) => (setStarting(false), setSent(new Set()), setWhy(e.message)),
     );
   };
   return (
@@ -240,7 +263,16 @@ export function Find({ app, v, queue, joined }: { app: App; v: View; queue?: () 
         <>
           <div ref={cards} role="list" aria-label="Jobs" className="flex flex-col gap-3">
             {shown.map((job) => (
-              <Card key={job.id} job={job} picked={picked.has(job.url)} going={going.has(job.url)} mark={stageMark(stages[job.id])} toggle={toggle} hide={hide} />
+              <Card
+                key={job.id}
+                job={job}
+                picked={picked.has(job.url)}
+                stage={run.stages.get(job.url) ?? (sent.has(job.url) ? STARTING : undefined)}
+                mark={stageMark(stages[job.id])}
+                toggle={toggle}
+                hide={hide}
+                open={open}
+              />
             ))}
           </div>
           <div className="mt-6 flex flex-col items-center gap-2 text-ink-meta">
@@ -287,20 +319,31 @@ export function Find({ app, v, queue, joined }: { app: App; v: View; queue?: () 
   );
 }
 
-// `mark`: what WorkIt has of it already ("In your queue", "Needs you", "Skipped"), or "".
-type CardProps = { job: Match; picked: boolean; going: boolean; mark: string; toggle: (job: Match) => void; hide: (job: Match) => void };
+// `stage`: where this run is with it, when it has it. `mark`: else what WorkIt has of it already ("In your queue", "Needs
+// you", "Skipped"), or "".
+type CardProps = { job: Match; picked: boolean; stage?: RunStage; mark: string; toggle: (job: Match) => void; hide: (job: Match) => void; open: (key: string) => void };
+
+// Handed to a run that hasn't shown its stage yet, and how long after its answer that may take (the state comes each
+// second).
+const STARTING: RunStage = { words: "Starting", step: 1, tone: "working" };
+const STAGE_COMES = 3_000;
+
+// Drawn again only when what it shows changes. The state comes each second with a new stage of the same words, and
+// what its buttons do never changes.
+const same = (a: CardProps, b: CardProps) =>
+  a.job === b.job && a.picked === b.picked && a.mark === b.mark && JSON.stringify(a.stage) === JSON.stringify(b.stage);
 
 // One job, as the website's card. A press anywhere on one Auto Apply fills picks it; one it can't fill, or one this
 // run has, is not picked.
-const Card = memo(function Card({ job, picked, going, mark, toggle, hide }: CardProps) {
+const Card = memo(function Card({ job, picked, stage, mark, toggle, hide, open }: CardProps) {
   const f = facts(job);
-  const picks = job.auto_apply && !going;
+  const picks = job.auto_apply && !stage;
   return (
     <article
       role="listitem"
       data-job={job.id}
       onClick={picks ? () => toggle(job) : undefined}
-      className={cx("flex rounded-card border bg-panel transition hover:border-ink-meta hover:shadow-lift", picks && "cursor-pointer", picked ? "border-brand ring-1 ring-brand" : "border-border-surface")}
+      className={cx("flex rounded-card border bg-panel transition hover:border-ink-meta hover:shadow-lift", picks && "cursor-pointer", picked && !stage ? "border-brand ring-1 ring-brand" : "border-border-surface")}
     >
       <div className="flex min-w-0 flex-1 flex-col p-4">
         <div className="flex items-start gap-3">
@@ -313,7 +356,7 @@ const Card = memo(function Card({ job, picked, going, mark, toggle, hide }: Card
                   <LightningIcon className="size-3.5" /> Auto Apply
                 </Badge>
               )}
-              {mark && <Badge tone="bg-inert-tint text-ink-meta">{mark}</Badge>}
+              {mark && !stage && <Badge tone="bg-inert-tint text-ink-meta">{mark}</Badge>}
             </div>
             <h3 title={job.title ?? ""} className="mt-1 truncate text-title">
               <PageLink job={job} className="hover:text-brand">
@@ -337,14 +380,17 @@ const Card = memo(function Card({ job, picked, going, mark, toggle, hide }: Card
           <Fact icon={<CalendarBlankIcon />}>{f.start}</Fact>
         </div>
         <div className="mt-auto pt-3">
-          <div className="flex justify-end gap-2 border-t border-border pt-3">
+          <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+            {stage && <Stage stage={stage} />}
             <PageLink job={job} className={LINK}>
               View Job <ArrowSquareOutIcon className="size-4" />
             </PageLink>
-            {going ? (
-              <Button disabled>
-                <CheckIcon className="size-4" /> In progress
-              </Button>
+            {stage ? (
+              stage.key !== undefined && (
+                <Button tone={stage.tone === "stopped" ? "secondary" : "primary"} onClick={() => open(stage.key!)}>
+                  {stage.tone === "ready" ? "Review and submit" : stage.tone === "stopped" ? "See why" : "See what it needs"}
+                </Button>
+              )
             ) : job.auto_apply ? (
               <Button tone={picked ? "secondary" : "primary"} aria-pressed={picked} className={cx(picked && "border-positive/40 bg-positive-tint text-positive-ink hover:bg-positive-tint")}>
                 {picked ? <CheckIcon className="size-4" /> : <PlusIcon className="size-4" />}
@@ -385,7 +431,28 @@ const Card = memo(function Card({ job, picked, going, mark, toggle, hide }: Card
       </aside>
     </article>
   );
-});
+}, same);
+
+const STAGE_TEXT = { waiting: "text-ink-meta", working: "text-brand-ink", needs: "text-warning-deep", ready: "text-positive-ink", stopped: "text-warning-deep" };
+const STAGE_BAR = { waiting: "bg-ink-faint", working: "bg-brand", needs: "bg-warning-fill", ready: "bg-positive", stopped: "bg-ink-faint" };
+
+// Where Apply is with the job: in words, over a bar with a part for each of STEPS.
+function Stage({ stage }: { stage: RunStage }) {
+  const Icon = { waiting: ClockIcon, working: CircleNotchIcon, needs: WarningCircleIcon, ready: CheckIcon, stopped: WarningCircleIcon }[stage.tone];
+  return (
+    <span role="status" title={stage.why} className="mr-auto min-w-0">
+      <span className={cx("flex items-center gap-1.5 text-label font-semibold", STAGE_TEXT[stage.tone])}>
+        <Icon aria-hidden className={cx("size-4 shrink-0", stage.tone === "working" && "animate-spin motion-reduce:animate-none")} />
+        <span className="truncate">{stage.words}</span>
+      </span>
+      <span aria-hidden className="mt-1.5 flex gap-1">
+        {STEPS.map((name, i) => (
+          <span key={name} title={name} className={cx("h-1 w-9 rounded-full", i < stage.step ? STAGE_BAR[stage.tone] : "bg-border")} />
+        ))}
+      </span>
+    </span>
+  );
+}
 
 const LINK = "inline-flex h-9 items-center gap-2 rounded-control border border-border-surface bg-panel px-4 font-medium whitespace-nowrap hover:bg-hover";
 

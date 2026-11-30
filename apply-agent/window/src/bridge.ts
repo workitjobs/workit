@@ -19,6 +19,7 @@ export type Match = Queued & {
   id: string;
   page: string; // its page on WorkIt's website
   auto_apply: boolean; // Auto Apply fills its form
+  applied?: boolean; // sent, though WorkIt hasn't taken the record of it yet
   match?: number | null;
   highlights?: { text: string; detail?: string | null; met: boolean }[] | null;
   location?: string | null;
@@ -43,6 +44,9 @@ export type FilterName =
   | "min_pay" | "max_pay" | "pay_per" | "start_term" | "visa" | "auto_apply";
 export type Filters = Partial<Record<FilterName, string[]>>;
 export type Sort = "match" | "newest";
+// What Find jobs keeps when the window loads its page again, as a run starts or ends: what narrows its list, the picks
+// and the ids of the jobs hidden.
+export type FindKept = { filters: Filters; sort: Sort; picked: Match[]; hidden: string[] };
 // The student's saved preferences, as WorkIt holds them (backend/app/schemas/preferences.py).
 export type SavedFilters = Partial<Record<"location" | "work_style" | "role" | "custom_role" | "experience" | "job_type" | "start_term", string[]>> & {
   min_pay?: number | null;
@@ -93,6 +97,8 @@ export type App = Partial<{
   queue(): Promise<Queued[]>;
   applied(): Promise<AppliedJob[]>;
   matches(filters: Filters, sort: Sort, offset: number, size: number): Promise<MatchPage>; // a page of Find jobs
+  find_kept(): Promise<Partial<FindKept>>; // what Find jobs last kept, over a load of the window's page
+  keep_find(kept: FindKept): Promise<unknown>;
   stages(): Promise<Record<string, string>>; // each of the student's applications on WorkIt: its stage, by job id
   saved_filters(): Promise<SavedFilters>;
   filter_options(): Promise<FilterOptions>;
@@ -170,7 +176,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

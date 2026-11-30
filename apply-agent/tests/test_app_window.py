@@ -385,7 +385,7 @@ def test_find_jobs_pages_the_websites_jobs_with_their_filters_and_logos(board, t
         assert got["jobs"][0] == (
             {"url": "https://jobs.lever.co/acme/3", "company": "Acme", "title": "Intern", "logo_url": None,
              "company_domain": "acme.com"} | {key: row.get(key) for key in app_window.MATCH_FACTS}
-            | {"page": f"{fake.site.web}/jobs/j1"})
+            | {"page": f"{fake.site.web}/jobs/j1", "applied": False})
         assert bridge._queued["https://jobs.lever.co/acme/3"]["company_domain"] == "acme.com"
         # Newest reads the plain feed; so does Best Match with nothing to score against, as on the website.
         assert bridge.matches(filters, "newest")["more"] is False
@@ -425,6 +425,69 @@ def test_find_jobs_offers_auto_apply_none_of_a_job_system_workit_turned_off(boar
         assert fills() == [False, True]
         fake.route("GET", "/extension/config", lambda seen, fake: Reply(200, {"disabled_job_systems": []}))
         assert fills() == [True, True]
+
+
+def test_find_jobs_drops_a_job_whose_application_workit_hasnt_taken_yet(board, tmp_path, monkeypatch):
+    """Fault: a job applied to while WorkIt was down comes back to Find jobs as new, to be added again."""
+    from fake_workit import Reply
+
+    rows = [{"id": str(n), "apply_url": f"https://boards.greenhouse.io/acme/jobs/{n}", "company": "Acme", "title": "Intern",
+             "auto_apply": True} for n in (1, 2, 3)]
+    waiting = [workit.Write("a", "https://job-boards.greenhouse.io/embed/job_app?for=acme&token=1", "Acme", "Intern",
+                            workit.Stage.APPLIED),
+               workit.Write("b", "https://boards.greenhouse.io/acme/jobs/2", "Acme", "Intern", workit.Stage.NEEDS_YOU)]
+    monkeypatch.setattr(workit, "waiting_writes", lambda: waiting)
+    with FakeWorkIt() as fake:
+        fake.route("GET", "/jobs", lambda seen, fake: Reply(200, rows))
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        assert [job["applied"] for job in Bridge(board, client).matches({}, "newest")["jobs"]] == [True, False, False]
+
+
+def test_find_jobs_keeps_its_filters_and_picks_over_a_run_but_not_what_the_run_took(board):
+    """Fault: a run that starts or ends loads the page again and loses the student's filters and picks; a job the run
+    took is picked still; or one that couldn't start loses the picks it should be tried again with."""
+    import threading
+
+    def kept(*names: str) -> dict:
+        return {"filters": {"location": ["US-NY"]}, "sort": "newest", "picked": [{"url": f"https://j/{n}"} for n in names],
+                "hidden": ["x"]}
+
+    over = threading.Event()
+
+    def runs(links, show, jobs):
+        show(Dashboard(0, OneFrame(), serve=False))
+        over.set()
+
+    def picked(bridge: Bridge) -> list[str]:
+        return [job["url"] for job in bridge.find_kept()["picked"]]
+
+    bridge = Bridge(board, WorkIt(workit.LIVE), start=runs)
+    assert bridge.find_kept() == {}
+    bridge.keep_find(kept("1", "2"))
+    bridge.start(["https://j/1"])
+    assert over.wait(5)
+    assert picked(bridge) == ["https://j/2"]
+    assert bridge.find_kept() | {"picked": []} == kept()
+    # During a run, what joins it goes at once.
+    bridge._running.set()
+    board.taking(lambda url, worker: {"tile": 0, "worker": worker})
+    bridge._dashboard = board
+    bridge.keep_find(kept("3", "4"))
+    assert bridge.start(["https://j/3"]) == {"added": 1}
+    assert picked(bridge) == ["https://j/4"]
+
+    failed = threading.Event()
+
+    def cannot(links, show, jobs):
+        failed.set()
+        raise app_window.SetupError("Google Chrome isn't installed.")
+
+    bridge = Bridge(board, WorkIt(workit.LIVE), start=cannot)
+    bridge.keep_find(kept("1"))
+    bridge.start(["https://j/1"])
+    assert failed.wait(5)
+    assert picked(bridge) == ["https://j/1"]
 
 
 def test_find_jobs_marks_come_from_every_application_and_name_a_queued_jobs_workit_job(board, tmp_path):

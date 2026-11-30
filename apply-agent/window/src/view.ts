@@ -436,7 +436,7 @@ export function runLine(v: View): string {
 export const working = (job: Job, now: number) => [job.status === "checking" ? "Checking" : "Filling", ago(job.since, now)].filter(Boolean).join(" · ");
 
 // What each to-do asks, in a few plain words, for the "Needs you" list.
-const ASKS_IN_WORDS: Record<Ask, string> = {
+export const ASKS_IN_WORDS: Record<Ask, string> = {
   "sign-in": "Sign in needed",
   question: "Question for you",
   code: "Code needed",
