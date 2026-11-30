@@ -314,7 +314,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
         <div className="rise fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[min(46rem,calc(100%-2rem))] items-center gap-3 rounded-shell bg-ink py-2.5 pr-2.5 pl-4 text-on-brand shadow-lift">
           <span className="flex">
             {ready.slice(0, 4).map((j, i) => (
-              <span key={j.url} className={cx("rounded-control ring-2 ring-ink", i > 0 && "-ml-2")}>
+              <span key={j.url} className={cx("rounded-control bg-panel ring-2 ring-panel", i > 0 && "-ml-1.5")}>
                 <Logo company={j.company ?? ""} src={j} size="sm" />
               </span>
             ))}
