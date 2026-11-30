@@ -193,6 +193,12 @@ goes on from the step that the page shows.
   and the site's account menu does. Then the pause goes on, and Claude fill reads the same page
   again; on the posting page it presses Apply now itself, under the drive guard. Any other Claude fill
   pause keeps `signed_in` None (or Oracle's), so a page gate's pause never goes on by itself.
+- **Answering a paused form's last question goes on by itself (KAN-981).** When the window answers
+  each question a paused form waits on (`POST /answer`, skips and files too), `Board.resumed` gives
+  one Resume, but only once those answers are on the page (`answered` emptied) and the tile still
+  holds that posting. Before, the form stayed paused after his last answer, and Fill again, which
+  starts the form over, looked like the only way on (Brian, 2026-11-29). Test:
+  `tests/test_dashboard.py -k paused_form_goes_on`.
 - Signing in on a paused page never ends Resume: a press on a sign-in, account or code step is not
   his Submit, on any job system (KAN-781, `docs/sign-in.md`). Only the application's own Submit, or a
   confirmation page after any press of his, makes the form his to send (`rehearsal.SENT`).

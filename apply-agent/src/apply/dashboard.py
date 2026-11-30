@@ -726,6 +726,9 @@ class Dashboard:
         self._started = threading.Event()  # Lisul pressed Start
         self._to_fill: dict[int, list[tuple[str, str]]] = {}  # answers to fill on each Worker's open form (answered)
         self._resume: set[int] = set()  # the Workers whose paused form Lisul pressed Resume on (resumed)
+        # The Workers whose paused form had its last question answered in the window, by its posting: it goes on by
+        # itself once those answers are on the page, as if he pressed Resume (KAN-981).
+        self._answered_all: dict[int, str] = {}
         self._again: set[int] = set()  # the tiles whose held form was asked to fill again (fill_again_asked)
         self._letting_go: set[int] = set()  # the tiles whose held form the student isn't applying to (let_go_asked)
         self._submitting: set[int] = set()  # the tiles whose held form the student approved (submit_asked)
@@ -1008,7 +1011,21 @@ class Dashboard:
         with self._lock:
             pressed = worker in self._resume
             self._resume.discard(worker)
+            url = self._answered_all.get(worker)
+            if url is not None and not self._to_fill.get(worker):
+                del self._answered_all[worker]
+                caption = self._captions[worker] if 0 <= worker < len(self._captions) else {}
+                pressed = pressed or caption.get("posting_url") == url  # still the form he answered
             return pressed
+
+    def _go_on_once_answered(self, item: dict, key: str) -> None:
+        """Queue a Resume for `item`'s paused form once the window answered each of its questions: it goes on
+        when the answers are on the page (resumed). The caller holds the lock."""
+        worker, url = item.get("worker"), item.get("posting_url")
+        if not (isinstance(worker, int) and worker >= 0 and url and (item.get("resume") or {}).get("ok")):
+            return
+        if all(f"{key}|{q}" in self._answered for q in item.get("questions", [])):
+            self._answered_all[worker] = url
 
     def fill_again_asked(self, worker: int) -> bool:
         with self._lock:
@@ -1846,6 +1863,7 @@ class _Handler(BaseHTTPRequestHandler):
             if _fills_in_place(item, question):
                 self.dashboard._to_fill.setdefault(item["worker"], []).append((question, answer))
                 message += " Claude fills it in on the open form now."
+                self.dashboard._go_on_once_answered(item, key)
         print(f"Answered in the window, for {item.get('company') or 'an application'}: {question} → {masked.sized(answer)}")
         self._json(200, {"message": message})
 
@@ -2181,6 +2199,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.dashboard._answered[f"{item['posting_url']}|{question}"] = str(answer or "")
             if isinstance(item.get("worker"), int) and item["worker"] >= 0:
                 self.dashboard._to_fill.setdefault(item["worker"], []).append((question, answer))
+                self.dashboard._go_on_once_answered(item, key)
         print(f"Answered in the window, for {item.get('company') or 'an application'}: {question} → {masked.sized(answer) if answer else 'skipped'}")
         self._json(200, {"message": message})
 
