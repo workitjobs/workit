@@ -11,17 +11,28 @@ hosted model is a run that works and is usable, not Claude's quality.
 kind and its data (`Claude.ask_kind`), as the signed-in student
 (`apply login`; a developer's own API with `APPLY_WORKIT_API`). WorkIt
 builds the prompt (`../../backend/app/apply_prompts/`), so a call never
-carries one. Its per-minute limit is waited out once; its daily Usage cap
-raises `UsageLimitHit`, which pauses the run until midnight UTC. It is
-also the run's usage (`Adapters.usage`, in the Student build and in a
-Developer checkout): `WorkItAsk.reading` reads `GET /apply-app/usage` and
-is limited from the moment `used` reaches `cap` until `resets_at`. Until
-then a rehearsal, the Student build's run, opens no form
-(`rehearsal._after_the_limit`), `apply run` starts no Application
-(`orchestrator._resume_at`), and the window shows the pause with its
-time. Before (2026-11-15), the Student build's usage was never limited: at
-the cap each link left opened its form, was refused at its first ask and
-ended paused, and nothing started it again. WorkIt not answering reads as
+carries one. Each call names the kind's version: 1, or the one
+`ask_model.VERSIONS` gives, since a kind's data or answer never changes
+in place on the server. `essays.write` is at 2 (2026-11-20): an answer
+only the applicant can give is flagged `needs_applicant`, which version 1
+called `needs_lisul`. Its per-minute limit is waited out once; its daily Usage cap
+raises `UsageLimitHit`. **A rehearsal, the Student build's run, goes on at
+the cap without AI** (`worker._Planned.without_ai`, 2026-11-30; it waited for
+the reset before any form opened): the Fill engine needs no AI, so every
+answer it has is filled, each question AI would write is the student's (a
+Missing fact, whose answer, or Skip, stays on that form: saved as a fact, an
+essay for one company filled the next one's, `asking.only_here`), and the Pre-submit review and its fixes are skipped. A fix
+whose second review is refused goes back to the plan's answer. Such a form
+is `no_ai` on its tile: the Apply tab warns, the Submit card drops "Checked
+against your WorkIt profile", and Auto-submit never sends it
+(`auto_submit.NO_AI`). A live run submits by itself, so it never goes on:
+the Application pauses, and `apply run` starts none until the reset
+(`orchestrator._resume_at`). `WorkItAsk.reading`, the run's usage
+(`Adapters.usage`, in the Student build and in a Developer checkout), reads
+`GET /apply-app/usage` and is limited, `capped` when the cap is the only
+limit, from the moment `used` reaches `cap` until `resets_at`. A developer's
+own limit (Claude's, on their plan) still holds a rehearsal
+(`rehearsal._after_the_limit`). WorkIt not answering reads as
 not limited, since the next ask reports it. In a rehearsal a reading that
 fails (a Developer checkout's `claude -p` logged out, or its probe
 refused) is no limit too: raised before the link's `try`, it ended the
@@ -30,9 +41,12 @@ link's thread holding its Worker's turn, and the run waited until Ctrl-C
 makes no model call: WorkIt checks the cap before each call, so the
 pre-submit review can be the call that reaches it, and a pause at submit
 filled that form again after the reset. Every
-other adapter refuses a kind with a SetupError (`adapters.NEEDS_WORKIT`):
-`claude` can run one again only once the developer prompt route is built
-(urgent, `../../docs/developer_apply_agent_testing_framework.md`).
+other adapter but `claude` refuses a kind with a SetupError
+(`adapters.NEEDS_WORKIT`): Groq and Gemini directly have no prompt for it.
+`claude` runs a kind with its prompt from WorkIt's prompt route
+(`POST /apply-app/prompt`, "The Best model on your own plan" below), so it
+needs no backend beside Apply, but a WorkIt account on the API's
+`DESKTOP_APP_DEVELOPERS` (`../../docs/developer_apply_agent_testing_framework.md`).
 A kind call is a wait the tile shows with Resume (`stuck.Waits.ask_kind`), but its HTTP call
 can't be cut short: Resume takes effect once WorkIt answers or the call times out.
 `as_applicant.ask_kind` adds the pronouns and the school to the data, and
@@ -180,7 +194,14 @@ uv run keyring set apply-gemini generativelanguage.googleapis.com
 ## The Best model on your own plan (`apply app --max-plan`)
 
 With `--max-plan`, the window's asks run on `claude -p` with WorkIt's
-prompts built from this checkout (`apply.local_prompts`). Large kinds
+prompts, from the prompt route of the API the checkout points at
+(`APPLY_WORKIT_API`, else the live one), as the signed-in account. Only
+an account on the API's `DESKTOP_APP_DEVELOPERS` gets one; any other gets a
+SetupError that says to ask the team (`claude_cli.NOT_A_DEVELOPER`). To
+test a prompt change on Claude, run the local API with your sign-in email
+on `DESKTOP_APP_DEVELOPERS` in the root `.env` (a line only your computer
+has, which `npm run env` keeps), and point the checkout at it: the local
+API reads its own list, never production's. Large kinds
 (essays, cover letters, story tags) and the Pre-submit review run on
 Opus, the Best model; the other small kinds stay on Haiku. Settings has
 a switch to put them back on Sonnet. Near the plan's limits (70% of the

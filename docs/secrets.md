@@ -6,9 +6,9 @@ workflow writes. A copy can be lost; the value in Infisical cannot.
 
 **Status (2026-11-21): the `/api` sync is on and checked, and `deploy.yml`
 and `publish-engine.yml` read its `API_*` secrets, as do the scrape, the
-purge and the job alerts. The `/github` sync is on and holds 3 of its 8
-keys** (Syncs). Developers pull their `.env` files with `npm run env`. The
-`/web` sync is still open, and so is the end of the move to the
+purge and the job alerts. The `/github` sync is on and holds all 8 of its
+keys (2026-11-28)** (Syncs). Developers pull their `.env` files with `npm run env`. The
+`/web` sync is still open, and so are the Apple keys of the
 `auto-apply-desktop` environment (end of this file).
 A key that no folder holds yet is still set with `gh secret set`.
 
@@ -43,8 +43,17 @@ names; Infisical's project list shows the second column's.
 | Project | Name in Infisical | Environment (slug) | Folders |
 |---|---|---|---|
 | `workit-dev` | `dev` | `dev` | `/root_env`, `/frontend_env`, `/scraper` |
-| `workit-prod` | `prod` | `prod` | `/api`, `/web`, `/github`, `/auto-apply-desktop`, `/team-computer`, `/ec2-job-alerts` |
-| `workit-logins` | `Logins` | one | one folder per service |
+| `workit-prod` | `prod` | `dev` (Development) | `/api`, `/web`, `/github`, `/auto-apply-desktop`, `/team-computer`, `/ec2-job-alerts` |
+| `workit-logins` | `Logins` | `dev` (Development) | one folder per service |
+
+**Every project keeps its folders in its Development environment (slug
+`dev`), `workit-prod` too** (checked 2026-11-28). Infisical makes three
+environments in each project, and the folders were made in the first one;
+the syncs read them there. So every command and reference names `dev`,
+never `prod`: `--env prod` finds no folder, and a reference to
+`${prod.api.DATABASE_URL}` never resolves (`/team-computer` and
+`/ec2-job-alerts` held one until 2026-11-28, so their exports wrote the
+reference's text, not the URL). Production and Staging stay empty.
 
 Where each folder goes:
 
@@ -102,7 +111,11 @@ Not in this folder: `EMBEDDING_PROVIDER` (**never**: the team computer's
 `.env` is the only one that sets it, so a developer's API stays at `none`
 and makes no vectors), `TURNSTILE_SECRET_KEY` (not set up),
 `GEMINI_API_KEY` (unused), `LOCAL_FILES_DIR` (per computer, not a secret),
-and `SCOUT_API_KEY`, `SCOUT_BASE_URL`, `SCOUT_MODEL`,
+`DESKTOP_APP_DEVELOPERS` (**never the team's list**: it stays in
+`workit-prod/api` alone, which `--max-plan` reads through the live API, so
+no laptop holds every developer's email; to test a prompt with `apply app
+--max-plan` on a local API, type only your own sign-in email into your root
+`.env`; `npm run env` keeps the line), and `SCOUT_API_KEY`, `SCOUT_BASE_URL`, `SCOUT_MODEL`,
 `SCOUT_REASONING_EFFORT` (a one-model Scout; unused once
 `SCOUT_ENDPOINTS` is set).
 
@@ -111,9 +124,9 @@ and `SCOUT_API_KEY`, `SCOUT_BASE_URL`, `SCOUT_MODEL`,
 | Key | Read by | Needed | Value or source |
 |---|---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | the local website | Required | `${dev.root_env.SUPABASE_URL}` |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the local website (browser) | Required | Supabase dashboard, Project Settings, API, the anon key. Public. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the local website (browser) | Required | Supabase dashboard, Project Settings, API Keys: the publishable key (`sb_publishable_…`, held here on 2026-11-29), or the legacy anon JWT (`eyJ…`, which the extension and Apply use); the website works with either (checked 2026-11-29). Public. |
 | `API_URL` | the local website's server | Required | `http://localhost:8000`. Not a secret. |
-| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | company logos | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal, or the GitHub variable of the same name. Public. |
+| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | company logos | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal, or `workit-prod/github`'s, which the deploys read. Public. A reference works inside one project only, so this copy and `/github`'s change together. |
 
 Not in this folder: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and
 `TURNSTILE_SECRET_KEY` (not set up), `GOOGLE_CLIENT_ID` and
@@ -144,6 +157,7 @@ workflow.
 | `SCOUT_ENDPOINTS` | the API's Scout, and `scrape.yml`'s keyword pass, as the fallback after the team computer's own Ollama | Required: without a chain, every Scout reply is "offline" | Production's chain, which can differ from a laptop's (`scout/CLAUDE.md`). Ask whoever set `CF_API_SECRETS_JSON` (2026-10-26) before you copy a laptop's. |
 | `SCOUT_ENDPOINTS_LARGE`, `SCOUT_ENDPOINTS_SMALL` | the API's Scout | Optional: unset, the default chain | Only if production sets them today. |
 | `WORKIT_ADMINS` | fix reports (`/admin` routes) | Optional: unset, nobody is an admin | The team writes it: WorkIt sign-in emails or account IDs, comma-separated. |
+| `DESKTOP_APP_DEVELOPERS` | WorkIt Auto Apply's prompt route (`POST /apply-app/prompt`), which a Developer checkout's `apply app --max-plan` calls | Optional: unset, `--max-plan` refuses every developer | The team writes it as `WORKIT_ADMINS`: the WorkIt sign-in email of each developer who runs `--max-plan`. Never a student's: it hands out the prompts (D5). |
 | `MIN_EXTENSION_VERSION`, `CONNECTOR_CHAT_CAP`, `CONNECTOR_LOOPBACK_REDIRECTS`, `AI_DAILY_POOL`, the `AI_*_CAP` and `AI_*_SHARE` keys, `FILL_EVENT_DAILY_CAP`, `FILL_REPORT_DAILY_CAP`, `JOB_SYSTEM_REQUEST_DAILY_CAP` | the API | Optional: `backend/app/config.py` has the defaults | Settings, not secrets. Only those production sets today. |
 | `TURNSTILE_SECRET_KEY` | signup's CAPTCHA check | **Not set up** (2026-11-20) | See "Turnstile" below. |
 
@@ -163,6 +177,11 @@ Not in this folder: `DIRECT_URL` (**never**: migrations stay a local step),
 |---|---|---|---|
 | `GOOGLE_CLIENT_SECRET` | Google sign-in's own callback (`/auth/google/callback`) | Optional: unset, Google sign-in goes through Supabase's screen, which names supabase.co | Google Cloud Console, Credentials, the web client whose ID is in `frontend/wrangler.jsonc`. It was set on the Worker by hand. Wait for the `/web` deploy step before you replace it. |
 
+Nothing else goes in this folder: the website reads no database or model
+key. It held `DATABASE_URL` and `SCOUT_ENDPOINTS` as references until
+2026-11-28; turned on, the sync would have sent both to GitHub as their
+reference text (References).
+
 ### `workit-prod/github` (repo Actions secrets)
 
 | Key | Read by | Needed | Value or source |
@@ -175,6 +194,10 @@ Not in this folder: `DIRECT_URL` (**never**: migrations stay a local step),
 | `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client (`.github/CLAUDE.md`, Publish extension). Google refuses the one set 2026-11-01 ("Token has been expired or revoked", every publish since 2026-11-10): mint it again (Still open). |
 | `CHROME_EXTENSION_ID` | `publish-extension.yml` | Required to publish the extension | `nejadaaigpkenldhafhhogbmhlfhabda`, the Store item's ID, which `manifest.json`'s key gives (`node autofiller_extension/store/extension-id.mjs`). Not a secret. Until 2026-11-26 this table said `cpklhdkoafegnndlafmiceehfloodjgi`, a dev key's ID: a value loaded from it reached GitHub through this folder's sync. |
 | `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings. Not a secret. |
+| `NEXT_PUBLIC_SUPABASE_URL` | `deploy.yml`, `deploy-preview.yml` (the website's build) | Required: they stop unless the pair works (`.github/CLAUDE.md`) | The Supabase project's URL, typed as the value itself: `/frontend_env`'s is a reference to `/root_env`, which resolves only inside `workit-dev` (References). Public. A GitHub variable set by hand until 2026-11-29, deleted then. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `deploy.yml`, `deploy-preview.yml` | Required: they stop unless the pair works | The same key as `/frontend_env`'s, typed. Public by design, but never the secret or service key, which would ship to every browser: the deploys refuse one. A GitHub variable until 2026-11-29. |
+| `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | `deploy.yml`, `deploy-preview.yml` | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal; the same as `/frontend_env`'s. Public. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `deploy.yml`, `deploy-preview.yml` | **Not set up**: add it only with the API's `TURNSTILE_SECRET_KEY` | See "Turnstile" below. |
 
 Not in this folder: `DATABASE_URL` and `SCOUT_ENDPOINTS` (the workflows
 read `/api`'s, as `API_DATABASE_URL` and `API_SCOUT_ENDPOINTS`; both
@@ -194,9 +217,16 @@ computer's Ollama; the repo copies were deleted on 2026-11-20),
 | `R2_AUTO_APPLY_DESKTOP_ACCESS_KEY_ID` | `publish-app.yml` | Required to publish the app | Cloudflare dashboard, R2, Manage API tokens: a token with Object Read & Write on the `auto-apply-desktop` bucket only (2026-11-26). |
 | `R2_AUTO_APPLY_DESKTOP_SECRET_ACCESS_KEY` | `publish-app.yml` | Required to publish the app | The same token's secret, which Cloudflare shows once. |
 | `R2_AUTO_APPLY_DESKTOP_ENDPOINT` | `publish-app.yml` | Required to publish the app | `https://<account id>.r2.cloudflarestorage.com`, the S3 address on the same page. Not a secret. |
+| `APPLE_DEVELOPER_ID_CERTIFICATE` | `publish-app.yml` | Required to publish the app | WorkIt's Developer ID Application certificate with its private key: exported from Keychain Access as a `.p12`, then `base64 -i <file>.p12`, one line. Then delete the certificate, its key and the file from the Mac (Load the Apple keys). |
+| `APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD` | `publish-app.yml` | Required to publish the app | The password typed when that `.p12` was exported. |
+| `APPLE_NOTARY_KEY` | `publish-app.yml` (`apply-agent/scripts/notarize_app.py`) | Required to publish the app | App Store Connect, Users and Access, Integrations, App Store Connect API: a key with the Developer role. The `.p8` file's whole text, its `BEGIN` and `END` lines included. Apple lets you download it once. |
+| `APPLE_NOTARY_KEY_ID` | `publish-app.yml` | Required to publish the app | That key's ID, on the same page. Not a secret. |
+| `APPLE_NOTARY_ISSUER_ID` | `publish-app.yml` | Required for a Team key; leave it out for an Individual key | The Issuer ID at the top of the Team Keys page. Not a secret. |
 
-The Developer ID certificate and the notarization login join this folder
-with W8 step 2.
+To check a PEM file against the key the apps hold, run this from `backend/`:
+`uv run python -c "import sys; from pathlib import Path; from app.scripts.publish_engine import load_key, public_key; print(public_key(load_key(Path(sys.argv[1]))))" <PEM file>`.
+It prints only the public half, which must be `PUBLIC_KEY` in
+`apply-agent/src/apply/engine_download.py`.
 
 ### `workit-prod/team-computer` (`C:\workit-bank-job\.env`)
 
@@ -205,7 +235,7 @@ computer's GitHub runner gets its secrets from GitHub, not from here.
 
 | Key | Read by | Needed | Value or source |
 |---|---|---|---|
-| `DATABASE_URL` | the bank job | Required | `${prod.api.DATABASE_URL}` |
+| `DATABASE_URL` | the bank job | Required | `${dev.api.DATABASE_URL}` |
 | `DIRECT_URL` | the bank job, which listens for bank changes on it | Required | The session pooler (port 5432). Same value as `workit-dev/root_env`. |
 | `EMBEDDING_PROVIDER` | the bank job | Required: it refuses to start with `none` | `ollama` |
 
@@ -216,7 +246,7 @@ key is stored anywhere.
 
 | Key | Read by | Needed | Value or source |
 |---|---|---|---|
-| `DATABASE_URL` | the job-alert digest | Required | `${prod.api.DATABASE_URL}` |
+| `DATABASE_URL` | the job-alert digest | Required | `${dev.api.DATABASE_URL}` |
 | `AWS_REGION` | the digest's SES client | Optional: unset, `us-east-1` | Only if the crontab sets it. |
 | `SES_FROM_EMAIL` | the digest | Optional: unset, `WorkIt <alerts@workitjobs.ai>` | Only if the crontab sets it. |
 | `WEB_URL` | the links in each email | Optional: unset, `https://workitjobs.ai` | Only if the crontab sets it. |
@@ -227,6 +257,10 @@ One folder per service (`/google`, `/supabase`, `/aws`, ...), each with
 `EMAIL`, `PASSWORD` and `RECOVERY_CODES`. The team Gmail comes first,
 because it owns Cloudflare. Infisical does not make two-factor codes: keep
 the recovery codes here and the two-factor phone with two Admins.
+
+**Not loaded yet (2026-11-28):** the project holds one key, `Cloudflare`,
+at the root of its `dev` environment, and no folder. The team Gmail's
+login is not in it (Still open).
 
 ### What stays out of Infisical
 
@@ -256,21 +290,35 @@ Worker lists `TURNSTILE_SECRET_KEY` today, delete it there.
 
 ## References
 
-A value of `${prod.api.DATABASE_URL}` means "the value of `DATABASE_URL` in
-folder `/api` of environment `prod`". The CLI fills references in by
+A value of `${dev.api.DATABASE_URL}` means "the value of `DATABASE_URL` in
+folder `/api` of environment `dev`" (Layout: `workit-prod`'s folders are in
+`dev`). The CLI fills references in by
 default. The tables above mark each reference.
 
-- **Never use a reference in a folder that syncs.** The `/github` sync
-  wrote `${prod.api.DATABASE_URL}` to GitHub as that text, 24 characters,
-  not as the value (2026-11-21), and Infisical's docs do not say a sync
-  fills references in. Every workflow that reads the database would have
-  failed. A workflow that needs an `/api` value reads its `API_*` copy
-  instead (`workit-prod/api`).
+- **A reference in a folder that syncs names `dev`** (Layout). The
+  `/github` sync wrote `${prod.api.DATABASE_URL}` to GitHub as that text,
+  24 characters, not as the value (2026-11-21): the reference named
+  `prod`, where `workit-prod` keeps no folder, so it never resolved, and
+  the sync sent its text. A reference that names `dev` resolves, and the
+  sync sends the value (checked by the user, 2026-11-28). So a key that two
+  folders need lives once, in the folder that owns it, and the other holds
+  `${dev.<folder>.<KEY>}`. Check a new reference as below (Syncs, "Check a
+  sync without seeing a value"): a value still written `${...}` is a
+  reference that missed.
 - **Copy `/team-computer` and `/ec2-job-alerts` with the CLI** (`infisical
-  export --projectId <workit-prod ID> --env prod --path /team-computer
+  export --projectId <workit-prod ID> --env dev --path /team-computer
   --format dotenv`), which fills in
   their references. On the first export, check that `DATABASE_URL` is the
   URL itself, not `${...}`.
+- **A reference to another project never resolves, and the sync sends its
+  text** (2026-11-29). Copying `/frontend_env`'s values into
+  `workit-prod/github` copied its `${dev.root_env.SUPABASE_URL}` too: in
+  `workit-prod` that names no folder, GitHub got the reference's text, and
+  the website built with it answered 500 on every page behind its proxy
+  (`/login`, `/signup`, `/jobs`, `/api/session`) for about half an hour,
+  until `/github` held the values themselves. Copy a value across projects,
+  never its reference; the website's deploys now refuse a pair that isn't a
+  plain URL and a working key (`.github/CLAUDE.md`).
 - **References work inside one project only** on the Free plan. A value in
   both projects is typed in each and changed in both: `DATABASE_URL`,
   `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (in `workit-dev/root_env` and
@@ -388,26 +436,88 @@ Workers & Pages, the Worker (`workit-api` or `workit-web`), Settings,
 Variables and Secrets. It lists every secret's name, never its value. For
 GitHub, `gh secret list` does the same.
 
+## Load the Apple keys (W8 step 2, KAN-950)
+
+`publish-app.yml` signs the Mac app with WorkIt's Developer ID and has
+Apple notarize it with five keys in `workit-prod/auto-apply-desktop`,
+which the sync copies to the `auto-apply-desktop` environment. Only the
+Account Holder of WorkIt's Apple Developer account can make them. Make
+them on a Mac; at the end, nothing of them stays on it.
+
+1. **Enroll** at https://developer.apple.com/programs/enroll as an
+   individual (D20 of `desktop_application_auto_apply.md`), $99 a year.
+   Apple checks the identity first, which can take a day or two.
+2. **Make the certificate request.** Open Keychain Access with Spotlight
+   or `open -a "Keychain Access"`: on recent macOS it isn't in Utilities
+   (it is in `/System/Library/CoreServices/Applications` on macOS 26).
+   Then the Keychain Access menu, Certificate Assistant, Request a
+   Certificate From a Certificate Authority: your email, Common Name
+   "WorkIt Auto Apply", Saved to disk.
+   This also puts the certificate's private key in your login keychain.
+3. **Make the certificate.** developer.apple.com, Account, Certificates,
+   +, Developer ID Application, G2 Sub-CA, upload the request, then
+   Download. Open the `.cer`: Keychain Access puts it with its key under
+   My Certificates, as "Developer ID Application: <your name> (<team
+   ID>)".
+4. **Export it with its key.** In My Certificates, select that
+   certificate, then File, Export Items, format Personal Information
+   Exchange (`.p12`), with a new strong password.
+5. **Put both in Infisical.** `base64 -i <file>.p12 | pbcopy`, and paste
+   it as `APPLE_DEVELOPER_ID_CERTIFICATE`. The password goes in
+   `APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD`.
+6. **Make the notarization key.** https://appstoreconnect.apple.com,
+   Users and Access, Integrations, App Store Connect API. The first time,
+   request access. Team Keys, +, the name "publish-app" and the Developer
+   access, Generate, then Download API Key: Apple allows one download.
+   The `.p8` file's whole text goes in `APPLE_NOTARY_KEY`, the Key ID in
+   `APPLE_NOTARY_KEY_ID`, and the Issuer ID above the list in
+   `APPLE_NOTARY_ISSUER_ID`. If the account offers only Individual Keys,
+   make one there and leave `APPLE_NOTARY_ISSUER_ID` out.
+7. **Delete them from the Mac.** In Keychain Access, delete the
+   certificate and its private key. Delete the `.p12`, the `.cer`, the
+   request and the `.p8` files. The signing keys live on no person's
+   computer (Layout, `/auto-apply-desktop`).
+8. **Check.** `gh api
+   repos/workitjobs/workit/environments/auto-apply-desktop/secrets --jq
+   '.secrets[].name'` lists the five new keys, ten in all. Then run
+   `publish-app.yml`: each failure names the key to fix and how
+   (`../.github/CLAUDE.md`, Publish WorkIt Auto Apply).
+
+**The certificate lasts five years.** Make the next one the same way
+before it expires, and replace the two certificate keys. A new
+certificate from the same team keeps every installed app updating and
+keeps its permissions (Screen Recording): macOS and Sparkle tie both to
+the team, not to one certificate. A revoked certificate or key is made
+again the same way.
+
+**Apple asks the Account Holder to accept each new agreement** at
+developer.apple.com, Account. Until then, notarizing fails with HTTP 403.
+
 ## Syncs
 
 The repo connects through Infisical's GitHub App, installed on the
 `workitjobs` organization for the `workit` repo only. Each sync is one
 folder to one place:
 
-| Sync | Scope | Key schema | State (2026-11-21) |
+| Sync | Scope | Key schema | State (2026-11-28) |
 |---|---|---|---|
-| `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked |
-| `workit-prod/github` | Repository | none | on, with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (a deploy passed with them) and `CHROME_EXTENSION_ID`; `DATABASE_URL` and `SCOUT_ENDPOINTS` only until this change is on `main` (Still open) |
+| `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked: GitHub holds the folder's 7 keys as `API_*` |
+| `workit-prod/github` | Repository | none | on, checked: all 11 keys, the three `NEXT_PUBLIC_*` synced 2026-11-29 (KAN-928) |
 | `workit-prod/web` | Repository | `WEB_{{secretKey}}` | off: the folder is empty until `GOOGLE_CLIENT_SECRET` is issued again |
-| `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked 2026-11-26: the environment lists the folder's 5 keys |
+| `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 5 keys; the 5 `APPLE_*` keys are still to come (Still open) |
 
-**Only GitHub holds these keys (2026-11-21):** `FILL_ENGINE_TOKEN`,
-`CHROME_CLIENT_ID`, `CHROME_CLIENT_SECRET`, `CHROME_PUBLISHER_ID` and
-`CHROME_REFRESH_TOKEN`. The `/github` sync leaves them alone. GitHub cannot
-show a secret, so a deleted one is lost and is issued again from its
-source (the `/github` table). Put each one in `/github` when it is issued
-again.
+**Every `/github` key is in Infisical since 2026-11-28.** Until then
+`FILL_ENGINE_TOKEN` and the four `CHROME_*` keys other than
+`CHROME_EXTENSION_ID` were in GitHub only. Whether the new
+`FILL_ENGINE_TOKEN` and `CHROME_REFRESH_TOKEN` work shows only in a run:
+a deploy for the first, the extension's next publish for the second.
 
+- **After a change to `/github`, check that every key is still in GitHub**
+  (`gh secret list -R workitjobs/workit`). On 2026-11-29 `FILL_ENGINE_TOKEN`
+  went missing from GitHub while the folder was being changed (the cause
+  was not found), and the next deploy's API job stopped at its checkout
+  with "Input required and not supplied: token". Putting the key back in
+  the folder and syncing fixed it.
 - **Set the key schema before a sync first runs.** The `/api` sync first
   ran without one (2026-11-20): it wrote `/api`'s keys to GitHub under
   their plain names, over the live `DATABASE_URL` and `SCOUT_ENDPOINTS`
@@ -433,13 +543,24 @@ again.
 - **Turn a sync on only once each value in its folder is right:** the sync
   overwrites the working GitHub copy. With deletion off, a secret the
   folder does not hold yet stays as it is.
+- **Spell each key exactly as its table does, in capitals.** GitHub
+  ignores case in secret names and keeps them in capitals, so a key typed
+  `R2_auto_apply_desktop_endpoint` or `SPARKLE_Private_key` still reached
+  the environment as the workflow's name. But `infisical export` and
+  `infisical run` give the name as it is typed, so anything that reads
+  Infisical itself misses it. Four `/auto-apply-desktop` keys were typed so
+  until 2026-11-28. **To fix a name, rename the key in place** (its menu in
+  the dashboard), which keeps its value, versions and comment. The CLI has
+  no rename, and its `secrets delete` answered "Secret not found" for a key
+  in a folder (CLI 0.45.14, 2026-11-28): delete one in the dashboard.
 - **Never add a key without its real value.** The sync writes every key
   in the folder, so an empty key or a placeholder ("TODO") replaces the
   working GitHub copy. A placeholder `CLOUDFLARE_API_TOKEN` stops every
   deploy. Leave a key out until you have its value.
-- **Never put a reference in a folder that syncs** (References): the
+- **A reference in a folder that syncs names `dev`** (References): the
   `/github` sync wrote `DATABASE_URL` and `SCOUT_ENDPOINTS` as their
-  reference text on 2026-11-21, and the check below caught it.
+  reference text on 2026-11-21, since those named `prod`, and the check
+  below caught it.
 - **Check a sync without seeing a value.** The run "Secrets check"
   (https://github.com/workitjobs/workit/actions/runs/44858092532, from
   commit `a5dcec4e`) prints each `API_*`, `WEB_*`, `DATABASE_URL` and
@@ -462,25 +583,10 @@ again.
 2. **Revoke the old Cloudflare token.** "Deploy to Cloudflare" passed with
    the new one on 2026-11-21.
 3. **The `/web` sync,** when `GOOGLE_CLIENT_SECRET` is issued again.
-4. **Finish the move to the `auto-apply-desktop` environment** (KAN-941).
-   The environment holds its secrets (Syncs). `main`'s
-   `publish-engine.yml` still reads its key from the old `apply-engine`
-   environment, set by hand on 2026-11-17, until KAN-941 merges. In this
-   order:
-   1. Merge KAN-941. Keep `apply-engine` until then: a publish on `main`
-      would make it again, with no branch rule and no key, and fail.
-   2. Run "Publish the Fill engine" from `main` (`gh workflow run
-      publish-engine.yml --ref main`). Its key now comes from the folder,
-      and a publish refuses a key whose public half the apps don't hold,
-      so a pass shows the folder's copy is right. A run with nothing new
-      changes nothing. On a failure, paste the PEM file into the folder
-      again.
-   3. Delete the old environment: `gh api -X DELETE
-      repos/workitjobs/workit/environments/apply-engine`.
-
-   To check a PEM file against the key the apps hold, run this from
-   `backend/`:
-   `uv run python -c "import sys; from pathlib import Path; from app.scripts.publish_engine import load_key, public_key; print(public_key(load_key(Path(sys.argv[1]))))" <PEM file>`.
-   It prints only the public half, which must be `PUBLIC_KEY` in
-   `apply-agent/src/apply/engine_download.py`.
+4. **Load the five `APPLE_*` keys** (W8 step 2, KAN-950), once the Apple
+   enrollment is done (Load the Apple keys). Until then, every run of
+   `publish-app.yml` stops at its first signing step.
 5. **Rotate** every value that was sent over Slack.
+6. **Load `workit-logins`**: a folder per service, the team Gmail's first,
+   each with `EMAIL`, `PASSWORD` and `RECOVERY_CODES`; then move the root
+   key `Cloudflare` into a `/cloudflare` folder.

@@ -386,6 +386,21 @@ def test_expect_file_chooser_gives_the_file_a_click_asked_for(page, site, tmp_pa
             page.click("#a")
 
 
+def test_a_screenshot_is_never_another_tabs_brought_forward_during_it(page, site):
+    """Fault (KAN-957): Fix here on a held form brings its tab forward while a fill in the same Worker takes a
+    screenshot, and the held form's picture goes into the other form's Record, or to Claude as the page it fills."""
+    page.goto(f"{site}/colour")  # red
+    other = page.context.new_page()
+    try:
+        other.goto(f"{site}/tall")  # white
+        page.bring_to_front()
+        red = page.screenshot(type="png")  # the next capture waits its turn (CAPTURE_GAP): time to switch under it
+        threading.Timer(0.2, other.bring_to_front).start()
+        assert page.screenshot(type="png") == red
+    finally:
+        other.close()
+
+
 def test_screenshots_still_work_while_the_tile_streams(page, frames, site):
     page.goto(f"{site}/colour")
     frames.wait(0, 0, 10)

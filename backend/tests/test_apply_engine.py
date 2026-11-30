@@ -11,6 +11,8 @@ import base64
 import datetime
 import hashlib
 import json
+import re
+import shutil
 import uuid
 
 import httpx
@@ -218,6 +220,7 @@ def test_a_key_apply_does_not_hold_signs_nothing(tmp_path, monkeypatch, capsys):
     public = publish_engine.make_key(key)
     engine.write_bytes(BUNDLE)
     monkeypatch.setattr(publish_engine, "APP_KEY", held)
+    monkeypatch.setattr(publish_engine, "minified", lambda bundle: bundle)  # no esbuild in the backend's CI
     dry_run = ["publish", "--key", str(key), "--engine", str(engine), "--dry-run"]
     for text in ('PUBLIC_KEY = ""\n', f'PUBLIC_KEY = "{publish_engine.public_key(SIGNER)}"\n'):
         held.write_text(text)
@@ -226,6 +229,47 @@ def test_a_key_apply_does_not_hold_signs_nothing(tmp_path, monkeypatch, capsys):
     held.write_text(f'PUBLIC_KEY = "{public}"\n')
     publish_engine.main(dry_run)
     assert "Dry run" in capsys.readouterr().out
+
+
+def test_publish_signs_the_minified_engine_not_the_plain_bundle(tmp_path, monkeypatch, capsys):
+    """Fault: the engine WorkIt Auto Apply downloads was published as the submodule's dist/engine.js as it is: the
+    plain bundle, with every name and no copyright notice, while the extension ships the same engine minified."""
+    key, engine, held = tmp_path / "key.pem", tmp_path / "engine.js", tmp_path / "engine_download.py"
+    held.write_text(f'PUBLIC_KEY = "{publish_engine.make_key(key)}"\n')
+    engine.write_bytes(BUNDLE)
+    monkeypatch.setattr(publish_engine, "APP_KEY", held)
+    monkeypatch.setattr(publish_engine, "minified", lambda bundle: b"min:" + bundle)
+    publish_engine.main(["publish", "--key", str(key), "--engine", str(engine), "--dry-run"])
+    assert f"Build {hashlib.sha256(b'min:' + BUNDLE).hexdigest()[:12]} " in capsys.readouterr().out
+
+
+# esbuild comes from `npm ci --prefix autofiller_extension/store`, which the backend's CI doesn't run, so these two
+# run on a developer's machine; publish-engine.yml runs the same check on every publish, before it signs.
+NO_ESBUILD = pytest.mark.skipif(not publish_engine.ESBUILD.exists() or not shutil.which("node"),
+                                reason="needs the store build's esbuild and Node")
+
+
+@NO_ESBUILD
+@pytest.mark.skipif(not publish_engine.ENGINE.exists(), reason="needs the fill-engine submodule")
+def test_the_minified_engine_starts_with_its_notice_and_still_fills():
+    """Fault: esbuild's flags dropped the notice or broke the engine, and only the publish on main found out."""
+    plain = publish_engine.ENGINE.read_bytes()
+    published = publish_engine.minified(plain)
+    assert published.startswith(publish_engine.NOTICE.encode()) and len(published) < len(plain)
+
+
+@NO_ESBUILD
+def test_a_minified_engine_that_cannot_fill_is_never_signed():
+    """Fault: the Node check asked only whether FillEngine.call is a function, so a bundle that can't fill passed."""
+    with pytest.raises(SystemExit, match="failed FillEngine.call"):
+        publish_engine.minified(b"var FillEngine = {call: async () => ({value: 'two'})};\n")
+
+
+def test_the_engine_notice_names_the_same_people_as_the_extensions_banner():
+    """Fault: the team changed in one copyright line (the extension's BANNER) and not in the other (NOTICE)."""
+    banner = (publish_engine.ROOT / "autofiller_extension" / "store" / "build.mjs").read_text(encoding="utf-8")
+    people = re.compile(r"Copyright \(c\) \d{4} ([^.]+)\.")
+    assert people.search(publish_engine.NOTICE).group(1) == people.search(banner).group(1)
 
 
 def test_a_new_key_is_never_written_over_an_old_one(tmp_path):

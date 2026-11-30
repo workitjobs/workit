@@ -26,21 +26,27 @@ test("an answer, a Skip and a file reach /answer in the shape the route takes", 
   ]);
 });
 
-test("Stop applying, Stop new ones only, Not applying, Approve and submit, Cancel and Remove reach their routes", async () => {
+test("a press and a key over a form's live view reach that form, with the window's token", async () => {
+  const { sent, bridge } = posts();
+  await bridge.input(2, { type: "down", button: "left", clicks: 1, x: 3, y: 4, w: 100, h: 50 });
+  await bridge.input(2, { type: "key", key: "Enter" });
+  assert.deepEqual(sent, [
+    { path: "/input/2", token: "tok", body: { type: "down", button: "left", clicks: 1, x: 3, y: 4, w: 100, h: 50 } },
+    { path: "/input/2", token: "tok", body: { type: "key", key: "Enter" } },
+  ]);
+});
+
+test("Stop, Approve and submit, Cancel and Remove reach their routes", async () => {
   const { sent, bridge } = posts();
   await bridge.remove("https://jobs.lever.co/acme/2");
   await bridge.letGo("tile-1");
   await bridge.submit("tile-2");
   await bridge.cancelAuto("tile-2");
-  await bridge.stop(true);
-  await bridge.stop();
   assert.deepEqual(sent, [
     { path: "/remove", token: "tok", body: { link: "https://jobs.lever.co/acme/2" } },
     { path: "/let-go", token: "tok", body: { id: "tile-1" } },
     { path: "/submit", token: "tok", body: { id: "tile-2" } },
     { path: "/auto-cancel", token: "tok", body: { id: "tile-2" } },
-    { path: "/stop", token: "tok", body: { new_only: true } },
-    { path: "/stop", token: "tok", body: {} },
   ]);
 });
 
@@ -76,7 +82,7 @@ test("a /state that gets no answer says Apply is lost, and a state means it's ba
 
 test("an action Apply never got says Apply didn't take it, in words", async () => {
   globalThis.fetch = (async () => { throw new TypeError("Failed to fetch"); }) as typeof fetch;
-  await assert.rejects(routes("tok", Promise.resolve({})).stop(), { message: "Apply didn't take that. Is it still running?" });
+  await assert.rejects(routes("tok", Promise.resolve({})).letGo("tile-0"), { message: "Apply didn't take that. Is it still running?" });
 });
 
 test("an app method that breaks says Apply didn't take it, and one that refuses says why", async () => {

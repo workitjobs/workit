@@ -291,9 +291,9 @@ Node's own runner), `npm run build`, then `git diff --exit-code` on
 one self-contained HTML file committed into the Python package so a
 Student build ships it with no Node. So a PR that changes the page's source
 without rebuilding, or rebuilds it differently, fails here. The build bakes
-in Brandfetch's public client id from the repo variable
-`NEXT_PUBLIC_BRANDFETCH_CLIENT_ID`, as `deploy.yml` builds the website with
-it. The committed page is built with it too, so a local rebuild must set it
+in Brandfetch's public client id from the repo secret
+`NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (Infisical's `workit-prod/github`), as
+`deploy.yml` builds the website with it. The committed page is built with it too, so a local rebuild must set it
 (`apply-agent/docs/apply-window.md`), or the diff fails. It runs only when
 the `changes` job's **`apply_window` filter** matches: `apply-agent/window/**`,
 the built page, `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
@@ -301,6 +301,19 @@ submodule and no Python, so it has its own filter, and an Apply change that
 leaves the page alone skips it. A change to the page alone starts no Mac
 job (`apply_mac`, above). The build is deterministic on a
 Mac. A Linux build that differs from a Mac's would show here first.
+
+**Lint runs last in `apply-fast`, `backend` and `scraper`, and after a
+failed test step too** (`if: ${{ !cancelled() && steps.<setup>.outcome ==
+'success' }}`; 2026-11-28). Lint ran first, and a failed step skips every
+step after it, so one ruff finding (#785's, RUF059) hid `apply-fast`'s
+tests on every PR from #785 to #789: #786, #788 and #789 merged with test
+failures no run showed. A new test step in these jobs takes the same `if:`,
+so one failed step never hides the next.
+
+**No check is required to merge into `main`** (2026-11-28): the ruleset
+"Disable Push To Main" targets no branch, so `main` has no rules at all and
+a red PR merges. The root rule "merge only on a green check" is a habit
+until the ruleset targets the default branch and requires the checks.
 
 The frontend job runs `format:check`, so an unformatted file fails the PR.
 Run `npm run format` before pushing. Markdown docs are in
@@ -347,9 +360,20 @@ one's code and the API on the other's.
   read; delete it after the first good deploy from the `API_*` secrets.
 - **`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (KAN-442) and
-  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` are repo variables, not secrets**: Next
-  inlines them at build time and all are public by design. Setting them as
-  Worker secrets would do nothing. Without the Brandfetch one, every company
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` are repo secrets from Infisical's
+  `workit-prod/github`** (KAN-928, 2026-11-28; repo variables set by hand
+  before). Next inlines them at build time and all are public by design,
+  but Infisical syncs only secrets, so each one lives in one place
+  (`../docs/secrets.md`). GitHub masks them in
+  logs, which changes nothing. `deploy.yml` and `deploy-preview.yml` stop
+  before the build unless the Supabase pair works: the URL a plain
+  `https://<project>.supabase.co`, the key a publishable key or the anon
+  JWT (never a service key, which would ship to every browser), and
+  Supabase taking the pair. Only empty values were refused until
+  2026-11-29, when a reference's text in the URL passed, and every page
+  behind the proxy answered 500 for half an hour (`../docs/secrets.md`,
+  References). Setting them as Worker secrets would do
+  nothing. Without the Brandfetch one, every company
   logo falls back to what the scraper found. The Turnstile site key and the
   API's `TURNSTILE_SECRET_KEY` go in together: the secret alone makes every
   signup answer 400, since the form then sends no token.
@@ -728,8 +752,11 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
 `../docs/desktop_application_auto_apply.md`). It runs
 `backend/app/scripts/publish_engine.py publish`.
 
-- **When.** A push to `main` that moves the engine pointer or
-  `backend/app/scripts/engine_min_app.txt`, and by hand from `main`
+- **When.** A push to `main` that moves the engine pointer, changes
+  `backend/app/scripts/engine_min_app.txt` or changes
+  `backend/app/scripts/publish_engine.py` (it decides the bytes signed: the
+  minify of 2026-11-28 reached no app until the next pointer move), and by
+  hand from `main`
   (`gh workflow run publish-engine.yml`). Never on a PR: whoever holds the
   key makes every app run what it signs, and a PR's run is the PR's code.
   A run whose engine is already last in `builds.json` at that min app
@@ -745,6 +772,20 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   engine older apps can't run: they keep the build before it. The workflow
   publishes only `main`'s engine, so a fix for older apps alone is a
   hand-run publish with its own `--engine` and `--min-app`.
+- **It publishes the engine minified, with its copyright notice first**
+  (2026-11-28). The submodule's `dist/engine.js` is the plain bundle, every
+  name kept. `publish_engine` minifies it with the store build's
+  esbuild (the workflow's `npm ci --prefix autofiller_extension/store`, pinned
+  by that lockfile, as the extension's own package is minified), with
+  `NOTICE` as esbuild's banner (`--banner=`, as `store/build.mjs` puts
+  `BANNER` first), runs one real call in Node (`FillEngine.call("textOf")`:
+  a check that the function exists passed a bundle that can't fill), and
+  signs that. Without the esbuild install the script stops before it signs.
+  esbuild and Node run with only `PATH` and `SYSTEMROOT` (`CHILD_ENV`): the step's
+  environment holds the signing key and the service key. A change to the
+  flags or the check is tested by `backend/tests/test_apply_engine.py`'s two
+  esbuild tests, which CI skips (no store install there), so run them on
+  your Mac. `NOTICE` names the same people as `BANNER`; a test checks it.
 - **It signs only a reviewed engine.** The pin step makes it the commit
   `main` records, and on the pointer's PR `ci.yml`'s `extension` job
   checked that this commit's `dist/` is what its `src/` builds.
@@ -795,34 +836,45 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   4. `gh workflow run publish-engine.yml --ref main`, then check its log for
      "Published".
 
-## Publish WorkIt Auto Apply (`workflows/publish-app.yml`, KAN-941)
+## Publish WorkIt Auto Apply (`workflows/publish-app.yml`, KAN-941, KAN-950)
 
 Builds a release of the Mac app from `main` on a GitHub-hosted Apple
-Silicon Mac, signs it for Sparkle, and puts it in the R2 bucket
-`auto-apply-desktop` behind https://downloads.workitjobs.ai (W8 step 4 of
+Silicon Mac, signs it with WorkIt's Developer ID, has Apple notarize it,
+signs it for Sparkle, and puts it in the R2 bucket `auto-apply-desktop`
+behind https://downloads.workitjobs.ai (W8 steps 2 and 4 of
 `../docs/desktop_application_auto_apply.md`). Every installed app reads the
 feed there, `appcast.xml`, and updates itself; the website's Download for
 Mac links `WorkIt-Auto-Apply.dmg`. How a person publishes:
 `apply-agent/docs/app-build.md`, Publish a release. The workflow's comments
 give each step's mechanism; these are its rules.
 
-- **A release is built and signed here only** (D32): the update key lives
-  in the environment, and the build is a clean checkout of `main`. From
-  step 2, the Developer ID signature and notarizing join this job, with
-  their secrets in the same environment.
+- **A release is built and signed here only** (D32): the Developer ID
+  certificate, the notarization key and the update key live in the
+  environment, and the build is a clean checkout of `main`. The
+  certificate goes into a keychain the run makes, which only `codesign`
+  may use, on a runner thrown away after the job.
 - **Every installed app installs what it publishes,** at its next check
   (at launch and each day), when the student quits, with no question.
   Test `main`'s app on a Mac first.
-- **Two refusals guard every app.** A commit that isn't `main`'s newest: a
-  re-run of an old run would publish old code under a new build number.
-  A build number that isn't higher than the live feed's: every app would
-  ignore it while the run passed (numbering: `apply-agent/CLAUDE.md`,
-  `CFBundleVersion`). To undo a bad build, revert it on `main` and publish
-  again.
+- **Three refusals guard every app.** A commit that isn't `main`'s newest:
+  a re-run of an old run would publish old code under a new build number.
+  A DMG with no notarization ticket (`publish_app.py`): macOS would block
+  it on every student's Mac. A build number that isn't higher than the
+  live feed's: every app would ignore it while the run passed (numbering:
+  `apply-agent/CLAUDE.md`, `CFBundleVersion`). To undo a bad build, revert
+  it on `main` and publish again.
 - **The feed goes last.** The build's own DMG, then the website's
   `WorkIt-Auto-Apply.dmg`, then `appcast.xml`, so the feed only ever names
   a DMG that is there. An R2 upload replaces a file whole or not at all,
   so the workflow retries a dropped upload freely.
+- **A declined key stops the run at once, with its fix; a missed answer
+  is tried again.** Each step names the secret and what to do: a
+  certificate that isn't base64, a wrong `.p12` password, an expired or
+  revoked certificate, a notarization key Apple declines (401) or a
+  missing agreement (403), and a token R2 declines. A failure no try
+  again fixes is never retried. Tried again: an upload R2 dropped, a
+  timestamp Apple's server missed, a notarization whose connection
+  dropped, and a ticket not there yet to staple.
 - **After a failed run, start a new run** (`gh workflow run
   publish-app.yml --ref main`): a re-run builds again, and is refused once
   `main` has a newer commit. A run that failed after the website's DMG
@@ -830,19 +882,25 @@ give each step's mechanism; these are its rules.
   the next publish; any other failure leaves the live build as it was.
 - **Secrets,** of the `auto-apply-desktop` environment only (`main` only),
   from Infisical's `workit-prod/auto-apply-desktop`
-  (`../docs/secrets.md`): `SPARKLE_PRIVATE_KEY` and the three
-  `R2_AUTO_APPLY_DESKTOP_*` keys of a token that writes only this bucket.
+  (`../docs/secrets.md`): the five `APPLE_*` keys (the Developer ID
+  certificate and its password, the notarization key, its ID and issuer),
+  `SPARKLE_PRIVATE_KEY`, and the three `R2_AUTO_APPLY_DESKTOP_*` keys of a
+  token that writes only this bucket.
   Whoever can change a workflow on `main` can read them, so a workflow
   change gets the same review as code.
-- **Time and cost.** `macos-15` has 3 M1 cores and 7 GB; a release took
-  3.5 minutes on a 10-core M2 Pro, so expect 10 to 20 here (not measured
-  yet; the job's timeout is 60 minutes). The run takes one of the
+- **Time and cost.** `macos-15` has 3 M1 cores and 7 GB. The first run
+  (2026-11-27, before step 2) took 10 minutes 16 seconds: 9 minutes 58
+  seconds to build, then seconds to sign for Sparkle and to upload.
+  Apple's notarization adds a few minutes, not measured yet. The job's
+  timeout is 90 minutes, the notarize step's 45. The run takes one of the
   organization's 5 macOS jobs (CI, the Apply jobs) and can queue behind
   them. Free while the repo is public; once W0 makes Apply's repo private,
   a Mac minute counts as about 10 of the plan's free minutes.
-- **Setup, once** (the user's steps, done 2026-11-26): the bucket
-  `auto-apply-desktop`, its custom domain `downloads.workitjobs.ai`, the
-  token, and the `/auto-apply-desktop` sync to the environment.
+- **Setup, once** (the user's steps): the bucket `auto-apply-desktop`, its
+  custom domain `downloads.workitjobs.ai`, the token, and the
+  `/auto-apply-desktop` sync to the environment (done 2026-11-26). Then,
+  for step 2, not done yet: the Apple enrollment and its five keys
+  (`../docs/secrets.md`, Load the Apple keys).
 
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 

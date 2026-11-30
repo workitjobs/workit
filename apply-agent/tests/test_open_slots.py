@@ -4,7 +4,7 @@ every path a job ends on gives its place back once, and the next queued job star
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +12,8 @@ from fakes import FakeClaude, FakeClock, FakeMailbox, RecordingBoard, ScriptedUs
 from test_run_answers import profile_with
 
 from apply import fill_engine, rehearsal
-from apply.adapters import Adapters
+from apply.adapters import Adapters, UsageReading
+from apply.clock import SystemClock
 from apply.feed import SimplifyFeed
 from apply.model import Posting, Status
 from apply.plain.bridge import WorkerGone
@@ -159,6 +160,9 @@ class Board(RecordingBoard):
     def stopping(self, stop):
         self.stop = stop
 
+    def removing(self, remove):
+        self.remove = remove
+
     def taking(self, into):
         self.into = into
 
@@ -166,9 +170,9 @@ class Board(RecordingBoard):
         return worker in self.let_go
 
 
-def start(links: list[str], board: Board, tmp_path, workers: int = 1, site: Site | None = None) -> threading.Thread:
+def start(links: list[str], board: Board, tmp_path, workers: int = 1, site: Site | None = None, **more) -> threading.Thread:
     adapters = Adapters(feed=SimplifyFeed(lambda: b"[]"), site=site or Site(), claude=FakeClaude(), tracker=InMemoryTracker(),
-                        mailbox=FakeMailbox(), usage=ScriptedUsage(), clock=FakeClock(NOW), board=board)
+                        mailbox=FakeMailbox(), **{"usage": ScriptedUsage(), "clock": FakeClock(NOW)} | more, board=board)
     profile = ApplicantProfile.load(profile_with(tmp_path))
     thread = threading.Thread(target=rehearsal.rehearse, args=(links, adapters, profile, workers),
                               kwargs={"keep_open": True, "out": lambda line: None}, daemon=True)
@@ -380,3 +384,45 @@ def test_forms_of_one_oracle_site_open_one_at_a_time(monkeypatch, faked, tmp_pat
 def test_only_an_oracle_sites_forms_wait_their_turn():
     assert rehearsal.sign_in_alone(ORACLE.format(1)) == "abcd.fa.ocs.oraclecloud.com/Careers"
     assert rehearsal.sign_in_alone("https://jobs.lever.co/acme/1") == ""
+
+
+@pytest.mark.parametrize("new_only", [None, True, False], ids=["removed one by one", "Stop new ones only", "Stop"])
+def test_jobs_paused_at_the_usage_limit_hear_remove_and_stop_at_once(faked, tmp_path, new_only):
+    """Fault: a job waiting for the Usage cap to reset is deaf to Remove and Stop, so a run emptied or stopped at the
+    cap goes on to the reset, hours later, and the jobs behind it each ask WorkIt again (live, 2026-11-29)."""
+    links = [f"https://jobs.example/{k}" for k in range(3)]
+    run, board, readings = faked({link: ["held"] for link in links}), Board(), []
+    reset = datetime.now() + timedelta(hours=2)
+    usage = ScriptedUsage(lambda: readings.append(1) or UsageReading(limited=True, resets_at=reset))
+    thread = start(links, board, tmp_path, usage=usage, clock=SystemClock())
+    until(lambda: readings, "the first job to pause at the limit")
+    asked = len(readings)
+
+    if new_only is None:
+        first, *rest = [r["waiting"] for r in board.runs if "waiting" in r][-1]
+        for link in (*rest, first):
+            assert board.remove(link)
+    else:
+        board.stop(new_only=new_only)
+    thread.join(5)
+
+    assert not thread.is_alive()
+    assert run.started == [] and len(readings) == asked
+    assert [r for r in board.runs if "paused_until" in r][-1] == {"paused_until": None}  # the window says paused no more
+
+
+def test_removing_one_paused_job_leaves_the_others_paused(faked, tmp_path):
+    """Fault: the window stops saying the run is paused as one of its paused jobs is removed."""
+    links = [f"https://jobs.example/{k}" for k in range(2)]
+    run, board, readings = faked({link: ["held"] for link in links}), Board(), []
+    reset = datetime.now() + timedelta(hours=2)
+    usage = ScriptedUsage(lambda: readings.append(1) or UsageReading(limited=True, resets_at=reset))
+    thread = start(links, board, tmp_path, workers=2, usage=usage, clock=SystemClock())
+    until(lambda: len(readings) == 2, "both jobs to pause at the limit")
+
+    assert board.remove(links[0])
+    time.sleep(1.5)  # past the removed job's next look: it has ended
+
+    assert [r for r in board.runs if "paused_until" in r][-1]["paused_until"]
+    assert thread.is_alive() and run.started == []
+    end(board, thread)

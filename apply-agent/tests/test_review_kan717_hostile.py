@@ -219,17 +219,21 @@ def test_a_tile_whose_form_is_still_loading_sends_nothing_to_another_forms_tab(m
 
 
 def test_after_showing_a_press_never_lands_on_the_new_active_tab():
-    """The other side, which HOLDS: once `showing` said, a tab switch at the moment of the press changes nothing."""
+    """The other side, which HOLDS: once `showing` said, a tab switch at the moment of the press changes nothing. A
+    press on a form another tab hides presses nothing either: its tab comes forward (KAN-957)."""
     worker = Worker()
     with PortFrames(1, lambda k: worker, capture="extension") as frames, Dashboard(1, frames) as board:
         started(frames, worker)
         worker.send("tile.frame", tab=1, data=B64)
         board.showing(0, 1)
+        post(f"{board.url}/input/0", {"type": "down", **CLICK}, **window(board))
         worker.send("tile.frame", tab=2, data=B64)  # the page forced a switch to tab 2
+        post(f"{board.url}/input/0", {"type": "up", **CLICK}, **window(board))
         post(f"{board.url}/input/0", {"type": "down", **CLICK}, **window(board))
         worker.send("tile.frame", tab=3, data=B64)
         post(f"{board.url}/input/0", {"type": "up", **CLICK}, **window(board))
-    assert [i["tab"] for i in worker.inputs] == [1, 1]
+    assert [(i["event"]["type"], i["tab"]) for i in worker.inputs] == [("down", 1), ("up", 1), ("up", 1)]
+    assert [p["tab"] for op, p in worker.calls if op == "tabs.activate"] == [1]
 
 
 # --- 3. files: the one input that doesn't go by the tile's tab

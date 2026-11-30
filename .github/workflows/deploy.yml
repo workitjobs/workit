@@ -88,15 +88,57 @@ jobs:
       - run: npm ci
       # NEXT_PUBLIC_* are inlined at build time, so they come in here, not as
       # Worker secrets. All are public by design (the anon key and URL, and
-      # Brandfetch's client ID, which every logo URL carries; KAN-442).
+      # Brandfetch's client ID, which every logo URL carries; KAN-442), but
+      # they are repo secrets, not variables, since Infisical syncs secrets.
+      # The public build values are repo secrets from Infisical's workit-prod/github sync (docs/secrets.md), so a
+      # value changes in one place. A bad Supabase pair builds a website whose every page behind the proxy answers
+      # 500: on 2026-11-29 a pair the empty-check passed took /login, /signup and /jobs down for half an hour. So the
+      # run stops here unless the URL is a plain project address, the key is a publishable key or the anon JWT
+      # (never the service key, which would ship to every browser), and Supabase takes the pair. No value is printed.
+      - name: Refuse a build without a working Supabase pair
+        env:
+          URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          python3 - <<'EOF'
+          import base64, json, os, re, sys, urllib.request
+          url, key = os.environ["URL"], os.environ["KEY"]
+          fix = "Infisical's workit-prod/github sync writes it (docs/secrets.md): copy the value from /frontend_env, never a reference"
+          def stop(why):
+              print(f"::error::{why}. {fix}.")
+              sys.exit(1)
+          if not url or not key:
+              stop("NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is not a repo secret")
+          if not re.fullmatch(r"https://[a-z0-9]+\.supabase\.co", url):
+              stop("NEXT_PUBLIC_SUPABASE_URL is not a plain https://<project>.supabase.co address (a quote, a space, a slash at the end or a ${...} reference)")
+          if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key):
+              parts = key.split(".")
+              try:
+                  claims = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4))) if len(parts) == 3 else {}
+              except ValueError:
+                  claims = {}
+              if claims.get("role") != "anon":
+                  stop("NEXT_PUBLIC_SUPABASE_ANON_KEY is neither an sb_publishable_ key nor the anon JWT (a quote, a space, a ${...} reference, or a secret or service key, which must never reach the website)")
+          request = urllib.request.Request(url + "/auth/v1/settings", headers={"apikey": key})
+          for attempt in range(3):
+              try:
+                  urllib.request.urlopen(request, timeout=20)
+                  sys.exit(0)
+              except urllib.error.HTTPError as error:
+                  if error.code in (401, 403):
+                      stop("Supabase refused NEXT_PUBLIC_SUPABASE_ANON_KEY for NEXT_PUBLIC_SUPABASE_URL: the key is another project's, or revoked")
+              except OSError:
+                  pass
+          stop("Supabase did not answer at NEXT_PUBLIC_SUPABASE_URL three times")
+          EOF
       - run: npm run cf:build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          NEXT_PUBLIC_BRANDFETCH_CLIENT_ID: ${{ vars.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_BRANDFETCH_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID }}
           # The signup form's CAPTCHA widget; the API checks its token
           # against TURNSTILE_SECRET_KEY (backend/CLAUDE.md, Deployment)
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
       # Prints the token's account and scopes (never the token), so a
       # permission error below can be read straight from the log.
       - run: npx wrangler whoami

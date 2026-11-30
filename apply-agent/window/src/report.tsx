@@ -1,29 +1,54 @@
-// Report a problem with one Application (D26, design doc W5): on its to-do card, its "Didn't go through" row and
-// its Applied row. The student says what went wrong; Review Report lists what goes to WorkIt
-// (app_window.Bridge.review_report with the Application's id) and Send Report sends that same report (send_report
-// with the same id, which refuses one another form reviewed since). Nothing goes without both presses. Settings has
-// the same form for a problem with no Application.
+// Report a problem (D26, design doc W5): with one Application, on its to-do card, its "Didn't go through" row and its
+// Applied row (Report); with no Application, in Settings (settings.tsx, the same ReportForm). The student says what
+// went wrong; Review Report lists what goes to WorkIt (app_window.Bridge.review_report with the Application's id) and
+// Send Report sends that same report (send_report with the same id, which refuses one another form reviewed since).
+// Nothing goes without both presses.
 import { useState } from "react";
 
 import type { App } from "./bridge.ts";
-import { Button, cx } from "./ui.tsx";
+import { Button, Select, cx } from "./ui.tsx";
 import type { Job } from "./view.ts";
 
 const NOTE_MAX = 2000; // apply.report.NOTE_MAX
 
+// The app's window has the methods and the categories; a Developer checkout's served one has neither.
+export const canReport = (app: App) => !!window.REPORT_CATEGORIES && !!app.review_report && !!app.send_report;
+
 export function Report({ job, app, at = "mt-1" }: { job: Job; app: App; at?: string }) {
   const [open, setOpen] = useState(false);
-  const [category, setCategory] = useState("form");
+  const [sent, setSent] = useState("");
+  const id = job.source.application_id;
+  if (!id || !canReport(app)) return null; // only an Application this computer has (its id)
+  return (
+    <>
+      {!open && (
+        <div className={at}>
+          <Button tone="quiet" size="sm" className="-ml-3" onClick={() => (setOpen(true), setSent(""))}>
+            Report a problem
+          </Button>
+          {sent && (
+            <p role="status" className="mt-1 text-ink-meta">
+              {sent}
+            </p>
+          )}
+        </div>
+      )}
+      <ReportForm id={id} label={`Report a problem with ${job.company}`} app={app} open={open} at={at} close={(said = "") => (setOpen(false), setSent(said))} />
+    </>
+  );
+}
+
+// The form itself, `id` "" for no Application. It keeps what is typed while it is closed; `close` hears what WorkIt
+// said of a report sent.
+export function ReportForm({ id, label, app, open, close, at }: { id: string; label: string; app: App; open: boolean; close: (said?: string) => void; at: string }) {
+  const [category, setCategory] = useState(id ? "form" : "app");
   const [note, setNote] = useState("");
   const [contact, setContact] = useState(false);
   const [include, setInclude] = useState(true);
   const [parts, setParts] = useState<string[] | null>(null); // what Review Report showed: Send Report sends it
   const [line, setLine] = useState("");
   const [busy, setBusy] = useState(false);
-  const id = job.source.application_id;
-  const categories = window.REPORT_CATEGORIES;
-  // Only an Application this computer has (its id), in the app's window (its methods and categories).
-  if (!id || !categories || !app.review_report || !app.send_report) return null;
+  if (!open) return null;
   const edit = (change: () => void) => (change(), setParts(null)); // a changed answer: Review Report again
   const act = async (call: () => Promise<void>) => {
     setBusy(true);
@@ -35,33 +60,20 @@ export function Report({ job, app, at = "mt-1" }: { job: Job; app: App; at?: str
   const send = () =>
     act(async () => {
       const { said } = await app.send_report!(id);
-      setOpen(false), setNote(""), setParts(null), setLine(said);
+      setNote(""), setParts(null), close(said);
     });
-  if (!open)
-    return (
-      <div className={at}>
-        <button className="cursor-pointer text-note text-ink-meta hover:text-ink hover:underline" onClick={() => (setOpen(true), setLine(""))}>
-          Report a problem
-        </button>
-        {line && (
-          <p role="status" className="mt-1 text-note text-ink-meta">
-            {line}
-          </p>
-        )}
-      </div>
-    );
   return (
     // Held still while a press is answered, so the report kept is never one of answers changed since.
-    <fieldset disabled={busy} aria-label={`Report a problem with ${job.company}`} className={cx(at, "grid gap-2.5 rounded-card border border-border bg-surface p-3.5 text-note")}>
+    <fieldset disabled={busy} aria-label={label} className={cx(at, "grid gap-2.5 rounded-card border border-border bg-surface p-4")}>
       <label className="grid gap-1">
         What is it about
-        <select value={category} onChange={(e) => edit(() => setCategory(e.target.value))} className="h-9 rounded-control border border-border-surface bg-panel px-2.5">
-          {Object.entries(categories).map(([key, words]) => (
+        <Select value={category} onChange={(e) => edit(() => setCategory(e.target.value))}>
+          {Object.entries(window.REPORT_CATEGORIES ?? {}).map(([key, words]) => (
             <option key={key} value={key}>
               {words}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="grid gap-1">
         What happened
@@ -74,10 +86,12 @@ export function Report({ job, app, at = "mt-1" }: { job: Job; app: App; at?: str
           className="resize-y rounded-control border border-border-surface bg-panel p-2.5 text-body outline-none focus:border-brand"
         />
       </label>
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={include} onChange={() => edit(() => setInclude(!include))} className="size-4 accent-brand" />
-        Include what we filled in and the log, so the team can see what went wrong
-      </label>
+      {id && (
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={include} onChange={() => edit(() => setInclude(!include))} className="size-4 accent-brand" />
+          Include what we filled in and the log, so the team can see what went wrong
+        </label>
+      )}
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={contact} onChange={() => edit(() => setContact(!contact))} className="size-4 accent-brand" />
         WorkIt may email me about this
@@ -102,7 +116,7 @@ export function Report({ job, app, at = "mt-1" }: { job: Job; app: App; at?: str
             Review Report
           </Button>
         )}
-        <Button tone="quiet" onClick={() => (setOpen(false), setParts(null), setLine(""))}>
+        <Button tone="quiet" onClick={() => (setParts(null), setLine(""), close())}>
           Cancel
         </Button>
       </div>

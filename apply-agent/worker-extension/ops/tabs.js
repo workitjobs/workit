@@ -83,16 +83,19 @@ async function waitForLoad({ tab, state = "load", timeout = 30000 }) {
 }
 
 // captureVisibleTab allows about 2 calls a second per browser: the shared gate spaces them, and this waits out the quota.
+// It takes the window's active tab: one brought forward during it (Fix here on another form) is taken again, never kept
+// as this one's, in a Record or for Claude.
 async function screenshot({ tab, format = "png", quality }) {
-  const t = await chrome.tabs.get(tab);
-  if (!t.active) {
-    await chrome.tabs.update(tab, { active: true });
-    await sleep(150);
-  }
   for (let attempt = 0; ; attempt++) {
+    const t = await chrome.tabs.get(tab);
+    if (!t.active) {
+      await chrome.tabs.update(tab, { active: true });
+      await sleep(150);
+    }
     try {
       const url = await capture(t.windowId, format === "jpeg" ? { format, quality: quality ?? 80 } : { format: "png" });
-      return { data: url.slice(url.indexOf(",") + 1) };
+      if ((await chrome.tabs.get(tab)).active) return { data: url.slice(url.indexOf(",") + 1) };
+      if (attempt >= 10) throw named("TimeoutError", "page.screenshot: its tab stayed behind another one.");
     } catch (error) {
       if (attempt < 10 && /MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND/.test(String(error?.message))) {
         await sleep(550);

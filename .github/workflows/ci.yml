@@ -237,9 +237,8 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.FILL_ENGINE_TOKEN }}
       - uses: ./.github/actions/apply-setup
+        id: setup
         timeout-minutes: 5
-      - run: uv run ruff check .
-        timeout-minutes: 2
       # The files that need no browser, network or `claude` CLI. A new test
       # file that needs none of them joins the list. Each step runs its tests
       # on the runner's cores with pytest-xdist (-n auto: each process has its
@@ -253,7 +252,6 @@ jobs:
             tests/test_accounts.py \
             tests/test_accounts_tab.py \
             tests/test_answer_bank.py \
-            tests/test_answer_sync.py \
             tests/test_answering.py \
             tests/test_applicant_name.py \
             tests/test_app_control.py \
@@ -291,12 +289,15 @@ jobs:
             tests/test_ask_model.py \
             tests/test_into.py \
             tests/test_job_title.py \
+            tests/test_not_sent.py \
             tests/test_open_slots.py \
+            tests/test_stop_one.py \
             tests/test_keepalive.py \
             tests/test_left_behind.py \
             tests/test_locks.py \
             tests/test_preflight.py \
             tests/test_queued_names.py \
+            tests/test_company_site.py \
             tests/test_keychain_contract.py \
             tests/test_mail_command.py \
             tests/test_masked.py \
@@ -318,6 +319,8 @@ jobs:
             tests/test_presubmit_check.py \
             tests/test_privacy_gate.py \
             tests/test_profile.py \
+            tests/test_profile_from_workit.py \
+            tests/test_local_data.py \
             tests/test_rankings.py \
             tests/test_records_contract.py \
             tests/test_regenerate.py \
@@ -349,12 +352,14 @@ jobs:
             tests/test_tracker_record.py \
             tests/test_truth.py \
             tests/test_student_build.py \
+            tests/test_updates.py \
             tests/test_worker_date.py \
             tests/test_worker_extension_store.py \
             tests/test_workit_login.py
       # The tile's tests time frames and retries in real seconds: in one
       # process, as beside other test processes they missed their timing (KAN-780).
       - name: Tile tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 3
         run: |
           uv run pytest -q --durations=10 -m "not nightly" \
@@ -363,6 +368,11 @@ jobs:
             tests/test_plain_stale_extension.py \
             tests/test_plain_tile_fallback.py \
             tests/test_review_kan717_hostile.py
+      # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
+      # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
+      - run: uv run ruff check .
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 2
       # No apply-browsers here: the fast tests' and the tile's files have browser cases that skip without one, and
       # with the browsers installed first they ran in parallel and hung the fast tests (2026-11-15).
 
@@ -431,10 +441,12 @@ jobs:
       - run: npm ci
       - run: npm test
       # The page's logos load from Brandfetch with the website's public client id (KAN-871), as deploy.yml builds
-      # the website with it; the committed page is built with it too.
+      # the website with it; the committed page is built with it too. The repo secret from Infisical's
+      # workit-prod/github, as deploy.yml reads it: a changed id then fails the diff below until the page and
+      # vite.config.ts's default follow.
       - run: npm run build
         env:
-          NEXT_PUBLIC_BRANDFETCH_CLIENT_ID: ${{ vars.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID }}
+          NEXT_PUBLIC_BRANDFETCH_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID }}
       - run: git diff --exit-code -- ../src/apply/student_page
 
   # The submit guard's hostile pages (KAN-666) on a runner of their own, beside the apply job, so a PR waits for the
@@ -540,7 +552,7 @@ jobs:
           node-version-file: .nvmrc
       - uses: astral-sh/setup-uv@v3
       - run: uv sync --locked
-      - run: uv run ruff check .
+        id: sync
       # Real Tectonic for the template text test (KAN-204). The cache key
       # follows the pinned version and the fixed resume, so a change to
       # either warms again; a miss only costs the ~1 minute download.
@@ -554,8 +566,12 @@ jobs:
       # table. Run one at a time, the suite took about 6.5 minutes.
       - run: uv run pytest -n auto
       # Scout's package (../scout) is installed here, so it is linted and tested here.
-      - run: uv run ruff check ../scout
       - run: uv run pytest ../scout/tests
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+      # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
+      # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
+      - run: uv run ruff check . ../scout
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
 
   scraper:
     runs-on: ubuntu-latest
@@ -569,6 +585,10 @@ jobs:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v3
       # Stdlib-only package: nothing to install, so ruff and pytest run as one-off tools.
-      - run: uvx ruff check .
-      - run: uvx ruff format --check .
       - run: uvx pytest -v
+      # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
+      # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
+      - run: uvx ruff check .
+        if: ${{ !cancelled() }}
+      - run: uvx ruff format --check .
+        if: ${{ !cancelled() }}

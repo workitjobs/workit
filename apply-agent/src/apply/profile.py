@@ -7,6 +7,7 @@ answers is saved into the file without losing his comments or its order.
 import json
 import re
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -31,19 +32,22 @@ class ApplicantProfile:
     """Workers add Lisul's answers from their own threads while the
     Orchestrator saves, so every write and save takes one lock."""
 
-    def __init__(self, facts: dict, home: Path, policies: dict | None = None, path: Path | None = None):
+    def __init__(self, facts: dict, home: Path, policies: dict | None = None, path: Path | None = None,
+                 saver: Callable[[list[tuple]], None] | None = None):
+        """With no `path`, the profile is WorkIt's (W11, WorkIt Auto Apply): `refresh` puts it in, and a save hands
+        this process's changes to `saver`, which sends them there."""
         self._lock = threading.RLock()
         self._facts = facts
         self._changes: list[tuple[str, ...]] = []  # what this process set, to lay over the file as it is now
         self._home = home
         self._policies = policies or {}
         self._path = path
+        self._saver = saver
 
     @classmethod
     def load(cls, path: Path, policies: Path = POLICIES) -> "ApplicantProfile":
         """A policies.yaml beside the profile overrides `policies` key by key; none does in the Student build."""
-        facts = _yaml().load(path.read_text(encoding="utf-8")) or {}
-        _refuse_secrets(facts)
+        facts = _read(path)
         beside = path.parent / "policies.yaml"
         rules = load_policies(policies, beside if beside.exists() and beside.resolve() != policies.resolve() else None)
         return cls(facts, path.parent, rules, path)
@@ -51,8 +55,14 @@ class ApplicantProfile:
     def save(self) -> None:
         """Write this process's changes into the profile's file as it is now:
         the copy loaded at its start would undo what changed on disk since
-        (seen live: a rehearsal's dashboard answer dropped a fact added meanwhile)."""
+        (seen live: a rehearsal's dashboard answer dropped a fact added meanwhile). With no file, `saver` takes the
+        changes; one it can't send stays, and goes with the next save."""
         with self._lock:
+            if self._path is None:
+                if self._saver and self._changes:
+                    self._saver(list(self._changes))
+                self._changes = []
+                return
             facts = (_yaml().load(self._path.read_text(encoding="utf-8")) or {}) if self._path.exists() else {}
             for change in self._changes:
                 _apply(facts, *change)
@@ -60,6 +70,13 @@ class ApplicantProfile:
             with self._path.open("w", encoding="utf-8") as f:
                 _yaml().dump(facts, f)
             self._facts, self._changes = facts, []
+
+    def refresh(self, facts: dict, policies: dict) -> None:
+        """WorkIt's profile as it is now (each Start), with this process's changes not yet sent laid over it."""
+        with self._lock:
+            for change in self._changes:
+                _apply(facts, *change)
+            self._facts, self._policies = facts, policies
 
     @property
     def folder(self) -> Path:
@@ -105,6 +122,17 @@ class ApplicantProfile:
             _apply(self._facts, "answered", question.strip(), answer)
             self._changes.append(("answered", question.strip(), answer))
 
+    def forget_answered(self, question: str) -> bool:
+        """Take Lisul's answer to `question` out and save the profile, so the next form asks again. False when the
+        profile holds no answer to it."""
+        with self._lock:
+            if question.strip() not in (self._facts.get(ANSWERED) or {}):
+                return False
+            _apply(self._facts, "forget", question.strip(), None)
+            self._changes.append(("forget", question.strip(), None))
+            self.save()
+            return True
+
     def save_fact(self, key: str, value: Any) -> None:
         """Set a fact by dotted key and save the profile, refusing first, with
         nothing changed, a key that looks like it holds a secret."""
@@ -130,7 +158,11 @@ class ApplicantProfile:
 
 
 def _apply(facts: dict, kind: str, key: str, value: Any) -> None:
-    """One change to the facts: a dotted key set, or an answered question."""
+    """One change to the facts: a dotted key set, an answered question, or one forgotten."""
+    if kind == "forget":
+        if isinstance(facts.get(ANSWERED), dict):
+            facts[ANSWERED].pop(key, None)
+        return
     if kind == "answered":
         if not isinstance(facts.get(ANSWERED), dict):
             facts[ANSWERED] = {}
@@ -183,10 +215,37 @@ def joins_facts(facts: dict, answer: Any) -> bool:
     return len(parts & known) >= 2
 
 
+class ProfileError(ValueError):
+    """The Applicant profile's file can't be used as it is: one sentence that names the file and what is wrong. The
+    CLI prints it as one line (cli.main), never a traceback."""
+
+
+def _read(path: Path) -> dict:
+    """The profile file's facts, or ProfileError: a file that isn't UTF-8, broken YAML, a list where the sections
+    belong, or a secret. Each printed a Python traceback in every command that read the profile (2026-11-28)."""
+    from ruamel.yaml.error import MarkedYAMLError, YAMLError
+
+    try:
+        facts = _yaml().load(path.read_text(encoding="utf-8")) or {}
+    except UnicodeDecodeError as error:
+        raise ProfileError(f"{path.name} isn't UTF-8 text (byte {error.start}): save it as UTF-8") from None
+    except MarkedYAMLError as error:
+        mark = error.problem_mark or error.context_mark
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        raise ProfileError(f"{path.name} isn't valid YAML{where}: {error.problem or error.context}") from None
+    except YAMLError as error:
+        raise ProfileError(f"{path.name} isn't valid YAML ({error})") from None
+    if not isinstance(facts, dict):
+        raise ProfileError(f"{path.name} holds a {'list' if isinstance(facts, list) else 'single value'} where the "
+                           "profile's sections belong (identity:, education: and the others)")
+    _refuse_secrets(facts)
+    return facts
+
+
 def _refuse_secrets(tree: dict, prefix: str = "") -> None:
     for key, value in tree.items():
         if SECRET.search(str(key)):
-            raise ValueError(f"the Applicant profile must not hold secrets: {prefix}{key}")
+            raise ProfileError(f"the Applicant profile must not hold secrets: {prefix}{key}")
         if isinstance(value, dict):
             _refuse_secrets(value, f"{prefix}{key}.")
 
