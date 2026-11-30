@@ -360,11 +360,33 @@ def named(link: str) -> dict:
 def matches() -> list[dict]:
     """The demo's jobs as Find jobs' first cards (app_window.Bridge's `pinned`), so a pick of them starts the demo:
     the showcase's, never the one whose site refused it."""
-    today = time.strftime("%Y-%m-%dT00:00:00Z", time.gmtime())
+    posted = [time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours * 3600)) for hours in (5, 9, 14, 20)]
     return [{"url": link, **job, "logo_url": None, "id": f"demo-{k}", "page": link, "auto_apply": True,
-             "applied": False, "match": 97 - 3 * k, "highlights": None, "location": None, "location_label": None,
-             "work_style": None, "job_type": "internship", "experience_level": "student", "posted_at": today}
+             "applied": False, "match": 97 - 3 * k, "job_type": "internship", "experience_level": "student",
+             "start_term": "Summer 2027", "min_years_experience": 0, "posted_at": posted[k], "salary": None,
+             "salary_currency": "USD", "salary_period": "hour", **CARDS[job["company"]]}
             for k, (link, job) in enumerate(list(queued().items())[:len(SHOWCASE)])]
+
+
+# What each demo job's Find jobs card says: where and how it is worked (its saved page's own), a typical intern pay, and
+# why it fits the student (`highlights`, as WorkIt's match explains a score).
+def _fit(*met: str, weigh: str = "") -> list[dict]:
+    return [{"text": text, "met": True} for text in met] + ([{"text": weigh, "met": False}] if weigh else [])
+
+
+CARDS = {
+    "Immuta": {"location": "Columbus, OH", "location_label": "Columbus, OH", "work_style": "hybrid",
+               "salary_min": 35, "salary_max": 45, "highlights": _fit("Python and SQL", "Backend APIs", "Cloud data work")},
+    "Shield AI": {"location": "San Diego, CA", "location_label": "San Diego, CA", "work_style": "onsite",
+                  "salary_min": 40, "salary_max": 50, "highlights": _fit("C++ on embedded systems", "Autonomy and robotics",
+                                                                          weigh="On-site in San Diego")},
+    "Belvedere Trading": {"location": "Chicago, IL", "location_label": "Chicago, IL", "work_style": "onsite",
+                          "salary_min": 50, "salary_max": 60, "highlights": _fit("C++ and Python", "Low-latency systems",
+                                                                                 "Strong CS coursework")},
+    "Hermeus": {"location": "Atlanta, GA", "location_label": "Atlanta, GA", "work_style": "onsite",
+                "salary_min": 30, "salary_max": 40, "highlights": _fit("Flight-adjacent firmware (C++)", "Robotics teams",
+                                                                       weigh="Relocation to Atlanta")},
+}
 
 
 # Names the room knows: Find jobs shows WorkIt's internships at these alone in the demo (`shows`).
