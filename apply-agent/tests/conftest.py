@@ -325,3 +325,17 @@ ENFOS_FORM = FORMS / "workable-enfos"
 ENFOS_URL = "https://apply.workable.com/enfos-inc/j/CA15908E0A/apply"
 
 
+
+
+@pytest.fixture(autouse=True)
+def _no_board_reads(monkeypatch):
+    """A job with no logo source reads its job board for one (apply.company_site); in a test, that board never
+    answers, unless the test gives it a page."""
+    from apply import company_site
+
+    def unreachable(url):
+        raise OSError(f"no job board in tests: {url}")
+
+    monkeypatch.setattr(company_site, "read", unreachable)
+    monkeypatch.setattr(company_site, "_found", {})
+    monkeypatch.setattr(company_site, "RETRY", 0)

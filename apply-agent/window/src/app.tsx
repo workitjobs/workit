@@ -255,27 +255,41 @@ function Limit({ usage, run }: { usage: Usage | null; run?: Run }) {
 // Every to-do in one list, under the card, so the one to act on comes first and the rest stay in sight: a row jumps
 // to its card. Shown only when there is more than one.
 function Needs({ v, at, go, now }: { v: View; at: number; go: (at: number) => void; now: number }) {
+  const all = needsYou(v.todo, now);
+  // What waits on an answer or a fix, apart from what is filled and checked and only wants a look and Submit.
+  const lists = [
+    { title: "Needs you", rows: all.filter((n) => v.todo[n.at].ask !== "submit") },
+    { title: "Ready to submit", rows: all.filter((n) => v.todo[n.at].ask === "submit") },
+  ].filter((l) => l.rows.length);
   return (
-    <section className="mt-8">
-      <h3 className="mb-2.5 text-subtitle">Needs you</h3>
-    <ul aria-label="Needs you" className="overflow-hidden rounded-card border border-border bg-panel">
-      {needsYou(v.todo, now).map((n) => (
-        <li key={n.key} className="border-b border-border last:border-0">
-          <button
-            onClick={() => go(n.at)}
-            aria-current={n.at === at ? "true" : undefined}
-            className={cx("flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-hover", n.at === at && "bg-hover")}
-          >
-            <Logo company={n.company} src={v.todo[n.at].source} size="sm" />
-            <span className="min-w-0 flex-1 truncate font-semibold">{n.company}</span>
-            <span className="shrink-0 text-detail text-ink-meta">{n.words}</span>
-          </button>
-        </li>
+    <>
+      {lists.map(({ title, rows }) => (
+        <section key={title} className="mt-8">
+          <h3 className="mb-2.5 text-subtitle">{title}</h3>
+          <ul aria-label={title} className="overflow-hidden rounded-card border border-border bg-panel">
+            {rows.map((n) => (
+              <li key={n.key} className="border-b border-border last:border-0">
+                <button
+                  onClick={() => go(n.at)}
+                  aria-current={n.at === at ? "true" : undefined}
+                  className={cx("flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-hover", n.at === at && "bg-hover")}
+                >
+                  <Logo company={n.company} src={v.todo[n.at].source} size="sm" />
+                  <span className="min-w-0 flex-1 truncate font-semibold">{n.company}</span>
+                  <span className="shrink-0 text-detail text-ink-meta">{n.words}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
-    </section>
+    </>
   );
 }
+
+// The to-dos of the same kind as the one at `i` (questions and fixes, or forms ready to submit), by their place: a card
+// counts among its own kind, so a lone question is never "1 of 4".
+const kin = (todo: Job[], i: number) => todo.flatMap((j, k) => ((j.ask === "submit") === (todo[i]?.ask === "submit") ? [k] : []));
 
 function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; openAt: string; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail; add?: () => void; applied: () => void }) {
   const submitted = !v.todo.length && !v.working.length && !v.queued ? submittedLine(v) : "";
@@ -302,7 +316,7 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; o
       {v.todo.length ? (
         <>
           <div className="mt-5">
-            <TodoCard job={v.todo[i]} bridge={bridge} app={app} look={look} at={i} of={v.todo.length} skip={() => go(i + 1)} fail={fail} />
+            <TodoCard job={v.todo[i]} bridge={bridge} app={app} look={look} at={kin(v.todo, i).indexOf(i)} of={kin(v.todo, i).length} skip={() => go(i + 1)} fail={fail} />
           </div>
           {more && <Needs v={v} at={i} go={go} now={now} />}
         </>

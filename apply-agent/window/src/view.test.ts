@@ -366,8 +366,8 @@ test("a job the student stopped comes back in no list while its run goes", () =>
 test("a form held for the student is fixed here, a captcha's or one still filling is only watched", () => {
   const open = (over: Partial<Shown>) => {
     const v = view({ tiles: [job(over)], items: [] });
-    const { filling, needs } = inProgress(v, [], 0);
-    const row = [...filling, ...needs][0].job!;
+    const { filling, needs, ready } = inProgress(v, [], 0);
+    const row = [...filling, ...needs, ...ready][0].job!;
     return fixes(row);
   };
   assert.equal(open({ tone: "ready", again: true }), true);
@@ -375,7 +375,7 @@ test("a form held for the student is fixed here, a captcha's or one still fillin
   assert.equal(open({ tone: "needs", kind: "captcha", again: true, resume: { ok: true } }), false);
   assert.equal(open({}), false);
   // No form open: no live view.
-  assert.equal(inProgress(view({ tiles: [job({ tone: "ready" })], items: [] }), [], 0).needs[0].job, undefined);
+  assert.equal(inProgress(view({ tiles: [job({ tone: "ready" })], items: [] }), [], 0).ready[0].job, undefined);
 });
 
 test("a job stopped after a Submit nothing confirmed says it may have gone in, and opens its posting", () => {
@@ -697,16 +697,17 @@ test("a held form's flag on its cover letter opens the very file the form was gi
   assert.equal(openLabel({ label: "Portfolio", name: "work.pdf", link: "/file/0/0" }), "Open work.pdf");
 });
 
-test("the Apply tab lists the forms filling and those that need the student apart, each with its posting's link", () => {
+test("the Apply tab lists the forms filling, needing the student and ready to submit apart, each with its posting's link", () => {
   const now = Date.parse("2026-11-29T12:00:00Z");
   const since = now / 1000 - 360;
   const v = view({
     tiles: [job({ tone: "ready", again: true, company: "Beta", posting_url: "https://b", since }), job({ posting_url: "https://s", since }), job({ tone: "submitted", posting_url: "https://sent" })],
     items: [],
   });
+  const { filling, needs, ready } = inProgress(v, [], now);
   assert.deepEqual(
-    [inProgress(v, [], now).filling, inProgress(v, [], now).needs].map((list) => list.map((j) => [j.company, j.words, j.link, j.letGo])),
-    [[["Stripe", "Filling · 6 min", "https://s", "tile-1"]], [["Beta", "Ready to submit · 6 min", "https://b", "tile-0"]]],
+    [filling, needs, ready].map((list) => list.map((j) => [j.company, j.words, j.link, j.letGo])),
+    [[["Stripe", "Filling · 6 min", "https://s", "tile-1"]], [], [["Beta", "Ready to submit · 6 min", "https://b", "tile-0"]]],
   );
 });
 

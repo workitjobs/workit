@@ -30,11 +30,11 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
   // Why the last run couldn't start or stopped: it ends with the window's page loaded again, here.
   const [ended, setEnded] = useState("");
   useEffect(() => void app.status?.().then((s) => setEnded(s.said && said(s.said)), () => {}), [app]);
-  const { filling, needs, queued } = inProgress(v, Array.isArray(queue) ? queue : [], now);
-  const going = filling.length > 0 || needs.length > 0;
+  const { filling, needs, ready, queued } = inProgress(v, Array.isArray(queue) ? queue : [], now);
+  const going = filling.length > 0 || needs.length > 0 || ready.length > 0;
   const screens = useScreens(app.frames, !looking && [...filling, ...needs].some((j) => j.job));
   const tiles = (title: string, jobs: Listed[]) => (
-    <ul aria-label={title} className="grid items-start gap-4" style={{ gridTemplateColumns: columns(Math.max(filling.length, needs.length)) }}>
+    <ul aria-label={title} className="grid items-start gap-4" style={{ gridTemplateColumns: columns(Math.max(filling.length, needs.length, ready.length)) }}>
       {jobs.map((job) => (
         <Tile key={job.key} job={job} screen={job.job && screens[job.job.worker!]} {...acts} />
       ))}
@@ -86,6 +86,12 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
           {tiles("Needs You", needs)}
         </>
       )}
+      {ready.length > 0 && (
+        <>
+          <Heading title="Ready to Submit" count={ready.length} />
+          {tiles("Ready to Submit", ready)}
+        </>
+      )}
       {filling.length > 0 && (
         <>
           <Heading title="Filling Now" count={filling.length} />
@@ -118,8 +124,9 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
 
 // Both sections' pictures are one size: the fuller section's fill its row, two to four across, fewer where the window is
 // too narrow for that many (gap-4 is 1rem).
-const columns = (most: number) => {
-  const across = Math.min(4, Math.max(2, most));
+// Always four across, so a card is the same size however many share its section.
+const columns = (_most: number) => {
+  const across = 4;
   return `repeat(auto-fill, minmax(max(15rem, calc((100% - ${across - 1}rem) / ${across} - 1px)), 1fr))`;
 };
 
@@ -161,12 +168,13 @@ function Tile({ job, screen, bridge, look, open, fail }: Acts & { job: Listed; s
   const named = nameOf(job);
   const form = job.job;
   const yours = !!form && fixes(form);
+  const act = form?.source.verified ? "Review" : "Fix here"; // checked, nothing left to fix: the student looks it over
   return (
     <li className={cx("flex flex-col overflow-hidden rounded-card border bg-panel", yours ? "border-brand" : "border-border")}>
       <button
         disabled={!look || !form}
         onClick={() => look!(form!)}
-        aria-label={`${yours ? "Fix here" : "Watch"}: ${named}`}
+        aria-label={`${yours ? act : "Watch"}: ${named}`}
         className="group relative block aspect-16/10 w-full cursor-pointer overflow-hidden border-b border-border bg-surface disabled:cursor-default"
       >
         {screen ? (
@@ -176,7 +184,7 @@ function Tile({ job, screen, bridge, look, open, fail }: Acts & { job: Listed; s
         )}
         {form && look && (
           <span className={cx("absolute right-2 bottom-2 rounded-control px-3 py-1.5 text-label font-semibold shadow-lift", yours ? "bg-brand text-on-brand" : "bg-panel text-ink opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100")}>
-            {yours ? "Fix here" : "Watch"}
+            {yours ? act : "Watch"}
           </span>
         )}
       </button>
