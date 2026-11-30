@@ -53,9 +53,18 @@ def _kept(state: Path) -> dict:
     return kept if isinstance(kept, dict) else {}
 
 
+_writing = threading.Lock()  # one change of app.json at a time: the window's calls each come in a thread of their own
+
+
 def _keep(state: Path, **values: object) -> None:
-    state.parent.mkdir(parents=True, exist_ok=True)
-    state.write_text(json.dumps(_kept(state) | values, indent=1) + "\n", encoding="utf-8")
+    """`values` over what `state` keeps (None: no longer kept), written whole or not at all: a level that can't be read
+    is Balanced, so a file emptied by a full disk had Auto Apply agree to what a Careful student kept to themselves."""
+    with _writing:
+        kept = {key: value for key, value in (_kept(state) | values).items() if value is not None}
+        state.parent.mkdir(parents=True, exist_ok=True)
+        part = state.with_name(state.name + ".new")
+        part.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
+        part.replace(state)
 
 
 def memory() -> int | None:
@@ -93,14 +102,7 @@ def workers(state: Path | None = None) -> int:
 
 def set_workers(count: int | None, state: Path | None = None) -> int:
     """Keep Settings' Worker count; None goes back to Automatic."""
-    path = state or STATE
-    if count is None:
-        kept = _kept(path)
-        kept.pop("workers", None)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
-    else:
-        _keep(path, workers=min(max(int(count), 1), MOST_WORKERS))
+    _keep(state or STATE, workers=None if count is None else min(max(int(count), 1), MOST_WORKERS))
     return workers(state)
 
 

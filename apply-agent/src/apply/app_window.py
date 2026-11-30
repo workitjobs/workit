@@ -46,6 +46,7 @@ pywebview gives the page every public method of Bridge, and nothing whose name s
 
 import atexit
 import base64
+import html
 import json
 import os
 import re
@@ -339,6 +340,14 @@ ready.then(async () => {
 </script>""".replace("{style}", APP_STYLE).replace("{ready}", READY_JS)
 
 
+# What Remove All My Data leaves when it names submits WorkIt never got: nothing but that, since nothing else remembers
+# them. In Settings a click on another tab lost them.
+REMOVED = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
+<meta name="color-scheme" content="light"><style>{style}
+  main.removed { max-width: 34rem; margin: 18vh auto; display: flex; flex-direction: column; gap: 0.9rem; }
+</style>
+<main class="removed"><h1>Your Data Is Removed</h1><p role="status">{said}</p></main>""".replace("{style}", APP_STYLE)
+
 # The page's charset meta, as the developer page (`<meta charset="utf-8">`) and Vite (`<meta charset="utf-8" />`)
 # write it: what goes before the page's scripts is put right after it.
 CHARSET = re.compile(r'<meta charset="?utf-8"?\s*/?>', re.IGNORECASE)
@@ -569,11 +578,8 @@ class Bridge:
             empty_bank = sort == "match" and rows is None
             if rows is None:
                 rows = self._client.call("GET", f"/jobs?{query}", timeout=MATCHES_WAIT)
-        except (workit.NotLoggedIn, workit.LoginExpired):
-            return {"error": "Your WorkIt sign-in ended, so we couldn't find jobs for you. Sign out, then sign in again."}
         except workit.WorkItError as error:
-            print(f"Find jobs: {error}", file=sys.stderr)  # its route and status are for the log, not the student
-            return {"error": "WorkIt didn't answer, so we couldn't find jobs for you. Try again in a minute."}
+            return {"error": f"WorkIt Auto Apply couldn't find jobs for you ({error})."}
         if offset == 0:
             self._read_turned_off()
         jobs = [_job(row) | {key: row.get(key) for key in MATCH_FACTS}
@@ -708,7 +714,7 @@ class Bridge:
 
     def _unpick(self, links: list[str]) -> None:
         """These are a run's now: no page shows them picked in Find jobs still."""
-        self._find_kept = self._find_kept | {"picked": [job for job in self._find_kept.get("picked") or [] if job.get("url") not in links]}
+        self._find_kept |= {"picked": [job for job in self._find_kept.get("picked") or [] if job.get("url") not in links]}
 
     def _run(self, links: list[str]) -> None:
         def show(board: Dashboard) -> None:
@@ -867,8 +873,11 @@ class Bridge:
                 pass  # its keychain item couldn't be removed: the data folder still goes
 
         said = self._remove(forget)
-        # A submit that never reached WorkIt is named: the window stays until the student has read it and quits.
-        if said.startswith("Removed") and first_run.UNSENT not in said and self._window is not None:
+        if not said.startswith("Removed") or self._window is None:
+            return {"said": said}
+        if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
+            self._window.load_html(REMOVED.replace("{said}", html.escape(said)))
+        else:
             threading.Timer(2.0, self._window.destroy).start()
         return {"said": said}
 
@@ -958,15 +967,10 @@ MATCH_FACTS = ("id", "location", "location_label", "work_style", "job_type", "ex
                "auto_apply", "match", "highlights")
 
 
-# The most values those routes take of one filter (backend routers/jobs.py read_filters): one more is a 422, for the whole
-# list. WorkIt offers more than 12 start seasons.
-MATCH_MOST = {"location": 60, "role": 60, "custom_role": 5, "start_term": 12}
-
-
 def _feed_query(filters: dict | None) -> list[tuple[str, str]]:
     """Find jobs' filters as the Jobs page's routes take them: the ones those routes know, each value a pair."""
     return [(key, value) for key, values in (filters or {}).items() if key in MATCH_FILTERS
-            for value in (values if isinstance(values, list) else [values])[:MATCH_MOST.get(key)] if value not in (None, "")]
+            for value in (values if isinstance(values, list) else [values]) if value not in (None, "")]
 
 
 def _job(job: dict) -> dict:

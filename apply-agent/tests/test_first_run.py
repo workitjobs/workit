@@ -57,6 +57,25 @@ def test_allow_asks_macos_once_and_a_granted_or_other_os_skips_the_step(tmp_path
         assert other.step() == SEED
 
 
+# Fault: a full disk, or a crash, as the Worker count is kept empties app.json, and a Careful student is on Balanced.
+def test_a_change_that_cant_be_written_leaves_the_safety_level_as_it_was(tmp_path, monkeypatch):
+    monkeypatch.setattr(build, "STUDENT", True)
+    state = tmp_path / "app.json"
+    first_run.set_safety_level("careful", state)
+    first_run.set_workers(3, state)
+    first_run.set_workers(None, state)
+    assert json.loads(state.read_text()) == {"safety_level": "careful"}  # Automatic keeps no count
+
+    def full(path, *args, **kwargs):  # what write_text does on a full disk: it empties the file, then fails
+        path.open("w").close()
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Path, "write_text", full)
+    with pytest.raises(OSError, match="No space left"):
+        first_run.set_workers(2, state)
+    assert first_run.safety_level(state) == "careful"
+
+
 # Fault: Settings' Safety level kept where it isn't read, or read before one is chosen as another than balanced.
 def test_the_safety_level_is_balanced_until_settings_changes_it_and_kept_where_it_is_read(tmp_path, monkeypatch):
     state = tmp_path / "app.json"
