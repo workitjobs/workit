@@ -207,6 +207,7 @@ def test_at_workits_usage_cap_a_form_fills_at_once_without_ai_and_its_ai_questio
         filled[name] = done
     theirs = set(filled["without"].missing) - set(filled["with"].missing)
     assert all(asking.only_here(url, asked) for asked in theirs)  # never saved for another form (answers_tab)
+    assert set(board.captions[0]["only_here"]) == theirs  # and its card never says it is
     assert theirs == ({"Cover Letter"} if system == "greenhouse" else set())  # the form's one AI question
     assert filled["without"].filled == filled["with"].filled - len(theirs)  # every answer the engine had
     assert not filled["without"].problems and "review" not in filled["without"].why
@@ -1433,6 +1434,7 @@ def test_each_links_tile_on_the_dashboard_says_what_it_is_and_how_it_ended(monke
     assert board.captions[0].pop("waiting") is False
     # Nothing paused, waited, regenerated or refused it as a bot, and AI checked it.
     assert board.captions[0].pop("no_ai") is False
+    assert board.captions[0].pop("only_here") == []
     assert board.captions[0].pop("history") == []
     assert board.captions[0].pop("written") == []
     assert board.captions[0].pop("blocked") is False
@@ -2361,12 +2363,17 @@ def test_a_stop_after_a_submit_waits_for_the_job_site_and_never_forgets_a_form_t
 
 
 def test_a_form_stopped_after_a_pause_is_forgotten_under_the_name_its_pause_kept_it_by(monkeypatch, tmp_path):
-    """Fault: a stopped form whose page named its company after its link didn't leaves its paused Record on the Mac."""
+    """Fault: a stopped form whose page named its company after its link didn't leaves its paused Record on the Mac; or
+    a form paused on its questions doesn't say which are kept for it alone."""
+    url, board, paused = "https://careers.example/1", RecordingBoard(), []
+    monkeypatch.setattr(asking, "ONLY_HERE", {url: {"Why Acme?"}})
+
     def by_filler(posting, site, profile, claude, accounts, apply, signed_in=None):
         return apply(None, site)
 
     def apply_to(posting, *args, on_pause=None, **kw):
-        on_pause(worker.Result(Status.HANDOFF, "sign in", named=("Acme Corp", "Intern")), lambda page: "")
+        on_pause(worker.Result(Status.HANDOFF, "sign in", named=("Acme Corp", "Intern"),
+                               missing=("Why Acme?", "Your manager's phone")), lambda page: "")
         raise stuck.LetGo
     monkeypatch.setattr(rehearsal, "by_filler", by_filler)
     monkeypatch.setattr(rehearsal, "apply_to", apply_to)
@@ -2377,10 +2384,12 @@ def test_a_form_stopped_after_a_pause_is_forgotten_under_the_name_its_pause_kept
     monkeypatch.setattr(rehearsal, "_save_record", lambda *a: None)
     site = rehearsal._Kept(SimpleNamespace(), 0)
 
-    done = rehearsal._rehearse("https://careers.example/1", site, adapters(SimpleNamespace()), ApplicantProfile.load(
-        profile_with(tmp_path)), lambda: "", lambda posting: None, 0, pause=lambda summary, blocked: True)
+    done = rehearsal._rehearse(url, site, adapters(SimpleNamespace(), board=board), ApplicantProfile.load(
+        profile_with(tmp_path)), lambda: "", lambda posting: None, 0,
+        pause=lambda summary, blocked: paused.append(board.captions[0]["only_here"]) or True)
 
     assert done.outcome == rehearsal.STOPPED_ONE and done.posting.company == "Acme Corp"
+    assert paused == [["Why Acme?"]]
 
 
 def test_no_more_forms_open_than_the_cap_until_the_student_finishes_one(monkeypatch, tmp_path):

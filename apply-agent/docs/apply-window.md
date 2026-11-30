@@ -492,16 +492,18 @@ for a student, not from `dashboard_page.py`.
   `view.inProgress`, 2026-11-29, In progress at first) lists every job the
   student has going. A job's title is its posting's link, opened in their
   own browser (`target="_blank"`; a web address only). **Needs You** is the
-  forms waiting on the student, first since the window opens here, and
-  **Filling Now** those being filled or checked, each a grid that shows every
-  form's screen at once, about once a second each (`live.useScreens`): nine forms' full screens at the rate one is watched
-  at are more than the window can draw. One held for the student has a
-  purple edge. Both
-  sections' pictures are one size: the fuller section's fill its row, two to
-  four across. A picture is a button that opens its form large, to watch it
+  forms waiting on the student, first, **Ready to Submit** those filled and
+  checked, and **Filling Now** those being filled or checked, each a grid
+  that shows every form's screen at once, about once a second each
+  (`live.useScreens`): nine forms' full screens at the rate one is watched at
+  are more than the window can draw. One held for the student has a purple
+  edge. Every picture is one size, four across, fewer where the window is
+  narrow. A picture is a button that opens its form large, to watch it
   or fix it there, and never takes a click for the form: at that size it
-  could land on its Submit. The grid asks for no screens while a form is
-  open large or the window is hidden. **In the Queue** is the jobs a Start
+  could land on its Submit. The grid asks for screens while any of its
+  sections has a form open (with **Ready to Submit** left out, a run whose
+  forms were all ready showed "Opening the form…" in each for good), and for
+  none while a form is open large or the window is hidden. **In the Queue** is the jobs a Start
   just took ("Starting…", `run.starting`, which the window has before the run
   has a board), then the run's jobs not started ("Waiting to start"), then those that wait for the run to end
   ("Starts when this run ends"), then the rest of their Auto Apply queue on
@@ -510,12 +512,15 @@ for a student, not from `dashboard_page.py`.
   `jobKey`, in any form of its link, so it shows once. A section with
   nothing in it is not shown, and with nothing at all the page is one
   sentence that says so, with a link to Find jobs.
-  **The window opens on Apply** (2026-11-30; it opened on home, or Find jobs
-  with nothing going), as each run's start and end load it again too, and a
-  tab pressed again goes back to it. Home, with the to-do cards, is the
-  logo's and the Needs You tiles' ("Answer", "Review and submit", "See what
-  it needs", `Listed.opens`). Apply says why a run couldn't start
-  (`status.said`), and links to the jobs that didn't go through.
+  Apply says why a run couldn't start (`status.said`), and links to the
+  jobs that didn't go through.
+- **The main page is Find jobs** (`App`'s `main`, 2026-11-30; home was):
+  the window opens on it, and its logo and a tab pressed again go back to
+  it. While a run goes it opens on Apply, since the window's page is loaded
+  again as a run starts and ends. A window that can't read the student's
+  matches opens on Apply. Home, with the to-do cards, is a click from its
+  jobs: a Needs You tile on Apply ("Answer", "Review and submit", "See what
+  it needs", `Listed.opens`), or a card in Find jobs.
 - **Notifications and the Dock badge.** While the window is behind, a
   macOS notification titled "WorkIt Auto Apply" names each form newly
   waiting and what it asks ("Amazon: sign in needed", "Stripe: ready to
@@ -990,8 +995,9 @@ for a student, not from `dashboard_page.py`.
   `publicWebsite`, Lever's footer, Workday's home link, a Greenhouse
   board's logo link or upload, an Oracle site's links, or a link on the
   board whose name matches the board or company (`stated_site`). Each board
-  is read once a session. A board that names nothing (a Greenhouse board
-  with no logo, an Ashby board since renamed) keeps the initials until its
+  is read once a session, and a list waits 4 seconds for its boards, no more
+  (`PATIENCE`): a logo that comes later shows at the next look. A board that
+  names nothing (a Greenhouse board with no logo, an Ashby board since renamed) keeps the initials until its
   row is in the scraper's `checked_websites.csv`, which `company_site`
   reads first, keyed by board as the scraper keys it. A link sent in or pasted is named in the
   background as it waits (`Dashboard.names_by`, `apply.queued_names`), with

@@ -245,13 +245,11 @@ class Bridge:
                  open_link: Callable[[str], object] = webbrowser.open, first_run: FirstRun | None = None,
                  start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None,
                  remove: Callable[[Callable[[], None]], str] = first_run.remove_all_data, link=sign_in_link,
-                 forward: Callable[[], object] = lambda: bring_forward(), name: Callable[[str], dict] | None = None,
-                 pinned: Callable[[], list[dict]] | None = None, keep: Callable[[dict], bool] | None = None):
+                 forward: Callable[[], object] = lambda: bring_forward(), name: Callable[[str], dict] | None = None):
         """`start(links, show, jobs)`, when given, runs `links` and calls `show(board)` with the run's own Apply window
         (apply.student.Runs.run), `jobs` naming the WorkIt job of each link from the queue (`Posting.job_id`, which
         the Answer bank's drafts send); the window then shows the student page. `name(link)` names a link that waits to
-        start and no queue named (default apply.queued_names's, with plain reads). `pinned()`, when given, lists jobs Find
-        jobs shows first, above WorkIt's, and `keep(job)` which of WorkIt's it shows (the class demo's)."""
+        start and no queue named (default apply.queued_names's, with plain reads)."""
         self._dashboard = self._idle = dashboard
         self._client = client or workit.WorkIt()
         self._open_link = open_link
@@ -261,8 +259,6 @@ class Bridge:
         self._link = link  # the sign-in page's link, handed to this window (apply.sign_in_link: ready, clear, take)
         self._forward = forward  # the window brought in front of the browser
         self._name = name or queued_names.namer(self._client)
-        self._pinned = pinned
-        self._keep = keep
         self._running = threading.Event()  # a run is going
         self._said = ""  # why the last run couldn't start or stopped
         self._queued: dict[str, dict] = {}  # each queued job (QUEUED_JOB) by its link, for a run's window (KAN-871)
@@ -483,11 +479,6 @@ class Bridge:
             self._read_turned_off()
         jobs = [_job(row) | {key: row.get(key) for key in MATCH_FACTS}
                 | {"page": f"{self._client.site.web}/jobs/{row['id']}"} for row in rows[:size]]
-        if self._keep:
-            jobs = [job for job in jobs if self._keep(job)]
-        if offset == 0 and self._pinned:
-            first = self._pinned()
-            jobs = first + [job for job in jobs if job["url"] not in {pin["url"] for pin in first}]
         # Sent, but WorkIt hasn't taken the record yet (it was down, say), so it still lists the job.
         sent = {workit.job_key(write.link) for write in workit.waiting_writes() if write.stage == workit.Stage.APPLIED}
         for job in jobs:
@@ -1058,15 +1049,12 @@ def _scan_todos_often(bridge: Bridge, sleep: Callable[[float], None] = time.slee
 
 
 def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
-        start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None,
-        name: Callable[[str], dict] | None = None, pinned: Callable[[], list[dict]] | None = None,
-        keep: Callable[[dict], bool] | None = None) -> None:
-    """The window, till the student closes it: the connect screen, then first run, then the Apply window (Bridge._html). `name`
-    names a waiting link no queue named, `pinned` lists Find jobs' first jobs, and `keep` which others it shows (Bridge's)."""
+        start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None) -> None:
+    """The window, till the student closes it: the connect screen, then first run, then the Apply window (Bridge._html)."""
     import webview  # here, not at the top: the bridge and its tests need no window
 
     steady_windows()
-    bridge = Bridge(dashboard, client, start=start, name=name, pinned=pinned, keep=keep)
+    bridge = Bridge(dashboard, client, start=start)
     window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
                                    min_size=(900, 600))
     bridge._window = window

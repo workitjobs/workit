@@ -168,6 +168,9 @@ has neither.
   `add` sends links as `apply app <link>` does. Submit only when Lisul says to, and never turn on `live_runs`. Use
   screen automation only when the command can't do the job, and say why
   (`docs/apply-window.md`, "The window from a terminal").
+  While the window is open it holds the browser profile and the WorkIt sign-in: a script that fills a form hits
+  `ProfileInUse`, and one that refreshes the WorkIt token can sign the window out (`LoginExpired`). Inspect with
+  `apply window ...`; quit the window before such a script.
 - **After a restart of the Mac:** run `uv run apply reopen` (`docs/restart-recovery.md`). It types
   into a sign-in only from the sign-in vault (`docs/sign-in.md`); Lisul signs in on each other "needs sign-in" tile.
 - **A next posting on a job site a running Worker is signed in to:** send it
