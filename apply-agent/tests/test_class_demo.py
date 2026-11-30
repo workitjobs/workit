@@ -30,7 +30,14 @@ if __name__ == "__main__":
 
 def test_find_jobs_lists_the_demo_jobs_first_and_a_pick_runs_just_those():
     shown = demo.matches()
-    assert [job["company"] for job in shown] == ["Immuta", "Shield AI", "Belvedere Trading", "Xcimer Energy"]
+    assert [job["company"] for job in shown] == ["Immuta", "Shield AI", "Belvedere Trading", "Hermeus"]
     assert all(job["auto_apply"] and job["company_domain"] for job in shown)
-    assert [form for form, _, _ in demo.picked([shown[3]["url"], shown[0]["url"]])] == ["lever-xcimer", "lever-immuta"]
+    assert [form for form, _, _ in demo.picked([shown[3]["url"], shown[0]["url"]])] == ["lever-hermeus", "lever-immuta"]
     assert demo.picked(["https://example.com/other"]) == demo.SHOWCASE
+
+
+def test_find_jobs_shows_only_known_names_internships_in_the_demo():
+    assert demo.shows({"company": "Rivian", "title": "Software Engineering Intern - Embedded"})
+    assert not demo.shows({"company": "Meow", "title": "Software Engineer Intern"})
+    assert not demo.shows({"company": "Nokia", "title": "Optical Engineer"})
+    assert not demo.shows({"company": "Keysight Technologies", "title": "Agentic AI PhD Intern"})

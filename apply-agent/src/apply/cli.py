@@ -516,10 +516,6 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
             os.environ[student.MAX_PLAN] = "1"
         if args.todos:  # the Student build ignores it (todos.enabled)
             os.environ["APPLY_DEV_TODOS"] = "1"
-        if args.demo and not args.links:  # the demo's forms wait in the queue under their real links
-            from apply.plain import demo
-
-            args.links = demo.links()
         args.links, not_links = app_window.links_given(args.links)
         if not_links:
             sys.exit(f"Not a job link: {', '.join(not_links)}. Pass each posting's full https:// link.")

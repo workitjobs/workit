@@ -201,7 +201,7 @@ def _filled(page, target: str, url: str, real_url: str, profile: ApplicantProfil
 
 # The class demo (`apply plain showcase`): saved copies of real postings, each with the company and role it was for.
 SHOWCASE = [("lever-immuta", "Immuta", "Software Engineer Intern"), ("lever-shieldai", "Shield AI", "Software Engineer Intern"),
-            ("lever-belvedere", "Belvedere Trading", "Software Engineer Intern"), ("lever-xcimer", "Xcimer Energy", "Computational and Software Engineering Intern")]
+            ("lever-belvedere", "Belvedere Trading", "Software Engineer Intern"), ("lever-hermeus", "Hermeus", "Software Engineering Intern")]
 # Lisul's written answers for the demo's saved forms, by the start of each question's label: what Apply drafts from his
 # story bank in a real run, written out so the demo never waits on a model.
 ESSAYS = {
@@ -240,6 +240,27 @@ ESSAYS = {
     "lever-immuta": {
         "Immuta has my consent to contact me": "Yes",
     },
+    "lever-hermeus": {
+        "What is your location": "United States",
+        "Select One": "Company Website",
+        "Do you have experience in the following": ["JavaScript", "TypeScript", "C", "C++", "Python", "Java",
+                                                    "Backend Development"],
+        "Have you completed at least one previous internship": (
+            "Yes, two. At Hitachi Rail I was a software engineering intern: I pitched and led a computer-vision depot "
+            "bus tracker (YOLOv8, OCR, homography and tracking) across a 13-intern team, and built a GTFS-Realtime "
+            "adapter that handled more than 500 buses at once on MBTA's live feed. At Clever Devices I built a fuzzer "
+            "for the Fleet Manager REST API that found several unhandled exceptions."),
+        "What about our mission excites you": (
+            "Hermeus builds hypersonic aircraft by flying real hardware early and often, and I like that pace. On "
+            "Micromouse I learned the most by putting my firmware on the robot, watching it fail, and fixing the "
+            "control loop, not by perfecting it in simulation. A team that iterates that way on aircraft that could "
+            "cut travel times by hours is where I want to learn."),
+        "What is your experience with human-machine interaction": (
+            "My closest work is software that operators read: at Hitachi Rail I built the agency-feed setup in the "
+            "DCC Web Console and a GTFS-Realtime adapter behind its dispatch page, where the job is showing people the "
+            "right vehicle state at the right time. I haven't built cockpit or ground-control interfaces yet, and "
+            "I'd like to."),
+    },
     "lever-xcimer": {
         "Veteran status": "I am not a veteran",
         "Please share your previous internship": (
@@ -252,11 +273,11 @@ ESSAYS = {
     },
 }
 # Each demo company's own website, where its logo comes from (logo.ts: Brandfetch's icon by domain), as WorkIt's queue gives it.
-DOMAINS = {"Immuta": "immuta.com", "Shield AI": "shield.ai", "Belvedere Trading": "belvederetrading.com", "Xcimer Energy": "xcimer.com",
+DOMAINS = {"Immuta": "immuta.com", "Shield AI": "shield.ai", "Belvedere Trading": "belvederetrading.com", "Hermeus": "hermeus.com",
            "Cohere": "cohere.com"}
 # The one the demo asks about: its form waits on this question until it is answered in the window.
 ASKED = "What is the earliest date you could start this internship?"
-ASKS = "lever-xcimer"  # the saved form that asks it
+ASKS = "lever-hermeus"  # the saved form that asks it
 # A saved form whose job site refused applications that day: it ends as one that didn't go through.
 REFUSED = ("ashby-cohere", "Cohere", "Software Engineer Intern")
 
@@ -332,6 +353,24 @@ def matches() -> list[dict]:
              "applied": False, "match": 97 - 3 * k, "highlights": None, "location": None, "location_label": None,
              "work_style": None, "job_type": "internship", "experience_level": "student", "posted_at": today}
             for k, (link, job) in enumerate(list(queued().items())[:len(SHOWCASE)])]
+
+
+# Names the room knows: Find jobs shows WorkIt's internships at these alone in the demo (`shows`).
+KNOWN = {"Google", "Meta", "Apple", "Amazon", "Microsoft", "NVIDIA", "Nvidia", "Netflix", "Stripe", "Databricks", "Rivian",
+         "Rivian and Volkswagen Group Technologies", "Epic Games", "DocuSign", "Honeywell", "Nokia", "Keysight Technologies",
+         "Johns Hopkins Applied Physics Laboratory", "Applied Intuition", "Palantir", "Tesla", "SpaceX", "Anduril",
+         "Ramp", "Figma", "Datadog", "Snowflake", "Salesforce", "Adobe", "IBM", "Intel", "AMD", "Qualcomm", "Cisco",
+         "Uber", "Lyft", "Airbnb", "Coinbase", "Robinhood", "Two Sigma", "Jane Street", "Citadel", "Bloomberg",
+         "Capital One", "JPMorgan Chase", "Goldman Sachs", "Lockheed Martin", "Northrop Grumman", "Boeing", "Disney",
+         "Spotify", "Pinterest", "Snap", "LinkedIn", "Oracle", "Twilio", "Shopify", "Duolingo", "Scale AI", "OpenAI",
+         "Anthropic", "Visa", "Mastercard", "PayPal", "McDonald's", "Sezzle", "Plaid", "Notion", "Cloudflare", "MongoDB",
+         "Atlassian", "Dropbox", "Reddit", "Roblox", "Zoom", "Okta", "Palo Alto Networks", "CrowdStrike", "Workday"}
+
+
+def shows(job: dict) -> bool:
+    """Whether Find jobs shows one of WorkIt's jobs in the demo: an internship, not a PhD's, at a name in KNOWN."""
+    title = str(job.get("title") or "").lower()
+    return job.get("company") in KNOWN and ("intern" in title or "co-op" in title) and "phd" not in title
 
 
 def in_app(links: list[str], show: Callable[..., None], jobs: dict[str, str] | None = None,
