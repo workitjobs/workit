@@ -505,19 +505,21 @@ export type Listed = { key: string; company: string; role: string; words: string
 // A link the page may show: a web address only, since a run takes whatever link it is given.
 const web = (...links: (string | undefined)[]) => links.find((link) => /^https?:\/\/\S+$/i.test(link ?? ""));
 
-// The Apply tab. Filling Now: the forms being filled or checked. Needs You: those waiting on the student, as home
-// orders them. In the Queue: the jobs a Start just took, then the run's jobs not started yet, which start by themselves, then
+// The Apply tab. Filling Now: the forms being filled or checked. Needs You: those waiting on the student for an answer
+// or a fix, as home orders them. Ready to Submit: those filled and checked, which only want a look and Submit. In the Queue: the jobs a Start just took, then the run's jobs not started yet, which start by themselves, then
 // those that wait for the run to end, then the rest of the student's Auto Apply queue on WorkIt (`queue`), which they start. A queued job this
 // run has had already is told by its jobKey, so it never shows twice, whatever form of its link the run was given; one
 // that ended shows on home or Applied instead.
-export function inProgress(v: View, queue: Queued[], now: number): { filling: Listed[]; needs: Listed[]; queued: Listed[] } {
+export function inProgress(v: View, queue: Queued[], now: number): { filling: Listed[]; needs: Listed[]; ready: Listed[]; queued: Listed[] } {
   const row = (j: Job, words: string): Listed => ({ key: j.key, company: j.company, role: j.role, words, link: web(j.source.posting_url, j.source.link), letGo: j.letGo, job: j.letGo || j.held ? j : undefined, source: j.source });
   const asks = (j: Job) => [ASKS_IN_WORDS[j.ask!], ago(j.since, now)].filter(Boolean).join(" · ");
   const had = new Set([...[...v.working, ...v.todo, ...v.applied, ...v.stopped].flatMap((j) => [j.source.link ?? "", j.source.posting_url ?? ""]), ...v.over, ...[...v.starting, ...v.waiting, ...v.later].map((w) => w.link)].map(jobKey));
   const waiting = (w: Waits, words: string): Listed => ({ key: w.link, company: w.company, role: w.role, words, link: web(w.link), remove: w.link, source: w.source });
   return {
     filling: v.working.map((j) => row(j, working(j, now))),
-    needs: v.todo.map((j) => ({ ...row(j, asks(j)), opens: j.ask === "submit" ? "Review and submit" : j.ask === "question" ? "Answer" : "See what it needs" })),
+    // A question shows itself on its card, so the student sees what is asked before opening it.
+    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: j.ask === "question" ? "Answer" : "See what it needs" })),
+    ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: "Review and submit" })),
     queued: [
       ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),
       ...v.waiting.map((w) => waiting(w, "Waiting to start")),
