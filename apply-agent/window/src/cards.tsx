@@ -98,9 +98,11 @@ const Note = ({ children }: { children: ReactNode }) => <p className="mt-3 text-
 
 const IN_CHROME = "Open in Chrome";
 const canLook = ({ job, look }: Props) => !!look && !!job.held && job.worker !== undefined;
-const FixHere = ({ job, look, tone }: Props & { tone: "primary" | "secondary" }) => (
+// A form checked with nothing left to fix is the student's to look over before it goes, not to fix.
+export const REVIEW = "Review form";
+const FixHere = ({ job, look, tone, label = "Fix here" }: Props & { tone: "primary" | "secondary"; label?: string }) => (
   <Button tone={tone} size="lg" onClick={() => look!(job)}>
-    <CursorClickIcon className="size-4" /> Fix here
+    <CursorClickIcon className="size-4" /> {label}
   </Button>
 );
 const show = ({ job, bridge, fail }: Props) => job.worker !== undefined && bridge.open(job.worker).catch((e) => fail(e.message));
@@ -475,7 +477,7 @@ function Decide({ fix, ...props }: Props & { fix?: boolean }) {
         <Button tone={fix ? "secondary" : "primary"} size="lg" onClick={() => submit()}>
           {fix ? "Submit as it is" : "Approve and submit"}
         </Button>
-        {canLook(props) && <FixHere {...props} tone={fix ? "primary" : "secondary"} />}
+        {canLook(props) && <FixHere {...props} tone={fix ? "primary" : "secondary"} label={fix ? undefined : REVIEW} />}
         <Button tone={canLook(props) || !fix ? "secondary" : "primary"} size="lg" onClick={() => show(props)}>
           {canLook(props) ? IN_CHROME : "Fix in the form"}
           <ArrowSquareOutIcon className="size-4" />

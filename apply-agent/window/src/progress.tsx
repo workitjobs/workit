@@ -161,12 +161,13 @@ function Tile({ job, screen, bridge, look, open, fail }: Acts & { job: Listed; s
   const named = nameOf(job);
   const form = job.job;
   const yours = !!form && fixes(form);
+  const act = form?.source.verified ? "Review" : "Fix here"; // checked, nothing left to fix: the student looks it over
   return (
     <li className={cx("flex flex-col overflow-hidden rounded-card border bg-panel", yours ? "border-brand" : "border-border")}>
       <button
         disabled={!look || !form}
         onClick={() => look!(form!)}
-        aria-label={`${yours ? "Fix here" : "Watch"}: ${named}`}
+        aria-label={`${yours ? act : "Watch"}: ${named}`}
         className="group relative block aspect-16/10 w-full cursor-pointer overflow-hidden border-b border-border bg-surface disabled:cursor-default"
       >
         {screen ? (
@@ -176,7 +177,7 @@ function Tile({ job, screen, bridge, look, open, fail }: Acts & { job: Listed; s
         )}
         {form && look && (
           <span className={cx("absolute right-2 bottom-2 rounded-control px-3 py-1.5 text-label font-semibold shadow-lift", yours ? "bg-brand text-on-brand" : "bg-panel text-ink opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100")}>
-            {yours ? "Fix here" : "Watch"}
+            {yours ? act : "Watch"}
           </span>
         )}
       </button>
