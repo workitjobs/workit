@@ -193,8 +193,15 @@ docstring first.
   no title bar of its own: the page fills it, and the close, minimize and
   zoom buttons sit on the header's line. macOS's bar over the header said
   the app's name a second time. An empty toolbar in macOS's unified style
-  makes the title bar as tall as the header (52 px), so macOS centers the
-  buttons itself. Set the toolbar, then its style: the other way round
+  moves the buttons down to a taller bar's line, and the header is as tall
+  as puts its middle on that line (52 px). Measure it from the buttons,
+  never from the title bar (`contentLayoutRect`): in the built app, linked
+  with the macOS 26 SDK, that is 66 px with the buttons still centered at
+  26, and the buttons sat above the header's words (2026-11-30). The
+  toolbar's view is hidden: with that SDK it covers those 66 px and takes
+  each press, so no tab answered. A Developer checkout's Python is linked
+  with an older SDK and shows neither, so **check a change to the bar in
+  the built app**. Set the toolbar, then its style: the other way round
   the buttons stay in the corner, with no error. A window in full screen
   has no such toolbar, which macOS would keep on screen over the header.
   `title_bar` tells each page where things are before it draws: `--bar`
@@ -225,8 +232,26 @@ docstring first.
   Settings' own list to change it and its info icon. The window keeps the
   settings once (`useSettings`), for the top bar and Settings alike, so the
   two never show different levels. The smallest window (900 px) must hold
-  the header: there the word Mode is for screen readers only, and with the
-  developer's To-dos the pages' icons go too.
+  the header: there the word Mode is for screen readers only and the tabs
+  are tighter, and with the developer's To-dos the tabs' icons go in any
+  window below the default width (1280 px).
+- **The window has the website's sizes** (2026-11-30): a rem is 16px
+  (`theme.css`), so a class copied from the website has its size here too.
+  It was 14px, which made every size an eighth smaller: the website's 12px
+  note came out 10.5px, and a 36px button 31.5px. Text with no class is
+  `text-body` (14px), and that is what a sentence takes. `text-detail`
+  (13px, the window's own) is a row's second line, and `text-note` (12px,
+  the floor) a badge or a count in a card. A section's name is
+  `text-subtitle`.
+- **What can be pressed is a button's size, never a bare line of text**
+  (2026-11-30): a row's own button is `Button size="sm"` (32px), words that
+  read as a link are `tone="link"`, and a close or an info glyph is `GLYPH`
+  (32px), all in `ui.tsx`. "Watch", "Report a problem" and "Show" were 14px
+  tall, and a card's close 21px. Set a Button's height and text by its
+  `size`, never by a class: `h-8` beside its `h-9` did nothing.
+- **The top bar's tabs** are `app.tsx`'s `Tab`, colored as `side-nav.tsx`'s
+  items. The bar's rule is an inset shadow: a border takes a pixel off the
+  bar, and its content sat half a pixel above the Mac's buttons.
 - `app.json` is written whole or not at all (`first_run._keep`, the one
   place that writes it): a level that can't be read is Balanced, so a file
   a full disk emptied put a Careful student on Balanced, which ticks
@@ -381,9 +406,9 @@ for a student, not from `dashboard_page.py`.
 - **The Apply tab** (the most left one; `src/progress.tsx`,
   `view.inProgress`, 2026-11-29, In progress at first) lists every job the
   student has going. A job's title is its posting's link, opened in their
-  own browser (`target="_blank"`; a web address only). **Filling Now** is
-  the forms being filled or checked, and **Needs You** those waiting on the
-  student, shown only while there are any, each a grid that shows every
+  own browser (`target="_blank"`; a web address only). **Needs You** is the
+  forms waiting on the student, first since the window opens here, and
+  **Filling Now** those being filled or checked, each a grid that shows every
   form's screen at once, about once a second each (`live.useScreens`): nine forms' full screens at the rate one is watched
   at are more than the window can draw. One held for the student has a
   purple edge. Both
@@ -391,12 +416,21 @@ for a student, not from `dashboard_page.py`.
   four across. A picture is a button that opens its form large, to watch it
   or fix it there, and never takes a click for the form: at that size it
   could land on its Submit. The grid asks for no screens while a form is
-  open large or the window is hidden. **In the Queue** is the run's jobs not
-  started ("Waiting to start"), then those that wait for the run to end
+  open large or the window is hidden. **In the Queue** is the jobs a Start
+  just took ("Starting…", `run.starting`, which the window has before the run
+  has a board), then the run's jobs not started ("Waiting to start"), then those that wait for the run to end
   ("Starts when this run ends"), then the rest of their Auto Apply queue on
   WorkIt ("In your WorkIt queue"), which is read once as the page opens and
   doesn't start by itself. A queued job this run has had is told by its
-  `jobKey`, in any form of its link, so it shows once.
+  `jobKey`, in any form of its link, so it shows once. A section with
+  nothing in it is not shown, and with nothing at all the page is one
+  sentence that says so, with a link to Find jobs.
+  **The window opens on Apply** (2026-11-30; it opened on home, or Find jobs
+  with nothing going), as each run's start and end load it again too, and a
+  tab pressed again goes back to it. Home, with the to-do cards, is the
+  logo's and the Needs You tiles' ("Answer", "Review and submit", "See what
+  it needs", `Listed.opens`). Apply says why a run couldn't start
+  (`status.said`), and links to the jobs that didn't go through.
 - **Notifications and the Dock badge.** While the window is behind, a
   macOS notification titled "WorkIt Auto Apply" names each form newly
   waiting and what it asks ("Amazon: sign in needed", "Stripe: ready to
@@ -458,11 +492,6 @@ for a student, not from `dashboard_page.py`.
     website, which the next Start reads; the page reads the profile from
     WorkIt the first time it opens before any Start (`AnswersTab(read=)`,
     `student.read_profile`).
-  - **Its text has the website's sizes in pixels**, not its class names: a
-    rem in this window is 14px, not 16px (`theme.css`), so the website's
-    14px `text-body` is the window's own size here, with no class, and its
-    12px `text-note` is `text-body`. Copied by name, the text came out 12px
-    and 10.5px.
 - **Find jobs is the website's Jobs page** (KAN-882, KAN-957, 2026-11-29;
   `src/find.tsx`, `src/find-filters.tsx`, `src/find-view.ts`). When the
   window has `Bridge.matches`, the start screen is Find jobs: every job
@@ -668,13 +697,16 @@ for a student, not from `dashboard_page.py`.
   reading that arrives late never moves the bar back. The share is rounded
   down: rounded, 79,700 of 80,000 read "100% used" while forms still
   filled. From 80% the bar turns amber and says "You're
-  close to today's limit."; at the cap a banner on top says when applying
-  works again. A Student run waits at the cap until it resets
-  (`rehearsal._after_the_limit`): its `paused_until` makes `run.paused`,
-  and the banner says when it starts again. A job that reached the cap
-  mid-form ends there and reads "Stopped at today's limit. Try again once
-  it resets" (Try again where its page is held), from UsageLimitHit's
-  "Usage limit reached" (before KAN-837, "Max usage limit hit").
+  close to today's limit." At the cap forms fill on without AI
+  (`ask-model.md`), and the Apply tab alone says so, over its lists
+  (`view.aiUp`): "Your AI usage is up. Form answers are not checked or
+  filled by AI, you should review them for accuracy." It stays, the usage
+  reset since, while a form filled so (`no_ai`) waits on the student. A
+  developer's run that waits at Claude's own limit
+  (`rehearsal._after_the_limit`: its `paused_until` makes `run.paused`) has
+  a banner on every page that says when it starts again; one refused
+  mid-drive (Claude fill) reads "Stopped at today's limit. Try again once it
+  resets", from UsageLimitHit's "Usage limit reached".
 - **Stop and Remove, one application at a time** (KAN-957, 2026-11-29;
   KAN-874's Stop applying in the header, for the whole run, until then).
   On the Apply tab, each application whose form is open has Stop
@@ -708,8 +740,9 @@ for a student, not from `dashboard_page.py`.
   one), and shows in no list while that run goes (`View.over`). A form still
   filling is taken only from a rehearsal's board: a live run looks for no
   Stop, and would send it.
-- **A job paused at the Usage cap hears Remove and Stop**
-  (`_after_the_limit`'s `ended`): it slept to the reset, so a run whose last
+- **A job paused at a developer's usage limit hears Remove and Stop**
+  (`_after_the_limit`'s `ended`; the Usage cap's wait too, till 2026-11-30):
+  it slept to the reset, so a run whose last
   waiting job was removed at the cap went on for hours and took no other
   job (live, 2026-11-29).
 - **A job the run can't take waits for it to end, in sight** (`run.later`,
@@ -815,7 +848,7 @@ for a student, not from `dashboard_page.py`.
   submitted.
 - **`src/view.ts`** turns `Dashboard.state()` into that pile and that list
   (`view`), names the pile in the heading (`headline`), says the Usage
-  cap in words (`limit`) and gives its bar's share and line (`usedShare`,
+  cap in words (`limit`, `aiUp`) and gives its bar's share and line (`usedShare`,
   `usageLine`). For the start screen it picks what Start runs
   (`chosen`: the ticked jobs, then a pasted link not ticked already) and
   says why there is no queue to tick (`queueNote`). A tile wins over its

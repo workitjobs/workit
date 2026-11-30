@@ -125,7 +125,7 @@ export function LiveForm({ job, control, bridge, frames, close, fail }: Props) {
         <Logo company={job.company} src={job.source} size="md" />
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold">{[job.company, job.role].filter(Boolean).join(" · ")}</div>
-          <p className="truncate text-note text-ink-meta">{control ? LIVE_FIX : job.ask === "captcha" ? LIVE_CAPTCHA : LIVE_WATCH}</p>
+          <p className="truncate text-detail text-ink-meta">{control ? LIVE_FIX : job.ask === "captcha" ? LIVE_CAPTCHA : LIVE_WATCH}</p>
         </div>
         {(job.held || job.ask === "captcha") && (
           <Button onClick={() => bridge.open(tile).catch((e: Error) => fail(e.message))}>
@@ -150,7 +150,7 @@ export function LiveForm({ job, control, bridge, frames, close, fail }: Props) {
             onContextMenu={(e) => e.preventDefault()}
           />
         ) : (
-          <p className="text-note text-ink-meta">{WAITING_FOR_SCREEN}</p>
+          <p className="text-ink-meta">{WAITING_FOR_SCREEN}</p>
         )}
         {menu && image.current && (
           <ul role="listbox" aria-label="Choices" style={place(image.current, menu)} className="absolute z-10 max-h-1/2 max-w-4/5 min-w-44 overflow-auto rounded-card border border-border bg-panel p-1.5 shadow-lift">
@@ -190,7 +190,7 @@ export function LiveForm({ job, control, bridge, frames, close, fail }: Props) {
           />
         )}
       </div>
-      {job.source.capture && <p className="border-t border-border px-5 py-2 text-note text-ink-meta">{LIVE_SLOW}</p>}
+      {job.source.capture && <p className="border-t border-border px-5 py-2 text-ink-meta">{LIVE_SLOW}</p>}
     </div>
   );
 }

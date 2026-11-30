@@ -71,6 +71,9 @@
   --text-label: 0.8125rem; /* 13px — field labels, links, social buttons */
   --text-label--line-height: 1.125rem;
   --text-label--font-weight: var(--font-weight-medium);
+  /* The window's own: 13px at the body's weight, a row's second line (a role, a status, a count). */
+  --text-detail: 0.8125rem;
+  --text-detail--line-height: 1.125rem;
   --text-body: 0.875rem; /* 14px — body copy, inputs, primary button */
   --text-body--line-height: 1.25rem;
   --text-subtitle: 1rem; /* 16px — work-history job titles */
@@ -92,15 +95,20 @@
   --bar: 3.25rem;
   --lights: 1.25rem;
 }
+/* A rem is 16px, as on the website, so a class copied from it has its size here too (2026-11-30: a rem of 14px made
+ * every size an eighth smaller). Text with no class is the website's body. */
 html,
 body {
   background: var(--color-app);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: 14px;
   -webkit-font-smoothing: auto;
   user-select: none;
   -webkit-user-select: none;
+}
+body {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 input,
 textarea {

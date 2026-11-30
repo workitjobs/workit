@@ -7,18 +7,20 @@ import { shortcut } from "./view.ts";
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "secondary" | "quiet" | "danger"; size?: "md" | "lg" };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "secondary" | "quiet" | "link" | "danger"; size?: "sm" | "md" | "lg" };
 
+// `sm` is a row's own button. `link` reads as a link, with a button's room to press.
 export function Button({ tone = "secondary", size = "md", className, ...props }: ButtonProps) {
   return (
     <button
       {...props}
       className={cx(
         "inline-flex cursor-pointer items-center justify-center gap-2 rounded-control font-medium whitespace-nowrap transition active:scale-98 disabled:cursor-default disabled:opacity-50",
-        size === "lg" ? "h-11 px-5 text-body" : "h-9 px-4",
+        size === "lg" ? "h-11 px-5 text-body" : size === "sm" ? "h-8 px-3 text-label" : "h-9 px-4",
         tone === "primary" && "bg-brand font-semibold text-on-brand hover:bg-brand-hover active:bg-brand-active",
         tone === "secondary" && "border border-border-surface bg-panel text-ink hover:bg-hover",
         tone === "quiet" && "text-ink-meta hover:bg-hover hover:text-ink",
+        tone === "link" && "text-brand-ink hover:bg-brand-tint",
         tone === "danger" && "bg-danger font-semibold text-on-brand hover:bg-danger/90",
         className,
       )}
@@ -26,11 +28,15 @@ export function Button({ tone = "secondary", size = "md", className, ...props }:
   );
 }
 
-// A list to pick one from, drawn as Find jobs' filters are: the system's own arrow replaced by theirs.
-export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+// A glyph to press, such as a close: a circle big enough to hit.
+export const GLYPH = "grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-ink-meta transition hover:bg-hover hover:text-ink active:scale-90";
+
+// A list to pick one from, drawn as Find jobs' filters are: the system's own arrow replaced by theirs. `className` is its
+// height and text, whole: the top bar's is larger.
+export function Select({ className = "h-9 text-label", ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <span className="relative inline-grid">
-      <select {...props} className={cx("h-9 cursor-pointer appearance-none rounded-control border border-border-surface bg-panel pr-8 pl-3 text-label hover:bg-hover", className)} />
+      <select {...props} className={cx("cursor-pointer appearance-none rounded-control border border-border-surface bg-panel pr-8 pl-3 hover:bg-hover", className)} />
       <CaretDownIcon aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-ink-meta" />
     </span>
   );

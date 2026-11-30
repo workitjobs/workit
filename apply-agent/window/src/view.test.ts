@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { MAYBE_APPLIED, addsJobs, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedJobs, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working } from "./view.ts";
+import { MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedJobs, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -204,12 +204,15 @@ test("the daily limit is said in words only from 80%, never as tokens", () => {
   const usage = (used: number) => ({ used, cap: 1000, resets_at: "2026-11-16T05:00:00Z" });
   assert.equal(limit(usage(799), at), "");
   assert.equal(limit(usage(800), at), "You're close to today's limit.");
-  // At the cap with no run paused (none going, or a reading before the run's pause shows), when applying works again.
-  assert.equal(limit(usage(1000), at), "You've reached today's limit. You can apply again from 05:00.");
-  assert.equal(limit(usage(1200), at), "You've reached today's limit. You can apply again from 05:00.");
+  // At the cap forms fill on without AI, which the Apply tab says: so long as it is, or one filled so still waits.
+  assert.equal(limit(usage(1000), at), "");
+  const filled = (no_ai?: boolean) => view({ tiles: [job({ tone: "ready", posting_url: "https://j/1", again: true, no_ai })], items: [] });
+  assert.deepEqual([usage(999), usage(1000), usage(1200), null].map((u) => aiUp(u, filled())), [false, true, true, false]);
+  assert.equal(aiUp(usage(0), filled(true)), true); // it reset since: the form is still not checked
+  assert.equal(aiUp(null, filled(true)), true);
 });
 
-test("a run Apply paused at the cap says so, with or without a usage reading", () => {
+test("a run paused at Claude's own limit says so, with or without a usage reading", () => {
   const at = (d: Date) => d.toISOString().slice(11, 16);
   const paused = { paused: true, reason: "usage cap", paused_until: "2026-11-16T05:30:00Z" };
   const words = "You've reached today's limit, so applying is paused. It starts again at 05:30.";
@@ -458,6 +461,7 @@ test("the Submit card lists only what Apply says it did: checked against the pro
     "Checked against your WorkIt profile",
     "Resume attached",
   ]);
+  assert.deepEqual(checks(job({ tone: "ready", asked: 22, verified: true, no_ai: true })), ["All 22 questions answered"]); // no AI checked it
   assert.deepEqual(checks(job({ tone: "ready", files: [{ label: "Unofficial transcript", name: "t.pdf" }] })), ["Every question answered"]);
   assert.deepEqual(checks(job({ tone: "ready", files: [{ label: "Upload your résumé", name: "r.pdf" }] })), ["Every question answered", "Resume attached"]);
 });
@@ -724,6 +728,13 @@ test("a job the run was given by another form of its link isn't in the queue too
   const v = view({ tiles: [job({ posting_url: "https://boards.greenhouse.io/embed/job_app?for=acme&token=4001", link: "https://jobs.lever.co/acme/1/" })], items: [] });
   const queue = ["https://job-boards.greenhouse.io/acme/jobs/4001", "https://jobs.lever.co/acme/1", "https://jobs.lever.co/acme/2"].map((url) => ({ url, company: "Acme" }));
   assert.deepEqual(inProgress(v, queue, 0).queued.map((j) => j.link), ["https://jobs.lever.co/acme/2"]);
+  // A Start just pressed: its jobs show at once, one of the WorkIt queue's once, with no Remove (no run takes it yet).
+  const starts = view({ tiles: [], items: [], run: { starting: [{ link: "https://q/1", company: "Acme", title: "Intern" }] } });
+  assert.equal(starts.running, false);
+  assert.deepEqual(
+    inProgress(starts, [{ url: "https://q/1", company: "Acme" }, { url: "https://q/2", company: "Beta" }], 0).queued.map((j) => [j.company, j.words, j.remove]),
+    [["Acme", "Starting…", undefined], ["Beta", "In your WorkIt queue", undefined]],
+  );
 });
 
 test("a job sent in again after it failed is still in the queue", () => {

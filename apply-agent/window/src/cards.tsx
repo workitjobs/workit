@@ -19,12 +19,12 @@ export function TodoCard(props: Props) {
         <Logo company={job.company} src={job.source} />
         <div className="min-w-0">
           <div className="font-semibold">{job.company}</div>
-          <div className="truncate text-note text-ink-meta">{job.role}</div>
+          <div className="truncate text-detail text-ink-meta">{job.role}</div>
         </div>
         {of > 1 && (
-          <div className="ml-auto flex items-center gap-1 text-note text-ink-meta">
+          <div className="ml-auto flex items-center gap-1 text-detail text-ink-meta">
             {at + 1} of {of}
-            <Button tone="quiet" className="h-7 px-2 text-note" onClick={skip}>
+            <Button tone="quiet" size="sm" onClick={skip}>
               Skip for now
             </Button>
           </div>
@@ -94,7 +94,7 @@ function Body(props: Props) {
 }
 
 const Title = ({ children }: { children: ReactNode }) => <h2 className="text-title">{children}</h2>;
-const Note = ({ children }: { children: ReactNode }) => <p className="mt-3 text-note text-ink-meta">{children}</p>;
+const Note = ({ children }: { children: ReactNode }) => <p className="mt-3 text-detail text-ink-meta">{children}</p>;
 
 const IN_CHROME = "Open in Chrome";
 const canLook = ({ job, look }: Props) => !!look && !!job.held && job.worker !== undefined;
@@ -127,7 +127,7 @@ function OpenForm({ label, chrome, ...props }: Props & Chrome & { label: string 
         {!chrome && inChrome}
       </div>
       {opened && (
-        <p role="status" className="mt-3 animate-pulse text-note text-ink-meta">
+        <p role="status" className="mt-3 animate-pulse text-ink-meta">
           {WAITING_IN_CHROME}
         </p>
       )}
@@ -267,7 +267,7 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
         <div className="mt-5 grid gap-1.5">
           {options.map((option, i) => (
             <Button key={option} disabled={busy} onClick={() => send(option)} className={cx("h-10 justify-start", picks.includes(option) ? picked : pickClass)}>
-              {i < 9 && <span className="w-4 text-note text-ink-meta">{i + 1}</span>}
+              {i < 9 && <span className="w-4 text-detail text-ink-meta">{i + 1}</span>}
               {option}
             </Button>
           ))}
@@ -359,7 +359,7 @@ function Approve(props: Props) {
       <p className="mt-1 text-ink-meta">We wrote this answer from your profile. Change anything you like.</p>
       {essays.map((essay, i) => (
         <div key={essay.question} className="mt-4">
-          <div className="mb-1.5 text-note font-semibold">{essay.question}</div>
+          <div className="mb-1.5 font-semibold">{essay.question}</div>
           {editing ? (
             <textarea
               autoFocus={i === 0}
@@ -529,19 +529,19 @@ function LetGo({ job, bridge, fail }: Props) {
   };
   if (step === "idle")
     return (
-      <button onClick={() => setStep("asking")} className="mt-5 block text-note text-ink-meta hover:text-ink hover:underline">
+      <Button tone="quiet" size="sm" className="mt-4 -ml-3" onClick={() => setStep("asking")}>
         Not applying to this one
-      </button>
+      </Button>
     );
   return (
-    <div role="group" aria-label="Not applying to this one" className="mt-5 flex flex-wrap items-center gap-2 text-note">
+    <div role="group" aria-label="Not applying to this one" className="mt-5 flex flex-wrap items-center gap-2">
       <span className="text-ink-meta">{step === "closing" ? "Closing…" : job.source.maybe_sent ? MAYBE_SENT : "Close this form without applying? Nothing gets submitted."}</span>
       {step === "asking" && (
         <>
-          <Button className="h-8 px-3 text-note" onClick={close}>
+          <Button size="sm" onClick={close}>
             Close it
           </Button>
-          <Button tone="quiet" className="h-8 px-3 text-note" onClick={() => setStep("idle")}>
+          <Button tone="quiet" size="sm" onClick={() => setStep("idle")}>
             Keep it
           </Button>
         </>
@@ -553,7 +553,7 @@ function LetGo({ job, bridge, fail }: Props) {
 // hands the link to Bridge.open, which opens only a file the tile or item lists.
 function OpenFile({ file }: { file: Sent }) {
   return (
-    <a href={file.link} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 font-medium text-brand-ink hover:underline">
+    <a href={file.link} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-label text-brand-ink hover:underline">
       {openLabel(file)}
       <ArrowSquareOutIcon className="size-3.5" />
     </a>
@@ -593,8 +593,8 @@ function Changed({ job }: Props) {
   if (!changed) return null;
   return (
     <div className="mt-4 rounded-card bg-surface px-3.5 py-3">
-      <div className="text-note font-semibold">{changed.heading}</div>
-      <ul className="mt-1.5 grid gap-1 text-note text-ink-muted">
+      <div className="font-semibold">{changed.heading}</div>
+      <ul className="mt-1.5 grid gap-1 text-ink-muted">
         {changed.lines.map((line, i) => (
           <li key={i}>{line}</li>
         ))}
@@ -612,14 +612,14 @@ function WhatWeFilled({ job }: Props) {
   if (!look.length && !rest.length) return null;
   return (
     <section className="mt-5 border-t border-border pt-4">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full cursor-pointer items-center gap-2 text-left">
-        <span className="font-semibold">What we filled</span>
-        <span className="text-note text-ink-meta">{look.length + rest.length} answers</span>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full cursor-pointer items-center gap-2 rounded-control py-1.5 text-left">
+        <span className="text-subtitle">What we filled</span>
+        <span className="text-detail text-ink-meta">{look.length + rest.length} answers</span>
         <CaretDownIcon className={cx("ml-auto size-4 text-ink-meta transition", !open && "-rotate-90")} />
       </button>
       {open && (
         <>
-          {look.length > 0 && <p className="mt-1 text-note text-ink-meta">Worth a look before you submit:</p>}
+          {look.length > 0 && <p className="mt-1 text-ink-meta">Worth a look before you submit:</p>}
           <ul className="mt-2 grid gap-2">
             {look.map((row, i) => (
               <Answer key={`look-${i}`} row={row} files={job.files} />
@@ -627,7 +627,7 @@ function WhatWeFilled({ job }: Props) {
             {all && rest.map((row, i) => <Answer key={`rest-${i}`} row={row} files={job.files} />)}
           </ul>
           {rest.length > 0 && (
-            <Button tone="quiet" className="mt-2 h-8 px-2 text-note" onClick={() => setAll(!all)}>
+            <Button tone="quiet" size="sm" className="mt-2 -ml-3" onClick={() => setAll(!all)}>
               {all ? "Show fewer" : `Show the other ${rest.length} answers`}
             </Button>
           )}
@@ -645,17 +645,17 @@ function Answer({ row, files }: { row: Row; files?: Sent[] }) {
   return (
     <li className={cx("rounded-card px-3.5 py-2.5", row.glance ? "border border-brand-pale bg-brand-tint" : "bg-surface")}>
       <div className="flex items-baseline gap-2">
-        <div className="min-w-0 text-note font-semibold">{row.question}</div>
-        {row.glance && <span className="ml-auto shrink-0 text-note text-brand-ink">{row.glance}</span>}
+        <div className="min-w-0 text-label font-semibold">{row.question}</div>
+        {row.glance && <span className="ml-auto shrink-0 text-note font-medium text-brand-ink">{row.glance}</span>}
       </div>
       <p className="mt-0.5 text-body whitespace-pre-line text-ink-muted">{more ? row.answer : short.text}</p>
       {short.cut && (
-        <button type="button" onClick={() => setMore(!more)} className="cursor-pointer text-note font-medium text-brand-ink">
+        <Button type="button" tone="link" size="sm" className="-ml-3" onClick={() => setMore(!more)}>
           {more ? "Show less" : "Show more"}
-        </button>
+        </Button>
       )}
       <div className="mt-0.5 flex items-baseline gap-3 text-note">
-        <span className="text-ink-faint">{FROM[row.from]}</span>
+        <span className="text-ink-meta">{FROM[row.from]}</span>
         {file && <OpenFile file={file} />}
       </div>
     </li>

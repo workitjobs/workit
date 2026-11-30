@@ -16,16 +16,23 @@ carries one. Each call names the kind's version: 1, or the one
 in place on the server. `essays.write` is at 2 (2026-11-20): an answer
 only the applicant can give is flagged `needs_applicant`, which version 1
 called `needs_lisul`. Its per-minute limit is waited out once; its daily Usage cap
-raises `UsageLimitHit`, which pauses the run until midnight UTC. It is
-also the run's usage (`Adapters.usage`, in the Student build and in a
-Developer checkout): `WorkItAsk.reading` reads `GET /apply-app/usage` and
-is limited from the moment `used` reaches `cap` until `resets_at`. Until
-then a rehearsal, the Student build's run, opens no form
-(`rehearsal._after_the_limit`), `apply run` starts no Application
-(`orchestrator._resume_at`), and the window shows the pause with its
-time. Before (2026-11-15), the Student build's usage was never limited: at
-the cap each link left opened its form, was refused at its first ask and
-ended paused, and nothing started it again. WorkIt not answering reads as
+raises `UsageLimitHit`. **A rehearsal, the Student build's run, goes on at
+the cap without AI** (`worker._Planned.without_ai`, 2026-11-30; it waited for
+the reset before any form opened): the Fill engine needs no AI, so every
+answer it has is filled, each question AI would write is the student's (a
+Missing fact, whose answer, or Skip, stays on that form: saved as a fact, an
+essay for one company filled the next one's, `asking.only_here`), and the Pre-submit review and its fixes are skipped. A fix
+whose second review is refused goes back to the plan's answer. Such a form
+is `no_ai` on its tile: the Apply tab warns, the Submit card drops "Checked
+against your WorkIt profile", and Auto-submit never sends it
+(`auto_submit.NO_AI`). A live run submits by itself, so it never goes on:
+the Application pauses, and `apply run` starts none until the reset
+(`orchestrator._resume_at`). `WorkItAsk.reading`, the run's usage
+(`Adapters.usage`, in the Student build and in a Developer checkout), reads
+`GET /apply-app/usage` and is limited, `capped` when the cap is the only
+limit, from the moment `used` reaches `cap` until `resets_at`. A developer's
+own limit (Claude's, on their plan) still holds a rehearsal
+(`rehearsal._after_the_limit`). WorkIt not answering reads as
 not limited, since the next ask reports it. In a rehearsal a reading that
 fails (a Developer checkout's `claude -p` logged out, or its probe
 refused) is no limit too: raised before the link's `try`, it ended the

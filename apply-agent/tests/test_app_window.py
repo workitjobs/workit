@@ -263,7 +263,10 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
     bridge = Bridge(board, WorkIt(workit.LIVE), start=start)
     bridge._window = window
     assert "error" in bridge.start([])
+    bridge._queued["https://jobs.lever.co/acme/1"] = {"company": "Acme", "title": "Intern"}
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"started": 1}
+    # On its way, in the window that has no run's board yet (the Apply tab).
+    assert board.state()["run"]["starting"] == [{"link": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}]
     # One run at a time: a start during it joins it as a link sent in does; this run takes none, so it waits.
     for _ in range(2):  # pressed twice: it waits once
         assert bridge.start(["https://jobs.lever.co/acme/2"]) == {"added": 0, "later": 1}
@@ -280,6 +283,7 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
             break
         threading.Event().wait(0.02)
     assert window.loaded[-1] == app_window.student_page(board)  # the idle board: the queue again
+    assert board.state()["run"]["starting"] == []
     bridge.start(["https://jobs.lever.co/acme/3"])
     for _ in range(100):
         if bridge.status()["said"]:

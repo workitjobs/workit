@@ -682,6 +682,9 @@ class Bridge:
             return {"added": len(links) - later, "later": later}
         self._running.set()
         self._said = ""
+        # Until the run has a board of its own, the window without one says which jobs are on their way (the Apply tab).
+        self._idle.logos(self._queued)
+        self._idle.run(starting=links)
         threading.Thread(target=self._run, args=(links,), daemon=True).start()
         return {"started": len(links)}
 
@@ -743,6 +746,7 @@ class Bridge:
         except Exception as error:
             self._said = f"The run stopped: {type(error).__name__}: {error}"
         finally:
+            self._idle.run(starting=[])
             self._running.clear()
             self.show_board(self._idle)
 

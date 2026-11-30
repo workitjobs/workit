@@ -42,6 +42,7 @@ export type View = {
   queued: number; // waiting to start
   full?: number; // the open-form cap, when every slot holds a form waiting on the student and jobs wait for one
   waiting: Waits[]; // those of them Apply names: Remove takes one out
+  starting: Waits[]; // what a Start pressed now is about to run, before its run has a board of its own
   later: Waits[]; // what waits for this run to end, and starts the next one: Remove takes one out too
   over: string[]; // the links of the jobs the student stopped: this run's, shown nowhere
   running: boolean; // a run's board; not the idle board
@@ -211,6 +212,7 @@ export function view(state: ApplyState): View {
     stopped: jobs.filter((j) => j.status === "stopped"),
     queued: state.run?.queued ?? 0,
     waiting: (state.run?.waiting ?? []).map(waits),
+    starting: (state.run?.starting ?? []).map(waits),
     later: (state.run?.later ?? []).map(waits),
     over,
     running: !!state.run?.mode,
@@ -288,7 +290,7 @@ function at(iso: string | null | undefined): number {
 export function checks(s: Shown): string[] {
   return [
     s.asked ? `All ${s.asked} questions answered` : "Every question answered",
-    s.verified && "Checked against your WorkIt profile",
+    s.verified && !s.no_ai && "Checked against your WorkIt profile",
     s.files?.some((f) => /r[eé]sum[eé]|\bcv\b/i.test(f.label ?? "")) && "Resume attached",
   ].filter((line): line is string => !!line);
 }
@@ -497,25 +499,27 @@ export function needsYou(todo: Job[], now: number): Need[] {
 // One job on the Apply tab: what it is doing, and its posting's address when that is a web link.
 // `letGo` and `remove` are what its Stop and its Remove name it by, when it has one; `job` is one with a form open, whose
 // live view it opens.
-export type Listed = { key: string; company: string; role: string; words: string; link?: string; letGo?: string; remove?: string; job?: Job; source: LogoFields };
+// `opens` is what its button that opens its to-do on home says, for one that waits on the student.
+export type Listed = { key: string; company: string; role: string; words: string; link?: string; letGo?: string; remove?: string; job?: Job; opens?: string; source: LogoFields };
 
 // A link the page may show: a web address only, since a run takes whatever link it is given.
 const web = (...links: (string | undefined)[]) => links.find((link) => /^https?:\/\/\S+$/i.test(link ?? ""));
 
 // The Apply tab. Filling Now: the forms being filled or checked. Needs You: those waiting on the student, as home
-// orders them. In the Queue: the run's jobs not started yet, which start by themselves, then those that wait for the
-// run to end, then the rest of the student's Auto Apply queue on WorkIt (`queue`), which they start. A queued job this
+// orders them. In the Queue: the jobs a Start just took, then the run's jobs not started yet, which start by themselves, then
+// those that wait for the run to end, then the rest of the student's Auto Apply queue on WorkIt (`queue`), which they start. A queued job this
 // run has had already is told by its jobKey, so it never shows twice, whatever form of its link the run was given; one
 // that ended shows on home or Applied instead.
 export function inProgress(v: View, queue: Queued[], now: number): { filling: Listed[]; needs: Listed[]; queued: Listed[] } {
   const row = (j: Job, words: string): Listed => ({ key: j.key, company: j.company, role: j.role, words, link: web(j.source.posting_url, j.source.link), letGo: j.letGo, job: j.letGo || j.held ? j : undefined, source: j.source });
   const asks = (j: Job) => [ASKS_IN_WORDS[j.ask!], ago(j.since, now)].filter(Boolean).join(" · ");
-  const had = new Set([...[...v.working, ...v.todo, ...v.applied, ...v.stopped].flatMap((j) => [j.source.link ?? "", j.source.posting_url ?? ""]), ...v.over, ...[...v.waiting, ...v.later].map((w) => w.link)].map(jobKey));
+  const had = new Set([...[...v.working, ...v.todo, ...v.applied, ...v.stopped].flatMap((j) => [j.source.link ?? "", j.source.posting_url ?? ""]), ...v.over, ...[...v.starting, ...v.waiting, ...v.later].map((w) => w.link)].map(jobKey));
   const waiting = (w: Waits, words: string): Listed => ({ key: w.link, company: w.company, role: w.role, words, link: web(w.link), remove: w.link, source: w.source });
   return {
     filling: v.working.map((j) => row(j, working(j, now))),
-    needs: v.todo.map((j) => row(j, asks(j))),
+    needs: v.todo.map((j) => ({ ...row(j, asks(j)), opens: j.ask === "submit" ? "Review and submit" : j.ask === "question" ? "Answer" : "See what it needs" })),
     queued: [
+      ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),
       ...v.waiting.map((w) => waiting(w, "Waiting to start")),
       ...v.later.map((w) => waiting(w, "Starts when this run ends")),
       ...queue
@@ -578,15 +582,17 @@ export const usedShare = (usage: Usage) => (usage.cap > 0 ? Math.min(100, Math.f
 export const usageLine = (usage: Usage, at: (resets: Date) => string = clock) =>
   `${usedShare(usage)}% used · resets at ${at(new Date(usage.resets_at))}`;
 
-// Today's model use against the Usage cap, in words beside the bar: nothing under 80%. A run paused at the cap says so,
-// and when it goes on, from /state (the run waits for the reset: rehearsal._after_the_limit); a reading at the cap
-// with no run paused says when applying works again.
+// Today's model use against the Usage cap, in words beside the bar: from 80% of it, and nothing at the cap, where forms
+// fill on without AI (`aiUp`). A developer's run paused at Claude's own limit says so, and when it goes on.
 export function limit(usage: Usage | null, at: (resets: Date) => string = clock, run?: Run): string {
   if (run?.paused && run.paused_until) return pausedAt(new Date(run.paused_until), at);
-  if (!usage) return "";
-  if (usage.used >= usage.cap) return `You've reached today's limit. You can apply again from ${at(new Date(usage.resets_at))}.`;
-  return usage.used >= usage.cap * 0.8 ? "You're close to today's limit." : "";
+  return usage && usage.used < usage.cap && usage.used >= usage.cap * 0.8 ? "You're close to today's limit." : "";
 }
+
+// The Apply tab's warning: the usage is up, so forms fill without AI now, or one of these did and still waits on the
+// student (`no_ai`), the usage reset since.
+export const AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy.";
+export const aiUp = (usage: Usage | null, v: View) => (!!usage && usage.used >= usage.cap) || [...v.working, ...v.todo].some((j) => j.source.no_ai);
 
 // What Start runs: the queue's ticked jobs, then the pasted link if it is one and isn't ticked already.
 export function chosen(queue: Queued[], ticked: boolean[], pasted: string): string[] {

@@ -189,6 +189,7 @@ class Result:
     traceback: str = ""  # where a Failed Application's error came from, for its Repair request
     problems: tuple[str, ...] = ()  # answers the Pre-submit check found wrong, or a rehearsal couldn't fill
     drafted: tuple[tuple[str, str], ...] = ()  # (question, answer) Claude drafted into the Answer bank, in form order
+    no_ai: bool = False  # a rehearsal's AI was refused at the usage limit, so it went on without (_Planned.no_ai)
     named_facts: tuple[tuple[str, str], ...] = ()  # (question, Named fact) of each essay that names one, in form order
     briefs: tuple[tuple[str, str], ...] = ()  # (question, Recording brief) of each video link Lisul makes (apply.recording)
     named: tuple[str, str] = ("", "")  # the company and role the form's own page named (Claude fill)
@@ -311,6 +312,7 @@ def apply_to(
                 ledger.add(planned.posting.company, one_line(e.question.label),
                            e.plan.type if e.plan else essays.question_type(e.question), e.text,
                            story=e.plan.story if e.plan else "")
+    result.no_ai = planned.no_ai
     result.drafted = tuple((one_line(planned.wording(d.question)), d.shown) for d in planned.drafted)
     if result.filled is not None:
         result.listed, result.fixed = tuple(planned.listed()), tuple(planned.fixed)
@@ -478,6 +480,8 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                                                          posting, planned.text)
                         except stuck.Stopped:  # Resume: the answers stay as planned, and his from the page
                             go_on(page)
+                        except UsageLimitHit as hit:  # the answers stay as planned
+                            planned.without_ai(hit)
                     continue
                 problems += _unasked(filler, page, questions)
                 if planned.handoffs:  # filled but for what only Lisul may answer; no Claude call
@@ -497,8 +501,12 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                                               types=[e.plan.type for e in planned.written if e.plan], posting=posting) \
                         if planned.written or drafted else essays.profile_block(profile, posting)
                     reviewer = as_applicant(claude, profile)  # its reasons say the applicant's own pronouns
-                    found = review(reviewer, posting, questions, readback, sources, planned.text,
-                                   planned.own(), private.self_id(profile))
+                    try:
+                        found = review(reviewer, posting, questions, readback, sources, planned.text,
+                                       planned.own(), private.self_id(profile))
+                    except UsageLimitHit as hit:  # filled and not reviewed; a fix waiting for a second review goes (unfix)
+                        planned.without_ai(hit)
+                        found = Found(f"{one_line(q.label)}: not reviewed again" for q in questions if q.name in planned.trials)
                     found = backed_by_policies(found, questions, readback, profile, planned.text)
                     if self_fixed and attempt < attempts - 1 and planned.unfix(found):
                         continue  # a fix over a profile answer the next review still flags: the plan's answer again
@@ -508,9 +516,15 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                         # as city, state and country): it is filled in its place, and the form filled and
                         # reviewed again, before Lisul sees it as ready. Only what Apply can't fix reaches him.
                         stuck.doing("Fixing the answers the Pre-submit review found wrong")
-                        fixes = _self_fixes(found, lambda unfixed: ask_fix(
-                            reviewer, posting, questions, readback, unfixed, sources, planned.text, planned.own(),
-                            private.self_id(profile)).fixes)
+
+                        def asked(unfixed: list[str]) -> dict[str, str]:
+                            try:
+                                return ask_fix(reviewer, posting, questions, readback, unfixed, sources, planned.text,
+                                               planned.own(), private.self_id(profile)).fixes
+                            except UsageLimitHit as hit:  # what the review found stays, for the student to fix
+                                planned.without_ai(hit)
+                                return {}
+                        fixes = _self_fixes(found, asked)
                         if planned.fix(fixes, readback, found, trial=self_fixed < 1):
                             self_fixed += 1
                             continue
@@ -690,6 +704,7 @@ class _Planned:
     def __init__(self, posting, site, profile, claude, answered, approved, rehearse: bool, bank: AnswerBank, today: date,
                  on_files: Callable[[list[dict]], None] = lambda files: None,
                  on_missing: Callable[[tuple[str, ...], dict[str, dict], dict[str, bool], dict[str, str]], None] = lambda *heard: None):
+        asking.ONLY_HERE.pop(posting.url, None)
         self._on_files, self._shown_files = on_files, None
         self._on_missing = on_missing
         self.posting, self._site, self.profile, self.claude = posting, site, profile, claude
@@ -708,7 +723,9 @@ class _Planned:
         self._skipped: set[str] = set()
         self.left: set[str] = set()  # fields left blank on purpose: an N/A optional, a follow-up not called for
         self.lisuls: dict[str, object] = {}  # what Lisul put on a paused form's step before Resume, by name
-        self._yours: set[Question] = set()  # questions a Resume stopped Claude from answering: Lisul's, on the page
+        # Questions a Resume stopped Claude from answering, or AI was refused at the usage limit: Lisul's, on the page.
+        self._yours: set[Question] = set()
+        self.no_ai = False  # AI was refused at the usage limit (without_ai): the form isn't checked, or written, by it
         self.questions: list[Question] = []
         self.anyway = False  # Lisul pressed Fill it anyway: a failed Screener doesn't end it
         self._answers: dict = {}
@@ -886,6 +903,11 @@ class _Planned:
         except stuck.Stopped:
             self._to_lisul(planned.answers, planned.missing, new + to_draft)
             raise
+        except UsageLimitHit as hit:  # theirs to write: each is listed as a Missing fact, and no AI is asked it again here
+            self.without_ai(hit)
+            self._yours |= set(new)
+            asking.ONLY_HERE.setdefault(posting.url, set()).update(q.label.strip() for q in new + to_draft)
+            written, drafted = taken, []
         if self._approved is not None:
             written = essays.from_cell(self._approved, new)
         self.written += written
@@ -983,6 +1005,14 @@ class _Planned:
             for part in ("essays", "drafts", "missing", "optional", "high_stakes"):
                 setattr(planned, part, [m for m in getattr(planned, part) if m.name != q.name])
             planned.waiting.pop(q.name, None)
+
+    def without_ai(self, hit: UsageLimitHit) -> None:
+        """AI was refused at the usage limit. A rehearsal goes on without it: the engine's answers stay, the rest are
+        the student's, and nothing is reviewed, so Auto-submit never sends the form and the window says so (`no_ai`).
+        A live run submits by itself: it raises, and pauses till the reset."""
+        if not self._rehearse:
+            raise hit
+        self.no_ai = True
 
     def _to_lisul(self, answers: dict, missing: list[Question], questions: list[Question]) -> None:
         """A Resume stopped Claude before it answered `questions`: they are
@@ -1201,7 +1231,11 @@ class _Planned:
         label = q.label.strip()
         if label not in self.briefs:
             made = asking.to_make(q) in ("video", "submission")
-            found = made and recording.brief(self.claude, self.posting, q, self.profile, self.text or self.posting_text())
+            try:
+                found = made and recording.brief(self.claude, self.posting, q, self.profile, self.text or self.posting_text())
+            except UsageLimitHit as hit:
+                self.without_ai(hit)
+                found = None
             self.briefs[label] = found.shown() if found else ""
         return self.briefs[label]
 

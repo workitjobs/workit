@@ -1079,6 +1079,13 @@ class Dashboard:
             self._again.discard(worker)
             return asked
 
+    def ask_again(self, worker: int) -> None:
+        """Worker `worker`'s form fills again from the start: an answer kept on the form as it was (a file, one AI would
+        have given) is asked again. A saved one fills in the new form, so nothing asks it."""
+        with self._lock:
+            if url := self._captions[worker].get("posting_url"):
+                self._answered = {k: v for k, v in self._answered.items() if not k.startswith(f"{url}|")}
+
     def let_go_asked(self, worker: int) -> bool:
         with self._lock:
             asked = worker in self._letting_go
@@ -1468,8 +1475,9 @@ class Dashboard:
             captions = [dict(caption) for caption in self._captions]
             items = [dict(item) for item in reversed(self._items)]
             run = dict(self._run)
-            if "waiting" in run:  # each link not started yet, named as the queue or names_by named it
-                run["waiting"] = [{"link": link} | self._queued_job(link) for link in run["waiting"]]
+            for links in ("waiting", "starting"):  # each link not started yet, named as the queue or names_by named it
+                if links in run:
+                    run[links] = [{"link": link} | self._queued_job(link) for link in run[links]]
             run["later"] = [{"link": link} | self._queued_job(link) for link in self._later]
         # Paused until a usage limit resets (paused_until): the student's window says so, and when it goes on.
         run["paused"] = bool(run.get("paused_until"))

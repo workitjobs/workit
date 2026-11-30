@@ -265,7 +265,9 @@ def test_on_the_mac_the_bars_toolbar_comes_before_its_style(monkeypatch):
     buttons stay in the corner, above the header's line."""
     mac(monkeypatch)
     calls = []
-    native = SimpleNamespace(setToolbar_=lambda bar: calls.append(bar), setToolbarStyle_=lambda style: calls.append(style))
+    theme = SimpleNamespace(subviews=list)
+    native = SimpleNamespace(setToolbar_=lambda bar: calls.append(bar), setToolbarStyle_=lambda style: calls.append(style),
+                             contentView=lambda: SimpleNamespace(superview=lambda: theme))
     title_bar._unify(native, "toolbar")
     assert calls == ["toolbar", 3]
 
@@ -291,15 +293,20 @@ def test_on_the_mac_a_press_in_the_bar_moves_the_window_only_while_it_is_held(mo
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS lays the buttons out")
 def test_on_this_mac_the_buttons_are_on_the_headers_line_and_the_toolbar_goes_in_full_screen(monkeypatch):
-    """Fault: the buttons off the header's line or over its first word, or macOS's toolbar left over the header in full
-    screen, or gone for good after it."""
+    """Fault: the buttons off the header's line or over its first word (the header as tall as macOS 26's title bar, whose
+    buttons are above its middle), or macOS's toolbar over the header, taking its presses, or left there in full screen,
+    or gone for good after it."""
     import AppKit
     import WebKit
+
+    class TallTitleBar(AppKit.NSWindow):  # as in the built app, linked with the macOS 26 SDK: this Python is older
+        def contentLayoutRect(self):
+            return AppKit.NSMakeRect(0, 0, 1000, 700 - 66)
 
     AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
     style = (AppKit.NSWindowStyleMaskTitled | AppKit.NSWindowStyleMaskClosable | AppKit.NSWindowStyleMaskMiniaturizable
              | AppKit.NSWindowStyleMaskResizable)
-    native = AppKit.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
+    native = TallTitleBar.alloc().initWithContentRect_styleMask_backing_defer_(
         AppKit.NSMakeRect(0, 0, 1000, 700), style, AppKit.NSBackingStoreBuffered, False)
     native.setReleasedWhenClosed_(False)
     native.setFrame_display_(AppKit.NSMakeRect(0, 0, 1000, 700), False)
@@ -312,21 +319,26 @@ def test_on_this_mac_the_buttons_are_on_the_headers_line_and_the_toolbar_goes_in
         rects = [place(native.standardWindowButton_(which)) for which in range(3)]
         return rects[-1].origin.x + rects[-1].size.width, {700 - r.origin.y - r.size.height / 2 for r in rects}
 
+    def toolbar_hidden():
+        [bar] = title_bar._toolbar_views(native.contentView().superview())
+        return bar.isHidden()
+
     def told():
         [script] = view.configuration().userContentController().userScripts()
         return script.source()
 
     title_bar._join(SimpleNamespace(native=native, uid="uid"))
-    bar = 700 - native.contentLayoutRect().size.height
     end, lines = buttons()
-    assert native.frame().size.height == 700 and lines == {bar / 2}
-    assert f"'--bar', '{bar:g}px'" in told() and f"'--lights', '{end + title_bar.GAP:g}px'" in told()
+    [line] = lines
+    assert native.frame().size.height == 700 and line > 20  # the taller bar's, not the corner's
+    assert toolbar_hidden()
+    assert f"'--bar', '{2 * line:g}px'" in told() and f"'--lights', '{end + title_bar.GAP:g}px'" in told()
     post = AppKit.NSNotificationCenter.defaultCenter().postNotificationName_object_
     post(AppKit.NSWindowWillEnterFullScreenNotification, native)
     assert native.toolbar() is None and f"'--lights', '{title_bar.NO_LIGHTS}'" in told()
     post(AppKit.NSWindowDidExitFullScreenNotification, native)
     native.layoutIfNeeded()
-    assert buttons() == (end, lines) and f"'--lights', '{end + title_bar.GAP:g}px'" in told()
+    assert buttons() == (end, lines) and toolbar_hidden() and f"'--lights', '{end + title_bar.GAP:g}px'" in told()
 
 
 @pytest.mark.parametrize(("setting", "does"), [(None, ["zoom"]), ("Maximize", ["zoom"]), ("Fill", ["zoom"]),

@@ -52,6 +52,7 @@ export type Shown = {
   essays?: { question: string; text: string }[];
   written?: { name: string; label: string }[]; // each answer the AI wrote on the form, marked there (regenerate.form_of)
   flags?: { field: string; why: string }[];
+  no_ai?: boolean; // AI was refused at the usage limit: it wrote or checked none of the form, or only some
   verified?: boolean; // the Pre-submit check found every answer agrees with the profile
   files?: { label?: string; name?: string }[]; // each file the form was given, by the form's question for it
   answers?: Filled[]; // each answer the form was filled with (worker._Planned.listed): never a secret, a file by name
@@ -90,8 +91,9 @@ export type Run = {
   mode?: string; // "rehearsal" while a run goes; none on the idle board
   queued?: number;
   waiting?: Waiting[]; // the links not started yet, named as the queue named them
+  starting?: Waiting[]; // the links a Start just took, until its run has a board of its own
   later?: Waiting[]; // the links that wait for this run to end, and start the next one
-  paused?: boolean; // paused until a usage limit resets
+  paused?: boolean; // paused until a developer's own usage limit (Claude's) resets
   reason?: string; // why it's paused: "usage cap"
   paused_until?: string | null; // when it goes on (local time)
   cap?: number;

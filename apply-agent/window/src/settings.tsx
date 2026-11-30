@@ -6,9 +6,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { App, Legal, SettingsState } from "./bridge.ts";
 import { canReport, ReportForm } from "./report.tsx";
-import { Button, Select, cx, useDismiss } from "./ui.tsx";
+import { Button, GLYPH, Select, cx, useDismiss } from "./ui.tsx";
 
-const LINK = "inline-flex shrink-0 cursor-pointer items-center gap-1 text-note font-semibold text-brand-ink hover:underline";
+const LINK = "-mr-3 inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-control px-3 text-label font-semibold text-brand-ink hover:bg-brand-tint";
 
 // The settings, kept by the window itself: the top bar's Mode and the Settings page show and change the same ones.
 // Read once the app is there, and again as Settings opens or closes (`opened`).
@@ -53,11 +53,12 @@ function Level({ id, app, state, change, className }: { id: string; app: App; st
 export function Mode({ app, settings: { state, change } }: { app: App; settings: Kept }) {
   if (!state || state instanceof Error || !state.levels) return null; // it is on every page: never what breaks the window
   return (
-    <div className="ml-2 flex items-center gap-1">
-      <label htmlFor="mode" className="mr-1 text-note text-ink-meta max-lg:sr-only">
+    <div className="flex items-center gap-1">
+      <span aria-hidden className="mr-2 h-5 w-px bg-border-surface" />
+      <label htmlFor="mode" className="mr-1 text-detail text-ink-meta max-lg:sr-only">
         Mode
       </label>
-      <Level id="mode" app={app} state={state} change={change} className="text-note" />
+      <Level id="mode" app={app} state={state} change={change} className="h-8.5 font-medium" />
       <Levels state={state} />
     </div>
   );
@@ -100,7 +101,7 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
                   className="size-4.5 accent-brand"
                 />
               </Row>
-              <div className="grid gap-1 px-4 py-3 text-note text-ink-meta select-text">
+              <div className="grid gap-1 px-4 py-3 text-detail text-ink-meta select-text">
                 {state.claude.dropped && (
                   <p role="status" className="text-warning-deep">
                     {state.claude.dropped}
@@ -127,7 +128,7 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-8">
-      <h2 className="mb-2 text-note font-semibold text-ink-meta">{title}</h2>
+      <h2 className="mb-2.5 text-subtitle">{title}</h2>
       <div className="divide-y divide-border rounded-card border border-border bg-panel">{children}</div>
     </section>
   );
@@ -150,7 +151,7 @@ function Row({ label, id, beside, note, children, under }: { label: string; id?:
             )}
             {beside}
           </div>
-          {note && <p className="text-note text-ink-meta">{note}</p>}
+          {note && <p className="text-detail text-ink-meta">{note}</p>}
         </div>
         {children}
       </div>
@@ -174,16 +175,16 @@ function Levels({ state }: { state: SettingsState }) {
         title="What each level does"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={cx("grid size-6 cursor-pointer place-items-center rounded-full hover:bg-hover hover:text-ink", open ? "text-ink" : "text-ink-meta")}
+        className={cx(GLYPH, "-my-1.5", open && "text-ink!")}
       >
-        <InfoIcon className="size-4" />
+        <InfoIcon className="size-4.5" />
       </button>
       {open && (
         <div
           ref={panel}
           role="group"
           aria-label="What each level does"
-          className="absolute top-full left-1/2 z-5 mt-2 max-h-96 w-184 -translate-x-1/2 overflow-y-auto overscroll-none rounded-card border border-border bg-panel px-4 pb-4 text-note shadow-lift select-text"
+          className="absolute top-full left-1/2 z-5 mt-2 max-h-96 w-184 -translate-x-1/2 overflow-y-auto overscroll-none rounded-card border border-border bg-panel px-4 pb-4 text-detail shadow-lift select-text"
         >
           <table className="w-full table-fixed">
             <thead>
@@ -237,7 +238,7 @@ function Problem({ app }: { app: App }) {
           <>
             <ReportForm id="" label="Report a problem" app={app} open={open} at="mt-3" close={(said = "") => (setOpen(false), setSent(said))} />
             {!open && sent && (
-              <p role="status" className="mt-2 text-note text-ink-meta">
+              <p role="status" className="mt-2 text-ink-meta">
                 {sent}
               </p>
             )}
@@ -245,7 +246,7 @@ function Problem({ app }: { app: App }) {
         }
       >
         {!open && (
-          <Button className="h-8 px-3 text-note" onClick={() => (setOpen(true), setSent(""))}>
+          <Button size="sm" onClick={() => (setOpen(true), setSent(""))}>
             Report
           </Button>
         )}
@@ -279,7 +280,7 @@ function TermsAndPrivacy({ app, fail }: { app: App; fail: (message: string) => v
             {/* app_window.PRIVACY_NOTICE, the app's own words, as sign-in shows them. */}
             <div
               dangerouslySetInnerHTML={{ __html: legal.privacy }}
-              className="mt-3 text-note text-ink-muted select-text [&_.careful]:mt-2 [&_.careful]:rounded-control [&_.careful]:bg-warning-tint [&_.careful]:px-3 [&_.careful]:py-2 [&_.careful]:text-warning-deep [&_dl>div]:grid [&_dl>div]:grid-cols-[8rem_1fr] [&_dl>div]:gap-4 [&_dl>div]:border-t [&_dl>div]:border-border [&_dl>div]:py-3 [&_dt]:font-semibold [&_dt]:text-ink [&_summary]:mt-1 [&_summary]:cursor-pointer [&_summary]:text-brand-ink [&_ul]:mt-1 [&_ul]:grid [&_ul]:list-disc [&_ul]:gap-1 [&_ul]:pl-5"
+              className="mt-3 text-ink-muted select-text [&_.careful]:mt-2 [&_.careful]:rounded-control [&_.careful]:bg-warning-tint [&_.careful]:px-3 [&_.careful]:py-2 [&_.careful]:text-warning-deep [&_dl>div]:grid [&_dl>div]:grid-cols-[8rem_1fr] [&_dl>div]:gap-4 [&_dl>div]:border-t [&_dl>div]:border-border [&_dl>div]:py-3 [&_dt]:font-semibold [&_dt]:text-ink [&_summary]:mt-1 [&_summary]:cursor-pointer [&_summary]:text-brand-ink [&_ul]:mt-1 [&_ul]:grid [&_ul]:list-disc [&_ul]:gap-1 [&_ul]:pl-5"
             />
           </Opens>
           <Opens label="License" note="The agreement for using WorkIt Auto Apply.">
@@ -327,7 +328,7 @@ function Account({ app }: { app: App }) {
   return (
     <Section title="Account and data">
       <Row label="Sign Out" note="Signs WorkIt Auto Apply out of your WorkIt account on this Mac.">
-        <Button className="h-8 px-3 text-note" disabled={busy} onClick={() => act(() => app.sign_out?.())}>
+        <Button size="sm" disabled={busy} onClick={() => act(() => app.sign_out?.())}>
           Sign Out
         </Button>
       </Row>
@@ -336,7 +337,7 @@ function Account({ app }: { app: App }) {
         note="Deletes what WorkIt Auto Apply keeps on this Mac. Your WorkIt account, and what it holds, stays."
         under={
           asking && (
-            <div role="alertdialog" aria-labelledby="remove-title" className="mt-3 rounded-card bg-danger-tint p-4 text-note">
+            <div role="alertdialog" aria-labelledby="remove-title" className="mt-3 rounded-card bg-danger-tint p-4">
               <p id="remove-title" className="font-semibold">
                 Remove all of WorkIt Auto Apply's data from this Mac? This deletes:
               </p>
@@ -348,10 +349,10 @@ function Account({ app }: { app: App }) {
               </ul>
               <p className="mt-1.5">You can't undo this. WorkIt Auto Apply closes when it's done.</p>
               <div className="mt-3 flex gap-2">
-                <Button tone="danger" className="h-8 px-3 text-note" disabled={busy} onClick={() => act(() => app.remove_data?.())}>
+                <Button tone="danger" size="sm" disabled={busy} onClick={() => act(() => app.remove_data?.())}>
                   {busy ? "Removing…" : "Remove Everything"}
                 </Button>
-                <Button autoFocus className="h-8 px-3 text-note" disabled={busy} onClick={() => setAsking(false)}>
+                <Button autoFocus size="sm" disabled={busy} onClick={() => setAsking(false)}>
                   Cancel
                 </Button>
               </div>
@@ -360,13 +361,13 @@ function Account({ app }: { app: App }) {
         }
       >
         {!asking && (
-          <Button tone="danger" className="h-8 px-3 text-note" disabled={busy} onClick={() => (setAsking(true), setLine(""))}>
+          <Button tone="danger" size="sm" disabled={busy} onClick={() => (setAsking(true), setLine(""))}>
             Remove
           </Button>
         )}
       </Row>
       {line && (
-        <p role="status" className="px-4 py-3 text-note text-ink-meta select-text">
+        <p role="status" className="px-4 py-3 text-ink-meta select-text">
           {line}
         </p>
       )}

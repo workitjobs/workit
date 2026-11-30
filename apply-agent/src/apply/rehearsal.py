@@ -267,6 +267,7 @@ class Rehearsed:
     # (label, answer) of each answer that came after its step was saved without it (KAN-687): the hold fills each
     # on its own step once, through the window's in-place fill, and lists it as left blank till then.
     left_behind: tuple[tuple[str, object], ...] = ()
+    no_ai: bool = False  # AI was refused at the usage limit: it wrote or checked none of this form, or only some
     overridden: str = ""  # the student's reason to send it past the Pre-submit review's holds (Send anyway)
 
     def holding(self) -> str:
@@ -862,6 +863,7 @@ def rehearse(
                     if how != AGAIN:  # Fill again, or Fill it anyway
                         break
                     adapters.board.resumed(n)  # a Resume pressed for the fill before: the new fill never takes it
+                    getattr(adapters.board, "ask_again", lambda k: None)(n)
                     captured.clear()  # the new fill's form: what the last one showed is not what this one sends
                     adapters.board.update(n, resume=None)  # nor its offer: each pause offers its own
                     # Its place went while nothing of it waited on him (Fill it anyway with no page, an unconfirmed
@@ -988,9 +990,9 @@ def rehearse(
 
 
 def _after_the_limit(adapters: Adapters, ended: Callable[[], bool] = lambda: False) -> None:
-    """Wait while a usage limit holds (the Student build's is WorkIt's Usage cap, ask_model.WorkItAsk.reading), the
-    window saying until when. Without it, at the cap each link left opened its form, was refused at its first ask
-    and ended paused, never started again.
+    """Wait while a developer's own usage limit holds (Claude's, on their plan), the window saying until when.
+    WorkIt's Usage cap is no wait (`capped`, 2026-11-30): the Fill engine fills a form with no AI, so it goes on
+    without it (worker, `no_ai`).
 
     It never raises. A reading that fails (a Developer checkout's `claude -p` logged out, or its probe refused) is
     no limit: the form's own calls say what is wrong, inside the link's try. Raised here, before that try, the
@@ -1007,7 +1009,7 @@ def _after_the_limit(adapters: Adapters, ended: Callable[[], bool] = lambda: Fal
         except (SetupError, ClaudeError):
             break
         version = reading.bank_version
-        if not reading.limited:
+        if not reading.limited or reading.capped:
             break
         until = reading.resets_at or adapters.clock.now() + UNKNOWN_RESET_WAIT
         adapters.board.run(paused_until=until.isoformat(timespec="minutes"))
@@ -1289,7 +1291,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
         shot = site.screenshot()
         filled = Filled((), {}, {}, shot, html=site.html()) if shot or paused is None else paused
     _save_record(rehearsed, result, filled, adapters, shown)
-    board.update(n, status=rehearsed.outcome, line=rehearsed.line(), why=one_line(rehearsed.why),
+    board.update(n, status=rehearsed.outcome, line=rehearsed.line(), why=one_line(rehearsed.why), no_ai=rehearsed.no_ai,
                  filled=rehearsed.filled, asked=rehearsed.asked, missing=list(rehearsed.missing),
                  drafted=[f"{q} → {a}" for q, a in result.drafted], choices=result.choices, required=result.required,
                  where=result.where, history=list(history), blocked=bot_signals.BLOCKED in result.bot_signals,  # Open in my Chrome, on his press
@@ -1817,7 +1819,7 @@ def _summary(posting: Posting, result: Result, site: "_Kept", tokens: int, secon
         problems=tuple(map(str, result.problems)), questions=tuple(filled.questions) if filled else (),
         where=dict(result.where),
         legal=tuple((f.field, f.why) for f in result.verification.holds_submit) if result.verification else (),
-        left_behind=tuple(result.left_behind),
+        left_behind=tuple(result.left_behind), no_ai=result.no_ai,
     )
 
 

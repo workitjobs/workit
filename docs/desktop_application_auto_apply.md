@@ -189,11 +189,10 @@ profiles, and nothing of theirs changes.
    Worker's Chrome window to the front.
 4. Each form stops on its last page. The student checks it and presses
    Submit in the Worker's window. Apply writes the Tracker on WorkIt.
-5. At the Usage cap, the run pauses with "Today's model use is reached;
-   it resets at midnight UTC". The window always shows the use so far.
-   A Student run, a rehearsal, waits before its next form until the cap
-   resets (`rehearsal._after_the_limit`, KAN-837), and the window shows
-   the pause and when it goes on (`paused_until`).
+5. At the Usage cap, the run goes on without AI (2026-11-30; it waited for
+   the reset before, KAN-837): the Fill engine fills what it has, the
+   student writes the rest and checks it all, and the Apply tab warns them
+   (`apply-agent/docs/ask-model.md`). The window always shows the use so far.
 
 ### 3.3 The processes
 
