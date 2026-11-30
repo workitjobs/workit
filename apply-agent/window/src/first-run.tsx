@@ -12,6 +12,7 @@ import {
   SealCheckIcon,
   CheckIcon,
   CircleNotchIcon,
+  CopyIcon,
   GoogleChromeLogoIcon,
   ToggleRightIcon,
   MonitorIcon,
@@ -214,15 +215,13 @@ function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boole
         : state.stage === "developer"
           ? { title: "Turn on Developer mode", line: "Use the switch at the top right of the Extensions page, in the Chrome that opened." }
           : state.stage === "extension"
-            ? { title: "Add the extension's folder", line: "Drag the folder from Finder onto the Extensions page. Or click Load unpacked and pick it: its path is on your clipboard." }
+            ? { title: "Add the extension's folder", line: "Add it to the Extensions page in Chrome, one of two ways." }
             : { title: "Checking the extension…", line: "Auto Apply closes that window to save your setup, then checks that the extension answers." };
   return (
     <>
       <h1 className={H1}>{now.title}</h1>
       <p className={SUB}>{now.line}</p>
-      {state.running && state.stage === "extension" && folder && (
-        <p className="mt-[16px] rounded-[8px] bg-surface px-[12px] py-[8px] font-mono text-[12px] leading-[18px] break-all text-ink-muted select-text">{folder}</p>
-      )}
+      {state.running && !state.failed && !state.waiting && state.stage === "extension" && <FolderOptions folder={folder} />}
       {alert}
       {!state.running || state.failed ? (
         <div className="mt-[24px]">
@@ -251,5 +250,62 @@ function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boole
         </details>
       )}
     </>
+  );
+}
+
+// The extension step's two ways to add the folder, each its own option (2026-11-30, the user's ask: as one sentence
+// with an "Or" they read as one long instruction): drag it from Finder, or Load unpacked and paste its path, with
+// a Copy button on the path. The setup puts the path on the clipboard already; Copy is for a student who copied
+// something else since.
+function FolderOptions({ folder }: { folder: string }) {
+  const OPTION = "rounded-[8px] border border-border px-[14px] py-[12px]";
+  const TAG = "text-[12px] leading-[16px] font-semibold tracking-[0.04em] text-ink-meta uppercase";
+  return (
+    <div className="mt-[20px] flex flex-col gap-[10px]">
+      <div className={OPTION}>
+        <p className={TAG}>Option 1</p>
+        <p className="mt-[4px] text-[14px] leading-[20px] font-medium text-ink">Drag the folder</p>
+        <p className="mt-[2px] text-[14px] leading-[20px] text-ink-muted">Drag it from the Finder window that opened onto the Extensions page.</p>
+      </div>
+      <div className={OPTION}>
+        <p className={TAG}>Option 2</p>
+        <p className="mt-[4px] text-[14px] leading-[20px] font-medium text-ink">Load unpacked</p>
+        <p className="mt-[2px] text-[14px] leading-[20px] text-ink-muted">Click Load unpacked on the Extensions page, then paste this path.</p>
+        {folder && <CopyPath path={folder} />}
+      </div>
+    </div>
+  );
+}
+
+// The folder's path and a Copy button. The window is no secure page, so it has no navigator.clipboard: the copy
+// goes through a text box and execCommand, as live.tsx's does.
+function CopyPath({ path }: { path: string }) {
+  const [said, setSaid] = useState<"" | "copied" | "failed">("");
+  const copy = () => {
+    const box = document.createElement("textarea");
+    box.value = path;
+    box.setAttribute("readonly", "");
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.body.append(box);
+    box.select();
+    const done = document.execCommand("copy");
+    box.remove();
+    setSaid(done ? "copied" : "failed");
+    window.setTimeout(() => setSaid(""), 2000);
+  };
+  return (
+    <div className="mt-[10px] flex items-start gap-[8px] rounded-[8px] bg-surface py-[6px] pr-[6px] pl-[12px]">
+      <p className="min-w-0 flex-1 py-[2px] font-mono text-[12px] leading-[18px] break-all text-ink-muted select-text">{path}</p>
+      <button
+        type="button"
+        onClick={copy}
+        className="inline-flex h-[28px] shrink-0 cursor-pointer items-center gap-[6px] rounded-[6px] border border-border-surface bg-panel px-[10px] text-[13px] font-medium text-ink transition hover:bg-hover"
+      >
+        {said === "copied" ? <CheckIcon aria-hidden className="size-[14px] text-positive-ink" /> : <CopyIcon aria-hidden className="size-[14px]" />}
+        {said === "copied" ? "Copied" : said === "failed" ? "Select it instead" : "Copy"}
+      </button>
+      <span role="status" className="sr-only">{said === "copied" ? "Path copied" : ""}</span>
+    </div>
   );
 }

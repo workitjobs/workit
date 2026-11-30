@@ -369,7 +369,12 @@ docstring first.
   check (a browser icon at the start read as no extension at all); the
   left shows only what to do now, by `stage`, and one waiting line; the
   setup's own lines (paths, timings) show under "Show details" only when
-  the setup failed or waits on Try Again.
+  the setup failed or waits on Try Again. On the folder stage the two ways to add the
+  folder are two options of their own (drag it from the Finder window the
+  setup opened, or Load unpacked and paste its path), the path with a Copy
+  button (2026-11-30: as one sentence with an "Or" they read as one long
+  instruction). The window is no secure page, so Copy goes through a text
+  box and `execCommand`, as `live.tsx`'s copy does.
   The page asks `first_run` every
   1.5 s and calls `go_on` once the step is `ready`, showing "You're all set"
   till the Apply window loads. There is no mock: check either screen in
