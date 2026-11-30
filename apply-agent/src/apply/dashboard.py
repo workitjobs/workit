@@ -1079,6 +1079,13 @@ class Dashboard:
             self._again.discard(worker)
             return asked
 
+    def ask_again(self, worker: int) -> None:
+        """Worker `worker`'s form fills again from the start: an answer kept on the form as it was (a file, one AI would
+        have given) is asked again. A saved one fills in the new form, so nothing asks it."""
+        with self._lock:
+            if url := self._captions[worker].get("posting_url"):
+                self._answered = {k: v for k, v in self._answered.items() if not k.startswith(f"{url}|")}
+
     def let_go_asked(self, worker: int) -> bool:
         with self._lock:
             asked = worker in self._letting_go

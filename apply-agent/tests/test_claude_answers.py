@@ -2278,6 +2278,27 @@ def test_a_trial_fix_whose_second_review_is_refused_at_the_usage_limit_goes_back
     assert result.no_ai and result.status == "held" and not any(RELOCATE in p for p in result.problems)
 
 
+def test_only_what_ai_was_refused_is_kept_on_its_form_alone_and_only_till_it_is_planned_anew():
+    # Fault: the student's own facts are no longer saved at the usage limit, or an essay's answer still isn't after it.
+    claude, form = FakeClaude(essays={PROJECT: MICROMOUSE}), ResearchForm("Northwood Space")
+    posting, ask = Posting("p", "Northwood Space", "Intern", "https://jobs.example.com/example/1"), claude.ask_kind
+    drafted, fact = "Which testing framework do you like most?", "What is your manager's phone number?"
+    form.questions = form.questions + [Question("qd", drafted, "text", True), Question("qf", fact, "text", True)]
+    run_once = lambda: worker.apply_to(posting, form, Browser(), ApplicantProfile.load(PROFILE), claude, rehearse=True)
+
+    def refuse(kind, data):
+        raise UsageLimitHit(None)
+    claude.ask_kind = refuse
+    refused = run_once()
+    here = {q for q in refused.missing if asking.only_here(posting.url, q)}
+    claude.ask_kind = ask
+    written = run_once()
+
+    assert {drafted, fact} < set(refused.missing) and fact in written.missing
+    assert len(here) == 2 and here == set(refused.missing) - set(written.missing)  # the essay and the draft
+    assert not any(asking.only_here(posting.url, q) for q in here)
+
+
 @pytest.mark.parametrize("refused", ["presubmit.replan", "presubmit.fix"])
 def test_a_rehearsal_goes_on_when_the_usage_limit_refuses_a_second_look_at_its_answers(refused):
     # Fault: a filled form ends paused as AI is refused a replan or a fix, and what the review found is lost.

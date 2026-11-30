@@ -863,6 +863,7 @@ def rehearse(
                     if how != AGAIN:  # Fill again, or Fill it anyway
                         break
                     adapters.board.resumed(n)  # a Resume pressed for the fill before: the new fill never takes it
+                    getattr(adapters.board, "ask_again", lambda k: None)(n)
                     captured.clear()  # the new fill's form: what the last one showed is not what this one sends
                     adapters.board.update(n, resume=None)  # nor its offer: each pause offers its own
                     # Its place went while nothing of it waited on him (Fill it anyway with no page, an unconfirmed

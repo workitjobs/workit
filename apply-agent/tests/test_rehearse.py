@@ -66,6 +66,7 @@ from test_rippling_filler import RIPPLING_FORM, RIPPLING_URL
 from test_run_answers import profile_with
 
 from apply import (
+    asking,
     auto_submit,
     batch,
     essays,
@@ -205,6 +206,7 @@ def test_at_workits_usage_cap_a_form_fills_at_once_without_ai_and_its_ai_questio
         assert done.no_ai is board.captions[0]["no_ai"] is (name == "without")
         filled[name] = done
     theirs = set(filled["without"].missing) - set(filled["with"].missing)
+    assert all(asking.only_here(url, asked) for asked in theirs)  # never saved for another form (answers_tab)
     assert theirs == ({"Cover Letter"} if system == "greenhouse" else set())  # the form's one AI question
     assert filled["without"].filled == filled["with"].filled - len(theirs)  # every answer the engine had
     assert not filled["without"].problems and "review" not in filled["without"].why
@@ -1336,6 +1338,19 @@ def test_fill_again_from_the_window_fills_its_form_once_more_with_no_click_on_th
         submissions = fake.submissions
 
     assert filler.fills == 2 and submissions == []
+
+
+def test_fill_again_asks_again_what_was_kept_on_the_form_it_fills_anew(monkeypatch, tmp_path):
+    """Fault: an answer kept on the old form alone counts as answered, so the new form's question is hidden and blank."""
+    again = []
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    lisul_on_the_held_page(monkeypatch, lambda n: ["Fill again"] if n == 1 else [])
+    board = RecordingBoard()
+    board.ask_again = again.append
+    with FakeJobServer(ARC_FORM) as fake:
+        hold_until(fake, ApplicantProfile.load(profile_with(tmp_path)),
+                   lambda lines: sum("ready to submit" in line for line in lines) == 2, with_adapters={"board": board})
+    assert again == [0]
 
 
 class FailsOnce(Counted):

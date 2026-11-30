@@ -704,6 +704,7 @@ class _Planned:
     def __init__(self, posting, site, profile, claude, answered, approved, rehearse: bool, bank: AnswerBank, today: date,
                  on_files: Callable[[list[dict]], None] = lambda files: None,
                  on_missing: Callable[[tuple[str, ...], dict[str, dict], dict[str, bool], dict[str, str]], None] = lambda *heard: None):
+        asking.ONLY_HERE.pop(posting.url, None)
         self._on_files, self._shown_files = on_files, None
         self._on_missing = on_missing
         self.posting, self._site, self.profile, self.claude = posting, site, profile, claude
@@ -905,6 +906,7 @@ class _Planned:
         except UsageLimitHit as hit:  # theirs to write: each is listed as a Missing fact, and no AI is asked it again here
             self.without_ai(hit)
             self._yours |= set(new)
+            asking.ONLY_HERE.setdefault(posting.url, set()).update(q.label.strip() for q in new + to_draft)
             written, drafted = taken, []
         if self._approved is not None:
             written = essays.from_cell(self._approved, new)

@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from apply import cli, essays, home, regenerate, student, writing
+from apply import asking, cli, essays, home, regenerate, student, writing
 from apply import workit as workit_module
 from apply.adapters import SetupError
 from apply.answer_bank import AnswerBank
@@ -189,6 +189,28 @@ def test_neither_an_essay_facts_answer_nor_a_regenerates_context_goes_to_workit(
     assert workit.saved == [] and profile.facts().get("answered_questions") is None
     assert essays.TOLD == {"https://acme.example/1": {"What did the report cut?": "Twenty seconds"}}
     assert "Twenty seconds" not in home.story_bank() and "I ride their trains" in home.story_bank()
+
+
+def test_an_answer_ai_would_have_given_is_kept_on_its_form_alone_and_its_skip_is_forgotten(tmp_path, monkeypatch):
+    """Fault: an essay typed for Acme at the usage limit fills Beta's form, with no AI asked; an essay skipped there is
+    never asked, or written, again; or an ordinary answer is no longer saved."""
+    monkeypatch.setattr(student, "FILES", tmp_path / "files")
+    workit = WorkIt()
+    monkeypatch.setattr(student, "WorkIt", lambda: workit)
+    profile = ApplicantProfile({}, tmp_path, {}, saver=student.to_workit)
+    student.profile_from_workit(profile, workit)
+    answer = saving_answers(lambda: None, AnswersTab(AnswerBank(), profile))
+    why, acme = "Why do you want to work here?", {"company": "Acme", "posting_url": "https://acme.example/1"}
+    monkeypatch.setattr(asking, "ONLY_HERE", {acme["posting_url"]: {why, "Cover Letter"}})
+
+    assert answer(acme, why, "I love Acme's rockets.") == "Kept on this application only."
+    assert answer(acme, "Cover Letter", "") == "Skipped: this form leaves it blank."
+    assert workit.saved == [] and profile.facts().get("answered_questions") is None
+
+    answer(acme, "Notice period", "Two weeks")
+    assert profile.facts()["answered_questions"] == {"Notice period": "Two weeks"}
+    answer(acme | {"posting_url": "https://beta.example/1"}, why, "Beta is where I learned to code.")  # asked of them there
+    assert why in profile.facts()["answered_questions"]
 
 
 def test_apply_upload_sends_the_data_folders_own_files_and_never_test_persons(monkeypatch, capsys):

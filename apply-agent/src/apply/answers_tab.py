@@ -297,17 +297,21 @@ def saving_answers(tracker: Callable[[], object], tab: AnswersTab) -> Callable[[
     rehearsal's into his Applicant profile, for every form after, or, for
     what an essay asked him, in memory for that form's essays alone
     (essays.TOLD), never saved. A
-    bare date (From, To) is that form's alone: never saved by its label.
+    bare date (From, To) is that form's alone: never saved by its label. So is an
+    answer, or a Skip, AI would have given but for the usage limit (asking.only_here).
     The same for his answer typed on the held form itself (Board.typed).
     An empty answer is his Skip of an optional question (KAN-759): kept as
     an empty answer in his profile, so no later form asks it again. The
     window's `answer` in a Developer checkout's runs and a Student run's
     (apply.student.Runs) alike."""
     from apply import (  # imported here: essays imports the adapters, which import this module
+        asking,
         essays,
         on_page,
     )
     def answer(item: dict, question: str, text: str) -> str:
+        if asking.only_here(item.get("posting_url") or "", question):
+            return "Kept on this application only." if text.strip() else "Skipped: this form leaves it blank."
         if not text.strip():
             if question.startswith(essays.ASK) or on_page.bare(question):
                 return "Skipped: it's optional, so this form leaves it blank."

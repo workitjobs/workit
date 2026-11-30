@@ -1340,6 +1340,18 @@ def test_a_paused_form_goes_on_by_itself_once_its_last_answer_is_on_the_page():
         assert board.resumed(0) and not board.resumed(0)  # then it goes on, once
 
 
+def test_a_form_filled_again_asks_again_what_was_answered_on_it_and_no_other_forms():
+    with Dashboard(2, FakeFrames({}), answer=lambda *a: "Kept on this application only.") as board:
+        for k in (0, 1):
+            board.update(k, company=f"C{k}", posting_url=f"https://j/{k}", status="ready to submit", missing=["Why us?"])
+            post_answer(board, board.state()["items"][0], "Why us?", "Because")
+        board.ask_again(0)
+        board.update(0, company="C0", posting_url="https://j/0", status="filling")
+        board.update(0, status="ready to submit", missing=["Why us?"])
+        board.update(1, status="ready to submit", missing=["Why us?"])
+        assert {i["company"]: i["questions"] for i in board.state()["items"]} == {"C0": ["Why us?"], "C1": []}
+
+
 def test_a_form_that_pauses_on_questions_answered_while_it_filled_goes_on_once_and_never_loops():
     """KAN-981: a form asks its Missing facts while it fills. Fault: answered then, it pauses on them with no question
     left to answer, and waits for a Resume nobody knows to press; or it goes on and pauses, over and over, on an
