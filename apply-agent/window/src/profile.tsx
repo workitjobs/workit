@@ -59,7 +59,7 @@ export function NeedsYouAnswers({ view, onView, bridge }: { view: BankView; onVi
       under={`${answered.length} ${answered.length === 1 ? "answer" : "answers"}`}
     >
       {editing === null && error && (
-        <p role="alert" className="mt-4 text-body text-danger">
+        <p role="alert" className="mt-4 text-note text-danger">
           {error}
         </p>
       )}
@@ -148,7 +148,7 @@ function Facts({ card }: { card: FactCard }) {
 function Fact({ label, value, records }: Shown) {
   return (
     <div className={cx("min-w-0 select-text", (records || value.length > 60) && "col-span-2")}>
-      <dt className="text-body text-ink-meta">{label}</dt>
+      <dt className="text-note text-ink-meta">{label}</dt>
       <dd className="mt-0.5 break-words whitespace-pre-line text-ink">
         {records ? (
           <ul className="mt-1.5 grid gap-4">
@@ -174,7 +174,7 @@ function Record({ name, line, dates, text }: Entry) {
     <li className="rounded-card bg-surface px-4 py-3">
       <div className="flex items-baseline justify-between gap-4">
         <p className="min-w-0 font-medium">{name}</p>
-        {dates && <p className="shrink-0 text-body text-ink-meta">{dates}</p>}
+        {dates && <p className="shrink-0 text-note text-ink-meta">{dates}</p>}
       </div>
       {line && <p className="text-ink-muted">{line}</p>}
       {text && (

@@ -91,7 +91,7 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
                 <FactCards cards={cards.filter((c) => part.cards.includes(c.key))} />
                 {part.key === "files" && <StockAnswers view={got} />}
                 {part.key === "files" && <StyleCard voice={got.voice ?? ""} />}
-                <p className="px-1 text-body text-ink-meta">From WorkIt, read again at each Start. Change it on WorkIt, in {part.where}.</p>
+                <p className="px-1 text-note text-ink-meta">From WorkIt, read again at each Start. Change it on WorkIt, in {part.where}.</p>
               </div>
             )}
           </div>
@@ -203,7 +203,7 @@ function AnswerBank({ view, onView, bridge }: { view: BankView; onView: (view: B
           </Button>
         )}
         {editing === null && error && (
-          <p role="alert" className="mt-4 text-body text-danger">
+          <p role="alert" className="mt-4 text-note text-danger">
             {error}
           </p>
         )}

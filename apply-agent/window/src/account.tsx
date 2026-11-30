@@ -62,7 +62,7 @@ export function AccountMenu({ app, onSettings, settings, fail }: { app: App; onS
                 <p className="truncate font-semibold" title={who.name}>
                   {who.name}
                 </p>
-                <p className="truncate text-body text-ink-meta" title={who.email}>
+                <p className="truncate text-note text-ink-meta" title={who.email}>
                   {who.email}
                 </p>
               </div>
@@ -70,12 +70,12 @@ export function AccountMenu({ app, onSettings, settings, fail }: { app: App; onS
           )}
           <div role="menu" aria-label="Account">
             {app.settings_state && (
-              <Item icon={<GearIcon className="size-[18px]" />} on={settings} press={() => (setOpen(false), onSettings())}>
+              <Item icon={<GearIcon className="size-4.5" />} on={settings} press={() => (setOpen(false), onSettings())}>
                 Settings
               </Item>
             )}
             {app.sign_out && (
-              <Item icon={<SignOutIcon className="size-[18px]" />} disabled={leaving} press={signOut}>
+              <Item icon={<SignOutIcon className="size-4.5" />} disabled={leaving} press={signOut}>
                 {leaving ? "Signing Out…" : "Sign Out"}
               </Item>
             )}
@@ -93,7 +93,7 @@ function Item({ icon, on, disabled, press, children }: { icon: ReactNode; on?: b
       aria-current={on ? "page" : undefined}
       disabled={disabled}
       onClick={press}
-      className={cx("flex w-full cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5 text-left hover:bg-hover disabled:cursor-default disabled:opacity-50", on && "bg-hover")}
+      className={cx("flex w-full cursor-pointer items-center gap-2.5 rounded-control px-2 py-2 text-left hover:bg-hover disabled:cursor-default disabled:opacity-50", on && "bg-hover")}
     >
       {icon}
       {children}
@@ -110,8 +110,8 @@ function Avatar({ who, photo }: { who: Who | null; photo: string | null }) {
     .slice(0, 2)
     .toUpperCase();
   return (
-    <span aria-hidden className="grid size-[36px] shrink-0 place-items-center overflow-hidden rounded-full bg-brand-tint text-[13px] font-semibold text-brand">
-      {photo ? <img src={photo} alt="" className="size-full object-cover" /> : initials || <UserIcon className="size-[18px]" />}
+    <span aria-hidden className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-tint text-label font-semibold text-brand">
+      {photo ? <img src={photo} alt="" className="size-full object-cover" /> : initials || <UserIcon className="size-4.5" />}
     </span>
   );
 }

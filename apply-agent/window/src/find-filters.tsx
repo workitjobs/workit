@@ -51,7 +51,7 @@ import {
   type Option,
   type PayPer,
 } from "./find-view.ts";
-import { Button, cx, useDismiss } from "./ui.tsx";
+import { Button, GLYPH, cx, useDismiss } from "./ui.tsx";
 
 export const STYLE_ICON: Record<string, Icon> = { onsite: BuildingOfficeIcon, hybrid: ArrowsLeftRightIcon, remote: LaptopIcon };
 const LEVEL_ICON: Record<string, Icon> = { new_grad: BackpackIcon, experienced: SealCheckIcon };
@@ -146,7 +146,7 @@ export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filt
   );
 }
 
-const ROW = "flex w-full cursor-pointer items-center justify-between gap-3 rounded-control px-2 py-1.5 text-left text-label hover:bg-hover";
+const ROW = "flex w-full cursor-pointer items-center justify-between gap-3 rounded-control px-2 py-2 text-left hover:bg-hover";
 
 // A filter's button and the list it opens: a press outside or Escape closes it. A closed one with a pick takes the
 // brand tint.
@@ -310,7 +310,7 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
     >
       <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
         <h2 className="text-subtitle">All Filters</h2>
-        <button aria-label="Close" className="cursor-pointer rounded-control p-1 text-ink-meta hover:bg-hover hover:text-ink" onClick={close}>
+        <button aria-label="Close" className={cx(GLYPH, "-mr-1.5")} onClick={close}>
           <XIcon className="size-4" />
         </button>
       </div>

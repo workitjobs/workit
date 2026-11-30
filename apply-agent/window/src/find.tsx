@@ -23,7 +23,7 @@ import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "
 import type { App, Filters, Match, MatchPage, Sort } from "./bridge.ts";
 import { FilterRow, STYLE_ICON } from "./find-filters.tsx";
 import { ago, facts, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, stageMark, STEPS, tier, topPicks, type List, type RunStage } from "./find-view.ts";
-import { Button, Logo, cx } from "./ui.tsx";
+import { Button, GLYPH, Logo, cx } from "./ui.tsx";
 import { jobKey, notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
@@ -221,14 +221,14 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     );
   };
   const showHidden = (
-    <button className="cursor-pointer text-note font-medium text-brand hover:text-brand-hover" onClick={() => setHidden(new Set())}>
+    <Button tone="link" size="sm" onClick={() => setHidden(new Set())}>
       {hid === 1 ? "Show the job you hid" : `Show the ${hid} jobs you hid`}
-    </button>
+    </Button>
   );
   return (
     <div className="pb-24" onClickCapture={(e) => (e.target as Element).closest("a[target=_blank]") && (away.current = true)}>
       {/* The search and filters stay in reach while the list scrolls under them, below the window's own header. */}
-      <div className="sticky top-(--bar) z-5 -mx-6 bg-app px-6 pt-3 pb-4">
+      <div className="sticky top-(--bar) z-5 -mx-6 bg-app px-6 pt-3 pb-2">
         <div className="flex items-center gap-2.5">
           <label className="flex h-10 flex-1 items-center gap-2 rounded-full border border-border-surface bg-panel px-4 text-ink-meta focus-within:border-brand">
             <MagnifyingGlassIcon className="size-4" />
@@ -243,7 +243,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
         <FilterRow app={app} filters={filters ?? NO_FILTERS} set={setFilters} sort={sort} setSort={setSort} />
       </div>
       {why && (
-        <p role="alert" className="mb-3 rounded-card border border-border bg-panel px-4 py-3 text-note text-ink-meta">
+        <p role="alert" className="mb-3 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
           {why}
         </p>
       )}
@@ -253,12 +253,12 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
         </p>
       )}
       {(!list || shown.length > 0) && !error && (
-        <div className="mb-2.5 flex min-h-5 items-center justify-between text-note text-ink-meta">
+        <div className="mb-2 flex min-h-8 items-center justify-between text-ink-meta">
           <span role="status">{!list && (!slow ? "Finding jobs that fit you…" : sort === "match" ? "Still scoring jobs against your experience. The first search can take up to a minute." : "Still reading the newest jobs.")}</span>
           {top.length > 0 && (
-            <button className="flex cursor-pointer items-center gap-1 font-medium text-brand hover:text-brand-hover" onClick={() => setPicked(new Map([...picked, ...top.map((j): [string, Match] => [j.url, j])]))}>
-              <LightningIcon className="size-3.5" /> Add my top 5
-            </button>
+            <Button tone="link" size="sm" className="-mr-3" onClick={() => setPicked(new Map([...picked, ...top.map((j): [string, Match] => [j.url, j])]))}>
+              <LightningIcon className="size-4" /> Add my top 5
+            </Button>
           )}
         </div>
       )}
@@ -319,11 +319,11 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
               </span>
             ))}
           </span>
-          <span className="min-w-0 text-note text-ink-faint">
+          <span className="min-w-0 text-detail text-ink-faint">
             <b className="block text-body text-on-brand">{ready.length === 1 ? "1 job ready" : `${ready.length} jobs ready`}</b>
             We fill them out. You check each one and press Submit.
           </span>
-          <button className="ml-auto cursor-pointer px-2 text-note text-ink-faint hover:text-on-brand" onClick={() => setPicked(new Map())}>
+          <button className="ml-auto h-11 cursor-pointer rounded-control px-4 font-medium text-on-brand/80 hover:bg-on-brand/12 hover:text-on-brand" onClick={() => setPicked(new Map())}>
             Clear
           </button>
           <Button tone="primary" size="lg" disabled={starting} onClick={start}>
@@ -382,7 +382,7 @@ const Card = memo(function Card({ job, picked, stage, mark, toggle, hide, open }
             </h3>
             <div className="truncate text-body">{job.company}</div>
           </div>
-          <button title="Not interested" aria-label={`Not interested: ${job.title}`} className="cursor-pointer rounded-control p-1 text-ink-meta hover:bg-hover hover:text-ink" onClick={(e) => (e.stopPropagation(), hide(job))}>
+          <button title="Not interested" aria-label={`Not interested: ${job.title}`} className={cx(GLYPH, "-mt-1 -mr-1")} onClick={(e) => (e.stopPropagation(), hide(job))}>
             <XIcon className="size-4" />
           </button>
         </div>

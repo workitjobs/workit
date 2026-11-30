@@ -49,14 +49,14 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
         </p>
       )}
       {ended && !v.running && (
-        <p role="alert" className="mt-4 text-warning-deep">
+        <p role="alert" className="mt-4 rounded-card bg-warning-tint px-4 py-3 text-warning-deep">
           {ended}
         </p>
       )}
       {v.stopped.length > 0 && (
-        <button onClick={() => acts.open("")} className="mt-2 cursor-pointer self-start font-semibold text-brand-ink hover:underline">
+        <Button tone="link" className="mt-2 -ml-4 self-start" onClick={() => acts.open("")}>
           {v.stopped.length === 1 ? "1 application didn't go through. See why" : `${v.stopped.length} applications didn't go through. See why`}
-        </button>
+        </Button>
       )}
     </>
   );
@@ -64,10 +64,10 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
     return (
       <>
         {top}
-        <p className="mt-2 text-body text-ink-meta">
+        <p className="mt-2 text-ink-meta">
           This page shows applications you are applying to and your queue. Nothing has been added,{" "}
           {add ? (
-            <button onClick={add} className="cursor-pointer font-semibold text-brand-ink hover:underline">
+            <button onClick={add} className="cursor-pointer font-semibold text-brand-ink underline-offset-2 hover:underline">
               go apply to some jobs
             </button>
           ) : (
@@ -100,10 +100,10 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
           ))}
         </ul>
       ) : (
-        !(queue instanceof Error) && <p className="text-note text-ink-meta">{queue === null ? "Reading your Auto Apply queue…" : "Your queue is empty."}</p>
+        !(queue instanceof Error) && <p className="text-ink-meta">{queue === null ? "Reading your Auto Apply queue…" : "Your queue is empty."}</p>
       )}
       {queue instanceof Error && (
-        <p role="alert" className="mt-2 text-note text-ink-meta">
+        <p role="alert" className="mt-2 text-ink-meta">
           We couldn't read your Auto Apply queue on WorkIt.
         </p>
       )}
@@ -123,7 +123,7 @@ const columns = (most: number) => {
   return `repeat(auto-fill, minmax(max(15rem, calc((100% - ${across - 1}rem) / ${across} - 1px)), 1fr))`;
 };
 
-const Heading = ({ title, count }: { title: string; count: number }) => <h2 className="mt-8 mb-2 text-note font-semibold text-ink-meta">{count ? `${title} (${count})` : title}</h2>;
+const Heading = ({ title, count }: { title: string; count: number }) => <h2 className="mt-8 mb-2.5 text-subtitle">{count ? `${title} (${count})` : title}</h2>;
 
 const nameOf = (job: Listed) => [job.company, job.role].filter(Boolean).join(", ");
 
@@ -134,9 +134,9 @@ function Title({ job }: { job: Listed }) {
   return (
     <div className="min-w-0 flex-1">
       {job.role && <div className="truncate font-semibold">{job.company}</div>}
-      <div className="truncate text-note">
+      <div className="truncate text-label">
         {job.link ? (
-          <a href={job.link} target="_blank" rel="noreferrer noopener" title={`${title}: open the posting`} className="font-medium text-brand-ink hover:underline">
+          <a href={job.link} target="_blank" rel="noreferrer noopener" title={`${title}: open the posting`} className="inline-block max-w-full truncate py-0.5 align-bottom text-brand-ink hover:underline">
             {title}
           </a>
         ) : (
@@ -172,10 +172,10 @@ function Tile({ job, screen, bridge, look, open, fail }: Acts & { job: Listed; s
         {screen ? (
           <img src={screen} alt="" draggable={false} className="size-full object-contain object-top" />
         ) : (
-          <span className={cx("grid size-full place-items-center px-4 text-center text-note text-ink-meta", form && "animate-pulse")}>{form ? LIVE_OPENING : NO_FORM_OPEN}</span>
+          <span className={cx("grid size-full place-items-center px-4 text-center text-ink-meta", form && "animate-pulse")}>{form ? LIVE_OPENING : NO_FORM_OPEN}</span>
         )}
         {form && look && (
-          <span className={cx("absolute right-2 bottom-2 rounded-control px-2.5 py-1 text-note font-semibold shadow-lift", yours ? "bg-brand text-on-brand" : "bg-panel text-ink opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100")}>
+          <span className={cx("absolute right-2 bottom-2 rounded-control px-3 py-1.5 text-label font-semibold shadow-lift", yours ? "bg-brand text-on-brand" : "bg-panel text-ink opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100")}>
             {yours ? "Fix here" : "Watch"}
           </span>
         )}
@@ -185,26 +185,26 @@ function Tile({ job, screen, bridge, look, open, fail }: Acts & { job: Listed; s
         <Title job={job} />
       </div>
       <div className="flex min-h-11 items-center justify-between gap-2 py-1 pr-1.5 pl-3">
-        <span className="min-w-0 truncate text-note text-ink-meta">{step === "ending" ? "Stopping…" : job.words}</span>
+        <span className="min-w-0 truncate text-detail text-ink-meta">{step === "ending" ? "Stopping…" : job.words}</span>
         {job.opens && (
-          <Button className="ml-auto h-8 px-3" onClick={() => open(job.key)} aria-label={`${job.opens}: ${named}`}>
+          <Button size="sm" className="ml-auto" onClick={() => open(job.key)} aria-label={`${job.opens}: ${named}`}>
             {job.opens}
           </Button>
         )}
         {job.letGo && (
-          <Button tone="quiet" className="h-8 px-2 text-note" disabled={step !== "idle"} onClick={() => setStep("asking")} aria-label={`Stop applying: ${named}`}>
+          <Button tone="quiet" size="sm" disabled={step !== "idle"} onClick={() => setStep("asking")} aria-label={`Stop applying: ${named}`}>
             <StopCircleIcon className="size-4" /> Stop
           </Button>
         )}
       </div>
       {step === "asking" && job.letGo && (
-        <div role="group" aria-label={`Stop applying: ${named}`} className="border-t border-border px-3 py-2.5 text-note">
+        <div role="group" aria-label={`Stop applying: ${named}`} className="border-t border-border px-3 py-3">
           <p className="text-ink-meta">{form?.source.maybe_sent ? MAYBE_SENT : `Stop applying to ${job.company}? Its form closes and nothing gets submitted.`}</p>
           <div className="mt-2 flex gap-2">
-            <Button tone="primary" className="h-8 px-3 text-note" onClick={() => end(bridge.letGo(job.letGo!))}>
+            <Button tone="primary" size="sm" onClick={() => end(bridge.letGo(job.letGo!))}>
               Stop applying
             </Button>
-            <Button tone="quiet" className="h-8 px-3 text-note" onClick={() => setStep("idle")}>
+            <Button tone="quiet" size="sm" onClick={() => setStep("idle")}>
               Keep going
             </Button>
           </div>
@@ -221,9 +221,9 @@ function Waiting({ job, bridge, fail }: Pick<Acts, "bridge" | "fail"> & { job: L
     <li className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-0">
       <Logo company={job.company} src={job.source} size="md" />
       <Title job={job} />
-      <span className="shrink-0 text-right text-note text-ink-meta">{step === "ending" ? "Removing…" : job.words}</span>
+      <span className="shrink-0 text-right text-detail text-ink-meta">{step === "ending" ? "Removing…" : job.words}</span>
       {job.remove && (
-        <Button tone="quiet" className="h-8 px-2 text-note" disabled={step !== "idle"} onClick={() => end(bridge.remove(job.remove!))} aria-label={`Remove: ${nameOf(job)}`}>
+        <Button tone="quiet" size="sm" className="-mr-3" disabled={step !== "idle"} onClick={() => end(bridge.remove(job.remove!))} aria-label={`Remove: ${nameOf(job)}`}>
           <XIcon className="size-4" /> Remove
         </Button>
       )}

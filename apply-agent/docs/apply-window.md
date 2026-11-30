@@ -235,12 +235,23 @@ docstring first.
   the header: there the word Mode is for screen readers only and the tabs
   are tighter, and with the developer's To-dos the tabs' icons go in any
   window below the default width (1280 px).
-- **The top bar has the website's sizes** (2026-11-30), in pixels, since a
-  rem here is 14px: the name 16px, each tab 14px with an 18px icon
-  (`app.tsx`'s `Tab`, colored as `side-nav.tsx`'s items), the photo 36px,
-  and the profile menu's rows 14px. Its rule is an inset shadow: a border
-  takes a pixel off the bar, and its content sat half a pixel above the
-  Mac's buttons.
+- **The window has the website's sizes** (2026-11-30): a rem is 16px
+  (`theme.css`), so a class copied from the website has its size here too.
+  It was 14px, which made every size an eighth smaller: the website's 12px
+  note came out 10.5px, and a 36px button 31.5px. Text with no class is
+  `text-body` (14px), and that is what a sentence takes. `text-detail`
+  (13px, the window's own) is a row's second line, and `text-note` (12px,
+  the floor) a badge or a count in a card. A section's name is
+  `text-subtitle`.
+- **What can be pressed is a button's size, never a bare line of text**
+  (2026-11-30): a row's own button is `Button size="sm"` (32px), words that
+  read as a link are `tone="link"`, and a close or an info glyph is `GLYPH`
+  (32px), all in `ui.tsx`. "Watch", "Report a problem" and "Show" were 14px
+  tall, and a card's close 21px. Set a Button's height and text by its
+  `size`, never by a class: `h-8` beside its `h-9` did nothing.
+- **The top bar's tabs** are `app.tsx`'s `Tab`, colored as `side-nav.tsx`'s
+  items. The bar's rule is an inset shadow: a border takes a pixel off the
+  bar, and its content sat half a pixel above the Mac's buttons.
 - `app.json` is written whole or not at all (`first_run._keep`, the one
   place that writes it): a level that can't be read is Balanced, so a file
   a full disk emptied put a Careful student on Balanced, which ticks
@@ -481,11 +492,6 @@ for a student, not from `dashboard_page.py`.
     website, which the next Start reads; the page reads the profile from
     WorkIt the first time it opens before any Start (`AnswersTab(read=)`,
     `student.read_profile`).
-  - **Its text has the website's sizes in pixels**, not its class names: a
-    rem in this window is 14px, not 16px (`theme.css`), so the website's
-    14px `text-body` is the window's own size here, with no class, and its
-    12px `text-note` is `text-body`. Copied by name, the text came out 12px
-    and 10.5px.
 - **Find jobs is the website's Jobs page** (KAN-882, KAN-957, 2026-11-29;
   `src/find.tsx`, `src/find-filters.tsx`, `src/find-view.ts`). When the
   window has `Bridge.matches`, the start screen is Find jobs: every job

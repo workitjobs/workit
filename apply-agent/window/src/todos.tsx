@@ -44,7 +44,7 @@ export function Todos({ app, fail }: { app: AppMethods; fail: (message: string) 
           <ArrowClockwiseIcon className={cx("size-4", got?.scanning && "animate-spin")} /> Scan now
         </Button>
       </div>
-      <p className="mt-3 text-note text-ink-meta">{got ? scanLine(got.scan, got.scanning) : "Reading your to-dos…"}</p>
+      <p className="mt-3 text-ink-meta">{got ? scanLine(got.scan, got.scanning) : "Reading your to-dos…"}</p>
       <ul aria-label="To-dos" className="mt-6 flex flex-col gap-3">
         {open.map((todo) => (
           <Item key={todo.id} todo={todo} mark={mark} />
@@ -53,7 +53,7 @@ export function Todos({ app, fail }: { app: AppMethods; fail: (message: string) 
       </ul>
       {closed.length > 0 && (
         <>
-          <Button tone="quiet" className="mt-6 h-8 self-start px-3" onClick={() => setShowClosed(!showClosed)}>
+          <Button tone="quiet" size="sm" className="mt-6 self-start" onClick={() => setShowClosed(!showClosed)}>
             {showClosed ? "Hide" : "Show"} done and dismissed ({closed.length})
           </Button>
           {showClosed && (
@@ -78,11 +78,11 @@ function Item({ todo, mark }: { todo: Todo; mark: (todo: Todo, status: Todo["sta
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-control bg-brand-tint px-2 py-0.5 text-note font-medium text-brand-ink">{todo.kind_label}</span>
-          <span className={cx("text-note", due.urgent && todo.status === "open" ? "font-semibold text-warning-deep" : "text-ink-meta")}>{due.text}</span>
-          {todo.status !== "open" && <span className="text-note text-ink-meta">· {todo.status === "done" ? "Done" : "Dismissed"}</span>}
+          <span className={cx("text-detail", due.urgent && todo.status === "open" ? "font-semibold text-warning-deep" : "text-ink-meta")}>{due.text}</span>
+          {todo.status !== "open" && <span className="text-detail text-ink-meta">· {todo.status === "done" ? "Done" : "Dismissed"}</span>}
         </div>
         <p className="mt-1 truncate font-semibold">{todo.company || "Unknown company"}{todo.role && <span className="font-normal text-ink-meta"> · {todo.role}</span>}</p>
-        <p className="mt-1 flex items-center gap-1.5 truncate text-note text-ink-meta" title={todo.source.sender}>
+        <p className="mt-1 flex items-center gap-1.5 truncate text-detail text-ink-meta" title={todo.source.sender}>
           <EnvelopeSimpleIcon className="size-3.5 shrink-0" />
           {todo.source.url ? (
             <a href={todo.source.url} target="_blank" rel="noreferrer noopener" className="truncate hover:underline">

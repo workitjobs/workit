@@ -14,7 +14,7 @@ import { Report } from "./report.tsx";
 import { topOnSwitch } from "./scroll.ts";
 import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
-import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
+import { Button, GLYPH, Logo, cx, pressed, useNow } from "./ui.tsx";
 import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, appliedJobs, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 import { said } from "./words.ts";
 
@@ -99,14 +99,14 @@ export function App({ bridge }: { bridge: Bridge }) {
   return (
     <div className="min-h-dvh">
       {/* A form open over the page has every press and key: Tab never reaches a button behind it. */}
-      <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 bg-app/90 pr-5 pl-(--lights) leading-[20px] inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
-        <button className="flex cursor-pointer items-center gap-2.5 text-[16px] font-semibold whitespace-nowrap" onClick={() => setPage("home")}>
-          <span className="grid size-[26px] place-items-center rounded-control bg-brand text-[14px] text-on-brand">W</span>
+      <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 max-lg:gap-2 bg-app/90 pr-5 pl-(--lights) inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
+        <button className="flex cursor-pointer items-center gap-2.5 text-subtitle whitespace-nowrap" onClick={() => setPage("home")}>
+          <span className="grid size-6.5 place-items-center rounded-control bg-brand text-body text-on-brand">W</span>
           WorkIt Auto Apply
         </button>
         <Mode app={app} settings={settings} />
         {/* With the developer's To-dos, a window below the default width has no room for the icons too. */}
-        <nav className={cx("ml-auto flex items-center gap-1", todosOn && "max-xl:[&_svg]:hidden")}>
+        <nav className={cx("ml-auto flex items-center gap-1 max-lg:gap-0", todosOn && "max-xl:[&_svg]:hidden")}>
           <Tab icon={LightningIcon} on={page === "progress"} press={() => setPage("progress")}>
             Apply
           </Tab>
@@ -140,7 +140,7 @@ export function App({ bridge }: { bridge: Bridge }) {
       <main inert={!!looked} className={cx("flex flex-col px-6 pb-16", first && finds ? "pt-3" : "pt-10")}>
         <Limit usage={usage} run={state?.run} />
         {lost && (
-          <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-note text-ink-meta">
+          <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
             {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
           </p>
         )}
@@ -163,7 +163,7 @@ export function App({ bridge }: { bridge: Bridge }) {
         )}
       </main>
       {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
-      {toast && <div role="alert" className="rise fixed right-4 bottom-4 z-40 rounded-card bg-ink px-4 py-2.5 text-note text-on-brand shadow-lift">{toast}</div>}
+      {toast && <div role="alert" className="rise fixed right-4 bottom-4 z-40 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">{toast}</div>}
     </div>
   );
 }
@@ -176,11 +176,11 @@ function Tab({ icon: Glyph, on, press, children }: { icon: Icon; on?: boolean; p
       aria-current={on ? "page" : undefined}
       onClick={press}
       className={cx(
-        "inline-flex h-[36px] cursor-pointer items-center gap-2 rounded-control px-3 font-medium whitespace-nowrap transition active:scale-98 max-lg:gap-1.5 max-lg:px-2",
+        "inline-flex h-9 cursor-pointer items-center gap-2 rounded-control px-3 font-medium whitespace-nowrap transition active:scale-98 max-lg:gap-1 max-lg:px-2",
         on ? "bg-brand-tint text-brand" : "text-ink-muted hover:bg-hover hover:text-ink",
       )}
     >
-      <Glyph aria-hidden className="size-[18px] shrink-0" />
+      <Glyph aria-hidden className="size-4.5 shrink-0" />
       {children}
     </button>
   );
@@ -233,14 +233,14 @@ function Limit({ usage, run }: { usage: Usage | null; run?: Run }) {
       {run?.paused && line && <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p>}
       {usage && (
         <section className="order-last mt-12 border-t border-border pt-4">
-          <div className="flex items-baseline justify-between gap-4 text-note text-ink-meta">
+          <div className="flex items-baseline justify-between gap-4 text-detail text-ink-meta">
             <span>Today's AI Usage</span>
             <span>{usageLine(usage)}</span>
           </div>
           <div role="progressbar" aria-label="Today's AI Usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border">
             <span className={cx("block h-full rounded-full transition-[width] duration-700", share >= 80 ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
           </div>
-          {!run?.paused && line && <p role="status" className="mt-1.5 text-note text-ink-meta">{line}</p>}
+          {!run?.paused && line && <p role="status" className="mt-1.5 text-detail text-ink-meta">{line}</p>}
         </section>
       )}
     </>
@@ -252,18 +252,18 @@ function Limit({ usage, run }: { usage: Usage | null; run?: Run }) {
 function Needs({ v, at, go, now }: { v: View; at: number; go: (at: number) => void; now: number }) {
   return (
     <section className="mt-8">
-      <h3 className="mb-2 text-note font-semibold text-ink-meta">Needs you</h3>
+      <h3 className="mb-2.5 text-subtitle">Needs you</h3>
     <ul aria-label="Needs you" className="overflow-hidden rounded-card border border-border bg-panel">
       {needsYou(v.todo, now).map((n) => (
         <li key={n.key} className="border-b border-border last:border-0">
           <button
             onClick={() => go(n.at)}
             aria-current={n.at === at ? "true" : undefined}
-            className={cx("flex w-full cursor-pointer items-center gap-3 px-4 py-2 text-left hover:bg-hover", n.at === at && "bg-hover")}
+            className={cx("flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-hover", n.at === at && "bg-hover")}
           >
             <Logo company={n.company} src={v.todo[n.at].source} size="sm" />
             <span className="min-w-0 flex-1 truncate font-semibold">{n.company}</span>
-            <span className="shrink-0 text-note text-ink-meta">{n.words}</span>
+            <span className="shrink-0 text-detail text-ink-meta">{n.words}</span>
           </button>
         </li>
       ))}
@@ -316,7 +316,7 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; o
               <>
                 {" "}
                 {submitted}{" "}
-                <button onClick={applied} className="cursor-pointer font-semibold text-brand-ink hover:underline">
+                <button onClick={applied} className="cursor-pointer font-semibold text-brand-ink underline-offset-2 hover:underline">
                   See them in Applied
                 </button>
               </>
@@ -331,7 +331,7 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; o
       )}
       {(v.working.length > 0 || v.queued > 0 || v.waiting.length > 0) && (
         <section className="mt-10">
-          <h3 className="mb-2 text-note font-semibold text-ink-meta">Still working on</h3>
+          <h3 className="mb-2.5 text-subtitle">Still working on</h3>
           {v.working.length > 0 && (
             <Rows>
               {v.working.map((job) => (
@@ -339,9 +339,9 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; o
               ))}
             </Rows>
           )}
-          {v.queued > 0 && <p className="px-0.5 pt-2 text-note text-ink-meta">and {v.queued} more waiting to start</p>}
+          {v.queued > 0 && <p className="px-0.5 pt-2 text-detail text-ink-meta">and {v.queued} more waiting to start</p>}
           {v.full && (
-            <p className="px-0.5 pt-1 text-note text-ink-meta">
+            <p className="px-0.5 pt-1 text-detail text-ink-meta">
               Up to {v.full} filled forms stay open at once, so your computer stays fast. The next job starts when you
               submit, let go of, or close one.
             </p>
@@ -357,7 +357,7 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; o
       )}
       {v.stopped.length > 0 && (
         <section className="mt-10">
-          <h3 className="mb-2 text-note font-semibold text-ink-meta">Didn't go through</h3>
+          <h3 className="mb-2.5 text-subtitle">Didn't go through</h3>
           <Rows>
             {v.stopped.map((job) => (
               <Stopped key={job.key} job={job} bridge={bridge} app={app} look={look} fail={fail} />
@@ -384,29 +384,29 @@ function Stopped({ job, bridge, app, look, fail }: { job: Job; bridge: Bridge; a
         <Logo company={job.company} src={job.source} size="md" />
         <div className="min-w-0 flex-1">
           <div className="font-semibold">{job.company}</div>
-          <div className="truncate text-note text-ink-meta">{job.role}</div>
-          <div className="mt-0.5 text-note text-ink-meta">{job.reason}</div>
+          <div className="truncate text-detail text-ink-meta">{job.role}</div>
+          <div className="mt-1 text-ink-muted">{job.reason}</div>
         </div>
         {job.retry && (
-          <Button className="h-8 px-3 text-note" disabled={trying} onClick={retry}>
+          <Button size="sm" disabled={trying} onClick={retry}>
             <ArrowClockwiseIcon className="size-3.5" /> {trying ? "Trying again…" : "Try again"}
           </Button>
         )}
       </div>
       {(finish || site) && (
-        <div className="mt-1.5 flex flex-wrap gap-2 pl-11">
+        <div className="mt-1.5 flex flex-wrap gap-2 pl-8">
           {finish && look && (
-            <Button tone="quiet" className="h-8 px-3 text-note" onClick={() => look(job)}>
+            <Button tone="quiet" size="sm" onClick={() => look(job)}>
               <CursorClickIcon className="size-3.5" /> Finish it here
             </Button>
           )}
           {finish && (
-            <Button tone="quiet" className="h-8 px-3 text-note" onClick={() => bridge.open(job.worker!).catch((e: Error) => fail(e.message))}>
+            <Button tone="quiet" size="sm" onClick={() => bridge.open(job.worker!).catch((e: Error) => fail(e.message))}>
               <ArrowSquareOutIcon className="size-3.5" /> Open the form and finish it yourself
             </Button>
           )}
           {site && (
-            <Button tone="quiet" className="h-8 px-3 text-note" onClick={() => app.open_posting!(job.source.posting_url!).catch((e: Error) => fail(e.message))}>
+            <Button tone="quiet" size="sm" onClick={() => app.open_posting!(job.source.posting_url!).catch((e: Error) => fail(e.message))}>
               <ArrowSquareOutIcon className="size-3.5" /> Apply on the company's site
             </Button>
           )}
@@ -433,9 +433,9 @@ function Waiting({ job, bridge, fail }: { job: Waits; bridge: Bridge; fail: Fail
       <Logo company={job.company} src={job.source} size="md" />
       <div className="min-w-0 flex-1">
         <div className="truncate font-semibold">{job.company}</div>
-        {job.role && <div className="truncate text-note text-ink-meta">{job.role}</div>}
+        {job.role && <div className="truncate text-detail text-ink-meta">{job.role}</div>}
       </div>
-      <Button tone="quiet" className="h-8 px-3 text-note" disabled={removing} onClick={remove} aria-label={`Remove ${job.company}`}>
+      <Button tone="quiet" size="sm" className="-mr-3" disabled={removing} onClick={remove} aria-label={`Remove ${job.company}`}>
         <XIcon className="size-3.5" /> Remove
       </Button>
     </div>
@@ -452,21 +452,21 @@ function Row({ job, app, look, now = Date.now() }: { job: Job; app?: AppMethods;
         <Logo company={job.company} src={job.source} size="md" />
         <div className="min-w-0 flex-1">
           <div className="font-semibold">{job.company}</div>
-          <div className="truncate text-note text-ink-meta">{job.role}</div>
+          <div className="truncate text-detail text-ink-meta">{job.role}</div>
         </div>
         {submitted ? (
-          <span className="flex items-center gap-1.5 text-note font-semibold text-positive-ink">
+          <span className="flex items-center gap-1.5 text-label font-semibold text-positive-ink">
             <CheckIcon weight="bold" className="size-3.5" /> Submitted
           </span>
         ) : (
-          <span className="w-36 text-right">
+          <span className="w-40 shrink-0 text-right">
             {look && job.worker !== undefined && (
-              <button onClick={() => look(job)} className="mb-1 text-note font-semibold text-brand-ink hover:underline">
+              <Button tone="link" size="sm" className="-mr-3" onClick={() => look(job)}>
                 Watch
-              </button>
+              </Button>
             )}
-            <span className="block text-note text-ink-meta">{working(job, now)}</span>
-            {job.step && <span className="block text-note text-ink-meta">{job.step}</span>}
+            <span className="block text-detail text-ink-meta">{working(job, now)}</span>
+            {job.step && <span className="block text-detail text-ink-meta">{job.step}</span>}
             <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-border">
               {bar(job) === "unknown" ? (
                 <span className="sweep block h-full w-1/3 rounded-full bg-brand" />
@@ -508,9 +508,9 @@ function HowItWorks() {
     } catch {}
   };
   return (
-    <div role="note" className="mt-5 flex items-start gap-3 rounded-card border border-border bg-panel px-4 py-3 text-note text-ink-muted">
-      <p className="flex-1">{HOW_IT_WORKS}</p>
-      <button onClick={dismiss} aria-label="Dismiss how it works" className="cursor-pointer text-ink-meta hover:text-ink">
+    <div role="note" className="mt-5 flex items-start gap-3 rounded-card border border-border bg-panel py-2.5 pr-2.5 pl-4 text-ink-muted">
+      <p className="flex-1 py-1.5">{HOW_IT_WORKS}</p>
+      <button onClick={dismiss} aria-label="Dismiss how it works" className={GLYPH}>
         <XIcon className="size-4" />
       </button>
     </div>
@@ -580,13 +580,13 @@ function Start({ app, back }: { app: AppMethods; back?: () => void }) {
                   <Logo company={q.company ?? ""} src={q} size="md" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{q.title || "A job"}</span>
-                    <span className="block text-note text-ink-meta">{q.company}</span>
+                    <span className="block text-detail text-ink-meta">{q.company}</span>
                   </span>
                 </label>
               ))}
             </div>
           )}
-          {note && <p className="mt-8 rounded-card border border-border bg-panel px-4 py-3.5 text-center text-note text-ink-meta">{note}</p>}
+          {note && <p className="mt-8 rounded-card border border-border bg-panel px-4 py-3.5 text-center text-ink-meta">{note}</p>}
           <input
             value={link}
             onChange={(e) => setLink(e.target.value)}
@@ -603,11 +603,11 @@ function Start({ app, back }: { app: AppMethods; back?: () => void }) {
         </Button>
       </div>
       {why && (
-        <p role="alert" className="mt-3 text-center text-note text-ink-meta">
+        <p role="alert" className="mt-3 text-center text-ink-meta">
           {why}
         </p>
       )}
-      <p className="mt-4 text-center text-note text-ink-meta">WorkIt submits a form only after you approve it.</p>
+      <p className="mt-4 text-center text-detail text-ink-meta">WorkIt submits a form only after you approve it.</p>
       {back && !started && (
         <div className="mt-6 text-center">
           <Button tone="quiet" onClick={back}>

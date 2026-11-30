@@ -1,7 +1,5 @@
 // The Answers page's parts, drawn as the website's Application Info is (frontend/src/app/(seeker)/auto-apply/info): its
 // white card under one head (card-head.tsx), a question with its answer and glyph buttons, and the box that edits one.
-// Text has the website's sizes in pixels, not its class names: a rem here is 14px, not 16px (theme.css), so its 14px
-// body is this window's own size (no class), its 12px note is text-body, and its 16px title text-lg.
 import type { Icon } from "@phosphor-icons/react";
 import { useId, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from "react";
 
@@ -18,11 +16,11 @@ export function Card({ Icon, title, about, under, actions, children }: { Icon: I
           <Icon className="size-5 text-ink-meta" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id={id} className="text-lg/6 font-semibold">
+          <h2 id={id} className="text-subtitle">
             {title}
           </h2>
           <p className="mt-0.5 text-ink-meta">{about}</p>
-          {under && <p className="mt-1.5 text-body text-ink-meta tabular-nums">{under}</p>}
+          {under && <p className="mt-1.5 text-note text-ink-meta tabular-nums">{under}</p>}
         </div>
         {actions && <div className="flex h-10 shrink-0 items-center gap-2">{actions}</div>}
       </div>
@@ -58,7 +56,7 @@ export function Answer({ question, answer, badge, actions, box }: { question: st
         <div className="min-w-0 flex-1 select-text">
           <p className="font-medium text-ink">{question}</p>
           {!box && <p className="mt-0.5 break-words whitespace-pre-line text-ink-muted">{answer}</p>}
-          {badge && <span className="mt-2 inline-flex rounded-full bg-warning-tint px-2.5 py-0.5 text-body text-warning">{badge}</span>}
+          {badge && <span className="mt-2 inline-flex rounded-full bg-warning-tint px-2.5 py-0.5 text-note text-warning">{badge}</span>}
         </div>
         {actions && <div className="-mt-1.5 flex gap-1">{actions}</div>}
       </div>
@@ -102,10 +100,10 @@ export function AnswerBox({ text, onText, question, hint, error, saving, onSave,
           onKeyDown={(e) => e.key === "Escape" && !saving && onCancel()}
           className={`${FIELD} resize-y`}
         />
-        {hint && <span className="text-body font-normal text-ink-meta">{hint}</span>}
+        {hint && <span className="text-note font-normal text-ink-meta">{hint}</span>}
       </label>
       {error && (
-        <p role="alert" className="text-body text-danger">
+        <p role="alert" className="text-note text-danger">
           {error}
         </p>
       )}

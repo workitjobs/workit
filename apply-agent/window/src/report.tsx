@@ -23,11 +23,11 @@ export function Report({ job, app, at = "mt-1" }: { job: Job; app: App; at?: str
     <>
       {!open && (
         <div className={at}>
-          <button className="cursor-pointer text-note text-ink-meta hover:text-ink hover:underline" onClick={() => (setOpen(true), setSent(""))}>
+          <Button tone="quiet" size="sm" className="-ml-3" onClick={() => (setOpen(true), setSent(""))}>
             Report a problem
-          </button>
+          </Button>
           {sent && (
-            <p role="status" className="mt-1 text-note text-ink-meta">
+            <p role="status" className="mt-1 text-ink-meta">
               {sent}
             </p>
           )}
@@ -64,7 +64,7 @@ export function ReportForm({ id, label, app, open, close, at }: { id: string; la
     });
   return (
     // Held still while a press is answered, so the report kept is never one of answers changed since.
-    <fieldset disabled={busy} aria-label={label} className={cx(at, "grid gap-2.5 rounded-card border border-border bg-surface p-3.5 text-note")}>
+    <fieldset disabled={busy} aria-label={label} className={cx(at, "grid gap-2.5 rounded-card border border-border bg-surface p-4")}>
       <label className="grid gap-1">
         What is it about
         <Select value={category} onChange={(e) => edit(() => setCategory(e.target.value))}>
