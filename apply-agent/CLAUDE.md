@@ -250,7 +250,10 @@ standard place from `platformdirs` (D25); W5 makes it the Student build's
 their seed, the keychain (its WorkIt sign-in, each job-site account's
 password, and the list of those accounts, `tracker.ACCOUNT_LIST`), each
 open form's working files while it is open (its Record, trace and dismissed
-flags; `open-forms.json`), small caches with no personal data, and the
+flags; `open-forms.json`), small caches with no personal data, the
+log of what didn't go through (`apply.not_sent`, KAN-979: each unsent
+ending's company, role, link, status and reason, never an answer; the
+newest 1000, printed by `apply didnt-go-through`), and the
 writes that wait for WorkIt. It writes no `tracker.json` (`KeychainTracker`:
 rows in memory for the run), no `sent/` copies, and deletes a tailored
 resume once the form has it (Fill again reads it from WorkIt again). At the
