@@ -908,6 +908,31 @@ def test_a_checkouts_window_shows_workits_name_and_logo_and_the_built_app_keeps_
     assert icons == [image]
 
 
+def test_the_profile_menus_account_is_workits_with_its_photo_fetched_with_no_session(board, tmp_path):
+    """Fault: the photo's signed link gets the session, the window loads it itself, or a photo that can't be read takes
+    the name and email with it."""
+    from fake_workit import Reply
+
+    with FakeWorkIt() as fake:
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        bridge = Bridge(board, client)
+        avatar = f"/applicants/{fake.account['id']}/avatar"
+        who = {"name": "Test Person", "email": "test.person@example.com"}
+        assert bridge.account() == who | {"photo": None}  # the route not answering
+        fake.route("GET", avatar, lambda seen, fake: Reply(200, {"url": None}))
+        assert bridge.account() == who | {"photo": None}  # no photo
+        fake.route("GET", avatar, lambda seen, fake: Reply(200, {"url": f"{fake.url}/storage/photo.webp?token=signed"}))
+        fake.route("GET", "/storage/photo.webp", lambda seen, fake: Reply(200, html="webp"))
+        assert bridge.account() == who | {"photo": "data:image/webp;base64,d2VicA=="}
+        [photo] = [seen for seen in fake.requests if seen.path.startswith("/storage/")]
+        assert "authorization" not in photo.headers and "apikey" not in photo.headers
+        fake.route("GET", "/storage/photo.webp", lambda seen, fake: Reply(400, {"error": "expired"}))
+        assert bridge.account() == who | {"photo": None}
+        client.sign_out()
+        assert "error" in bridge.account()  # never the last account's
+
+
 def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(monkeypatch):
     from apply import claude_cli, student
 

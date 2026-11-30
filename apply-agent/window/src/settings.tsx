@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { App, Legal, SettingsState } from "./bridge.ts";
 import { canReport, ReportForm } from "./report.tsx";
-import { Button, Select, cx } from "./ui.tsx";
+import { Button, Select, cx, useDismiss } from "./ui.tsx";
 
 const LINK = "inline-flex shrink-0 cursor-pointer items-center gap-1 text-note font-semibold text-brand-ink hover:underline";
 
@@ -132,14 +132,7 @@ function Levels({ state }: { state: SettingsState }) {
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => [panel, button].some((r) => r.current?.contains(e.target as Node)) || setOpen(false);
-    const escape = (e: KeyboardEvent) => e.key === "Escape" && (setOpen(false), button.current?.focus());
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", escape);
-    return () => (document.removeEventListener("mousedown", away), document.removeEventListener("keydown", escape));
-  }, [open]);
+  useDismiss(open, setOpen, button, panel);
   const cell = "border-b border-border py-2 pr-3 text-left align-top";
   return (
     <>

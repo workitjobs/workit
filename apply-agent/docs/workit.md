@@ -63,7 +63,9 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
 - The API checks the bearer token (`backend/app/deps.py`, `security.py`).
   `call(method, path, body)` sends one request as the student. On a 401 it
   refreshes one time and tries again. `applicant_id()` is the student's id
-  for the paths, read from `GET /auth/me` one time per client. Code outside
+  for the paths, read from `GET /auth/me` one time per client (`account()`).
+  `photo()` is their profile photo (`GET /applicants/{id}/avatar`, then its signed
+  Supabase link, with no session), for the window's profile menu. Code outside
   `WorkIt` uses only its public methods.
 - `workit.Stage` names WorkIt's application stages, and
   `workit.APPLIED_STAGES` is applied or later. Use them; do not write a

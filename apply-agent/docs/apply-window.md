@@ -155,7 +155,7 @@ docstring first.
   below). A window given no `start` (a Developer checkout's) keeps the
   developer page (`page`). A new screen before
   the student page is a page constant here and one branch there; any other
-  is a page of the student page, with its tab in the header.
+  is a page of the student page, with its way in from the header.
 - Sign-in (`SIGN_IN`, KAN-883): Sign In with WorkIt calls `Bridge.sign_in`,
   which first readies the helper that takes the page's
   `workit-auto-apply://` link (`sign_in_link.ready`, then `clear` to
@@ -181,14 +181,25 @@ docstring first.
   it replaced said AI calls hold no self-identification answers and that
   the app never presses Submit, and neither was true.
 - **Settings is a page of the student page** (`window/src/settings.tsx`,
-  2026-11-29), like Applied and Answers: the window's header stays, its
-  button is a tab, and a second press goes back. It was a page constant of
+  2026-11-29), like Applied and Answers: the window's header stays. The
+  profile menu opens it. It was a page constant of
   its own that `load_html` put over the window, with its own style and
   Back, and it looked like another app. `Bridge.settings_state` gives all
   it shows, the Safety levels' words too; each change saves as it is made
   (`set_workers`, `set_safety_level`, `set_best_model`), and one that
   isn't kept goes back to what was. Add a setting there as a `Row` of a
   `Section`, and its value to `settings_state`.
+- **The profile menu** (`window/src/account.tsx`, 2026-11-29) is the last
+  thing in the header, as on the website (`account-menu.tsx`): the
+  student's photo or initials, which opens on their name and email,
+  Settings and Sign Out. Settings has no tab in the header.
+  `Bridge.account` gives the name and email (`WorkIt.account`, read once)
+  and the photo as a `data:` URI. Never hand the page the photo's signed
+  Supabase link: the window's own requests are not pinned, and
+  `WorkIt.photo`'s go through `workit._send`, which is (D28), with no
+  session on them. Without an answer from WorkIt the button shows a person
+  and the menu still has both rows. A Sign Out that is refused (a run is
+  going) says why in the toast.
 - First run's steps and the app's settings (`app.json` in the data folder:
   the Safety level, the Screen Recording ask, the Worker
   count, which is Automatic, from the computer's memory, until Settings
@@ -656,7 +667,7 @@ for a student, not from `dashboard_page.py`.
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
   `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
   `Dashboard.respond`. `app`: `app_window.Bridge`'s `js_api` methods (`queue`, `applied`, `matches`, `start`,
-  `status`, `usage`, `settings_state` and Settings' own, `review_report`, `send_report`), feature-detected at
+  `status`, `usage`, `account`, `settings_state` and Settings' own, `review_report`, `send_report`), feature-detected at
   `pywebviewready`; it never settles in a window that has none. With no
   `window.APPLY_TOKEN` the page only says it runs in Apply's window: there
   is no pretend Apply (2026-11-28). `src/mock.ts` and `npm run dev` gave a

@@ -699,6 +699,17 @@ class Bridge:
             self._running.clear()
             self.show_board(self._idle)
 
+    def account(self) -> dict:
+        """Who is signed in, for the top bar's profile menu: {name, email, photo}, the photo as a data: URI or None (the
+        window loads none itself: only WorkIt's own calls are pinned, D28); or {error}."""
+        try:
+            who = self._client.account()
+        except workit.WorkItError as error:
+            return {"error": f"WorkIt Auto Apply couldn't read your account ({error})."}
+        photo = self._client.photo()
+        return {"name": who.full_name, "email": who.email,
+                "photo": f"data:image/webp;base64,{base64.b64encode(photo).decode()}" if photo else None}
+
     # Settings (W5 step 5).
 
     def settings_state(self) -> dict:

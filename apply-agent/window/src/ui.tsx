@@ -1,6 +1,6 @@
 // The window's small parts, styled as WorkIt's (frontend/src/components/ui).
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { useState, type ButtonHTMLAttributes, type SelectHTMLAttributes } from "react";
+import { useEffect, useState, type ButtonHTMLAttributes, type RefObject, type SelectHTMLAttributes } from "react";
 
 import { logoSources, type LogoFields } from "./logo.ts";
 import { shortcut } from "./view.ts";
@@ -101,6 +101,18 @@ export function pressed(e: KeyboardEvent, options: number) {
   const at = e.target instanceof HTMLElement ? e.target : document.body;
   const mods = e.metaKey || e.ctrlKey || e.altKey;
   return shortcut({ key: e.key, tag: at.tagName, type: (at as HTMLInputElement).type, editable: at.isContentEditable, mods }, options);
+}
+
+// An open panel closes on a press outside it (`inside`) and its `button`, and on Escape, which goes back to the button.
+export function useDismiss(open: boolean, setOpen: (open: boolean) => void, button: RefObject<HTMLElement | null>, inside: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => [button, inside].some((r) => r.current?.contains(e.target as Node)) || setOpen(false);
+    const escape = (e: globalThis.KeyboardEvent) => e.key === "Escape" && (setOpen(false), button.current?.focus());
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", escape);
+    return () => (document.removeEventListener("mousedown", away), document.removeEventListener("keydown", escape));
+  }, [open]);
 }
 
 export { cx };

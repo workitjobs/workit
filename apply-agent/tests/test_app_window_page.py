@@ -97,12 +97,84 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         # The Usage cap in words, never in tokens.
         queue.wait_for_selector("text=You're close to today's limit.", timeout=5000)
         assert "72" not in queue.inner_text("main")
-        assert queue.is_visible("text=Settings")
+        assert queue.get_by_role("button", name="Account menu").is_visible()
         # An edit from the page, with the token it was served, gets past the route's check to the route itself.
         sent = """token => fetch('/fill-again', {method: 'POST', headers: {'X-Apply-Token': token},
                                                   body: JSON.stringify({id: 'tile-0'})}).then(r => r.status)"""
         assert queue.evaluate(sent, "not the token") == 403
         assert queue.evaluate(f"({sent})(window.APPLY_TOKEN)") != 403
+        browser.close()
+    assert errors == []
+
+
+def settings(page):
+    """Opens Settings, from the profile menu."""
+    page.get_by_role("button", name="account menu").click(timeout=5000)
+    page.get_by_role("menuitem", name="Settings").click()
+
+
+def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(monkeypatch):
+    """Fault: the top bar's profile shows no photo or initials, or its menu another account, stays open past a press
+    outside or Escape, or a Sign Out that was refused says nothing."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    who = {"name": "Test Ada Person", "email": "test.person@example.com", "photo": None}
+    answers = {"queue": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
+               "sign_out": {"error": "A run is going: close its forms first."}}
+    calls, errors = [], []
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+
+        def call(name, args):
+            calls.append(name)
+            if name in ("request", "settings_state"):
+                return getattr(bridge, name)(*args)
+            return who if name == "account" else answers.get(name, {})
+
+        browser = playwright.chromium.launch()
+
+        def opened():
+            page = browser.new_page(viewport={"width": 1280, "height": 820})
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.route("**/*", lambda route: route.abort())
+            page.expose_function("__bridge", call)
+            page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+            page.evaluate(PYWEBVIEW)
+            return page
+
+        page = opened()
+        profile = page.get_by_role("button", name="Test Ada Person, account menu")
+        profile.wait_for(timeout=5000)
+        assert profile.inner_text() == "TA" and not page.is_visible("text=test.person@example.com")
+        assert not page.locator("nav").get_by_text("Settings").count()  # the menu's alone
+        profile.click()
+        assert page.is_visible("text=Test Ada Person") and page.is_visible("text=test.person@example.com")
+        assert page.get_by_role("menuitem").all_inner_texts() == ["Settings", "Sign Out"]
+        page.keyboard.press("Escape")
+        assert not page.get_by_role("menu").count()
+        # By keyboard: the arrows reach each row, around the end too.
+        page.keyboard.press("Enter")
+        for row in ("Settings", "Sign Out", "Settings"):
+            page.keyboard.press("ArrowDown")
+            assert page.evaluate("document.activeElement.innerText") == row
+        page.mouse.click(300, 700)  # a press outside
+        assert not page.get_by_role("menu").count()
+        profile.click()
+        page.get_by_role("menuitem", name="Sign Out").click()
+        page.wait_for_selector("text=WorkIt is already applying.", timeout=5000)
+        assert calls.count("sign_out") == 1 and not page.get_by_role("menu").count()
+        # A photo stands in for the initials.
+        who["photo"] = f"data:image/png;base64,{pixel}"
+        page = opened()
+        page.wait_for_function("document.querySelector('header img')?.naturalWidth === 1", timeout=5000)
+        # WorkIt not answering: no made-up name, and the way out still there.
+        who.clear()
+        who["error"] = "WorkIt Auto Apply couldn't read your account."
+        page = opened()
+        page.get_by_role("button", name="Account menu").click(timeout=5000)
+        assert page.get_by_role("menuitem").all_inner_texts() == ["Settings", "Sign Out"]
         browser.close()
     assert errors == []
 
@@ -144,8 +216,8 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.expose_function("__bridge", call)
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
-        page.click("nav >> text=Settings", timeout=5000)
-        # In place: the window's own header stays, with Settings the page picked, and no Back.
+        settings(page)
+        # In place: the window's own header stays, and no Back.
         page.wait_for_selector("h1:text-is('Settings')", timeout=5000)
         assert page.is_visible("nav >> text=Answers") and not page.get_by_role("button", name="Back").count()
         page.wait_for_selector("#workers", timeout=5000)
@@ -194,8 +266,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.click("text=Review Report")
         send.click()
         page.wait_for_selector("text=Sent. WorkIt keeps your report", timeout=5000)
-        # A second press of Settings goes back, as each page's button does.
-        page.click("nav >> text=Settings")
+        page.click("nav >> text=Answers")
         page.wait_for_selector("h1:text-is('Settings')", state="detached", timeout=5000)
         browser.close()
     changes = [c for c in calls if c[0] in ("set_workers", "set_safety_level", "set_best_model", "open_legal",

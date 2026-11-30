@@ -2,7 +2,7 @@
 // - routes: the Apply window's existing routes, through plain fetch with the window's token. In WorkIt Auto Apply's
 //   window, app_window.SHIM carries each fetch to Dashboard.respond, with no port; a window
 //   dashboard.py serves gets the same calls over its own address.
-// - app methods: app_window.Bridge's js_api methods (queue, applied, matches and its filters, start, status, usage, settings_state and what
+// - app methods: app_window.Bridge's js_api methods (queue, applied, matches and its filters, start, status, usage, account, settings_state and what
 //   Settings changes, legal, review_report, send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
 //   A Developer checkout's window has none, so the page shows the run as it is.
 // There is no pretend Apply: the page runs only in Apply's window, and is tested there (`uv run apply app`). A mock
@@ -53,6 +53,8 @@ export type SavedFilters = Partial<Record<"location" | "work_style" | "role" | "
 // What the filters that WorkIt fills offer: places by code, roles and seasons by value.
 export type FilterOptions = { locations: { code: string; label: string }[]; roles: { value: string; label: string }[]; start_terms: { value: string }[] };
 export type Frame = { tile: number; number: number; jpeg: string }; // one screen of a form being filled
+// Who is signed in (app_window.Bridge.account): `photo` is a data: URI, or null for initials.
+export type Who = { name: string; email: string; photo: string | null };
 // Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), the Safety
 // level, and what each level does: `differences`' rows are what a form asks, its examples, then each level's cell.
 export type SettingsState = {
@@ -100,6 +102,7 @@ export type App = Partial<{
   start(links: string[]): Promise<number>; // during a run, the links join it instead (Find jobs beside a run)
   status(): Promise<{ running: boolean; said: string }>;
   usage(): Promise<Usage>;
+  account(): Promise<Who>;
   // Settings (settings.tsx): what it shows, each change as it is made, and what its buttons do.
   settings_state(): Promise<SettingsState>;
   set_workers(count: number): Promise<unknown>; // 0: Automatic
@@ -167,7 +170,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "applied", "matches", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

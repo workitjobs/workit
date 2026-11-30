@@ -1362,7 +1362,8 @@ time, "Still working on", Applied (this run's, then those on WorkIt from
 before), the queue and Start when no run goes (Add jobs brings it back
 whenever no run is going; a run refuses a second), today's usage as a bar
 (the share of the Usage cap used, never a token count, read again as each
-form is filled; KAN-837) with words from 80%, and Settings. Its source is
+form is filled; KAN-837) with words from 80%, and the profile menu (the student's
+photo, name and email, Settings and Sign Out). Its source is
 `apply-agent/window/` (React, Tailwind, the website's tokens and Inter),
 built by Vite into one self-contained file committed in the package
 (`apply/student_page/index.html`), so the app ships it with no Node; CI

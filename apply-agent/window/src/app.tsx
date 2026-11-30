@@ -1,7 +1,8 @@
 // The window: one screen that answers "what do I do now?".
-import { ArrowClockwiseIcon, ArrowSquareOutIcon, CheckIcon, GearSixIcon, ListChecksIcon, MagnifyingGlassIcon, NotebookIcon, PlusIcon, StopCircleIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowSquareOutIcon, CheckIcon, ListChecksIcon, MagnifyingGlassIcon, NotebookIcon, PlusIcon, StopCircleIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { AccountMenu } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
 import { AnswerBank } from "./answers.tsx";
 import type { AppliedJob, App as AppMethods, Bridge, Queued, Usage } from "./bridge.ts";
@@ -100,12 +101,8 @@ export function App({ bridge }: { bridge: Bridge }) {
               <ListChecksIcon className="size-4" /> To-dos
             </Button>
           )}
-          {app.settings_state && (
-            <Button tone="quiet" className={cx("h-8 px-3", page === "settings" && "bg-hover text-ink")} onClick={() => setPage(page === "settings" ? "home" : "settings")}>
-              <GearSixIcon className="size-4" /> Settings
-            </Button>
-          )}
         </nav>
+        <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} fail={setToast} />
       </header>
       <main className={cx("mx-auto flex flex-col px-6 pb-16", first && finds ? "max-w-feed pt-3" : "max-w-window pt-12")}>
         <Limit app={app} run={state?.run} filling={v.working.map((j) => j.key).join("\n")} />
