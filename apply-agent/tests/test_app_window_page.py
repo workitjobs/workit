@@ -107,6 +107,68 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
     assert errors == []
 
 
+def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_window(monkeypatch):
+    """Fault: the header starts under the Mac's close, minimize and zoom buttons or runs past the smallest window, a
+    press on a tab moves the window, or one on an empty part of the bar doesn't (on every page: the
+    window has no title bar of its own)."""
+    from apply import dashboard, title_bar
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    answers = {"queue": [], "applied": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
+               "todos": {"enabled": True, "todos": [], "scan": None}}  # the header at its fullest
+    moves, errors = [], []
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+
+        def call(name, args):
+            if name == "drag_window":
+                moves.append(args)
+            return getattr(bridge, name)(*args) if name in ("request", "settings_state") else answers.get(name, {})
+
+        browser = playwright.chromium.launch()
+
+        def opened(html):
+            page = browser.new_page(viewport={"width": 900, "height": 600})  # app_window.run's min_size
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.route("**/*", lambda route: route.abort())
+            page.expose_function("__bridge", call)
+            page.set_content(html, wait_until="domcontentloaded")
+            page.evaluate(title_bar.page_script(52, "88px"))  # as macOS measures it; a user script in the app
+            page.evaluate(PYWEBVIEW)
+            return page
+
+        def moved(page):
+            page.evaluate("window.__bridge('status', [])")  # the bridge takes calls in order: every press is in by now
+            return moves
+
+        page = opened(app_window.student_page(board))
+        page.wait_for_selector("nav >> text=To-dos", timeout=5000)
+        box = page.locator("header").bounding_box()
+        assert (box["y"], box["height"]) == (0, 52)
+        assert page.locator("header button").first.bounding_box()["x"] == 88
+        last = page.locator("header button").last.bounding_box()
+        assert last["x"] + last["width"] <= 900
+        page.mouse.click(40, 26)  # beside the Mac's buttons
+        assert moved(page) == [[False]]
+        page.mouse.dblclick(40, 26)
+        assert moved(page) == [[False], [False], [True]]
+        page.get_by_role("button", name="account menu").click()
+        page.locator("header").dispatch_event("mousedown", {"button": 0, "clientX": 40, "clientY": 26, "bubbles": True})
+        assert not page.get_by_role("menu").count()  # macOS takes the mouse from there: no click follows
+        assert moved(page).pop() == [False]
+        # The scroll bar runs the window's whole height, through the bar.
+        page.locator("header").dispatch_event("mousedown", {"button": 0, "clientX": 900, "clientY": 20, "bubbles": True})
+        page.click("nav >> text=Applied")
+        page.mouse.click(40, 300)  # below the bar
+        assert len(moved(page)) == 3
+        sign_in = opened(app_window.SIGN_IN)
+        sign_in.mouse.click(450, 20)
+        sign_in.click("#start")
+        assert len(moved(sign_in)) == 4
+        browser.close()
+    assert errors == []
+
+
 def settings(page):
     """Opens Settings, from the profile menu."""
     page.get_by_role("button", name="account menu").click(timeout=5000)

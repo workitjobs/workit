@@ -20,9 +20,9 @@ import {
 } from "@phosphor-icons/react";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import type { App, Filters, Match, MatchPage, Sort } from "./bridge.ts";
+import type { App, Filters, Match, Sort } from "./bridge.ts";
 import { FilterRow, STYLE_ICON } from "./find-filters.tsx";
-import { ago, facts, FRESH_FOR, fromSaved, inRun, jobKey, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, stageMark, STEPS, tier, topPicks, type List, type RunStage } from "./find-view.ts";
+import { ago, facts, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, stageMark, STEPS, tier, topPicks, type List, type RunStage } from "./find-view.ts";
 import { Button, Logo, cx } from "./ui.tsx";
 import { notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
@@ -39,8 +39,6 @@ const kept = {
   picked: new Map<string, Match>(),
   hidden: new Set<string>(),
 };
-const firstPage = (page: MatchPage): List => ({ jobs: page.jobs, next: page.jobs.length, more: page.more, emptyBank: page.empty_bank, at: Date.now() });
-
 // How long "Finding jobs that fit you…" shows before the page says the first search is slow.
 const SLOW_MATCHES = 6_000;
 
@@ -94,13 +92,6 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     const back = () => {
       if (away.current) read();
       away.current = false;
-      // Told to add their experiences on WorkIt, they may have: scored jobs take the newest ones' place.
-      const { key, filters, sort, list } = kept;
-      if (list?.emptyBank && filters)
-        app.matches!(filters, sort, 0, PAGE).then(
-          (page) => page.empty_bank || keep(key, firstPage(page)),
-          () => {}, // the newest jobs stay
-        );
     };
     read();
     window.addEventListener("focus", back);
@@ -111,7 +102,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     const want = q.trim();
     const t = setTimeout(() => setFilters((f) => (!f || (f.q?.[0] ?? "") === want ? f : { ...f, q: want ? [want] : [] })), 500);
     return () => clearTimeout(t);
-  }, [q, !filters]); // words typed before the filters are read wait for them
+  }, [q]);
   const key = filters && listKey(sort, filters);
   // Shown and kept, unless the student went on to another list while it was read.
   const keep = (of: string, next: List) => {
@@ -122,7 +113,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
   useEffect(() => {
     if (!key || !filters) return;
     let live = true;
-    const had = kept.key === key && kept.list && !kept.list.emptyBank && Date.now() - kept.list.at < FRESH_FOR ? kept.list : null;
+    const had = kept.key === key && kept.list && Date.now() - kept.list.at < FRESH_FOR ? kept.list : null;
     Object.assign(kept, { filters, sort, key, list: had });
     setError("");
     setMoreError(false);
@@ -130,7 +121,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     setList(had);
     if (had) return;
     app.matches!(filters, sort, 0, PAGE).then(
-      (page) => keep(key, firstPage(page)),
+      (page) => keep(key, { jobs: page.jobs, next: page.jobs.length, more: page.more, emptyBank: page.empty_bank, at: Date.now() }),
       (e: Error) => live && setError(e.message),
     );
     return () => void (live = false);
@@ -145,9 +136,9 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
   }, [list, error]);
   const run = inRun(v);
   // A job with nothing left to do: over in this run, or saved or applied to anywhere. WorkIt lists it no more.
-  const gone = (j: Match) => j.applied || run.over.has(jobKey(j.url)) || leaves(stages[j.id]);
+  const gone = (j: Match) => j.applied || run.over.has(j.url) || leaves(stages[j.id]);
   const shown = (list?.jobs ?? []).filter((j) => !hidden.has(j.id) && !gone(j));
-  const ready = [...picked.values()].filter((j) => !run.stages.has(jobKey(j.url)) && !gone(j));
+  const ready = [...picked.values()].filter((j) => !run.stages.has(j.url) && !gone(j));
   // After a page loads, the keyboard goes on from its first job, where the button was.
   const cards = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState("");
@@ -163,8 +154,6 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     app.matches!(filters, sort, offset, size).then(
       (page) => {
         if (kept.key !== key) return;
-        // The bank filled, or emptied, since: this page is another list's, which is read from its start.
-        if (page.empty_bank !== list.emptyBank) return void ((kept.list = null), setTries((n) => n + 1));
         const next = nextList(list, page, offset, left);
         keep(key, next);
         setLoading(false);
@@ -186,8 +175,11 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     setHidden((was) => new Set(was).add(job.id));
     setPicked((was) => new Map([...was].filter(([url]) => url !== job.url)));
   }, []);
-  const top = topPicks(shown, ready, (j) => run.stages.has(jobKey(j.url)) || sent.has(j.url) || !!stages[j.id]);
-  const hid = (list?.jobs ?? []).filter((j) => hidden.has(j.id) && !gone(j)).length;
+  const top = () => {
+    const next = new Map(picked);
+    topPicks(shown, ready, (j) => run.stages.has(j.url) || sent.has(j.url) || !!stages[j.id]).forEach((j) => next.set(j.url, j));
+    setPicked(next);
+  };
   // A run whose board never shows: once STARTING_WAIT has passed, and each 5 s after, ask whether it still goes (as
   // the queue screen's Start does in app.tsx).
   useEffect(() => {
@@ -210,9 +202,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     app.start!([...links]).then(
       () => {
         if (!joined) return; // the run's own board comes, with the window's page loaded again
-        const left = (was: Map<string, Match>) => new Map([...was].filter(([url]) => !links.has(url))); // a job picked meanwhile stays
-        kept.picked = left(kept.picked); // and when the student left the page meanwhile
-        setPicked(left);
+        setPicked((was) => new Map([...was].filter(([url]) => !links.has(url)))); // a job picked meanwhile stays
         setStarting(false);
         joined(links.size);
         setTimeout(() => setSent((now) => (now === links ? new Set() : now)), STAGE_COMES);
@@ -220,15 +210,10 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       (e: Error) => (setStarting(false), setSent(new Set()), setWhy(e.message)),
     );
   };
-  const showHidden = (
-    <button className="cursor-pointer text-note font-medium text-brand hover:text-brand-hover" onClick={() => setHidden(new Set())}>
-      {hid === 1 ? "Show the job you hid" : `Show the ${hid} jobs you hid`}
-    </button>
-  );
   return (
     <div className="pb-24" onClickCapture={(e) => (e.target as Element).closest("a[target=_blank]") && (away.current = true)}>
       {/* The search and filters stay in reach while the list scrolls under them, below the window's own header. */}
-      <div className="sticky top-13 z-5 -mx-6 bg-app px-6 pt-3 pb-4">
+      <div className="sticky top-(--bar) z-5 -mx-6 bg-app px-6 pt-3 pb-4">
         <div className="flex items-center gap-2.5">
           <label className="flex h-10 flex-1 items-center gap-2 rounded-full border border-border-surface bg-panel px-4 text-ink-meta focus-within:border-brand">
             <MagnifyingGlassIcon className="size-4" />
@@ -254,9 +239,9 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       )}
       {(!list || shown.length > 0) && !error && (
         <div className="mb-2.5 flex min-h-5 items-center justify-between text-note text-ink-meta">
-          <span role="status">{!list && (!slow ? "Finding jobs that fit you…" : sort === "match" ? "Still scoring jobs against your experience. The first search can take up to a minute." : "Still reading the newest jobs.")}</span>
-          {top.length > 0 && (
-            <button className="flex cursor-pointer items-center gap-1 font-medium text-brand hover:text-brand-hover" onClick={() => setPicked(new Map([...picked, ...top.map((j): [string, Match] => [j.url, j])]))}>
+          <span role="status">{!list && (slow ? "Still scoring jobs against your experience. The first search can take up to a minute." : "Finding jobs that fit you…")}</span>
+          {shown.length > 0 && (
+            <button className="flex cursor-pointer items-center gap-1 font-medium text-brand hover:text-brand-hover" onClick={top}>
               <LightningIcon className="size-3.5" /> Add my top 5
             </button>
           )}
@@ -271,9 +256,8 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
         [0, 1, 2].map((i) => <div key={i} className="mb-3 h-52 animate-pulse rounded-card border border-border bg-panel" />)
       ) : !shown.length && !list.more ? (
         <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-panel px-4 py-8 text-center text-ink-meta">
-          {list.jobs.length ? "That's every job here: the rest are hidden, saved or applied to." : picksOn(filters!) || filters!.q?.length ? "No jobs match these filters. Loosen one, or clear them all." : "No jobs yet. New jobs land here as companies post them."}
+          {picksOn(filters!) || filters!.q?.length ? "No jobs match these filters. Loosen one, or clear them all." : "No jobs yet. New jobs land here as companies post them."}
           {(picksOn(filters!) > 0 || !!filters!.q?.length) && <Button onClick={() => (setQ(""), setFilters(NO_FILTERS))}>Clear Filters</Button>}
-          {hid > 0 && showHidden}
         </div>
       ) : (
         <>
@@ -283,7 +267,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
                 key={job.id}
                 job={job}
                 picked={picked.has(job.url)}
-                stage={run.stages.get(jobKey(job.url)) ?? (sent.has(job.url) ? STARTING : undefined)}
+                stage={run.stages.get(job.url) ?? (sent.has(job.url) ? STARTING : undefined)}
                 mark={stageMark(stages[job.id])}
                 toggle={toggle}
                 hide={hide}
@@ -306,7 +290,6 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
               <p>That's every job that matches.</p>
             )}
             {moreError && <p role="alert">Couldn't load more jobs. Try again in a moment.</p>}
-            {hid > 0 && showHidden}
           </div>
         </>
       )}

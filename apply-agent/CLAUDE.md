@@ -86,7 +86,8 @@ has neither.
   extension's `windows.focus`). Per-OS code lives in one place for each job,
   with an entry for macOS, Windows and Linux picked by a `system` argument
   (`sys.platform`): Chrome's places and version (`chrome_finder.py`, the one
-  Chrome finder), which Chrome has a profile open (`browsers.chrome_pid`),
+  Chrome finder), the window's title bar joined with its page's header
+  (`title_bar.join`, the Mac's only), which Chrome has a profile open (`browsers.chrome_pid`),
   the plain Workers' channel (`plain/channel.py`), a native host's files and
   where Chrome finds them (`chrome_host`: a NativeMessagingHosts folder, or on
   Windows a registry key and a `.bat`), a Chrome's start

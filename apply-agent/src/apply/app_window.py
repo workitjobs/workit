@@ -68,6 +68,7 @@ from apply import (
     report,
     safety,
     sign_in_link,
+    title_bar,
     updates,
     workit,
 )
@@ -731,6 +732,10 @@ class Bridge:
             self._running.clear()
             self.show_board(self._idle)
 
+    def drag_window(self, double: bool = False) -> None:
+        """A press on an empty part of the window's bar (apply.title_bar)."""
+        title_bar.drag(self._window, bool(double))
+
     def account(self) -> dict:
         """Who is signed in, for the top bar's profile menu: {name, email}; or {error}."""
         try:
@@ -1139,6 +1144,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
                                    min_size=(900, 600))
     bridge._window = window
+    title_bar.join(window)
     late_replies(window)
     closing(window)
     window.events.closing += lambda: guard_close(window, bridge)

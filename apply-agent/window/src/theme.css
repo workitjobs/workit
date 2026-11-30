@@ -88,6 +88,12 @@
   --container-window: 37.5rem;
 }
 
+/* The window's one bar: its height, and where the header starts past the Mac's close, minimize and zoom buttons. The
+ * window says both (apply/title_bar.py); these are for a window that has a title bar of its own. */
+:root {
+  --bar: 3.25rem;
+  --lights: 1.25rem;
+}
 html,
 body {
   background: var(--color-app);

@@ -36,6 +36,7 @@ from apply import (
     home,
     native_host,
     notify,
+    title_bar,
 )
 from apply.browsers import WorkerBrowsers
 from apply.focus import FocusKeeper, NoKeeper
@@ -236,6 +237,108 @@ def test_on_windows_apply_writes_utf8_to_a_pipe_or_a_file():
     piped.write("Asked → answered ✓")
     piped.flush()
     assert piped.buffer.getvalue() == "Asked → answered ✓".encode() and on_the_mac.encoding == "cp1252"
+
+
+@pytest.mark.parametrize("system", ["win32", "linux"])
+def test_off_the_mac_the_window_keeps_its_own_title_bar(system):
+    """Fault: a Mac's AppKit asked for on another OS, where the window then never opens."""
+    window = SimpleNamespace(events=SimpleNamespace(before_show=[]), native=None)
+    title_bar.join(window, system)
+    title_bar.drag(window, system=system)
+    assert window.events.before_show == []
+
+
+def test_the_bars_page_code_ships_no_comment():
+    """Fault: a comment in it ships in the app: its placeholders keep the build's strip_js_comments.py from parsing it."""
+    assert "//" not in title_bar.PAGE and "/*" not in title_bar.PAGE
+
+
+def mac(monkeypatch, **more):
+    """A stand-in for AppKit, so a Mac's own lines run on any OS."""
+    appkit = SimpleNamespace(NSWindowStyleMaskFullScreen=1 << 14, NSWindowToolbarStyleUnified=3, **more)
+    monkeypatch.setitem(sys.modules, "AppKit", appkit)
+    return appkit
+
+
+def test_on_the_mac_the_bars_toolbar_comes_before_its_style(monkeypatch):
+    """Fault: the style set before there is a toolbar, which macOS takes and forgets: the close, minimize and zoom
+    buttons stay in the corner, above the header's line."""
+    mac(monkeypatch)
+    calls = []
+    native = SimpleNamespace(setToolbar_=lambda bar: calls.append(bar), setToolbarStyle_=lambda style: calls.append(style))
+    title_bar._unify(native, "toolbar")
+    assert calls == ["toolbar", 3]
+
+
+def test_on_the_mac_a_press_in_the_bar_moves_the_window_only_while_it_is_held(monkeypatch):
+    """Fault: a press let go before macOS heard of it leaves the window stuck to the mouse, or one in full screen moves
+    it; a trackpad's pressure event taken for the press, which macOS refuses."""
+    held, full, moved = [1], [0], []
+    event = "mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure_"
+    mac(monkeypatch, NSEventTypeLeftMouseDown=1,
+        NSEvent=SimpleNamespace(pressedMouseButtons=lambda: held[0], **{event: lambda kind, at, *rest: (kind, at)}),
+        NSProcessInfo=SimpleNamespace(processInfo=lambda: SimpleNamespace(systemUptime=lambda: 1.0)))
+    native = SimpleNamespace(styleMask=lambda: full[0], mouseLocationOutsideOfEventStream=lambda: "here",
+                             windowNumber=lambda: 7, performWindowDragWithEvent_=moved.append)
+    title_bar._drag(native)
+    assert moved == [(1, "here")]
+    held[0] = 0
+    title_bar._drag(native)
+    held[0], full[0] = 1, 1 << 14
+    title_bar._drag(native)
+    assert len(moved) == 1
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS lays the buttons out")
+def test_on_this_mac_the_buttons_are_on_the_headers_line_and_the_toolbar_goes_in_full_screen(monkeypatch):
+    """Fault: the buttons off the header's line or over its first word, or macOS's toolbar left over the header in full
+    screen, or gone for good after it."""
+    import AppKit
+    import WebKit
+
+    AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
+    style = (AppKit.NSWindowStyleMaskTitled | AppKit.NSWindowStyleMaskClosable | AppKit.NSWindowStyleMaskMiniaturizable
+             | AppKit.NSWindowStyleMaskResizable)
+    native = AppKit.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
+        AppKit.NSMakeRect(0, 0, 1000, 700), style, AppKit.NSBackingStoreBuffered, False)
+    native.setReleasedWhenClosed_(False)
+    native.setFrame_display_(AppKit.NSMakeRect(0, 0, 1000, 700), False)
+    view = WebKit.WKWebView.alloc().init()
+    cocoa = SimpleNamespace(BrowserView=SimpleNamespace(instances={"uid": SimpleNamespace(webview=view)}))
+    monkeypatch.setitem(sys.modules, "webview.platforms.cocoa", cocoa)
+
+    def buttons():
+        place = lambda b: b.convertRect_toView_(b.bounds(), None)
+        rects = [place(native.standardWindowButton_(which)) for which in range(3)]
+        return rects[-1].origin.x + rects[-1].size.width, {700 - r.origin.y - r.size.height / 2 for r in rects}
+
+    def told():
+        [script] = view.configuration().userContentController().userScripts()
+        return script.source()
+
+    title_bar._join(SimpleNamespace(native=native, uid="uid"))
+    bar = 700 - native.contentLayoutRect().size.height
+    end, lines = buttons()
+    assert native.frame().size.height == 700 and lines == {bar / 2}
+    assert f"'--bar', '{bar:g}px'" in told() and f"'--lights', '{end + title_bar.GAP:g}px'" in told()
+    post = AppKit.NSNotificationCenter.defaultCenter().postNotificationName_object_
+    post(AppKit.NSWindowWillEnterFullScreenNotification, native)
+    assert native.toolbar() is None and f"'--lights', '{title_bar.NO_LIGHTS}'" in told()
+    post(AppKit.NSWindowDidExitFullScreenNotification, native)
+    native.layoutIfNeeded()
+    assert buttons() == (end, lines) and f"'--lights', '{end + title_bar.GAP:g}px'" in told()
+
+
+@pytest.mark.parametrize(("setting", "does"), [(None, ["zoom"]), ("Maximize", ["zoom"]), ("Fill", ["zoom"]),
+                                               ("Minimize", ["minimize"]), ("None", [])])
+def test_on_the_mac_a_double_click_on_the_bar_does_what_system_settings_says(monkeypatch, setting, does):
+    """Fault: a double click on the bar zooms the window of someone whose Mac minimizes it, or does nothing."""
+    mac(monkeypatch, NSUserDefaults=SimpleNamespace(
+        standardUserDefaults=lambda: SimpleNamespace(stringForKey_=lambda key: setting)))
+    did = []
+    title_bar._double_click(SimpleNamespace(styleMask=lambda: 0, performZoom_=lambda _: did.append("zoom"),
+                                            performMiniaturize_=lambda _: did.append("minimize")))
+    assert did == does
 
 
 def test_linux_is_not_kept_awake():

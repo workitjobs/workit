@@ -73,7 +73,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   const finds = !!app.matches && page !== "add";
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-10 flex h-13 items-center gap-2 border-b border-border bg-app/90 pr-5 pl-21 backdrop-blur">
+      <header className="sticky top-0 z-10 flex h-(--bar) items-center gap-2 border-b border-border bg-app/90 pr-5 pl-(--lights) backdrop-blur">
         <button className="flex cursor-pointer items-center gap-2 font-semibold" onClick={() => setPage("home")}>
           <span className="grid size-5.5 place-items-center rounded-control bg-brand text-note text-on-brand">W</span>
           WorkIt Auto Apply

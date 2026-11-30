@@ -189,6 +189,26 @@ docstring first.
   (`set_workers`, `set_safety_level`, `set_best_model`), and one that
   isn't kept goes back to what was. Add a setting there as a `Row` of a
   `Section`, and its value to `settings_state`.
+- **One bar** (`apply/title_bar.py`, 2026-11-29). On a Mac the window has
+  no title bar of its own: the page fills it, and the close, minimize and
+  zoom buttons sit on the header's line. macOS's bar over the header said
+  the app's name a second time. An empty toolbar in macOS's unified style
+  makes the title bar as tall as the header (52 px), so macOS centers the
+  buttons itself. Set the toolbar, then its style: the other way round
+  the buttons stay in the corner, with no error. A window in full screen
+  has no such toolbar, which macOS would keep on screen over the header.
+  `title_bar` tells each page where things are before it draws: `--bar`
+  (the header's height, `h-(--bar)`, and what sticks under it) and
+  `--lights` (where the header starts). Never write either as a number:
+  they are measured from the window, since macOS lays its buttons out
+  differently from one version to the next. WKWebView takes every press in the bar, so each page, sign-in
+  and first run too, sends a press on an empty part of it to
+  `Bridge.drag_window`, which has macOS move the window. macOS takes the
+  rest of that press, so the page dispatches its click itself, or an open
+  menu would stay open; and a press on the scroll bar, which runs through
+  the bar, is left alone. A control in the
+  bar that isn't a button, link or field joins `title_bar.TAKES_PRESSES`,
+  or a press on it moves the window.
 - **The profile menu** (`window/src/account.tsx`, 2026-11-29) is the last
   thing in the header, as on the website (`account-menu.tsx`): the
   student's photo or initials, which opens on their name and email,
