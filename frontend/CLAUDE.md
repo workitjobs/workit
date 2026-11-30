@@ -3281,7 +3281,7 @@ are in `docs/auth.md`.
   beside the actions: Tailor's Preview dialog (`app/api/resume-preview`)
   renders a PDF on each resume opened, and as an action it would hold Next's keyword match behind every render. Shell components start reads that do not
   depend on `/auth/me` together with `getCurrentAccount`
-  (`account-status.tsx`, `profile-strength.tsx`), or the chip waits on two
+  (`account-status.tsx`), or the chip waits on two
   API calls in a row on every hard load and `router.refresh()`.
 - **The feed's reads send the viewer's token when there is one**
   (`viewerToken` in `(seeker)/jobs/listings.ts`), so the API can leave out a

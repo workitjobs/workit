@@ -113,14 +113,15 @@ const GROUPS: SidebarNavGroup[] = [
   },
 ];
 
-/** `card` is the profile strength card, rendered on the server by the layout
- *  (it reads the API) and passed through, since this panel is a client
- *  component. */
+/**
+ * The seeker's rail. It had a Setup ring at its foot (the profile strength
+ * card: upload a resume, add a photo), removed on 2026-11-30 at the team's
+ * call. A student with no resume is still sent to upload one where it matters,
+ * by the Jobs page's bank prompt (./jobs/bank-prompt.tsx).
+ */
 export function SeekerSidebar({
-  card,
   queueBadge,
 }: {
-  card?: ReactNode;
   /** The Auto Apply row's count (./queue-badge.tsx), streamed in by the
    *  layout, which reads the queue. */
   queueBadge?: ReactNode;
@@ -131,13 +132,5 @@ export function SeekerSidebar({
       "href" in item && item.href === "/auto-apply" ? { ...item, badge: queueBadge } : item,
     ),
   }));
-  return (
-    <AppSidebar
-      groups={groups}
-      footerCard={card}
-      label="Job Search Sections"
-      variant="rail"
-      home="/home"
-    />
-  );
+  return <AppSidebar groups={groups} label="Job Search Sections" variant="rail" home="/home" />;
 }
