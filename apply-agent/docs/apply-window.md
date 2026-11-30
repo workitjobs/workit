@@ -360,28 +360,47 @@ for a student, not from `dashboard_page.py`.
   logo sources takes WorkIt's for the same job, so a link nothing named
   still shows its company's logo once WorkIt has one. Its button is on the
   start screen too.
-- **Answer Bank (W11, `src/answers.tsx`, `src/bank.ts`)** is the student's
-  Answer bank, with the website's design (Application Info's Answer Bank:
-  `../../frontend/docs/screens.md`): a change to one goes into the other.
-  It reads the Answers tab's view once (`Bridge.bank`, `GET /answers`) and
-  sends each change through its routes (`Bridge.changeBank`,
-  `POST /answers/bank/{save,add,review,delete}`), each of which waits for
-  WorkIt's reply and answers the new view. A save WorkIt's rule keeps out
-  says the rule's reason (`words.ts` keeps it, where every other "Not
-  saved" line reads "Your answer wasn't saved"). Remove has Undo for the
-  student's own answer only: a draft is drafted again by the next form.
-  The window has no danger colour, so its error lines use the warning ink.
-- **Under the Answer Bank, the rest a form may need (W11, `src/profile.tsx`):**
-  the header's Answers button opens the page. The student's Needs you
-  answers come next, with Edit and Remove (`Bridge.changeAnswered`, `POST
-  /answers/answered/{save,delete}`; Remove sends `remove_answered`, so the
-  next form asks again), the same rows the website's Application Info
-  shows (Answers From WorkIt Auto Apply). Then the profile WorkIt gave,
-  each section's facts with a file by its name alone, the Stock answers
-  and the style card, to read only: they change on the website, which the
-  next Start reads. The page reads the profile from WorkIt the first time
-  it opens before any Start (`AnswersTab(read=)`, `student.read_profile`),
-  and says why when WorkIt doesn't answer.
+- **Answers is the website's Application Info** (W11, KAN-957, 2026-11-29;
+  `src/answers.tsx`, `src/profile.tsx`, `src/answer-card.tsx`): a menu
+  beside one part at a time, each part the website's white cards (a glyph on
+  a grey tile, a title over a line, glyph buttons). It was one 600px column
+  of headings and rules with no cards, which the user found hard to read. A
+  change to the website's cards (`../../frontend/docs/screens.md`) goes into
+  these too. The menu's names and glyphs are the website's where it has the
+  part; a part with nothing to show is left out.
+  - **The Answer Bank part stays mounted, only hidden**, so an answer being
+    edited survives a look at another part. The other parts only read.
+  - **One read** (`Bridge.bank`, `GET /answers`), with Try Again when it
+    fails or when the bank or the profile hasn't come from WorkIt. Each
+    change goes through the Answers tab's routes (`Bridge.changeBank`,
+    `POST /answers/bank/{save,add,review,delete}`), which wait for WorkIt's
+    reply and answer the new view. A save WorkIt's rule keeps out says the
+    rule's reason (`words.ts` keeps it, where every other "Not saved" line
+    reads "Your answer wasn't saved"). Remove's toast has Undo for the
+    student's own answer only: a draft is drafted again by the next form.
+  - **Your Needs You Answers** is the part's second card, with Edit and
+    Remove (`Bridge.changeAnswered`, `POST /answers/answered/{save,delete}`;
+    Remove sends `remove_answered`, so the next form asks again), the same
+    rows as the website's Answers From WorkIt Auto Apply. Shown only once it
+    holds something, as there.
+  - **The profile WorkIt gave is read only** (`src/facts.ts`): `CARDS` says
+    which card, group and label each fact has, as the website names them. A
+    fact no line names still shows, on its section's card (Application
+    Answers for a section no card owns), by its key in words, so nothing
+    that fills forms is hidden. **A new key in the API's
+    `services/engine_profile.py` gets its line here.** A list of records
+    (jobs, past schools) comes with each record's own pairs
+    (`answers_tab._flat`) and is drawn a row each, never as one run of text.
+    Self-Identification stays hidden until Show, as on the website. Stock
+    answers and the style card follow the files. All of it changes on the
+    website, which the next Start reads; the page reads the profile from
+    WorkIt the first time it opens before any Start (`AnswersTab(read=)`,
+    `student.read_profile`).
+  - **Its text has the website's sizes in pixels**, not its class names: a
+    rem in this window is 14px, not 16px (`theme.css`), so the website's
+    14px `text-body` is the window's own size here, with no class, and its
+    12px `text-note` is `text-body`. Copied by name, the text came out 12px
+    and 10.5px.
 - **Find jobs is the website's Jobs page** (KAN-882, KAN-957, 2026-11-29;
   `src/find.tsx`, `src/find-filters.tsx`, `src/find-view.ts`). When the
   window has `Bridge.matches`, the start screen is Find jobs: every job

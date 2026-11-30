@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { AccountMenu } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
-import { AnswerBank } from "./answers.tsx";
+import { AnswersPage } from "./answers.tsx";
 import type { AppliedJob, App as AppMethods, Bridge, Queued, Usage } from "./bridge.ts";
 import { TodoCard } from "./cards.tsx";
 import { Find } from "./find.tsx";
@@ -106,7 +106,7 @@ export function App({ bridge }: { bridge: Bridge }) {
         </nav>
         <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} fail={setToast} />
       </header>
-      <main className={cx("mx-auto flex flex-col px-6 pb-16", first && finds ? "max-w-feed pt-3" : "max-w-window pt-12")}>
+      <main className={cx("mx-auto flex flex-col px-6 pb-16", first && finds ? "max-w-feed pt-3" : page === "answers" ? "max-w-feed pt-12" : "max-w-window pt-12")}>
         <Limit app={app} run={state?.run} filling={v.working.map((j) => j.key).join("\n")} />
         {lost && (
           <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-note text-ink-meta">
@@ -114,7 +114,7 @@ export function App({ bridge }: { bridge: Bridge }) {
           </p>
         )}
         {page === "answers" ? (
-          <AnswerBank bridge={bridge} />
+          <AnswersPage bridge={bridge} />
         ) : page === "todos" && todosOn ? (
           <Todos app={app} fail={setToast} />
         ) : page === "settings" ? (

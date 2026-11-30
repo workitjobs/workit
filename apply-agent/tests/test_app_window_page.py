@@ -812,3 +812,50 @@ def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_wo
             page.close()
         browser.close()
     assert errors == []
+
+
+def test_the_answers_page_keeps_an_open_edit_hides_self_identification_and_undoes_a_remove(monkeypatch, tmp_path):
+    """Fault: a look at another part of the Answers page drops the answer being edited, self-identification shows
+    without Show, or a removed answer's Undo doesn't put it back."""
+    from apply import dashboard
+    from apply.answer_bank import AnswerBank
+    from apply.answers_tab import AnswersTab
+    from apply.profile import ApplicantProfile
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    bank, errors = AnswerBank(), []
+    bank.answer("Notice period", "Two weeks")
+    profile = ApplicantProfile({"voluntary_self_id": {"gender": "Female"}, "identity": {"email": "test@example.com"}},
+                               tmp_path, path=tmp_path / "applicant-profile.yaml")
+    answers = {"queue": [], "applied": [], "matches": {"jobs": [], "more": False, "empty_bank": False}}
+    with Dashboard(0, OneFrame(), AnswersTab(bank, profile), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 900, "height": 600})  # app_window.run's min_size
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request"
+                             else answers.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.click("header >> text=Answers")
+        menu = page.get_by_label("Your answers")
+        page.get_by_role("button", name="Edit: Notice period").click()
+        page.locator("textarea").fill("Three weeks")
+        menu.get_by_role("button", name="Self-Identification").click()
+        page.wait_for_selector("text=Hidden so they stay private", timeout=5000)
+        assert not page.is_visible("text=Female") and not page.is_visible("textarea")
+        page.get_by_role("button", name="Show Self-Identification Answers").click()
+        page.wait_for_selector("text=Female", timeout=5000)
+        menu.get_by_role("button", name="Answer Bank").click()
+        assert page.locator("textarea").input_value() == "Three weeks"
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("p:has-text('Three weeks')", timeout=5000)
+        page.get_by_role("button", name="Remove: Notice period").click()
+        page.get_by_role("button", name="Undo").click(timeout=5000)
+        page.wait_for_selector("p:has-text('Three weeks')", timeout=5000)
+        assert [(e.question, e.answer) for e in bank.entries()] == [("Notice period", "Three weeks")]
+        # Nothing runs past the smallest window.
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        browser.close()
+    assert errors == []
