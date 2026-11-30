@@ -163,6 +163,29 @@ def test_a_form_whose_last_call_reaches_the_limit_is_sent_not_filled_again():
     assert {row.date_applied for row in tracker.rows()} == {START.date()}
 
 
+@pytest.mark.parametrize("refused", ["presubmit.review", "essays.write"])
+def test_a_live_run_never_submits_a_form_ai_was_refused_on_at_the_limit(refused):
+    """Fault: a rehearsal's form goes on at the limit without AI, for the student to check; a live run submits by
+    itself, so one that went on too would send a form that nobody checked, or with its essay blank."""
+    class Refused(FakeClaude):
+        def ask_kind(self, kind: str, data: dict) -> dict:
+            if kind == refused and clock.now() < RESET:
+                refusals.append(kind)
+                raise UsageLimitHit(RESET)
+            return super().ask_kind(kind, data)
+
+    sent_before_reset, refusals = [], []
+    clock = FakeClock(START, on_sleep=lambda: sent_before_reset.append(len(job_server.submissions)))
+    claude = Refused()
+    limited = lambda: UsageReading(limited=True, resets_at=RESET, capped=True) \
+        if refusals and clock.now() < RESET else UsageReading()
+    with FakeJobServer(ARC_FORM) as job_server:
+        tracker = run(job_server, postings=1, workers=1, usage=ScriptedUsage(limited), clock=clock, claude=claude)
+
+    assert sent_before_reset == [0] and clock.slept == [RESET]
+    assert statuses(tracker) == {"posting-1": "submitted"} and len(job_server.submissions) == 1
+
+
 def test_a_second_run_never_reapplies():
     tracker = InMemoryTracker()
     with FakeJobServer(ARC_FORM) as job_server:

@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 from apply.dashboard import Dashboard, jpeg_size
 from apply.plain import demo, window_capture
-from apply.plain.bridge import Bridge, PortTimeoutError
+from apply.plain.bridge import PortTimeoutError
 from apply.plain.launcher import PlainWorkers, chrome_for_testing
 from apply.plain.page import PortPage
 from apply.plain.tile import PortFrames
@@ -84,7 +84,7 @@ def site():
 def workers():
     """One plain Worker for every test here, started in the background (never in front), stopped after."""
     folder = Path(tempfile.mkdtemp(prefix="apw-tile-", dir="/tmp"))
-    workers = PlainWorkers(folder, kind="testing", bridge=Bridge(folder / "t.sock"))  # its own socket
+    workers = PlainWorkers(folder, kind="testing")
     workers.launch(0)
     yield workers
     workers.stop_all()
@@ -384,6 +384,21 @@ def test_expect_file_chooser_gives_the_file_a_click_asked_for(page, site, tmp_pa
     with pytest.raises(PortTimeoutError, match="filechooser"):
         with page.expect_file_chooser(timeout=1_000):
             page.click("#a")
+
+
+def test_a_screenshot_is_never_another_tabs_brought_forward_during_it(page, site):
+    """Fault (KAN-957): Fix here on a held form brings its tab forward while a fill in the same Worker takes a
+    screenshot, and the held form's picture goes into the other form's Record, or to Claude as the page it fills."""
+    page.goto(f"{site}/colour")  # red
+    other = page.context.new_page()
+    try:
+        other.goto(f"{site}/tall")  # white
+        page.bring_to_front()
+        red = page.screenshot(type="png")  # the next capture waits its turn (CAPTURE_GAP): time to switch under it
+        threading.Timer(0.2, other.bring_to_front).start()
+        assert page.screenshot(type="png") == red
+    finally:
+        other.close()
 
 
 def test_screenshots_still_work_while_the_tile_streams(page, frames, site):

@@ -64,6 +64,7 @@ from apply import (
     oracle,
     provider_sign_in,
     steps,
+    stuck,
     upload_origin,
 )
 from apply.account_pages import FIELDS as ACCOUNT_FIELDS
@@ -819,6 +820,7 @@ class ClaudeFill:
         the way of the form that plain code got past."""
         try:
             while True:
+                stuck.check()
                 began = self._account_pages.now()
                 told = self._account_pages.told()
                 said = self._drive(page, system, f"{prompt}\n{told}" if told else prompt, schema, files)

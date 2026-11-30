@@ -33,7 +33,10 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   own while Claude reads it).
 - A careers page that embeds a Greenhouse form goes to the Greenhouse Filler
   (`greenhouse.board_behind`): by `?gh_jid=`, or by a job id in its path
-  that the job API says is shown on that same host (Roblox). Failing that,
+  that the job API says is shown on that same host (Roblox). The board is
+  guessed from the company and host, then read from the page itself where
+  those miss: IXL's own form calls the job API for `ixllearning` (KAN-980),
+  and the board is kept only if Greenhouse has the job. Failing that,
   `embedded.form_behind` opens a page of no known job system, reads its
   frames (after one click on its Apply button outside any form) and sends an
   embedded Greenhouse, Lever or Ashby form to that system's Filler. Claude
@@ -146,7 +149,9 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   it really carries. Entries its own fields don't make (a `formdata` handler's), a final URL, or a form that
   had a Submit, are cancelled there. URLs resolve against the document's base; an empty action or formaction
   is the page's own URL. A sign-in relay is only the top page's own post into itself, once the page loaded.
-  fetch makes its request once and sends that one. XHR's and the beacon's bodies are read too: a string,
+  fetch makes its request once and sends that one. fetchLater keeps none while a guard is on (the review of
+  KAN-957): the browser sends it later, or as the page closes, where nothing is left to judge it, and Playwright
+  routes none of it. It is refused as past its quota, and noted only when it is the application's. XHR's and the beacon's bodies are read too: a string,
   URLSearchParams, bytes (an ArrayBuffer or a view of one) or form data's entries (PR 477's third review:
   Ashby's multipart `operations` by XHR or beacon went unread); a Blob or a document, which can't be read
   at once, is refused in a non-GET to Ashby, whose submit is named only in its body (PR 477's second

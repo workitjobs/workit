@@ -151,3 +151,9 @@ workday/cisco.wd5/cisco_careers,cisco.com,Cisco,"Refuses scripts (403); a browse
 greenhouse/databricks,databricks.com,Databricks,
 greenhouse/amperesand,amperesand.io,Amperesand,"amperesand.com does not resolve; amperesand.io's careers page links this board (2026-11-16)"
 greenhouse/rocketlab,rocketlabcorp.com,Rocket Lab,"Its board's logo link; rocketlabcorp.com refuses scripts (a Cloudflare challenge), and a browser shows Rocket Lab (2026-11-16)"
+greenhouse/voyagertechnologiesinc,voyagertechnologies.com,Voyager Technologies,"Board has no logo or links; voyagertechnologies.com is Voyager's home page (2026-11-30)"
+greenhouse/studentprogram,esri.com,Esri,"Board titled Student Program Job Board; its descriptions link mediaspace.esri.com (2026-11-30)"
+greenhouse/lumbermens,lumbermens-inc.com,Lumbermen's,"Board has no links; its homepage reads Lumbermen's Inc., Grand Rapids building materials, as the descriptions do (2026-11-30)"
+greenhouse/ecjobb,cargurus.com,CarGurus,"Board titled CarGurus Early Careers, with no logo or links (2026-11-30)"
+greenhouse/arcboatcompany,arcboats.com,Arc Boat Company,"Board has no links; arcboats.com is behind a Vercel check, and Google's favicon is Arc's mark (2026-11-30)"
+ashby/saronic,saronic.com,Saronic,"Its Ashby board page answers 404 (2026-11-30)"

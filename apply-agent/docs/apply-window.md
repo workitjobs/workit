@@ -24,11 +24,12 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
 (pywebview, WKWebView on a Mac) with no port (D11). Read the module's
 docstring first.
 
-- A run keeps the Mac awake (KAN-885): `student.Runs.run` runs inside
-  `awake.awake()`, which starts `caffeinate -dims -w <Apply's PID>` and
-  stops it when the run ends. `-w` ends it with Apply too, even on a crash
-  or SIGKILL. Windows and Linux do nothing yet (F4); `awake.py` is the one
-  place for that OS call (`tests/test_each_os.py`).
+- A run keeps the computer awake (KAN-885): `student.Runs.run` runs inside
+  `awake.awake()`. On the Mac it starts `caffeinate -dims -w <Apply's PID>`
+  and stops it when the run ends; `-w` ends it with Apply too, even on a
+  crash or SIGKILL. On Windows it calls `SetThreadExecutionState`, which
+  Windows clears when the calling thread ends (KAN-929). Linux does nothing
+  yet. `awake.py` is the one place for that OS call (`tests/test_each_os.py`).
 - Links sent in (`uv run apply app <link>...`): an agent or a script hands
   the window links with no port and no clicks. `send_links` writes them as
   one file in `APPLY_HOME/app-inbox/`; the window takes them every 2 s
@@ -117,7 +118,7 @@ docstring first.
   frame streams (`/frames`, `/stream/k`) never go through it, since their
   answer never ends: the shim makes `/frames` from `Bridge.frames`.
 - A `js_api` method's return that comes back after its page was
-  replaced (`load_html`: Go on, Back, the board), such as a `matches`
+  replaced (`load_html`: Go on, the board), such as a `matches`
   wait of up to 90 seconds, finds no callback on the new page.
   `late_replies` drops it, so pywebview's reply thread logs no
   JavascriptException; any other script's error still raises.
@@ -152,7 +153,9 @@ docstring first.
   signed out, `FIRST_RUN` while `first_run.FirstRun.step()` isn't
   `READY`, else the student page (`Bridge._page`, `student_page`; see
   below). A window given no `start` (a Developer checkout's) keeps the
-  developer page (`page`). A new screen is a page constant here and one branch there.
+  developer page (`page`). A new screen before
+  the student page is a page constant here and one branch there; any other
+  is a page of the student page, with its way in from the header.
 - Sign-in (`SIGN_IN`, KAN-883): Sign In with WorkIt calls `Bridge.sign_in`,
   which first readies the helper that takes the page's
   `workit-auto-apply://` link (`sign_in_link.ready`, then `clear` to
@@ -164,8 +167,97 @@ docstring first.
   itself and takes it from macOS (`sign_in_link.listen`, set up in `run`
   before the window starts). Without either (off a Mac, a data folder in a
   temp folder) the code box still works. `docs/workit.md` has the PKCE flow.
+- **Terms and Privacy** (`LEGAL`, 2026-11-29) holds the Privacy Notice, the
+  license's whole text, and links to the Terms of Service, the Privacy
+  Policy and the third-party notices. Sign-in says that signing in agrees
+  to the terms, with one link to the page.
+  It is in the same document as `SIGN_IN`, shown over it,
+  never a page of its own: a `load_html` would stop the sign-in's poll for
+  its link. Its header stays in view, so Back does too. Settings shows the
+  same Privacy Notice (`PRIVACY_NOTICE`, the one copy of its words) and
+  license in place, from `Bridge.legal`. `Bridge.open_legal`
+  opens only those pages. The Privacy Notice sums up `/privacy`'s WorkIt
+  Auto Apply section and never promises more than it: the first-run screen
+  it replaced said AI calls hold no self-identification answers and that
+  the app never presses Submit, and neither was true.
+- **Settings is a page of the student page** (`window/src/settings.tsx`,
+  2026-11-29), like Applied and Answers: the window's header stays. The
+  profile menu opens it. It was a page constant of
+  its own that `load_html` put over the window, with its own style and
+  Back, and it looked like another app. `Bridge.settings_state` gives all
+  it shows, the Safety levels' words too; each change saves as it is made
+  (`set_workers`, `set_safety_level`, `set_best_model`), and one that
+  isn't kept goes back to what was. Add a setting there as a `Row` of a
+  `Section`, and its value to `settings_state`.
+- **One bar** (`apply/title_bar.py`, 2026-11-29). On a Mac the window has
+  no title bar of its own: the page fills it, and the close, minimize and
+  zoom buttons sit on the header's line. macOS's bar over the header said
+  the app's name a second time. An empty toolbar in macOS's unified style
+  moves the buttons down to a taller bar's line, and the header is as tall
+  as puts its middle on that line (52 px). Measure it from the buttons,
+  never from the title bar (`contentLayoutRect`): in the built app, linked
+  with the macOS 26 SDK, that is 66 px with the buttons still centered at
+  26, and the buttons sat above the header's words (2026-11-30). The
+  toolbar's view is hidden: with that SDK it covers those 66 px and takes
+  each press, so no tab answered. A Developer checkout's Python is linked
+  with an older SDK and shows neither, so **check a change to the bar in
+  the built app**. Set the toolbar, then its style: the other way round
+  the buttons stay in the corner, with no error. A window in full screen
+  has no such toolbar, which macOS would keep on screen over the header.
+  `title_bar` tells each page where things are before it draws: `--bar`
+  (the header's height, `h-(--bar)`, and what sticks under it) and
+  `--lights` (where the header starts). Never write either as a number:
+  they are measured from the window, since macOS lays its buttons out
+  differently from one version to the next. WKWebView takes every press in the bar, so each page, sign-in
+  and first run too, sends a press on an empty part of it to
+  `Bridge.drag_window`, which has macOS move the window. macOS takes the
+  rest of that press, so the page dispatches its click itself, or an open
+  menu would stay open; and a press on the scroll bar, which runs through
+  the bar, is left alone. A control in the
+  bar that isn't a button, link or field joins `title_bar.TAKES_PRESSES`,
+  or a press on it moves the window.
+- **The profile menu** (`window/src/account.tsx`, 2026-11-29) is the last
+  thing in the header, as on the website (`account-menu.tsx`): the
+  student's photo or initials, which opens on their name and email,
+  Settings and Sign Out. Settings has no tab in the header.
+  `Bridge.account` gives the name and email (`WorkIt.account`, read once)
+  and `Bridge.photo`, a call of its own so a slow photo never holds the
+  name back, the photo as a `data:` URI. Never hand the page the photo's signed
+  Supabase link: the window's own requests are not pinned, and
+  `WorkIt.photo`'s go through `workit._send`, which is (D28), with no
+  session on them. Without an answer from WorkIt the button shows a person
+  and the menu still has both rows. A Sign Out that is refused (a run is
+  going) says why in the toast.
+- **The top bar shows the Safety level** (`settings.tsx`'s `Mode`), with
+  Settings' own list to change it and its info icon. The window keeps the
+  settings once (`useSettings`), for the top bar and Settings alike, so the
+  two never show different levels. The smallest window (900 px) must hold
+  the header: there the word Mode is for screen readers only and the tabs
+  are tighter, and with the developer's To-dos the tabs' icons go in any
+  window below the default width (1280 px).
+- **The window has the website's sizes** (2026-11-30): a rem is 16px
+  (`theme.css`), so a class copied from the website has its size here too.
+  It was 14px, which made every size an eighth smaller: the website's 12px
+  note came out 10.5px, and a 36px button 31.5px. Text with no class is
+  `text-body` (14px), and that is what a sentence takes. `text-detail`
+  (13px, the window's own) is a row's second line, and `text-note` (12px,
+  the floor) a badge or a count in a card. A section's name is
+  `text-subtitle`.
+- **What can be pressed is a button's size, never a bare line of text**
+  (2026-11-30): a row's own button is `Button size="sm"` (32px), words that
+  read as a link are `tone="link"`, and a close or an info glyph is `GLYPH`
+  (32px), all in `ui.tsx`. "Watch", "Report a problem" and "Show" were 14px
+  tall, and a card's close 21px. Set a Button's height and text by its
+  `size`, never by a class: `h-8` beside its `h-9` did nothing.
+- **The top bar's tabs** are `app.tsx`'s `Tab`, colored as `side-nav.tsx`'s
+  items. The bar's rule is an inset shadow: a border takes a pixel off the
+  bar, and its content sat half a pixel above the Mac's buttons.
+- `app.json` is written whole or not at all (`first_run._keep`, the one
+  place that writes it): a level that can't be read is Balanced, so a file
+  a full disk emptied put a Careful student on Balanced, which ticks
+  arbitration agreements (found 2026-11-29).
 - First run's steps and the app's settings (`app.json` in the data folder:
-  the disclosure, the Safety level, the Screen Recording ask, the Worker
+  the Safety level, the Screen Recording ask, the Worker
   count, which is Automatic, from the computer's memory, until Settings
   sets one: D24) are in
   `apply/first_run.py`, each check a callable that tests replace. The seed
@@ -173,8 +265,17 @@ docstring first.
   Google Chrome (`plain_chrome: chrome`, the default). With
   `plain_chrome: testing` or `APPLY_PLAIN_CHROME=testing`, Workers load the
   worker extension with `--load-extension`, so first run skips the step.
-- The Safety level (`apply/safety.py`) is first run's step after the
-  disclosure and a select in Settings. In a Developer checkout the choice
+- The Safety level (`apply/safety.py`) is a select in Settings, Balanced
+  until the student changes it. No first-run step asks it (2026-11-29).
+  Its info icon opens what each level does: `safety.DIFFERENCES` and
+  `ALWAYS`, which `tests/test_safety.py` plans on forms' real wordings, so
+  a change to what a level or the Fill engine ticks or signs changes the
+  words too. The screen it replaced said Careful leaves every
+  acknowledgment to the student, and the plan ticks "I understand" and
+  plain privacy consents at every level. The holds and the company and
+  daily caps aren't named: this window holds every form till it is
+  approved, and only `apply run` keeps the caps. In a Developer checkout
+  the Submit row says Full auto's Auto-submit, and the choice
   is written to policies.yaml too (round trip, comments kept), since a
   `safety_level` there wins over app.json; the Student build reads only
   app.json and never auto-submits, whatever the level.
@@ -184,8 +285,20 @@ docstring first.
   reason (`Bridge.status`).
 - Remove All My Data deletes the data folder only when `build.STUDENT`:
   in a Developer checkout it says the folder is the developer's. It
-  forgets each job-site password the Tracker's Employer accounts name
-  first: once the folder goes, nothing names them.
+  forgets each job-site password the keychain's account list names (and an
+  older version's `tracker.json`, still there), the list, and the password
+  chosen for new accounts first: once they go, nothing names them. Its
+  button is red, and one press only opens a confirmation that lists what
+  goes (the Worker windows and their sign-ins, the job-site passwords, the
+  WorkIt sign-in, any open form) with Remove Everything and Cancel.
+  It sends the writes still waiting for WorkIt first, while the student is
+  signed in, since their queue goes with the folder. A submit WorkIt still
+  can't take is named in the result (`first_run.UNSENT`), to mark applied
+  on WorkIt by hand, and the window stays open on it instead of closing,
+  with nothing else on its page (`REMOVED`): a line in Settings went at a
+  click on another tab. The reason:
+  with the queue gone, nothing else remembers it was sent, and the next
+  Start could fill it again.
 - Report a problem (Settings, and an Application's card with its id) is
   two calls: `review_report` builds the report and keeps it, the page
   shows its `parts`, and `send_report` sends that kept report, never the
@@ -244,15 +357,85 @@ for a student, not from `dashboard_page.py`.
   or checking, so no job shows twice. A job WorkIt hasn't counted the
   questions of yet (Apply counts them when a fill pauses or ends) or is
   checking has a bar that moves (`bar`), never a made-up share. Each one's
-  Watch shows its form as the Worker's Chrome has it now, under the row:
-  Workers run headless, so this is the only place to see one being filled.
-  The page asks `Bridge.frames` for a newer screen of that tile, again and
-  again, while it is open.
+  Watch opens its form's live view.
+- **The live view: Watch and Fix here** (`src/live.tsx`, KAN-855, back in the
+  student page on 2026-11-29; the page that replaced the developer window on
+  2026-11-15 had neither). It shows a form as its Chrome has it now, over the
+  whole window: the page asks `Bridge.frames` for a newer screen of that one
+  tile, again and again, while it is open. A form still filling, and one at
+  a captcha (which takes no relayed click), is only watched. One held for
+  the student is theirs to fix here (`view.fixes`): clicks, the wheel, keys,
+  a paste, an accent's two keys, a `<select>`'s choices and files go to the
+  page through `/input/<k>` as their own, in the order they came, and the
+  form's own Submit is theirs to press. A hidden box over the form takes the
+  keys, and a key of the window's own (Cmd+Q) never reaches the form
+  (`live-view.ts`), nor does an input method's own Enter (`keyCode` 229): the
+  Mac's WebKit sends it after the word is in, and it would submit the form.
+  While a form is open, watched or fixed, no key is the card's behind it
+  (`ui.pressed`) and Tab reaches nothing there (`inert`): a key typed over a
+  watched form answered the question behind it, unseen. Copy goes by the box
+  and `execCommand`: the app's page is no secure one, so it has no
+  `navigator.clipboard`. Cut deletes only what it copied. Escape and Done
+  leave. It is open by its job in `App`, never on a card: a new
+  to-do that takes the card's place would close it under the student's hands.
+  It goes back to watching as the form goes back to filling, and closes as
+  the form is sent or stopped. Each to-do's button is Fix here first, then
+  Open in Chrome; a sign-in's is Chrome first (its saved passwords, Google's
+  page), a captcha's Chrome only. The Apply tab's pictures open it too; a captcha's
+  opens to say so, with Open in Chrome. `_InProcess` gives `/input` the window's Origin: without it
+  every press was refused in the app's window (2026-11-15 to 2026-11-29).
+  **A form's tab comes forward before it takes a press** (`front`): a plain
+  Worker that holds a form and fills the next has both as tabs, and only the
+  one that shows has new frames. A press on an old picture would land on
+  whatever the page has at that point now, its Submit even, so a press on a
+  hidden tab only brings it forward (`PortFrames.input`). The live view sends
+  `front` as it opens, and for each form being filled as it closes, and Open
+  in Chrome sends it too (`Dashboard._to_front`): it opened on whichever form
+  the Worker showed. A press or key there ends an Auto-submit countdown, so
+  it never sends a form in the middle of a change.
+- **Every page fills the window**, at one width (`App`'s `main`, 2026-11-29):
+  the to-dos, Applied, Answers, Settings and Start were a narrow column
+  before. A list of jobs is in a box with a line between its rows (`Rows`),
+  which leads the eye from a company to its status, and Start's button stays
+  small.
 - **The run's count** (`runLine`) sits under the heading while a run goes:
   "3 of 10 done · 2 need you · 4 filling · 1 waiting". It counts this run's
   jobs only. Each "Still working on" row says "Filling · 6 min" (from the
   tile's `since`) and, when Apply's `doing` line is one `words.step` knows,
   its step: "Writing answers".
+- **The Apply tab** (the most left one; `src/progress.tsx`,
+  `view.inProgress`, 2026-11-29, In progress at first) lists every job the
+  student has going. A job's title is its posting's link, opened in their
+  own browser (`target="_blank"`; a web address only). **Needs You** is the
+  forms waiting on the student, first, **Ready to Submit** those filled and
+  checked, and **Filling Now** those being filled or checked, each a grid
+  that shows every form's screen at once, about once a second each
+  (`live.useScreens`): nine forms' full screens at the rate one is watched at
+  are more than the window can draw. One held for the student has a purple
+  edge. Every picture is one size, four across, fewer where the window is
+  narrow. A picture is a button that opens its form large, to watch it
+  or fix it there, and never takes a click for the form: at that size it
+  could land on its Submit. The grid asks for screens while any of its
+  sections has a form open (with **Ready to Submit** left out, a run whose
+  forms were all ready showed "Opening the form…" in each for good), and for
+  none while a form is open large or the window is hidden. **In the Queue** is the jobs a Start
+  just took ("Starting…", `run.starting`, which the window has before the run
+  has a board), then the run's jobs not started ("Waiting to start"), then those that wait for the run to end
+  ("Starts when this run ends"), then the rest of their Auto Apply queue on
+  WorkIt ("In your WorkIt queue"), which is read once as the page opens and
+  doesn't start by itself. A queued job this run has had is told by its
+  `jobKey`, in any form of its link, so it shows once. A section with
+  nothing in it is not shown, and with nothing at all the page is one
+  sentence that says so, with a link to Find jobs.
+  Apply says why a run couldn't start (`status.said`), and links to the
+  jobs that didn't go through.
+- **The main page is Find jobs** (`App`'s `main`, 2026-11-30; home was):
+  the window opens on it, and its logo and a tab pressed again go back to
+  it. While a run goes it opens on Apply, since the window's page is loaded
+  again as a run starts and ends. A window that can't read the student's
+  matches opens on Apply. Home, with the to-do cards, is a click from its
+  jobs: a Needs You tile on Apply ("Answer", "Review and submit", "See what
+  it needs", `Listed.opens`), or a card in Find jobs.
 - **Notifications and the Dock badge.** While the window is behind, a
   macOS notification titled "WorkIt Auto Apply" names each form newly
   waiting and what it asks ("Amazon: sign in needed", "Stripe: ready to
@@ -278,36 +461,157 @@ for a student, not from `dashboard_page.py`.
   logo sources takes WorkIt's for the same job, so a link nothing named
   still shows its company's logo once WorkIt has one. Its button is on the
   start screen too.
-- **Find jobs (KAN-882, `src/find.tsx`, `src/find-view.ts`).** When the
-  window has `Bridge.matches`, the start screen is Find jobs: the
-  student's best matches that Auto Apply fills and that they haven't
-  queued or applied to (`GET /applicants/{id}/auto-apply/matches?size=30`),
-  best first, drawn as the website's Jobs page draws them: its search
-  (asked half a second after the last key, and not again for the same
-  words), its filter row (location, role, workplace, job type, date
-  posted; Internship is picked at first), and its cards with the match
-  ring and up to two highlights. `Bridge.matches` passes on only the
-  Jobs page's own filters (`MATCH_FILTERS`), gives each match as the
-  queue names a job with its card's facts (`MATCH_FACTS`), and keeps each
-  one's logo by its link, as `Bridge.queue` does. An empty experience
-  bank (the route's 404) says to add experience on WorkIt first. A card's
-  click or Add to Auto Apply picks it, Add my top 5 picks the first five,
-  and Start applying runs the picked links through `Bridge.start`, as
-  ticked queued jobs run. Find jobs stays in the header during a run
-  (`findsJobs`): a run started by `apply app <link>...` lasts till its
-  last form closes, and Find jobs was out of reach all that time
-  (2026-11-26). There its button says Add to this run, and
-  `Bridge.start` hands the picks into the run going (`Bridge._join`,
-  `Dashboard.into`), as links sent in go; a run that takes no new links
-  keeps them for the next run. The queue's link is hidden then: the
-  queue starts runs. The ✕ (Not interested) hides a card on this
-  page only: the website's Not Interested stores nothing yet
-  (`NOT_INTERESTED_LIVE` is off), so there is no route to send it to.
-  Matches read for a set of filters are kept while the window is open,
-  so coming back shows them at once while they are read again. "Your
-  queue · paste a link" opens the queue screen, and the header's Find
-  jobs comes back. A window with no `matches` keeps Add jobs and the
-  queue screen.
+- **Answers is the website's Application Info** (W11, KAN-957, 2026-11-29;
+  `src/answers.tsx`, `src/profile.tsx`, `src/answer-card.tsx`): a menu
+  beside one part at a time, each part the website's white cards (a glyph on
+  a grey tile, a title over a line, glyph buttons). It was one 600px column
+  of headings and rules with no cards, which the user found hard to read. A
+  change to the website's cards (`../../frontend/docs/screens.md`) goes into
+  these too. The menu's names and glyphs are the website's where it has the
+  part; a part with nothing to show is left out.
+  - **The Answer Bank part stays mounted, only hidden**, so an answer being
+    edited survives a look at another part. The other parts only read.
+  - **One read** (`Bridge.bank`, `GET /answers`), with Try Again when it
+    fails or when the bank or the profile hasn't come from WorkIt. Each
+    change goes through the Answers tab's routes (`Bridge.changeBank`,
+    `POST /answers/bank/{save,add,review,delete}`), which wait for WorkIt's
+    reply and answer the new view. A save WorkIt's rule keeps out says the
+    rule's reason (`words.ts` keeps it, where every other "Not saved" line
+    reads "Your answer wasn't saved"). Remove's toast has Undo for the
+    student's own answer only: a draft is drafted again by the next form.
+  - **Your Needs You Answers** is the part's second card, with Edit and
+    Remove (`Bridge.changeAnswered`, `POST /answers/answered/{save,delete}`;
+    Remove sends `remove_answered`, so the next form asks again), the same
+    rows as the website's Answers From WorkIt Auto Apply. Shown only once it
+    holds something, as there.
+  - **The profile WorkIt gave is read only** (`src/facts.ts`): `CARDS` says
+    which card, group and label each fact has, as the website names them. A
+    fact no line names still shows, on its section's card (Application
+    Answers for a section no card owns), by its key in words, so nothing
+    that fills forms is hidden. **A new key in the API's
+    `services/engine_profile.py` gets its line here.** A list of records
+    (jobs, past schools) comes with each record's own pairs
+    (`answers_tab._flat`) and is drawn a row each, never as one run of text.
+    Self-Identification stays hidden until Show, as on the website. Stock
+    answers and the style card follow the files. All of it changes on the
+    website, which the next Start reads; the page reads the profile from
+    WorkIt the first time it opens before any Start (`AnswersTab(read=)`,
+    `student.read_profile`).
+- **Find jobs is the website's Jobs page** (KAN-882, KAN-957, 2026-11-29;
+  `src/find.tsx`, `src/find-filters.tsx`, `src/find-view.ts`). When the
+  window has `Bridge.matches`, the start screen is Find jobs: every job
+  the website lists, 50 a page (`MATCHES`, its `PAGE_SIZE`) with Load More
+  Jobs, in its two orders (Best Match, Newest), under its search (asked
+  half a second after the last key, and not again for the same words), its
+  filter row and its All Filters panel, on its cards. It read
+  `auto-apply/matches` until then, which has no pages: 30 jobs, and none
+  below a score of 74. **Now it reads the routes the website reads**:
+  `GET /jobs/recommended/{id}` (Best Match, whose scored list WorkIt keeps
+  between pages), `GET /jobs` (Newest, and Best Match with nothing to score
+  against, which says to add experience on WorkIt), `GET /jobs/locations`
+  and `/jobs/facets` (`filter_options`: what Location, Role and Start Date
+  offer), `GET /jobs/count` (`count_matches`: Show 4,321 Jobs) and the
+  student's preferences (`saved_filters`: the filters it opens with).
+  `find-view.ts` ports the website's `filter-query.ts`, `format.ts` and
+  `lib/match.ts`: **a change there changes both** (its match bands were
+  an old copy, Excellent from 85, until this).
+  - **Best Match ends at the jobs WorkIt scored** (the API's `CANDIDATES`,
+    500), as on the website. The end of that list offers Newest, which
+    goes on through every job.
+  - **It opens on the jobs Auto Apply fills** (`NO_FILTERS`, the website's
+    Auto Apply Supported, off there). Taken off in All Filters, the list is
+    the website's whole one; a job Auto Apply can't fill has Apply Now, a
+    link to its posting, and is never picked. Clear puts it back on.
+  - **What differs from the website:** Add to Auto Apply and the pick bar
+    stand for its Auto Apply button; View Job and the title open the job's
+    page on WorkIt (`page`) in the student's own browser, which has its
+    description, Tailor, Save and Scout. There is no split view.
+  - `Bridge.matches` passes on only the Jobs page's own filters
+    (`MATCH_FILTERS`), and no more values of one than its route takes
+    (`MATCH_MOST`: 13 start seasons, where it takes 12, refused the list), gives each job as the queue names one with its
+    card's facts (`MATCH_FACTS`), and keeps each one's logo by its link, as
+    `Bridge.queue` does. A refusal other than an empty bank's 404 or a
+    company account's 403 is an error with Try Again, never an empty list,
+    in words with no route or status in them.
+  - **The last list is kept** in memory (`kept` in `find.tsx`), with its
+    pages, filters, order, picks and hidden jobs, so coming back from
+    another page shows it as it was with no read. It ages after 60 minutes
+    (`FRESH_FOR`, the website's `LIST_FRESH_FOR`: the two change together),
+    checked as the student comes back or changes a filter, since jobs close.
+    **A run that starts or ends loads the window's page again**
+    (`Bridge.show_board`), which reads the list anew; the Bridge keeps the
+    filters, order, picks and hidden jobs over it (`keep_find`,
+    `find_kept`), in memory, till another sign-in. A run that has its board
+    takes its own jobs out of the picks (`_unpick`); one that couldn't
+    start leaves them, to try again. One list, not one
+    for each filter: those only grew. A list of newest jobs shown for
+    want of experiences (`emptyBank`) is never kept, and is read again as
+    the student comes back to the window: told to add them on WorkIt, they
+    still saw the notice for the hour. A hidden job comes back with Show
+    the job you hid, under the list. Its name (`listKey`) leaves out an
+    empty filter and the order picks were made in.
+  - **A card follows its job through the run** (`inRun`, `Stage`,
+    2026-11-29; it said only "In progress"): Waiting to start (or Starts
+    when this run ends), Filling it out (or the step `words.step` knows:
+    "Writing answers"), Checking the answers, then Filled, ready to submit,
+    over a bar of four parts (`STEPS`). One that waits on the student says
+    what it asks, in the Apply tab's words, and its button opens that to-do
+    on home. A job is told by the link the run was given or its form's
+    address, in any form of it (`jobKey`, as `workit.job_key`). One that failed says Didn't go through, with See why, and is
+    not offered again while the run goes: the run takes no posting twice
+    (`posted` in `rehearsal.py`), so an add did nothing and the toast said
+    "Added 1 job". Its Try again is on home.
+  - **Add to this run stays on Find jobs** (2026-11-29; it went home). The
+    jobs sent say Starting until the run shows their stage, and only they
+    are unpicked: a job picked while it says "Adding…" stays picked.
+  - **A job that is over leaves the list at once**: sent, already applied to,
+    or found taken down. WorkIt leaves an applied one out of every list read
+    later; one whose applied write still waits for WorkIt
+    (`workit.waiting_writes`) is told by `Match.applied`, so it never comes
+    back as new.
+  - **What the student does to a job on WorkIt changes the list too.** A job
+    saved or applied to on WorkIt leaves too, and a queued, Needs you or
+    Skipped one says so: `Bridge.stages` reads every application's stage as
+    Find jobs opens, and again when the student comes back from a link of
+    it (View Job), the one time they were away changing it. The run's own
+    stage shows before WorkIt's mark. The old route
+    left out every job with an application; the website's leaves out only
+    the saved and applied ones, so a form that waits for the student looked
+    new (2026-11-29).
+  - **The next page skips no job** (`nextPage`): it starts one earlier for
+    each job known to have left, and 10 earlier again (`OVERLAP`) for those
+    that closed, and a job already shown is not added again.
+  - **Add my top 5 takes each company and title once** (`topPicks`), no
+    job WorkIt has already, and five in all: a second press adds no more. The website's list holds one posting per office
+    (34 of 500 internships on 2026-11-29 repeat one), and a top 5 of one
+    role was five applications to it.
+  - **A job system WorkIt turned off** (KAN-467) is not offered to Auto
+    Apply: `Bridge.matches` reads `GET /extension/config` with each list's
+    first page, and tells its jobs by `link_pattern`, WorkIt's own. An API
+    from before it names none.
+  - **A filter's list closes at a click outside it, once the click is done**
+    (`useAway`). Closed on lost focus or as the mouse went down, it took the
+    row or chip being pressed from under it, so All Filters' places, roles
+    and dates couldn't be ticked by their words. WorkIt's own lists
+    (`filter_options`) are read once while the page is loaded; a read that
+    fails offers Try Again, in the row and in All Filters.
+  - **Each card is drawn again only when its own job changes** (`memo`): the
+    window's state comes each second, over every page loaded.
+  - A card's click or Add to Auto Apply picks it, Add my top 5 picks the
+    first five, and Start applying runs the picked links through
+    `Bridge.start`, as ticked queued jobs run. Find jobs stays in the
+    header during a run (`findsJobs`): a run started by `apply app
+    <link>...` lasts till its last form closes, and Find jobs was out of
+    reach all that time (2026-11-26). There its button says Add to this
+    run, and `Bridge.start` hands the picks into the run going
+    (`Bridge._join`, `Dashboard.into`), as links sent in go; a run that
+    takes no new links keeps them for the next run. The queue's link is
+    hidden then: the queue starts runs. The ✕ (Not interested) hides a card
+    on this page only: the website's Not Interested stores nothing yet
+    (`NOT_INTERESTED_LIVE` is off), so there is no route to send it to.
+    "Your queue · paste a link" opens the queue screen, and the header's
+    Find jobs comes back. A window with no `matches` keeps Add jobs and the
+    queue screen.
 - **Add jobs (decided, stories 33 and 41).** The header's Add jobs shows
   whenever no run is going (`addsJobs`) and is hidden during a run, because
   `Bridge.start` refuses a second run. The caught-up card has Add jobs too,
@@ -315,7 +619,14 @@ for a student, not from `dashboard_page.py`.
 - **The Submit card** (`checks`) lists only what Apply says it did:
   "Checked against your WorkIt profile" when `verified`, and "Resume
   attached" when a file the form was given answers its resume question
-  (`files`' label).
+  (`files`' label). **No AI answer goes on a form unsaid** (2026-11-26):
+  under the checks, with an info mark and never a green check, `aiReview`
+  says how many answers the AI wrote on it, above What we filled and that each has a mark beside
+  it on the form (the tile's `written`, `regenerate.form_of`: its essays,
+  its drafts and an Answer bank draft not reviewed yet). The mark is the
+  form's "↻ AI wrote this · Add context and regenerate" button
+  (`held-forms.md`). An Essay fact's card says its answer is for that
+  application's essay only (`reuse`).
 - **What we filled** (the Submit and Check cards, `filledIn`): every
   answer the form was filled with, from the tile's `answers`
   (`worker._Planned.listed`), each with where it came from (Your
@@ -354,7 +665,8 @@ for a student, not from `dashboard_page.py`.
   and press Submit there. A handoff whose reason names the fields a
   Workday step won't leave (`wantedFields`, from its "Error-<field> The
   field ..." lines) lists them and says to press Next there. Once the
-  student presses Open on a card, it says "Waiting for you in Chrome…":
+  student presses Open in Chrome on a card, it says "Waiting for you in
+  Chrome…":
   Apply tells the page nothing of Chrome's focus, so this is only what the
   page itself knows.
 - **Empty and waiting states.** Start shows a one-time, dismissible "How
@@ -363,7 +675,7 @@ for a student, not from `dashboard_page.py`.
   run submitted (`submittedLine`, not the student's earlier ones from
   WorkIt) with a link to Applied. Watch's blank screen says "It can take a
   minute the first time."
-- **The Approve card stays (decided, stories 16 and 17)** with its mock,
+- **The Approve card stays (decided, stories 16 and 17)**,
   though no Hold reaches a Student run yet: a rehearsal maps Held to ready.
 - **Didn't go through (KAN-873).** A failed or skipped job (not eligible,
   closed, already applied, paused, an employer's limit) is listed with its
@@ -381,7 +693,7 @@ for a student, not from `dashboard_page.py`.
   finish it yourself" while its page is held, and "Apply on the company's
   site", which calls `Bridge.open_posting` (opens only a posting this run
   lists, in the student's own browser).
-- **Today's usage (KAN-837).** At the foot of every page, a bar shows the
+- **Today's AI Usage (KAN-837).** At the foot of every page, a bar shows the
   share of today's Usage cap used ("66% used · resets at 7:00 PM"), like
   Claude's usage bar, never a token count, which means nothing to a
   student. The window reads `usage` (`GET /apply-app/usage`) each minute,
@@ -390,32 +702,69 @@ for a student, not from `dashboard_page.py`.
   reading that arrives late never moves the bar back. The share is rounded
   down: rounded, 79,700 of 80,000 read "100% used" while forms still
   filled. From 80% the bar turns amber and says "You're
-  close to today's limit."; at the cap a banner on top says when applying
-  works again. A Student run waits at the cap until it resets
-  (`rehearsal._after_the_limit`): its `paused_until` makes `run.paused`,
-  and the banner says when it starts again. A job that reached the cap
-  mid-form ends there and reads "Stopped at today's limit. Try again once
-  it resets" (Try again where its page is held), from UsageLimitHit's
-  "Usage limit reached" (before KAN-837, "Max usage limit hit").
-- **Stop applying and Remove (KAN-874).** While a run goes (`run.mode`),
-  the header has Stop applying, asked once more before it posts `/stop`.
-  The question names the filled forms a full Stop closes (`stopWords`,
-  from each tile whose page is held, `again`): "Stop? 3 filled forms
-  waiting for you will close." While jobs wait to start, Stop new ones
-  only comes first and posts `/stop` with `{"new_only": true}`: no job
-  waiting starts, the run takes no new link (`into`), a fill under way ends
-  held as any does, and every held page stays open until the student closes
-  it or presses Stop again. A full Stop ends the run (`rehearse`'s stop): no
-  job waiting starts, each held page
-  is let go unsubmitted, a fill under way ends on its own (a rehearsal
-  never submits) or when the run's Workers close, `on_done` still runs, and
-  `app_window.Bridge` shows the queue
-  again. Below "Still working on", each job waiting to start (`run.waiting`,
-  named as the queue named it; a link sent in or pasted as
-  `apply.queued_names` names it, else by its site) has Remove,
-  which posts `/remove` with its link: the run drops it before its turn
-  (`rehearse`'s remove), and refuses one that started already. Both routes
-  take only the window's token.
+  close to today's limit." At the cap forms fill on without AI
+  (`ask-model.md`), and the Apply tab alone says so, over its lists
+  (`view.aiUp`): "Your AI usage is up. Form answers are not checked or
+  filled by AI, you should review them for accuracy." It stays, the usage
+  reset since, while a form filled so (`no_ai`) waits on the student. A
+  developer's run that waits at Claude's own limit
+  (`rehearsal._after_the_limit`: its `paused_until` makes `run.paused`) has
+  a banner on every page that says when it starts again; one refused
+  mid-drive (Claude fill) reads "Stopped at today's limit. Try again once it
+  resets", from UsageLimitHit's "Usage limit reached".
+- **Stop and Remove, one application at a time** (KAN-957, 2026-11-29;
+  KAN-874's Stop applying in the header, for the whole run, until then).
+  On the Apply tab, each application whose form is open has Stop
+  (`view.openForm`: filling, being checked, at a captcha, or held), asked
+  once more before it posts `/let-go`, as Not applying to this one does. A
+  form being submitted has none, and `/let-go` refuses it: Apply's press
+  (Approve and submit, Auto-submit's, an emailed code: `submitting`,
+  `coding`) and the student's own (`sending`). `hold()` asks for no Stop
+  from a Submit's press until the job site confirms it, CONFIRM_S passes or
+  the form shows its own errors: closed in between, an application that went
+  in was kept nowhere, and filled and sent again (the review of KAN-957).
+  One never confirmed may have gone in (`maybe_sent`): the window asks in
+  those words, and the closed form stays on the open-forms list as `sent`
+  with `let_go`, which the already-applied check reads for a week
+  (`already_applied.MAYBE_FOR`). A held form closes at once. One still filling
+  leaves the window at once and ends at its next step (`stuck.check`,
+  asked as the fill says what it does, before each Fill engine call, each
+  field and Next of the generic Filler, each of Claude fill's sessions, and
+  before and after each captcha wait; `tests/test_stop_one.py`): a press or an AI call under way is
+  never cut short, and nothing after it is made. It ends by `stuck.LetGo`, a
+  BaseException, so no step's recovery takes it for a failed field;
+  `_rehearse` keeps no Record and files no Repair of it, and `hold()` lets
+  its page go before it lifts any guard. Each job waiting to start
+  (`run.waiting`, named as the queue named it; a link sent in or pasted as
+  `apply.queued_names` names it, else by its site) has Remove, there and
+  under "Still working on", which posts `/remove` with its link: the run
+  drops it before its turn (`rehearse`'s remove), and refuses one that
+  started already. Both routes take only the window's token. A run ends
+  once each of its jobs is sent, stopped or removed. A posting stopped in
+  a run joins that run no more (`into` refuses it, so it waits for the next
+  one), and shows in no list while that run goes (`View.over`). A form still
+  filling is taken only from a rehearsal's board: a live run looks for no
+  Stop, and would send it.
+- **A job paused at a developer's usage limit hears Remove and Stop**
+  (`_after_the_limit`'s `ended`; the Usage cap's wait too, till 2026-11-30):
+  it slept to the reset, so a run whose last
+  waiting job was removed at the cap went on for hours and took no other
+  job (live, 2026-11-29).
+- **A job the run can't take waits for it to end, in sight** (`run.later`,
+  `Dashboard.later`, 2026-11-29). A run of CDP Workers takes no new link, so
+  a job added during it goes into `Bridge._waiting` and starts the next run.
+  The Apply tab lists it ("Starts when this run ends") with its Remove, and
+  Find jobs says which picks joined the run and which wait
+  (`joinedWords`, from Start's `{added, later}`). The whole run's stop
+  clears the list at the press, so a Start pressed after it, while the run
+  ends, stays. Before, such a job was nowhere in the window, Start said
+  "Added", Remove was refused, and it started by itself.
+- **The whole run's stop is a developer's** (`apply window stop`, `/stop`):
+  no job waiting starts, each held page is let go unsubmitted, a fill under
+  way ends on its own (a rehearsal never submits) or when the run's Workers
+  close, `on_done` still runs, and `app_window.Bridge` shows the queue
+  again. `--new-only` (`{"new_only": true}`) keeps every held page open and
+  takes no new link. Quitting the app stops a run too.
 - **At most five forms wait, and every Worker fills.** Each open form is
   a browser window, so a rehearsal opens at most `rehearsal.OPEN_FORMS`
   (5) forms waiting on the student plus one filling in each Worker: with
@@ -466,7 +815,7 @@ for a student, not from `dashboard_page.py`.
   is a Review card: what was checked, what the Pre-submit review changed,
   the answers worth a look (Essays, work authorization, demographics,
   school, pay, files), and every other answer folded under What we
-  filled. The decision (Approve and submit, Fix in the form) sticks to
+  filled. The decision (Approve and submit, Fix here) sticks to
   the window's foot while the answers scroll by, so it never sits below
   the fold. Approve and submit (`POST /submit`) has the run press the held
   form's own Submit (`apply.send_button`): only the one visible Submit or
@@ -491,7 +840,7 @@ for a student, not from `dashboard_page.py`.
   never touched. With no confirmation within two minutes
   (`rehearsal.CONFIRM_S`) and nothing of these to explain it, the
   form becomes a Handoff that says it may have gone in, and Apply never
-  presses its Submit again. A card with flags leads with Fix in the form
+  presses its Submit again. A card with flags leads with Fix here
   and offers Submit as it is. Opening the form and pressing Submit by
   hand still works.
 - **Not applying to this one.** A to-do card whose form is held (its
@@ -504,13 +853,18 @@ for a student, not from `dashboard_page.py`.
   submitted.
 - **`src/view.ts`** turns `Dashboard.state()` into that pile and that list
   (`view`), names the pile in the heading (`headline`), says the Usage
-  cap in words (`limit`) and gives its bar's share and line (`usedShare`,
+  cap in words (`limit`, `aiUp`) and gives its bar's share and line (`usedShare`,
   `usageLine`). For the start screen it picks what Start runs
   (`chosen`: the ticked jobs, then a pasted link not ticked already) and
   says why there is no queue to tick (`queueNote`). A tile wins over its
   item for the same posting, but the job keeps the item's `id` and questions (what `/answer` names),
   and the tile's place on the board (what `/show/<k>` names). Its tests:
   `npm test` (Node's test runner, in CI).
+- **The to-do on top stays the same job** (`view.placeOf`, 2026-11-29): home
+  tells it by its key, so a new to-do that comes before it (a sign-in) or
+  one that leaves moves the rows around it and never the card. It was told
+  by its place, and the card became another job's while the student read
+  it, with the same button. Once it leaves, the one in its place shows.
 - **Questions.** A question to-do asks its job's questions one at a time;
   once one is answered the next shows at once, before Apply's next state
   drops the answered one. `asking` picks each question's form from
@@ -527,9 +881,12 @@ for a student, not from `dashboard_page.py`.
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
   `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
   `Dashboard.respond`. `app`: `app_window.Bridge`'s `js_api` methods (`queue`, `applied`, `matches`, `start`,
-  `status`, `usage`, `settings`, `review_report`, `send_report`), feature-detected at
+  `status`, `usage`, `account`, `photo`, `settings_state` and Settings' own, `review_report`, `send_report`), feature-detected at
   `pywebviewready`; it never settles in a window that has none. With no
-  `window.APPLY_TOKEN` the page runs on `src/mock.ts`.
+  `window.APPLY_TOKEN` the page only says it runs in Apply's window: there
+  is no pretend Apply (2026-11-28). `src/mock.ts` and `npm run dev` gave a
+  second way to test that never met the real Apply, and the mock's job list
+  shipped inside every app's page.
 - **Report a problem (D26)** is under each to-do card, each "Didn't go
   through" row and each Applied row whose job has an `application_id`
   (`src/report.tsx`): what it is about (`window.REPORT_CATEGORIES`, which
@@ -538,13 +895,26 @@ for a student, not from `dashboard_page.py`.
   may email the student. Review Report lists what goes; Send Report sends
   that, named by the same id. A changed answer hides Send Report, and the
   form is held still while a press is answered. A row's form opens under
-  the row, so its logo and button stay where they were. The Chromium test
+  the row, so its logo and button stay where they were. Settings has the
+  same form (`ReportForm`) with no Application, its id `""`. The Chromium test
   (`tests/test_app_window_page.py`) drives it on the real page.
 - **Logos (KAN-871)** come as the website finds them (`jobLogo`):
   Brandfetch's icon by `company_domain`, through `fallback/404` and
   WorkIt's public client id, then the scraper's `logo_url`, then the
+  site's own icon (Google's favicon service, by `company_domain`), then the
   initials tile (`src/logo.ts`, `Logo` in `src/ui.tsx`). No domain is
-  guessed from a name. A link sent in or pasted is named in the
+  guessed from a name. A job WorkIt keeps neither source for (one it no
+  longer lists, or one sent in by link: 56 of one student's 196 applied
+  jobs on 2026-11-30) takes the one its job board names
+  (`apply.company_site`, for Applied, the queue and Find jobs): Ashby's
+  `publicWebsite`, Lever's footer, Workday's home link, a Greenhouse
+  board's logo link or upload, an Oracle site's links, or a link on the
+  board whose name matches the board or company (`stated_site`). Each board
+  is read once a session, and a list waits 4 seconds for its boards, no more
+  (`PATIENCE`): a logo that comes later shows at the next look. A board that
+  names nothing (a Greenhouse board with no logo, an Ashby board since renamed) keeps the initials until its
+  row is in the scraper's `checked_websites.csv`, which `company_site`
+  reads first, keyed by board as the scraper keys it. A link sent in or pasted is named in the
   background as it waits (`Dashboard.names_by`, `apply.queued_names`), with
   plain reads and no browser: WorkIt's job when WorkIt lists the link (its
   logo sources too), else its job system's names (`request.resolve`), and a
@@ -564,15 +934,13 @@ for a student, not from `dashboard_page.py`.
   Commit it with the source change: CI's `apply-window` job rebuilds it and
   fails on any difference. The page is built with WorkIt's public
   Brandfetch client id, `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID`: from the
-  environment (CI sets it from the repo's variables), else
+  environment (CI sets it from the repo's secrets), else
   `frontend/.env.local` or `frontend/.env`, else the id `vite.config.ts`
   keeps as its default, so a plain `npm run build` matches the committed
-  file. `npm run dev` serves the page on the mock; pick
-  a fixture with `?scenario=start|needs|questions|ready|quiet|stopped`
-  (`questions`: one question of each kind), the day's use with
-  `?usage=near|cap`, the start screen's queue with
-  `?queue=empty|unread|refused`, and Find jobs' matches with
-  `?matches=empty|unread`.
+  file. **There is one way to test the page: the real window.** Run `npm
+  run build`, then `uv run apply app` (`npm test` checks the view models).
+  No dev server serves it, and the window has no hot reload, since it opens
+  no port (D11).
 - **Token:** `app_window.student_page(board)` puts SHIM and
   `<script>window.APPLY_TOKEN = "<board.token>"</script>` right after the
   page's charset meta, before its module script (`_before_scripts`, which the

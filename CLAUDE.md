@@ -48,9 +48,10 @@ none.
 - `apply-agent/` — Apply (KAN-534): a Python command-line agent (uv,
   Playwright) that fills job applications in its own Chrome workers, writes
   answers with Claude and never submits in a rehearsal. A developer tool
-  today; KAN-723 designs WorkIt Auto Apply, its downloadable student app,
-  and moves Apply to the private repo `workitjobs/apply-agent`
-  (`docs/desktop_application_auto_apply.md`).
+  today; KAN-723 designs WorkIt Auto Apply, its downloadable student app
+  (`docs/desktop_application_auto_apply.md`). **Apply stays here for now**
+  (decided 2026-11-29): moving it to its own private repo (W0) is on hold,
+  and the design doc's W0 says why and how to redo it.
   It loads the Fill engine from the extension's
   submodule, keeps personal data only in `APPLY_HOME`, never in the repo,
   and has its own glossary and ADRs (`GLOSSARY-MAP.md`). Read
@@ -127,8 +128,9 @@ so a change to the code it runs needs a pull and a restart there: tell the
 user to remind the team, with the steps in `backend/CLAUDE.md`
 (Deployment, "The bank job does not deploy on merge"). Supabase (Authentication → URL
 Configuration) must list each deployed origin's `/auth/callback`, or OAuth
-sign-in bounces. Settings: a `NEXT_PUBLIC_*` value is a GitHub repository
-variable that `deploy.yml` passes to the app's build, and an API value is in
+sign-in bounces. Settings: a `NEXT_PUBLIC_*` value is in Infisical's
+`workit-prod/github`, which syncs it to a GitHub repo secret that `deploy.yml`
+passes to the app's build, and an API value is in
 Infisical's `workit-prod/api`, which syncs to the `API_*` repo secrets that
 `deploy.yml` sends to the Worker (`docs/secrets.md`); each half's
 Deployment section has the rest.
@@ -257,17 +259,23 @@ with the failure it prevents.
   (a hosted `drive` loop next, the company brief pipeline with Tavily,
   Windows and Linux), and the costs. Built (2026-11-14): Apply's prompts are on the
   server (`backend/app/apply_prompts/`, D5): the app sends a kind and its
-  data, never a prompt. Read it before changing Apply toward a
+  data, never a prompt. Built (2026-11-21, W11, D34; designed 2026-11-18,
+  redesigned 2026-11-20): the Answer bank lives on WorkIt, one row for
+  each student, which the app reads once into memory and the extension
+  reads whole, and only the server decides what enters it (ADR 0007 in
+  `apply-agent/docs/adr/`; its migrations applied to the shared database). Read it before changing Apply toward a
   download, the Model route, or where Apply's data comes from.
 - `docs/windows_desktop.md` — KAN-929, being built (its section 7 says
   where): what stops Apply on Windows, one problem per section with its
   fix and test, and why Workers copy a WorkIt-only seed. Read it before
   porting any part of Apply to Windows.
-- `docs/developer_apply_agent_testing_framework.md` — urgent, not built:
-  how developers keep testing Apply once its prompts live on the server
-  (a prompt route for developer accounts, so `ask_model: claude` runs
-  the server's prompts). Read it before changing how a Developer
-  checkout reaches a model.
+- `docs/developer_apply_agent_testing_framework.md` — partly built:
+  how developers test Apply and WorkIt Auto Apply (from source, the built
+  app, a rehearsal), what only a Developer checkout has, and how
+  `ask_model: claude` runs the server's prompts (fetched from
+  `POST /apply-app/prompt`, for the accounts on `DESKTOP_APP_DEVELOPERS`).
+  Read it before changing how a Developer checkout reaches a model or how
+  developers test the app.
 - `docs/scraper_gh_action/plan.md` — KAN-726, built: the scheduled
   scrape runs on a team computer as a self-hosted runner (PR runs stay on
   GitHub's), with keywords from a local Qwen and every vector, jobs and

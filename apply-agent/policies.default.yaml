@@ -22,9 +22,9 @@ phone_push: false
 # itself. After that it is a Handoff. 0: no wait, a Handoff at once.
 captcha_wait_minutes: 15
 
-# Safety level: "How careful should Apply be?" (apply.safety). The first run
-# asks it once and Settings changes it; it sets the policies below that each
-# level names, and a key you set yourself in policies.yaml wins over its level.
+# Safety level: "How careful should Auto Apply be?" (apply.safety). balanced until
+# the window's Settings changes it; it sets the policies below that each level
+# names, and a key you set yourself in policies.yaml wins over its level.
 #   careful    every attestation, acknowledgment and signature is yours to
 #              tick; an opinion question no fact backs waits for you; every
 #              Ashby essay and the first 10 Applications are held; nothing
@@ -46,9 +46,9 @@ captcha_wait_minutes: 15
 # hidden from people, invents a fact or names the tools
 # that wrote an essay, does a take-home test, or lifts company_cap or
 # daily_cap. The Student build keeps the level in its app.json instead.
-safety_level: careful
+safety_level: balanced
 
-# Set by the Safety level (careful: all false). tick_arbitration ticks an
+# Set by the Safety level (here, balanced's). tick_arbitration ticks an
 # arbitration, GDPR or privacy acknowledgment that commits you to nothing
 # else; sign_self_id signs a voluntary self-ID form (Form CC-305) where it
 # must be signed; answer_opinion_questions answers "what's your favorite..."
@@ -57,10 +57,10 @@ safety_level: careful
 # or consent box ("I certify this application is true", "I have personally
 # completed this application", background-check releases); one that states a
 # fact of yours ("I have a valid driver's license") still follows your profile.
-tick_arbitration: false
+tick_arbitration: true
 tick_attestations: false
 sign_self_id: false
-answer_opinion_questions: false
+answer_opinion_questions: true
 
 # "I certify / I agree / I acknowledge" boxes are ticked only when what they
 # certify is true of the Applicant profile. false: never tick one (each becomes
@@ -228,11 +228,11 @@ auto_submit_essays: false
 # applicant can judge Claude's answers before anything is submitted unseen.
 calibration_run: 10
 
-# Off (null) by default: an unreviewed Answer bank draft is used again on every
-# form that asks it, and each run lists those used again. Set a number N to
-# hold every Application that uses an unreviewed draft for the Nth time or
-# later, until the applicant reviews or edits it in the Answers tab.
-max_unreviewed_uses: null
+# What an Answer bank answer no one has reviewed yet does (a draft of the
+# model's): `use` (the default) fills every later form that asks it at once;
+# `hold` holds each Application that would take one, until the applicant
+# reviews or edits it in the Answers tab.
+unreviewed_answers: use
 
 # Workers' Chrome runs headless (true: no window; the applicant watches every
 # Worker in the dashboard) or headed (false: a visible window per Worker). Runs
@@ -295,11 +295,12 @@ claude_fill:
 # each call goes to WorkIt's Model route as the signed-in student (`apply
 # login`; your own API with APPLY_WORKIT_API), WorkIt builds the prompt and runs
 # its own model chain, and its daily Usage cap pauses a run until midnight UTC.
-# The other values are for developers, and none of them can run a call whose
-# prompt moved to WorkIt: groq (Groq's gpt-oss models), gemini (Gemini
-# Flash-Lite), a list of them tried in order, or claude (`claude -p` on your own
-# Claude login, full prompts; it needs the developer prompt route,
-# docs/developer_apply_agent_testing_framework.md). Claude fill, Rescue and company briefs stay on claude for now. The keys
+# The other values are for developers: claude (`claude -p` on your own Claude
+# login, with WorkIt's prompts from its prompt route, for an account on the
+# API's DESKTOP_APP_DEVELOPERS; `apply app --max-plan` sets it for the window), or
+# groq (Groq's gpt-oss models), gemini (Gemini Flash-Lite) or a list of them
+# tried in order, which can't run a call whose prompt moved to WorkIt. Claude
+# fill, Rescue and company briefs stay on claude for now. The keys
 # come from the checkout's root .env (Scout's SCOUT_ENDPOINTS), or GROQ_API_KEY
 # and GEMINI_API_KEY, or Keychain (apply-groq / api.groq.com, apply-gemini /
 # generativelanguage.googleapis.com); `apply doctor` checks them. Prompts carry
@@ -337,14 +338,6 @@ records_remote: null
 # run; `gh` being offline only warns. Unset: no check. For example:
 # resume_source: {repo: you/resume, path: final/resume.pdf, branch: main}
 resume_source: null
-
-# Answer bank sync (KAN-746, docs/workit.md): with answers: true and `apply
-# login`, each answer the Answer bank saves, changes or deletes also goes to
-# your WorkIt account, so the WorkIt extension fills it with no import. Claude's
-# drafts go as Claude's, never as your words. Run `apply sync-answers` once to
-# send what the bank already holds. Off: nothing leaves this Mac.
-workit_sync:
-  answers: false
 
 # Repairs (GLOSSARY: Repair): after each run or rehearsal, Claude fixes
 # Apply's own code for what went wrong, in a worktree of its own, and the fix

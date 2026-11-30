@@ -75,7 +75,7 @@ which held a form with no Filler unfilled. A Developer checkout keeps Claude fil
   options, numbered. It answers `{"choice": <number> | null}`, and the schema bounds the number by the list.
   About a hundred tokens. A list of more than 60 options, a null, or a failed call is no pick: the field is the
   student's. The call goes through `applicant.as_applicant`, so the student's private values go as placeholders
-  (D8). At the Usage cap the call raises `UsageLimitHit`, and the run pauses.
+  (D8). At the Usage cap the call raises `UsageLimitHit`, which is no pick too.
 
 ### Dropdowns, search boxes and two-level lists
 

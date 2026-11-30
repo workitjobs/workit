@@ -1,26 +1,44 @@
 // The window's small parts, styled as WorkIt's (frontend/src/components/ui).
-import { useState, type ButtonHTMLAttributes } from "react";
+import { CaretDownIcon } from "@phosphor-icons/react";
+import { useEffect, useState, type ButtonHTMLAttributes, type RefObject, type SelectHTMLAttributes } from "react";
 
 import { logoSources, type LogoFields } from "./logo.ts";
 import { shortcut } from "./view.ts";
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "secondary" | "quiet"; size?: "md" | "lg" };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "secondary" | "quiet" | "link" | "danger"; size?: "sm" | "md" | "lg" };
 
+// `sm` is a row's own button. `link` reads as a link, with a button's room to press.
 export function Button({ tone = "secondary", size = "md", className, ...props }: ButtonProps) {
   return (
     <button
       {...props}
       className={cx(
         "inline-flex cursor-pointer items-center justify-center gap-2 rounded-control font-medium whitespace-nowrap transition active:scale-98 disabled:cursor-default disabled:opacity-50",
-        size === "lg" ? "h-11 px-5 text-body" : "h-9 px-4",
+        size === "lg" ? "h-11 px-5 text-body" : size === "sm" ? "h-8 px-3 text-label" : "h-9 px-4",
         tone === "primary" && "bg-brand font-semibold text-on-brand hover:bg-brand-hover active:bg-brand-active",
         tone === "secondary" && "border border-border-surface bg-panel text-ink hover:bg-hover",
         tone === "quiet" && "text-ink-meta hover:bg-hover hover:text-ink",
+        tone === "link" && "text-brand-ink hover:bg-brand-tint",
+        tone === "danger" && "bg-danger font-semibold text-on-brand hover:bg-danger/90",
         className,
       )}
     />
+  );
+}
+
+// A glyph to press, such as a close: a circle big enough to hit.
+export const GLYPH = "grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-ink-meta transition hover:bg-hover hover:text-ink active:scale-90";
+
+// A list to pick one from, drawn as Find jobs' filters are: the system's own arrow replaced by theirs. `className` is its
+// height and text, whole: the top bar's is larger.
+export function Select({ className = "h-9 text-label", ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className="relative inline-grid">
+      <select {...props} className={cx("cursor-pointer appearance-none rounded-control border border-border-surface bg-panel pr-8 pl-3 hover:bg-hover", className)} />
+      <CaretDownIcon aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-ink-meta" />
+    </span>
   );
 }
 
@@ -36,7 +54,7 @@ const TINTS = [
 ];
 
 // A tile's size and its initial's: a Find jobs card's, a to-do card's, a row's, a waiting job's.
-const SIZES = { xl: "size-13 text-title", lg: "size-9 text-body", md: "size-8 text-label", sm: "size-7 text-note" };
+const SIZES = { "2xl": "size-20 text-heading", lg: "size-9 text-body", md: "size-8 text-label", sm: "size-7 text-note" };
 
 // A logo this close to square is a mark that fills the tile; a wider one is a wordmark, fitted on white.
 const SQUARE = { min: 0.8, max: 1.25 };
@@ -86,9 +104,35 @@ export function Logo({ company, src = {}, size = "lg" }: { company: string; src?
 
 // What a key pressed means on the to-do card, read from where the focus is (view.shortcut).
 export function pressed(e: KeyboardEvent, options: number) {
+  if (document.querySelector("[aria-modal]")) return null; // a form is open over the card (live.tsx): no key is the card's
   const at = e.target instanceof HTMLElement ? e.target : document.body;
   const mods = e.metaKey || e.ctrlKey || e.altKey;
   return shortcut({ key: e.key, tag: at.tagName, type: (at as HTMLInputElement).type, editable: at.isContentEditable, mods }, options);
+}
+
+// The time now, again each 30 s, so each "12 min" on the page keeps counting.
+export function useNow(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+// An open panel closes at a click outside it (`inside`), once the click is done: closed as the mouse went down, it took
+// the row or chip being pressed from under it. By the click's own path, since what was pressed may have left the page
+// by then, and before any of the page's own handlers, since a card's link stops its click there. With its `button`, on
+// Escape too, which goes back there.
+export function useDismiss(open: boolean, close: () => void, inside: RefObject<HTMLElement | null>[], button?: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => inside.some((r) => r.current && e.composedPath().includes(r.current)) || close();
+    const escape = (e: globalThis.KeyboardEvent) => button && e.key === "Escape" && (close(), button.current?.focus());
+    document.addEventListener("click", away, true);
+    document.addEventListener("keydown", escape);
+    return () => (document.removeEventListener("click", away, true), document.removeEventListener("keydown", escape));
+  }, [open]);
 }
 
 export { cx };

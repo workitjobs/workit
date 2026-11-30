@@ -170,6 +170,15 @@ class PortFrames:
         try:
             if event["type"] == "files":
                 return self._give(connection, worker, own, event.get("paths") or [])
+            # Behind another form's tab its picture is old: a press there would land on whatever the page has at that
+            # point now, its Submit even. The tab comes forward (`front`, as its live view opens, or the press itself),
+            # and only a press on the tab that shows is replayed. Never at a key: a fill in the Worker's other tab brings
+            # its own forward for a screenshot.
+            if event["type"] in ("front", "down") and tab != self._tabs.get(worker):
+                connection.call("tabs.activate", timeout=INPUT_WAIT, tab=tab)
+                return None
+            if event["type"] == "front":
+                return None
             size = jpeg_size(self.frame(worker, tab) or b"") or (None, None)
             reply = connection.call("tile.input", timeout=INPUT_WAIT, tab=tab, event=event,
                                     width=size[0], height=size[1])
@@ -399,8 +408,8 @@ class PortFrames:
                 self._retry[worker] = (now + wait, min(wait * 2, RETRY_MOST))
 
     def _foreign_to(self, worker: int, connection: Connection) -> bool:
-        """Whether `connection` may not be Worker `worker`'s: its Chrome (the host's parent) isn't the one with the
-        Worker's profile open, or either PID can't be told. Fails closed (KAN-717)."""
+        """Whether `connection` may not be Worker `worker`'s: its Chrome (the browser above the host) isn't the one
+        with the Worker's profile open, or either PID can't be told. Fails closed (KAN-717)."""
         if not self._strict:
             return False
         expected = self._chrome(worker)

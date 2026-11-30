@@ -37,6 +37,7 @@ CODES = frozenset({"greenhouse"})
 
 FLAGGED = "the Pre-submit check flagged something"
 HELD = "it's held for a review"
+NO_AI = "AI didn't check it: your AI usage is up"
 NO_COMPANY = "Apply couldn't tell which company it's for"
 ESSAY = "it has an Essay"
 PAUSED = "it paused for you"
@@ -75,6 +76,8 @@ def why_not(done, ready: str, profile, tracker, today: date) -> str:
         return FLAGGED
     if done.why:
         return HELD
+    if done.no_ai:
+        return NO_AI
     essay = done.saved and done.saved.essays or done.form and any(w.essay is not None for w in done.form.written)
     if essay and profile.policy("auto_submit_essays") is not True:  # with it, an essay that passed every check goes
         return ESSAY

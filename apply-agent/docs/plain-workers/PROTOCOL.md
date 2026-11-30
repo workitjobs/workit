@@ -40,9 +40,12 @@ Apply process                                   Worker k (plain Chrome)
   - `vendor/fixed.js` (S5): Apply's fixed page functions (`apply.plain.fixed`), written from
     the very strings `on_page`, `stuck` and `email_code` evaluate; sets `globalThis.__applyFixed`.
 - **Host:** `com.workit.apply_worker`. Its manifest is written into each Worker profile's
-  own `NativeMessagingHosts/` folder (never Lisul's Chrome folder) and names only the
-  worker extension's origin. Its `path` is a per-profile wrapper that runs
-  `python3 -I apply/plain/host.py --socket <sock> --worker <k>`. The host is stdlib only.
+  own `NativeMessagingHosts/` folder (never Lisul's Chrome folder), or on Windows into one
+  folder for every Worker that a registry key names (`apply.chrome_host`), and names only the
+  worker extension's origin. Its `path` is a wrapper that runs `python3 -I apply/plain/host.py`
+  and names no Worker: the host finds its Worker and the channel from the Chrome that started it
+  (its `--user-data-dir`), since on Windows one wrapper serves every Worker. The host imports
+  only the standard library and psutil.
 - **Socket:** (the channel; on Windows a named pipe, below) `workers.sock` in the Worker
   profiles folder (`APPLY_PROFILES`, default
   `APPLY_HOME/profiles`), mode 0600, in a folder only Lisul can read. One Apply process
@@ -87,7 +90,8 @@ extension joins them before handling. The extension never needs to chunk.
    The open port keeps the MV3 service worker alive.
 3. Host → Apply, first frame (written by the host itself):
    `{"type": "relay", "protocol": 1, "worker": k, "origin": "chrome-extension://<id>/", "host_pid": n}`
-   (`worker` is 0-based everywhere, as `WorkerBrowsers.open(worker=0)`; Worker k's profile is `plain-<k+1>`.)
+   (`worker` is 0-based everywhere, as `WorkerBrowsers.open(worker=0)`; Worker k's profile is `plain-<k+1>`,
+   which the host reads from its Chrome's `--user-data-dir`.)
 4. Extension → Apply:
    ```json
    {"type": "hello", "protocol": 1, "extension": "0.3.0", "features": 5,
@@ -171,7 +175,7 @@ Targets: `tab` is a Chrome tab id; `frame` is a webNavigation frame id (0 = top,
 | `tabs.waitForLoad` | `tab`, `state`, `timeout` | `null` |
 | `tabs.activate` | `tab` | `null` (also focuses its window, never minimizes) |
 | `windows.focus` | | `null`: the Worker's last focused window comes to the front (`chrome.windows.update({focused: true})`). Only Lisul's Show calls it (`PlainWorkers.show`): on Windows and Linux, which have no FocusKeeper, and on the Mac when FocusKeeper can't (features 6, KAN-850) |
-| `tabs.screenshot` | `tab`, `format` (`png`/`jpeg`), `quality?` | `{"data": base64}`; activates the tab; waits out the ~2/s quota |
+| `tabs.screenshot` | `tab`, `format` (`png`/`jpeg`), `quality?` | `{"data": base64}`; activates the tab, and takes it again when another was brought forward during it; waits out the ~2/s quota |
 | `frames` | `tab` | `[{"frame", "parent", "url"}]` |
 | `eval` | `tab`, `frame?`, `code` | the value of `code` (an expression; promises are awaited), run in the frame's MAIN world through the debugger (`cdp.eval`, below), which page CSP doesn't govern. The value must be JSON-serializable. |
 | `vendor.use` | `root` | `{root}`: read Apply's generated files from that vendor set from now (a new engine) |

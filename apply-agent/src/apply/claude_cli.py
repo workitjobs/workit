@@ -26,9 +26,11 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from datetime import datetime
 from pathlib import Path
+
+import psutil
 
 from apply import send_click, stuck, trace, usage
 from apply.adapters import (
@@ -42,6 +44,7 @@ from apply.browsers import cdp_endpoint
 from apply.keychain import CLAUDE, CLAUDE_ACCOUNT, SystemKeychain
 from apply.plain.page import PortPage
 from apply.plain.tools import ToolServer
+from apply.workit import LoginExpired, NotLoggedIn, Unreachable, WorkIt, WorkItError
 
 # Runs the claude binary: (argv, stdin, environment) -> stdout.
 Run = Callable[[list[str], str, dict], str]
@@ -120,7 +123,7 @@ def run_claude(argv: list[str], stdin: str, env: dict, sleep: Callable[[float], 
 def _run_once(argv: list[str], stdin: str, env: dict) -> subprocess.CompletedProcess:
     """One run of claude, to its end; Lisul's Resume on the wait (apply.stuck) kills it and raises Stopped."""
     process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-                               cwd=NEUTRAL, text=True)
+                               cwd=NEUTRAL, text=True, encoding="utf-8")
     killed = _stopped_by_resume(process, process.kill)
     try:
         stdout, stderr = process.communicate(stdin)
@@ -151,19 +154,36 @@ def _stopped_by_resume(process: subprocess.Popen, kill: Callable[[], None]) -> C
     return killed.is_set
 
 
+def kill_tree(process: subprocess.Popen, system: str = sys.platform) -> None:
+    """Stop claude and what it started (its Playwright MCP server): its process group on macOS and Linux. Windows
+    has no os.killpg, and start_new_session does nothing there, so psutil finds its children, then kills it and them
+    (KAN-929)."""
+    if system == "win32":
+        try:
+            children = psutil.Process(process.pid).children(recursive=True)
+        except psutil.Error:  # gone already
+            children = []
+        process.kill()
+        for child in children:
+            with suppress(psutil.Error):
+                child.kill()
+        return
+    try:
+        os.killpg(process.pid, 9)  # the cap: claude and its Playwright MCP server stop here
+    except (PermissionError, ProcessLookupError):
+        # macOS refuses a group whose leader is already exiting; that error
+        # must not hide how the call went.
+        process.kill()
+
+
 def stream_claude(argv: list[str], stdin: str, env: dict, cwd: Path) -> Iterator[str]:
     try:
         process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   env=env, cwd=cwd, text=True, start_new_session=True)
+                                   env=env, cwd=cwd, text=True, start_new_session=True, encoding="utf-8")
     except FileNotFoundError:
         raise SetupError(INSTALL) from None
     def kill() -> None:
-        try:
-            os.killpg(process.pid, 9)  # the cap: claude and its Playwright MCP server stop here
-        except (PermissionError, ProcessLookupError):
-            # macOS refuses a group whose leader is already exiting; that error
-            # must not hide how the call went.
-            process.kill()
+        kill_tree(process)
     killed = _stopped_by_resume(process, kill)
     try:
         process.stdin.write(stdin)
@@ -182,6 +202,18 @@ def stream_claude(argv: list[str], stdin: str, env: dict, cwd: Path) -> Iterator
 BEST_FIVE_HOUR, BEST_WEEKLY = 0.70, 0.60
 # Why the latest kind that would have run on the Best model ran on Sonnet instead; None once one ran on it.
 dropped: str | None = None
+MODELS = {"large": "sonnet", "small": "haiku"}  # Apply's Sonnet and Haiku calls (WorkIt's Kind.size)
+BEST = "opus"  # the Best model (GLOSSARY): every large kind, and BEST_SMALL
+BEST_SMALL = {"presubmit.review"}  # the last read of a form before it is sent
+# A developer's account gets WorkIt's prompts only once the team adds it to the API's list (D5).
+NOT_A_DEVELOPER = ("--max-plan runs WorkIt's prompts, which only WorkIt's developers get: ask the team to add your "
+                   "WorkIt sign-in email to DESKTOP_APP_DEVELOPERS (WorkIt's docs/secrets.md); for a local API "
+                   "(APPLY_WORKIT_API), put it there in that checkout's root .env and restart the API")
+
+
+def model(kind: str, size: str, best: bool) -> str:
+    """The Claude model `kind`, of `size`, runs on: with `best`, a large kind and BEST_SMALL run on the Best model."""
+    return BEST if best and (size == "large" or kind in BEST_SMALL) else MODELS[size]
 
 
 class ClaudeCLI:
@@ -189,31 +221,49 @@ class ClaudeCLI:
     rate_limit_event updates the usage reading."""
 
     def __init__(self, run: Run = run_claude, now: Callable[[], datetime] = datetime.now, stream: Stream = stream_claude,
-                 endpoint: Callable = cdp_endpoint):
+                 endpoint: Callable = cdp_endpoint, workit: WorkIt | None = None):
         """`endpoint(page)` is where Playwright MCP attaches to the browser of a
-        page a Worker opened."""
+        page a Worker opened. `workit` builds each kind's prompt."""
         self._run = run
         self._stream = stream
         self._endpoint = endpoint
         self._now = now
+        self._workit = workit or WorkIt()
         self._reading: UsageReading | None = None
         self._lock = threading.Lock()
         self._spent = threading.local()  # tokens used by each thread's calls
 
     def ask_kind(self, kind: str, data: dict) -> dict:
-        """`kind` on `claude -p`, its prompt built here from WorkIt's own (apply.local_prompts): `apply app
-        --max-plan`, on the developer's own Claude plan."""
-        from apply import first_run, local_prompts
+        """`kind` on `claude -p`, its prompt as WorkIt's Model route builds it (POST /apply-app/prompt, D5): `apply
+        app --max-plan`, on the developer's own Claude plan."""
+        from apply import first_run
 
-        model, built = local_prompts.build(kind, data, best=first_run.best_model())
-        if model == local_prompts.BEST:
-            model = self._best_or_sonnet(kind)
+        built = self._prompt(kind, data)
+        on = model(kind, built["size"], first_run.best_model())
+        if on == BEST:
+            on = self._best_or_sonnet(kind)
 
         def trimmed() -> tuple[str, str]:
-            again = local_prompts.build(kind, _trimmed(data), best=first_run.best_model())[1]
-            return again.system, again.prompt
-        return self.ask(model=model, system=built.system, prompt=built.prompt, schema=built.schema, again=trimmed,
-                        kind=kind)
+            again = self._prompt(kind, _trimmed(data))
+            return again["system"], again["prompt"]
+        return self.ask(model=on, system=built["system"], prompt=built["prompt"], schema=built["schema"],
+                        again=trimmed, kind=kind)
+
+    def _prompt(self, kind: str, data: dict) -> dict:
+        """WorkIt's build of `kind` from `data` ({size, system, prompt, schema}), at the version WorkItAsk sends."""
+        from apply.ask_model import VERSIONS
+
+        try:
+            return self._workit.call("POST", "/apply-app/prompt",
+                                     {"kind": kind, "version": VERSIONS.get(kind, 1), "data": data})
+        except (NotLoggedIn, LoginExpired):
+            raise SetupError("--max-plan gets WorkIt's prompts as your WorkIt account: run uv run apply login") from None
+        except Unreachable as e:
+            raise ClaudeError(f"WorkIt's prompt route: {e}") from None
+        except WorkItError as e:
+            if e.status == 403:  # WorkIt's own words too: a company account is refused before the list is read
+                raise SetupError(f"{NOT_A_DEVELOPER}. WorkIt said: {e}") from None
+            raise ClaudeError(f"WorkIt's prompt route refused {kind}: {e}") from None
 
     def ask(self, *, model: str, system: str, prompt: str, schema: dict,
             again: Callable[[], tuple[str, str]] | None = None, kind: str = "ask") -> dict:

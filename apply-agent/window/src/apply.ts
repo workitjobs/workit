@@ -33,6 +33,11 @@ export type Shown = {
   refill?: boolean;
   again?: boolean;
   let_go?: boolean; // the student isn't applying to it: its page is let go, and it shows no more
+  sending?: boolean; // a Submit was pressed on its page, and the job site may still confirm it: it can't be stopped
+  maybe_sent?: boolean; // a Submit was pressed and never confirmed: it may have gone in
+  resume?: { ok: boolean }; // its fill waits, and goes on from its page
+  file?: string; // its page asks for a file: "selectSingle" or "selectMultiple"
+  capture?: string; // its live view is slow: no Screen Recording (macOS)
   submitting?: boolean; // the student pressed Approve and submit: Apply presses Submit and waits for the confirmation
   submit_said?: string; // why Apply didn't press Submit for them (dismiss a note on the form first, say)
   coding?: boolean; // Apply enters the emailed code the student gave, presses Submit and waits for the confirmation
@@ -44,8 +49,11 @@ export type Shown = {
   choices?: Record<string, Choice>;
   required?: Record<string, boolean>;
   planned?: Record<string, string>;
+  only_here?: string[]; // the questions whose answers are kept for this form alone
   essays?: { question: string; text: string }[];
+  written?: { name: string; label: string }[]; // each answer the AI wrote on the form, marked there (regenerate.form_of)
   flags?: { field: string; why: string }[];
+  no_ai?: boolean; // AI was refused at the usage limit: it wrote or checked none of the form, or only some
   verified?: boolean; // the Pre-submit check found every answer agrees with the profile
   files?: { label?: string; name?: string }[]; // each file the form was given, by the form's question for it
   answers?: Filled[]; // each answer the form was filled with (worker._Planned.listed): never a secret, a file by name
@@ -84,7 +92,9 @@ export type Run = {
   mode?: string; // "rehearsal" while a run goes; none on the idle board
   queued?: number;
   waiting?: Waiting[]; // the links not started yet, named as the queue named them
-  paused?: boolean; // paused until a usage limit resets
+  starting?: Waiting[]; // the links a Start just took, until its run has a board of its own
+  later?: Waiting[]; // the links that wait for this run to end, and start the next one
+  paused?: boolean; // paused until a developer's own usage limit (Claude's) resets
   reason?: string; // why it's paused: "usage cap"
   paused_until?: string | null; // when it goes on (local time)
   cap?: number;

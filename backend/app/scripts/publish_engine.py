@@ -13,7 +13,9 @@ secret (.github/CLAUDE.md, "Publish the Fill engine"). By hand:
       checkout; whoever holds it can make every app run their code.
 
   uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>] [--engine <dist/engine.js>] [--dry-run]
-      Signs the engine bundle (the submodule's dist/engine.js by default),
+      Minifies the engine bundle (the submodule's dist/engine.js by default)
+      with the store build's esbuild (`npm ci --prefix autofiller_extension/store`
+      first), checks it in Node, puts NOTICE first and signs it,
       uploads it to the private `ApplyEngine` bucket as <sha256>.js and puts
       its line last in builds.json. Apps at --min-app (MIN_APP's file by
       default) or later get it from their next launch (within
@@ -35,6 +37,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -50,6 +53,17 @@ ENGINE = ROOT / "autofiller_extension" / "fill-engine" / "dist" / "engine.js"
 MIN_APP = Path(__file__).with_name("engine_min_app.txt")
 # Where Apply holds the public key its builds are checked with (W0 moves Apply to its own repo: then read it there).
 APP_KEY = ROOT / "apply-agent" / "src" / "apply" / "engine_download.py"
+# The copyright notice every published build starts with. The submodule's dist/engine.js has none, so the copy WorkIt
+# Auto Apply downloads said nothing of its license, while the WorkIt extension's store build starts each of its
+# scripts with its own (autofiller_extension/store/build.mjs, BANNER). esbuild puts it first as its banner, as the
+# store build does; the signature is made after, so the app checks it too, and a JavaScript comment changes nothing
+# the engine does. Its copyright line names the same people as BANNER's (test_apply_engine.py checks it). It
+# points to the license and restates none of its terms, as BANNER does: a short copy said more than
+# apply-agent/legal/EULA.txt (no exception the law allows, every use of an AI tool), and the team chose this
+# wording on 2026-11-28.
+NOTICE = ("/*! WorkIt Fill engine. Copyright (c) 2026 Xiang Liu, Brian Cao, Andrew Shi, Lisul Elvitigala, Vedant "
+          "Vyas. All rights reserved. Licensed only as part of WorkIt Auto Apply, under its license agreement "
+          "(https://workitjobs.ai/terms). */")
 
 
 def public_key(private: Ed25519PrivateKey) -> str:
@@ -73,6 +87,45 @@ def load_key(path: Path) -> Ed25519PrivateKey:
     if not isinstance(private, Ed25519PrivateKey):
         raise SystemExit(f"{path} is not an Ed25519 private key")
     return private
+
+
+# The store build's own esbuild (autofiller_extension/store, pinned by its lockfile), which minifies the engine the
+# WorkIt extension ships: the app's download is minified with it too (2026-11-28). The submodule's dist/engine.js is
+# the engine's plain bundle, with every name kept; minified it is about 40% smaller.
+ESBUILD = ROOT / "autofiller_extension" / "store" / "node_modules" / ".bin" / ("esbuild.cmd" if os.name == "nt"
+                                                                                else "esbuild")
+# Run in Node on the minified bundle: one real call, in a context like Apply's Node (apply.fill_engine, NODE_SERVER).
+# A check that FillEngine.call is a function passed a bundle that can't fill; this call fails on one.
+RUNS = ('const vm = require("vm"); let code = ""; process.stdin.on("data", (c) => (code += c)).on("end", async () => {'
+        ' const context = vm.createContext({URL}); vm.runInContext(code, context);'
+        ' const got = await context.FillEngine.call("textOf", ["<p>one</p>"]);'
+        ' process.exit(got?.value === "one" ? 0 : 1); });')
+# esbuild and Node get only what they need to run: the publish step's environment holds the signing key and the
+# service key (publish-engine.yml), and neither has any use for them.
+CHILD_ENV = {name: os.environ[name] for name in ("PATH", "SYSTEMROOT") if name in os.environ}
+
+
+def minified(bundle: bytes) -> bytes:
+    """The bundle as it is published: minified as the store build minifies its scripts (store/build.mjs, `minify`),
+    with NOTICE first. No format, so the classic script keeps its top-level `FillEngine`; license comments at its
+    end; no source map. Then one call in Node, since a build that can't fill would fail every app's first fill."""
+    if not ESBUILD.exists():
+        raise SystemExit(f"esbuild isn't installed at {ESBUILD}: run `npm ci --prefix autofiller_extension/store` "
+                         "from the repo root, then publish again")
+    made = subprocess.run([str(ESBUILD), "--minify", "--legal-comments=eof", "--loader=js", "--log-level=warning",
+                           f"--banner={NOTICE}"], input=bundle, capture_output=True, timeout=120, check=False,
+                          env=CHILD_ENV)
+    if made.returncode:
+        raise SystemExit(f"esbuild couldn't minify the engine: {made.stderr.decode(errors='replace')[:500]}")
+    try:
+        runs = subprocess.run(["node", "-e", RUNS], input=made.stdout, capture_output=True, timeout=60,
+                              check=False, env=CHILD_ENV)
+    except FileNotFoundError:
+        raise SystemExit("Node isn't installed: the minified engine is checked in Node before it is signed") from None
+    if runs.returncode:
+        raise SystemExit('The minified engine failed FillEngine.call("textOf") in Node: nothing signed. '
+                         f"{runs.stderr.decode(errors='replace')[:500]}")
+    return made.stdout
 
 
 def entry(bundle: bytes, private: Ed25519PrivateKey, min_app: str, now: datetime.datetime) -> dict:
@@ -136,9 +189,9 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Public key, for apply-agent/src/apply/engine_download.py PUBLIC_KEY: {make_key(args.path)}")
         return
     private = load_key(args.key)
-    bundle = args.engine.read_bytes()
-    line = entry(bundle, private, args.min_app, datetime.datetime.now(datetime.UTC))
     check_app_holds(public_key(private))
+    bundle = minified(args.engine.read_bytes())
+    line = entry(bundle, private, args.min_app, datetime.datetime.now(datetime.UTC))
     print(f"Build {line['sha256'][:12]} ({len(bundle):,} bytes) for apps {args.min_app} and later,"
           f" signed by the key Apply holds")
     if args.dry_run:

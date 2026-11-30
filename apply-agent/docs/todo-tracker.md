@@ -91,7 +91,7 @@ Off (no flag, or the Student build), nothing scans, `Bridge.todos`, `scan_todos`
   hides the header's To-dos. While a scan goes, it reads the list again every 3 s.
 - `uv run apply window todos` lists them as JSON, `todo-scan` scans and lists, and `todo-done`, `todo-dismiss` and
   `todo-open` take a to-do's `id` (`app_control.TODO_ACTIONS`).
-- `npm run dev` shows a mock list with `?todos=1`.
+- Test the list in the real window: `uv run apply app --todos`.
 
 ## Still open
 
