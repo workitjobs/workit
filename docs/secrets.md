@@ -189,11 +189,11 @@ reference text (References).
 | `CLOUDFLARE_API_TOKEN` | `deploy.yml` | Required: every deploy | Cloudflare shows a token once. Make a new one from the "Edit Cloudflare Workers" template with the scopes in `.github/CLAUDE.md` (Deploy), then revoke the old one. |
 | `CLOUDFLARE_ACCOUNT_ID` | `deploy.yml` | Required: every deploy | Cloudflare dashboard, the account's overview. Not a secret. |
 | `FILL_ENGINE_TOKEN` | `deploy.yml`, `publish-extension.yml`, `publish-engine.yml` (they fail without it); `ci.yml`, `extension-nightly.yml`, `apply-nightly.yml`, `live-canary.yml` (they skip the engine's jobs) | Required: every deploy | A fine-grained GitHub token, Contents read-only, on `workitjobs/fill-engine` only. GitHub shows it once. Note its owner and expiry date in Infisical: it stops on that date, and every deploy with it. The one in use (set 2026-11-03) is not on the `workitjobs` organization's list of fine-grained tokens (2026-11-21), so it is likely a classic token, whose owner and expiry the organization cannot see: replace it (Still open). |
-| `CHROME_CLIENT_ID` | `publish-extension.yml` | Required to publish the extension | Google Cloud Console, Credentials, the Chrome Web Store OAuth client. Not a secret. |
-| `CHROME_CLIENT_SECRET` | `publish-extension.yml` | Required to publish the extension | The same client. If Google does not show it, add a new secret and disable the old one after a publish works. |
-| `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client (`.github/CLAUDE.md`, Publish extension). Google refuses the one set 2026-11-01 ("Token has been expired or revoked", every publish since 2026-11-10): mint it again (Still open). |
+| `CHROME_CLIENT_ID` | `publish-extension.yml` | Required to publish the extension | The Desktop OAuth client "GitHub Actions CWS publish" in the Google Cloud project `workit-chrome-extension`, owned by the team Gmail (2026-11-30). Its consent screen must stay In production: in Testing, Google expires refresh tokens after 7 days. Not a secret. |
+| `CHROME_CLIENT_SECRET` | `publish-extension.yml` | Required to publish the extension | The same client. Google shows it once, when the client is made: click Download JSON and copy it into Infisical from that file. If Google does not show it, add a new secret and disable the old one after a publish works. |
+| `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client, signed in as the team Gmail (`.github/CLAUDE.md`, Publish extension). Set 2026-11-30; `chrome-publish-check.yml` checks it weekly. |
 | `CHROME_EXTENSION_ID` | `publish-extension.yml` | Required to publish the extension | `nejadaaigpkenldhafhhogbmhlfhabda`, the Store item's ID, which `manifest.json`'s key gives (`node autofiller_extension/store/extension-id.mjs`). Not a secret. Until 2026-11-26 this table said `cpklhdkoafegnndlafmiceehfloodjgi`, a dev key's ID: a value loaded from it reached GitHub through this folder's sync. |
-| `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings. Not a secret. |
+| `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings: `33d83b6f-70bb-435b-945e-27e96e0b20e3`, the WorkIt publisher (the team Gmail, 2026-11-30). Publishing works only once the Store item is transferred to it (Still open). Not a secret. |
 | `NEXT_PUBLIC_SUPABASE_URL` | `deploy.yml`, `deploy-preview.yml` (the website's build) | Required: they stop unless the pair works (`.github/CLAUDE.md`) | The Supabase project's URL, typed as the value itself: `/frontend_env`'s is a reference to `/root_env`, which resolves only inside `workit-dev` (References). Public. A GitHub variable set by hand until 2026-11-29, deleted then. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `deploy.yml`, `deploy-preview.yml` | Required: they stop unless the pair works | The same key as `/frontend_env`'s, typed. Public by design, but never the secret or service key, which would ship to every browser: the deploys refuse one. A GitHub variable until 2026-11-29. |
 | `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | `deploy.yml`, `deploy-preview.yml` | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal; the same as `/frontend_env`'s. Public. |
@@ -569,8 +569,8 @@ a deploy for the first, the extension's next publish for the second.
   from the Actions tab: a re-run uses its own commit, so it works after
   the workflow file is gone. GitHub can hold it for a person's approval.
   It does not check `CLOUDFLARE_*` or `CHROME_*`: a deploy checks the
-  Cloudflare pair, and the extension's next publish checks the Chrome
-  keys.
+  Cloudflare pair, and `chrome-publish-check.yml` checks the Chrome keys
+  weekly.
 
 ## Still open
 
@@ -590,3 +590,7 @@ a deploy for the first, the extension's next publish for the second.
 6. **Load `workit-logins`**: a folder per service, the team Gmail's first,
    each with `EMAIL`, `PASSWORD` and `RECOVERY_CODES`; then move the root
    key `Cloudflare` into a `/cloudflare` folder.
+7. **Transfer the Chrome Web Store item** to the WorkIt publisher
+   (`CHROME_PUBLISHER_ID`). Its current owner files Google's transfer form
+   from the Developer Dashboard. Until then every publish and
+   `chrome-publish-check.yml` fail with `PERMISSION_DENIED`.

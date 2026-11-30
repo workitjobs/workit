@@ -742,7 +742,11 @@ not a re-run.
   `invalid_grant`, "Token has been expired or revoked", for the refresh
   token set 2026-11-01. Most likely the OAuth consent screen is in
   Testing, where Google expires a refresh token after 7 days: set it to
-  In production, then mint a new token (above).
+  In production, then mint a new token (above). Done 2026-11-30 under
+  the team Gmail: a new Google Cloud project with its consent
+  screen In production, a new client and token, and a new publisher
+  (`docs/secrets.md`). Publishing now waits on the Store item's transfer
+  to that publisher.
 
 ## Chrome publish check (`workflows/chrome-publish-check.yml`, KAN-949)
 
