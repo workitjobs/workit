@@ -358,7 +358,7 @@ def test_the_queue_is_the_students_open_queued_jobs_oldest_first(board, tmp_path
     assert started == [{"https://jobs.lever.co/acme/3": "j3"}]
 
 
-def test_find_jobs_pages_the_websites_jobs_with_their_filters_and_logos(board, tmp_path):
+def test_find_jobs_pages_the_websites_jobs_with_their_filters_and_logos(board, tmp_path, monkeypatch):
     """Find jobs. Fault: the filters or the place the student reached never reach WorkIt, a filter WorkIt doesn't take
     is passed on, a page doesn't say there is another, a card lacks its match or facts, or a run started from a match
     loses its logo."""
@@ -393,9 +393,14 @@ def test_find_jobs_pages_the_websites_jobs_with_their_filters_and_logos(board, t
         fake.route("GET", best, lambda seen, fake: Reply(404, {"detail": "Your experience bank is empty"}))
         got = bridge.matches()
         assert got["empty_bank"] and [job["id"] for job in got["jobs"]] == ["j1"]
-        # Any other refusal is said, never passed off as an empty bank.
-        fake.route("GET", best, lambda seen, fake: Reply(422, {"detail": "no such filter"}))
-        assert "couldn't find jobs" in bridge.matches()["error"]
+        # Any other refusal is said, never passed off as an empty bank, and in no words of a route or a status.
+        for status in (422, 500):
+            fake.route("GET", best, lambda seen, fake, status=status: Reply(status, {"detail": "no such filter"}))
+            said = bridge.matches()["error"]
+            assert "couldn't find jobs" in said and "jobs/" not in said and str(status) not in said
+        fake.route("GET", best, lambda seen, fake: Reply(200, []))
+        monkeypatch.setattr(client, "call", lambda *a, **k: (_ for _ in ()).throw(workit.LoginExpired("WorkIt refused")))
+        assert "sign in again" in bridge.matches()["error"]
 
 
 def test_find_jobs_offers_auto_apply_none_of_a_job_system_workit_turned_off(board, tmp_path):
@@ -530,6 +535,9 @@ def test_find_jobs_filters_are_workits_own(board, tmp_path):
         assert options["start_terms"][0]["value"] == "summer-2027"
         assert bridge.count_matches({"auto_apply": ["true"]}) == {"jobs": 4321}
         assert asked == ["/jobs/count?auto_apply=true"]
+        # WorkIt offers more seasons than its route takes (13 to 12 on 2026-11-29): ticking each refused the whole list.
+        bridge.count_matches({"start_term": [f"summer-{2000 + n}" for n in range(13)]})
+        assert asked[-1].count("start_term=") == 12
 
 
 def test_applied_is_what_the_student_applied_to_on_workit_newest_first(board, tmp_path):
