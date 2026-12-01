@@ -3909,10 +3909,12 @@ user found it dense and "AI-ish". What was wrong, measured, and what to do:
   the lead number is `text-hero` (40px) beside three at `text-heading`
   (26px): at 40px beside 36px the four read as equal. Two sizes side by
   side sit on one baseline, which a subgrid row gives them (`Figure` in
-  `resume-reading/parts.tsx`).
-- **One format for one kind of value.** A day is "Nov 27" everywhere on
-  the page (`dayLabel`), and a time "Nov 27 19:42": the chart, the
-  accuracy card and the table each wrote a date their own way.
+  `admin/now.tsx`).
+- **One format for one kind of value.** A day is "Nov 27" on every admin
+  page (`dayLabel`), and a time "Nov 27 19:42" (`when` in
+  `admin/format.ts`): the chart, the accuracy card and the tables each
+  wrote a date their own way, and Scrape Health's and Fill Reports' tables
+  wrote "2026-11-27" until KAN-1010.
 - **The space between groups is larger than the space inside one.** A
   card had 20px of padding and 16px to its neighbour, so the page read as
   one slab. Groups are 32px apart (`gap-8`), and cards in a group 16px.
@@ -3940,8 +3942,46 @@ user found it dense and "AI-ish". What was wrong, measured, and what to do:
 - **Vary the split**: two thirds beside one third three times down the
   page reads as a template, so the second row is mirrored.
 
-Scrape Health and Fill Health keep the earlier look (a status card beside
-a numbers card) until they are redone the same way, with Brian.
+**Every admin page has this look since KAN-1010** (2026-12-01, the user's
+ask: "critique everything as a design engineer"):
+
+- **Each page opens with `Now`** (`admin/now.tsx`): a glyph, a title and a
+  reason in one line, then labelled numbers on the ground, the first
+  leading, and on Scrape Health a quiet line of facts (`facts`: the last
+  import, the queue) that an admin reads only when the numbers look
+  wrong. Scrape Health's red-edged status card beside a box of four equal
+  tiles, and Fill Health's chips, went. A page with no rule for its state
+  draws no glyph (`level` left out: Fill Health has no threshold yet), and
+  a work list opens with none (Fill Reports, whose count heads its panel).
+- **Red is a failure; grey is by design, on the status line too.** The
+  scrape worker is not scheduled, so Scrape Health was a red "Not Running"
+  on every visit. While `WORKER_SCHEDULED` (`lib/scrape-status.ts`) is
+  false, a worker that has not read is grey "Not Scheduled"; the change
+  that schedules it sets it to true, and red comes back.
+- **No pill for a count, anywhere**: Needs Attention's boards and failed
+  reads, Board Reads' Failed column and the error names in Fills and
+  Groups are plain text, the count in `text-danger`. A report's status
+  stays a pill, since it is a word.
+- **One expand control** (`admin/show-more.tsx`): `ExpandButton`, quiet
+  text with a caret that turns, for Show All and See More; `ShowMore` for
+  a list's first rows. The browser's own `<details>` triangles went.
+- **An empty state is one line, said once.** A period with no readings is
+  Resume Reading's line and its last accuracy run; with no fills, Fill
+  Health draws no table under its line. The stale "Move the period back"
+  (the arrows went on 2026-11-27) is "Pick a longer one."
+- **Filters sit in the title row and act on their pick.** Fill Reports'
+  card of text boxes ("greenhouse", "0.3.2"), a native select and a Filter
+  button became three `SelectField`s that open the address
+  (`fill-reports/filters.tsx`), with options from the rows the page holds.
+  A table's filters are two equal columns on a phone.
+- **No line under a page's title** but Scrape Health's read time:
+  "Counts only, never resume text." and "Open one for its fix brief." told
+  admins what the page is on every visit.
+- **Every page is a page and a view** (`view.tsx`: `ScrapeView`,
+  `FillView`, `ReadingView`, `ReportsView`): the page reads and refuses,
+  the view draws one answer. Review a design with a local page that passes
+  the view made-up data, under a `preview/` folder listed in
+  `.git/info/exclude`, never committed.
 
 **The admin pages share one shell** (KAN-879, redrawn in KAN-1010:
 `app/admin/admin-shell.tsx`): shadcn's sidebar, white with a
@@ -4004,9 +4044,8 @@ number (a date, a unit, an error).
 (2026-11-19). A card is `Card tone="tile"`, as Home's sections and the
 stat tiles are: no outline, set apart by `--shadow-tile`, the 20px corner.
 `Panel` sets it. The default card's `--shadow-panel` is a 1px halo, which
-read as no shadow at all beside the tiles. A tile has no outline, so a
-card that marks a state (the status card, red or amber) draws its own
-full edge in that colour. A box inside a card that is a button (a hiring
+read as no shadow at all beside the tiles. A page's state is its opening
+line's glyph and title, never a card's edge. A box inside a card that is a button (a hiring
 system's row) rests on `--shadow-card` and lifts onto `--shadow-lift`.
 
 **`admin/pages.ts` is the one list** of the admin pages and each page's
@@ -4032,7 +4071,8 @@ Admin page parts:
   `notFound()` itself.
 - **Shared admin parts, each used by more than one page**:
   `admin/format.ts` (`count`, `when`: seven files had their own
-  `count`), `admin/sort-heads.tsx` (`SortHeads` and `bySort`, the
+  `count`), `admin/now.tsx` (`Now`, `Figure`), `admin/show-more.tsx`
+  (`ExpandButton`, `ShowMore`), `admin/sort-heads.tsx` (`SortHeads` and `bySort`, the
   sortable header both tables draw, so their `aria-sort` cannot drift),
   and `admin/day-columns.tsx` (`DayColumns`, the stacked columns per day
   that Scrape Health's reads and Resume Reading's readings both draw, and
@@ -4051,10 +4091,6 @@ Admin page parts:
   KAN-953): a grid item is at least as wide as its content, so a table
   whose headers do not wrap pushed its card past a phone's edge, and the
   card beside it in the row went with it.
-- **The sidebar's section arrow is `IconButton`** (`place="row"`, no
-  tooltip, `[--hit-grow:0px]` so a mouse press beside it still reaches the
-  page's link): it gets the 44px touch target from the part. It was a
-  hand-built 28px button.
 - **A chart column has a 2px floor** (`min-h-0.5`, `day-columns.tsx`): 3
   failed reads on a 5,000 axis drew 0.13px, so a day with failures showed
   no red.
@@ -4089,36 +4125,36 @@ file in `admin/scrape-health/`:
   own switch, Move By (Week or Month), went for the same reason
   (2026-11-22), and before that the chart's own zoom beside the page's
   day pills.
-- **The status card** (`status-line.tsx`): Not Running, Needs Attention or
-  Healthy, with a glyph, the reason in a sentence, and the counts now
-  (stale, failing and resting boards, tasks pending and claimed), three a
-  row at most. The rule is `statusOf` in `lib/scrape-status.ts` (tested):
-  red when no board was read in 24 hours, amber when more than 5% of
-  boards are failing.
-- **The numbers box** (`numbers.tsx`), beside the status card from 896px
-  of page (`@4xl/main`, two thirds and one third, as the chart and Needs
-  Attention under them): boards ever read, and the window's new jobs,
-  reads done and reads failed, each `StatTile` in its `plain` form, two a
-  row there and four where the box has the page's width. They were four
-  tiles in a row of their own, which the user found took a whole row for
-  four numbers (2026-11-22).
+- **The opening** (`status-line.tsx`, on `Now`): Not Scheduled, Not
+  Running, Needs Attention or Healthy, the reason in a sentence, then the
+  window's reads done (leading), reads failed, new jobs and failing boards
+  of all boards, and a line of facts (last import, stale and resting
+  boards, tasks pending and claimed, the oldest pending task). The rule is
+  `statusOf` in `lib/scrape-status.ts` (tested): red when no board was read
+  in 24 hours and the worker is scheduled (grey "Not Scheduled" while it is
+  not), amber when more than 5% of boards are failing. Boards ever read is
+  the hiring systems card's, so it is not here too.
 - **Board Reads per Day** (`reads-chart.tsx`): stacked columns, done in
   brand under failed in red, on one axis whose top follows the tallest day
   in view. A day with no reads is a gap. A day with reads is a button, so
   its numbers show in a `Tip` on hover and on keyboard focus; a `title`
   never reaches a keyboard.
-- **Needs Attention** (`needs-attention.tsx`): Failed Reads by Reason,
-  then the failing boards with their last error. A reason line (the
-  API's `errors`) shows its boards, its reads and its newest day, with
-  the newest read's whole error behind a native `<details>`. It comes
+- **Board Reads per Day takes the page's width, and Needs Attention under
+  it splits it** (KAN-1010): beside each other, the short chart stood by
+  900px of lists over an empty hole.
+- **Needs Attention** (`needs-attention.tsx`): Failed Reads by Reason
+  beside the failing boards with their last error, one over the other
+  below 896px of page. A reason line (the API's `errors`) shows its
+  boards, its reads, its newest day and board, and the newest read's
+  whole error under them (it hid behind a `<details>`). It comes
   first because it holds boards the second list lacks (a failed publish
   is no board failure: 2 failing boards beside 90 failed reads on
   2026-11-15). **It covers all `HISTORY` days and says so, not the page's
   window**: the page cuts days itself, and a group cannot be cut that
-  way. The header's count is the API's total ("25 of 161 failing
-  boards"), since the list stops at 25; it printed the list's length.
-  Each list shows 5 rows, then See More (a native `<details>`): a list in
-  a tile never scrolls inside it (KAN-828). A scroll box was built first
+  way. The failing boards' total is the opening's Failing Boards; the
+  list stops at 25 and says "Worst 25" when it is cut. Each list shows 5
+  rows, then See More (`ShowMore`): a list in a tile never scrolls inside
+  it (KAN-828). A scroll box was built first
   and a review caught it. Tabs in this box (Needs Attention,
   Runs) were planned and dropped in review (2026-11-22): they hide a list
   behind a click, and no admin page uses tabs. It was a card in a rail the
@@ -4127,26 +4163,26 @@ file in `admin/scrape-health/`:
 - **Fill Health is built from the same parts** (`fill-health/`,
   2026-11-23): `WindowControls` with its own `path` and the engine version
   in `keep`, so it reads all `HISTORY` days once and cuts them to the
-  window; Metrics (`metrics.tsx`), the window's fills in total and per job
-  system; and Fills (`fills-table.tsx`), the table with sortable columns.
+  window; its opening (`opening.tsx`, on `Now`), the newest fill's day and
+  system, the window's fills leading and the largest job systems' fills,
+  the rest as Other Job Systems; and Fills (`fills-table.tsx`), the table with sortable columns.
   **Job System, Needs You Rate and Errors filter the rows in the browser**
   (`matchesFilters` in `lib/fill-health.ts`, tested); **Engine Version is
   the API's filter**, so its pick opens the address and every window link
-  keeps it. **Metrics shows sums only, never a rate for the window**: a
+  keeps it. **The opening shows sums only, never a rate for the window**: a
   true rate needs the pages and fields behind each row, which the API does
   not answer, and a mean of the rows' rates is another number. A new admin
   page takes its time control from `WindowControls`, never a form of its
   own: Fill Health had a Days select with a Filter button until then.
 - **Fill Reports and a report's page use the same parts** (`fill-reports/`,
-  2026-11-23): the filters in a card, then Groups and Reports as a `Panel`
-  each, a status as `StatusPill`, and on a report's page the summary, the
-  triage, Fields and Fix Brief as a card each (`fill-reports/parts.tsx`
-  holds the pill, the field classes and the time format). **Their forms
-  stay native** (a GET form for the filters, a server action for the
-  triage), so the address holds the filters and both work with no script.
-  **Not seen with data**: the shared database held no report when they
-  were restyled, so the two tables, the pills and a report's page were
-  checked by types and lint only. Look at them with the first real report.
+  2026-11-23): the filters in the title row (KAN-1010, above), then Groups
+  and Reports as a `Panel` each, a status as `StatusPill`, and on a
+  report's page the summary, the triage, Fields and Fix Brief as a card
+  each (`fill-reports/parts.tsx` holds the pill and the field classes).
+  **The triage form stays native** (a server action), so it works with no
+  script. **A report's page is not seen with data**: the shared database
+  held no report when it was restyled, so it was checked by types and
+  lint only. The list was reviewed with made-up reports (KAN-1010).
 - **Boards by Hiring System and Board Reads** (`reads-explorer.tsx`, one
   client component, since they share a pick): a bar per system, the five
   largest until Show All, each row a button that filters the table to its
@@ -4158,10 +4194,11 @@ file in `admin/scrape-health/`:
 
 **The page always asks the API for `HISTORY` (90) days** and cuts the
 window itself, so the API keeps one answer for 10 minutes whatever the
-window; the page says when it was read and has no Refresh. Its sentence
-about the scheduled scrape's last import goes when the worker takes over
+window; the page says when it was read and has no Refresh. Its Last
+Import fact (the scheduled scrape's trace) goes when the worker takes over
 (`backend/CLAUDE.md`). A hiring system's name comes from `systemName`
-(`iCIMS`, `TikTok`), never CSS `capitalize`. **A value a server file reads
+(`iCIMS`, `SmartRecruiters`), never CSS `capitalize`: a system the
+scraper reads whose id cannot be capitalised joins its `NAMES`. **A value a server file reads
 never lives in a `"use client"` file**: the page read `HISTORY` from a
 client file, got Next's client stub (a function) in its place, sent that
 as `?days=`, and the API's 422 drew the 404, with typecheck and lint both

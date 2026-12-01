@@ -86,28 +86,54 @@ export const RED_AFTER_HOURS = 24;
 /** The share of enabled boards failing that needs a look. */
 export const AMBER_FAILING_SHARE = 0.05;
 
-export type Status = { level: "red" | "amber" | "green"; title: string; reason: string };
+/**
+ * Whether anything runs the scrape worker on a schedule. Nothing does yet:
+ * no workflow starts `scrape_worker`, so boards are read only when someone
+ * runs it by hand, and jobs reach WorkIt through the scheduled scrape and
+ * import (`.github/CLAUDE.md`). Set it to true in the change that schedules
+ * the worker, and a worker that stops reading turns the page red again.
+ */
+export const WORKER_SCHEDULED = false;
+
+/** `none` is grey: a state that is by design, which nobody has to fix. */
+export type Status = { level: "red" | "amber" | "green" | "none"; title: string; reason: string };
 
 /**
  * The page's one answer, by the rules the team set (KAN-879): red when no
  * board was read in RED_AFTER_HOURS, amber when more than
- * AMBER_FAILING_SHARE of the boards are failing, else green. `now` is a
- * time in milliseconds.
+ * AMBER_FAILING_SHARE of the boards are failing, else green. While the
+ * worker is not scheduled, no read in RED_AFTER_HOURS is grey "Not
+ * Scheduled" instead (KAN-1010): it was a red "Not Running" on every visit
+ * for a state that is by design, so the red stopped meaning anything.
+ * `now` is a time in milliseconds.
  */
-export function statusOf(data: Pick<ScrapeHealth, "boards" | "systems">, now: number): Status {
+export function statusOf(
+  data: Pick<ScrapeHealth, "boards" | "systems">,
+  now: number,
+  scheduled: boolean = WORKER_SCHEDULED,
+): Status {
   const reads = data.systems.flatMap((s) => (s.last_read_at ? [Date.parse(s.last_read_at)] : []));
-  if (reads.length === 0) {
-    return { level: "red", title: "Not Running", reason: "No board was ever read." };
-  }
-  const newest = Math.max(...reads);
-  const hours = Math.floor((now - newest) / 3_600_000);
-  if (hours >= RED_AFTER_HOURS) {
-    const ago = hours >= 48 ? `${Math.floor(hours / 24)} days` : `${hours} hours`;
-    return {
-      level: "red",
-      title: "Not Running",
-      reason: `No board was read in the last ${RED_AFTER_HOURS} hours. The newest read was ${ago} ago.`,
-    };
+  const newest = reads.length > 0 ? Math.max(...reads) : null;
+  const hours = newest === null ? null : Math.floor((now - newest) / 3_600_000);
+  if (hours === null || hours >= RED_AFTER_HOURS) {
+    const last =
+      hours === null
+        ? "No board was ever read."
+        : `The newest read was ${hours >= 48 ? `${Math.floor(hours / 24)} days` : `${hours} hours`} ago.`;
+    return scheduled
+      ? {
+          level: "red",
+          title: "Not Running",
+          reason:
+            hours === null
+              ? last
+              : `No board was read in the last ${RED_AFTER_HOURS} hours. ${last}`,
+        }
+      : {
+          level: "none",
+          title: "Not Scheduled",
+          reason: `The worker runs only by hand. ${last}`,
+        };
   }
   const { boards, failing } = data.boards;
   if (boards > 0 && failing / boards > AMBER_FAILING_SHARE) {
@@ -130,6 +156,8 @@ const NAMES: Record<string, string> = {
   tiktok: "TikTok",
   successfactors: "SuccessFactors",
   bamboohr: "BambooHR",
+  smartrecruiters: "SmartRecruiters",
+  jazzhr: "JazzHR",
 };
 
 /** A hiring system's name from the scraper's id: "iCIMS", "Workday". */

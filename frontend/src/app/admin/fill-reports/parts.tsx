@@ -2,10 +2,11 @@ import { cn } from "@/lib/cn";
 import type { ReportStatus } from "@/lib/fill-reports";
 
 /**
- * A native field in a Fill Reports form: a white box with the field edge
- * (`border-control`, 3:1), at the height of the page's buttons. The forms
- * stay native GET and action forms on purpose (`docs/design.md` lets an
- * admin form keep native fields), so they work with no script.
+ * A native field in a report's triage form: a white box with the field
+ * edge (`border-control`, 3:1), at the height of the page's buttons. The
+ * form stays a native action form on purpose (`docs/design.md` lets an
+ * admin form keep native fields), so it works with no script. The list's
+ * filters are `SelectField`s since KAN-1010 (`./filters.tsx`).
  */
 export const FIELD =
   "border-border-control bg-panel text-body text-ink rounded-control focus-visible:ring-brand-ring h-9 border px-3 focus-visible:ring-2 focus-visible:outline-none";
