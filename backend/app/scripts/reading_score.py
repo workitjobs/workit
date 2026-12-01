@@ -135,6 +135,8 @@ class CachedLLM:
         self.last = None
         self.calls = 0
         self.meter: list[dict] = []
+        # True when --offline had no saved reply for the last resume
+        self.missed = False
 
     async def complete_json(self, messages, schema, *, identity, answered=None, **kwargs):
         # `answered` (KAN-955) is an object the call fills in, new on every
@@ -148,6 +150,7 @@ class CachedLLM:
             self.last = schema.model_validate(saved["reply"])
             return self.last
         if self.llm is None:
+            self.missed = True
             raise RuntimeError("offline: no saved reply for this resume")
         if self.calls and self.pause:
             await asyncio.sleep(self.pause)
@@ -176,12 +179,26 @@ class CachedLLM:
         return reply
 
 
+# Why the AI reading gave nothing, by `Reading.reason`. A timeout raises
+# inside `read_resume`, so the meter holds no error for it: it was reported
+# as "no entry the text backs" (until KAN-1014).
+FAILURES = {
+    "timeout": "ran past its wait",
+    "nothing_backed": "no entry the text backs",
+    "wrong_shape": "a reply in the wrong shape",
+    "model_unavailable": "no model answered",
+    "no_saved_reply": "no saved reply; run without --offline",
+}
+
+
 @dataclass
 class Readings:
     text: str | None
     entries: dict[str, list[DraftEntry]]
     skills: dict[str, list[str]]
     ai_failed: bool
+    # Why the combined reading is the rule-based one (`Reading.reason`)
+    reason: str | None = None
     seconds: dict[str, float] = field(default_factory=dict)
     meter: list[dict] = field(default_factory=list)
 
@@ -198,6 +215,7 @@ async def read_three(raw_text: str | None, llm: CachedLLM, identity: Identity, l
     rules_skills = rules.skills
     llm.last = None
     llm.meter = []
+    llm.missed = False
     combined = await bank_import.read_resume(raw_text, llm, identity, **more)
     ai_entries: list[DraftEntry] = []
     ai_skills: list[str] = []
@@ -218,6 +236,7 @@ async def read_three(raw_text: str | None, llm: CachedLLM, identity: Identity, l
             "combined": [name for name, _ in combined.skills],
         },
         ai_failed=combined.read_by != "model",
+        reason="no_saved_reply" if llm.missed else combined.reason,
         # The answered call's time, as an upload without the retries waits;
         # when none answered, every attempt's.
         seconds={"rule-based": rules_seconds,
@@ -498,7 +517,8 @@ async def main(args: argparse.Namespace) -> int:
         if args.show:
             show(key_path.stem, raw_text, readings)
         if readings.ai_failed:
-            why = ", ".join(c["error"] for c in readings.meter if "error" in c) or "no entry the text backs"
+            why = ", ".join(c["error"] for c in readings.meter if "error" in c) or FAILURES.get(
+                readings.reason, readings.reason or "")
             failed.append(f"{key_path.stem} ({why})")
         times["text extraction"].append(extract_seconds)
         times["rule-based parser"].append(readings.seconds["rule-based"])

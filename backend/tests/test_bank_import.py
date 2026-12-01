@@ -1215,6 +1215,50 @@ async def test_a_stalled_first_model_gives_way_to_the_next(monkeypatch):
     assert reading.read_by == "model"
 
 
+def test_only_a_long_resume_gets_more_time():
+    from app.services.bank_import import (
+        MAX_RESUME_CHARS,
+        MODEL_TRY_MOST,
+        MODEL_TRY_SECONDS,
+        extra_seconds,
+    )
+
+    assert extra_seconds("x" * 2_800) == 0
+    # An 8,000-character CV: 28 s for each model (one of 9,000 took Gemini 13 s)
+    assert 18 < MODEL_TRY_SECONDS + extra_seconds("x" * 8_000) < 30
+    assert extra_seconds("x" * MAX_RESUME_CHARS * 2) == MODEL_TRY_MOST - MODEL_TRY_SECONDS
+
+
+async def test_a_long_resume_gives_a_slow_first_model_time_to_answer(monkeypatch):
+    # A four-page CV took Gemini 13 s, past the 10 s each model got, so the
+    # parser's reading was saved (2026-12-01). The same slow model on a short
+    # resume still gives way to the next, as before.
+    import asyncio
+
+    from workit_scout.identity import Identity
+
+    from app.services import bank_import
+
+    class SlowFirst(ScriptedLLM):
+        async def _complete_schema(self, client, endpoint, messages, *args, **kwargs):
+            if endpoint == self._endpoints[0][0]:
+                await asyncio.sleep(0.15)
+            return await super()._complete_schema(client, endpoint, messages, *args, **kwargs)
+
+    monkeypatch.setattr(bank_import, "MODEL_TRY_SECONDS", 0.05)
+    monkeypatch.setattr(bank_import, "MODEL_WAIT_SECONDS", 0.1)
+    # The short resume gets the 0.05 s, the long one about 0.4 s
+    monkeypatch.setattr(bank_import, "MODEL_SECONDS_PER_CHAR", 0.05 / len(MODEL_TEXT))
+    identity = Identity(name="Sam Seeker")
+
+    short = await bank_import.read_resume(MODEL_TEXT, SlowFirst(_reading(), ["never"]), identity)
+    assert (short.read_by, short.reason) == ("parser", "wrong_shape")
+
+    long_text = MODEL_TEXT + "Interests\n" + "Hiking in the hills near the coast.\n" * 60
+    long = await bank_import.read_resume(long_text, SlowFirst(_reading(), ["never"]), identity)
+    assert (long.read_by, long.model) == ("model", "model-0")
+
+
 async def test_a_model_reading_the_text_backs_none_of_leaves_the_parsers():
     from workit_scout.identity import Identity
 

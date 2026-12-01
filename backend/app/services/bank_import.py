@@ -374,7 +374,8 @@ async def read_with_model(
         {"role": "user", "content": raw_text[:MAX_RESUME_CHARS]},
     ]
     return await llm.complete_json(
-        prompt, ModelReading, identity=identity, wait=MODEL_TRY_SECONDS, answered=answered
+        prompt, ModelReading, identity=identity, wait=MODEL_TRY_SECONDS + extra_seconds(raw_text),
+        answered=answered,
     )
 
 
@@ -504,6 +505,33 @@ def unbacked_skills(reading: ModelReading, text: str) -> int:
 # time grows with its reply, so a two-page resume on Gemini is near 10 s.
 MODEL_TRY_SECONDS = 10
 MODEL_WAIT_SECONDS = 20
+# A long resume gets more time, both for each model and for the whole reading
+# (KAN-1014): the reply grows with the text. On the 75 real resumes
+# (2026-12-01) Gemini wrote about 1.8 s a thousand tokens of reply and at most
+# 1.3 tokens a character of resume, so about 2.3 s a thousand characters at
+# worst. A 9,000-character CV took it 13.0 s and a 4,600-character one
+# 10.0 s, so the flat 10 s cut the CV off every time and the parser's reading
+# was saved (9.6% right, 64-76% once Gemini finished). Each model now gets
+# MODEL_SECONDS_PER_CHAR for each character it is sent, half again over that
+# worst rate, at least MODEL_TRY_SECONDS and at most MODEL_TRY_MOST, and the
+# whole reading gets the same time more. A resume under about 2,900
+# characters keeps 10 s and 20 s, so a stalled Gemini on it still gives way
+# to the next model as fast as before.
+MODEL_SECONDS_PER_CHAR = 0.0035
+MODEL_TRY_MOST = 30
+
+
+def extra_seconds(sent: str) -> float:
+    """The time past MODEL_TRY_SECONDS and MODEL_WAIT_SECONDS that reading
+    `sent`, the text the model is sent, gets for its length."""
+    extra = min(len(sent), MAX_RESUME_CHARS) * MODEL_SECONDS_PER_CHAR - MODEL_TRY_SECONDS
+    # 0, never 0.0, for a short resume: the scoring tool keys its saved
+    # replies by the wait, so 10.0 for 10 would ask the model again for all.
+    if extra <= 0:
+        return 0
+    return min(MODEL_TRY_MOST - MODEL_TRY_SECONDS, extra)
+
+
 # The contact block sits above the first section heading. When that heading
 # is this near the top, the model gets the text from it on, so a name the
 # resume spells unlike the profile never reaches it: the seam removes only
@@ -565,7 +593,8 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
     parser's. The parser's when no
     model is given (no AI reading left today) or there is no text, and when
     the model fails, answers in the wrong shape, runs past
-    MODEL_WAIT_SECONDS or keeps no entry the text backs. Never raises: an
+    its wait (MODEL_WAIT_SECONDS, more for a long resume) or keeps no entry
+    the text backs. Never raises: an
     upload never fails because of its reading. The reading says why the
     parser's was saved (`reason`), which changes nothing it saves."""
     entries, skills = read(raw_text)
@@ -579,11 +608,10 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
     # which the parser's clean-up fixes, would be copied by the model as is.
     text = unicodedata.normalize("NFKC", fix_symbols(raw_text))
     answered = Answered()
+    sent = _from_first_heading(text)
     try:
-        async with asyncio.timeout(MODEL_WAIT_SECONDS):
-            reading = await read_with_model(
-                _from_first_heading(text), llm, identity=identity, answered=answered
-            )
+        async with asyncio.timeout(MODEL_WAIT_SECONDS + extra_seconds(sent)):
+            reading = await read_with_model(sent, llm, identity=identity, answered=answered)
     except Exception as exc:
         # ScoutUnavailable (down, out of quota, the wrong shape), the wait
         # running out, or anything else: the parser's reading still stands.

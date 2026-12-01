@@ -457,8 +457,8 @@ Rules:
 
 - **This parser always runs, and stays free.** Its reading is saved when the
   student has no AI reading left today (cap 1, 10% of the pool), the model
-  fails, is slower than `MODEL_WAIT_SECONDS`, answers in the wrong shape, or
-  keeps no entry the text backs. **Each model in the chain gets
+  fails, is slower than its wait (`MODEL_WAIT_SECONDS`, more when long),
+  answers in the wrong shape, or keeps no entry the text backs. **Each model in the chain gets
   `MODEL_TRY_SECONDS` (10), the whole reading `MODEL_WAIT_SECONDS` (20)**
   (2026-11-19): a stalled Gemini gives way to gpt-oss-20b, not to the
   parser. KAN-900's scoring runs set the numbers: a reading took 3.9 s on
@@ -466,7 +466,16 @@ Rules:
   503 came back within 4 s; time grows with the reply, so a two-page resume
   on Gemini is near 10 s. The 45 s before it was set with no measurement,
   and covered the whole chain, so a stalled Gemini held the student for
-  45 s and then gave them the parser's reading. A resume that parses wrong still becomes a
+  45 s and then gave them the parser's reading. **A long resume gets more
+  time** (KAN-1014, 2026-12-01, `extra_seconds`): each model gets 3.5 s a
+  thousand characters it is sent, at least 10 s and at most 30 s, and the
+  whole reading the same time more (at most 40 s). Gemini writes about
+  1.8 s a thousand tokens and at most 1.3 tokens a character, so 2.3 s a
+  thousand characters at worst; 3.5 s is half again over it. On the real
+  resumes a 9,000-character CV took it 13.0 s, so the flat 10 s cut it off
+  every time and saved the parser's reading (9.6% of its fields right, 64%
+  to 76% once Gemini finished). A resume under about 2,900 characters keeps
+  10 s and 20 s. A resume that parses wrong still becomes a
   fixture here before the parser changes: the model is not a reason to stop
   fixing it, since the parser reads whenever the model does not.
 - **The model's reading is checked, never trusted.** `ModelReading` is loose so
@@ -691,6 +700,14 @@ prompt, and before a model joins the chain.
   A failed call (a 503, a 429) is tried twice more, 5 seconds apart, and
   the report counts every failure: an upload does not retry, so each one
   is an upload that saved this parser's reading.
+- **A failed AI reading names its reason** (`Reading.reason`): ran past
+  its wait, no entry the text backs, a reply in the wrong shape, no model
+  answered, or no saved reply under `--offline`. A timeout raises inside
+  `read_resume`, so the calls show no error, and the report called every
+  one "no entry the text backs" until KAN-1014. A reply that never came
+  is not saved: `--offline` has none for it. The saved replies are keyed
+  by the prompt and the call's arguments, the model's wait among them, so
+  a change to a resume's wait asks the model again for that resume.
 - **`--chain gemini`, `gpt-oss-20b` or `gpt-oss-120b`** (comma-separated
   for a chain) scores another model with the root `.env`'s keys
   (`SCOUT_API_KEY` for Gemini, `GROQ_API_KEY`); unset, it is the `SCOUT_*`
