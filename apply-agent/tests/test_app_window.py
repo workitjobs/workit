@@ -139,7 +139,7 @@ def test_the_apps_window_shows_the_student_page_with_the_shim_and_the_token_befo
     bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda links, show, jobs: None)
     page = bridge._page()
     assert page == app_window.student_page(board)
-    assert "What should we apply to?" in page and "const workers" not in page
+    assert "Nothing Queued Yet" in page and "const workers" not in page  # the Queue tab's empty state
     script = page.index("<script type=\"module\"")
     assert page.index(SHIM) < script
     assert page.index(f'window.APPLY_TOKEN = "{board.token}"') < script
@@ -301,7 +301,7 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
     assert "error" in bridge.start([])
     bridge._queued["https://jobs.lever.co/acme/1"] = {"company": "Acme", "title": "Intern"}
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"started": 1}
-    # On its way, in the window that has no run's board yet (the Apply tab).
+    # On its way, in the window that has no run's board yet (the Queue tab).
     assert board.state()["run"]["starting"] == [{"link": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}]
     # One run at a time: a start during it joins it as a link sent in does; this run takes none, so it waits.
     for _ in range(2):  # pressed twice: it waits once

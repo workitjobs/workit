@@ -204,7 +204,7 @@ test("the daily limit is said in words only from 80%, never as tokens", () => {
   const usage = (used: number) => ({ used, cap: 1000, resets_at: "2026-11-16T05:00:00Z" });
   assert.equal(limit(usage(799), at), "");
   assert.equal(limit(usage(800), at), "You're close to today's limit.");
-  // At the cap forms fill on without AI, which the Apply tab says: so long as it is, or one filled so still waits.
+  // At the cap forms fill on without AI, which the Queue tab says: so long as it is, or one filled so still waits.
   assert.equal(limit(usage(1000), at), "");
   const filled = (no_ai?: boolean) => view({ tiles: [job({ tone: "ready", posting_url: "https://j/1", again: true, no_ai })], items: [] });
   assert.deepEqual([usage(999), usage(1000), usage(1200), null].map((u) => aiUp(u, filled())), [false, true, true, false]);
@@ -415,8 +415,8 @@ test("Find jobs stays reachable during a run, whose picks join it", () => {
 test("Find jobs says which picks joined the run and which wait for it to end", () => {
   // Fault: it said "Added" of jobs the run couldn't take, which waited unseen and started by themselves after it.
   assert.equal(joinedWords({ added: 1, later: 0 }), "Added 1 job to this run.");
-  assert.equal(joinedWords({ added: 0, later: 1 }), "1 job starts when this run ends. See the Apply tab.");
-  assert.equal(joinedWords({ added: 3, later: 2 }), "Added 3 jobs to this run. 2 jobs start when this run ends. See the Apply tab.");
+  assert.equal(joinedWords({ added: 0, later: 1 }), "1 job starts when this run ends. See Auto Apply's Queue.");
+  assert.equal(joinedWords({ added: 3, later: 2 }), "Added 3 jobs to this run. 2 jobs start when this run ends. See Auto Apply's Queue.");
 });
 
 test("Applied lists this run's submitted jobs, then what WorkIt has from before, each once", () => {
@@ -721,7 +721,7 @@ test("a held form's flag on its cover letter opens the very file the form was gi
   assert.equal(openLabel({ label: "Portfolio", name: "work.pdf", link: "/file/0/0" }), "Open work.pdf");
 });
 
-test("the Apply tab lists the forms filling, needing the student and ready to submit apart, each with its posting's link", () => {
+test("the Queue tab lists the forms filling, needing the student and ready to submit apart, each with its posting's link", () => {
   const now = Date.parse("2026-11-29T12:00:00Z");
   const since = now / 1000 - 360;
   const v = view({

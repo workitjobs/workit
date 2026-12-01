@@ -1,27 +1,29 @@
 // The window: one screen that answers "what do I do now?".
-import { ArrowClockwiseIcon, ArrowSquareOutIcon, BriefcaseIcon, CheckCircleIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, type Icon, LightningIcon, ListChecksIcon, NotebookIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, BriefcaseIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, type Icon, ListChecksIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { AccountMenu } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
-import type { App as AppMethods, Bridge, Queued, Usage, AppliedJob } from "./bridge.ts";
+import type { App as AppMethods, Bridge, Usage } from "./bridge.ts";
 import { TodoCard, FocusFollows } from "./cards.tsx";
 import { Find } from "./find.tsx";
 import { LiveForm } from "./live.tsx";
-import { Progress } from "./progress.tsx";
+import { AutoApply, LightningRoundedIcon, Queue } from "./progress.tsx";
 import { Report } from "./report.tsx";
 import { topOnSwitch } from "./scroll.ts";
 import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
-import { Button, GLYPH, Logo, cx, pressed, useNow, ChromeNotice } from "./ui.tsx";
-import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working, appliedJobs, chromeMissing } from "./view.ts";
-import { said } from "./words.ts";
+import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
+import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 import { WorkItLogo, WorkItMark } from "./workit-logo.tsx";
 
 type Fail = (message: string) => void;
-type Page = "home" | "progress" | "applied" | "add" | "find" | "answers" | "todos" | "settings";
+// The rail's three places, as the website's: Jobs (find), Auto Apply (its Queue tab, `progress`, and its Application
+// Info tab, `answers`, with the to-do page, `home`, under the Queue) and Tracker (`applied`); then To-dos for a
+// developer, and Settings from the account menu.
+type Page = "home" | "progress" | "applied" | "find" | "answers" | "todos" | "settings";
 
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
@@ -75,11 +77,10 @@ export function App({ bridge }: { bridge: Bridge }) {
   // the window's page is loaded again as a run starts and ends.
   const main: Page = findsJobs(!!app.start, !!app.matches) ? "find" : "progress";
   const page = picked ?? (v?.running ? "progress" : main);
-  // A run started from Find jobs or the queue: it shows on Apply now. Only as it starts: Find jobs stays open beside
-  // a run going.
+  // A run started from Find jobs: it shows on Auto Apply now. Only as it starts: Find jobs stays open beside a run going.
   const wasRunning = useRef(false);
   useEffect(() => {
-    if (v?.running && !wasRunning.current && (picked === "add" || picked === "find")) setPage("progress");
+    if (v?.running && !wasRunning.current && picked === "find") setPage("progress");
     if (v) wasRunning.current = v.running;
   }, [v?.running, picked]);
   useEffect(() => void (page !== "home" && setOpenAt("")), [page]);
@@ -87,22 +88,13 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [toTop] = useState(() => topOnSwitch(window));
   useLayoutEffect(() => toTop(page), [toTop, page]);
   if (!v) return <Connecting lost={lost} />;
-  // No run going: the queue, when the window has one to show (app_window.Bridge's app methods).
-  // Add jobs brings it back once there is something else to show.
-  const first =
-    !!app.queue &&
-    page !== "progress" &&
-    page !== "applied" &&
-    page !== "answers" &&
-    page !== "todos" &&
-    page !== "settings" &&
-    (page === "add" || page === "find" || (!v.todo.length && !v.working.length && !v.queued && !v.applied.length && !v.stopped.length));
-  const add = () => setPage("add");
-  // A job's to-do, on home: from its tile on Apply, or its card in Find jobs.
+  // The Queue tab, where the student's queue and a pasted link are (progress.tsx).
+  const toQueue = () => setPage("progress");
+  // A job's to-do, on its page under the Queue: from its row or card there, or its card in Find jobs.
   const open = (key: string) => (setOpenAt(key), setPage("home"));
-  // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches; the queue and a
-  // pasted link stay a click away from it.
-  const finds = !!app.matches && page !== "add";
+  // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches.
+  const finds = page === "find" && findsJobs(!!app.start, !!app.matches);
+  const jobs = findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : undefined;
   return (
     <div className="min-h-dvh">
       {/* Skip to Content comes first and shows only once focused, so a keyboard user steps past the top bar to the page.
@@ -137,6 +129,7 @@ export function App({ bridge }: { bridge: Bridge }) {
           </span>
         </button>
         <div className="ml-auto flex items-center gap-3">
+          <UsageMeter usage={usage} run={state?.run} />
           <Mode app={app} settings={settings} />
           <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} running={v.running} fail={setToast} />
         </div>
@@ -148,40 +141,40 @@ export function App({ bridge }: { bridge: Bridge }) {
           <nav aria-label="WorkIt Auto Apply">
             <Rail
               rows={[
-                ...(findsJobs(!!app.start, !!app.matches) ? [{ key: "jobs", label: "Jobs", icon: BriefcaseIcon, on: first && finds, press: () => setPage("find") }] : []),
-                { key: "auto", label: "Auto Apply", icon: LightningRoundedIcon, on: !(first && finds) && page !== "applied" && page !== "answers" && page !== "todos" && page !== "settings", press: () => setPage("progress"), badge: v.todo.length },
-                ...(addsJobs(v, !!app.start) && !app.matches && !first ? [{ key: "add", label: "Add Jobs", icon: PlusIcon, press: add }] : []),
-                ...(!first || app.applied ? [{ key: "tracker", label: "Tracker", icon: ListChecksIcon, on: page === "applied", press: () => setPage("applied") }] : []),
-                { key: "answers", label: "Answers", icon: NotebookIcon, on: page === "answers", press: () => setPage("answers") },
+                ...(jobs ? [{ key: "jobs", label: "Jobs", icon: BriefcaseIcon, on: finds, press: jobs }] : []),
+                { key: "auto", label: "Auto Apply", icon: LightningRoundedIcon, on: page === "progress" || page === "answers" || page === "home", press: toQueue, badge: v.todo.length },
+                { key: "tracker", label: "Tracker", icon: ListChecksIcon, on: page === "applied", press: () => setPage("applied") },
                 ...(todosOn ? [{ key: "todos", label: "To-dos", icon: CheckSquareIcon, on: page === "todos", press: () => setPage("todos") }] : []),
               ]}
             />
           </nav>
         </aside>
       {/* Every page fills the window, at one width. */}
-      <main id="content" tabIndex={-1} inert={!!looked} className={cx("flex min-w-0 flex-1 flex-col px-6 pb-16 outline-none!", first && finds ? "pt-3" : "pt-10")}>
-        <Limit usage={usage} run={state?.run} />
+      <main id="content" tabIndex={-1} inert={!!looked} className={cx("flex min-w-0 flex-1 flex-col px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>
+        <Paused usage={usage} run={state?.run} />
         {lost && (
           <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
             {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
           </p>
         )}
-        {page === "answers" ? (
-          <AnswersPage bridge={bridge} />
+        {page === "answers" || page === "progress" || (page === "find" && !finds) ? (
+          <AutoApply tab={page === "answers" ? "info" : "queue"} setTab={(tab) => setPage(tab === "info" ? "answers" : "progress")}>
+            {page === "answers" ? (
+              <AnswersPage bridge={bridge} />
+            ) : (
+              <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={setToast} find={jobs} />
+            )}
+          </AutoApply>
         ) : page === "todos" && todosOn ? (
           <Todos app={app} fail={setToast} />
         ) : page === "settings" ? (
           <Settings app={app} settings={settings} fail={setToast} />
-        ) : page === "progress" ? (
-          <Progress v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} add={findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : app.queue && addsJobs(v, !!app.start) ? add : undefined} />
         ) : page === "applied" ? (
-          <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : undefined} />
-        ) : first && finds ? (
-          <Find app={app} v={v} open={open} queue={v.running ? undefined : add} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
-        ) : first ? (
-          <Start app={app} back={page === "add" ? () => setPage("progress") : undefined} />
+          <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={jobs} />
+        ) : finds ? (
+          <Find app={app} v={v} open={open} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
         ) : (
-          <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} add={app.queue && addsJobs(v, !!app.start) ? add : undefined} applied={() => setPage("applied")} />
+          <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => setPage("applied")} />
         )}
       </main>
       </div>
@@ -197,18 +190,6 @@ export function App({ bridge }: { bridge: Bridge }) {
 // never a filled glyph, and a hover the lighter one.
 const RAIL_TILE =
   "flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-control px-1 text-center text-note leading-3.5 font-medium transition-colors [&_svg]:size-6 [&_svg[viewBox='0_0_256_256']]:[stroke:currentColor] [&_svg[viewBox='0_0_256_256']]:[stroke-width:2] [&_svg[viewBox='0_0_256_256']]:[stroke-linejoin:round]";
-
-// Auto Apply's mark on the website (custom-icons.tsx's LightningRoundedIcon): Phosphor's Lightning has sharp tips, and
-// this bolt rounds them. Its path on a 24 grid, stroked at the rail's 1.7. Copied: change it with the website's.
-const BOLT =
-  "M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z";
-function LightningRoundedIcon(props: { className?: string; "aria-hidden"?: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" {...props}>
-      <path d={BOLT} />
-    </svg>
-  );
-}
 
 // The rail's tiles, as the website's (app-sidebar.tsx's RAIL_BUTTON): a 64px tile, a 24px glyph over its 12px name, the
 // current one on the brand's tint in brand ink. A count sits on the glyph's corner (the website's queue badge): the
@@ -266,7 +247,7 @@ function Connecting({ lost }: { lost: boolean }) {
 // whenever a form leaves "Still working on" (`filling` changes), so the bar moves on by what that form used. A failed
 // reading keeps the last one, so a WorkIt hiccup doesn't make the bar vanish; a reading from before a newer one
 // started is dropped (`live`), so a slow one can't move the bar back. At the cap forms fill on without AI, and the
-// Apply tab says so (view.aiUp).
+// Queue tab says so (view.aiUp).
 function useUsage(app: AppMethods, filling: string): Usage | null {
   const [usage, setUsage] = useState<Usage | null>(null);
   useEffect(() => {
@@ -283,29 +264,36 @@ function useUsage(app: AppMethods, filling: string): Usage | null {
   return usage;
 }
 
-// The bar sits at the foot of the page (`order-last`): it is worth a glance, never the first thing to read. From 80%
-// the words say so. A run paused (a developer's, at Claude's own limit) has a banner on top, so no "We're on it" below
-// reads as if applying goes on.
-function Limit({ usage, run }: { usage: Usage | null; run?: Run }) {
+// A run paused (a developer's, at Claude's own limit) has a banner on top of every page, since applying stops.
+function Paused({ usage, run }: { usage: Usage | null; run?: Run }) {
   const line = limit(usage, undefined, run);
-  if (!usage && !line) return null;
-  const share = usage ? usedShare(usage) : 0;
+  return run?.paused && line ? <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p> : null;
+}
+
+// Today's AI Usage in the top bar (2026-12-01, the user's call: it matters on every page, and at a page's foot it was
+// seldom seen): "AI", a short bar of the share of the Usage cap used, never a token count, and the share. A hover or
+// the focus opens what it means: when it starts again from nothing, and from 80% that the limit is close. Amber from
+// 80%, as the bar was.
+function UsageMeter({ usage, run }: { usage: Usage | null; run?: Run }) {
+  if (!usage) return null;
+  const share = usedShare(usage);
+  const line = run?.paused ? "" : limit(usage, undefined, run);
+  const high = share >= 80;
   return (
-    <>
-      {run?.paused && line && <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p>}
-      {usage && (
-        <section className="order-last mt-12 border-t border-border pt-4">
-          <div className="flex items-baseline justify-between gap-4 text-detail text-ink-meta">
-            <span>Today's AI Usage</span>
-            <span>{usageLine(usage)}</span>
-          </div>
-          <div role="progressbar" aria-label="Today's AI Usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border">
-            <span className={cx("block h-full rounded-full transition-[width] duration-700", share >= 80 ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
-          </div>
-          {!run?.paused && line && <p role="status" className="mt-1.5 text-detail text-ink-meta">{line}</p>}
-        </section>
-      )}
-    </>
+    <div className="group relative">
+      <div tabIndex={0} aria-describedby="usage-more" className={cx("flex h-8.5 cursor-default items-center gap-2 rounded-control px-2 text-detail outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand", high ? "text-warning" : "text-ink-meta")}>
+        <span className="font-medium">AI</span>
+        <span role="progressbar" aria-label="Today's AI Usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="block h-1.5 w-10 overflow-hidden rounded-full bg-border">
+          <span className={cx("block h-full rounded-full transition-[width] duration-700", high ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
+        </span>
+        <span className={cx("font-medium tabular-nums", high ? "text-warning" : "text-ink")}>{share}%</span>
+      </div>
+      <div id="usage-more" role="tooltip" className="invisible absolute top-full right-0 z-30 mt-1.5 w-64 rounded-card border border-border bg-panel px-3.5 py-3 text-detail text-ink-meta opacity-0 shadow-lift transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+        <p className="font-semibold text-ink">Today's AI Usage</p>
+        <p className="mt-0.5">{usageLine(usage)}</p>
+        {line && <p className="mt-1.5 font-medium text-warning">{line}</p>}
+      </div>
+    </div>
   );
 }
 
@@ -348,7 +336,9 @@ function Needs({ v, at, go, now }: { v: View; at: number; go: (at: number) => vo
 // counts among its own kind, so a lone question is never "1 of 4".
 const kin = (todo: Job[], i: number) => todo.flatMap((j, k) => ((j.ask === "submit") === (todo[i]?.ask === "submit") ? [k] : []));
 
-function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; openAt: string; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail; add?: () => void; applied: () => void }) {
+// The to-do page: a page under the Queue tab, with its own Back and no tabs, as the website's Written Answers is a page
+// under its Queue. `back` goes to the Queue.
+function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: View; openAt: string; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail; add?: () => void; applied: () => void; back: () => void }) {
   const submitted = !v.todo.length && !v.working.length && !v.queued ? submittedLine(v) : "";
   // Which to-do is on top. Skip moves it to the next one; a done one leaves the pile by itself.
   const [top, setTop] = useState<Place>({ key: openAt, at: 0 });
@@ -377,6 +367,9 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; o
   }, []);
   return (
     <>
+      <Button tone="quiet" size="sm" className="-mt-4 mb-3 -ml-3 self-start" onClick={back}>
+        <ArrowLeftIcon className="size-4" /> Back to Queue
+      </Button>
       <h1 className="text-heading">{headline(v)}</h1>
       {runLine(v) && <p className="mt-1 text-body text-ink-meta">{runLine(v)}</p>}
       {v.todo.length ? (
@@ -566,136 +559,3 @@ const Under = ({ job, app }: { job: Job; app: AppMethods }) => (
     <Report job={job} app={app} />
   </div>
 );
-
-// A one-time strip on Start: how it works, until the student dismisses it. Remembered in this browser only, as a
-// convenience: where storage fails (a private window), it shows again.
-const SEEN = "apply.how-it-works.seen";
-function HowItWorks() {
-  const [seen, setSeen] = useState(() => {
-    try {
-      return localStorage.getItem(SEEN) === "1";
-    } catch {
-      return false;
-    }
-  });
-  if (seen) return null;
-  const dismiss = () => {
-    setSeen(true);
-    try {
-      localStorage.setItem(SEEN, "1");
-    } catch {}
-  };
-  return (
-    <div role="note" className="mt-5 flex items-start gap-3 rounded-card border border-border bg-panel py-2.5 pr-2.5 pl-4 text-ink-muted">
-      <p className="flex-1 py-1.5">{HOW_IT_WORKS}</p>
-      <button onClick={dismiss} aria-label="Dismiss how it works" className={GLYPH}>
-        <XIcon className="size-4" />
-      </button>
-    </div>
-  );
-}
-
-// The student's Auto Apply queue on WorkIt, every job ticked, and one pasted link: Start runs them. Once it is
-// pressed the queue leaves the view; app_window.Bridge swaps in the run's board, and this screen again when the run ends.
-function Start({ app, back }: { app: AppMethods; back?: () => void }) {
-  const [queue, setQueue] = useState<Queued[] | Error | null>(null);
-  const [ticked, setTicked] = useState<boolean[]>([]);
-  const [link, setLink] = useState("");
-  const [started, setStarted] = useState(false);
-  const [why, setWhy] = useState(""); // why the last run couldn't start or stopped
-  useEffect(() => {
-    app.queue!().then(
-      (jobs) => (setQueue(jobs), setTicked(jobs.map(() => true))),
-      (e: Error) => setQueue(e),
-    );
-    app.status?.().then(
-      (s) => s.said && setWhy(said(s.said)),
-      () => {},
-    );
-  }, [app]);
-  const jobs = Array.isArray(queue) ? queue : [];
-  const links = chosen(jobs, ticked, link);
-  const note = queueNote(queue);
-  // A run whose board never shows: once STARTING_WAIT has passed, and each 5 s after, ask whether it still goes.
-  useEffect(() => {
-    if (!started || !app.status) return;
-    let live = true;
-    let timer = setTimeout(function look() {
-      app.status!().then(notStarted, (e: Error) => notStarted(e)).then((line) => {
-        if (!live) return;
-        if (line) setStarted(false), setWhy(line);
-        else timer = setTimeout(look, 5_000);
-      });
-    }, STARTING_WAIT);
-    return () => ((live = false), clearTimeout(timer));
-  }, [started, app]);
-  const start = () => {
-    setStarted(true);
-    setWhy("");
-    app.start!(links).catch((e: Error) => (setStarted(false), setWhy(e.message)));
-  };
-  return (
-    <div className="pt-4">
-      <h1 className="text-center text-heading">What should we apply to?</h1>
-      <p className="mt-1.5 text-center text-body text-ink-meta">We fill out the applications. You check each one and press Submit.</p>
-      <HowItWorks />
-      {started ? (
-        <p role="status" className="mt-8 text-center text-ink-meta">
-          Starting {links.length === 1 ? "your application" : `${links.length} applications`}…
-        </p>
-      ) : (
-        <>
-          {jobs.length > 0 && (
-            <div className="mt-8 rounded-card border border-border bg-panel px-4 py-1.5">
-              {jobs.map((q, i) => (
-                <label key={q.url} className="flex cursor-pointer items-center gap-3 border-b border-border py-2.5 last:border-0">
-                  <input
-                    type="checkbox"
-                    checked={!!ticked[i]}
-                    onChange={() => setTicked(ticked.map((t, j) => (j === i ? !t : t)))}
-                    className="size-4.5 accent-brand"
-                  />
-                  <Logo company={q.company ?? ""} src={q} size="md" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{q.title || "A job"}</span>
-                    <span className="block text-detail text-ink-meta">{q.company}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          )}
-          {note && <p className="mt-8 rounded-card border border-border bg-panel px-4 py-3.5 text-center text-ink-meta">{note}</p>}
-          <input
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && links.length > 0 && start()}
-            placeholder={jobs.length ? "Or paste a job link" : "Paste a job link"}
-            aria-label="A job posting's link"
-            className={cx("h-10 w-full rounded-control border border-border-surface bg-panel px-3.5 outline-none focus:border-brand", queue ? "mt-3" : "mt-8")}
-          />
-        </>
-      )}
-      <div className="mt-6 flex justify-center">
-        <Button tone="primary" size="lg" className="min-w-80" disabled={started || !links.length} onClick={start}>
-          {started ? "Starting…" : startWords(links.length)}
-        </Button>
-      </div>
-      {why &&
-        (chromeMissing(why) ? (
-          <ChromeNotice line={why} className="mt-3" />
-        ) : (
-          <p role="alert" className="mt-3 text-center text-ink-meta">
-            {why}
-          </p>
-        ))}
-      <p className="mt-4 text-center text-detail text-ink-meta">WorkIt submits a form only after you approve it.</p>
-      {back && !started && (
-        <div className="mt-6 text-center">
-          <Button tone="quiet" onClick={back}>
-            Back to your applications
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}

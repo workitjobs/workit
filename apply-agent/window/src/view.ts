@@ -450,9 +450,9 @@ export const addsJobs = (v: View, canStart: boolean) => canStart && !v.running;
 export const findsJobs = (canStart: boolean, canMatch: boolean) => canStart && canMatch;
 
 // What Find jobs says of its picks once a run is going: how many joined it, and how many it couldn't take, which wait
-// for it to end (they are on the Apply tab, with their Remove).
+// for it to end (they are on the Queue tab, with their Remove).
 export const joinedWords = ({ added = 0, later = 0 }: { added?: number; later?: number }) =>
-  [added > 0 && `Added ${plural(added, "job")} to this run.`, later > 0 && `${plural(later, "job starts", "jobs start")} when this run ends. See the Apply tab.`].filter(Boolean).join(" ");
+  [added > 0 && `Added ${plural(added, "job")} to this run.`, later > 0 && `${plural(later, "job starts", "jobs start")} when this run ends. See Auto Apply's Queue.`].filter(Boolean).join(" ");
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -523,7 +523,7 @@ export function needsYou(todo: Job[], now: number): Need[] {
   return [...rows.filter((r) => r.ready), ...rows.filter((r) => !r.ready)].map(({ ready: _, ...row }) => row);
 }
 
-// One job on the Apply tab: what it is doing, and its posting's address when that is a web link.
+// One job on the Queue tab: what it is doing, and its posting's address when that is a web link.
 // `letGo` and `remove` are what its Stop and its Remove name it by, when it has one; `job` is one with a form open, whose
 // live view it opens.
 // `opens` is what its button that opens its to-do on home says, for one that waits on the student.
@@ -532,8 +532,8 @@ export type Listed = { key: string; company: string; role: string; words: string
 // A link the page may show: a web address only, since a run takes whatever link it is given.
 const web = (...links: (string | undefined)[]) => links.find((link) => /^https?:\/\/\S+$/i.test(link ?? ""));
 
-// The Apply tab. Filling Now: the forms being filled or checked. Needs You: those waiting on the student for an answer
-// or a fix, as home orders them. Ready to Submit: those filled and checked, which only want a look and Submit. In the Queue: the jobs a Start just took, then the run's jobs not started yet, which start by themselves, then
+// The Queue tab's groups (progress.tsx). Filling: the forms being filled or checked. Needs You: those waiting on the student for an answer
+// or a fix, as home orders them. Ready to Submit: those filled and checked, which only want a look and Submit. Queued: the jobs a Start just took, then the run's jobs not started yet, which start by themselves, then
 // those that wait for the run to end, then the rest of the student's Auto Apply queue on WorkIt (`queue`), which they start. A queued job this
 // run has had already is told by its jobKey, so it never shows twice, whatever form of its link the run was given; one
 // that ended shows on home or Applied instead.
@@ -618,7 +618,7 @@ export function limit(usage: Usage | null, at: (resets: Date) => string = clock,
   return usage && usage.used < usage.cap && usage.used >= usage.cap * 0.8 ? "You're close to today's limit." : "";
 }
 
-// The Apply tab's warning: the usage is up, so forms fill without AI now, or one of these did and still waits on the
+// The Queue tab's warning: the usage is up, so forms fill without AI now, or one of these did and still waits on the
 // student (`no_ai`), the usage reset since.
 export const AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy.";
 export const aiUp = (usage: Usage | null, v: View) => (!!usage && usage.used >= usage.cap) || [...v.working, ...v.todo].some((j) => j.source.no_ai);

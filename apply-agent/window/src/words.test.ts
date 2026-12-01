@@ -25,7 +25,7 @@ test("each refusal Apply's routes and app methods can send reads in the student'
     ["That form isn't held for you now: it's closed already.", "That form is already closed."],
     ["No such form.", "That didn't work. Try again."],
     ["WorkIt Auto Apply couldn't read your queue (WorkIt didn't answer). Paste a link instead.", "We couldn't read your Auto Apply queue on WorkIt. Paste a job's link instead."],
-    ["A run is going: its forms are in the window.", "WorkIt is already applying. Stop each application in the Apply tab first, or wait until it's done."],
+    ["A run is going: its forms are in the window.", "WorkIt is already applying. Stop each application in Auto Apply first, or wait until it's done."],
     ["The run stopped: KeyError: 'url'", "Applying stopped because something went wrong. Press Start to try again."],
     ["Google Chrome isn't installed: install it from https://www.google.com/chrome/", "Google Chrome isn't installed. Get it from google.com/chrome, then press Start again."],
   ];

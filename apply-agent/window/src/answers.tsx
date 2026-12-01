@@ -1,7 +1,7 @@
-// Answers: what WorkIt Auto Apply answers forms with, laid out as the website's Application Info
-// (frontend/src/app/(seeker)/auto-apply/info): a menu beside one part at a time, each part its cards. First the Answer
-// Bank, which the student edits here, with the Needs you answers under it; then the rest a form may need (profile.tsx),
-// to read. One read (GET /answers); each change answers the new view.
+// Application Info (Auto Apply's second tab): what WorkIt Auto Apply answers forms with, laid out as the website's
+// (frontend/src/app/(seeker)/auto-apply/info): a menu beside one part at a time, each part its cards. The Answer Bank,
+// which the student edits here, has the Needs you answers under it; the rest a form may need (profile.tsx) is to
+// read. One read (GET /answers); each change answers the new view.
 import { CheckIcon, ChatCenteredTextIcon, FolderSimpleIcon, GraduationCapIcon, IdentificationCardIcon, NotebookIcon, PencilSimpleIcon, PlusIcon, StampIcon, TrashIcon, UserFocusIcon, XIcon, type Icon } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 
@@ -13,22 +13,24 @@ import { FactCards, NeedsYouAnswers, StockAnswers, StyleCard } from "./profile.t
 import { topOnSwitch } from "./scroll.ts";
 import { Button, cx } from "./ui.tsx";
 
-// The menu, in order, with the website's names and glyphs where it has the same part: each profile card's part, and
-// where on WorkIt its facts change.
+// The menu, in the website's order (info/sections.ts) with its names and glyphs where it has the same part, then the
+// parts only the window shows (the profile's contact and its experience, which a form asks for too): each profile
+// card's part, and where on WorkIt its facts change. It opens on the first, as the website's does (2026-12-01; the
+// Answer Bank led it until then).
 const BANK = "answer-bank";
 const PARTS: { key: string; label: string; Icon: Icon; cards: CardKey[]; where: string }[] = [
-  { key: BANK, label: "Answer Bank", Icon: NotebookIcon, cards: [], where: "" },
-  { key: "contact", label: "Contact & Links", Icon: IdentificationCardIcon, cards: ["contact"], where: "My Profile" },
   { key: "work-authorization", label: "Work Authorization", Icon: StampIcon, cards: ["work-authorization"], where: "Application Info" },
   { key: "self-identification", label: "Self-Identification", Icon: UserFocusIcon, cards: ["self-identification"], where: "Application Info" },
   { key: "application-answers", label: "Application Answers", Icon: ChatCenteredTextIcon, cards: ["application-answers"], where: "Application Info" },
-  { key: "experience", label: "Education & Work", Icon: GraduationCapIcon, cards: ["education", "experience"], where: "Experiences" },
+  { key: BANK, label: "Answer Bank", Icon: NotebookIcon, cards: [], where: "" },
   { key: "files", label: "Files & Writing", Icon: FolderSimpleIcon, cards: ["files"], where: "Documents and Application Info" },
+  { key: "contact", label: "Contact & Links", Icon: IdentificationCardIcon, cards: ["contact"], where: "My Profile" },
+  { key: "experience", label: "Education & Work", Icon: GraduationCapIcon, cards: ["education", "experience"], where: "Experiences" },
 ];
 
 export function AnswersPage({ bridge }: { bridge: Bridge }) {
   const [view, setView] = useState<BankView | Error | null>(null);
-  const [picked, setPicked] = useState(BANK);
+  const [picked, setPicked] = useState(PARTS[0].key);
   const [toTop] = useState(() => topOnSwitch(window));
   useLayoutEffect(() => toTop(picked), [toTop, picked]);
   const [reading, setReading] = useState(false);
@@ -46,19 +48,19 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
   const failed = view instanceof Error ? view.message : (got?.bank_note ?? "") || (got?.profile_note ?? "");
   return (
     <>
-      <h1 className="text-heading">Answers</h1>
-      <p className="mt-1 text-ink-meta">What WorkIt Auto Apply fills into your forms. Only you can see these.</p>
+      {/* Auto Apply's Application Info tab (progress.tsx's frame draws the h1 and the tabs), with no heading of its
+          own, as the website's. */}
       {failed && (
-        <div role="alert" className="mt-6 flex items-center gap-4 rounded-card border border-border-surface bg-panel px-4 py-3 text-ink-meta">
+        <div role="alert" className="mb-6 flex items-center gap-4 rounded-card border border-border-surface bg-panel px-4 py-3 text-ink-meta">
           <p className="min-w-0 flex-1">{failed}</p>
           <Button disabled={reading} onClick={read}>
             {reading ? "Trying…" : "Try Again"}
           </Button>
         </div>
       )}
-      {view === null && <p className="mt-8 animate-pulse text-ink-meta">Reading your answers…</p>}
+      {view === null && <p className="mt-4 animate-pulse text-ink-meta">Reading your answers…</p>}
       {got && (
-        <div className="mt-6 grid grid-cols-[14rem_minmax(0,1fr)] gap-8">
+        <div className="grid grid-cols-[14rem_minmax(0,1fr)] gap-8">
           <nav aria-label="Your answers" className="sticky top-[calc(var(--bar,3.25rem)+1.5rem)] self-start">
             <ul className="grid gap-1">
               {parts.map(({ key, label, Icon }) => (

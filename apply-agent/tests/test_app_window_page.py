@@ -4,7 +4,6 @@ on a Mac, not in CI."""
 
 from pathlib import Path
 
-import pytest
 from playwright.sync_api import sync_playwright
 from test_app_window import JPEG, OneFrame
 
@@ -21,8 +20,20 @@ NOTHING = {"queue": [], "applied": [], "frames": [], "matches": {"jobs": [], "mo
 
 
 def rail(page, name):
-    """A page's tile on the window's left rail (app.tsx's Rail): Jobs, Auto Apply, Tracker, Answers, To-dos."""
+    """A page's tile on the window's left rail (app.tsx's Rail): Jobs, Auto Apply, Tracker, To-dos."""
     return page.get_by_role("navigation", name="WorkIt Auto Apply").get_by_role("button", name=name, exact=True)
+
+
+def application_info(page):
+    """Auto Apply's Application Info tab (progress.tsx's AutoApply), where the window's answers are."""
+    rail(page, "Auto Apply").click(timeout=5000)
+    page.get_by_role("tab", name="Application Info").click(timeout=5000)
+
+
+def in_menu(page, job, item):
+    """Press `item` in a job's ⋯ menu on the Queue tab (progress.tsx's More)."""
+    page.get_by_role("button", name=f"More actions for {job}").first.click(timeout=5000)
+    page.get_by_role("menuitem", name=item).click(timeout=5000)
 
 
 def test_the_pages_requests_frames_and_file_links_go_through_the_bridge(tmp_path, monkeypatch):
@@ -105,10 +116,16 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         assert first_run.is_visible("text=Try Again") and not first_run.is_visible("text=Set Up")
         assert "Now: Turn on Developer mode." in first_run.text_content("details")  # folded, still there
         rail(queue, "Jobs").click(timeout=5000)
-        # The queue screen's way in from Find jobs is off for now (find.tsx's PICK_SHORTCUTS, 2026-12-01). Turned back
-        # on, these come back: click "Paste a Link or Use Your Queue", then wait for "What should we apply to?" and
-        # "Intern", and see "Start applying to 1 job".
+        # The queue and a pasted link are Auto Apply's Queue tab (progress.tsx): a queued job's box picks it, and the
+        # picks' bar starts them.
+        rail(queue, "Auto Apply").click(timeout=5000)
+        queue.get_by_label("Select Acme, Intern").check(timeout=5000)
+        assert queue.get_by_role("toolbar", name="Picked jobs").inner_text().startswith("1 selected")
+        queue.get_by_role("button", name="Paste a Link").click()
+        queue.get_by_label("A job posting's link").fill("https://jobs.lever.co/acme/2")
+        assert queue.locator("form").get_by_role("button", name="Auto Apply").is_enabled()
         # The Usage cap in words, never in tokens.
+        queue.get_by_role("progressbar", name="Today's AI Usage").hover(timeout=5000)  # the top bar's meter
         queue.wait_for_selector("text=You're close to today's limit.", timeout=5000)
         assert "72" not in queue.inner_text("main")
         assert queue.get_by_role("button", name="Account menu").is_visible()
@@ -318,7 +335,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         settings(page)
         # In place: the window's own header stays, and no Back.
         page.wait_for_selector("h1:text-is('Settings')", timeout=5000)
-        assert page.is_visible("nav >> text=Answers") and not page.get_by_role("button", name="Back").count()
+        assert page.is_visible("nav >> text=Tracker") and not page.get_by_role("button", name="Back").count()
         page.wait_for_selector("#workers", timeout=5000)
         assert page.input_value("#workers") == "3"
         assert page.locator("#workers option").all_inner_texts() == ["Automatic (2 for this Mac)", "1", "2", "3", "4"]
@@ -377,7 +394,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.click("text=Review Report")
         send.click()
         page.wait_for_selector("text=Sent. WorkIt keeps your report", timeout=5000)
-        page.click("nav >> text=Answers")
+        page.click("nav >> text=Tracker")
         page.wait_for_selector("h1:text-is('Settings')", state="detached", timeout=5000)
         browser.close()
     changes = [c for c in calls if c[0] in ("set_workers", "set_safety_level", "set_best_model", "open_legal",
@@ -465,7 +482,7 @@ def test_report_a_problem_on_an_applications_row_reviews_and_sends_with_its_id(m
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)
-        page.get_by_role("button", name="1 application didn't go through. See why").click()
+        page.get_by_role("button", name="See Why").click()
         page.click("text=Report a problem", timeout=5000)  # the "Didn't go through" row's
         page.select_option("select", "answer")  # apply.report's categories, put in the page
         page.fill("textarea", "It picked the wrong school.")
@@ -539,7 +556,6 @@ def test_the_applied_table_searches_sorts_and_keeps_report_a_problem_in_a_rows_m
     assert errors == []
 
 
-@pytest.mark.skip(reason="The queue screen has no way in from Find jobs for now (find.tsx's PICK_SHORTCUTS, 2026-12-01).")
 def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initials(monkeypatch):
     """Fault: a broken image in a queue row, or the initials kept when the scraper's logo loads (KAN-871)."""
     import base64
@@ -564,13 +580,12 @@ def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initial
                              else {"queue": queue, "matches": [], "status": {"running": False, "said": ""}}.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
-        rail(page, "Jobs").click(timeout=5000)
-        page.click("text=Paste a Link or Use Your Queue")
+        rail(page, "Auto Apply").click(timeout=5000)  # the Queue tab
         page.wait_for_selector("text=Analyst", timeout=5000)
         page.wait_for_function(f"""[...document.images].some(i => i.src === {logo!r} && i.naturalWidth > 0
                                    && !i.className.includes('opacity-0'))""", timeout=5000)
         page.wait_for_function("document.images.length === 1", timeout=5000)  # Beta's failed Brandfetch icon: gone
-        beta = page.locator("label", has_text="Analyst")
+        beta = page.locator("tr", has_text="Analyst")
         assert beta.locator("span[aria-hidden]").inner_text() == "B"
         browser.close()
 
@@ -610,7 +625,7 @@ def test_open_cover_letter_on_a_flagged_held_form_opens_the_pdf_it_was_given(tmp
 
 
 def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_link_and_its_own_stop(monkeypatch):
-    """Fault: a job being applied to, or one in the queue, is missing from the Apply tab, shows twice, or its link
+    """Fault: a job being applied to, or one in the queue, is missing from the Queue tab, shows twice, or its link
     isn't its own posting's; or its Stop or Remove ends another job, or ends one before the student said so."""
     from apply import dashboard
 
@@ -636,31 +651,42 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)
         page.wait_for_selector("text=In your WorkIt queue", timeout=5000)
-        rows = """name => [...document.querySelectorAll(`ul[aria-label="${name}"] > li`)].map(
-                    li => [li.querySelector('div.font-semibold').textContent, li.querySelector('a').href,
-                           li.querySelector('a').target])"""
+        # A group's jobs, each as its company, its posting's link and where that opens: Grid View's cards, or the
+        # table's rows (the queued jobs, under the cards).
+        rows = """name => [...document.querySelectorAll(`ul[aria-label="${name}"] > li, tbody[aria-label="${name}"] tr:has(a)`)].map(
+                    row => [row.querySelector('p.text-detail').textContent, row.querySelector('a').href,
+                            row.querySelector('a').target])"""
         link = "https://jobs.lever.co/{}/1".format
         # What waits on the student comes first, in sight as the window opens here.
-        assert page.locator("main h2").all_inner_texts() == ["Needs You (1)", "Filling Now (1)", "In the Queue (2)"]
-        assert page.evaluate(rows, "Filling Now") == [["Acme", link("acme"), "_blank"]]
+        assert page.locator("main h2").all_inner_texts() == ["Needs You\n1", "Filling\n1"]
+        assert page.evaluate(rows, "Filling") == [["Acme", link("acme"), "_blank"]]
         assert page.evaluate(rows, "Needs You") == [["Delta", link("delta"), "_blank"]]
-        assert page.evaluate(rows, "In the Queue") == [["Beta", link("beta"), "_blank"], ["Gamma", link("gamma"), "_blank"]]
+        assert page.evaluate(rows, "Queued") == [["Beta", link("beta"), "_blank"], ["Gamma", link("gamma"), "_blank"]]
+        # List View holds the same jobs in the same groups.
+        page.get_by_label("List View", exact=True).click()
+        assert page.locator("main tbody").evaluate_all("bodies => bodies.map(b => b.getAttribute('aria-label'))") == ["Needs You", "Filling", "Queued"]
+        assert page.evaluate(rows, "Needs You") == [["Delta", link("delta"), "_blank"]]
+        page.get_by_label("Grid View", exact=True).click()
         # Stop asks first, then ends that one application; Remove takes that one waiting job out of the run.
-        page.click("[aria-label='Stop applying: Acme, Intern']")
+        in_menu(page, "Acme, Intern", "Stop applying: Acme, Intern")
         page.click("text=Keep going")
         assert not any(tile.get("let_go") for tile in board.state()["tiles"])
-        page.click("[aria-label='Stop applying: Delta, Analyst']")
+        in_menu(page, "Delta, Analyst", "Stop applying: Delta, Analyst")
         page.click("text=Stop applying >> nth=-1")
         page.wait_for_function("!document.querySelector('ul[aria-label=\"Needs You\"]')", timeout=5000)
-        assert page.locator("ul[aria-label='Filling Now'] > li").count() == 1
+        assert page.locator("ul[aria-label='Filling'] > li").count() == 1
         assert [bool(tile.get("let_go")) for tile in board.state()["tiles"]] == [False, True]
-        page.click("[aria-label='Remove: Beta, Intern']")
+        in_menu(page, "Beta, Intern", "Remove: Beta, Intern")
         page.wait_for_timeout(300)
         assert removed == [link("beta")]
         board.run(queued=0, waiting=[])  # out of the run: one of the WorkIt queue's again
-        page.wait_for_function("document.querySelectorAll('ul[aria-label=\"In the Queue\"] a').length === 2 && "
-                               "!document.querySelector('[aria-label^=Remove]')", timeout=5000)
+        page.wait_for_function("document.querySelectorAll('tbody[aria-label=\"Queued\"] a').length === 2 && "
+                               "document.body.innerText.split('In your WorkIt queue').length === 3", timeout=5000)
         assert page.locator("text=In your WorkIt queue").count() == 2 and page.locator("text=Removing").count() == 0
+        # A WorkIt queue's job isn't the run's to remove.
+        page.get_by_role("button", name="More actions for Beta, Intern").click()
+        assert page.get_by_role("menuitem", name="Remove: Beta, Intern").count() == 0
+        page.keyboard.press("Escape")
         assert page.locator("header >> text=Stop").count() == 0
         # The rail keeps the website's order (seeker-sidebar.tsx), whatever is going.
         rows = page.get_by_role("navigation", name="WorkIt Auto Apply").get_by_role("button").all_inner_texts()
@@ -670,7 +696,7 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
 
 
 def test_the_apply_tab_with_nothing_going_says_so_and_a_job_just_added_shows_there(monkeypatch):
-    """Fault: the empty Apply tab shows empty lists, or no way on; or it says nothing has been added of a job the
+    """Fault: the empty Queue tab shows empty lists, or no way on; or it says nothing has been added of a job the
     student just started, or one in their queue."""
     from apply import dashboard
 
@@ -689,24 +715,26 @@ def test_the_apply_tab_with_nothing_going_says_so_and_a_job_just_added_shows_the
         page.evaluate(PYWEBVIEW)
         apply_tab = rail(page, "Auto Apply")
         apply_tab.click(timeout=5000)
-        empty = "This page shows applications you are applying to and your queue. Nothing has been added, go apply to some jobs."
-        page.get_by_text(empty).wait_for(timeout=5000)
-        assert page.locator("main h2, main ul").count() == 0
-        page.get_by_role("button", name="go apply to some jobs").click()
+        empty = page.get_by_role("heading", name="Nothing Queued Yet")  # the website's empty state, with Find Jobs
+        empty.wait_for(timeout=5000)
+        assert page.locator("main table, main ul").count() == 0
+        page.get_by_role("button", name="Find Jobs").click()
         page.get_by_label("Search jobs").wait_for(timeout=5000)  # Find jobs
         apply_tab.click()
         board.run(starting=["https://jobs.lever.co/acme/1"])
-        page.wait_for_selector("ul[aria-label='In the Queue'] >> text=Starting…", timeout=5000)
-        assert page.get_by_text("Nothing has been added").count() == 0
-        assert page.get_by_role("button", name="Remove").count() == 0  # no run takes it yet
+        page.wait_for_selector("tbody[aria-label='Queued'] >> text=Starting…", timeout=5000)
+        assert empty.count() == 0
+        page.locator("tbody[aria-label='Queued'] [aria-haspopup=menu]").click()
+        assert page.get_by_role("menuitem", name="Remove", exact=False).count() == 0  # no run takes it yet
+        page.keyboard.press("Escape")
         board.run(starting=[])
-        page.get_by_text(empty).wait_for(timeout=5000)
+        empty.wait_for(timeout=5000)
         queue.append({"url": "https://jobs.lever.co/beta/1", "company": "Beta", "title": "Intern"})
-        page.get_by_role("button", name="go apply to some jobs").click()
+        page.get_by_role("button", name="Find Jobs").click()
         apply_tab.click()
-        page.wait_for_selector("ul[aria-label='In the Queue'] >> text=Beta", timeout=5000)
-        assert page.get_by_text("Nothing has been added").count() == 0
-        assert page.locator("main h2").all_inner_texts() == ["In the Queue (1)"]
+        page.wait_for_selector("tbody[aria-label='Queued'] >> text=Beta", timeout=5000)
+        assert empty.count() == 0
+        assert page.locator("main tbody").evaluate_all("bodies => bodies.map(b => b.getAttribute('aria-label'))") == ["Queued"]
         browser.close()
     assert errors == []
 
@@ -734,13 +762,13 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
             page.evaluate(PYWEBVIEW)
             return page
         finds = lambda page: page.get_by_label("Search jobs").wait_for(timeout=5000)
-        on_rail = ("Jobs", "Auto Apply", "Tracker", "Answers")
+        on_rail = ("Jobs", "Auto Apply", "Tracker")
         press = lambda page, name: (rail(page, name) if name in on_rail else page.get_by_role("button", name=name, exact=True)).click(timeout=5000)
         applies = lambda page: page.wait_for_selector("h1:has-text('Apply')", timeout=5000)
 
         page = opened()
         finds(page)
-        for tab in ("Tracker", "Answers"):
+        for tab in ("Tracker",):
             press(page, tab)
             page.get_by_label("Search jobs").wait_for(state="detached", timeout=5000)
             press(page, "Jobs")  # back to Find jobs
@@ -777,7 +805,7 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
         press(page, "Review and submit: Beta, Intern")
         page.get_by_role("button", name="Approve and submit").wait_for(timeout=5000)
         press(page, "Auto Apply")
-        press(page, "1 application didn't go through. See why")
+        press(page, "See Why")
         page.wait_for_selector("h3:has-text(\"Didn't go through\")", timeout=5000)
         assert "Gamma" in page.inner_text("main")
         browser.close()
@@ -807,7 +835,7 @@ def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch)
                                   "applied": [], "usage": usage, "status": {"running": False, "said": ""}}.get(name, NOTHING.get(name, {})))
             page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
             page.evaluate(PYWEBVIEW)
-            page.get_by_text("Today's AI Usage").wait_for(timeout=5000)
+            page.get_by_role("progressbar", name="Today's AI Usage").wait_for(timeout=5000)
             return page
         page = opened()  # nothing going, at the cap: it opens on Find jobs
         assert page.get_by_text(AI_UP).count() == page.get_by_text("today's limit").count() == 0
@@ -871,7 +899,7 @@ def test_the_apply_tab_shows_every_forms_screen_at_once_and_a_click_on_one_never
                             return r > 200 && b < 60 ? 'red' : b > 200 && r < 60 ? 'blue' : g > 100 && r < 60 ? 'green' : 'other'; }"""
         # A form ready to submit has its screen with no other form open.
         page.wait_for_function(f"({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
-        assert page.locator("main h2").first.inner_text() == "Ready to Submit (1)"
+        assert page.locator("main h2").first.inner_text() == "Ready to Submit\n1"
         board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://j/1")
         page.wait_for_function(f"({color})('Watch: Acme, Intern') === 'red' && ({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
         shown[0] = (paint("rgb(0,128,0)"), 2)  # its form moved on
@@ -1258,7 +1286,7 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
         says(2, "Waiting to start")
         # Left while it adds: what was sent is picked no more on the way back.
         page.click("text=Add to this run")
-        rail(page, "Answers").click()
+        application_info(page)
         page.wait_for_function("document.querySelectorAll('[data-job]').length === 0", timeout=5000)
         page.wait_for_timeout(1500)  # the answer to the add, which lands while Find jobs is away
         rail(page, "Jobs").click()
@@ -1393,7 +1421,7 @@ def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_wo
                 page.evaluate("dispatchEvent(new Event('focus'))")
             elif back == "page":
                 bank["empty"] = False
-                rail(page, "Answers").click()
+                application_info(page)
                 rail(page, "Jobs").click()
             else:
                 bank["empty"] = False
@@ -1441,8 +1469,11 @@ def test_the_answers_page_keeps_an_open_edit_hides_self_identification_and_undoe
                              else answers.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
-        rail(page, "Answers").click()
+        application_info(page)
         menu = page.get_by_label("Your answers")
+        # It opens on its first part, in the website's order (answers.tsx's PARTS).
+        assert menu.get_by_role("button").first.get_attribute("aria-current") == "page"
+        menu.get_by_role("button", name="Answer Bank").click()
         page.get_by_role("button", name="Edit: Notice period").click()
         page.locator("textarea").fill("Three weeks")
         menu.get_by_role("button", name="Self-Identification").click()

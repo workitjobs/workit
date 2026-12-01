@@ -96,7 +96,7 @@ export function AccountMenu({ app, onSettings, settings, running, fail }: { app:
                 </Item>
                 {busy && (
                   <p id="sign-out-why" className="px-2 pb-1.5 pl-9 text-note text-ink-meta">
-                    WorkIt is applying. Stop each application in the Apply tab, or wait until it's done, to sign out.
+                    WorkIt is applying. Stop each application in Auto Apply, or wait until it's done, to sign out.
                   </p>
                 )}
               </>

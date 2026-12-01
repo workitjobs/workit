@@ -327,8 +327,8 @@ docstring first.
 - **The pages are on a left rail, as on the website** (2026-11-30, the
   user's call: tabs in the bar read as another app). `app.tsx`'s `Rail`
   copies the website's (`app-sidebar.tsx`, variant `rail`, and
-  `seeker-sidebar.tsx`'s names and order): **Jobs, Auto Apply, Tracker,
-  Answers**, and To-dos for a developer, each a 64px tile with a 24px icon
+  `seeker-sidebar.tsx`'s names and order): **Jobs, Auto Apply, Tracker**,
+  and To-dos for a developer, each a 64px tile with a 24px icon
   over its 12px name. The current tile is `--color-rail-selected` with a
   brand-ink name, a hover `--color-rail-hover`; the icon is never filled.
   The rail's Phosphor icons get the website's thin outline (about 1.7px,
@@ -504,7 +504,7 @@ for a student, not from `dashboard_page.py`.
   It goes back to watching as the form goes back to filling, and closes as
   the form is sent or stopped. Each to-do's button is Fix here first, then
   Open in Chrome; a sign-in's is Chrome first (its saved passwords, Google's
-  page), a captcha's Chrome only. The Apply tab's pictures open it too; a captcha's
+  page), a captcha's Chrome only. The Queue tab's pictures open it too; a captcha's
   opens to say so, with Open in Chrome. `_InProcess` gives `/input` the window's Origin: without it
   every press was refused in the app's window (2026-11-15 to 2026-11-29).
   **A form's tab comes forward before it takes a press** (`front`): a plain
@@ -526,32 +526,79 @@ for a student, not from `dashboard_page.py`.
   jobs only. Each "Still working on" row says "Filling · 6 min" (from the
   tile's `since`) and, when Apply's `doing` line is one `words.step` knows,
   its step: "Writing answers".
-- **The Apply tab** (the most left one; `src/progress.tsx`,
-  `view.inProgress`, 2026-11-29, In progress at first) lists every job the
-  student has going. A job's title is its posting's link, opened in their
-  own browser (`target="_blank"`; a web address only). **Needs You** is the
-  forms waiting on the student, first, **Ready to Submit** those filled and
-  checked, and **Filling Now** those being filled or checked, each a grid
-  that shows every form's screen at once, about once a second each
-  (`live.useScreens`): nine forms' full screens at the rate one is watched at
-  are more than the window can draw. One held for the student has a purple
-  edge. Every picture is one size, four across, fewer where the window is
-  narrow. A picture is a button that opens its form large, to watch it
-  or fix it there, and never takes a click for the form: at that size it
-  could land on its Submit. The grid asks for screens while any of its
-  sections has a form open (with **Ready to Submit** left out, a run whose
-  forms were all ready showed "Opening the form…" in each for good), and for
-  none while a form is open large or the window is hidden. **In the Queue** is the jobs a Start
-  just took ("Starting…", `run.starting`, which the window has before the run
-  has a board), then the run's jobs not started ("Waiting to start"), then those that wait for the run to end
-  ("Starts when this run ends"), then the rest of their Auto Apply queue on
-  WorkIt ("In your WorkIt queue"), which is read once as the page opens and
-  doesn't start by itself. A queued job this run has had is told by its
-  `jobKey`, in any form of its link, so it shows once. A section with
-  nothing in it is not shown, and with nothing at all the page is one
-  sentence that says so, with a link to Find jobs.
-  Apply says why a run couldn't start (`status.said`), and links to the
-  jobs that didn't go through.
+- **Auto Apply is the website's Auto Apply** (2026-12-01, the user's
+  calls; `src/progress.tsx`, `view.inProgress`): the h1 "Auto Apply" and the
+  website's tabs (`ui.Tabs`, `tabs.tsx`'s ruled `TabButtons`), **Queue** and
+  **Application Info**. The website's third, Desktop App, is this app. The
+  rail's Answers tile went: Application Info is today's Answers page
+  (below), under the tab. A rail with Answers beside Auto Apply read as two
+  places for one thing, and the website keeps Application Info under Auto
+  Apply. The tabs are the frame (`AutoApply`); the to-do page under the
+  Queue (`Home`) draws no tabs and has "Back to Queue", as the website's
+  Written Answers is a page under its Queue with its own Back.
+- **The Queue tab holds every job once, in two views of the same jobs**
+  (the user's call, after weighing the website's table against KAN-957's
+  live board: the app does more than the website, so neither replaced the
+  other). The views follow the website's view rule
+  (`components/views.tsx`): **Grid View** (`SquaresFourIcon`) is the live
+  cards, **List View** (`ListBulletsIcon`) Up Next's table, switched by the
+  website's segmented toggle (`ui.ViewToggle`) beside the toolbar's main
+  button, as the Tracker's is. Grid View comes first, since watching and
+  fixing forms is what the app does that the website can't; the pick is kept
+  in this browser (`apply.queue-view`) and never changes by itself. **Both
+  views come from one list** (`groupsOf`), so they show the same groups in
+  the same order (Needs You, Ready to Submit, Filling, Queued), the same
+  status and the same actions; neither may do what the other can't. In Grid
+  View the queued jobs, which have no form to show, are the table's rows
+  under the cards.
+  - **Toolbar** (Up Next's): the search ("Search job or company", over
+    company and title in both views), the view switch, and **Paste a Link**
+    (primary) in Add Jobs' place: the window can't read saved jobs. It opens
+    a field with Auto Apply and Cancel; Enter starts it.
+  - **Select boxes and the picks' bar** (Up Next's): only a job of the
+    student's WorkIt queue has a box, since only it can be started; nothing
+    is picked at first. While any is picked, a bar takes the search's place:
+    the count, a clear, and **Auto Apply**, which runs the picks through
+    `Bridge.start` (the queue screen's Start, which it replaces). Pressed, it
+    says "Starting…" until the run's board shows (the window's page is
+    loaded again), or `notStarted` says why it didn't start; during a run the
+    picks join it and the toast says how many did (`joinedWords`).
+  - **A row's status is its one action**, as on the website: the website's
+    batch-tab colours and glyphs (Needs Your Input amber, Ready to Submit
+    green, Filling blue, Queued grey with a clock), then what it asks or how
+    long, after a dot. A to-do's status opens its card on the to-do page; a
+    form being filled opens its live view (Watch). The rarer actions are the
+    row's ⋯ (`ui.RowMenu`, the Tracker's menu): Fix Here or Watch on a
+    to-do's form, Open the Posting, **Stop Applying** (asks first, in a row
+    under it, as before) and **Remove From This Run** for a job the run
+    hasn't started. A job of the WorkIt queue has no Remove: the window has
+    no route to take it off WorkIt's queue.
+  - **A card** (Grid View) is KAN-957's tile: the form's live picture (a
+    button: Fix here on a form held for the student, else Watch on hover;
+    never a click for the form, which at that size could land on its
+    Submit), the job, the status on its own line (beside the button it was
+    cut to "N…"), and the to-do's button across the card. Every card has
+    the website's `border-surface` edge; the status carries the colour. The
+    grid asks for screens only in Grid View, while any card has a form open,
+    and for none while a form is open large or the window is hidden
+    (`live.useScreens`). Every picture is one size, four across, fewer where
+    the window is narrow.
+  - **Notices** over the toolbar are the website's amber notice
+    (`ui.Notice`): forms filled without AI (`AI_UP`), why a run couldn't
+    start (`status.said`; Chrome missing is `ChromeNotice`, the same look
+    with Download Chrome), "N applications didn't go through." with See Why
+    (the to-do page's list), and a queue WorkIt didn't answer. How it works
+    is a dismissible strip while no run goes.
+  - **Empty** is the website's empty state (`ui.EmptyState`): "Nothing
+    Queued Yet" with Find Jobs; a search with no match, "No Matching Jobs"
+    with Clear Search.
+  - **Left out, since the bridge doesn't give it:** the website's Resume,
+    Match and Date Added columns, Change Resume, filters and Table Settings,
+    Add Jobs from saved jobs, Remove From Queue on WorkIt and I Already
+    Applied. Each needs a new WorkIt read or write in `app_window.Bridge`.
+  - The queue screen (`Start`, "What should we apply to?") is gone: the
+    Queue tab does its work. Find jobs' "Paste a Link or Use Your Queue"
+    (`PICK_SHORTCUTS`, off) goes to the Queue tab when it comes back.
 - **The main page is Find jobs** (`App`'s `main`, 2026-11-30; home was):
   the window opens on it, and its logo and a tab pressed again go back to
   it. While a run goes it opens on Apply, since the window's page is loaded
@@ -605,7 +652,11 @@ for a student, not from `dashboard_page.py`.
   - **Left out, since the bridge doesn't give it:** the stage (every row is
     Applied; the window can't move a stage), notes, filters, and a row that
     opens the application's own page on WorkIt.
-- **Answers is the website's Application Info** (W11, KAN-957, 2026-11-29;
+- **Application Info is the website's Application Info** (W11, KAN-957, 2026-11-29;
+  Auto Apply's second tab since 2026-12-01, with no heading of its own;
+  its menu in the website's order, Work Authorization first, then the
+  window's own parts, Contact & Links and Education & Work, and it opens on
+  the first, as the website's does: the Answer Bank led it until then;
   `src/answers.tsx`, `src/profile.tsx`, `src/answer-card.tsx`): a menu
   beside one part at a time, each part the website's white cards (a glyph on
   a grey tile, a title over a line, glyph buttons). It was one 600px column
@@ -709,7 +760,7 @@ for a student, not from `dashboard_page.py`.
     when this run ends), Filling it out (or the step `words.step` knows:
     "Writing answers"), Checking the answers, then Filled, ready to submit,
     over a bar of four parts (`STEPS`). One that waits on the student says
-    what it asks, in the Apply tab's words, and its button opens that to-do
+    what it asks, in the Queue tab's words, and its button opens that to-do
     on home. A job is told by the link the run was given or its form's
     address, in any form of it (`jobKey`, as `workit.job_key`). One that failed says Didn't go through, with See why, and is
     not offered again while the run goes: the run takes no posting twice
@@ -787,21 +838,14 @@ for a student, not from `dashboard_page.py`.
     hidden then: the queue starts runs. The ✕ (Not interested) hides a card
     on this page only: the website's Not Interested stores nothing yet
     (`NOT_INTERESTED_LIVE` is off), so there is no route to send it to.
-    "Paste a Link or Use Your Queue" opens the queue screen, and the rail's
-    Jobs comes back. **It and Add My Top 5 are off for now** (`find.tsx`'s
-    `PICK_SHORTCUTS`, 2026-12-01, the user's call): neither matched the
-    website's Jobs page, which has no such buttons. The queue screen and
-    `topPicks` stay; the queue screen is reached only by a window with no
-    `matches` meanwhile. Two page tests wait on them (a skip and a note in
-    `test_app_window_page.py`). A window with no `matches` keeps Add jobs and the
-    queue screen.
-- **Add jobs (decided, stories 33 and 41).** The header's Add jobs shows
-  whenever no run is going (`addsJobs`) and is hidden during a run, because
-  `Bridge.start` refuses a second run. The caught-up card has Add jobs too,
-  which goes back to the queue screen (with Back to your applications).
-  Pressed, the queue screen's Start reads "Starting…" in place, as Find
-  jobs' does, until the run's board shows or `notStarted` says why it
-  didn't start.
+    "Paste a Link or Use Your Queue" opens Auto Apply's Queue tab. **It and
+    Add My Top 5 are off for now** (`find.tsx`'s `PICK_SHORTCUTS`,
+    2026-12-01, the user's call): neither matched the website's Jobs page,
+    which has no such buttons. `topPicks` stays.
+- **Add jobs (decided, stories 33 and 41).** The caught-up card on the
+  to-do page has Add jobs whenever no run is going (`addsJobs`), which goes
+  to the Queue tab. The rail's Add Jobs tile went with the queue screen
+  (2026-12-01): the Queue tab's Paste a Link and picks do its work.
 - **The Submit card** (`checks`) lists only what Apply says it did:
   "Checked against your WorkIt profile" when `verified`, and "Resume
   attached" when a file the form was given answers its resume question
@@ -875,7 +919,7 @@ for a student, not from `dashboard_page.py`.
   `src/ui.tsx`). A run refused or stopped because Chrome isn't installed
   says so in a warning notice with Download Chrome, which opens Google's
   page in the student's own browser: on the queue screen, on Find jobs and
-  on the Apply tab. Any other refusal stays a line. The earlier redesign
+  on the Queue tab. Any other refusal stays a line. The earlier redesign
   also had notices for written questions waiting and for closed postings
   in the queue; they are not here, since `Bridge.queue` lists only open
   postings and counts no questions.
@@ -903,17 +947,19 @@ for a student, not from `dashboard_page.py`.
   finish it yourself" while its page is held, and "Apply on the company's
   site", which calls `Bridge.open_posting` (opens only a posting this run
   lists, in the student's own browser).
-- **Today's AI Usage (KAN-837).** At the foot of every page, a bar shows the
-  share of today's Usage cap used ("66% used · resets at 7:00 PM"), like
-  Claude's usage bar, never a token count, which means nothing to a
-  student. The window reads `usage` (`GET /apply-app/usage`) each minute,
+- **Today's AI Usage (KAN-837).** In the top bar beside Mode, on every
+  page (`app.tsx`'s `UsageMeter`, 2026-12-01, the user's call: it matters
+  on every page, and at each page's foot, where it was, it was seldom seen),
+  "AI", a 40px bar of the share of today's Usage cap used and the share
+  ("65%"), never a token count, which means nothing to a student. A hover
+  or the focus opens what it means: "66% used · resets at 7:00 PM" and,
+  from 80%, "You're close to today's limit.". The window reads `usage` (`GET /apply-app/usage`) each minute,
   and again each time a form leaves "Still working on", so the bar moves on
   by what that form used. A failed reading keeps the last one, and an older
   reading that arrives late never moves the bar back. The share is rounded
   down: rounded, 79,700 of 80,000 read "100% used" while forms still
-  filled. From 80% the bar turns amber and says "You're
-  close to today's limit." At the cap forms fill on without AI
-  (`ask-model.md`), and the Apply tab alone says so, over its lists
+  filled. From 80% the meter turns amber. At the cap forms fill on without AI
+  (`ask-model.md`), and the Queue tab alone says so, in a notice over its jobs
   (`view.aiUp`): "Your AI usage is up. Form answers are not checked or
   filled by AI, you should review them for accuracy." It stays, the usage
   reset since, while a form filled so (`no_ai`) waits on the student. A
@@ -924,7 +970,7 @@ for a student, not from `dashboard_page.py`.
   resets", from UsageLimitHit's "Usage limit reached".
 - **Stop and Remove, one application at a time** (KAN-957, 2026-11-29;
   KAN-874's Stop applying in the header, for the whole run, until then).
-  On the Apply tab, each application whose form is open has Stop
+  On the Queue tab, each application whose form is open has Stop
   (`view.openForm`: filling, being checked, at a captcha, or held), asked
   once more before it posts `/let-go`, as Not applying to this one does. A
   form being submitted has none, and `/let-go` refuses it: Apply's press
@@ -963,7 +1009,7 @@ for a student, not from `dashboard_page.py`.
 - **A job the run can't take waits for it to end, in sight** (`run.later`,
   `Dashboard.later`, 2026-11-29). A run of CDP Workers takes no new link, so
   a job added during it goes into `Bridge._waiting` and starts the next run.
-  The Apply tab lists it ("Starts when this run ends") with its Remove, and
+  The Queue tab lists it ("Starts when this run ends") with its Remove, and
   Find jobs says which picks joined the run and which wait
   (`joinedWords`, from Start's `{added, later}`). The whole run's stop
   clears the list at the press, so a Start pressed after it, while the run
