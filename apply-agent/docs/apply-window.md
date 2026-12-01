@@ -302,10 +302,9 @@ docstring first.
 - **The top bar shows the Safety level** (`settings.tsx`'s `Mode`), with
   Settings' own list to change it and its info icon. The window keeps the
   settings once (`useSettings`), for the top bar and Settings alike, so the
-  two never show different levels. The smallest window (900 px) must hold
-  the header: there the word Mode is for screen readers only and the tabs
-  are tighter, and with the developer's To-dos the tabs' icons go in any
-  window below the default width (1280 px).
+  two never show different levels. It sits at the bar's end, beside the
+  account; on the smallest window (900 px) the word Mode is for screen
+  readers only.
 - **The window has the website's sizes** (2026-11-30): a rem is 16px
   (`theme.css`), so a class copied from the website has its size here too.
   It was 14px, which made every size an eighth smaller: the website's 12px
@@ -325,9 +324,25 @@ docstring first.
   page (`main#content`). It moves the focus itself: the window's page has
   no address for `#content` to go to. While a form is open over the page,
   it is gone, as the rest is (`inert`).
-- **The top bar's tabs** are `app.tsx`'s `Tab`, colored as `side-nav.tsx`'s
-  items. The bar's rule is an inset shadow: a border takes a pixel off the
-  bar, and its content sat half a pixel above the Mac's buttons.
+- **The pages are on a left rail, as on the website** (2026-11-30, the
+  user's call: tabs in the bar read as another app). `app.tsx`'s `Rail`
+  copies the website's (`app-sidebar.tsx`, variant `rail`, and
+  `seeker-sidebar.tsx`'s names and order): **Jobs, Auto Apply, Tracker,
+  Answers**, and To-dos for a developer, each a 64px tile with a 24px icon
+  over its 12px name. The current tile is `--color-rail-selected` with a
+  brand-ink name, a hover `--color-rail-hover`; the icon is never filled.
+  The rail's Phosphor icons get the website's thin outline (about 1.7px,
+  its globals.css rule from KAN-365, which the window has nowhere else),
+  and Auto Apply's is the website's rounded bolt (`LightningRoundedIcon`).
+  Auto Apply's count (to-dos waiting) is the tile's description, never
+  its name, so the tile is "Auto Apply" whatever waits. A tile pressed
+  again stays on its page, as on the website; it went back to Find jobs
+  as a tab. The rail is 88px, the width of the Mac's buttons, and sits
+  under the bar, which stays the window's whole width (the one bar
+  above). The bar holds the lockup (WorkIt's logo, a hairline, **Auto
+  Apply** in ink at the bar's title weight), Mode and the account. The
+  bar's rule is an inset shadow: a border takes a pixel off the bar, and
+  its content sat half a pixel above the Mac's buttons.
 - `app.json` is written whole or not at all (`first_run._keep`, the one
   place that writes it): a level that can't be read is Balanced, so a file
   a full disk emptied put a Careful student on Balanced, which ticks

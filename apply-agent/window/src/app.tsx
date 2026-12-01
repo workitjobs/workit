@@ -215,19 +215,25 @@ function Rail({ rows }: { rows: RailRow[] }) {
             type="button"
             onClick={press}
             aria-current={on ? "page" : undefined}
+            aria-describedby={badge ? `rail-${key}-count` : undefined}
             className={cx(RAIL_TILE, on ? "bg-rail-selected text-brand-ink" : "text-ink hover:bg-rail-hover")}
           >
             <span className="relative inline-flex">
               <Glyph aria-hidden />
               {!!badge && (
-                <span className="absolute -top-2 -right-3 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none font-semibold text-on-brand tabular-nums">
+                <span aria-hidden className="absolute -top-2 -right-3 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none font-semibold text-on-brand tabular-nums">
                   {badge > 99 ? "99+" : badge}
-                  <span className="sr-only"> waiting on you</span>
                 </span>
               )}
             </span>
             {label}
           </button>
+          {/* The count is the tile's description, not its name, so the tile is "Auto Apply" whatever waits. */}
+          {!!badge && (
+            <span id={`rail-${key}-count`} className="sr-only">
+              {badge} waiting on you
+            </span>
+          )}
         </li>
       ))}
     </ul>
