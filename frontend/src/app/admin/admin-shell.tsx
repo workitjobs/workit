@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
 
 import { Logo } from "@/components/logo";
+import { Tip } from "@/components/ui/tip";
 import {
   Sidebar,
   SidebarContent,
@@ -21,6 +22,7 @@ import {
   useSidebar,
 } from "@/components/shadcn/sidebar";
 import { cn } from "@/lib/cn";
+import { useIsMac } from "@/lib/use-mac";
 
 import { ADMIN_PAGES } from "./pages";
 
@@ -31,6 +33,13 @@ import { ADMIN_PAGES } from "./pages";
  * Cmd or Ctrl+B, or a click on its edge), each icon then naming itself in
  * a tooltip, and below md it is a sheet that the top bar opens.
  *
+ * THE COLLAPSE IS AN ICON IN THE HEAD, at the lockup's right end. Collapsed,
+ * the panel's head has room for the mark alone, so the mark turns into the
+ * expand icon under the pointer or keyboard focus, in its place, and a
+ * click there expands: the mark never moves and no second icon crowds it.
+ * It was a full row at the foot, "Collapse" with its shortcut, which the
+ * user found too heavy for a control used now and then (2026-12-01).
+ *
  * THE COLLAPSE GLIDES. The sidebar's width and the page beside it move
  * together over 300ms on `--ease-glide`, and the words fade as the panel
  * narrows, so the icons never move. The first shell (KAN-879) had no
@@ -40,7 +49,8 @@ import { ADMIN_PAGES } from "./pages";
  * real page, and the user picked white.
  *
  * THE LOGO IS THE LOCKUP: the mark and the wordmark, a hairline, then
- * "Admin" in the quiet grey, so the area's name reads as a label on the
+ * "Admin" in the quiet grey, 8px apart so the collapse icon fits beside it
+ * in the 240px panel (at 10px, "Admin" was cut to "Admi"), so the area's name reads as a label on the
  * brand, never as the brand. The mark alone stays on the collapsed panel.
  *
  * NO SECTION LINKS. Each page's sections were listed under it behind a
@@ -85,19 +95,24 @@ export function AdminShell({
         {/* The panel's own white, under shadcn's lavender, on the desktop column and
             the phone's sheet alike: the sheet takes no class from here. */}
         <div className="bg-panel flex size-full flex-col">
-          <SidebarHeader className="h-16 flex-row items-center px-3.5">
+          <SidebarHeader className="group/head relative h-16 flex-row items-center gap-2 pr-2.5 pl-3.5">
             <Link
               href="/admin/scrape-health"
               aria-label="WorkIt Admin"
-              className="rounded-control focus-visible:ring-brand-ring flex min-w-0 items-center gap-2.5 overflow-hidden focus-visible:ring-2 focus-visible:outline-none"
+              className={cn(
+                "rounded-control focus-visible:ring-brand-ring flex min-w-0 items-center gap-2 overflow-hidden transition-opacity focus-visible:ring-2 focus-visible:outline-none",
+                // Collapsed, the expand icon takes the mark's place under the pointer.
+                "group-data-[collapsible=icon]:group-hover/head:opacity-0 group-data-[collapsible=icon]:group-has-[button:focus-visible]/head:opacity-0",
+              )}
             >
               <Logo size="mark" decorative className="h-6" />
-              <span className={cn("flex items-center gap-2.5", WORDS)}>
+              <span className={cn("flex items-center gap-2", WORDS)}>
                 <Logo size="wordmark" decorative className="h-6" />
                 <span className="bg-border-surface h-4 w-px" aria-hidden />
                 <span className="text-label text-ink-meta font-medium">Admin</span>
               </span>
             </Link>
+            <SidebarToggle />
           </SidebarHeader>
 
           <SidebarContent>
@@ -135,7 +150,6 @@ export function AdminShell({
                   <span className={WORDS}>Back to WorkIt</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-              <CollapseRow />
             </SidebarMenu>
           </SidebarFooter>
         </div>
@@ -154,26 +168,33 @@ export function AdminShell({
   );
 }
 
-/** Collapse and expand, the foot's last row. A phone's sheet has nothing to collapse, so it draws none. */
-function CollapseRow() {
+/**
+ * Collapse and expand, an icon at the head's right end. Collapsed, it sits
+ * over the mark, unseen until the head is under the pointer or it has the
+ * keyboard's focus. A phone's sheet has nothing to collapse, so it draws
+ * none. Its tooltip names the shortcut, Cmd+B on a Mac and Ctrl+B elsewhere.
+ */
+function SidebarToggle() {
   const { open, isMobile, toggleSidebar } = useSidebar();
+  const mac = useIsMac();
   if (isMobile) return null;
   const label = open ? "Collapse Sidebar" : "Expand Sidebar";
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        tooltip={label}
+    <Tip label={`${label} (${mac ? "⌘B" : "Ctrl+B"})`} side="right">
+      <button
+        type="button"
         onClick={toggleSidebar}
         aria-expanded={open}
         aria-label={label}
-        className={cn(ROW, QUIET)}
+        className={cn(
+          "rounded-control text-ink-meta hover:text-ink focus-visible:ring-brand-ring hover:bg-ink/5 ml-auto flex size-8 shrink-0 items-center justify-center transition-[opacity,background-color,color] focus-visible:ring-2 focus-visible:outline-none",
+          // Collapsed: centred over the mark (31px wide, 14px in, so 14px for a 32px button).
+          "group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1/2 group-data-[collapsible=icon]:left-3.5 group-data-[collapsible=icon]:-translate-y-1/2",
+          "group-data-[collapsible=icon]:opacity-0 group-data-[collapsible=icon]:group-hover/head:opacity-100 group-data-[collapsible=icon]:focus-visible:opacity-100",
+        )}
       >
         <SidebarSimpleIcon aria-hidden className={ICON} />
-        <span className={cn("flex flex-1 items-center justify-between", WORDS)}>
-          Collapse
-          <kbd className="text-note text-ink-meta font-sans">⌘B</kbd>
-        </span>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
+      </button>
+    </Tip>
   );
 }

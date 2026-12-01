@@ -3992,10 +3992,11 @@ ask: "critique everything as a design engineer"):
 `app/admin/admin-shell.tsx`): shadcn's sidebar, white with a
 `border-surface` edge as the seeker rail is, beside the page on the
 near-white ground. Its head is the WorkIt lockup (the mark and the
-wordmark), a hairline and "Admin" in `ink-meta`; its current page is the
-brand tint with `brand-ink`; Back to WorkIt and Collapse sit at its foot.
-It collapses to its icons (the foot's button, Cmd or Ctrl+B, or a click on
-its edge, `SidebarRail`), each icon then naming itself in a tooltip, and
+wordmark), a hairline and "Admin" in `ink-meta`, 8px apart, with the
+collapse icon at the head's right end; its current page is the brand tint
+with `brand-ink`; Back to WorkIt sits at its foot. It collapses to its
+icons (the head's icon, Cmd or Ctrl+B, or a click on its edge,
+`SidebarRail`), each icon then naming itself in a tooltip, and
 below md it is shadcn's sheet, opened from a white top bar. The open or
 collapsed state is shadcn's `sidebar_state` cookie, which the layout reads
 so the server draws the sidebar as it was left. A new admin page joins
@@ -4006,6 +4007,15 @@ so the server draws the sidebar as it was left. A new admin page joins
   its gap and container), and each row's words fade as the panel narrows,
   so the icons never move. The first shell had no transition at all: it
   snapped from 240px to 64px and the page jumped 176px in one frame.
+- **Collapse is an icon in the head, never a row** (2026-12-01, the
+  user's ask): a full "Collapse ⌘B" row at the foot was too heavy for a
+  control used now and then. Collapsed, the head has room for the mark
+  alone, so the expand icon sits over the mark, unseen until the head is
+  under the pointer or the icon has the keyboard's focus, and the mark
+  fades as it shows: the mark never moves and no second icon crowds it.
+  Its tooltip names the shortcut by platform (`useIsMac`: ⌘B or Ctrl+B).
+  The lockup's gaps are 8px so the icon fits in the 240px panel: at 10px,
+  "Admin" was cut to "Admi". The phone's sheet draws no icon.
 - **The current row restates every state** (`CURRENT`: `data-active:`,
   `hover:` and `active:`): shadcn's button paints its own hover and press
   fills, which beat a `data-active:` class, so the current row turned grey
@@ -4018,7 +4028,7 @@ so the server draws the sidebar as it was left. A new admin page joins
   Before that it was dark ink, then a violet gradient (2026-11-19).
 - **The phone's sheet is painted white inside**: shadcn's sheet takes no
   class from the sidebar and keeps its lavender, so the shell's children sit
-  in a `bg-panel` box; the sheet draws no Collapse row.
+  in a `bg-panel` box.
 - The window scrolls the page, as on any page; the old shell scrolled its
   own box beside the sidebar.
 
