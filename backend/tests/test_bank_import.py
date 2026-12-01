@@ -1332,7 +1332,10 @@ def test_a_titles_tool_list_after_a_bar_is_split_off_and_never_glued_onto_a_skil
         ("Software Engineer Intern, Telemetry", "Northwind Signals", "Springfield, IL"),
         ("Software Engineer (Part-Time)", "Bluebird Labs", "Remote"),
     ]
-    assert [e.title for e in entries if e.section.value == "projects"] == ["Line Robot | Robotics Club"]
+    # The subtitle is the project's Context (2026-12-01)
+    assert [(e.title, e.organization) for e in entries if e.section.value == "projects"] == [
+        ("Line Robot", "Robotics Club")
+    ]
     assert skills == [
         ("C++", "Languages"), ("Go", "Languages"),
         ("gRPC", None), ("Ruby", None), ("Rails", None), ("C/C++", None), ("Arduino", None),
@@ -1802,10 +1805,19 @@ def test_the_models_degree_stays_only_as_the_resume_writes_it():
 
 def test_both_readings_space_a_bar_and_keep_a_repeated_entry_once():
     # A PDF editor left a resume's whole text in it twice, and every entry
-    # was saved twice; "thinkwell (Pulp) |AI Platform" kept its glued bar
-    text = "PROJECTS\nThinkpad (Lab) |AI Notes Platform  Apr 2026 – Jul 2026\n• Built the editor\n"
+    # was saved twice; "thinkwell (Pulp) |AI Platform" kept its glued bar.
+    # A project's subtitle is its Context since 2026-12-01; a role's
+    # organization still gets the spaced bar.
+    text = (
+        "PROJECTS\nThinkpad (Lab) |AI Notes Platform  Apr 2026 – Jul 2026\n• Built the editor\n"
+    )
     entries, _ = read(text + text.removeprefix("PROJECTS\n"))
-    assert [e.title for e in entries] == ["Thinkpad (Lab) | AI Notes Platform"]
+    assert [(e.title, e.organization) for e in entries] == [("Thinkpad (Lab)", "AI Notes Platform")]
+    from app.services.bank_import import tidy_drafts
+
+    assert tidy_drafts([_draft("experience", "Engineer", "thinkwell (Pulp) |AI Platform")])[0].organization == (
+        "thinkwell (Pulp) | AI Platform"
+    )
 
 
 def test_the_import_keeps_a_major_gpa_line_and_drops_the_gpa_it_prints():
@@ -1902,7 +1914,7 @@ def _project(reading_or_entries, title: str):
 
 def test_the_parser_reads_a_projects_tools_onto_the_project():
     entries, skills = read(TOOLS_TEXT)
-    site, robot = (_project(entries, t) for t in ("workitjobs.ai | AI Job Search Platform", "Maze Robot"))
+    site, robot = (_project(entries, t) for t in ("workitjobs.ai", "Maze Robot"))
     assert site.tools == STACK
     assert site.bullets == ["Lead design and front-end on a 5-person team"]
     assert robot.tools == ["C++", "Python", "ROS"]
@@ -1915,7 +1927,7 @@ async def test_an_upload_saves_each_projects_tools_and_their_skills(student, upl
     assert (await upload(client, applicant_id, TOOLS_TEXT)).status_code == 200
 
     saved = (await client.get(bank)).json()
-    assert _project(saved, "workitjobs.ai | AI Job Search Platform")["tools"] == STACK
+    assert _project(saved, "workitjobs.ai")["tools"] == STACK
     assert _project(saved, "Maze Robot")["tools"] == ["C++", "Python", "ROS"]
     assert all(e["tools"] == [] for e in saved["entries"] if e["section"] != "projects")
     assert {s["name"] for s in saved["skills"]} >= {*STACK, "C++", "Python", "ROS"}
@@ -1953,7 +1965,7 @@ async def _read_tools(reply: dict):
 def _tools_reply(site_tools: list[str], robot_bullets: list[str], job_tools: list[str]) -> dict:
     return {
         "entries": [
-            {"section": "projects", "title": "workitjobs.ai | AI Job Search Platform", "start_month": "2026-09",
+            {"section": "projects", "title": "workitjobs.ai", "start_month": "2026-09",
              "end_kind": "present", "tools": site_tools,
              "bullets": ["Lead design and front-end on a 5-person team"]},
             {"section": "projects", "title": "Maze Robot", "start_month": "2025-01", "end_month": "2025-05",
@@ -1972,7 +1984,7 @@ async def test_the_models_tools_are_checked_against_the_text():
     reply = _tools_reply(["Next.js", "TypeScript", "Kubernetes"], ["Built a maze robot that solves a 16x16 maze"], [])
     reading = await _read_tools(reply)
     assert reading.read_by == "model"
-    assert _project(reading, "workitjobs.ai | AI Job Search Platform").tools == ["Next.js", "TypeScript"]
+    assert _project(reading, "workitjobs.ai").tools == ["Next.js", "TypeScript"]
     assert "Kubernetes" not in {name for name, _ in reading.skills}
 
 
@@ -1988,7 +2000,7 @@ async def test_a_stack_line_the_model_copied_as_a_bullet_becomes_the_projects_to
 async def test_the_parser_gives_a_project_the_tools_the_model_left_out():
     reply = _tools_reply([], ["Built a maze robot that solves a 16x16 maze"], [])
     reading = await _read_tools(reply)
-    assert _project(reading, "workitjobs.ai | AI Job Search Platform").tools == STACK
+    assert _project(reading, "workitjobs.ai").tools == STACK
     assert _project(reading, "Maze Robot").tools == ["C++", "Python", "ROS"]
 
 
@@ -2007,8 +2019,64 @@ def test_real_resumes_keep_each_projects_stack_on_the_project():
     # The stack after a "|" and the stack on its own line under the name
     # (2026-11-09), both in the resume's spelling and order
     entries, _ = read(_fixture_text("word_pipe_layout.txt"))
-    assert _project(entries, "WorkIt | Full Stack Recruiting Platform").tools == [
+    assert _project(entries, "WorkIt").tools == [
         "Next.js", "Python", "FastAPI", "Supabase", "SQLAlchemy", "Alembic"]
     entries, _ = read(_fixture_text("google_docs_single_column.txt"))
-    assert _project(entries, "pulp101.com (Pulp) | Editorial & Discussion Platform").tools == [
+    assert _project(entries, "pulp101.com (Pulp)").tools == [
         "Next.js", "TypeScript", "Tailwind CSS", "Framer Motion"]
+
+
+# --- what a title or organization holds that is another field's (2026-12-01) --
+
+
+def _draft(section: str, title: str, organization: str | None = None, location: str | None = None):
+    from app.schemas.bank import DraftEntry
+
+    return DraftEntry(section=section, title=title, organization=organization, location=location)
+
+
+def test_a_place_at_the_end_of_a_name_is_the_location():
+    from app.services.bank_import import tidy_drafts
+
+    job, school, abroad, campus = tidy_drafts([
+        _draft("experience", "Peer Mentor", "Academy for Ideation & Entrepreneurship, College Park, MD"),
+        _draft("education", "University of Barcelona, Spain"),
+        _draft("education", "Study Abroad, Valencia, Spain"),
+        _draft("education", "University of Maryland, College Park"),
+    ])
+    assert (job.organization, job.location) == ("Academy for Ideation & Entrepreneurship", "College Park, MD")
+    assert (school.title, school.location) == ("University of Barcelona", "Spain")
+    assert (abroad.title, abroad.location) == ("Study Abroad", "Valencia, Spain")
+    # No state: the school's own name
+    assert (campus.title, campus.location) == ("University of Maryland, College Park", None)
+
+
+def test_a_role_and_its_group_on_one_title_split_at_the_comma():
+    from app.services.bank_import import tidy_drafts
+
+    first, last, many, group, named = tidy_drafts([
+        _draft("leadership", "Member, SIUE Accounting Club"),
+        _draft("leadership", "Beta Alpha Psi, Member"),
+        _draft("experience", "Counselor (Pre-doctoral Practicum), Disability Support Services, Seton Hall University"),
+        _draft("leadership", "American Society of Civil Engineers, SIUE Student Chapter"),
+        _draft("experience", "Software Engineer, Backend", "Google"),
+    ])
+    assert (first.title, first.organization) == ("Member", "SIUE Accounting Club")
+    assert (last.title, last.organization) == ("Member", "Beta Alpha Psi")
+    assert (many.title, many.organization) == (
+        "Counselor (Pre-doctoral Practicum)", "Disability Support Services, Seton Hall University"
+    )
+    # No side ends in a role's word, and an organization already there wins
+    assert (group.title, group.organization) == ("American Society of Civil Engineers, SIUE Student Chapter", None)
+    assert (named.title, named.organization) == ("Software Engineer, Backend", "Google")
+
+
+def test_a_projects_subtitle_is_its_context_and_a_titles_full_stop_goes():
+    from app.services.bank_import import tidy_drafts
+
+    project, pastor = tidy_drafts([
+        _draft("projects", "workitjobs.ai |AI Job Search Platform"),
+        _draft("leadership", "Construction laborer volunteer, Habitat for Humanity."),
+    ])
+    assert (project.title, project.organization) == ("workitjobs.ai", "AI Job Search Platform")
+    assert (pastor.title, pastor.organization) == ("Construction laborer volunteer", "Habitat for Humanity")

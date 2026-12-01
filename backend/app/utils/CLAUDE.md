@@ -371,8 +371,9 @@ would read "Marketing - May 2026" as a range.
   Python") or sit in parentheses with a comma; they go to
   `Project.technologies`, which import saves as the project's own `tools`
   (KAN-738, below) and also adds, where the skills section left them out,
-  as ungrouped skills. One phrase after the bar is a subtitle and
-  stays in the name ("WorkIt | Full Stack Recruiting Platform"); with a
+  as ungrouped skills. One phrase after the bar is a subtitle, which
+  the parser keeps in the name and `tidy_drafts` then makes the project's
+  Context ("WorkIt | Full Stack Recruiting Platform", below); with a
   subtitle and a list ("Robot | Club| C++, Go") the name keeps both phrases
   and only the list is tools (`split_tools`). Before, the first bar split,
   and "Club| C++" became a skill. **Tools on their own line** under the name,
@@ -431,9 +432,40 @@ would read "Marketing - May 2026" as a range.
   Symbol-font U+F0B7), and "* " opening a line. Not "■" or "❖", which also
   mark section headings.
 - **Both readings end in `bank_import.tidy_drafts`**: a "|" in a title or
-  organization spaced on both sides ("thinkwell (Pulp) |AI Platform"), and
-  an entry the reading holds twice word for word kept once (a PDF editor
-  left a resume's whole text in it twice).
+  organization spaced on both sides ("thinkwell (Pulp) |AI Platform"), each
+  field's text where it belongs (`_split_fields`, below), and an entry the
+  reading holds twice word for word kept once (a PDF editor left a resume's
+  whole text in it twice).
+- **A field another field's text was copied into gives it back**
+  (`_split_fields`, 2026-12-01), found scoring the 75 real resumes: both
+  readings copied a line whole where the resume put two fields on it.
+  - A US place or a country at the end of a role's organization, or of a
+    school's title (or a role's, with no organization), goes to the
+    location: "Department of Psychology, College Park, MD", "Study Abroad,
+    Valencia, Spain". "University of Maryland, College Park" has no state
+    and stays, and a company's ending is no city ("Acme, Inc, CA").
+  - A role and its group on one title with no organization split at the
+    comma, the side whose last word is a role being the title: "Member,
+    SIUE Accounting Club", "Beta Alpha Psi, Member", "Counselor
+    (Pre-doctoral Practicum), Disability Support Services, Seton Hall
+    University". The role's word must end its side (a note in brackets
+    aside), or "SIUE Student Chapter" read as a role; the list is the
+    parser's `ROLE_KEYWORDS` and the club roles it leaves out (Member,
+    Participant, Leader and the like, `_ROLE_RE`). With an organization
+    already there it changes nothing: "Software Engineer, Backend" at
+    Google must not become "Backend, Google".
+  - **A project's subtitle is its Context**: "workitjobs.ai | AI Job Search
+    Platform" with no organization is the name and the organization, which
+    the Experiences form calls Context and the PDF prints after the name
+    with a bar, as the resume had it. It stayed in the title before, where
+    Tailor, the keyword match and the skills read it as the name.
+  - A role's title or organization loses a sentence's full stop ("Local
+    part-time youth pastor.").
+  On the real resumes the combined reading went from 78.8% to 79.5% (45
+  fields fixed); the made-up set stayed at 96.5% and its rule-based reading
+  rose from 71.8% to 73.1%. Left alone: a note in brackets that describes an
+  employer ("Pulp Internet Corporation (Seed-Stage AI Startup)"), which the
+  answer keys leave out of the organization; where it should go is open.
 
 ### Known ceilings
 

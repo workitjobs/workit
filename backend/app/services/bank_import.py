@@ -30,7 +30,10 @@ from app.models.dto import Experience, ParsedResume, bank_section, entry_end_kin
 from app.schemas.bank import SECTION_FIELDS, YEAR_DATES, DraftEntry, ModelReading
 from app.services import skill_catalog
 from app.utils.resume_parser import (
+    COUNTRIES,
     DEGREE_HONOR_RE,
+    ROLE_KEYWORDS,
+    US_STATES,
     fix_symbols,
     gpa_matches,
     is_tools_line,
@@ -291,12 +294,91 @@ def read(raw_text: str | None) -> tuple[list[DraftEntry], list[tuple[str, str | 
 _BAR_RE = re.compile(r"\s*\|\s*")
 
 
+# --- What a title or organization holds that is another field's (2026-12-01) --
+#
+# Found scoring the 75 real resumes (KAN-954): both readings copied a line
+# whole where the resume put two fields on it.
+
+# A role's words: the parser's, and the roles clubs and part-time jobs give
+# that it leaves out, since there they would split a company's name.
+_ROLE_RE = re.compile(
+    r"\b" + ROLE_KEYWORDS.pattern[2:-3]
+    + r"|Member|Participant|Leader|Attendant|Student|Teacher|Counselor|Professor|"
+    r"Clerk|Nurse|Pastor|Worker|Aide|Laborer|Cashier)$",
+    re.IGNORECASE,
+)
+# A note in brackets after a role ("Student Teacher (Third Grade)")
+_BRACKET_TAIL_RE = re.compile(r"\s*\([^()]*\)\s*$")
+# ", College Park, MD", ", Spain" or ", Valencia, Spain" ending a name
+_CITY = r"(?:[A-Z][\w.'-]*\s?){1,3}"
+_PLACE_TAIL_RE = re.compile(
+    rf",\s*({_CITY},\s*(?P<st>[A-Z]{{2}})|(?:{_CITY},\s*)?(?P<country>[A-Z][A-Za-z ]+))\s*$"
+)
+# "Acme, Inc, CA": a company's ending is no city
+_COMPANY_END_RE = re.compile(r"(?:Inc|LLC|Ltd|Corp|Co|LLP|PC)\b\.?", re.IGNORECASE)
+# A sentence's full stop, not an abbreviation's: "Local part-time youth pastor."
+_TITLE_STOP_RE = re.compile(r"(?<=[a-z]{4})\.$")
+
+
+def _place_off(name: str) -> tuple[str, str | None]:
+    """A name and the place written at its end ("Department of Psychology,
+    College Park, MD"), when that end is a US place or a country."""
+    m = _PLACE_TAIL_RE.search(name)
+    if (
+        not m
+        or (m["st"] and m["st"] not in US_STATES)
+        or (m["country"] and m["country"] not in COUNTRIES)
+        or _COMPANY_END_RE.match(m.group(1))
+    ):
+        return name, None
+    return name[: m.start()].strip(), m.group(1).strip()
+
+
+def _split_fields(draft: DraftEntry) -> None:
+    """Each field back where it belongs, in place:
+
+    - a place at the end of a role's organization, or of a school's or a
+      role's title when no organization follows, goes to the location
+      ("Academy for Ideation & Entrepreneurship, College Park, MD"); with a
+      location already there it only comes off;
+    - a role and its group on one title, with no organization ("Member,
+      SIUE Accounting Club", "Beta Alpha Psi, Member"), split as the
+      resume's comma does: the side naming a role is the title;
+    - a project's "Name | phrase", with no organization, is its name and its
+      Context ("workitjobs.ai | AI Job Search Platform"): the PDF prints a
+      project's organization after its name the same way;
+    - a title's closing full stop comes off ("Local part-time youth pastor.").
+    """
+    section = draft.section.value
+    role = section in ("experience", "leadership")
+    if role and draft.organization:
+        draft.organization, place = _place_off(draft.organization)
+        draft.location = draft.location or place
+    if section == "education" or (role and not draft.organization):
+        draft.title, place = _place_off(draft.title)
+        draft.location = draft.location or place
+    if role and not draft.organization and ", " in draft.title:
+        parts = draft.title.split(", ")
+        # A role's word ends it: "SIUE Student Chapter" is a group
+        roles = [bool(_ROLE_RE.search(_BRACKET_TAIL_RE.sub("", p))) for p in parts]
+        if roles[0] and not any(roles[1:]):
+            draft.title, draft.organization = parts[0], ", ".join(parts[1:])
+        elif len(parts) == 2 and roles == [False, True]:
+            draft.title, draft.organization = parts[1], parts[0]
+    if section == "projects" and not draft.organization and draft.title.count(" | ") == 1:
+        draft.title, draft.organization = (p.strip() for p in draft.title.split(" | "))
+    if role:
+        draft.title = _TITLE_STOP_RE.sub("", draft.title)
+        draft.organization = draft.organization and _TITLE_STOP_RE.sub("", draft.organization)
+
+
 def tidy_drafts(drafts: list[DraftEntry]) -> list[DraftEntry]:
     """Both readings' last step: a "|" in a title or organization spaced on
     both sides ("thinkwell (Pulp) |AI Communications Platform"), as the
-    resume beside it writes it, and an entry the reading holds twice word
-    for word kept once (a PDF editor left a resume's whole text in it
-    twice, and every entry was saved twice)."""
+    resume beside it writes it, each field's text where it belongs
+    (`_split_fields`), and an entry the reading holds twice word for word
+    kept once (a PDF editor left a resume's whole text in it twice, and
+    every entry was saved twice)."""
     kept: list[DraftEntry] = []
     seen: set[str] = set()
     for draft in drafts:
@@ -304,6 +386,7 @@ def tidy_drafts(drafts: list[DraftEntry]) -> list[DraftEntry]:
             value = getattr(draft, field)
             if value and "|" in value:
                 setattr(draft, field, _BAR_RE.sub(" | ", value).strip())
+        _split_fields(draft)
         key = draft.model_dump_json()
         if key not in seen:
             seen.add(key)
