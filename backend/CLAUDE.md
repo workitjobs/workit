@@ -2181,10 +2181,21 @@ go then. A change needs to work on Cloudflare only.
   $env:UV_PYTHON_INSTALL_DIR = 'C:\workit-bank-job\.python'; uv sync --managed-python
   ```
 
-  then, in an admin PowerShell,
-  `Stop-ScheduledTask 'WorkIt bank job'; Start-ScheduledTask 'WorkIt bank job'`,
-  and `Get-Content C:\workit-bank-job\bank-job.log -Tail 20` must show
-  "Listening on bank_dirty" and a "Sweep (start)" line. Until then the old
+  then, in an admin PowerShell, stop the task, wait until it has stopped,
+  and start it:
+
+  ```powershell
+  Stop-ScheduledTask 'WorkIt bank job'; while ((Get-ScheduledTask 'WorkIt bank job').State -eq 'Running') { Start-Sleep 1 }; Start-ScheduledTask 'WorkIt bank job'
+  ```
+
+  **Never stop and start it with nothing between.** On 2026-12-01
+  `Stop-ScheduledTask ...; Start-ScheduledTask ...` on one line stopped the
+  job and never started it: no `python.exe` ran and the log stayed silent
+  until a second `Start-ScheduledTask`. A log read right after the start
+  shows only the old lines, so wait a few seconds, then
+  `Get-Content C:\workit-bank-job\bank-job.log -Tail 20` must show
+  "Listening on bank_dirty" and a "Sweep (start)" line stamped after the
+  restart, and `tasklist /FI "IMAGENAME eq python.exe"` two processes. Until then the old
   code keeps running against the new schema and API. A change that needs a
   migration first follows that migration's order; a change to the
   embedding model or its prefix clears both vector columns first
