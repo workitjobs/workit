@@ -135,3 +135,30 @@ def test_a_gap_before_closing_punctuation_adds_no_space():
 def test_a_raised_run_adds_no_space():
     # a superscript sits off the baseline: "1st", not "1 st"
     assert "1st" in _words(_text(_line("(1) Tj 4 Ts [-100 (st)] TJ 0 Ts")))
+
+
+# --- spaces layout mode puts inside a word (2026-12-01) -------------------------
+
+
+def test_a_word_layout_mode_split_is_joined_as_plain_mode_reads_it():
+    from app.services.pdf_spaces import join_split_words
+
+    # A Word PDF from a career center: layout mode, then plain mode
+    layout = "contribute to i mproving deliver y of service\nBachelor of Arts in S oci ol ogy  Newark, NJ"
+    plain = "contribute to improving delivery of service\nBachelor of Arts in Sociology Newark, NJ"
+    assert join_split_words(layout, plain) == (
+        "contribute to improving delivery of service\nBachelor of Arts in Sociology  Newark, NJ"
+    )
+    # Across the two-space gap _tidy_lines leaves
+    assert join_split_words("by c  hec king their", "by checking their") == "by checking their"
+
+
+def test_words_the_other_mode_also_reads_apart_stay_apart():
+    from app.services.pdf_spaces import join_split_words
+
+    # "for a" is two words somewhere on the page, so "fora" is no join
+    assert join_split_words("for a cat", "fora cat and for a dog") == "for a cat"
+    # A number never joins a word: plain mode glues those (KAN-303)
+    assert join_split_words("scanning 2,000+ files", "scanning2,000+ files") == "scanning 2,000+ files"
+    # A column gap of three spaces or more is no gap inside a word
+    assert join_split_words("Engineer   ing", "Engineering") == "Engineer   ing"

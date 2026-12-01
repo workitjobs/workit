@@ -11,7 +11,7 @@ import statistics
 import zipfile
 from io import BytesIO
 
-from app.services.pdf_spaces import gapped_words, restore_spaces
+from app.services.pdf_spaces import gapped_words, join_split_words, restore_spaces
 from app.utils.resume_parser import count_sections
 
 logger = logging.getLogger(__name__)
@@ -43,6 +43,8 @@ def extract_pdf_text(data: bytes) -> str | None:
         gaps = [gapped_words(p) for p in pages]
         layout = _join_pages(pages, "layout", gaps)
         plain = _join_pages(pages, "plain", gaps)
+        # layout mode puts spaces inside kerned words, which plain reads whole
+        layout = join_split_words(layout, plain)
     except Exception:
         logger.warning("PDF text extraction failed", exc_info=True)
         return None

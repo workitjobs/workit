@@ -643,6 +643,19 @@ of the router so the router stays the HTTP layer. Two extractors:
     token is split everywhere it appears on that page. A re-upload of a
     resume this fixes has a new `text_hash`, so the duplicate check lets it
     through once.
+- **A space layout mode puts inside a word comes out** (2026-12-01,
+  `pdf_spaces.join_split_words`): the reverse fault. Layout mode rounds the
+  room before each glyph run to whole spaces, so a Word PDF whose runs are
+  kerned apart reads "i mproving deliver y" and "S oci ol ogy", while plain
+  mode reads the same page whole. So a run of up to six pieces in the
+  layout text, one or two spaces apart, is joined when the plain text holds
+  it as one word and never holds those pieces side by side. Letters only: a
+  number never joins a word, since plain mode glues those
+  ("scanning2,000+"). On the 75 real resumes, key bullets found only with
+  the spaces taken out fell from 145 to 50, bullets read right from 61% to
+  66%, and the combined reading from 75.4% to 78.0%; every one of the 406
+  words it joined was a real word. What it leaves: "618-650 -33 33" (digits)
+  and lines plain mode splits differently.
 - **`extract_docx_text`** -- python-docx, iterating paragraphs and tables in
   document order. Restores bullet markers that Word stores as numbering
   properties. Deduplicates merged table cells.

@@ -25,6 +25,7 @@ It reuses pypdf's layout-mode text state (matrices, fonts, glyph widths), a
 private API: `tests/test_pdf_spaces.py` fails if an upgrade changes it.
 """
 import re
+from itertools import pairwise
 
 # A gap of this share of an em or more is a space. A shrunk TeX space is
 # about 0.22 em and a thin space 0.17; glyph positioning rounds by a few
@@ -167,3 +168,69 @@ def _runs(page) -> list:
         else:  # Tc, Tw, Tz, TL and Ts; every other operator is ignored
             state.set_state_param(op, operands)
     return runs
+
+
+# --- Spaces layout mode puts inside a word (2026-12-01) ------------------------
+#
+# The reverse fault: layout mode places each glyph run by its position and
+# rounds the room before it to whole spaces, so a Word PDF whose runs are
+# kerned a little apart reads "i mproving deliver y", "S oci ol ogy". Plain
+# mode joins those runs as the content stream shows them and reads
+# "improving delivery", "Sociology". On the 75 real resumes 145 of 1,396
+# key bullets were on the text only with the spaces taken out, 15 on one
+# resume, and the AI reading's check against the text dropped the fields it
+# had spelt right.
+
+# Runs this long at most are joined: "S oci ol ogy" is four pieces.
+MAX_PIECES = 6
+_TOKEN = re.compile(r"\S+")
+_EDGE = re.compile(r"^[^\w]*|[^\w]*$")
+
+
+def _core(token: str) -> str:
+    """A token without the punctuation around it."""
+    return _EDGE.sub("", token)
+
+
+def join_split_words(text: str, reference: str) -> str:
+    """`text` with each run of pieces joined that `reference` (the other
+    mode's text of the same page) holds as one word and never as those
+    pieces in a row. Only letters are joined, so a number never meets a
+    word: plain mode glues those ("scanning2,000+"), and restore_spaces
+    already split the ones the page shows apart. Never adds a space."""
+    ref_tokens = [_core(t) for t in _TOKEN.findall(reference)]
+    words = set(ref_tokens)
+    pairs = set(pairwise(ref_tokens))
+    lines = []
+    for line in text.split("\n"):
+        # A gap of one or two spaces between pieces can go (`_tidy_lines`
+        # makes every wider gap two: "c  hec king"); a gap is kept wherever
+        # the pieces are not one word of the reference.
+        parts = re.split(r"( +)", line)
+        out: list[str] = []
+        i = 0
+        while i < len(parts):
+            joined = None
+            # parts alternates token, spaces, token...: try the longest run
+            for n in range(MAX_PIECES, 1, -1):
+                end = i + 2 * n - 1
+                if end > len(parts) or any(len(parts[k]) > 2 for k in range(i + 1, end, 2)):
+                    continue
+                pieces = [parts[k] for k in range(i, end, 2)]
+                cores = [_core(p) for p in pieces]
+                word = "".join(pieces)
+                if (
+                    all(c.isalpha() for c in cores)
+                    and _core(word) in words
+                    and not any(pair in pairs for pair in pairwise(cores))
+                ):
+                    joined = (word, end)
+                    break
+            if joined:
+                out.append(joined[0])
+                i = joined[1]
+            else:
+                out.append(parts[i])
+                i += 1
+        lines.append("".join(out))
+    return "\n".join(lines)
