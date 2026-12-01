@@ -541,48 +541,71 @@ for a student, not from `dashboard_page.py`.
   live board: the app does more than the website, so neither replaced the
   other). The views follow the website's view rule
   (`components/views.tsx`): **Grid View** (`SquaresFourIcon`) is the live
-  cards, **List View** (`ListBulletsIcon`) Up Next's table, switched by the
-  website's segmented toggle (`ui.ViewToggle`) beside the toolbar's main
-  button, as the Tracker's is. Grid View comes first, since watching and
-  fixing forms is what the app does that the website can't; the pick is kept
-  in this browser (`apply.queue-view`) and never changes by itself. **Both
-  views come from one list** (`groupsOf`), so they show the same groups in
-  the same order (Needs You, Ready to Submit, Filling, Queued), the same
-  status and the same actions; neither may do what the other can't. In Grid
-  View the queued jobs, which have no form to show, are the table's rows
-  under the cards.
-  - **Toolbar** (Up Next's): the search ("Search job or company", over
-    company and title in both views), the view switch, and **Paste a Link**
-    (primary) in Add Jobs' place: the window can't read saved jobs. It opens
-    a field with Auto Apply and Cancel; Enter starts it.
-  - **Select boxes and the picks' bar** (Up Next's): only a job of the
-    student's WorkIt queue has a box, since only it can be started; nothing
-    is picked at first. While any is picked, a bar takes the search's place:
-    the count, a clear, and **Auto Apply**, which runs the picks through
-    `Bridge.start` (the queue screen's Start, which it replaces). Pressed, it
-    says "Starting…" until the run's board shows (the window's page is
-    loaded again), or `notStarted` says why it didn't start; during a run the
-    picks join it and the toast says how many did (`joinedWords`).
+  cards, **List View** (`ListBulletsIcon`) Up Next's table
+  (`src/queue-table.tsx`), switched by the website's segmented toggle
+  (`ui.ViewToggle`) beside the toolbar's main button. Grid View comes
+  first, since watching and fixing forms is what the app does that the
+  website can't; the pick is kept in this browser (`apply.queue-view`) and
+  never changes by itself. **Both views come from one list** (`rowsOf`)
+  under the same filters, so neither may do what the other can't. In Grid
+  View the jobs with no form yet (Queued, Posting Closed) are the table's
+  rows under the cards.
+  - **The data is the website's Up Next read** (`Bridge.up_next`, GET
+    `.../applications?stage=queued&scored=true`, as `getRunApplications`):
+    each queued job's WorkIt id, match score, date added, whether its
+    posting is open, and the resume the student picked for it. A closed
+    posting stays in, as the website's **Posting Closed** group. A job
+    keeps these facts as it starts, found by its link (`jobKey`). The first
+    cut (2026-12-01) had only Job, Status and ⋯, since `queue()` reads
+    none of them; the user found the table plainly not the website's.
+  - **Up Next's toolbar, both rows**: the search, the view switch and
+    **Paste a Link** (primary, in Add Jobs' place: the window can't read
+    saved jobs; it opens a field with Auto Apply and Cancel); then Sort
+    (Queue Order, Best Match, Company A to Z), Status, Company (with a
+    search) and Match (the website's four bands and Not Scored), Clear
+    Filters, All Filters (the three as chips, in a panel under its round
+    button rather than a dialog) and, in List View, Table Settings (Group
+    By Status, Match or None, kept in `apply.queue-group-by`).
+  - **The table is Up Next's**: a select box on every row and in the head,
+    Job ruled off from the rest, Status, Resume, Match (the website's
+    match badge), Date Added and ⋯; a head over each group with its caret
+    that folds it, its glyph and count, and Remove All on Posting Closed.
+    Its groups are the run's (Needs You, Ready to Submit, Filling, Queued,
+    Posting Closed), finer than the website's In Progress and Queued: the
+    window holds each form, so it knows which wait on the student.
+  - **Picks and their bar** (`SelectionBar`, the website's): while any row
+    is picked, the bar takes the filter row's place: the count, **Auto
+    Apply** (starts the picked jobs of the WorkIt queue through
+    `Bridge.start`, the queue screen's Start, which it replaced: "Starting…"
+    until the run's board shows, or `notStarted` says why; during a run they
+    join it and the toast says how many did) and **Remove**; Escape unpicks.
+  - **Remove** (the bar, a row's ⋯, Remove All): a form being filled or held
+    stops (asked first, in a notice: its form closes and nothing is
+    submitted), a job of the run not started leaves the run
+    (`Bridge.remove`), and a job of the WorkIt queue leaves the queue
+    (`Bridge.dequeue`, DELETE `.../applications/{id}`, as the website's
+    `dequeueJob`), with **Undo** in the toast (`dequeue(id, true)`, POST
+    `.../applications`), which queues it again at the end. The toast holds
+    an Undo for 8 s, as the website's does with an action.
   - **A row's status is its one action**, as on the website: the website's
     batch-tab colours and glyphs (Needs Your Input amber, Ready to Submit
-    green, Filling blue, Queued grey with a clock), then what it asks or how
-    long, after a dot. A to-do's status opens its card on the to-do page; a
-    form being filled opens its live view (Watch). The rarer actions are the
-    row's ⋯ (`ui.RowMenu`, the Tracker's menu): Fix Here or Watch on a
-    to-do's form, Open the Posting, **Stop Applying** (asks first, in a row
-    under it, as before) and **Remove From This Run** for a job the run
-    hasn't started. A job of the WorkIt queue has no Remove: the window has
-    no route to take it off WorkIt's queue.
+    green, Filling blue), then what it asks or how long after a dot. A
+    to-do's opens its card on the to-do page; a form being filled opens its
+    live view (Watch). A job of the WorkIt queue has no status, as on the
+    website (its group says it); one of the run not started yet says
+    "Waiting to start" in grey. The ⋯ menu (`ui.RowMenu`): Fix Here or
+    Watch on a to-do's form, Open the Posting, Stop Applying (asks first),
+    Remove From This Run, Remove From Queue.
   - **A card** (Grid View) is KAN-957's tile: the form's live picture (a
     button: Fix here on a form held for the student, else Watch on hover;
     never a click for the form, which at that size could land on its
-    Submit), the job, the status on its own line (beside the button it was
-    cut to "N…"), and the to-do's button across the card. Every card has
-    the website's `border-surface` edge; the status carries the colour. The
-    grid asks for screens only in Grid View, while any card has a form open,
-    and for none while a form is open large or the window is hidden
-    (`live.useScreens`). Every picture is one size, four across, fewer where
-    the window is narrow.
+    Submit), the job and its ⋯, the status on its own line (beside the
+    button it was cut to "N…"), and the to-do's button across the card.
+    Every card has the website's `border-surface` edge; the status carries
+    the colour. The grid asks for screens only in Grid View, while any card
+    has a form open, and for none while a form is open large or the window
+    is hidden (`live.useScreens`). Every picture is one size, four across,
+    fewer where the window is narrow.
   - **Notices** over the toolbar are the website's amber notice
     (`ui.Notice`): forms filled without AI (`AI_UP`), why a run couldn't
     start (`status.said`; Chrome missing is `ChromeNotice`, the same look
@@ -590,12 +613,12 @@ for a student, not from `dashboard_page.py`.
     (the to-do page's list), and a queue WorkIt didn't answer. How it works
     is a dismissible strip while no run goes.
   - **Empty** is the website's empty state (`ui.EmptyState`): "Nothing
-    Queued Yet" with Find Jobs; a search with no match, "No Matching Jobs"
-    with Clear Search.
-  - **Left out, since the bridge doesn't give it:** the website's Resume,
-    Match and Date Added columns, Change Resume, filters and Table Settings,
-    Add Jobs from saved jobs, Remove From Queue on WorkIt and I Already
-    Applied. Each needs a new WorkIt read or write in `app_window.Bridge`.
+    Queued Yet" with Find Jobs; filters that match nothing, "No Matching
+    Jobs" with Clear Filters.
+  - **Still left out:** the Resume cell's View and the ⋯ menu's Change
+    Resume and I Already Applied. The window has no resume preview or
+    picker; the cell names the resume the student picked on WorkIt, else
+    "Picked at Start".
   - The queue screen (`Start`, "What should we apply to?") is gone: the
     Queue tab does its work. Find jobs' "Paste a Link or Use Your Queue"
     (`PICK_SHORTCUTS`, off) goes to the Queue tab when it comes back.

@@ -16,7 +16,12 @@ from apply.workit import WorkIt
 PYWEBVIEW = """window.pywebview = {api: new Proxy({}, {get: (_, name) => (...args) => window.__bridge(name, args)})};
 dispatchEvent(new Event('pywebviewready'));"""
 # What the app's methods give the page it opens on, Find jobs, with nothing to show.
-NOTHING = {"queue": [], "applied": [], "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False}}
+NOTHING = {"queue": [], "up_next": [], "applied": [], "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False}}
+
+
+def up_next(queue):
+    """The Queue tab's read of a queue (Bridge.up_next): each job with its WorkIt id, and no score, date or resume."""
+    return [dict(job, id=str(k), match=None, added_at=None, open=True, resume=None) for k, job in enumerate(queue)]
 
 
 def rail(page, name):
@@ -76,6 +81,7 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         "first_run": {"step": "seed", "stage": "developer", "lines": ["Now: Turn on Developer mode."], "running": True,
                       "waiting": True, "failed": ""},
         "queue": [{"url": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}],
+        "up_next": up_next([{"url": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}]),
         # Find jobs, where the page opens (KAN-882), as Bridge.matches answers.
         "matches": {"jobs": [], "more": False, "empty_bank": False},
         "usage": {"used": 72000, "cap": 80000, "resets_at": "2026-11-16T00:00:00Z"},
@@ -120,7 +126,7 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         # picks' bar starts them.
         rail(queue, "Auto Apply").click(timeout=5000)
         queue.get_by_label("Select Acme, Intern").check(timeout=5000)
-        assert queue.get_by_role("toolbar", name="Picked jobs").inner_text().startswith("1 selected")
+        assert queue.get_by_role("toolbar", name="1 selected").is_visible()
         queue.get_by_role("button", name="Paste a Link").click()
         queue.get_by_label("A job posting's link").fill("https://jobs.lever.co/acme/2")
         assert queue.locator("form").get_by_role("button", name="Auto Apply").is_enabled()
@@ -577,7 +583,7 @@ def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initial
         page.route("**/*", lambda route: route.fulfill(body=png, content_type="image/png") if route.request.url == logo
                    else route.abort())
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request"
-                             else {"queue": queue, "matches": [], "status": {"running": False, "said": ""}}.get(name, NOTHING.get(name, {})))
+                             else {"queue": queue, "up_next": up_next(queue), "matches": [], "status": {"running": False, "said": ""}}.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)  # the Queue tab
@@ -586,7 +592,7 @@ def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initial
                                    && !i.className.includes('opacity-0'))""", timeout=5000)
         page.wait_for_function("document.images.length === 1", timeout=5000)  # Beta's failed Brandfetch icon: gone
         beta = page.locator("tr", has_text="Analyst")
-        assert beta.locator("span[aria-hidden]").inner_text() == "B"
+        assert beta.locator("span[aria-hidden]").first.inner_text() == "B"  # its logo's tile
         browser.close()
 
 
@@ -646,11 +652,11 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             {"queue": queue, "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False}, "status": {"running": True, "said": ""}}.get(name, NOTHING.get(name, {})))
+                             {"queue": queue, "up_next": up_next(queue), "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False}, "status": {"running": True, "said": ""}}.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)
-        page.wait_for_selector("text=In your WorkIt queue", timeout=5000)
+        page.wait_for_selector("tbody[aria-label='Queued'] >> text=Gamma", timeout=5000)
         # A group's jobs, each as its company, its posting's link and where that opens: Grid View's cards, or the
         # table's rows (the queued jobs, under the cards).
         rows = """name => [...document.querySelectorAll(`ul[aria-label="${name}"] > li, tbody[aria-label="${name}"] tr:has(a)`)].map(
@@ -681,11 +687,11 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         assert removed == [link("beta")]
         board.run(queued=0, waiting=[])  # out of the run: one of the WorkIt queue's again
         page.wait_for_function("document.querySelectorAll('tbody[aria-label=\"Queued\"] a').length === 2 && "
-                               "document.body.innerText.split('In your WorkIt queue').length === 3", timeout=5000)
-        assert page.locator("text=In your WorkIt queue").count() == 2 and page.locator("text=Removing").count() == 0
-        # A WorkIt queue's job isn't the run's to remove.
+                               "!document.body.innerText.includes('Removing')", timeout=5000)
+        # A WorkIt queue's job isn't the run's to remove: it leaves the queue on WorkIt.
         page.get_by_role("button", name="More actions for Beta, Intern").click()
         assert page.get_by_role("menuitem", name="Remove: Beta, Intern").count() == 0
+        assert page.get_by_role("menuitem", name="Remove From Queue").count() == 1
         page.keyboard.press("Escape")
         assert page.locator("header >> text=Stop").count() == 0
         # The rail keeps the website's order (seeker-sidebar.tsx), whatever is going.
@@ -709,7 +715,7 @@ def test_the_apply_tab_with_nothing_going_says_so_and_a_job_just_added_shows_the
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             {"queue": queue, "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
+                             {"queue": queue, "up_next": up_next(queue), "frames": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
                               "status": {"running": False, "said": ""}}.get(name, NOTHING.get(name, {})))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)

@@ -32,6 +32,9 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [openAt, setOpenAt] = useState(""); // the to-do Find jobs opened home at, by its key
   const [todosOn, setTodosOn] = useState(false); // the developer to-do tracker's flag is on (apply.todos)
   const [toast, setToast] = useState("");
+  // The toast's Undo, kept with the line it belongs to, so a later line never shows it (the website's toast action).
+  const [undo, setUndo] = useState<{ line: string; act: () => void } | null>(null);
+  const say = (line: string, act?: () => void) => (setUndo(act ? { line, act } : null), setToast(line));
   const [lost, setLost] = useState(false); // /state's last ask got no answer: Apply stopped, or is restarting
   useEffect(
     () =>
@@ -46,7 +49,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   useEffect(() => void app.todos?.().then((t) => setTodosOn(t.enabled), () => setTodosOn(false)), [app]);
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(""), 5000);
+    const t = setTimeout(() => setToast(""), undo?.line === toast ? 8000 : 5000); // with an action, as the website's
     return () => clearTimeout(t);
   }, [toast]);
   const settings = useSettings(app, setToast, picked === "settings");
@@ -162,7 +165,7 @@ export function App({ bridge }: { bridge: Bridge }) {
             {page === "answers" ? (
               <AnswersPage bridge={bridge} />
             ) : (
-              <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={setToast} find={jobs} />
+              <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={say} find={jobs} />
             )}
           </AutoApply>
         ) : page === "todos" && todosOn ? (
@@ -179,7 +182,16 @@ export function App({ bridge }: { bridge: Bridge }) {
       </main>
       </div>
       {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
-      {toast && <div role="alert" className="rise fixed right-4 bottom-4 z-40 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">{toast}</div>}
+      {toast && (
+        <div role="alert" className="rise fixed right-4 bottom-4 z-40 flex items-center gap-4 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">
+          {toast}
+          {undo?.line === toast && (
+            <button type="button" className="-my-1 cursor-pointer rounded-control px-2 py-1 font-semibold text-brand-pale hover:bg-white/10" onClick={() => (undo.act(), setUndo(null), setToast(""))}>
+              Undo
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -14,6 +14,9 @@ import { said } from "./words.ts";
 export type Upload = { name: string; data: string }; // a file's name and its bytes in base64
 export type Queued = QueuedJob & { url: string }; // a job in the student's Auto Apply queue on WorkIt
 export type AppliedJob = Queued & { applied_at?: string | null }; // one the student applied to, on WorkIt
+// One job of the Queue tab (app_window.Bridge.up_next): its WorkIt id, its match score, when it was queued, whether its
+// posting is open, and the sent resume the student picked for it (null: the run picks).
+export type UpNext = Queued & { id: string; match: number | null; added_at: string | null; open: boolean; resume: string | null };
 // One of Find jobs' jobs (app_window.Bridge.matches): a job as the queue names it, with what its card shows.
 export type Match = Queued & {
   id: string;
@@ -108,6 +111,8 @@ export type Todos = { enabled: boolean; todos: Todo[]; scan: TodoScan | null; sc
 // app_window.Bridge's app methods. Each is there only when the window gives it.
 export type App = Partial<{
   queue(): Promise<Queued[]>;
+  up_next(): Promise<UpNext[]>; // the Queue tab's jobs, as the website's Up Next reads them
+  dequeue(jobId: string, queued?: boolean): Promise<unknown>; // Remove From Queue; `queued`: its Undo
   applied(): Promise<AppliedJob[]>;
   matches(filters: Filters, sort: Sort, offset: number, size: number): Promise<MatchPage>; // a page of Find jobs
   find_kept(): Promise<Partial<FindKept>>; // what Find jobs last kept, over a load of the window's page
@@ -195,7 +200,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

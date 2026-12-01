@@ -1,26 +1,24 @@
-// Auto Apply, as the website's (frontend/src/app/(seeker)/auto-apply: layout.tsx, auto-apply-tabs.tsx, up-next.tsx,
-// queue-table.tsx): the page's h1 and two tabs, Queue and Application Info (2026-12-01, the user's call; the website's
-// third, Desktop App, is this app). The Queue tab is every job of the student's: the forms that wait on them, those
-// being filled, and the queue, each job once, with a search, Paste a Link (where the website has Add Jobs), and select
-// boxes whose bar starts the picked jobs (Up Next's Auto Apply).
+// Auto Apply, as the website's (frontend/src/app/(seeker)/auto-apply: layout.tsx, auto-apply-tabs.tsx, up-next.tsx):
+// the page's h1 and two tabs, Queue and Application Info (2026-12-01, the user's call; the website's third, Desktop
+// App, is this app). The Queue tab is Up Next with the run in it: every job of the student's once, the forms that wait
+// on them, those being filled, and their queue on WorkIt, under Up Next's toolbar (the search, Paste a Link in Add
+// Jobs' place, then Sort, Status, Company, Match, All Filters and Table Settings) and its picks' bar (Auto Apply,
+// Remove).
 //
 // TWO VIEWS OF THE SAME JOBS (the website's view rule, components/views.tsx): Grid View, the live forms as cards with
-// their pictures (KAN-957's Apply tab, every feature kept), and List View, Up Next's table. Both hold the same groups in
-// the same order (Needs You, Ready to Submit, Filling, Queued), with the same status and the same actions, from one
-// list of rows (`groupsOf`), so neither can do what the other can't. In Grid View the queued jobs, which have no form
-// to show yet, are the table's rows under the cards. The view picked is kept on this computer and never changes by
-// itself; Grid View comes first, since watching and fixing forms is what the app does that the website can't.
-//
-// A row's status is its one action, as on the website: a to-do's opens its card (the to-do page, app.tsx's Home), a
-// form being filled its live view (Watch). The rarer actions are its ⋯ menu: the live view of a to-do's form (Fix
-// here), the posting, Stop (which asks first) and Remove From This Run.
-import { ArrowSquareOutIcon, CheckIcon, ClockIcon, CursorClickIcon, EyeIcon, LinkSimpleIcon, ListBulletsIcon, MagnifyingGlassIcon, PencilLineIcon, SquaresFourIcon, StopCircleIcon, WarningIcon, XIcon, type Icon } from "@phosphor-icons/react";
-import { type ReactNode, useEffect, useState } from "react";
+// their pictures (KAN-957's board, every feature kept), and List View, Up Next's table (queue-table.tsx). Both come
+// from one list of rows (`rowsOf`) under the same filters, so neither can do what the other can't. In Grid View the
+// jobs with no form yet (Queued, Posting Closed) are the table's rows under the cards. The view picked is kept on this
+// computer and never changes by itself; Grid View comes first, since watching and fixing forms is what the app does
+// that the website can't.
+import { LinkSimpleIcon, ListBulletsIcon, MagnifyingGlassIcon, SquaresFourIcon, TrashIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import type { App, Bridge, Queued } from "./bridge.ts";
+import type { App, UpNext } from "./bridge.ts";
 import { useScreens } from "./live.tsx";
-import { Button, ChromeNotice, cx, EmptyState, GLYPH, Logo, MENU_ITEM, Notice, RowMenu, Tabs, useNow, ViewToggle } from "./ui.tsx";
-import { AI_UP, chromeMissing, fixes, HOW_IT_WORKS, inProgress, type Job, joinedWords, type Listed, LIVE_OPENING, MAYBE_SENT, NO_FORM_OPEN, notStarted, STARTING_WAIT, type View } from "./view.ts";
+import { type Acts, FilterRow, JobName, KINDS, More, nameOf, NO_FILTERS, type Row, rowsOf, SelectionAction, SelectionBar, sortRows, startable, Status, StopAsk, Table, filterRows, linkOf, type Sort, useEnding, useGroupBy } from "./queue-table.tsx";
+import { Button, ChromeNotice, cx, EmptyState, GLYPH, Notice, Tabs, useNow, ViewToggle } from "./ui.tsx";
+import { AI_UP, chromeMissing, fixes, HOW_IT_WORKS, joinedWords, LIVE_OPENING, NO_FORM_OPEN, notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
 export type Tab = "queue" | "info";
@@ -46,7 +44,6 @@ export function AutoApply({ tab, setTab, children }: { tab: Tab; setTab: (tab: T
   );
 }
 
-type Acts = { bridge: Bridge; look?: (job: Job) => void; open: (key: string) => void; fail: (message: string) => void };
 type Look = "grid" | "list";
 
 // The view picked, kept in this browser only, as a convenience (the Jobs page's own): where storage fails, Grid View.
@@ -68,69 +65,62 @@ function useLook(): [Look, (look: Look) => void] {
   return [look, pick];
 }
 
-// A row's status, as the website's batch tab states (queue-table.tsx's TAB_STATUS): a word in its colour with its
-// glyph. A queued job's is its words, grey.
-type Kind = "needs" | "ready" | "filling" | "queued";
-const STATUS: Record<Exclude<Kind, "queued">, { label: string; ink: string; Icon: Icon }> = {
-  needs: { label: "Needs Your Input", ink: "text-warning", Icon: WarningIcon },
-  ready: { label: "Ready to Submit", ink: "text-positive-ink", Icon: CheckIcon },
-  filling: { label: "Filling", ink: "text-advanced", Icon: PencilLineIcon },
-};
-type Row = Listed & { kind: Kind };
-type Group = { kind: Kind; title: string; rows: Row[] };
+const STARTED = new Set(["needs", "ready", "filling"]);
 
-const nameOf = (job: Listed) => [job.company, job.role].filter(Boolean).join(", ");
-// A WorkIt queue's job, not started: the one kind a select box picks, since Auto Apply starts it.
-const pickable = (row: Row) => row.key.startsWith("queue ");
-
-// Every job in its group, in the order a student acts on them: what waits on them first. One search over both views.
-function groupsOf(v: View, queue: Queued[], now: number, q: string): Group[] {
-  const { needs, ready, filling, queued } = inProgress(v, queue, now);
-  const words = q.trim().toLowerCase();
-  const kept = (rows: Listed[], kind: Kind) => rows.filter((r) => !words || `${r.company} ${r.role}`.toLowerCase().includes(words)).map((r) => ({ ...r, kind }));
-  return [
-    { kind: "needs" as const, title: "Needs You", rows: kept(needs, "needs") },
-    { kind: "ready" as const, title: "Ready to Submit", rows: kept(ready, "ready") },
-    { kind: "filling" as const, title: "Filling", rows: kept(filling, "filling") },
-    { kind: "queued" as const, title: "Queued", rows: kept(queued, "queued") },
-  ];
+// The student's queue on WorkIt as the Queue tab reads it (Bridge.up_next), each time the page opens and after a
+// Remove or its Undo: null while it is read. A window with only `queue` reads that, with no WorkIt facts. The run's own
+// jobs come with each state, so a queued job that starts moves up by itself.
+function useUpNext(app: App): [UpNext[] | Error | null, () => void] {
+  const [up, setUp] = useState<UpNext[] | Error | null>(app.up_next || app.queue ? null : []);
+  const live = useRef(true);
+  const read = useCallback(() => {
+    const asked = app.up_next
+      ? app.up_next()
+      : app.queue
+        ? app.queue().then((jobs) => (Array.isArray(jobs) ? jobs.map((q) => ({ ...q, id: "", match: null, added_at: null, open: true, resume: null })) : jobs))
+        : Promise.resolve([]);
+    asked.then(
+      (got) => live.current && setUp(Array.isArray(got) ? got : new Error("WorkIt didn't send your queue.")),
+      (e: Error) => live.current && setUp(e),
+    );
+  }, [app]);
+  useEffect(() => {
+    live.current = true;
+    read();
+    return () => void (live.current = false);
+  }, [read]);
+  return [up, read];
 }
 
-// `find` opens the Jobs page, where a window that reads matches picks jobs. `say` shows a line in the toast.
-export function Queue({ v, app, find, looking, warn, say, ...acts }: Acts & { v: View; app: App; find?: () => void; looking: boolean; warn: boolean; say: (line: string) => void }) {
+// `find` opens the Jobs page, where a window that reads matches picks jobs. `say` shows a line in the toast, with an
+// Undo when it is given one.
+export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, "remove"> & { v: View; app: App; find?: () => void; looking: boolean; warn: boolean; say: (line: string, undo?: () => void) => void }) {
   const now = useNow();
   const [look, setLook] = useLook();
-  // The student's Auto Apply queue on WorkIt, read once as the page opens: null while it is read. The run's own jobs
-  // come with each state, so a queued job that starts moves up by itself.
-  const [queue, setQueue] = useState<Queued[] | Error | null>(app.queue ? null : []);
-  useEffect(() => {
-    let live = true;
-    app.queue?.().then(
-      (jobs) => live && setQueue(jobs),
-      (e: Error) => live && setQueue(e),
-    );
-    return () => void (live = false);
-  }, [app]);
+  const [groupBy, setGroupBy] = useGroupBy();
+  const [up, read] = useUpNext(app);
   // Why the last run couldn't start or stopped: it ends with the window's page loaded again, here.
   const [ended, setEnded] = useState("");
   useEffect(() => void app.status?.().then((s) => setEnded(s.said && said(s.said)), () => {}), [app]);
-  const [q, setQ] = useState("");
-  const groups = groupsOf(v, Array.isArray(queue) ? queue : [], now, q);
-  const all = groupsOf(v, Array.isArray(queue) ? queue : [], now, "");
-  const total = all.reduce((n, g) => n + g.rows.length, 0);
-  const shown = groups.reduce((n, g) => n + g.rows.length, 0);
-  const forms = groups.flatMap((g) => g.rows).filter((r) => r.job);
-  const screens = useScreens(app.frames, look === "grid" && !looking && forms.length > 0);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [sort, setSort] = useState<Sort>("queue");
+  const rows = rowsOf(v, Array.isArray(up) ? up : [], now);
+  const shown = sortRows(filterRows(rows, filters), sort);
+  const cards = shown.filter((r) => STARTED.has(r.kind));
+  const screens = useScreens(app.frames, look === "grid" && !looking && cards.some((r) => r.job));
 
-  // The picked jobs (by link) and the pasted one, and their Start, as the queue screen's was: pressed, it says so in
-  // place until the run's board shows (the window's page is loaded again then), or `notStarted` says why it didn't.
-  // During a run they join it instead (Bridge.start), and the toast says how many did.
+  // The picked rows, by key; a pick counts only while its row shows, so nothing hidden is started or removed.
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const chosen = shown.filter((r) => picked.has(r.key));
+  const clear = useCallback(() => setPicked(new Set()), []);
+
+  // Start, as the queue screen's was: pressed, it says so in place until the run's board shows (the window's page is
+  // loaded again then), or `notStarted` says why it didn't. During a run the links join it instead (Bridge.start), and
+  // the toast says how many did.
   const [pasting, setPasting] = useState(false);
   const [link, setLink] = useState("");
   const [started, setStarted] = useState(0);
   const [why, setWhy] = useState("");
-  const shownPicks = groups.flatMap((g) => g.rows).filter((r) => pickable(r) && picked.has(r.link ?? r.key));
   const start = (links: string[]) => {
     if (!links.length || !app.start) return;
     setStarted(links.length);
@@ -139,7 +129,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Acts & { v:
       (got) => {
         if (!v.running) return; // the run's own board comes, with the window's page loaded again
         setStarted(0);
-        setPicked(new Set());
+        clear();
         setPasting(false);
         setLink("");
         say(joinedWords(got));
@@ -163,8 +153,49 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Acts & { v:
   const pasted = /^https?:\/\/\S+$/.test(link.trim()) ? link.trim() : "";
   const stopped = why || (!v.running && ended);
 
-  const pick = { picked, set: setPicked, can: !!app.start && !started };
-  const empty = total === 0 && Array.isArray(queue);
+  // Remove, for any rows (the picks' bar, a row's ⋯, Posting Closed's Remove All): a form being filled or held stops
+  // (its form closes, nothing is submitted: asked first), a job of the run not started leaves the run, and a job of the
+  // WorkIt queue leaves the queue (Bridge.dequeue), with Undo in the toast, which queues it again at the end, as the
+  // website's Remove does.
+  const [asking, setAsking] = useState<Row[] | null>(null);
+  const remove = async (targets: Row[], sure = false) => {
+    const stops = targets.filter((r) => r.letGo);
+    if (stops.length && !sure) return setAsking(targets);
+    setAsking(null);
+    const done = await Promise.all(
+      targets.map((r) =>
+        (r.letGo ? acts.bridge.letGo(r.letGo) : r.remove ? acts.bridge.remove(r.remove) : r.fromQueue && r.id && app.dequeue ? app.dequeue(r.id) : Promise.reject(new Error())).then(
+          () => r,
+          () => null,
+        ),
+      ),
+    );
+    const gone = done.filter((r): r is Row => !!r);
+    const failed = targets.length - gone.length;
+    const queued = gone.filter((r) => r.fromQueue && r.id);
+    clear();
+    read();
+    const one = targets.length === 1 && gone.length === 1;
+    const line = one
+      ? `${targets[0].role || "A job"} from ${targets[0].company} is removed from the queue.`
+      : `${gone.length} ${gone.length === 1 ? "job is" : "jobs are"} removed from the queue.${failed ? ` ${failed} couldn't be removed.` : ""}`;
+    say(
+      line,
+      queued.length && app.dequeue
+        ? async () => {
+            // One at a time, so they join the queue's end in the order they had.
+            let lost = 0;
+            for (const r of queued) await app.dequeue!(r.id!, true).catch(() => (lost += 1));
+            if (lost) say(`Couldn't put ${lost} back in the queue.`);
+            read();
+          }
+        : undefined,
+    );
+  };
+  const all: Acts = { ...acts, remove: (targets) => void remove(targets) };
+
+  const empty = rows.length === 0 && Array.isArray(up);
+  const startPicks = chosen.filter(startable);
   return (
     <>
       {/* The notices over the queue, in the website's amber band: what stops a run, or waits on the student. */}
@@ -190,29 +221,17 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Acts & { v:
             {v.stopped.length === 1 ? "1 application didn't go through." : `${v.stopped.length} applications didn't go through.`}
           </Notice>
         )}
-        {queue instanceof Error && <Notice Icon={WarningIcon}>We couldn't read your Auto Apply queue on WorkIt.</Notice>}
+        {up instanceof Error && <Notice Icon={WarningIcon}>We couldn't read your Auto Apply queue on WorkIt.</Notice>}
         {!v.running && <HowItWorks />}
       </div>
 
-      {/* Up Next's toolbar: the search, then the page's one main action at the right, Paste a Link in Add Jobs' place
-          (the window can't read saved jobs). The view switch sits beside it, as the Tracker's does. While jobs are
-          picked, their bar takes the search's place (components/selection-bar.tsx). */}
-      <div className="flex items-center gap-2.5">
-        {shownPicks.length > 0 ? (
-          <div role="toolbar" aria-label="Picked jobs" className="flex h-10 items-center gap-1 rounded-full border border-border-surface bg-panel pr-1.5 pl-1 shadow-panel">
-            <button type="button" aria-label="Clear the picks" className={GLYPH} onClick={() => setPicked(new Set())}>
-              <XIcon className="size-4" />
-            </button>
-            <span className="pr-2 font-medium tabular-nums">{shownPicks.length} selected</span>
-            <span aria-hidden className="h-5 w-px bg-border-surface" />
-            <Button tone="link" size="sm" disabled={!!started} onClick={() => start(shownPicks.map((r) => r.link ?? r.key.slice(6)))}>
-              <LightningRoundedIcon className="size-4" /> {started ? "Starting…" : "Auto Apply"}
-            </Button>
-          </div>
-        ) : (
-          <label className="flex h-10 w-full max-w-80 items-center gap-2 rounded-full border border-border-surface bg-panel px-4 text-ink-meta focus-within:border-brand">
+      {/* Up Next's first row: the search, then the view switch and the page's main action, Paste a Link, in Add Jobs'
+          place (the window can't read saved jobs). */}
+      <div className="flex items-center gap-3">
+        {rows.length > 0 && (
+          <label className="flex h-10 w-full max-w-80 items-center gap-2 rounded-full border border-border-control bg-panel px-4 text-ink-meta focus-within:border-brand">
             <MagnifyingGlassIcon className="size-4 shrink-0" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} placeholder="Search job or company" aria-label="Search the queue" className="min-w-0 flex-1 bg-transparent text-ink outline-none!" />
+            <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} maxLength={200} placeholder="Search job or company" aria-label="Search the queue" className="min-w-0 flex-1 bg-transparent text-ink outline-none!" />
           </label>
         )}
         <span className="ml-auto" />
@@ -232,10 +251,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Acts & { v:
         )}
       </div>
       {pasting && (
-        <form
-          className="mt-3 flex items-center gap-2 rounded-card border border-border-surface bg-panel p-2"
-          onSubmit={(e) => (e.preventDefault(), pasted && start([pasted]))}
-        >
+        <form className="mt-3 flex items-center gap-2 rounded-card border border-border-surface bg-panel p-2" onSubmit={(e) => (e.preventDefault(), pasted && start([pasted]))}>
           <input
             autoFocus
             value={link}
@@ -251,6 +267,49 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Acts & { v:
             Cancel
           </Button>
         </form>
+      )}
+      {/* Up Next's second row, and the picks' bar over it. */}
+      {rows.length > 0 && (
+        <FilterRow
+          rows={rows}
+          filters={filters}
+          set={setFilters}
+          sort={sort}
+          setSort={setSort}
+          groupBy={look === "list" ? groupBy : undefined}
+          setGroupBy={look === "list" ? setGroupBy : undefined}
+          selection={
+            chosen.length > 0 && (
+              <SelectionBar count={chosen.length} clear={clear}>
+                <SelectionAction label={started ? "Starting…" : "Auto Apply"} icon={<LightningRoundedIcon />} disabled={!startPicks.length || !!started || !app.start} onClick={() => start(startPicks.map(linkOf))} />
+                <SelectionAction danger iconOnly label="Remove" icon={<TrashIcon />} onClick={() => void remove(chosen)} />
+                <SelectionAction iconOnly label="Clear the picks" icon={<XIcon />} onClick={clear} />
+              </SelectionBar>
+            )
+          }
+        />
+      )}
+      {asking && (
+        <Notice
+          alert
+          Icon={WarningIcon}
+          className="mt-3"
+          actions={
+            <>
+              <Button tone="primary" size="sm" onClick={() => void remove(asking, true)}>
+                Stop and Remove
+              </Button>
+              <Button tone="quiet" size="sm" onClick={() => setAsking(null)}>
+                Keep Going
+              </Button>
+            </>
+          }
+        >
+          {(() => {
+            const n = asking.filter((r) => r.letGo).length;
+            return `Stop applying to ${n === 1 ? nameOf(asking.find((r) => r.letGo)!) : `${n} jobs`}? ${n === 1 ? "Its form closes" : "Their forms close"} and nothing gets submitted.`;
+          })()}
+        </Notice>
       )}
       {started > 0 && !v.running && (
         <p role="status" className="mt-3 text-ink-meta">
@@ -273,256 +332,44 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Acts & { v:
           >
             Paste a job's link, or pick jobs on the Jobs page. Forms being filled and the ones that need you show here.
           </EmptyState>
-        ) : total > 0 && shown === 0 ? (
-          <EmptyState Icon={MagnifyingGlassIcon} title="No Matching Jobs" action={<Button onClick={() => setQ("")}>Clear Search</Button>}>
-            Nothing in your queue matches that search.
+        ) : rows.length > 0 && shown.length === 0 ? (
+          <EmptyState Icon={MagnifyingGlassIcon} title="No Matching Jobs" action={<Button onClick={() => setFilters(NO_FILTERS)}>Clear Filters</Button>}>
+            Nothing in your queue matches these filters.
           </EmptyState>
         ) : look === "list" ? (
-          <Table groups={groups} pick={pick} acts={acts} loading={queue === null} />
+          <Table rows={shown} groupBy={groupBy} picked={picked} setPicked={setPicked} acts={all} loading={up === null} />
         ) : (
-          <Grid groups={groups} screens={screens} pick={pick} acts={acts} loading={queue === null} />
+          <div className="flex flex-col gap-8">
+            {KINDS.filter((k) => STARTED.has(k.kind)).map((k) => {
+              const group = cards.filter((r) => r.kind === k.kind);
+              return (
+                group.length > 0 && (
+                  <section key={k.kind} aria-label={k.label}>
+                    <h2 className="mb-2.5 flex items-center gap-2 text-subtitle">
+                      <k.Icon aria-hidden className={cx("size-4.5", k.ink)} />
+                      {k.label}
+                      <span className="text-body font-medium text-ink-meta tabular-nums">{group.length}</span>
+                    </h2>
+                    <ul aria-label={k.label} className="grid items-start gap-4" style={{ gridTemplateColumns: COLUMNS }}>
+                      {group.map((row) => (
+                        <Tile key={row.key} row={row} screen={row.job && screens[row.job.worker!]} {...all} />
+                      ))}
+                    </ul>
+                  </section>
+                )
+              );
+            })}
+            {(shown.length > cards.length || up === null) && <Table rows={shown.filter((r) => !STARTED.has(r.kind))} groupBy="status" picked={picked} setPicked={setPicked} acts={all} loading={up === null} />}
+          </div>
         )}
       </div>
     </>
-  );
-}
-
-type Pick = { picked: Set<string>; set: (picked: Set<string>) => void; can: boolean };
-
-// Grid View: each started form a card with its live picture, in its group; the queued jobs, with no form yet, the
-// table's rows under them.
-function Grid({ groups, screens, pick, acts, loading }: { groups: Group[]; screens: Record<number, string>; pick: Pick; acts: Acts; loading: boolean }) {
-  const queued = groups.find((g) => g.kind === "queued")!;
-  return (
-    <div className="flex flex-col gap-8">
-      {groups
-        .filter((g) => g.kind !== "queued" && g.rows.length)
-        .map((g) => (
-          <section key={g.kind} aria-label={g.title}>
-            <GroupTitle title={g.title} count={g.rows.length} />
-            <ul aria-label={g.title} className="grid items-start gap-4" style={{ gridTemplateColumns: COLUMNS }}>
-              {g.rows.map((row) => (
-                <Tile key={row.key} row={row} screen={row.job && screens[row.job.worker!]} {...acts} />
-              ))}
-            </ul>
-          </section>
-        ))}
-      {(queued.rows.length > 0 || loading) && <Table groups={[queued]} pick={pick} acts={acts} loading={loading} />}
-    </div>
   );
 }
 
 // Always four across, fewer where the window is too narrow for that many (gap-4 is 1rem), so a card is the same size
 // however many share its group.
 const COLUMNS = "repeat(auto-fill, minmax(max(15rem, calc((100% - 3rem) / 4 - 1px)), 1fr))";
-
-// A group's name and its count in grey, as the website's group heads ("Queued 1").
-const GroupTitle = ({ title, count }: { title: string; count: number }) => (
-  <h2 className="mb-2.5 flex items-baseline gap-2 text-subtitle">
-    {title}
-    <span className="text-body font-medium text-ink-meta tabular-nums">{count}</span>
-  </h2>
-);
-
-const TH = "h-10 px-4 text-left text-note font-medium text-ink-meta";
-const TD = "px-4 py-3";
-
-// List View: Up Next's table. One card, grey headings, a group head over each group's rows, a select box on every job
-// Auto Apply can start. Its columns are the ones the window has: Job, Status and ⋯ (no resume, match or date).
-function Table({ groups, pick, acts, loading }: { groups: Group[]; pick: Pick; acts: Acts; loading: boolean }) {
-  const rows = groups.flatMap((g) => g.rows);
-  const can = rows.filter(pickable);
-  const all = can.length > 0 && can.every((r) => pick.picked.has(r.link ?? r.key));
-  const toggle = (keys: string[], on: boolean) => {
-    const next = new Set(pick.picked);
-    keys.forEach((k) => (on ? next.add(k) : next.delete(k)));
-    pick.set(next);
-  };
-  return (
-    <div className="overflow-hidden rounded-card border border-border-surface bg-panel">
-      <table className="w-full table-fixed border-collapse">
-        <thead>
-          <tr>
-            <th className={cx(TH, "w-12 pr-0")}>
-              {can.length > 0 && (
-                <input type="checkbox" aria-label="Select every queued job" checked={all} disabled={!pick.can} onChange={() => toggle(can.map((r) => r.link ?? r.key), !all)} className="size-4 cursor-pointer accent-brand align-middle" />
-              )}
-            </th>
-            <th className={TH}>Job</th>
-            <th className={cx(TH, "w-[42%]")}>Status</th>
-            <th className={cx(TH, "w-14")}>
-              <span className="sr-only">More</span>
-            </th>
-          </tr>
-        </thead>
-        {groups
-          .filter((g) => g.rows.length || (g.kind === "queued" && loading))
-          .map((g) => (
-            <tbody key={g.kind} aria-label={g.title}>
-              <tr className="border-t border-border bg-well">
-                <th colSpan={4} scope="colgroup" className="h-9 px-4 text-left text-body font-semibold">
-                  {g.title} <span className="ml-1 font-medium text-ink-meta tabular-nums">{g.rows.length || ""}</span>
-                </th>
-              </tr>
-              {g.rows.map((row) => (
-                <TableRow key={row.key} row={row} pick={pick} toggle={toggle} acts={acts} />
-              ))}
-              {g.kind === "queued" && loading && (
-                <tr className="border-t border-border">
-                  <td colSpan={4} className={cx(TD, "animate-pulse text-ink-meta")} role="status">
-                    Reading your Auto Apply queue…
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          ))}
-      </table>
-    </div>
-  );
-}
-
-// Ending one job: asked, then under way. The row leaves by itself once Apply drops the job; a refusal (it was just
-// submitted, say) brings its button back.
-function useEnding(fail: Acts["fail"]) {
-  const [step, setStep] = useState<"idle" | "asking" | "ending">("idle");
-  const end = (act: Promise<void>) => (setStep("ending"), act.catch((e: Error) => (setStep("idle"), fail(e.message))));
-  return { step, setStep, end };
-}
-
-function TableRow({ row, pick, toggle, acts }: { row: Row; pick: Pick; toggle: (keys: string[], on: boolean) => void; acts: Acts }) {
-  const ending = useEnding(acts.fail);
-  const id = row.link ?? row.key;
-  const on = pickable(row) && pick.picked.has(id);
-  return (
-    <>
-      <tr className={cx("border-t border-border", on && "bg-brand-tint/40")}>
-        <td className={cx(TD, "pr-0")}>
-          {pickable(row) && <input type="checkbox" aria-label={`Select ${nameOf(row)}`} checked={on} disabled={!pick.can} onChange={() => toggle([id], !on)} className="size-4 cursor-pointer accent-brand align-middle" />}
-        </td>
-        <td className={TD}>
-          <JobName row={row} />
-        </td>
-        <td className={TD}>
-          <Status row={row} acts={acts} step={ending.step} />
-        </td>
-        <td className={cx(TD, "py-0 text-center")}>
-          <More row={row} acts={acts} ending={ending} />
-        </td>
-      </tr>
-      {ending.step === "asking" && (
-        <tr>
-          <td colSpan={4} className="px-4 pb-3">
-            <StopAsk row={row} acts={acts} ending={ending} />
-          </td>
-        </tr>
-      )}
-    </>
-  );
-}
-
-// The job, as the website's Job cell: its logo, its title over its company. The title is the posting's link, opened
-// in the student's own browser (pywebview opens a target=_blank there). A job with no title yet has its company for one.
-function JobName({ row }: { row: Listed }) {
-  const title = row.role || row.company;
-  return (
-    <div className="flex min-w-0 items-center gap-3">
-      <Logo company={row.company} src={row.source} size="md" />
-      <div className="min-w-0">
-        {row.link ? (
-          <a href={row.link} target="_blank" rel="noreferrer noopener" title={`${title}: open the posting`} className="block truncate font-semibold text-ink underline-offset-2 hover:underline">
-            {title}
-          </a>
-        ) : (
-          <p className="truncate font-semibold">{title}</p>
-        )}
-        {row.role && <p className="truncate text-detail text-ink-meta">{row.company}</p>}
-      </div>
-    </div>
-  );
-}
-
-// A row's status: what it is doing, in its colour with its glyph, and how long or what it asks after a dot. It is the
-// row's one action, as on the website: a to-do's opens its card, a form being filled its live view. `plain` on a card,
-// whose picture and button already do both.
-function Status({ row, acts, step, plain }: { row: Row; acts: Acts; step: string; plain?: boolean }) {
-  if (step === "ending") return <span className="text-ink-meta">{row.kind === "queued" ? "Removing…" : "Stopping…"}</span>;
-  if (row.kind === "queued")
-    return (
-      <span className="inline-flex max-w-full items-center gap-1.5 text-ink-meta">
-        <ClockIcon aria-hidden className="size-4 shrink-0" />
-        <span className="truncate">{row.words}</span>
-      </span>
-    );
-  const { label, ink, Icon: Glyph } = STATUS[row.kind];
-  const detail = row.words.replace(/^(Filling|Ready to submit)( · )?/, "");
-  const act = plain ? undefined : row.opens ? () => acts.open(row.key) : row.job && acts.look ? () => acts.look!(row.job!) : undefined;
-  const words = (
-    <>
-      <Glyph aria-hidden weight="bold" className="size-4 shrink-0" />
-      <span className="shrink-0 font-medium">{row.job?.status === "checking" ? "Checking" : label}</span>
-      {detail && <span className="truncate text-ink-meta">· {detail}</span>}
-    </>
-  );
-  return act ? (
-    <button type="button" onClick={act} aria-label={`${row.opens ?? "Watch"}: ${nameOf(row)}`} className={cx("-mx-2 inline-flex max-w-[calc(100%+1rem)] cursor-pointer items-center gap-1.5 rounded-control px-2 py-1 hover:bg-hover", ink)}>
-      {words}
-    </button>
-  ) : (
-    <span className={cx("inline-flex max-w-full items-center gap-1.5", ink)}>{words}</span>
-  );
-}
-
-// A row's ⋯: the live view of a to-do's form, the posting, Stop, Remove From This Run.
-function More({ row, acts, ending }: { row: Row; acts: Acts; ending: ReturnType<typeof useEnding> }) {
-  const form = row.job;
-  const live = !!form && !!acts.look && !!row.opens; // a to-do's status opens its card, so its form's view is here
-  if (!live && !row.link && !row.letGo && !row.remove) return null;
-  return (
-    <RowMenu label={`More actions for ${nameOf(row)}`}>
-      {(close) => (
-        <>
-          {live && (
-            <button role="menuitem" className={MENU_ITEM} onClick={() => (close(), acts.look!(form!))}>
-              {fixes(form!) ? <CursorClickIcon className="size-4" /> : <EyeIcon className="size-4" />} {fixes(form!) ? "Fix Here" : "Watch"}
-            </button>
-          )}
-          {row.link && (
-            <a role="menuitem" href={row.link} target="_blank" rel="noreferrer noopener" className={MENU_ITEM} onClick={close}>
-              <ArrowSquareOutIcon className="size-4" /> Open the Posting
-            </a>
-          )}
-          {row.letGo && (
-            <button role="menuitem" aria-label={`Stop applying: ${nameOf(row)}`} disabled={ending.step !== "idle"} className={MENU_ITEM} onClick={() => (close(), ending.setStep("asking"))}>
-              <StopCircleIcon className="size-4" /> Stop Applying
-            </button>
-          )}
-          {row.remove && (
-            <button role="menuitem" aria-label={`Remove: ${nameOf(row)}`} disabled={ending.step !== "idle"} className={MENU_ITEM} onClick={() => (close(), ending.end(acts.bridge.remove(row.remove!)))}>
-              <XIcon className="size-4" /> Remove From This Run
-            </button>
-          )}
-        </>
-      )}
-    </RowMenu>
-  );
-}
-
-// Stop asks first: its form closes and nothing gets submitted.
-function StopAsk({ row, acts, ending }: { row: Row; acts: Acts; ending: ReturnType<typeof useEnding> }) {
-  return (
-    <div role="group" aria-label={`Stop applying: ${nameOf(row)}`}>
-      <p className="text-ink-meta">{row.job?.source.maybe_sent ? MAYBE_SENT : `Stop applying to ${row.company}? Its form closes and nothing gets submitted.`}</p>
-      <div className="mt-2 flex gap-2">
-        <Button tone="primary" size="sm" onClick={() => ending.end(acts.bridge.letGo(row.letGo!))}>
-          Stop applying
-        </Button>
-        <Button tone="quiet" size="sm" onClick={() => ending.setStep("idle")}>
-          Keep going
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 // One form, live. Its picture is a button, never the form itself: a click on a small picture must not land on its
 // Submit. It opens the live view: Fix here on a form held for the student, else Watch, named on the picture.

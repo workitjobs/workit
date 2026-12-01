@@ -1269,6 +1269,53 @@ def test_a_window_that_closes_while_a_quit_reads_the_window_list_leaves_the_read
     assert type(view.instances) is app_window.SteadyWindows
 
 
+def test_up_next_reads_the_queue_as_the_websites_up_next_and_remove_takes_a_job_out_and_back(board, monkeypatch):
+    """The Queue tab. Fault: it reads the queue without its scores (the website's ?scored=true), drops a closed
+    posting the website shows as Posting Closed, loses a job's id, score, date or picked resume, or the job a Start of
+    it names; or Remove From Queue calls another route than the website's (DELETE, and POST for its Undo), sends a job
+    id that isn't one into the path, takes a job already gone for a failure, or hands the page WorkIt's raw error."""
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "applicant_id", lambda: "a-1")
+    rows = [
+        {"job": {"id": "j2", "apply_url": "https://boards.greenhouse.io/x/2", "company": "X", "title": "Gone"},
+         "open": False, "match": None, "added_at": "2026-11-18T10:00:00Z", "sent_resume": None},
+        {"job": {"id": "j1", "apply_url": "https://boards.greenhouse.io/y/1", "company": "Y", "title": "Analyst"},
+         "open": True, "match": 81, "added_at": "2026-11-17T10:00:00Z", "sent_resume": {"name": "Resume A"}},
+    ]
+    calls = []
+
+    def call(method, path, body=None, timeout=None):
+        calls.append((method, path, body))
+        if method == "GET":
+            return rows
+        if path.endswith("/gone"):
+            raise workit.WorkItError("404", 404)
+        if path.endswith("/refused"):
+            raise workit.WorkItError("api.workitjobs.ai: 500", 500)
+        return {}
+
+    monkeypatch.setattr(client, "call", call)
+    bridge = Bridge(board, client)
+    assert bridge.up_next() == [
+        {"url": "https://boards.greenhouse.io/y/1", "company": "Y", "title": "Analyst", "logo_url": None,
+         "company_domain": None, "id": "j1", "match": 81, "added_at": "2026-11-17T10:00:00Z", "open": True,
+         "resume": "Resume A"},
+        {"url": "https://boards.greenhouse.io/x/2", "company": "X", "title": "Gone", "logo_url": None,
+         "company_domain": None, "id": "j2", "match": None, "added_at": "2026-11-18T10:00:00Z", "open": False,
+         "resume": None},
+    ]
+    assert calls[0][:2] == ("GET", "/applicants/a-1/applications?stage=queued&scored=true")
+    assert bridge._jobs == {"https://boards.greenhouse.io/y/1": "j1"}  # an open one only, as queue() keeps them
+    calls.clear()
+    assert bridge.dequeue("j1") == {} and bridge.dequeue("j1", True) == {} and bridge.dequeue("gone") == {}
+    assert calls == [("DELETE", "/applicants/a-1/applications/j1", None),
+                     ("POST", "/applicants/a-1/applications", {"job_id": "j1"}),
+                     ("DELETE", "/applicants/a-1/applications/gone", None)]
+    assert "error" in bridge.dequeue("../jobs") and len(calls) == 3  # never sent
+    refused = bridge.dequeue("refused")
+    assert "500" not in refused["error"] and "Try again" in refused["error"]
+
+
 def test_save_job_saves_and_unsaves_on_workit_and_says_a_refusal_in_plain_words(board, monkeypatch):
     """Fault: Find jobs' bookmark calls another route than the website's (POST and DELETE /jobs/{id}/saved), sends a
     job id that isn't one into the path, or hands the page WorkIt's raw error."""

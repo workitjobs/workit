@@ -427,6 +427,48 @@ class Bridge:
         self._jobs |= {job["url"]: str(row["job"]["id"]) for job, row in zip(queued, rows, strict=True)}
         return queued
 
+    def up_next(self) -> list[dict] | dict:
+        """Auto Apply's Queue tab, as the website's Up Next reads it (`getRunApplications`): every job in the
+        student's queue on WorkIt, oldest first, as queue() names one, with its WorkIt `id`, its `match` (the Jobs
+        page's score; None when it can't be scored), when it was queued (`added_at`), whether its posting is still
+        `open`, and the name of the sent resume the student picked for it (`resume`, else None: the run picks). A
+        closed posting's job stays in, for the website's Posting Closed group. Or {error}."""
+        try:
+            rows = self._client.call(
+                "GET", f"/applicants/{self._client.applicant_id()}/applications?stage=queued&scored=true",
+                timeout=MATCHES_WAIT)  # scoring takes WorkIt a while, as for Find jobs
+        except workit.WorkItError as error:
+            return {"error": f"WorkIt Auto Apply couldn't read your queue ({error}). Paste a link instead."}
+        rows = list(reversed(rows))
+        jobs = company_site.fill([_job(row["job"]) for row in rows])
+        for job, row in zip(jobs, rows, strict=True):  # as queue() keeps them, for Start and Answer bank drafts
+            if row.get("open"):
+                self._queued[job["url"]] = {key: job[key] for key in QUEUED_JOB}
+                self._jobs[job["url"]] = str(row["job"]["id"])
+        return [job | {"id": str(row["job"]["id"]), "match": row.get("match"), "added_at": row.get("added_at"),
+                       "open": bool(row.get("open")), "resume": (row.get("sent_resume") or {}).get("name")}
+                for job, row in zip(jobs, rows, strict=True)]
+
+    def dequeue(self, job_id: str, queued: bool = False) -> dict:
+        """The Queue tab's Remove From Queue: the job leaves the student's queue on WorkIt (DELETE
+        .../applications/{id}, as the website's `dequeueJob`). With `queued`, its Undo: the job joins the queue's end
+        again (POST .../applications, `queueJob`). {} once done, a job already gone counting as done, or {error} in
+        plain words."""
+        if not re.fullmatch(r"[\w-]{1,64}", str(job_id)):
+            return {"error": "That job can't be changed."}
+        base = f"/applicants/{self._client.applicant_id()}/applications"
+        try:
+            if queued:
+                self._client.call("POST", base, {"job_id": str(job_id)})
+            else:
+                self._client.call("DELETE", f"{base}/{job_id}")
+        except workit.WorkItError as error:
+            if not queued and error.status == 404:
+                return {}
+            return {"error": "WorkIt couldn't put that job back in your queue. Try again in a moment." if queued else
+                    "WorkIt couldn't take that job out of your queue. Try again in a moment."}
+        return {}
+
     def applied(self) -> list[dict] | dict:
         """What the student applied to, on WorkIt (their Tracker's Applied, from any run or by hand), newest first,
         each as queue() names a job, with its `applied_at`; or {error}. The student page's Applied lists these
