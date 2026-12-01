@@ -656,6 +656,20 @@ of the router so the router stays the HTTP layer. Two extractors:
   66%, and the combined reading from 75.4% to 78.0%; every one of the 406
   words it joined was a real word. What it leaves: "618-650 -33 33" (digits)
   and lines plain mode splits differently.
+- **Characters a Word PDF stores under the wrong code are put back**
+  (2026-12-01, `text_extraction.repair_codes`), on a PDF's text only. Two
+  faults, each a fixed table: Calibri through Word's export stores glyph
+  numbers as rare letters ("SƵƌgeƌǇ ;Ϯ ŵŽŶƚhƐͿ" for "Surgery (2 months)",
+  "ϵϯϱϱ" for "9355"), changed only on a text holding three of the table's
+  codes or more, so a real Greek letter stays; and another export shifts
+  punctuation ("Children¶s", "³Top 100´", "20xx ± Present"), changed only
+  on a text with a letter, "¶" and a letter. A C1 control character where
+  a bullet was drawn is a bullet. Match the PDF's code point, not one that
+  looks like it: "ʹ" was typed as U+02B9 where the PDF has U+0374, and the
+  dates beside it stayed unread. On the 75 real resumes, 12 Seton Hall
+  samples read better and the combined reading went from 78.0% to 78.8%.
+  Not covered: two PDFs (51, 53) remap letters too ("AccoXnWanW" for
+  "Accountant"), with no table to go by.
 - **`extract_docx_text`** -- python-docx, iterating paragraphs and tables in
   document order. Restores bullet markers that Word stores as numbering
   properties. Deduplicates merged table cells.

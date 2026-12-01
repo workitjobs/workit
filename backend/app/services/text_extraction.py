@@ -50,7 +50,46 @@ def extract_pdf_text(data: bytes) -> str | None:
         return None
     use_plain = (_median_words_per_line(plain) >= MIN_MEDIAN_WORDS_PER_LINE
                  and count_sections(plain) > count_sections(layout))
-    return (plain if use_plain else layout) or None
+    return repair_codes(plain if use_plain else layout) or None
+
+
+# --- Characters a Word PDF stores under the wrong code (2026-12-01) ----------
+#
+# Some Word PDFs map a font's glyph numbers to the wrong characters, so the
+# text reads "SƵƌgeƌǇ ;Ϯ ŵŽŶƚhƐͿ" for "Surgery (2 months)" and "761-ϵϯϱϱ"
+# for "761-9355" (Calibri, through Word's own PDF export). Each code here
+# stood for one character on the real resumes (KAN-954's set: 56, 64, 66),
+# and none belongs in a US resume's text, but a real Greek letter might:
+# the table is used only on a page with three of its codes or more.
+_GLYPH_CODES = {
+    **{chr(0x03EC + n): str(n) for n in range(10)},  # Ϭ to ϵ: the digits
+    "Ǉ": "y", "Ƶ": "u", "ǁ": "w", "ǀ": "v", "ǆ": "x", "ǌ": "z", "ƌ": "r",
+    "Ž": "o", "Ŷ": "n", "Ɛ": "s", "ƚ": "t", "ŵ": "m", "Ɖ": "p",
+    "\u0355": ",", "\u0358": ".", "\u035b": "’", "\u035e": "“", "\u035f": "”",
+    "\u037e": "(", "Ϳ": ")", "\u0374": "–", "\u02b9": "–", "Λ": "@", "ͻ": "•",
+}
+_GLYPH_CODE_RE = re.compile("[" + "".join(_GLYPH_CODES) + "]")
+# Another Word export (Seton Hall's samples: 51, 52, 55, 58-62, 67-69) shifts
+# its punctuation: "Children¶s", "³Top 100´", "20xx ± Present",
+# "Association²Division". A letter, a pilcrow and a letter is no English
+# text, so it marks the fault; only then do the others change.
+_SHIFTED_MARK = re.compile(r"(?<=[A-Za-z])¶(?=[A-Za-z])")
+# C1 control characters, which some PDFs leave where a bullet was drawn
+_C1_RE = re.compile("[\x80-\x9f]")
+
+
+def repair_codes(text: str) -> str:
+    """`text` with the characters a Word PDF stored under the wrong codes put
+    back, where the text shows the fault."""
+    text = _C1_RE.sub("•", text)
+    if len(set(_GLYPH_CODE_RE.findall(text))) >= 3:
+        text = _GLYPH_CODE_RE.sub(lambda m: _GLYPH_CODES[m.group()], text)
+    if _SHIFTED_MARK.search(text):
+        text = _SHIFTED_MARK.sub("’", text)
+        text = re.sub(r"³([^´\n]{1,80})´", r"“\1”", text)
+        text = text.replace(" ± ", " – ")
+        text = re.sub(r"(?<=[A-Za-z])²(?=[A-Z])", "—", text)
+    return text
 
 
 def _median_words_per_line(text: str) -> float:
