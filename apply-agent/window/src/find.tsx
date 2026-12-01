@@ -56,6 +56,13 @@ const pages = new Map<string, JobDetail | Error>();
 // During a run (`joined`), Start applying adds the picks to it, and the queue's link is gone: the queue starts runs.
 // `open` goes to a job's to-do on home, by its key.
 export function Find({ app, v, open, queue, joined }: { app: App; v: View; open: (key: string) => void; queue?: () => void; joined?: (got: { added?: number; later?: number }) => void }) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const look = () => setScrolled(window.scrollY > 0);
+    look();
+    addEventListener("scroll", look, { passive: true });
+    return () => removeEventListener("scroll", look);
+  }, []);
   // Null until the student's saved preferences are read: the list opens under them, as the website's does.
   const [filters, setFilters] = useState<Filters | null>(kept.filters);
   const [sort, setSort] = useState<Sort>(kept.sort);
@@ -504,7 +511,9 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
   return (
     <div className="pb-24" onClickCapture={leaving}>
       {/* The search and filters stay in reach while the list scrolls under them, below the window's own header. */}
-      <div className="sticky top-(--bar) z-5 -mx-6 bg-app px-6 pt-3 pb-4">{header}</div>
+      {/* A hairline marks it once the list scrolls under it, as the website's feed header (feed-header.tsx): gone at
+          rest, where the list starts below it anyway. */}
+      <div className={cx("sticky top-(--bar) z-5 -mx-6 bg-app px-6 pt-3 pb-4 transition-shadow", scrolled && "shadow-[0_1px_0_var(--color-border)]")}>{header}</div>
       {notices}
       {/* No status row: while a list is read the skeleton (or the list before it, dimmed) holds its place, and only a
           long wait adds a line over it. */}

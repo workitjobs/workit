@@ -668,9 +668,10 @@ for a student, not from `dashboard_page.py`.
     link to its posting, and is never picked. Clear puts it back on.
   - **A card has the website's controls** (2026-12-01, the user's call: a
     card that looked like the website's but acted otherwise read as
-    broken). At its top right Not Interested (the prohibit glyph), Save
-    (the bookmark: `Bridge.save_job`, POST or DELETE `/jobs/{id}/saved`,
-    as the website's) and ⋯ with View on WorkIt; at its foot Tailor My
+    broken). At its top right Save (the bookmark: `Bridge.save_job`, POST
+    or DELETE `/jobs/{id}/saved`, as the website's) and ⋯ with View on
+    WorkIt and Share (the job's link copied, with a toast: the window has
+    no share sheet); at its foot Tailor My
     Resume, which opens Tailor on WorkIt in the student's browser, and the
     website's split Auto Apply button: Auto Apply picks the job for this
     window's run (Added once picked), and its arrow has Apply Manually, the
@@ -697,7 +698,7 @@ for a student, not from `dashboard_page.py`.
     checked before it goes in the path, a refusal in plain words) once,
     and keeps it while the page is loaded. It has the website's bar (the
     tabs Overview and Company, Tailor My Resume, the split Auto Apply
-    button), its header (logo, company and age, Not Interested, Save, ⋯,
+    button), its header (logo, company and age, Save, ⋯,
     the title, the six facts, the match tile with its reasons), Key
     Requirements with Hide, and the description in its sections
     (`posting.ts`, a copy of `description.tsx`'s and
@@ -719,7 +720,7 @@ for a student, not from `dashboard_page.py`.
     Filters, 2026-12-01). With no page foot under it, the AI usage bar is
     hidden while two panes show (`data-fills-window`, app.tsx's `Limit`);
     it shows on every other page and in Card View. **What differs from the
-    website:** no Ask Scout, Share or I Already Applied (WorkIt has them);
+    website:** no Ask Scout or I Already Applied (WorkIt has them);
     a Card View card still opens its job on WorkIt, as before, since only
     Split View has a job page here.
   - `Bridge.matches` passes on only the Jobs page's own filters
@@ -833,9 +834,13 @@ for a student, not from `dashboard_page.py`.
     run, and `Bridge.start` hands the picks into the run going
     (`Bridge._join`, `Dashboard.into`), as links sent in go; a run that
     takes no new links keeps them for the next run. The queue's link is
-    hidden then: the queue starts runs. The ✕ (Not interested) hides a card
-    on this page only: the website's Not Interested stores nothing yet
-    (`NOT_INTERESTED_LIVE` is off), so there is no route to send it to.
+    hidden then: the queue starts runs. **Not Interested is off**, as on
+    the website (`jobs-ui.tsx`'s `NOT_INTERESTED_LIVE`, the website's
+    `not-interested-button.tsx`, 2026-12-01): WorkIt stores nothing for it
+    yet, and the window's own hid a card on this page only. Its hiding
+    stays (a list kept from before still hides its jobs); turn the two
+    switches on together. The search and filter header draws a hairline
+    once the list scrolls under it, as the website's `feed-header.tsx`.
     "Paste a Link or Use Your Queue" opens the queue screen, and the rail's
     Jobs comes back. **It and Add My Top 5 are off for now** (`find.tsx`'s
     `PICK_SHORTCUTS`, 2026-12-01, the user's call): neither matched the

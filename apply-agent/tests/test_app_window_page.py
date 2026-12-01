@@ -1121,17 +1121,14 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         assert cards.count() == 100
         # The keyboard goes on from the first new job, whose title opens its own page on WorkIt.
         assert page.evaluate("document.activeElement.href") == "https://workitjobs.ai/jobs/j50"
-        # Back from another page, the same list, with no read, and the picks and the hidden jobs with it.
+        # Back from another page, the same list, with no read, and the picks with it. Not Interested is off, as on the
+        # website (jobs-ui.tsx's NOT_INTERESTED_LIVE): no card offers it.
         page.locator("[data-job=j5]").get_by_role("button", name="Auto Apply", exact=True).click()
-        page.locator("[data-job=j6] >> [aria-label^='Not Interested']").click()
+        assert page.locator("[aria-label^='Not Interested']").count() == 0
         rail(page, "Tracker").click()
         rail(page, "Jobs").click()
         page.wait_for_selector("[data-job=j99]", timeout=5000)
-        assert len(asked) == 2 and page.is_visible("text=1 job ready") and not page.is_visible("[data-job=j6]")
-        # A job hidden by mistake comes back.
-        page.click("text=Show the job you hid")
-        page.wait_for_selector("[data-job=j6]", timeout=5000)
-        page.locator("[data-job=j6] >> [aria-label^='Not Interested']").click()
+        assert len(asked) == 2 and page.is_visible("text=1 job ready")
         # Jobs saved on WorkIt, a click on its title away, leave the list as the student comes back, and the next page skips none.
         stages.update({"j7": "saved", "j8": "saved"})
         page.locator("[data-job=j7] >> h3 a").evaluate("a => a.addEventListener('click', e => e.preventDefault())")
@@ -1141,7 +1138,7 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         page.locator("[data-job=j5]").get_by_role("button", name="Added", exact=True).click()
         page.click("text=Load More Jobs")
         page.wait_for_selector("[data-job=j119]", timeout=5000)
-        assert cards.count() == 117 and page.is_visible("[data-job=j100]")  # 120, less 1 hidden and 2 saved
+        assert cards.count() == 118 and page.is_visible("[data-job=j100]")  # 120, less 2 saved
         stages.clear()
         asked[2:] = []
         # All Filters counts its draft, and Show reads the list under it.
@@ -1158,7 +1155,7 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         # Picks made and taken back are the filters there were: nothing is read for them.
         page.click("dialog button:has-text('Show')")
         page.wait_for_selector("dialog", state="detached", timeout=5000)
-        assert cards.count() == 117 and asked[2:] == []
+        assert cards.count() == 118 and asked[2:] == []
         # Words typed as the panel opens, which the search box takes meanwhile, are not lost by Show.
         page.fill("[aria-label='Search jobs']", "robots")
         page.click("[aria-label^='All Filters']")

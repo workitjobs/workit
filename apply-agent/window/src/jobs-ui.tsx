@@ -11,6 +11,7 @@ import {
   ClockIcon,
   ClockUserIcon,
   DotsThreeIcon,
+  ExportIcon,
   LightningIcon,
   MapPinIcon,
   MoneyIcon,
@@ -29,15 +30,43 @@ import { Button, cx, GLYPH, useDismiss } from "./ui.tsx";
 // Handed to a run that hasn't shown its stage yet.
 export const STARTING: RunStage = { words: "Starting", step: 1, tone: "working" };
 
+// Not Interested shows only once WorkIt can keep it, as on the website (not-interested-button.tsx's
+// NOT_INTERESTED_LIVE, off): until then a hidden job came back on the next read, and the website shows no such button
+// (2026-12-01, the user's call to match it). Turn the two on together.
+export const NOT_INTERESTED_LIVE = false;
+
+// The window is no secure page, so it has no navigator.clipboard: text is copied through a box and execCommand, as
+// live.tsx's copy does. False when the copy was refused.
+export function copyText(text: string): boolean {
+  const box = document.createElement("textarea");
+  box.value = text;
+  box.setAttribute("readonly", "");
+  box.style.position = "fixed";
+  box.style.opacity = "0";
+  document.body.append(box);
+  box.select();
+  const done = document.execCommand("copy");
+  box.remove();
+  return done;
+}
+
 // A job's bare glyphs, as the website's card and job page draw them (listing-card.tsx's headerAction, job-view.tsx's
 // JobCardActions): Not Interested, Save, then ⋯ with View on WorkIt (`more`; the Split View card has none). A press
 // on one never picks or opens the card it is on. `className` places them: over a Split View card's click layer, say.
 export function JobGlyphs({ job, saved, save, hide, more = true, className }: { job: Match; saved: boolean; save?: (job: Match, on: boolean) => void; hide: (job: Match) => void; more?: boolean; className?: string }) {
+  const [shared, setShared] = useState("");
+  useEffect(() => {
+    if (!shared) return;
+    const t = setTimeout(() => setShared(""), 2500);
+    return () => clearTimeout(t);
+  }, [shared]);
   return (
     <div className={cx("flex items-center gap-1", className)} onClick={(e) => e.stopPropagation()}>
-      <button title="Not interested" aria-label={`Not Interested in ${job.title}`} className={GLYPH} onClick={() => hide(job)}>
-        <ProhibitIcon className="size-4" />
-      </button>
+      {NOT_INTERESTED_LIVE && (
+        <button title="Not interested" aria-label={`Not Interested in ${job.title}`} className={GLYPH} onClick={() => hide(job)}>
+          <ProhibitIcon className="size-4" />
+        </button>
+      )}
       {save && (
         <button
           title={saved ? "Saved" : "Save"}
@@ -54,8 +83,18 @@ export function JobGlyphs({ job, saved, save, hide, more = true, className }: { 
           label={`More for ${job.title}`}
           trigger={<DotsThreeIcon className="size-4" weight="bold" />}
           triggerClass={GLYPH}
-          items={[{ label: "View on WorkIt", note: "The job's page, with its description, in your browser.", href: job.page, icon: <ArrowSquareOutIcon className="size-4" /> }]}
+          items={[
+            { label: "View on WorkIt", note: "The job's page, with its description, in your browser.", href: job.page, icon: <ArrowSquareOutIcon className="size-4" /> },
+            // The website's Share (job-more-menu.tsx): the device's share sheet where there is one, else the job's link
+            // copied with a toast. The window has no share sheet, so it copies.
+            { label: "Share", note: "Copy the job's link.", icon: <ExportIcon className="size-4" />, press: () => setShared(copyText(job.page) ? "Link copied." : "Couldn't copy the link.") },
+          ]}
         />
+      )}
+      {shared && (
+        <span role="status" className="rise fixed right-4 bottom-4 z-40 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">
+          {shared}
+        </span>
       )}
     </div>
   );
