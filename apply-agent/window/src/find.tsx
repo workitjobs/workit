@@ -48,6 +48,9 @@ const kept = {
 const firstPage = (page: MatchPage): List => ({ jobs: page.jobs, next: page.jobs.length, more: page.more, emptyBank: page.empty_bank, at: Date.now() });
 
 // How long "Finding jobs that fit you…" shows before the page says the first search is slow.
+// "Paste a Link or Use Your Queue" and "Add My Top 5" (2026-12-01): hidden till they are drawn to match the website's
+// Jobs page. The queue screen and topPicks stay; true brings both buttons back.
+const PICK_SHORTCUTS = false;
 const SLOW_MATCHES = 6_000;
 
 // During a run (`joined`), Start applying adds the picks to it, and the queue's link is gone: the queue starts runs.
@@ -273,19 +276,19 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
           {saveNote}
         </p>
       )}
-      {/* The window's own ways to pick, which the website's page has no need of, together at the list's head: the queue
-          and a pasted link (the queue screen), and the five best jobs at once. Quiet buttons in one row, so neither
-          hangs off the search box or sits alone on a line (2026-12-01). */}
-      {(!list || shown.length > 0 || queue) && !error && (
+      {/* The window's own ways to pick, which the website's page has no need of: the queue and a pasted link (the queue
+          screen), and the five best jobs at once. Off for now (PICK_SHORTCUTS, 2026-12-01, the user's call): neither
+          matches the website's page yet. Turned back on, they sit together here as quiet buttons. */}
+      {(!list || shown.length > 0) && !error && (
         <div className="mb-2 flex min-h-9 items-center justify-between gap-3 text-ink-meta">
           <span role="status">{!list && (!slow ? "Finding jobs that fit you…" : sort === "match" ? "Still scoring jobs against your experience. The first search can take up to a minute." : "Still reading the newest jobs.")}</span>
           <div className="flex items-center gap-2">
-            {queue && (
+            {PICK_SHORTCUTS && queue && (
               <Button size="sm" onClick={queue}>
                 <PlusIcon className="size-4" /> Paste a Link or Use Your Queue
               </Button>
             )}
-            {top.length > 0 && (
+            {PICK_SHORTCUTS && top.length > 0 && (
               <Button size="sm" onClick={() => setPicked(new Map([...picked, ...top.map((j): [string, Match] => [j.url, j])]))}>
                 <LightningIcon className="size-4" /> Add My Top 5
               </Button>

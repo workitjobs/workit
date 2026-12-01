@@ -3,7 +3,6 @@
 import {
   ArrowsDownUpIcon,
   ArrowsLeftRightIcon,
-  BackpackIcon,
   BuildingOfficeIcon,
   CalendarBlankIcon,
   CaretDownIcon,
@@ -11,20 +10,17 @@ import {
   ClockIcon,
   ClockUserIcon,
   LaptopIcon,
-  LightningIcon,
   MagnifyingGlassIcon,
   MapPinIcon,
   MoneyIcon,
   PlusIcon,
   SealCheckIcon,
-  SlidersHorizontalIcon,
   StampIcon,
   StepsIcon,
-  UserIcon,
   XIcon,
   type Icon,
 } from "@phosphor-icons/react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 
 import type { App, FilterName, FilterOptions, Filters, Sort } from "./bridge.ts";
 import {
@@ -51,10 +47,12 @@ import {
   type Option,
   type PayPer,
 } from "./find-view.ts";
-import { Button, GLYPH, cx, useDismiss } from "./ui.tsx";
+import { Button, cx, useDismiss } from "./ui.tsx";
 
 export const STYLE_ICON: Record<string, Icon> = { onsite: BuildingOfficeIcon, hybrid: ArrowsLeftRightIcon, remote: LaptopIcon };
-const LEVEL_ICON: Record<string, Icon> = { new_grad: BackpackIcon, experienced: SealCheckIcon };
+// The website's levelIcon (components/icons.tsx): steps for a new grad, as Experience Level's own glyph, a check badge
+// for someone experienced.
+const LEVEL_ICON: Record<string, Icon> = { new_grad: StepsIcon, experienced: SealCheckIcon };
 
 const NO_OPTIONS: FilterOptions = { locations: [], roles: [], start_terms: [] };
 const LOADING = "Loading…";
@@ -105,7 +103,7 @@ export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filt
       <Facet label="Location" Icon={MapPinIcon} count={filters.location?.length} disabled={!options.locations.length && !failed} className={STEPS.location}>
         {() => (failed ? retry : <Places options={options.locations} values={filters.location ?? []} set={(v) => pick("location", v)} />)}
       </Facet>
-      <Facet label="Role" Icon={UserIcon} count={(filters.role?.length ?? 0) + (filters.custom_role?.length ?? 0)} disabled={!options.roles.length && !filters.custom_role?.length && !failed} className={STEPS.role}>
+      <Facet label="Role" Icon={UserTieIcon} count={(filters.role?.length ?? 0) + (filters.custom_role?.length ?? 0)} disabled={!options.roles.length && !filters.custom_role?.length && !failed} className={STEPS.role}>
         {() => failed ? retry : (
           <Searched
             placeholder="Search roles"
@@ -165,7 +163,7 @@ export const ROW = "flex w-full cursor-pointer items-center justify-between gap-
 
 // A filter's button and the list it opens: a press outside or Escape closes it. A closed one with a pick takes the
 // brand tint. Applied's Sort is one too (tracker.tsx), so the two pages' Sorts are the same control.
-export function Facet({ label, name = label, Icon, count = 0, disabled, className, children }: { label: string; name?: string; Icon: Icon; count?: number; disabled?: boolean; className?: string; children: (close: () => void) => ReactNode }) {
+export function Facet({ label, name = label, Icon, count = 0, disabled, className, children }: { label: string; name?: string; Icon: Icon | ((props: { className?: string }) => ReactNode); count?: number; disabled?: boolean; className?: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -280,11 +278,12 @@ function Searched({ placeholder, empty, options, values, set, typed = [], setTyp
   );
 }
 
-// Every filter, as a draft until Show: its button counts the draft, and closing without it drops it. A <dialog>, so
-// Escape closes it and the page behind stays still.
+// Every filter, as a draft until Show: its button counts the draft, and closing without it drops it. The website's
+// panel (jobs/all-filters.tsx) in its frame (components/all-filters-dialog.tsx), drawn here with plain elements: the
+// window has no shadcn. A <dialog>, so Escape closes it and the page behind stays still.
 function AllFilters({ app, filters, options, loading, retry, close, apply }: { app: App; filters: Filters; options: FilterOptions; loading: boolean; retry: ReactNode; close: () => void; apply: (filters: Filters) => void }) {
   const [draft, setDraft] = useState(filters);
-  const [cleared, setCleared] = useState(0); // the salary boxes keep what is typed in them: Clear All makes them anew
+  const [cleared, setCleared] = useState(0); // the pickers keep what is typed in them: Clear All makes them anew
   const [count, setCount] = useState<{ of: string; jobs: number } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current?.showModal(), []);
@@ -306,7 +305,7 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
     return () => ((live = false), clearTimeout(t));
   }, [app, of]);
   const n = count?.of === of ? count.jobs : null;
-  const chips = (name: FilterName, list: Option[], icons: Record<string, Icon> = {}, one = false) =>
+  const chips = (name: FilterName, list: Option[], icons: Record<string, Glyph> = {}, one = false) =>
     list.map((o) => {
       const values = draft[name] ?? [];
       return (
@@ -315,43 +314,66 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
         </Chip>
       );
     });
+  // Role's picker holds the listed roles and the student's own typed ones, as the website's does (filter-query's
+  // roleValues): a typed role is "custom:" and its words, first in the list, and unticking it drops it.
+  const typed = draft.custom_role ?? [];
+  const roleValues = [...(draft.role ?? []), ...typed.map((r) => CUSTOM + r)];
+  const setRoles = (next: string[]) =>
+    setDraft((d) => ({ ...d, role: next.filter((v) => !v.startsWith(CUSTOM)), custom_role: next.filter((v) => v.startsWith(CUSTOM)).map((v) => v.slice(CUSTOM.length)) }));
   return (
     <dialog
       ref={dialog}
-      aria-label="All Filters"
+      aria-labelledby="all-filters-title"
       onClose={close}
       onMouseDown={(e) => e.target === dialog.current && close()}
-      className="m-auto max-h-[min(44rem,calc(100dvh-2rem))] w-[min(42rem,calc(100%-2rem))] rounded-card bg-panel p-0 text-ink shadow-lift backdrop:bg-ink/40 open:flex open:flex-col"
+      className={cx(
+        "m-auto max-h-[min(44rem,calc(100dvh-2rem))] w-full max-w-[calc(100%-2rem)] overflow-hidden rounded-xl bg-panel p-0 text-body text-ink ring-1 ring-ink/10 backdrop:bg-black/10 backdrop:backdrop-blur-xs open:flex open:flex-col sm:max-w-2xl",
+        PHOSPHOR,
+      )}
     >
-      <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-        <h2 className="text-subtitle">All Filters</h2>
-        <button aria-label="Close" className={cx(GLYPH, "-mr-1.5")} onClick={close}>
-          <XIcon className="size-4" />
+      <div className="flex items-center border-b border-border-subtle px-5 py-3.5 pr-12">
+        <h2 id="all-filters-title" className="text-title leading-tight">
+          All Filters
+        </h2>
+        {/* The dialog's corner Close (shadcn/dialog.tsx, an IconButton in its `row` place): 32px, a 16px cross. First
+            in the order, so it takes the focus as the panel opens rather than the Location field. */}
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={close}
+          className="absolute top-2 right-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-ink transition-[color,background-color,transform] duration-150 ease-out hover:bg-hover hover:text-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none active:scale-90"
+        >
+          <XIcon aria-hidden className="size-4" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-none px-5">
+      {/* overscroll-none: a fling past the end stops here instead of scrolling the page behind. A picker's list
+          measures the room it has inside this (data-panel-scroll). */}
+      <div data-panel-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-none px-5">
         {retry}
         <Section Icon={MapPinIcon} label="Location" first>
           <Picker
+            key={`places-${cleared}`}
+            label="Places"
             placeholder="Search a state or country"
             empty={loading ? LOADING : "No place by that name has jobs."}
             options={options.locations.map((o) => ({ value: o.code, label: o.label, nested: isState(o.code) }))}
             values={draft.location ?? []}
-            set={(v) => pick("location", v)}
+            onChange={(v) => pick("location", v)}
           />
         </Section>
-        <Section Icon={UserIcon} label="Role">
+        <Section Icon={UserTieIcon} label="Role">
           <Picker
+            key={`roles-${cleared}`}
+            label="Roles"
             placeholder="Search a role"
             empty={loading ? LOADING : "No role by that name."}
-            options={options.roles}
-            values={draft.role ?? []}
-            set={(v) => pick("role", v)}
-            typed={draft.custom_role ?? []}
-            setTyped={(v) => pick("custom_role", v)}
+            options={[...typed.map((r) => ({ value: CUSTOM + r, label: r })), ...options.roles]}
+            values={roleValues}
+            onChange={setRoles}
+            create={typed.length < CUSTOM_ROLES ? { label: (t) => `Add “${t}” as your own role`, onCreate: (t) => setRoles([...roleValues, CUSTOM + t]) } : undefined}
           />
         </Section>
-        <div className="grid grid-cols-2 gap-x-6">
+        <div className="grid gap-x-6 sm:grid-cols-2">
           <Section Icon={ClockUserIcon} label="Job Type">
             {chips("job_type", JOB_TYPE)}
           </Section>
@@ -369,47 +391,65 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
           </Section>
         </div>
         <Section Icon={MoneyIcon} label="Salary">
-          <Salary key={cleared} filters={draft} set={setDraft} />
+          <Salary key={`pay-${cleared}`} filters={draft} set={setDraft} />
         </Section>
-        <div className="grid grid-cols-2 gap-x-6">
+        <div className="grid gap-x-6 sm:grid-cols-2">
           <Section Icon={CalendarBlankIcon} label="Start Date">
             {options.start_terms.length ? (
               <Picker
+                key={`seasons-${cleared}`}
+                label="Start Dates"
                 placeholder="Search a season"
                 empty="No season by that name has jobs."
                 options={options.start_terms.map((t) => ({ value: t.value, label: seasonLabel(t.value) }))}
                 values={draft.start_term ?? []}
-                set={(v) => pick("start_term", v)}
+                onChange={(v) => pick("start_term", v)}
               />
             ) : (
               <p className="text-note text-ink-meta">{loading ? LOADING : "No start dates in the feed yet."}</p>
             )}
           </Section>
           <Section Icon={StampIcon} label="Visa">
-            {chips("visa", VISA)}
+            {chips("visa", VISA, {}, true)}
           </Section>
         </div>
-        <Section Icon={LightningIcon} label="Auto Apply">
-          {chips("auto_apply", [{ value: "true", label: "Auto Apply Supported" }])}
+        {/* Under the rail's Auto Apply glyph, as on the website. One chip: on, only the job postings Auto Apply can
+            fill; off, every job posting. */}
+        <Section Icon={LightningRoundedIcon} label="Auto Apply">
+          {chips("auto_apply", [{ value: "true", label: "Auto Apply Supported" }], {}, true)}
         </Section>
       </div>
-      <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
-        <Button tone="quiet" onClick={() => (setDraft({ ...NO_FILTERS, q: draft.q }), setCleared((c) => c + 1))}>
+      {/* The foot: Clear All a ghost button, Show a primary one, both the website's sm size (36px, 13px type). */}
+      <div className="flex items-center justify-between gap-3 border-t border-border-subtle px-5 py-3">
+        <button type="button" className={cx(BUTTON, "text-brand hover:text-brand-hover")} onClick={() => (setDraft({ ...NO_FILTERS, q: draft.q }), setCleared((c) => c + 1))}>
           Clear All
-        </Button>
-        <Button tone="primary" onClick={() => apply(ready)}>
+        </button>
+        <button type="button" className={cx(BUTTON, "bg-brand text-on-brand hover:bg-brand-hover focus-visible:ring-offset-2 active:bg-brand-active")} onClick={() => apply(ready)}>
           {n == null ? "Show Jobs" : `Show ${n.toLocaleString("en-US")} ${n === 1 ? "Job" : "Jobs"}`}
-        </Button>
+        </button>
       </div>
     </dialog>
   );
 }
 
-function Section({ Icon, label, first, children }: { Icon: Icon; label: string; first?: boolean; children: ReactNode }) {
+// The website's Button at its sm size (ui/button.tsx): 36px, 8px over and under 13px type and a 1px edge each variant
+// colours, pressing in to 98%.
+const BUTTON =
+  "inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border border-transparent px-3 py-2 text-label font-medium whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none active:scale-[0.98]";
+
+// The website draws each Phosphor glyph a touch heavier (globals.css, KAN-365): a 5-unit outline on its 256 grid, about
+// a 2px line. The window draws them at Phosphor's own weight, so the panel adds the outline inside itself.
+const PHOSPHOR = "[&_svg[viewBox='0_0_256_256']]:stroke-current [&_svg[viewBox='0_0_256_256']]:stroke-5 [&_svg[viewBox='0_0_256_256']]:[stroke-linejoin:round]";
+
+type Glyph = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+
+// One field's section (all-filters-dialog.tsx's FilterSection): its glyph and name over its options, ruled from the
+// one before.
+function Section({ Icon, label, first, children }: { Icon: Glyph; label: string; first?: boolean; children: ReactNode }) {
   return (
-    <section className={cx("py-4", !first && "border-t border-border")}>
-      <h3 className="mb-2.5 flex items-center gap-2 font-semibold">
-        <Icon className="size-4 text-ink-meta" />
+    <section className={cx("py-4", !first && "border-t border-border-subtle")}>
+      <h3 className="mb-2.5 flex items-center gap-2 text-body font-semibold text-ink">
+        <Icon aria-hidden className="size-4 shrink-0 text-ink-meta" />
         {label}
       </h3>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
@@ -417,65 +457,253 @@ function Section({ Icon, label, first, children }: { Icon: Icon; label: string; 
   );
 }
 
-function Chip({ pressed, press, Icon, children }: { pressed: boolean; press: () => void; Icon?: Icon; children: ReactNode }) {
+// The website's choice chip (ui/chip.tsx, through filter-controls.tsx's OptionChip): a 36px pill, 13px type and a 14px
+// glyph; pressed is the brand's tint. It presses to 96% and its colours ease over 150ms.
+const CHIP =
+  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-label font-medium whitespace-nowrap transition-[background-color,border-color,color,scale] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0";
+const CHIP_ON = "border-brand bg-brand-tint text-brand";
+
+function Chip({ pressed, press, Icon, children }: { pressed: boolean; press: () => void; Icon?: Glyph; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       onClick={press}
-      className={cx(
-        "flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-label",
-        pressed ? "border-brand bg-brand-tint text-brand" : "border-border-surface bg-panel text-ink-muted hover:border-ink-meta hover:text-ink",
-      )}
+      className={cx(CHIP, "cursor-pointer active:scale-96", pressed ? CHIP_ON : "border-border-surface bg-panel text-ink-muted hover:border-ink-meta hover:text-ink")}
     >
-      {Icon && <Icon className="size-3.5" />}
+      {Icon && <Icon aria-hidden className="size-3.5" />}
       {children}
     </button>
   );
 }
 
-// A search that opens its list under it, and what is picked as chips below, each with a cross. The list is in the
-// panel's flow, so none of it is cut off.
-function Picker(props: Parameters<typeof Searched>[0]) {
+// A typed role's value in Role's picker (the website's filter-query CUSTOM).
+const CUSTOM = "custom:";
+
+// The list's tallest (15rem), its shortest before it would rather open upward, and its gap from the field.
+const LIST_MAX = 240;
+const LIST_MIN = 120;
+const LIST_GAP = 8;
+
+type PickOption = Option & { nested?: boolean };
+
+// The website's SearchPicker (filter-controls.tsx): a search field, always shown, that opens a checklist floating
+// under it, and what is ticked as chips under the field, each with a cross. The list opens only from the field (a
+// press, typing or ArrowDown), stays open while options are ticked, and closes on Escape (which stops there, short of
+// closing the panel), on a press outside, or when focus leaves it.
+//
+// A combobox: focus stays in the field, Up and Down move the active option, Enter ticks it. A press on the field or the
+// list keeps focus in the field, so it never blurs the list shut. `create` adds what was typed when no option has that
+// name (Role: the student's own role), as the list's last row.
+function Picker({ label, placeholder, empty, options, values, onChange, create }: {
+  label: string;
+  placeholder: string;
+  empty: string;
+  options: PickOption[];
+  values: string[];
+  onChange: (values: string[]) => void;
+  create?: { label: (typed: string) => string; onCreate: (typed: string) => void };
+}) {
+  const id = useId();
+  const listId = `${id}-list`;
+  const optionId = (i: number) => `${id}-option-${i}`;
+  const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-  useDismiss(open, () => setOpen(false), [root]);
-  const { options, values, set, typed = [], setTyped, placeholder } = props;
-  const name = (value: string) => options.find((o) => o.value === value)?.label ?? value;
-  const picked = [...typed.map((role) => ({ label: role, off: () => setTyped?.(typed.filter((r) => r !== role)) })), ...values.map((v) => ({ label: name(v), off: () => set(values.filter((x) => x !== v)) }))];
+  const input = useRef<HTMLInputElement>(null);
+  const [place, setPlace] = useState({ above: false, height: LIST_MAX });
+
+  // Where the list fits: below the field, unless the panel's scroll area has less room there than above it (Start
+  // Date sits near the foot), and never taller than the room it has. Measured each time it opens.
+  useLayoutEffect(() => {
+    if (!open || !root.current) return;
+    const area = (root.current.closest("[data-panel-scroll]") ?? document.documentElement).getBoundingClientRect();
+    const field = root.current.getBoundingClientRect();
+    const below = area.bottom - field.bottom - LIST_GAP;
+    const above = field.top - Math.max(area.top, 0) - LIST_GAP;
+    const flip = below < LIST_MAX && above > below;
+    setPlace({ above: flip, height: Math.max(LIST_MIN, Math.min(LIST_MAX, flip ? above : below)) });
+  }, [open]);
+
+  const needle = search.trim().toLowerCase();
+  const byValue = new Map(options.map((o) => [o.value, o]));
+  const shown = needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
+  const typed = search.trim();
+  const canCreate = create != null && isRole(typed) && !options.some((o) => o.label.toLowerCase() === needle);
+  const rows = shown.length + (canCreate ? 1 : 0);
+  const current = Math.min(active, Math.max(rows - 1, 0));
+  const onCreateRow = canCreate && current === shown.length;
+  const createTyped = () => (create?.onCreate(typed), setSearch(""), setActive(0));
+  const toggle = (value: string) => onChange(toggled(values, value));
+  const openList = () => (setOpen(true), input.current?.focus());
+
+  // A press anywhere outside the field and its list closes it.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => root.current?.contains(e.target as Node) || setOpen(false);
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  // Keeps the active option in view as the arrows move it; only when it moves, so a wheel scroll isn't pulled back.
+  const activeId = optionId(current);
+  useEffect(() => {
+    if (open) document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
+  }, [open, activeId]);
+
   return (
-    <div
-      ref={root}
-      className="flex w-full flex-col gap-2.5"
-      // Escape shuts the list, not the panel around it.
-      onKeyDown={(e) => e.key === "Escape" && open && (e.preventDefault(), e.stopPropagation(), setOpen(false))}
-    >
-      {open ? (
-        <Searched {...props} />
-      ) : (
-        <button type="button" onClick={() => setOpen(true)} className="flex h-9 cursor-text items-center gap-2 rounded-control border border-border-control px-2.5 text-label text-ink-meta hover:border-ink-meta">
-          <MagnifyingGlassIcon className="size-4" />
+    <div className="flex w-full flex-col gap-2.5">
+      <div
+        ref={root}
+        className="relative"
+        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOpen(false)}
+        // Escape shuts the list, not the panel around it: preventDefault keeps the <dialog> from closing.
+        onKeyDown={(e) => e.key === "Escape" && open && (e.preventDefault(), e.stopPropagation(), setOpen(false))}
+      >
+        <label htmlFor={id} className="sr-only">
           {placeholder}
-          <CaretDownIcon className="ml-auto size-3" />
-        </button>
-      )}
-      {picked.length > 0 && (
-        <ul aria-label={`Picked: ${placeholder}`} className="flex flex-wrap gap-2">
-          {picked.map((p) => (
-            <li key={p.label} className="flex h-9 items-center gap-1 rounded-full border border-brand bg-brand-tint pr-1.5 pl-3.5 text-label text-brand">
-              {p.label}
-              <button type="button" aria-label={`Remove ${p.label}`} className="grid size-6 cursor-pointer place-items-center rounded-full hover:bg-brand-pale" onClick={p.off}>
-                <XIcon className="size-3.5" />
-              </button>
-            </li>
-          ))}
+        </label>
+        {/* Drawn as the website's every field: the control edge, a grey hover that stops at focus, and focus as one
+            brand edge. A press on its padding opens the list; a press on the caret opens it or, when open, closes it. */}
+        <div
+          onPointerDown={(e) => {
+            if (e.target === input.current) return;
+            e.preventDefault();
+            if ((e.target as Element).closest("[data-picker-toggle]") && open) setOpen(false);
+            else openList();
+          }}
+          className="flex h-9 cursor-text items-center gap-2 rounded-control border border-border-control bg-panel px-2.5 transition-colors duration-150 focus-within:border-brand focus-within:ring-1 focus-within:ring-brand hover:not-focus-within:border-ink-meta"
+        >
+          <MagnifyingGlassIcon aria-hidden className="size-4 shrink-0 text-ink-meta" />
+          <input
+            ref={input}
+            id={id}
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={open && rows > 0 ? optionId(current) : undefined}
+            autoComplete="off"
+            value={search}
+            placeholder={placeholder}
+            onChange={(e) => (setSearch(e.target.value), setActive(0), setOpen(true))}
+            onClick={() => setOpen(true)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                if (!open) return setOpen(true);
+                setActive(Math.min(Math.max(current + (e.key === "ArrowDown" ? 1 : -1), 0), rows - 1));
+              } else if (e.key === "Enter" && open && onCreateRow) {
+                e.preventDefault();
+                createTyped();
+              } else if (e.key === "Enter" && open && shown[current]) {
+                e.preventDefault();
+                toggle(shown[current].value);
+              }
+            }}
+            className="min-w-0 flex-1 bg-transparent text-body text-ink outline-none! placeholder:text-ink-meta"
+          />
+          <span data-picker-toggle aria-hidden className="-m-1.5 flex shrink-0 cursor-pointer p-1.5 text-ink-meta transition-colors duration-150 hover:text-ink">
+            <CaretDownIcon className={cx("size-4 transition-transform duration-150", open && "rotate-180")} />
+          </span>
+        </div>
+        {open && (
+          <div
+            id={listId}
+            role="listbox"
+            aria-multiselectable="true"
+            aria-label={label}
+            onPointerDown={(e) => e.preventDefault()}
+            style={{ maxHeight: place.height }}
+            className={cx(
+              "absolute inset-x-0 z-20 flex flex-col overflow-y-auto overscroll-none rounded-md bg-panel p-1 shadow-md ring-1 ring-ink/10",
+              place.above ? "bottom-full mb-1" : "top-full mt-1",
+            )}
+          >
+            {shown.length === 0 && !canCreate ? (
+              <p className="px-2 py-1.5 text-note text-ink-meta">{empty}</p>
+            ) : (
+              <>
+                {shown.map((o, i) => {
+                  // Indented under its parent (a state under its country), unless a search has pulled it out of order.
+                  const nested = o.nested && !needle;
+                  const checked = values.includes(o.value);
+                  return (
+                    <div
+                      key={o.value}
+                      id={optionId(i)}
+                      role="option"
+                      aria-selected={checked}
+                      onClick={() => toggle(o.value)}
+                      onPointerMove={() => i !== current && setActive(i)}
+                      className={cx(
+                        "flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1.5 pr-2 text-left text-body",
+                        i === current && "bg-hover",
+                        nested ? "pl-7" : "pl-2",
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className={cx("flex size-4 shrink-0 items-center justify-center rounded-[4px] border text-on-brand transition-colors", checked ? "border-brand bg-brand" : "border-ink-meta")}
+                      >
+                        <CheckIcon className={cx("size-3.5", !checked && "opacity-0")} />
+                      </span>
+                      <span className={cx("min-w-0 flex-1 truncate", !nested && "font-medium")}>{o.label}</span>
+                    </div>
+                  );
+                })}
+                {canCreate && (
+                  <div
+                    id={optionId(shown.length)}
+                    role="option"
+                    aria-selected={false}
+                    onClick={createTyped}
+                    onPointerMove={() => current !== shown.length && setActive(shown.length)}
+                    className={cx(
+                      "flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1.5 pr-2 pl-2 text-left text-body font-medium text-brand-ink",
+                      onCreateRow && "bg-hover",
+                      shown.length > 0 && "mt-1 border-t border-border-subtle",
+                    )}
+                  >
+                    <PlusIcon aria-hidden className="size-4 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{create.label(typed)}</span>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {values.length > 0 && (
+        <ul aria-label={`Picked ${label}`} className="flex flex-wrap gap-2">
+          {values.map((value) => {
+            const name = byValue.get(value)?.label ?? value;
+            // The website's RemovableChip: a pressed chip whose cross is the button, named for what it removes.
+            return (
+              <li key={value}>
+                <span className={cx(CHIP, CHIP_ON, "gap-1 pr-1.5")}>
+                  {name}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${name}`}
+                    onClick={() => toggle(value)}
+                    className="flex size-6 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 hover:bg-brand/10 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none active:scale-90"
+                  >
+                    <XIcon aria-hidden className="size-3.5" />
+                  </button>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
   );
 }
 
-// Pay as a range in US dollars, by the hour or the year: presets fill the minimum, the boxes take any figures.
+// Pay as a range in US dollars, by the hour or the year (the website's SalaryPicker): a row of presets for each unit
+// fills the minimum and leaves the maximum open; the fields take any figures, and the toggle says what they are per.
 function Salary({ filters, set }: { filters: Filters; set: (filters: Filters) => void }) {
   const id = useId();
   const [min, setMin] = useState(filters.min_pay?.[0] ?? "");
@@ -486,15 +714,29 @@ function Salary({ filters, set }: { filters: Filters; set: (filters: Filters) =>
     setMin(low), setMax(high), setPer(unit);
     set(withPay(filters, payTyped(low), payTyped(high), unit));
   };
-  const box = (label: string, value: string, type: (text: string) => void, example: string) => (
-    <span className="flex h-9 w-36 items-center gap-1 rounded-control border border-border-control px-2.5 focus-within:border-brand">
+  // A dollar figure: "$" before it and its unit after, inside one field, so it reads as "$ 30 /hr".
+  const field = (label: string, value: string, type: (text: string) => void, example: string) => (
+    <div className="flex h-9 w-36 items-center gap-1 rounded-md border border-border px-2.5 text-body focus-within:ring-2 focus-within:ring-brand">
       <label htmlFor={`${id}-${label}`} className="sr-only">
         {label}
       </label>
-      <span className="text-ink-meta">$</span>
-      <input id={`${id}-${label}`} inputMode="decimal" value={value} placeholder={example} onChange={(e) => type(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none!" />
-      <span className="text-ink-meta">/{per === "hour" ? "hr" : "yr"}</span>
-    </span>
+      <span aria-hidden className="text-ink-meta">
+        $
+      </span>
+      <input
+        id={`${id}-${label}`}
+        type="number"
+        inputMode="decimal"
+        min={1}
+        value={value}
+        placeholder={example}
+        onChange={(e) => type(e.target.value)}
+        className="min-w-0 flex-1 [appearance:textfield] bg-transparent text-ink tabular-nums outline-none! placeholder:text-ink-meta [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      <span aria-hidden className="text-note text-ink-meta">
+        {per === "hour" ? "/hr" : "/yr"}
+      </span>
+    </div>
   );
   return (
     <div className="flex w-full flex-col gap-3">
@@ -512,16 +754,96 @@ function Salary({ filters, set }: { filters: Filters; set: (filters: Filters) =>
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-2">
-        {box("Minimum Pay", min, (text) => change(text, max, per), per === "hour" ? "30" : "80000")}
-        <span className="text-ink-meta">–</span>
-        {box("Maximum Pay", max, (text) => change(min, text, per), per === "hour" ? "50" : "120000")}
-        {(["hour", "year"] as const).map((unit) => (
-          <Chip key={unit} pressed={per === unit} press={() => change(min, max, unit)}>
-            {unit === "hour" ? "/hr" : "/yr"}
-          </Chip>
-        ))}
+        {field("Minimum Pay", min, (text) => change(text, max, per), per === "hour" ? "30" : "80000")}
+        <span aria-hidden className="text-ink-meta">
+          –
+        </span>
+        {field("Maximum Pay", max, (text) => change(min, text, per), per === "hour" ? "50" : "120000")}
+        {/* The figures stay; only what they are per changes. */}
+        <Segmented
+          label="Pay Unit"
+          options={[
+            { value: "hour", label: "/hr", name: "Per hour" },
+            { value: "year", label: "/yr", name: "Per year" },
+          ]}
+          value={per}
+          pick={(unit) => change(min, max, unit as PayPer)}
+        />
       </div>
     </div>
+  );
+}
+
+// The website's SegmentedToggle at its sm size (ui/segmented-control.tsx): a 36px grey track and a white thumb that
+// slides to the choice. One stop in the Tab order; Left and Right move between the options, as Base UI's group does.
+function Segmented({ label, options, value, pick }: { label: string; options: { value: string; label: string; name: string }[]; value: string; pick: (value: string) => void }) {
+  const at = options.findIndex((o) => o.value === value);
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="relative isolate grid w-fit auto-cols-fr grid-flow-col rounded-full bg-ink/5 p-0.5 inset-ring inset-ring-border-surface"
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const buttons = [...e.currentTarget.querySelectorAll("button")];
+        const from = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        buttons[(from + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+      }}
+    >
+      <span
+        aria-hidden
+        style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${Math.max(at, 0) * 100}%)`, opacity: at < 0 ? 0 : 1 }}
+        className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full bg-panel shadow-[0_1px_2px_rgb(18_26_40/0.08),0_2px_8px_rgb(18_26_40/0.08)] transition-[transform,opacity] duration-300 ease-glide"
+      />
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === value}
+          aria-label={o.name}
+          tabIndex={o.value === value || at < 0 ? 0 : -1}
+          onClick={() => o.value !== value && pick(o.value)}
+          className={cx(
+            "relative z-10 flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-note font-medium whitespace-nowrap transition-[color,transform] duration-200 ease-glide select-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none active:scale-[0.96]",
+            o.value === value ? "text-ink" : "text-ink-meta hover:text-ink",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Glyphs Phosphor lacks, as the website draws them (custom-icons.tsx) on a 24 grid at its regular stroke of 2. Copied:
+// change them with the website's.
+function CustomGlyph({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      {children}
+    </svg>
+  );
+}
+
+// Auto Apply's mark: Phosphor's Lightning has sharp tips, and this bolt rounds them (app.tsx draws the rail's copy).
+function LightningRoundedIcon({ className }: { className?: string }) {
+  return (
+    <CustomGlyph className={className}>
+      <path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z" />
+    </CustomGlyph>
+  );
+}
+
+// A role, the job a person does (the website's RoleIcon): someone in a suit and tie.
+function UserTieIcon({ className }: { className?: string }) {
+  return (
+    <CustomGlyph className={className}>
+      <circle cx="12" cy="5.5" r="3.25" />
+      <path d="M4 22v-1.5a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7V22" />
+      <path d="M10.5 13.5h3l-.75 2.25h-1.5z" />
+      <path d="M11.25 15.75 9.5 19.75 12 22l2.5-2.25-1.75-4z" />
+    </CustomGlyph>
   );
 }
 

@@ -788,9 +788,12 @@ for a student, not from `dashboard_page.py`.
     on this page only: the website's Not Interested stores nothing yet
     (`NOT_INTERESTED_LIVE` is off), so there is no route to send it to.
     "Paste a Link or Use Your Queue" opens the queue screen, and the rail's
-    Jobs comes back. It and Add My Top 5 sit together as quiet buttons at
-    the list's head (2026-12-01): one hung off the search box and the other
-    sat alone on a line. A window with no `matches` keeps Add jobs and the
+    Jobs comes back. **It and Add My Top 5 are off for now** (`find.tsx`'s
+    `PICK_SHORTCUTS`, 2026-12-01, the user's call): neither matched the
+    website's Jobs page, which has no such buttons. The queue screen and
+    `topPicks` stay; the queue screen is reached only by a window with no
+    `matches` meanwhile. Two page tests wait on them (a skip and a note in
+    `test_app_window_page.py`). A window with no `matches` keeps Add jobs and the
     queue screen.
 - **Add jobs (decided, stories 33 and 41).** The header's Add jobs shows
   whenever no run is going (`addsJobs`) and is hidden during a run, because

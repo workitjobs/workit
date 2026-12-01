@@ -4,6 +4,7 @@ on a Mac, not in CI."""
 
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import sync_playwright
 from test_app_window import JPEG, OneFrame
 
@@ -104,10 +105,9 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         assert first_run.is_visible("text=Try Again") and not first_run.is_visible("text=Set Up")
         assert "Now: Turn on Developer mode." in first_run.text_content("details")  # folded, still there
         rail(queue, "Jobs").click(timeout=5000)
-        queue.click("text=Paste a Link or Use Your Queue")  # the queue is a click away from Find jobs
-        queue.wait_for_selector("text=What should we apply to?", timeout=5000)
-        queue.wait_for_selector("text=Intern", timeout=5000)
-        assert queue.is_visible("text=Start applying to 1 job")
+        # The queue screen's way in from Find jobs is off for now (find.tsx's PICK_SHORTCUTS, 2026-12-01). Turned back
+        # on, these come back: click "Paste a Link or Use Your Queue", then wait for "What should we apply to?" and
+        # "Intern", and see "Start applying to 1 job".
         # The Usage cap in words, never in tokens.
         queue.wait_for_selector("text=You're close to today's limit.", timeout=5000)
         assert "72" not in queue.inner_text("main")
@@ -539,6 +539,7 @@ def test_the_applied_table_searches_sorts_and_keeps_report_a_problem_in_a_rows_m
     assert errors == []
 
 
+@pytest.mark.skip(reason="The queue screen has no way in from Find jobs for now (find.tsx's PICK_SHORTCUTS, 2026-12-01).")
 def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initials(monkeypatch):
     """Fault: a broken image in a queue row, or the initials kept when the scraper's logo loads (KAN-871)."""
     import base64
@@ -1146,12 +1147,12 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         # All Filters counts its draft, and Show reads the list under it.
         page.click("[aria-label^='All Filters']")
         # A row ticks by its words, pressed and let go as a hand does, and a chip pressed beside an open list takes.
-        page.click("dialog >> text=Search a role")
-        page.click("dialog label >> text=Data Engineer", delay=120)
+        page.click("dialog input[placeholder='Search a role']")
+        page.click("dialog [role=option] >> text=Data Engineer", delay=120)
         page.wait_for_selector("dialog >> [aria-label='Remove Data Engineer']", timeout=5000)
         page.click("dialog button:has-text('Hybrid')", delay=120)
         assert page.get_attribute("dialog button:has-text('Hybrid')", "aria-pressed") == "true"
-        assert not page.is_visible("dialog input[placeholder='Search a role']")
+        assert not page.is_visible("dialog [role=listbox]")  # the list shut, the search field stays, as the website's
         page.click("dialog button:has-text('Hybrid')")
         page.click("dialog >> [aria-label='Remove Data Engineer']")
         # Picks made and taken back are the filters there were: nothing is read for them.
@@ -1386,7 +1387,7 @@ def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_wo
                 page.wait_for_selector("dialog >> text=Loading…", timeout=5000)
                 assert not page.is_visible("text=No start dates in the feed yet.")
                 page.evaluate("land()")
-                page.wait_for_selector("dialog >> text=Search a season", timeout=5000)
+                page.wait_for_selector("dialog input[placeholder='Search a season']", timeout=5000)
                 page.keyboard.press("Escape")
                 bank["empty"] = False
                 page.evaluate("dispatchEvent(new Event('focus'))")
