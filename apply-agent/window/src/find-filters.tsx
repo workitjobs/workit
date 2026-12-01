@@ -348,7 +348,10 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
       </div>
       {/* overscroll-none: a fling past the end stops here instead of scrolling the page behind. A picker's list
           measures the room it has inside this (data-panel-scroll). */}
-      <div data-panel-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-none px-5">
+      {/* Sized by its content and shrunk to the panel's most (flex-auto, never flex-1): the dialog has no height of its own,
+          and WebKit, which draws the app's window, gave a basis-0 body none, so the panel opened as its title and foot
+          alone (2026-12-01). Chromium sized it from its content either way. */}
+      <div data-panel-scroll className="min-h-0 flex-auto overflow-y-auto overscroll-none px-5">
         {retry}
         <Section Icon={MapPinIcon} label="Location" first>
           <Picker
