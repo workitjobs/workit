@@ -1,5 +1,5 @@
 // The window: one screen that answers "what do I do now?".
-import { ArrowClockwiseIcon, ArrowSquareOutIcon, CheckCircleIcon, CheckIcon, CursorClickIcon, type Icon, LightningIcon, ListChecksIcon, MagnifyingGlassIcon, NotebookIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowSquareOutIcon, BriefcaseIcon, CheckCircleIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, type Icon, LightningIcon, ListChecksIcon, NotebookIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { AccountMenu } from "./account.tsx";
@@ -18,6 +18,7 @@ import { Applied } from "./tracker.tsx";
 import { Button, GLYPH, Logo, cx, pressed, useNow, ChromeNotice } from "./ui.tsx";
 import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working, appliedJobs, chromeMissing } from "./view.ts";
 import { said } from "./words.ts";
+import { WorkItLogo } from "./workit-logo.tsx";
 
 type Fail = (message: string) => void;
 type Page = "home" | "progress" | "applied" | "add" | "find" | "answers" | "todos" | "settings";
@@ -116,45 +117,38 @@ export function App({ bridge }: { bridge: Bridge }) {
         </a>
       )}
       {/* A form open over the page has every press and key: Tab never reaches a button behind it. */}
-      <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 max-lg:gap-2 bg-app/90 pr-5 pl-(--lights) inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
-        <button className="flex cursor-pointer items-center gap-2.5 text-subtitle whitespace-nowrap" onClick={() => setPage(main)}>
-          <span className="grid size-6.5 place-items-center rounded-control bg-brand text-body text-on-brand">W</span>
-          WorkIt Auto Apply
+      {/* The window's one bar (title_bar.py): the Mac's buttons, then WorkIt's logo, and at its end the Safety level
+          and the account. The pages are on the rail under it (2026-11-30, the user's call: the website's rail and its
+          names, not tabs in the bar). The bar runs the window's whole width, since the Mac's buttons are on its line. */}
+      <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 bg-app/90 pr-5 pl-(--lights) inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
+        <button aria-label="WorkIt Auto Apply: Home" className="flex cursor-pointer items-center gap-2.5 rounded-control" onClick={() => setPage(main)}>
+          <WorkItLogo className="!h-[22px]" />
+          <span className="text-label whitespace-nowrap text-ink-meta">Auto Apply</span>
         </button>
-        <Mode app={app} settings={settings} />
-        {/* With the developer's To-dos, a window below the default width has no room for the icons too. */}
-        <nav className={cx("ml-auto flex items-center gap-1 max-lg:gap-0", todosOn && "max-xl:[&_svg]:hidden")}>
-          <Tab icon={LightningIcon} on={page === "progress"} press={() => setPage("progress")}>
-            Apply
-          </Tab>
-          {findsJobs(!!app.start, !!app.matches) && (
-            <Tab icon={MagnifyingGlassIcon} on={first && finds} press={() => setPage("find")}>
-              Find jobs
-            </Tab>
-          )}
-          {addsJobs(v, !!app.start) && !app.matches && !first && (
-            <Tab icon={PlusIcon} press={add}>
-              Add jobs
-            </Tab>
-          )}
-          {(!first || app.applied) && (
-            <Tab icon={CheckCircleIcon} on={page === "applied"} press={() => setPage(page === "applied" ? main : "applied")}>
-              Applied
-            </Tab>
-          )}
-          <Tab icon={NotebookIcon} on={page === "answers"} press={() => setPage(page === "answers" ? main : "answers")}>
-            Answers
-          </Tab>
-          {todosOn && (
-            <Tab icon={ListChecksIcon} on={page === "todos"} press={() => setPage(page === "todos" ? main : "todos")}>
-              To-dos
-            </Tab>
-          )}
-        </nav>
-        <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} running={v.running} fail={setToast} />
+        <div className="ml-auto flex items-center gap-3">
+          <Mode app={app} settings={settings} />
+          <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} running={v.running} fail={setToast} />
+        </div>
       </header>
+      <div className="flex">
+        {/* The website's rail (frontend/src/components/app-sidebar.tsx, variant "rail"; seeker-sidebar.tsx's names):
+            88px, the width of the Mac's buttons above it, so the bar's logo and the rail start on one line. */}
+        <aside inert={!!looked} className="sticky top-(--bar) h-[calc(100dvh-var(--bar))] w-22 shrink-0 overflow-y-auto border-r border-border bg-panel [scrollbar-width:none]">
+          <nav aria-label="WorkIt Auto Apply">
+            <Rail
+              rows={[
+                ...(findsJobs(!!app.start, !!app.matches) ? [{ key: "jobs", label: "Jobs", icon: BriefcaseIcon, on: first && finds, press: () => setPage("find") }] : []),
+                { key: "auto", label: "Auto Apply", icon: LightningIcon, on: !(first && finds) && page !== "applied" && page !== "answers" && page !== "todos" && page !== "settings", press: () => setPage("progress"), badge: v.todo.length },
+                ...(addsJobs(v, !!app.start) && !app.matches && !first ? [{ key: "add", label: "Add Jobs", icon: PlusIcon, press: add }] : []),
+                ...(!first || app.applied ? [{ key: "tracker", label: "Tracker", icon: ListChecksIcon, on: page === "applied", press: () => setPage("applied") }] : []),
+                { key: "answers", label: "Answers", icon: NotebookIcon, on: page === "answers", press: () => setPage("answers") },
+                ...(todosOn ? [{ key: "todos", label: "To-dos", icon: CheckSquareIcon, on: page === "todos", press: () => setPage("todos") }] : []),
+              ]}
+            />
+          </nav>
+        </aside>
       {/* Every page fills the window, at one width. */}
-      <main id="content" tabIndex={-1} inert={!!looked} className={cx("flex flex-col px-6 pb-16 outline-none!", first && finds ? "pt-3" : "pt-10")}>
+      <main id="content" tabIndex={-1} inert={!!looked} className={cx("flex min-w-0 flex-1 flex-col px-6 pb-16 outline-none!", first && finds ? "pt-3" : "pt-10")}>
         <Limit usage={usage} run={state?.run} />
         {lost && (
           <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
@@ -179,27 +173,45 @@ export function App({ bridge }: { bridge: Bridge }) {
           <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} add={app.queue && addsJobs(v, !!app.start) ? add : undefined} applied={() => setPage("applied")} />
         )}
       </main>
+      </div>
       {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
       {toast && <div role="alert" className="rise fixed right-4 bottom-4 z-40 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">{toast}</div>}
     </div>
   );
 }
 
-// A page's tab in the top bar, drawn as the website's menu items (frontend/src/components/side-nav.tsx). One weight, so
-// opening a page never moves the other tabs.
-function Tab({ icon: Glyph, on, press, children }: { icon: Icon; on?: boolean; press: () => void; children: string }) {
+// The rail's tiles, as the website's (app-sidebar.tsx's RAIL_BUTTON): a 64px tile, a 24px glyph over its 12px name, the
+// current one on the brand's tint in brand ink. A count sits on the glyph's corner (the website's queue badge): the
+// to-dos waiting on Auto Apply. None at 0.
+type RailRow = { key: string; label: string; icon: Icon; on?: boolean; press: () => void; badge?: number };
+function Rail({ rows }: { rows: RailRow[] }) {
   return (
-    <button
-      aria-current={on ? "page" : undefined}
-      onClick={press}
-      className={cx(
-        "inline-flex h-9 cursor-pointer items-center gap-2 rounded-control px-3 font-medium whitespace-nowrap transition active:scale-98 max-lg:gap-1 max-lg:px-2",
-        on ? "bg-brand-tint text-brand" : "text-ink-muted hover:bg-hover hover:text-ink",
-      )}
-    >
-      <Glyph aria-hidden className="size-4.5 shrink-0" />
-      {children}
-    </button>
+    <ul className="flex flex-col gap-1 px-2 py-2">
+      {rows.map(({ key, label, icon: Glyph, on, press, badge }) => (
+        <li key={key}>
+          <button
+            type="button"
+            onClick={press}
+            aria-current={on ? "page" : undefined}
+            className={cx(
+              "flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-control px-1 text-center text-note leading-3.5 font-medium transition-colors",
+              on ? "bg-brand-tint text-brand-ink" : "text-ink hover:bg-hover",
+            )}
+          >
+            <span className="relative inline-flex">
+              <Glyph aria-hidden className="size-6" weight={on ? "fill" : "regular"} />
+              {!!badge && (
+                <span className="absolute -top-2 -right-3 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none font-semibold text-on-brand tabular-nums">
+                  {badge > 99 ? "99+" : badge}
+                  <span className="sr-only"> waiting on you</span>
+                </span>
+              )}
+            </span>
+            {label}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
