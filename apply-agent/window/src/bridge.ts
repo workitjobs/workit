@@ -36,6 +36,15 @@ export type Match = Queued & {
   start_term?: string | null;
   posted_at?: string | null;
 };
+// One job's page, for Find jobs' Split View (app_window.Bridge.job): the website's job page's text, what the job asks
+// for (Key Requirements) and WorkIt's notes on its company (the Company tab), each empty when WorkIt has none.
+export type Requirement = { kind: string; summary: string | null; evidence: string; importance: "required" | "preferred" | "stated" };
+export type JobDetail = {
+  description: string | null;
+  min_years_experience: number | null;
+  requirements: Requirement[];
+  company: { website: string | null; facts: { category: string; fact: string; url: string }[] } | null;
+};
 // A page of Find jobs. `empty_bank`: nothing to score against, so Best Match is the newest first.
 export type MatchPage = { jobs: Match[]; more: boolean; empty_bank: boolean };
 // The Jobs page's filters Find jobs passes on, each a list of the values the website's own URL carries.
@@ -115,6 +124,7 @@ export type App = Partial<{
   stages(): Promise<Record<string, string>>; // each of the student's applications on WorkIt: its stage, by job id
   // Save a job on WorkIt, or take it out of saved (the website's bookmark): {stage}, {}, or {error}.
   save_job(jobId: string, saved: boolean): Promise<{ stage?: string; error?: string }>;
+  job(jobId: string): Promise<JobDetail>; // one job's page, for Split View
   saved_filters(): Promise<SavedFilters>;
   filter_options(): Promise<FilterOptions>;
   count_matches(filters: Filters): Promise<{ jobs: number }>;
@@ -195,7 +205,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

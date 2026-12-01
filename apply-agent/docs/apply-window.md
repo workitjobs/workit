@@ -677,9 +677,51 @@ for a student, not from `dashboard_page.py`.
     posting in the student's browser. **What still differs:** Auto Apply
     picks for the pick bar's Start applying, not the WorkIt queue; the
     title and View on WorkIt open the job's page on WorkIt (`page`), which
-    has its description and Scout. There is no job page in the window and
-    no split view. A Save WorkIt refuses goes back, with a line that says
-    so.
+    has Scout. A Save WorkIt refuses goes back, with a line that says so.
+    The controls are drawn once (`jobs-ui.tsx`) for both views.
+  - **Card View and Split View, as the website's** (2026-12-01, the
+    user's call; `find.tsx`'s `ViewSwitch`, `job-view.tsx`). The search
+    row ends in the website's switch: two glyphs on its segmented track,
+    named by their tooltips, Card View (rows) and Split View (a sidebar).
+    The search is the website's 320px at most. The choice is kept on this
+    computer (`localStorage` `workit-jobs-view`, the website's cookie
+    name, `find-view.ts`'s `readView`), read in a `try`: storage that
+    throws opens Card View. Split View is the website's frame
+    (`jobs-rail.tsx`): the header over one edged panel to the window's
+    foot, the list of compact cards down its left (20rem to 34rem, what
+    the job's 48rem leaves) and the open job's page beside it, each pane
+    scrolling on its own; the list's first job is open until another is
+    pressed. The open card is edged in brand over its tint, the others in
+    `border-surface`. A job's page reads `Bridge.job` (`GET /jobs/{id}`,
+    `/requirements`, `/company`, the website's job page's reads; the id
+    checked before it goes in the path, a refusal in plain words) once,
+    and keeps it while the page is loaded. It has the website's bar (the
+    tabs Overview and Company, Tailor My Resume, the split Auto Apply
+    button), its header (logo, company and age, Not Interested, Save, ⋯,
+    the title, the six facts, the match tile with its reasons), Key
+    Requirements with Hide, and the description in its sections
+    (`posting.ts`, a copy of `description.tsx`'s and
+    `key-requirements.tsx`'s rules). Auto Apply there picks the job for
+    this window's run, as a card's does; a run's stage shows on the
+    compact card and in the page's bar, with its button to the to-do.
+    **Two panes need 984px of window** (`TWO_PANES`): the website's
+    `@4xl/main` is 56rem of its column, and the window's column is the
+    window less its 88px rail. It is a media query, not a container one:
+    a container's containment made the column the containing block of the
+    pick bar, which is fixed to the window. Narrower (the 900px smallest
+    window), Split View is the list alone in one white card, and a job
+    opens by itself with Back, which goes back to where the list was. At
+    the default 1280px the list is 376px, so each compact card shows its
+    ring alone under Save (the website's below 26rem of card). **The frame
+    is held to the height under the window's bar, and each pane's height
+    comes from `absolute inset-0`**, never a flex basis of 0 in a column:
+    WebKit, which draws the app, gave such a child no height (All
+    Filters, 2026-12-01). With no page foot under it, the AI usage bar is
+    hidden while two panes show (`data-fills-window`, app.tsx's `Limit`);
+    it shows on every other page and in Card View. **What differs from the
+    website:** no Ask Scout, Share or I Already Applied (WorkIt has them);
+    a Card View card still opens its job on WorkIt, as before, since only
+    Split View has a job page here.
   - `Bridge.matches` passes on only the Jobs page's own filters
     (`MATCH_FILTERS`), and no more values of one than its route takes
     (`MATCH_MOST`: 13 start seasons, where it takes 12, refused the list), gives each job as the queue names one with its
@@ -754,9 +796,16 @@ for a student, not from `dashboard_page.py`.
   - **While the first page is read, four cards in a job card's shape
     hold its place** (`CardsSkeleton`, 2026-11-30): its logo tile, its
     lines, its facts, its buttons and its match ring, so the list lands
-    where they were. The status line above them still says what is
-    going on, and past a few seconds that scoring can take a minute.
-    Three plain grey boxes stood there before.
+    where they were (Split View: `RailSkeleton`, the compact card's
+    shape). Three plain grey boxes stood there before. **No status row
+    sits over the list** (2026-12-01): a 36px row ("Finding jobs that fit
+    you…", and the two pick shortcuts) stayed after the list loaded and,
+    with the shortcuts off, left a gap over the first card. Now, as on the
+    website (`still-loading.tsx`), a wait past 5 seconds adds one sentence
+    over the skeleton, in a live region (`StillLoading`). **A filter,
+    sort or search change keeps the cards in place, dimmed and not
+    pressable,** till the new list comes (the website's `PendingFeed`),
+    rather than jumping to a skeleton.
   - **On a narrow window the filter row loses facets, not lines**
     (`STEPS` in `find-filters.tsx`, 2026-11-30): Job Type goes first, then
     Workplace, Role and Location, each at the row width it needs, measured
@@ -790,7 +839,8 @@ for a student, not from `dashboard_page.py`.
     "Paste a Link or Use Your Queue" opens the queue screen, and the rail's
     Jobs comes back. **It and Add My Top 5 are off for now** (`find.tsx`'s
     `PICK_SHORTCUTS`, 2026-12-01, the user's call): neither matched the
-    website's Jobs page, which has no such buttons. The queue screen and
+    website's Jobs page, which has no such buttons. Turned back on, they
+    sit at the search row's end, before the view switch. The queue screen and
     `topPicks` stay; the queue screen is reached only by a window with no
     `matches` meanwhile. Two page tests wait on them (a skip and a note in
     `test_app_window_page.py`). A window with no `matches` keeps Add jobs and the

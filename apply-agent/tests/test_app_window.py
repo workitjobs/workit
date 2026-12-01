@@ -1289,3 +1289,36 @@ def test_save_job_saves_and_unsaves_on_workit_and_says_a_refusal_in_plain_words(
     assert "error" in bridge.save_job("../applicants", True) and len(calls) == 2  # never sent
     refused = bridge.save_job("refused", True)
     assert "500" not in refused["error"] and "Try again" in refused["error"]
+
+
+def test_job_reads_the_job_page_s_three_routes_and_says_a_refusal_in_plain_words(board, monkeypatch, capsys):
+    """Fault: Find jobs' Split View reads another route than the website's job page (GET /jobs/{id}, its requirements
+    and its company), sends a job id that isn't one into the path, loses the page when only the notes fail, or hands
+    the page WorkIt's raw route and status."""
+    client = WorkIt(workit.LIVE)
+    calls = []
+    answers = {"/jobs/j-1": {"id": "j-1", "description": "Overview\nBuild things.", "min_years_experience": 2,
+                             "title": "Intern"},
+               "/jobs/j-1/requirements": [{"kind": "gpa", "summary": "3.0 GPA", "evidence": "", "importance": "required"}],
+               "/jobs/j-1/company": {"company": "Acme", "website": "https://acme.com", "facts": []}}
+
+    def call(method, path, body=None, timeout=None):
+        calls.append((method, path))
+        if path.startswith("/jobs/gone"):
+            raise workit.WorkItError("api.workitjobs.ai /jobs/gone: 404", status=404)
+        if path.startswith("/jobs/down") or path == "/jobs/notes/company":
+            raise workit.WorkItError("api.workitjobs.ai: 500", status=500)
+        return answers.get(path, {"description": None, "min_years_experience": None} if path == "/jobs/notes" else [])
+
+    monkeypatch.setattr(client, "call", call)
+    bridge = Bridge(board, client)
+    assert bridge.job("j-1") == {"description": "Overview\nBuild things.", "min_years_experience": 2,
+                                 "requirements": answers["/jobs/j-1/requirements"],
+                                 "company": answers["/jobs/j-1/company"]}
+    assert calls == [("GET", "/jobs/j-1"), ("GET", "/jobs/j-1/requirements"), ("GET", "/jobs/j-1/company")]
+    assert "error" in bridge.job("../applicants") and len(calls) == 3  # never sent
+    # Notes WorkIt can't give leave the page without them.
+    assert bridge.job("notes")["company"] is None
+    gone, down = bridge.job("gone")["error"], bridge.job("down")["error"]
+    assert "open any more" in gone and "Try again" in down
+    assert not any(word in gone + down for word in ("404", "500", "/jobs", "api."))

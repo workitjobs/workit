@@ -285,7 +285,8 @@ function useUsage(app: AppMethods, filling: string): Usage | null {
 
 // The bar sits at the foot of the page (`order-last`): it is worth a glance, never the first thing to read. From 80%
 // the words say so. A run paused (a developer's, at Claude's own limit) has a banner on top, so no "We're on it" below
-// reads as if applying goes on.
+// reads as if applying goes on. Find jobs' Split View with two panes fills the window to its foot (find.tsx,
+// `data-fills-window`), so the page has no foot to hold the bar: it is hidden there, and shows on every other page.
 function Limit({ usage, run }: { usage: Usage | null; run?: Run }) {
   const line = limit(usage, undefined, run);
   if (!usage && !line) return null;
@@ -294,7 +295,7 @@ function Limit({ usage, run }: { usage: Usage | null; run?: Run }) {
     <>
       {run?.paused && line && <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p>}
       {usage && (
-        <section className="order-last mt-12 border-t border-border pt-4">
+        <section className="order-last mt-12 border-t border-border pt-4 in-[main:has([data-fills-window])]:hidden">
           <div className="flex items-baseline justify-between gap-4 text-detail text-ink-meta">
             <span>Today's AI Usage</span>
             <span>{usageLine(usage)}</span>

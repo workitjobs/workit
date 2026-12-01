@@ -1344,6 +1344,82 @@ def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again
     assert errors == []
 
 
+def test_split_view_opens_a_job_from_the_list_beside_it_and_picks_it_for_the_run(monkeypatch):
+    """Fault: Find jobs has no Split View, or its panes draw with no height (as WebKit drew All Filters' body), a job
+    opened from the list shows another job or none, its tabs don't switch, its Auto Apply doesn't pick it for this
+    window's run, a narrow window squeezes two panes in where the website shows the list alone, or Card View doesn't
+    come back with the pick."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    feed = [{"id": f"j{n}", "url": f"https://jobs.lever.co/acme/{n}", "page": f"https://workitjobs.ai/jobs/j{n}",
+             "company": f"Acme {n}", "title": f"Robotics Intern {n}", "auto_apply": True, "match": 88,
+             "highlights": [], "job_type": "internship"} for n in range(4)]
+    detail = {"description": "Overview\nWe build robots.\nResponsibilities\n- Write code\n- Test it",
+              "min_years_experience": None,
+              "requirements": [{"kind": "gpa", "summary": "3.0 GPA", "evidence": "", "importance": "required"}],
+              "company": {"website": "https://acme.com", "facts": []}}
+    opened, errors = [], []
+    answers = {"queue": [], "applied": [], "stages": {}, "status": {"running": False, "said": ""}, "saved_filters": {},
+               "find_kept": {}, "filter_options": {"locations": [], "roles": [], "start_terms": []},
+               "matches": {"jobs": feed, "more": False, "empty_bank": False}}
+
+    def job(job_id):
+        opened.append(job_id)
+        return detail
+
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})  # the window's size as it opens
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             job(*args) if name == "job" else answers.get(name, NOTHING.get(name, {})))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        rail(page, "Jobs").click(timeout=5000)
+        page.wait_for_selector("[data-job=j3]", timeout=5000)
+        page.get_by_role("button", name="Split View").click()
+        # Two panes, each with height: the list's first job is open beside it.
+        listed = page.get_by_role("complementary", name="Jobs list")
+        listed.locator("[data-job=j3]").wait_for(timeout=5000)
+        page.wait_for_selector("[data-job-page=j0] h2:has-text('Robotics Intern 0')", timeout=5000)
+        assert listed.bounding_box()["height"] > 400
+        assert page.locator("[data-job-page=j0]").bounding_box()["height"] > 200
+        # One opened from the list shows on the right, with its tabs; the page itself doesn't scroll.
+        listed.get_by_role("button", name="Robotics Intern 2", exact=True).click()
+        page.wait_for_selector("[data-job-page=j2] h2:has-text('Robotics Intern 2')", timeout=5000)
+        assert page.get_attribute("[data-job=j2]", "data-open") == "true"
+        page.wait_for_selector("[data-job-page=j2] >> text=We build robots.", timeout=5000)
+        assert page.is_visible("[data-job-page=j2] >> text=3.0 GPA") and opened[-1] == "j2"
+        page.get_by_role("tab", name="Company").click()
+        page.wait_for_selector("[data-job-page=j2] >> text=acme.com", timeout=5000)
+        assert page.get_attribute("[data-job-page=j2] a[href='https://workitjobs.ai/jobs/j2/tailor']", "target") == "_blank"
+        assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
+        # Its Auto Apply picks it for this window's run, as a card's does, and its card says so.
+        page.locator("[data-job-page=j2]").get_by_role("button", name="Auto Apply", exact=True).click()
+        page.wait_for_selector("text=1 job ready", timeout=5000)
+        assert listed.locator("[data-job=j2] >> text=Added").is_visible()
+        # Back to Card View, with the pick.
+        page.get_by_role("button", name="Card View").click()
+        page.locator("[data-job=j2]").get_by_role("button", name="Added", exact=True).wait_for(timeout=5000)
+        assert not page.locator("[data-job-page]").count()
+        # The smallest window has no room for two panes: the list alone, and a job opens by itself with Back.
+        page.get_by_role("button", name="Split View").click()
+        page.set_viewport_size({"width": 900, "height": 600})  # app_window.run's min_size
+        page.wait_for_selector("[data-job-page]", state="detached", timeout=5000)
+        assert page.is_visible("[data-job=j3]")
+        page.get_by_role("button", name="Robotics Intern 1", exact=True).click()
+        page.wait_for_selector("[data-job-page=j1] h2:has-text('Robotics Intern 1')", timeout=5000)
+        assert not page.is_visible("[data-job=j3]")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.get_by_role("button", name="Back").click()
+        page.wait_for_selector("[data-job=j3]", timeout=5000)
+        browser.close()
+    assert errors == []
+
+
 def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_workits_lists(monkeypatch):
     """Fault: told to add their experiences on WorkIt, a student who did still sees the notice and the newest jobs, for an
     hour; a page of scored jobs is put under the newest ones; or All Filters says there is nothing while it loads."""

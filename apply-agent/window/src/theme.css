@@ -99,6 +99,9 @@
   /* The type scale (frontend/docs/design.md, Legibility): each kind of text has one size. */
   --text-note: 0.75rem; /* 12px: the floor for reading text (hints, errors, statuses) */
   --text-note--line-height: 1rem;
+  /* 11px: dates and counts, never reading text (the split view's "50 jobs loaded"). */
+  --text-meta: 0.6875rem;
+  --text-meta--line-height: 0.9375rem;
   --text-label: 0.8125rem; /* 13px — field labels, links, social buttons */
   --text-label--line-height: 1.125rem;
   --text-label--font-weight: var(--font-weight-medium);
