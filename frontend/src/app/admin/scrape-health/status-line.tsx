@@ -1,3 +1,5 @@
+import { PauseIcon } from "@phosphor-icons/react/ssr";
+
 import type { ScrapeHealth } from "@/lib/fill-health";
 import type { Status } from "@/lib/scrape-status";
 
@@ -5,52 +7,62 @@ import { count, when } from "../format";
 import { Figure, Now } from "../now";
 import { SCRAPE_SECTIONS } from "../pages";
 
-const whenOrNever = (iso: string | null) => (iso ? `${when(iso)} UTC` : "Never");
+/** A share as a percent with one decimal: "2.0%". */
+const percent = (part: number, whole: number) =>
+  whole === 0 ? "–" : `${((part / whole) * 100).toFixed(1)}%`;
 
 /**
  * Scrape Health's opening (KAN-879, redrawn in KAN-1010): whether the
- * scrape is running, the window's four numbers with the reads done leading,
- * and the queue's facts in one quiet line under them.
+ * scrape is running, the period's numbers, and the queue's facts in
+ * columns under them.
+ *
+ * THE FAILURE RATE LEADS: the page asks whether the scrape is healthy, and
+ * a share of failed reads says good or bad on its own, where 31,915 reads
+ * done said nothing without a number to hold it against. The failed reads
+ * themselves sit beside it as its unit. Reads Done led until a review the
+ * same day (2026-12-01).
  *
  * It was a status card with a red edge beside a box of four equal tiles,
  * and six facts in the card under a hairline: two boxes, ten numbers at
- * three sizes, and no number that led. The facts are body text now, since
- * an admin reads them only when the numbers look wrong.
+ * three sizes, and no number that led.
  *
  * A NUMBER HAS NO LINE OF WORDS UNDER IT. Each had one ("56% of all reads",
  * "43 open now"), and the user had them removed: they did not help, and
  * they read as written by a machine (2026-11-22).
  */
-export function StatusLine({
-  status,
-  all,
-  days,
-}: {
-  status: Status;
-  /** The whole answer, for the facts that are now, not per day. */
-  all: ScrapeHealth;
-  /** The answer's days cut to the page's window, for the numbers. */
-  days: ScrapeHealth["days"];
-}) {
-  const sum = (key: "done" | "failed" | "new_jobs") => days.reduce((n, d) => n + d[key], 0);
-  const { boards } = all;
+export function StatusLine({ status, data }: { status: Status; data: ScrapeHealth }) {
+  const sum = (key: "done" | "failed" | "new_jobs") => data.days.reduce((n, d) => n + d[key], 0);
+  const { boards } = data;
+  const failed = sum("failed");
   return (
     <Now
       id={SCRAPE_SECTIONS.status.id}
       level={status.level}
+      icon={status.level === "none" ? PauseIcon : undefined}
       title={status.title}
       reason={status.reason}
       facts={[
-        { label: "Last Import", value: whenOrNever(all.last_import_at) },
+        {
+          label: "Last Import",
+          value: data.last_import_at ? `${when(data.last_import_at)} UTC` : "Never",
+        },
         { label: "Stale Boards", value: count(boards.stale) },
         { label: "Resting Boards", value: count(boards.resting) },
         { label: "Tasks Pending", value: count(boards.pending) },
         { label: "Tasks Claimed", value: count(boards.claimed) },
-        { label: "Oldest Pending Task", value: whenOrNever(boards.oldest_pending_at) },
+        {
+          label: "Oldest Pending Task",
+          value: boards.oldest_pending_at ? `${when(boards.oldest_pending_at)} UTC` : "None",
+        },
       ]}
     >
-      <Figure lead label="Reads Done" value={count(sum("done"))} />
-      <Figure label="Reads Failed" value={count(sum("failed"))} />
+      <Figure
+        lead
+        label="Failure Rate"
+        value={percent(failed, sum("done") + failed)}
+        unit={`${count(failed)} ${failed === 1 ? "read" : "reads"}`}
+      />
+      <Figure label="Reads Done" value={count(sum("done"))} />
       <Figure label="New Jobs Seen" value={count(sum("new_jobs"))} />
       <Figure
         label="Failing Boards"

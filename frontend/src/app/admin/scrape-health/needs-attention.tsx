@@ -1,15 +1,14 @@
 import type { ScrapeHealth } from "@/lib/fill-health";
-import { dayLabel, HISTORY, systemName } from "@/lib/scrape-status";
+import { dayLabel, systemName } from "@/lib/scrape-status";
 
 import { count } from "../format";
 import { SCRAPE_SECTIONS } from "../pages";
 import { Panel } from "../panel";
+import { ErrorText } from "../error-text";
 import { ShowMore } from "../show-more";
 
 const SUBHEAD = "text-label text-ink-meta bg-well border-border-subtle border-b px-5 py-2";
 const ROW = "border-border-subtle border-b px-5 py-3 last:border-b-0";
-/** An error's text: long and unbroken (URLs, stack lines), so it may break anywhere. */
-const ERROR = "text-note text-ink-muted mt-1 line-clamp-3 [overflow-wrap:anywhere]";
 /** The rows a list shows before See More. */
 const SHOWN = 5;
 
@@ -22,9 +21,9 @@ const SHOWN = 5;
  * does not count as a board failure, so the page once showed 2 failing
  * boards while 90 reads had failed, 88 for one cause (2026-11-15). It also
  * folds the boards that fail by design (robots.txt, oversized) into a line
- * each, where they would fill the 25 rows below. It covers every day the
- * API answers (`HISTORY`), not the page's window: the page cuts the days
- * itself, and a group cannot be cut that way.
+ * each, where they would fill the 25 rows below. It covers the page's
+ * period, as everything on the page does: it covered 90 days under a
+ * control that said 14 until KAN-1010.
  *
  * FAILING BOARDS is each board with failed reads in a row, most first, with
  * its last error. The API sends 25 at most; the opening row's Failing
@@ -49,14 +48,14 @@ export function NeedsAttention({
   return (
     <Panel section={SCRAPE_SECTIONS.attention} bodyClassName="p-0">
       {failing.length === 0 && errors.length === 0 && (
-        <p className="text-body text-ink-muted p-5">Nothing failed in the last {HISTORY} days.</p>
+        <p className="text-body text-ink-muted p-5">Nothing failed in this period.</p>
       )}
 
       {/* The two lists side by side where the page is wide, one over the other below. */}
       <div className="@4xl/main:divide-border-subtle grid *:min-w-0 @4xl/main:grid-cols-2 @4xl/main:divide-x">
         {errors.length > 0 && (
           <div>
-            <h3 className={SUBHEAD}>Failed Reads by Reason · Last {HISTORY} Days</h3>
+            <h3 className={SUBHEAD}>Failed Reads by Reason</h3>
             <ShowMore shown={SHOWN}>
               {errors.map((e) => (
                 <li key={e.reason} className={ROW}>
@@ -69,12 +68,19 @@ export function NeedsAttention({
                       {e.boards === 1 ? "board" : "boards"}
                     </p>
                   </div>
-                  <p className="text-note text-ink-meta tabular-nums">
-                    {count(e.reads)} {e.reads === 1 ? "read" : "reads"} · last{" "}
-                    {dayLabel(e.last_at.slice(0, 10))} · {e.company} ({systemName(e.ats)})
-                  </p>
+                  {/* Both counts sit at the row's end, the boards over the reads, as the
+                      failing boards' one count does: the reads sat in the line under the
+                      name, a second count in a second place (KAN-1010). */}
+                  <div className="flex items-baseline gap-3">
+                    <p className="text-note text-ink-meta min-w-0 flex-1">
+                      Last {dayLabel(e.last_at.slice(0, 10))} · {e.company} ({systemName(e.ats)})
+                    </p>
+                    <p className="text-note text-ink-meta shrink-0 tabular-nums">
+                      {count(e.reads)} {e.reads === 1 ? "read" : "reads"}
+                    </p>
+                  </div>
                   {/* An error with no detail ("robots.txt") is its reason: nothing more to show. */}
-                  {e.error && e.error !== e.reason && <p className={ERROR}>{e.error}</p>}
+                  {e.error && e.error !== e.reason && <ErrorText text={e.error} />}
                 </li>
               ))}
             </ShowMore>
@@ -100,7 +106,7 @@ export function NeedsAttention({
                   <p className="text-note text-ink-meta [overflow-wrap:anywhere]">
                     {systemName(b.ats)} · {b.token}
                   </p>
-                  {b.last_error && <p className={ERROR}>{b.last_error}</p>}
+                  {b.last_error && <ErrorText text={b.last_error} />}
                 </li>
               ))}
             </ShowMore>

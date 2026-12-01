@@ -32,16 +32,14 @@ export function ScrapeView({ all, window }: { all: ScrapeHealth; window: Window 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-heading text-ink">Scrape Health</h1>
-          <p className="text-note text-ink-meta mt-1">
-            Read at {when(all.read_at)} UTC, kept for 10 minutes.
-          </p>
+          <p className="text-note text-ink-meta mt-1">Updated {when(all.read_at)} UTC</p>
         </div>
         <WindowControls window={window} />
       </div>
 
       <div className="mt-8 flex flex-col gap-8">
-        <StatusLine status={statusOf(all, Date.parse(all.read_at))} all={all} days={rows} />
-        {/* The chart takes the page's width and the lists under it split it: beside each
+        <StatusLine status={statusOf(all, Date.parse(all.read_at))} data={{ ...all, days: rows }} />
+        {/* The charts take the page's width and the lists under them split it: beside each
             other, a 280px chart stood by 900px of lists over an empty hole, or stretched
             its columns to the lists' height (KAN-1010). */}
         <ReadsChart rows={rows} dates={dates} />

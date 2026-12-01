@@ -3947,9 +3947,14 @@ ask: "critique everything as a design engineer"):
 
 - **Each page opens with `Now`** (`admin/now.tsx`): a glyph, a title and a
   reason in one line, then labelled numbers on the ground, the first
-  leading, and on Scrape Health a quiet line of facts (`facts`: the last
-  import, the queue) that an admin reads only when the numbers look
-  wrong. Scrape Health's red-edged status card beside a box of four equal
+  leading, and on Scrape Health the facts in columns (`facts`: the last
+  import, the queue), label and value at a column's two ends, each column
+  16rem at most, that an admin reads only when the numbers look wrong.
+  The lead is the number that answers the page's question, with a good or
+  a bad of its own. The grey glyph is an outline dashed ring, or the
+  page's own (`icon`: a pause): a filled minus-circle read as a bullet, or
+  as "remove". A figure's unit never breaks inside; on a phone it moves
+  whole under the figure. Scrape Health's red-edged status card beside a box of four equal
   tiles, and Fill Health's chips, went. A page with no rule for its state
   draws no glyph (`level` left out: Fill Health has no threshold yet), and
   a work list opens with none (Fill Reports, whose count heads its panel).
@@ -4119,39 +4124,50 @@ file in `admin/scrape-health/`:
   fixed 520px that left the title row below a 1223px window and broke
   into two unequal rows on a phone. Without them it is 288px, stays on
   the title row down to 768px, and takes the page's width below sm. The
-  days in view are written once, in the chart's header; a day's own
-  numbers are its column's tooltip. An old address's `back` is ignored.
+  days in view are written once, on the chart's axis (its header says only
+  "Days in UTC" since KAN-1010: it also wrote the range, the axis's dates
+  again); a day's own numbers are its column's tooltip. An old address's `back` is ignored.
   Never bring a second time control back: before the arrows went, their
   own switch, Move By (Week or Month), went for the same reason
   (2026-11-22), and before that the chart's own zoom beside the page's
   day pills.
-- **The opening** (`status-line.tsx`, on `Now`): Not Scheduled, Not
-  Running, Needs Attention or Healthy, the reason in a sentence, then the
-  window's reads done (leading), reads failed, new jobs and failing boards
-  of all boards, and a line of facts (last import, stale and resting
-  boards, tasks pending and claimed, the oldest pending task). The rule is
+- **The opening** (`status-line.tsx`, on `Now`): Not Scheduled (a pause
+  glyph), Not Running, Needs Attention or Healthy, the reason in a
+  sentence, then the period's failure rate leading, with the failed reads
+  as its unit, the reads done, new jobs and failing boards of all boards,
+  and the facts in columns (last import, stale and resting boards, tasks
+  pending and claimed, the oldest pending task). **The failure rate leads**
+  (a review on 2026-12-01): the page asks whether the scrape is healthy,
+  and a share says good or bad on its own, where 31,915 reads done said
+  nothing. The rule is
   `statusOf` in `lib/scrape-status.ts` (tested): red when no board was read
   in 24 hours and the worker is scheduled (grey "Not Scheduled" while it is
   not), amber when more than 5% of boards are failing. Boards ever read is
   the hiring systems card's, so it is not here too.
-- **Board Reads per Day** (`reads-chart.tsx`): stacked columns, done in
-  brand under failed in red, on one axis whose top follows the tallest day
-  in view. A day with no reads is a gap. A day with reads is a button, so
+- **Board Reads per Day beside Failed Reads per Day** (`reads-chart.tsx`):
+  the reads done in brand, and the failed reads in red on an axis of their
+  own, each axis's top following the tallest day in view, both short
+  (`min-h-40`). Stacked on one axis until KAN-1010, 25 failed reads on a
+  2,000 axis were a 2px cap on a column of violet: the failures, what an
+  admin looks for, were the hardest thing to see, and the violet the
+  heaviest. A chart of one series draws no key; its title names it. A day with no reads is a gap. A day with reads is a button, so
   its numbers show in a `Tip` on hover and on keyboard focus; a `title`
   never reaches a keyboard.
-- **Board Reads per Day takes the page's width, and Needs Attention under
-  it splits it** (KAN-1010): beside each other, the short chart stood by
+- **The charts take the page's width, and Needs Attention under them
+  splits it** (KAN-1010): beside each other, the short chart stood by
   900px of lists over an empty hole.
 - **Needs Attention** (`needs-attention.tsx`): Failed Reads by Reason
   beside the failing boards with their last error, one over the other
   below 896px of page. A reason line (the API's `errors`) shows its
-  boards, its reads, its newest day and board, and the newest read's
-  whole error under them (it hid behind a `<details>`). It comes
+  newest day and board, its boards over its reads at the row's end (as a
+  failing board's one count is), and the newest read's error under them.
+  **An error is machine text** (`admin/error-text.tsx`): monospace, one
+  line, the whole of it on a click. Wrapped in the body face it broke
+  mid-URL and read as a broken page; it hid behind a `<details>` before. It comes
   first because it holds boards the second list lacks (a failed publish
   is no board failure: 2 failing boards beside 90 failed reads on
-  2026-11-15). **It covers all `HISTORY` days and says so, not the page's
-  window**: the page cuts days itself, and a group cannot be cut that
-  way. The failing boards' total is the opening's Failing Boards; the
+  2026-11-15). **It covers the page's period, as everything on the page
+  does** (below). The failing boards' total is the opening's Failing Boards; the
   list stops at 25 and says "Worst 25" when it is cut. Each list shows 5
   rows, then See More (`ShowMore`): a list in a tile never scrolls inside
   it (KAN-828). A scroll box was built first
@@ -4192,9 +4208,15 @@ file in `admin/scrape-health/`:
   filters by result and sorts by any column (`aria-sort`). Its rows are
   the page's own, so nothing here asks the API.
 
-**The page always asks the API for `HISTORY` (90) days** and cuts the
-window itself, so the API keeps one answer for 10 minutes whatever the
-window; the page says when it was read and has no Refresh. Its Last
+**The page asks the API for the period's days** (`?days=7` to `90`), so
+every part of it covers the period the control shows. It asked for all 90
+days and cut them itself until KAN-1010, so the API kept one answer
+whatever the period, but Failed Reads by Reason, which cannot be cut by
+day, said "Last 90 Days" under a control that said 14: one page, two
+scopes. The API keeps each period's answer for 10 minutes; the page says
+"Updated" with the time it was read and has no Refresh ("kept for 10
+minutes" described the cache, not the page). Fill Health still reads 90
+days and cuts them, since it has no part that cannot be cut. Its Last
 Import fact (the scheduled scrape's trace) goes when the worker takes over
 (`backend/CLAUDE.md`). A hiring system's name comes from `systemName`
 (`iCIMS`, `SmartRecruiters`), never CSS `capitalize`: a system the

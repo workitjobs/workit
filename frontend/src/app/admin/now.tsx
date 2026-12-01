@@ -1,6 +1,6 @@
 import {
   CheckCircleIcon,
-  MinusCircleIcon,
+  CircleDashedIcon,
   WarningCircleIcon,
   WarningIcon,
 } from "@phosphor-icons/react/ssr";
@@ -25,18 +25,27 @@ import { FIRST_SECTION_TARGET } from "./pages";
  */
 export type Level = "red" | "amber" | "green" | "none";
 
-/** Each level's glyph and chip. The glyph and the title say the level, so it is never colour alone. */
-const LEVELS: Record<Level, { Icon: typeof WarningIcon; chip: string }> = {
-  red: { Icon: WarningIcon, chip: "bg-danger-tint text-danger" },
-  amber: { Icon: WarningCircleIcon, chip: "bg-warning-tint text-warning" },
-  green: { Icon: CheckCircleIcon, chip: "bg-positive-tint text-positive-ink" },
-  none: { Icon: MinusCircleIcon, chip: "bg-well text-ink-meta" },
+type Glyph = typeof WarningIcon;
+
+/**
+ * Each level's glyph and chip. The glyph and the title say the level, so it
+ * is never colour alone. `none` is an empty dashed ring, drawn in outline:
+ * nothing to report. It was a filled minus-circle, which zoomed in read as
+ * a dark bullet, or as "remove" (KAN-1010). A page whose grey state has a
+ * better glyph passes it (`icon`: Scrape Health's Not Scheduled is a pause).
+ */
+const LEVELS: Record<Level, { Icon: Glyph; chip: string; weight: "fill" | "regular" }> = {
+  red: { Icon: WarningIcon, chip: "bg-danger-tint text-danger", weight: "fill" },
+  amber: { Icon: WarningCircleIcon, chip: "bg-warning-tint text-warning", weight: "fill" },
+  green: { Icon: CheckCircleIcon, chip: "bg-positive-tint text-positive-ink", weight: "fill" },
+  none: { Icon: CircleDashedIcon, chip: "bg-well text-ink-meta", weight: "regular" },
 };
 
 /** The page's answer and its numbers, the first section of the page. */
 export function Now({
   id,
   level,
+  icon: Icon,
   title,
   reason,
   children,
@@ -50,6 +59,8 @@ export function Now({
    * and draws no glyph, rather than a green it cannot back.
    */
   level?: Level;
+  /** A glyph in place of the level's own, for a state it names better (a pause). */
+  icon?: Glyph;
   title: string;
   reason: string;
   /** The numbers, as `Figure`s; none for a page with nothing to count yet. */
@@ -72,7 +83,11 @@ export function Now({
               look.chip,
             )}
           >
-            <look.Icon size={18} weight="fill" aria-hidden />
+            {Icon ? (
+              <Icon size={18} weight="fill" aria-hidden />
+            ) : (
+              <look.Icon size={18} weight={look.weight} aria-hidden />
+            )}
           </span>
         )}
         <h2 id={`${id}-title`} className="text-title text-ink">
@@ -84,9 +99,13 @@ export function Now({
         <dl className="mt-6 grid grid-cols-2 gap-x-8 gap-y-6 @3xl/main:grid-cols-4">{children}</dl>
       )}
       {facts && (
-        <dl className="text-body border-border-subtle mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t pt-4">
+        // Columns of label and value, the value at the column's end, so the eye runs
+        // down a column. One wrapping line of six pairs read as a sentence (KAN-1010).
+        // A column is 16rem at most: stretched to a third of the page, a value sat 200px
+        // from its label.
+        <dl className="text-body border-border-subtle mt-6 grid gap-x-12 gap-y-2 border-t pt-4 @xl/main:grid-cols-[repeat(2,minmax(0,16rem))] @4xl/main:grid-cols-[repeat(3,minmax(0,16rem))]">
           {facts.map((f) => (
-            <div key={f.label} className="flex gap-1.5">
+            <div key={f.label} className="flex items-baseline justify-between gap-4">
               <dt className="text-ink-meta">{f.label}</dt>
               <dd className="text-ink font-medium tabular-nums">{f.value}</dd>
             </div>
@@ -119,13 +138,15 @@ export function Figure({
   return (
     <div className="@3xl/main:border-border-surface row-span-2 grid grid-rows-subgrid gap-y-1 @3xl/main:border-l @3xl/main:pl-8 @3xl/main:first:border-l-0 @3xl/main:first:pl-0">
       <dt className="text-label text-ink-meta">{label}</dt>
-      <dd className="flex items-baseline gap-1.5 self-baseline">
+      {/* The unit never breaks inside: on a phone it moves whole under a 40px figure,
+          where "633 reads" broke into two lines beside it. */}
+      <dd className="flex flex-wrap items-baseline gap-x-1.5 self-baseline">
         <span
           className={cn("text-ink font-medium tabular-nums", lead ? "text-hero" : "text-heading")}
         >
           {value}
         </span>
-        {unit && <span className="text-body text-ink-muted">{unit}</span>}
+        {unit && <span className="text-body text-ink-muted whitespace-nowrap">{unit}</span>}
       </dd>
     </div>
   );

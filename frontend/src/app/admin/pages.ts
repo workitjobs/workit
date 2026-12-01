@@ -27,6 +27,7 @@ export type AdminSection = {
 export const SCRAPE_SECTIONS = {
   status: { id: "status", label: "Status" },
   perDay: { id: "reads-per-day", label: "Board Reads per Day" },
+  failedPerDay: { id: "failed-per-day", label: "Failed Reads per Day" },
   attention: { id: "needs-attention", label: "Needs Attention" },
   systems: { id: "hiring-systems", label: "Boards by Hiring System" },
   reads: { id: "board-reads", label: "Board Reads" },
