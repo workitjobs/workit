@@ -3943,22 +3943,44 @@ user found it dense and "AI-ish". What was wrong, measured, and what to do:
 Scrape Health and Fill Health keep the earlier look (a status card beside
 a numbers card) until they are redone the same way, with Brian.
 
-**The admin pages share one shell** (KAN-879, `app/admin/layout.tsx`): a
-sidebar that links every admin page, beside the page; below lg it is a bar
-above the page. From lg up its button collapses it to a rail of icons,
-each row keeping its name for screen readers and as a tooltip. A new admin
-page joins `ADMIN_PAGES` in `admin/pages.ts`, or nothing links to it. **The
-sidebar wears WorkIt's rail tokens** (`rail`, `rail-hover`,
-`rail-border`: the company shell's pale violet), its current page a white
-pill in `brand-ink`. It was dark ink, then a violet gradient under two
-lights: a design review (2026-11-19) found the gradient was decoration,
-and a label on it fell to 3.9:1. **It clips with `overflow-clip`, never
-`overflow-hidden`**: a hidden box still scrolls, and on the collapsed rail
-the rows' screen-reader-only words scrolled every icon out of view. The
-shell reads no session: a page's `notFound()` draws the root 404 in place
-of the shell (checked with a bad report id), so a student still never sees
-it. Never add a `not-found.tsx` under `app/admin/`: it would draw the 404
-inside the sidebar and show a student that the admin pages exist.
+**The admin pages share one shell** (KAN-879, redrawn in KAN-1010:
+`app/admin/admin-shell.tsx`): shadcn's sidebar, white with a
+`border-surface` edge as the seeker rail is, beside the page on the
+near-white ground. Its head is the WorkIt lockup (the mark and the
+wordmark), a hairline and "Admin" in `ink-meta`; its current page is the
+brand tint with `brand-ink`; Back to WorkIt and Collapse sit at its foot.
+It collapses to its icons (the foot's button, Cmd or Ctrl+B, or a click on
+its edge, `SidebarRail`), each icon then naming itself in a tooltip, and
+below md it is shadcn's sheet, opened from a white top bar. The open or
+collapsed state is shadcn's `sidebar_state` cookie, which the layout reads
+so the server draws the sidebar as it was left. A new admin page joins
+`ADMIN_PAGES` in `admin/pages.ts`, or nothing links to it.
+
+- **The collapse glides.** The sidebar's width and the page beside it move
+  over 300ms on `--ease-glide` (`MOTION` restates shadcn's 200ms linear on
+  its gap and container), and each row's words fade as the panel narrows,
+  so the icons never move. The first shell had no transition at all: it
+  snapped from 240px to 64px and the page jumped 176px in one frame.
+- **The current row restates every state** (`CURRENT`: `data-active:`,
+  `hover:` and `active:`): shadcn's button paints its own hover and press
+  fills, which beat a `data-active:` class, so the current row turned grey
+  under the pointer (`components/app-sidebar.tsx`, `CURRENT_ITEM`).
+- **Why white**: the first shell wore the company shell's lavender rail
+  tokens with a white pill for the current page, and a mark with a plain
+  "Admin" for a logo; the user found it "AI-ish" and unfinished
+  (2026-12-01). White, dark and inset shells were drawn on the real page
+  and the user picked white, so the admin pages read as part of WorkIt.
+  Before that it was dark ink, then a violet gradient (2026-11-19).
+- **The phone's sheet is painted white inside**: shadcn's sheet takes no
+  class from the sidebar and keeps its lavender, so the shell's children sit
+  in a `bg-panel` box; the sheet draws no Collapse row.
+- The window scrolls the page, as on any page; the old shell scrolled its
+  own box beside the sidebar.
+
+The shell reads no session: a page's `notFound()` draws the root 404 in
+place of the shell (checked with a bad report id), so a student still never
+sees it. Never add a `not-found.tsx` under `app/admin/`: it would draw the
+404 inside the sidebar and show a student that the admin pages exist.
 
 **An admin page follows `docs/design.md` as a seeker page does**: the
 page's frame (`ADMIN_FRAME` in `admin/panel.tsx`: `max-w-dashboard`, the
@@ -3987,55 +4009,20 @@ card that marks a state (the status card, red or amber) draws its own
 full edge in that colour. A box inside a card that is a button (a hiring
 system's row) rests on `--shadow-card` and lifts onto `--shadow-lift`.
 
-**The sidebar links each page's sections under the page**, and a section
-link goes to its section (the user's request, 2026-11-19):
+**`admin/pages.ts` is the one list** of the admin pages and each page's
+sections (`ADMIN_PAGES`, `SCRAPE_SECTIONS`, `REPORT_SECTIONS`...). A section
+is an id and a label; `Panel` takes its `section` from there, never a title
+of its own, so an address with the fragment (`#board-reads`) always lands on
+its card. A card stops 24px under the top (`SECTION_TARGET`), a page's
+first card 192px (`FIRST_SECTION_TARGET`), more than the title row. The
+file is not a client file: the pages and the sidebar both read it (the
+rule on `HISTORY`, below). **The sidebar no longer lists the sections**
+(KAN-1010): from 2026-11-19 each page's sections sat under it behind an
+arrow, a second menu that repeated the cards' titles, and the redrawn shell
+dropped it.
 
-- **`admin/pages.ts` is the one list** of the pages and each page's
-  sections (`ADMIN_PAGES`, `SCRAPE_SECTIONS`, `REPORT_SECTIONS`). A
-  section is an id and a label. `Panel` takes its `section` from there,
-  never a title of its own, so a card's title and its sidebar link say the
-  same words and the link always has a target. A new card on an admin
-  page joins its page's sections first. The file is not a client file: the
-  pages and the sidebar both read it (the rule on `HISTORY`, below).
-- **On the page itself the link is the fragment alone** (`#board-reads`),
-  so the address keeps its period and position; from another page it is
-  that page's address with the fragment. Every admin page has sections
-  now, so the sidebar draws the arrow on every row.
-- **`goTo` in `admin-nav.tsx` scrolls on every press.** Next scrolls to a
-  fragment only when the fragment changes (`url.hash !== oldUrl.hash` in
-  its navigation), so a second press on the same section, after the admin
-  scrolled away, did nothing: the address already said `#status`. `goTo`
-  calls `scrollIntoView()` itself, and stops the press when the address
-  already has the fragment, since a link to the address the page is at
-  would only read the page again.
-- **Never a plain `<a href="#id">` for these.** The browser then makes a
-  history entry Next does not know (`history.state` is null), and Next's
-  `popstate` handler leaves such an entry alone, so Back to it after a
-  period change would show the old address over the new page.
-- **A section stops 24px under the top** (`SECTION_TARGET`,
-  `scroll-mt-6`). A page's first section takes `FIRST_SECTION_TARGET`
-  (192px), more than the title row's height, so its link shows the page
-  from the top with the title and the time controls; at 24px the link
-  scrolled the title row out of view.
-- **The page glides to the section** (`motion-safe:lg:scroll-smooth` on
-  the shell's page box), so the admin sees where the page went. With
-  reduced motion it jumps. A section at the page's foot stops where the
-  page ends, lower than 24px.
-- **A page's section links are closed until its arrow opens them**
-  (2026-11-22). Each page with sections has a small arrow at the end of
-  its row: a button of its own beside the page's link, never inside it,
-  that shows or hides that page's links and goes nowhere
-  (`aria-expanded`, `aria-controls`). The links were always open at first,
-  seven lines under three pages, and the user asked for the arrow so they
-  show only when wanted. Which lists are open is plain state, as the
-  collapse is: a reload closes them.
-- **The arrow and the links show from lg up on the open sidebar only.**
-  The collapsed rail has icons alone, and the bar below lg is one row.
-  From lg up the links' own box scrolls when the window is short (4px of
-  padding inside it keeps a focus ring whole), so Back to WorkIt stays in
-  reach.
-- **Still open:** no link is marked as the section in view, and a phone
-  has no section links.
+Admin page parts:
+
 - **A read with no data goes through `refuse`** (`admin/refuse.ts`):
   signed out to the sign-in page, a 403 or 404 to the 404 page, and any
   other answer thrown to `admin/error.tsx` (This Page Isn't Loading Right
