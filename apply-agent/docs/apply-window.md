@@ -666,10 +666,20 @@ for a student, not from `dashboard_page.py`.
     Auto Apply Supported, off there). Taken off in All Filters, the list is
     the website's whole one; a job Auto Apply can't fill has Apply Now, a
     link to its posting, and is never picked. Clear puts it back on.
-  - **What differs from the website:** Add to Auto Apply and the pick bar
-    stand for its Auto Apply button; View Job and the title open the job's
-    page on WorkIt (`page`) in the student's own browser, which has its
-    description, Tailor, Save and Scout. There is no split view.
+  - **A card has the website's controls** (2026-12-01, the user's call: a
+    card that looked like the website's but acted otherwise read as
+    broken). At its top right Not Interested (the prohibit glyph), Save
+    (the bookmark: `Bridge.save_job`, POST or DELETE `/jobs/{id}/saved`,
+    as the website's) and ⋯ with View on WorkIt; at its foot Tailor My
+    Resume, which opens Tailor on WorkIt in the student's browser, and the
+    website's split Auto Apply button: Auto Apply picks the job for this
+    window's run (Added once picked), and its arrow has Apply Manually, the
+    posting in the student's browser. **What still differs:** Auto Apply
+    picks for the pick bar's Start applying, not the WorkIt queue; the
+    title and View on WorkIt open the job's page on WorkIt (`page`), which
+    has its description and Scout. There is no job page in the window and
+    no split view. A Save WorkIt refuses goes back, with a line that says
+    so.
   - `Bridge.matches` passes on only the Jobs page's own filters
     (`MATCH_FILTERS`), and no more values of one than its route takes
     (`MATCH_MOST`: 13 start seasons, where it takes 12, refused the list), gives each job as the queue names one with its
@@ -777,8 +787,10 @@ for a student, not from `dashboard_page.py`.
     hidden then: the queue starts runs. The ✕ (Not interested) hides a card
     on this page only: the website's Not Interested stores nothing yet
     (`NOT_INTERESTED_LIVE` is off), so there is no route to send it to.
-    "Your queue · paste a link" opens the queue screen, and the header's
-    Find jobs comes back. A window with no `matches` keeps Add jobs and the
+    "Paste a Link or Use Your Queue" opens the queue screen, and the rail's
+    Jobs comes back. It and Add My Top 5 sit together as quiet buttons at
+    the list's head (2026-12-01): one hung off the search box and the other
+    sat alone on a line. A window with no `matches` keeps Add jobs and the
     queue screen.
 - **Add jobs (decided, stories 33 and 41).** The header's Add jobs shows
   whenever no run is going (`addsJobs`) and is hidden during a run, because

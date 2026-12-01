@@ -130,13 +130,14 @@ export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filt
             <XIcon className="size-4" /> Clear
           </Button>
         )}
+        {/* The website's All Filters (components/filter-actions.tsx): a 36px soft round button, its three-line glyph. */}
         <button
           aria-label={picks ? `All Filters, ${picks} on` : "All Filters"}
           title="All Filters"
-          className="relative grid size-9 cursor-pointer place-items-center rounded-full bg-hover hover:bg-border"
+          className="relative grid size-9 cursor-pointer place-items-center rounded-full border border-border-surface bg-panel text-ink hover:bg-hover"
           onClick={() => setAll(true)}
         >
-          <SlidersHorizontalIcon className="size-4" />
+          <FilterLinesIcon />
           {picks > 0 && (
             <span aria-hidden className="absolute -top-1.5 -right-1.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-brand px-1 text-[11px] font-semibold text-on-brand tabular-nums">
               {picks}
@@ -521,5 +522,17 @@ function Salary({ filters, set }: { filters: Filters; set: (filters: Filters) =>
         ))}
       </div>
     </div>
+  );
+}
+
+// The website's filter glyph (components/icons.tsx's FilterIcon, after Notion's): three centred lines, each a quarter
+// shorter than the one above. Copied: change it with the website's.
+function FilterLinesIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="size-4">
+      <line x1="3" y1="7" x2="21" y2="7" />
+      <line x1="5.25" y1="12" x2="18.75" y2="12" />
+      <line x1="7.5" y1="17" x2="16.5" y2="17" />
+    </svg>
   );
 }

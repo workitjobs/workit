@@ -3,6 +3,11 @@
 // app_window.Bridge.matches reads each page; a pick starts a run of its link, as a ticked queued job does.
 import {
   ArrowSquareOutIcon,
+  BookmarkSimpleIcon,
+  CaretDownIcon,
+  DotsThreeIcon,
+  NotePencilIcon,
+  ProhibitIcon,
   BuildingOfficeIcon,
   CalendarBlankIcon,
   CheckIcon,
@@ -183,6 +188,22 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       }),
     [],
   );
+  // Saved on WorkIt from this page (the website's bookmark): shown at once, sent through Bridge.save_job, and put back
+  // with a line that says so when WorkIt refuses.
+  const [saved, setSaved] = useState<Set<string>>(() => new Set());
+  const [saveNote, setSaveNote] = useState("");
+  const save = useCallback(
+    (job: Match, on: boolean) => {
+      const flip = (to: boolean) => setSaved((was) => { const next = new Set(was); to ? next.add(job.id) : next.delete(job.id); return next; });
+      flip(on);
+      setSaveNote("");
+      app.save_job?.(job.id, on).then(
+        (got) => got.error && (flip(!on), setSaveNote(got.error)),
+        () => (flip(!on), setSaveNote(on ? "WorkIt couldn't save that job. Try again in a moment." : "WorkIt couldn't take that job out of saved. Try again in a moment.")),
+      );
+    },
+    [app],
+  );
   const hide = useCallback((job: Match) => {
     setHidden((was) => new Set(was).add(job.id));
     setPicked((was) => new Map([...was].filter(([url]) => url !== job.url)));
@@ -235,11 +256,6 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
             <MagnifyingGlassIcon className="size-4" />
             <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} placeholder="Search jobs or companies" aria-label="Search jobs" className="flex-1 bg-transparent text-ink outline-none!" />
           </label>
-          {queue && (
-            <Button tone="quiet" className="h-10 px-3" onClick={queue}>
-              Your queue · paste a link
-            </Button>
-          )}
         </div>
         <FilterRow app={app} filters={filters ?? NO_FILTERS} set={setFilters} sort={sort} setSort={setSort} />
       </div>
@@ -252,14 +268,29 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
           </p>
         ))}
       {list?.emptyBank && <BankPrompt app={app} />}
-      {(!list || shown.length > 0) && !error && (
-        <div className="mb-2 flex min-h-8 items-center justify-between text-ink-meta">
+      {saveNote && (
+        <p role="alert" className="mb-2 text-ink-meta">
+          {saveNote}
+        </p>
+      )}
+      {/* The window's own ways to pick, which the website's page has no need of, together at the list's head: the queue
+          and a pasted link (the queue screen), and the five best jobs at once. Quiet buttons in one row, so neither
+          hangs off the search box or sits alone on a line (2026-12-01). */}
+      {(!list || shown.length > 0 || queue) && !error && (
+        <div className="mb-2 flex min-h-9 items-center justify-between gap-3 text-ink-meta">
           <span role="status">{!list && (!slow ? "Finding jobs that fit you…" : sort === "match" ? "Still scoring jobs against your experience. The first search can take up to a minute." : "Still reading the newest jobs.")}</span>
-          {top.length > 0 && (
-            <Button tone="link" size="sm" className="-mr-3" onClick={() => setPicked(new Map([...picked, ...top.map((j): [string, Match] => [j.url, j])]))}>
-              <LightningIcon className="size-4" /> Add my top 5
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            {queue && (
+              <Button size="sm" onClick={queue}>
+                <PlusIcon className="size-4" /> Paste a Link or Use Your Queue
+              </Button>
+            )}
+            {top.length > 0 && (
+              <Button size="sm" onClick={() => setPicked(new Map([...picked, ...top.map((j): [string, Match] => [j.url, j])]))}>
+                <LightningIcon className="size-4" /> Add My Top 5
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {error ? (
@@ -285,6 +316,8 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
                 picked={picked.has(job.url)}
                 stage={run.stages.get(jobKey(job.url)) ?? (sent.has(job.url) ? STARTING : undefined)}
                 mark={stageMark(stages[job.id])}
+                saved={saved.has(job.id) || stages[job.id] === "saved"}
+                save={app.save_job ? save : undefined}
                 toggle={toggle}
                 hide={hide}
                 open={open}
@@ -338,7 +371,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
 
 // `stage`: where this run is with it, when it has it. `mark`: else what WorkIt has of it already ("In your queue", "Needs
 // you", "Skipped"), or "".
-type CardProps = { job: Match; picked: boolean; stage?: RunStage; mark: string; toggle: (job: Match) => void; hide: (job: Match) => void; open: (key: string) => void };
+type CardProps = { job: Match; picked: boolean; stage?: RunStage; mark: string; saved: boolean; save?: (job: Match, on: boolean) => void; toggle: (job: Match) => void; hide: (job: Match) => void; open: (key: string) => void };
 
 // Handed to a run that hasn't shown its stage yet, and how long after its answer that may take (the state comes each
 // second).
@@ -348,11 +381,11 @@ const STAGE_COMES = 3_000;
 // Drawn again only when what it shows changes. The state comes each second with a new stage of the same words, and
 // what its buttons do never changes.
 const same = (a: CardProps, b: CardProps) =>
-  a.job === b.job && a.picked === b.picked && a.mark === b.mark && JSON.stringify(a.stage) === JSON.stringify(b.stage);
+  a.job === b.job && a.picked === b.picked && a.mark === b.mark && a.saved === b.saved && JSON.stringify(a.stage) === JSON.stringify(b.stage);
 
 // One job, as the website's card. A press anywhere on one Auto Apply fills picks it; one it can't fill, or one this
 // run has, is not picked.
-const Card = memo(function Card({ job, picked, stage, mark, toggle, hide, open }: CardProps) {
+const Card = memo(function Card({ job, picked, stage, mark, saved, save, toggle, hide, open }: CardProps) {
   const f = facts(job);
   const picks = job.auto_apply && !stage;
   return (
@@ -382,9 +415,29 @@ const Card = memo(function Card({ job, picked, stage, mark, toggle, hide, open }
             </h3>
             <div className="truncate text-body">{job.company}</div>
           </div>
-          <button title="Not interested" aria-label={`Not interested: ${job.title}`} className={cx(GLYPH, "-mt-1 -mr-1")} onClick={(e) => (e.stopPropagation(), hide(job))}>
-            <XIcon className="size-4" />
-          </button>
+          {/* The card's top right, as the website's (listing-card.tsx): Not Interested and Save as bare glyphs, then ⋯. */}
+          <div className="-mt-1 -mr-1 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            <button title="Not interested" aria-label={`Not Interested in ${job.title}`} className={GLYPH} onClick={() => hide(job)}>
+              <ProhibitIcon className="size-4" />
+            </button>
+            {save && (
+              <button
+                title={saved ? "Saved" : "Save"}
+                aria-label={saved ? `Remove ${job.title} from saved` : `Save ${job.title}`}
+                aria-pressed={saved}
+                className={cx(GLYPH, saved && "text-brand hover:text-brand")}
+                onClick={() => save(job, !saved)}
+              >
+                <BookmarkSimpleIcon className="size-4" weight={saved ? "fill" : "regular"} />
+              </button>
+            )}
+            <Menu
+              label={`More for ${job.title}`}
+              trigger={<DotsThreeIcon className="size-4" weight="bold" />}
+              triggerClass={GLYPH}
+              items={[{ label: "View on WorkIt", note: "The job's page, with its description, in your browser.", href: job.page, icon: <ArrowSquareOutIcon className="size-4" /> }]}
+            />
+          </div>
         </div>
         <div className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2 border-t border-border pt-3">
           <Fact icon={<MapPinIcon />} title={f.places.length > 1 ? "" : undefined}>
@@ -399,9 +452,11 @@ const Card = memo(function Card({ job, picked, stage, mark, toggle, hide, open }
         <div className="mt-auto pt-3">
           <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
             {stage && <Stage stage={stage} />}
-            <PageLink job={job} className={LINK}>
-              View Job <ArrowSquareOutIcon className="size-4" />
-            </PageLink>
+            {!stage && (
+              <a href={`${job.page}/tailor`} target="_blank" rel="noreferrer noopener" title="Opens Tailor on WorkIt" className={LINK} onClick={(e) => e.stopPropagation()}>
+                <NotePencilIcon className="size-4" /> Tailor My Resume
+              </a>
+            )}
             {stage ? (
               stage.key !== undefined && (
                 <Button tone={stage.tone === "stopped" ? "secondary" : "primary"} onClick={() => open(stage.key!)}>
@@ -409,10 +464,7 @@ const Card = memo(function Card({ job, picked, stage, mark, toggle, hide, open }
                 </Button>
               )
             ) : job.auto_apply ? (
-              <Button tone={picked ? "secondary" : "primary"} aria-pressed={picked} className={cx(picked && "border-positive/40 bg-positive-tint text-positive-ink hover:bg-positive-tint")}>
-                {picked ? <CheckIcon className="size-4" /> : <PlusIcon className="size-4" />}
-                {picked ? "Added" : "Add to Auto Apply"}
-              </Button>
+              <AutoApplySplit job={job} picked={picked} toggle={toggle} />
             ) : (
               <a href={job.url} target="_blank" rel="noreferrer noopener" className={LINK}>
                 Apply Now <ArrowSquareOutIcon className="size-4" />
@@ -639,5 +691,78 @@ function Ring({ score }: { score: number | null }) {
         </span>
       )}
     </span>
+  );
+}
+
+// The website's Auto Apply button (apply-split-button.tsx): Auto Apply, which picks the job for this window's run, with
+// Apply Manually under its arrow, which opens the job's application on the company's site in the student's browser.
+// Picked, it reads Added on the quiet look, as the website's reads Queued.
+function AutoApplySplit({ job, picked, toggle }: { job: Match; picked: boolean; toggle: (job: Match) => void }) {
+  const look = picked ? "border border-border-surface bg-panel text-ink hover:bg-hover" : "bg-brand text-on-brand hover:bg-brand-hover";
+  return (
+    <div className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
+      <button aria-pressed={picked} onClick={() => toggle(job)} className={cx("inline-flex h-9 cursor-pointer items-center gap-2 rounded-l-control px-4 font-semibold whitespace-nowrap transition", look)}>
+        {picked ? <CheckIcon className="size-4" /> : <LightningIcon className="size-4" />}
+        {picked ? "Added" : "Auto Apply"}
+      </button>
+      <Menu
+        label="Ways to apply"
+        trigger={<CaretDownIcon className="size-4" />}
+        triggerClass={cx("inline-flex h-9 cursor-pointer items-center rounded-r-control px-2.5 transition", look, picked ? "border-l-0 shadow-[inset_1px_0_0_var(--color-border-surface)]" : "shadow-[inset_1px_0_0_rgb(255_255_255/0.3)]")}
+        wide
+        items={[
+          {
+            label: picked ? "Take Out of This Run" : "Auto Apply",
+            note: picked ? "Leave this job out of the run you start." : "WorkIt fills out the application in Chrome. You review it and submit.",
+            icon: <LightningIcon className="size-4 text-brand" />,
+            press: () => toggle(job),
+          },
+          { label: "Apply Manually", note: "Open the application on the company's site.", href: job.url, icon: <ArrowSquareOutIcon className="size-4" /> },
+        ]}
+      />
+    </div>
+  );
+}
+
+type MenuItem = { label: string; note?: string; icon?: ReactNode; href?: string; press?: () => void };
+
+// A small menu under its trigger, as the website's dropdowns: a press outside or Escape closes it, and each row is a
+// link (opened in the student's browser) or an action.
+function Menu({ label, trigger, triggerClass, items, wide }: { label: string; trigger: ReactNode; triggerClass: string; items: MenuItem[]; wide?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useDismiss(open, () => setOpen(false), [root], button);
+  const row = "flex w-full cursor-pointer items-start gap-3 rounded-control px-3 py-2.5 text-left hover:bg-hover";
+  return (
+    <div ref={root} className="relative" onClick={(e) => e.stopPropagation()}>
+      <button ref={button} type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} className={triggerClass} onClick={() => setOpen(!open)}>
+        {trigger}
+      </button>
+      {open && (
+        <div role="menu" aria-label={label} className={cx("absolute top-full right-0 z-10 mt-1 rounded-card border border-border bg-panel p-1.5 shadow-lift", wide ? "w-80" : "w-64")}>
+          {items.map((item) => {
+            const body = (
+              <>
+                {item.icon && <span className="mt-0.5 shrink-0 text-ink-meta">{item.icon}</span>}
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium text-ink">{item.label}</span>
+                  {item.note && <span className="text-label text-ink-meta">{item.note}</span>}
+                </span>
+              </>
+            );
+            return item.href ? (
+              <a key={item.label} role="menuitem" href={item.href} target="_blank" rel="noreferrer noopener" className={row} onClick={() => setOpen(false)}>
+                {body}
+              </a>
+            ) : (
+              <button key={item.label} role="menuitem" type="button" className={row} onClick={() => (setOpen(false), item.press?.())}>
+                {body}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

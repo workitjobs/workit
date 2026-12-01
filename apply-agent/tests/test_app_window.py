@@ -1267,3 +1267,25 @@ def test_a_window_that_closes_while_a_quit_reads_the_window_list_leaves_the_read
         view.instances.pop("main")
     assert asked == ["main", "other"] and view.instances == {}  # pywebview stops the app on `instances == {}`
     assert type(view.instances) is app_window.SteadyWindows
+
+
+def test_save_job_saves_and_unsaves_on_workit_and_says_a_refusal_in_plain_words(board, monkeypatch):
+    """Fault: Find jobs' bookmark calls another route than the website's (POST and DELETE /jobs/{id}/saved), sends a
+    job id that isn't one into the path, or hands the page WorkIt's raw error."""
+    client = WorkIt(workit.LIVE)
+    calls = []
+
+    def call(method, path, body=None, timeout=None):
+        calls.append((method, path))
+        if path.startswith("/jobs/refused"):
+            raise workit.WorkItError("api.workitjobs.ai: 500")
+        return {"stage": "saved"} if method == "POST" else None
+
+    monkeypatch.setattr(client, "call", call)
+    bridge = Bridge(board, client)
+    assert bridge.save_job("j-1", True) == {"stage": "saved"}
+    assert bridge.save_job("j-1", False) == {}
+    assert calls == [("POST", "/jobs/j-1/saved"), ("DELETE", "/jobs/j-1/saved")]
+    assert "error" in bridge.save_job("../applicants", True) and len(calls) == 2  # never sent
+    refused = bridge.save_job("refused", True)
+    assert "500" not in refused["error"] and "Try again" in refused["error"]

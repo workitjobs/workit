@@ -104,7 +104,7 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         assert first_run.is_visible("text=Try Again") and not first_run.is_visible("text=Set Up")
         assert "Now: Turn on Developer mode." in first_run.text_content("details")  # folded, still there
         rail(queue, "Jobs").click(timeout=5000)
-        queue.click("text=Your queue · paste a link")  # the queue is a click away from Find jobs
+        queue.click("text=Paste a Link or Use Your Queue")  # the queue is a click away from Find jobs
         queue.wait_for_selector("text=What should we apply to?", timeout=5000)
         queue.wait_for_selector("text=Intern", timeout=5000)
         assert queue.is_visible("text=Start applying to 1 job")
@@ -564,7 +564,7 @@ def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initial
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Jobs").click(timeout=5000)
-        page.click("text=Your queue · paste a link")
+        page.click("text=Paste a Link or Use Your Queue")
         page.wait_for_selector("text=Analyst", timeout=5000)
         page.wait_for_function(f"""[...document.images].some(i => i.src === {logo!r} && i.naturalWidth > 0
                                    && !i.className.includes('opacity-0'))""", timeout=5000)
@@ -1121,8 +1121,8 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         # The keyboard goes on from the first new job, whose title opens its own page on WorkIt.
         assert page.evaluate("document.activeElement.href") == "https://workitjobs.ai/jobs/j50"
         # Back from another page, the same list, with no read, and the picks and the hidden jobs with it.
-        page.locator("[data-job=j5] >> text=Add to Auto Apply").click()
-        page.locator("[data-job=j6] >> [aria-label^='Not interested']").click()
+        page.locator("[data-job=j5]").get_by_role("button", name="Auto Apply", exact=True).click()
+        page.locator("[data-job=j6] >> [aria-label^='Not Interested']").click()
         rail(page, "Tracker").click()
         rail(page, "Jobs").click()
         page.wait_for_selector("[data-job=j99]", timeout=5000)
@@ -1130,14 +1130,14 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         # A job hidden by mistake comes back.
         page.click("text=Show the job you hid")
         page.wait_for_selector("[data-job=j6]", timeout=5000)
-        page.locator("[data-job=j6] >> [aria-label^='Not interested']").click()
-        # Jobs saved on WorkIt, a View Job away, leave the list as the student comes back, and the next page skips none.
+        page.locator("[data-job=j6] >> [aria-label^='Not Interested']").click()
+        # Jobs saved on WorkIt, a click on its title away, leave the list as the student comes back, and the next page skips none.
         stages.update({"j7": "saved", "j8": "saved"})
-        page.locator("[data-job=j7] >> text=View Job").evaluate("a => a.addEventListener('click', e => e.preventDefault())")
-        page.locator("[data-job=j7] >> text=View Job").click()
+        page.locator("[data-job=j7] >> h3 a").evaluate("a => a.addEventListener('click', e => e.preventDefault())")
+        page.locator("[data-job=j7] >> h3 a").click()
         page.evaluate("dispatchEvent(new Event('focus'))")
         page.wait_for_function("!document.querySelector('[data-job=j7]')", timeout=5000)
-        page.locator("[data-job=j5] >> text=Added").click()
+        page.locator("[data-job=j5]").get_by_role("button", name="Added", exact=True).click()
         page.click("text=Load More Jobs")
         page.wait_for_selector("[data-job=j119]", timeout=5000)
         assert cards.count() == 117 and page.is_visible("[data-job=j100]")  # 120, less 1 hidden and 2 saved
@@ -1181,7 +1181,7 @@ def test_find_jobs_goes_through_every_page_under_the_filters_picked(monkeypatch)
         assert page.locator("[data-job=j1] >> text=Apply Now").get_attribute("href") == feed[1]["url"]
         page.locator("[data-job=j1] aside").click()
         assert not page.is_visible("text=Start applying")
-        page.locator("[data-job=j2] >> text=Add to Auto Apply").click()
+        page.locator("[data-job=j2]").get_by_role("button", name="Auto Apply", exact=True).click()
         page.click("text=Start applying")
         page.wait_for_selector("text=Starting…", timeout=5000)
         assert started == [[feed[2]["url"]]]
@@ -1226,8 +1226,8 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
             board.update(k, company=f"Acme {job}", role="Intern", posting_url=link(job), **fields)
 
         says(0, "Waiting to start")
-        assert page.is_visible("[data-job=j1] >> text=Add to Auto Apply")
-        assert not page.is_visible("[data-job=j0] >> text=Add to Auto Apply")
+        assert page.locator("[data-job=j1]").get_by_role("button", name="Auto Apply", exact=True).is_visible()
+        assert not page.locator("[data-job=j0]").get_by_role("button", name="Auto Apply", exact=True).is_visible()
         board.run(queued=0, waiting=[])
         tile(0, 0, status="filling")
         says(0, "Filling it out")
@@ -1245,14 +1245,14 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
         page.wait_for_selector("main .rise:has-text('Acme 1')", timeout=5000)
         rail(page, "Jobs").click()
         # Add to this run stays here: the job says so at once, and one picked meanwhile stays picked.
-        page.locator("[data-job=j2] >> text=Add to Auto Apply").click()
+        page.locator("[data-job=j2]").get_by_role("button", name="Auto Apply", exact=True).click()
         page.click("text=Add to this run")
         says(2, "Starting")
-        page.locator("[data-job=j3] >> text=Add to Auto Apply").click()
+        page.locator("[data-job=j3]").get_by_role("button", name="Auto Apply", exact=True).click()
         page.wait_for_selector("text=Added 1 job to this run.", timeout=5000)
         assert [call for call in sent if call[0] == "start"] == [["start", [link(2)]]]
-        assert page.is_visible("[data-job=j3] >> text=Added") and page.is_visible("text=1 job ready")
-        assert not page.is_visible("[data-job=j2] >> text=Add to Auto Apply")
+        assert page.locator("[data-job=j3]").get_by_role("button", name="Added", exact=True).is_visible() and page.is_visible("text=1 job ready")
+        assert not page.locator("[data-job=j2]").get_by_role("button", name="Auto Apply", exact=True).is_visible()
         board.run(queued=1, waiting=[link(2)])
         says(2, "Waiting to start")
         # Left while it adds: what was sent is picked no more on the way back.
@@ -1261,9 +1261,9 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
         page.wait_for_function("document.querySelectorAll('[data-job]').length === 0", timeout=5000)
         page.wait_for_timeout(1500)  # the answer to the add, which lands while Find jobs is away
         rail(page, "Jobs").click()
-        page.wait_for_selector("[data-job=j3] >> text=Add to Auto Apply", timeout=5000)
+        page.locator("[data-job=j3]").get_by_role("button", name="Auto Apply", exact=True).wait_for(timeout=5000)
         assert not page.is_visible("text=job ready")
-        page.locator("[data-job=j3] >> text=Add to Auto Apply").click()
+        page.locator("[data-job=j3]").get_by_role("button", name="Auto Apply", exact=True).click()
         page.wait_for_selector("text=1 job ready", timeout=5000)
         page.wait_for_timeout(300)  # keep_find's call, on its way through the bridge
         # Kept for the page the window loads as a run starts or ends.
@@ -1281,7 +1281,7 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
         page.wait_for_selector("[data-job=j0]", state="detached", timeout=5000)
         tile(1, 1, status="failed", why="TimeoutError: the page")
         says(1, "go through")
-        assert not page.is_visible("[data-job=j1] >> text=Add to Auto Apply")
+        assert not page.locator("[data-job=j1]").get_by_role("button", name="Auto Apply", exact=True).is_visible()
         page.click("[data-job=j1] >> text=See why")
         page.wait_for_selector("h3:has-text(\"Didn't go through\")", timeout=5000)
         browser.close()
@@ -1316,7 +1316,7 @@ def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Jobs").click(timeout=5000)
-        page.wait_for_selector("[data-job=j1] >> text=Added", timeout=5000)
+        page.locator("[data-job=j1]").get_by_role("button", name="Added", exact=True).wait_for(timeout=5000)
         assert asked == [({"auto_apply": ["true"], "q": ["robots"]}, "newest")]
         assert page.input_value("[aria-label='Search jobs']") == "robots"
         assert page.is_visible("text=1 job ready") and not page.is_visible("[data-job=j2]")

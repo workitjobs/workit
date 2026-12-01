@@ -521,6 +521,18 @@ class Bridge:
                        if row["stage"] == workit.Stage.QUEUED and row.get("open")}
         return {str(row["job"]["id"]): row["stage"] for row in rows}
 
+    def save_job(self, job_id: str, saved: bool = True) -> dict:
+        """Save one job on WorkIt, or take it out of saved, as the website's Jobs page's bookmark does
+        (POST or DELETE /jobs/{id}/saved): {stage} or {} once done, or {error} in plain words."""
+        if not re.fullmatch(r"[\w-]{1,64}", str(job_id)):
+            return {"error": "That job can't be saved."}
+        try:
+            got = self._client.call("POST" if saved else "DELETE", f"/jobs/{job_id}/saved")
+        except workit.WorkItError:
+            return {"error": "WorkIt couldn't save that job. Try again in a moment." if saved else
+                    "WorkIt couldn't take that job out of saved. Try again in a moment."}
+        return {"stage": got.get("stage")} if saved and isinstance(got, dict) else {}
+
     def saved_filters(self) -> dict:
         """The student's saved preferences on WorkIt, which Find jobs opens with as the website's Jobs page does; or
         {error}."""

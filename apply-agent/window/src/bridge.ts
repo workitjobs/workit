@@ -113,6 +113,8 @@ export type App = Partial<{
   find_kept(): Promise<Partial<FindKept>>; // what Find jobs last kept, over a load of the window's page
   keep_find(kept: FindKept): Promise<unknown>;
   stages(): Promise<Record<string, string>>; // each of the student's applications on WorkIt: its stage, by job id
+  // Save a job on WorkIt, or take it out of saved (the website's bookmark): {stage}, {}, or {error}.
+  save_job(jobId: string, saved: boolean): Promise<{ stage?: string; error?: string }>;
   saved_filters(): Promise<SavedFilters>;
   filter_options(): Promise<FilterOptions>;
   count_matches(filters: Filters): Promise<{ jobs: number }>;
@@ -193,7 +195,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {
