@@ -45,6 +45,9 @@
   --color-brand-hover: #5b30c0;
   --color-brand-active: #4c27a3;
   --color-brand-tint: #efeaff;
+  /* The website's rail (globals.css): a hovered tile and the current one, a step deeper. */
+  --color-rail-hover: #efeaff;
+  --color-rail-selected: #e9e2ff;
   --color-brand-pale: #ddd2ff;
   --color-brand-ink: #5b30c0;
   --color-on-brand: #ffffff;

@@ -121,9 +121,12 @@ export function App({ bridge }: { bridge: Bridge }) {
           and the account. The pages are on the rail under it (2026-11-30, the user's call: the website's rail and its
           names, not tabs in the bar). The bar runs the window's whole width, since the Mac's buttons are on its line. */}
       <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 bg-app/90 pr-5 pl-(--lights) inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
-        <button aria-label="WorkIt Auto Apply: Home" className="flex cursor-pointer items-center gap-2.5 rounded-control" onClick={() => setPage(main)}>
+        {/* The lockup: WorkIt's logo, a hairline, then the product's name in ink at the bar's title weight. A grey
+            name in the body's weight read as a caption under the logo, not the app's name (2026-11-30). */}
+        <button aria-label="WorkIt Auto Apply: Home" className="flex cursor-pointer items-center gap-3 rounded-control" onClick={() => setPage(main)}>
           <WorkItLogo className="!h-[22px]" />
-          <span className="text-label whitespace-nowrap text-ink-meta">Auto Apply</span>
+          <span aria-hidden className="h-4.5 w-px bg-border-surface" />
+          <span className="text-[15px] leading-5 font-semibold tracking-[-0.01em] whitespace-nowrap text-ink">Auto Apply</span>
         </button>
         <div className="ml-auto flex items-center gap-3">
           <Mode app={app} settings={settings} />
@@ -138,7 +141,7 @@ export function App({ bridge }: { bridge: Bridge }) {
             <Rail
               rows={[
                 ...(findsJobs(!!app.start, !!app.matches) ? [{ key: "jobs", label: "Jobs", icon: BriefcaseIcon, on: first && finds, press: () => setPage("find") }] : []),
-                { key: "auto", label: "Auto Apply", icon: LightningIcon, on: !(first && finds) && page !== "applied" && page !== "answers" && page !== "todos" && page !== "settings", press: () => setPage("progress"), badge: v.todo.length },
+                { key: "auto", label: "Auto Apply", icon: LightningRoundedIcon, on: !(first && finds) && page !== "applied" && page !== "answers" && page !== "todos" && page !== "settings", press: () => setPage("progress"), badge: v.todo.length },
                 ...(addsJobs(v, !!app.start) && !app.matches && !first ? [{ key: "add", label: "Add Jobs", icon: PlusIcon, press: add }] : []),
                 ...(!first || app.applied ? [{ key: "tracker", label: "Tracker", icon: ListChecksIcon, on: page === "applied", press: () => setPage("applied") }] : []),
                 { key: "answers", label: "Answers", icon: NotebookIcon, on: page === "answers", press: () => setPage("answers") },
@@ -180,10 +183,29 @@ export function App({ bridge }: { bridge: Bridge }) {
   );
 }
 
+// The website's rail tile (app-sidebar.tsx's RAIL_BUTTON) with its icon line: the website draws each Phosphor glyph
+// with a thin outline of its own colour (globals.css, KAN-365), lighter on the rail, about 1.7px at 24px; the window
+// draws none elsewhere, so the rail sets it. The current tile is the rail's deeper lavender with a brand-ink name,
+// never a filled glyph, and a hover the lighter one.
+const RAIL_TILE =
+  "flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-control px-1 text-center text-note leading-3.5 font-medium transition-colors [&_svg]:size-6 [&_svg[viewBox='0_0_256_256']]:[stroke:currentColor] [&_svg[viewBox='0_0_256_256']]:[stroke-width:2] [&_svg[viewBox='0_0_256_256']]:[stroke-linejoin:round]";
+
+// Auto Apply's mark on the website (custom-icons.tsx's LightningRoundedIcon): Phosphor's Lightning has sharp tips, and
+// this bolt rounds them. Its path on a 24 grid, stroked at the rail's 1.7. Copied: change it with the website's.
+const BOLT =
+  "M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z";
+function LightningRoundedIcon(props: { className?: string; "aria-hidden"?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" {...props}>
+      <path d={BOLT} />
+    </svg>
+  );
+}
+
 // The rail's tiles, as the website's (app-sidebar.tsx's RAIL_BUTTON): a 64px tile, a 24px glyph over its 12px name, the
 // current one on the brand's tint in brand ink. A count sits on the glyph's corner (the website's queue badge): the
 // to-dos waiting on Auto Apply. None at 0.
-type RailRow = { key: string; label: string; icon: Icon; on?: boolean; press: () => void; badge?: number };
+type RailRow = { key: string; label: string; icon: Icon | typeof LightningRoundedIcon; on?: boolean; press: () => void; badge?: number };
 function Rail({ rows }: { rows: RailRow[] }) {
   return (
     <ul className="flex flex-col gap-1 px-2 py-2">
@@ -193,13 +215,10 @@ function Rail({ rows }: { rows: RailRow[] }) {
             type="button"
             onClick={press}
             aria-current={on ? "page" : undefined}
-            className={cx(
-              "flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-control px-1 text-center text-note leading-3.5 font-medium transition-colors",
-              on ? "bg-brand-tint text-brand-ink" : "text-ink hover:bg-hover",
-            )}
+            className={cx(RAIL_TILE, on ? "bg-rail-selected text-brand-ink" : "text-ink hover:bg-rail-hover")}
           >
             <span className="relative inline-flex">
-              <Glyph aria-hidden className="size-6" weight={on ? "fill" : "regular"} />
+              <Glyph aria-hidden />
               {!!badge && (
                 <span className="absolute -top-2 -right-3 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none font-semibold text-on-brand tabular-nums">
                   {badge > 99 ? "99+" : badge}
