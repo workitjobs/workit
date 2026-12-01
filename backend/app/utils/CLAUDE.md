@@ -702,6 +702,22 @@ of the router so the router stays the HTTP layer. Two extractors:
   samples read better and the combined reading went from 78.0% to 78.8%.
   Not covered: two PDFs (51, 53) remap letters too ("AccoXnWanW" for
   "Accountant"), with no table to go by.
+- **Text drawn invisible beside visible text is left out** (2026-12-01,
+  `text_extraction._drop_hidden_text`): an accessibility tool ("Recite Me
+  PDF Remediator", three Xavier samples) wrote each page's text again in
+  render mode 3, garbled and in another order, so a one-page resume read
+  15,000 to 19,000 characters, near the model's 20,000 cap, with every line
+  twice. A page that sets mode 3 is copied into a `PdfWriter` (pypdf
+  changes content only there) and its invisible text-showing operators
+  dropped, **only when the page also shows 200 characters or more**: a
+  scanned page's OCR text is invisible too, over the picture, and is all
+  the text it has. On the three resumes the text fell to about 3,000
+  characters; the combined reading went from 79.5% to 79.6%, since the
+  model had read through the copy, but each now sends a sixth of the
+  tokens and sits far from the cap and the time limit. Text in a Form
+  XObject is not checked. **Not fixed: section labels set sideways** (86):
+  they come out glued on one line ("EducationExperienceMembership") away
+  from their sections, and pypdf warns "Rotated text discovered".
 - **`extract_docx_text`** -- python-docx, iterating paragraphs and tables in
   document order. Restores bullet markers that Word stores as numbering
   properties. Deduplicates merged table cells.
