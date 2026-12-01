@@ -17,12 +17,22 @@
   font-display: swap;
   src: url(@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2) format("woff2-variations");
 }
+/* Figtree, the face WorkIt's wordmark is drawn in (workit-logo.tsx), latin only: the top bar's "Auto Apply" beside
+ * the app's icon, so the product's name and the brand's read as one family. */
+@font-face {
+  font-family: "Figtree Variable";
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url(@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2) format("woff2-variations");
+}
 
 /* WorkIt's design kit (frontend/src/app/globals.css), the tokens this window uses,
  * under the same names, so a class reads the same here as on the website. */
 @theme static {
   --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: "Plus Jakarta Sans Variable", "Inter Variable", system-ui, sans-serif;
+  --font-brand: "Figtree Variable", "Inter Variable", system-ui, sans-serif;
   --font-weight-normal: 400;
   --font-weight-medium: 450;
 

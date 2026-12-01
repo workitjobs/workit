@@ -339,8 +339,13 @@ docstring first.
   again stays on its page, as on the website; it went back to Find jobs
   as a tab. The rail is 88px, the width of the Mac's buttons, and sits
   under the bar, which stays the window's whole width (the one bar
-  above). The bar holds the lockup (WorkIt's logo, a hairline, **Auto
-  Apply** in ink at the bar's title weight), Mode and the account. The
+  above). The bar holds the lockup, as a Mac app shows itself (the
+  user's pick of seven, 2026-12-01): the app's icon (WorkIt's figure in
+  white on violet), **Auto Apply** in Figtree, the face WorkIt's
+  wordmark is drawn in, and under it "by" and WorkIt's logo. The product
+  leads and the brand signs it: with the logo first and Auto Apply after
+  it, beside it or past a hairline, it read as WorkIt's app on its Auto
+  Apply page. Then Mode and the account. The
   bar's rule is an inset shadow: a border takes a pixel off the bar, and
   its content sat half a pixel above the Mac's buttons.
 - `app.json` is written whole or not at all (`first_run._keep`, the one

@@ -77,6 +77,10 @@ BY_HAND = (
          "https://github.com/tokotype/PlusJakartaSans", "PlusJakartaSans-LICENSE.txt",
          "The connect screen's heading (its Latin subset, KAN-934). Copy LICENSE from "
          "window/node_modules/@fontsource-variable/plus-jakarta-sans."),
+    Hand("Figtree", "SIL Open Font License 1.1 (c) 2022 The Figtree Project Authors",
+         "https://github.com/erikdkennedy/figtree", "Figtree-LICENSE.txt",
+         "The top bar's product name, the face WorkIt's wordmark is drawn in (its Latin subset). Copy LICENSE from "
+         "window/node_modules/@fontsource-variable/figtree."),
     Hand("React", "MIT (c) Meta Platforms, Inc. and affiliates", "https://react.dev/", "React-LICENSE.txt",
          "The student page: react, react-dom and scheduler. Copy LICENSE from window/node_modules/react."),
     Hand("Phosphor Icons", "MIT (c) 2020 Phosphor Icons", "https://phosphoricons.com/", "Phosphor-LICENSE.txt",

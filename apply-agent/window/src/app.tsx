@@ -18,7 +18,7 @@ import { Applied } from "./tracker.tsx";
 import { Button, GLYPH, Logo, cx, pressed, useNow, ChromeNotice } from "./ui.tsx";
 import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working, appliedJobs, chromeMissing } from "./view.ts";
 import { said } from "./words.ts";
-import { WorkItLogo } from "./workit-logo.tsx";
+import { WorkItLogo, WorkItMark } from "./workit-logo.tsx";
 
 type Fail = (message: string) => void;
 type Page = "home" | "progress" | "applied" | "add" | "find" | "answers" | "todos" | "settings";
@@ -121,12 +121,20 @@ export function App({ bridge }: { bridge: Bridge }) {
           and the account. The pages are on the rail under it (2026-11-30, the user's call: the website's rail and its
           names, not tabs in the bar). The bar runs the window's whole width, since the Mac's buttons are on its line. */}
       <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 bg-app/90 pr-5 pl-(--lights) inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
-        {/* The lockup: WorkIt's logo, a hairline, then the product's name in ink at the bar's title weight. A grey
-            name in the body's weight read as a caption under the logo, not the app's name (2026-11-30). */}
-        <button aria-label="WorkIt Auto Apply: Home" className="flex cursor-pointer items-center gap-3 rounded-control" onClick={() => setPage(main)}>
-          <WorkItLogo className="!h-[22px]" />
-          <span aria-hidden className="h-4.5 w-px bg-border-surface" />
-          <span className="text-[15px] leading-5 font-semibold tracking-[-0.01em] whitespace-nowrap text-ink">Auto Apply</span>
+        {/* The lockup, as a Mac app shows itself (the user's pick of seven, 2026-12-01): the app's icon (WorkIt's figure in
+            white on violet, as the Dock's icon), "Auto Apply" in Figtree, the face WorkIt's wordmark is drawn in, and
+            under it "by" and WorkIt's logo. The product leads and the brand signs it: with the logo first and "Auto Apply"
+            after it, beside it or past a hairline, it read as WorkIt's app on its Auto Apply page. */}
+        <button aria-label="WorkIt Auto Apply: Home" className="flex cursor-pointer items-center gap-2.5 rounded-control" onClick={() => setPage(main)}>
+          <span aria-hidden className="grid size-[30px] shrink-0 place-items-center rounded-[8px] bg-brand text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_1px_2px_rgb(40_20_90/0.3)]">
+            <WorkItMark className="h-[15px]" />
+          </span>
+          <span className="flex flex-col items-start gap-1">
+            <span className="font-brand text-[16px] leading-none font-bold tracking-[-0.01em] whitespace-nowrap text-ink">Auto Apply</span>
+            <span className="flex items-center gap-1 text-[10.5px] leading-none text-ink-meta">
+              by <WorkItLogo className="!h-[10px]" />
+            </span>
+          </span>
         </button>
         <div className="ml-auto flex items-center gap-3">
           <Mode app={app} settings={settings} />

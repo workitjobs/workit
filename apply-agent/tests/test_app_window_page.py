@@ -418,7 +418,9 @@ def test_the_top_bar_shows_and_changes_the_safety_level_settings_shows(monkeypat
         page.wait_for_selector("nav >> text=To-dos", timeout=5000)
         assert page.input_value("#mode") == first_run.safety_level() == "balanced"
         assert page.evaluate("[...document.querySelectorAll('header button')].at(-1).getBoundingClientRect().right <= innerWidth")
-        assert page.evaluate("document.querySelector('header button').getBoundingClientRect().height < 30")  # one line
+        # The lockup fits the bar, and its "Auto Apply" never wraps at the smallest window.
+        lockup = page.get_by_role("button", name="WorkIt Auto Apply: Home")
+        assert lockup.bounding_box()["height"] <= 40 and lockup.get_by_text("Auto Apply", exact=True).bounding_box()["height"] < 20
         info = page.locator("header").get_by_role("button", name="What each level does")
         info.click()
         assert page.locator("thead th").all_inner_texts()[1:] == ["Careful", "Balanced", "Full auto"]
