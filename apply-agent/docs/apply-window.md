@@ -645,10 +645,65 @@ for a student, not from `dashboard_page.py`.
   - **Empty** is the website's empty state (`ui.EmptyState`): "Nothing
     Queued Yet" with Find Jobs; filters that match nothing, "No Matching
     Jobs" with Clear Filters.
-  - **Still left out:** the Resume cell's View and the ⋯ menu's Change
-    Resume and I Already Applied. The window has no resume preview or
-    picker; the cell names the resume the student picked on WorkIt, else
-    "Picked at Start".
+  - **Still differs from the website's Queue tab** (a comparison of the
+    two codes on 2026-12-01; the user's call: listed now, fixed later,
+    each one discussed first). Waiting on a decision:
+    1. **Add Jobs** (the website's filled button and its saved-jobs
+       dialog) is missing: the window reads no saved jobs yet.
+    2. **Status groups:** the website has In Progress, Queued and Posting
+       Closed; the window splits In Progress into Needs You, Ready to
+       Submit and Filling, in the groups, the Status filter and its chips.
+    3. **The Resume cell:** the website's View (the preview) and Choose
+       Resume (the picker); the window names the resume, else "Picked at
+       Start", since it has no preview or picker.
+    4. **The ⋯ menu:** the window lacks Change Resume and I Already
+       Applied (Did You Apply?), and adds Fix Here or Watch, Open the
+       Posting, Stop Applying and Remove From This Run.
+    5. **A row's click:** the website opens the job's page, with a hover
+       tint; the window's row does nothing, and its title opens the
+       posting on the job site.
+    6. **Notices:** the website's extension notice, its questions notice
+       (Write Answers) and its closed-postings notice, between the filters
+       and the table; the window's AI limit, run-stopped and "didn't go
+       through" notices, all over the search.
+    7. **The empty queue's words:** the website's "Add Jobs from your saved
+       ones, or click Auto Apply on any job.", with no button; the
+       window's own line and Find Jobs.
+    8. **After Auto Apply:** the website's toast ("N jobs are filling in
+       background tabs, five at a time."); the window's grey "Starting N
+       applications…" line.
+    9. **Stop Applying's question** under a row is the window's only.
+
+    Clear-cut, to match the website:
+    10. **The frame:** the website's title is in its bar and the tabs come
+        first, in a 1440px column (`max-w-dashboard`, `py-6`); the window
+        draws an h1 over the tabs, with no cap and `pt-10`.
+    11. **A failed read:** the website's page-wide "Your Applications
+        Aren't Loading Right Now"; the window's amber notice over an empty
+        table.
+    12. **Loading:** the website's skeleton of both toolbar rows and four
+        rows; the window's one "Reading your Auto Apply queue…" row.
+    13. **Toasts:** the website's stack of three, each with a close cross
+        and paused on hover, announced politely; the window's one, with
+        neither, as an alert.
+    14. **Table Settings** shows in both views on the website, only in
+        List View in the window.
+    15. **Status words:** the website's "N Questions to Write", "Fill
+        Failed", "Submitted" and "Tab Closed, Not Submitted" are missing;
+        the window's "Waiting to start" is not Title Case. Where a state is
+        the same, the words should be.
+    16. **The picks' bar:** the trash is "Remove From Queue" on the
+        website, "Remove" in the window.
+    17. **Words:** "Up Next" on the website where the window says "your
+        queue" (no matches, the search's label, All Filters' company
+        search).
+    18. **Date Added** shows the year for another year's date on the
+        website, never in the window.
+    19. **The table's height:** the website's scrolls in its card to the
+        page's foot; the window's grows with the page.
+    20. **Rows come in** 25 ms apart on the website, all at once in the
+        window.
+    21. **The list's name** for a screen reader ("Up Next") is missing.
   - The queue screen (`Start`, "What should we apply to?") is gone: the
     Queue tab does its work. Find jobs' "Paste a Link or Use Your Queue"
     (`PICK_SHORTCUTS`, off) went to the Queue tab, which has no paste box
