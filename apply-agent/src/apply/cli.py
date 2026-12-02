@@ -360,6 +360,11 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     answered.add_argument("--file", type=Path, help="a file the question asks for, in place of an answer")
     removed = window_commands.add_parser("remove", help="Remove a job waiting to start from the run")
     removed.add_argument("link", help="its `link` from the state's `waiting`")
+    window_commands.add_parser("site", help="the website's page the window's web view shows (APPLY_SITE_VIEW)")
+    signed = window_commands.add_parser("site-sign-in", help="sign the window's web view in to the local website "
+                                                             "with the shared test account (a try-out shortcut)")
+    signed.add_argument("--env", type=Path, required=True,
+                        help="the env file with TEST_ACCOUNT_EMAIL and TEST_ACCOUNT_PASSWORD (the primary checkout's)")
     window_commands.add_parser("todos", help="the application to-dos the window lists (developer flag: `apply app "
                                              "--todos`), open first, with the last scan")
     window_commands.add_parser("todo-scan", help="scan mail for application to-dos now, and list them")
@@ -661,6 +666,9 @@ def _window(args) -> int:
         body = {"link": args.link}
     elif command == "stop":
         body = {"new_only": True} if args.new_only else {}
+    elif command == "site-sign-in":
+        return said(app_control.ask(command, {"env": str(args.env.resolve())},
+                                    timeout=app_control.SITE_SIGN_IN_WAIT + 10))
     return said(app_control.ask(command, body))
 
 

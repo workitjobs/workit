@@ -39,6 +39,19 @@ ROUTES = {"submit": "/submit", "cancel": "/auto-cancel", "skip": "/let-go", "fil
 TODO_ACTIONS = ("todos", "todo-scan", "todo-mark")
 TODO_SCAN_WAIT = 300.0  # a scan reads up to two weeks of mail, and may ask a model of each
 
+# The website's web view, a Developer checkout's try-out (APPLY_SITE_VIEW, docs/apply-window.md): where it is, and its
+# sign-in through the local website's /login with the shared test account, till the web view's own session ships.
+SITE_ACTIONS = ("site", "site-sign-in")
+SITE_SIGN_IN_WAIT = 90.0
+SIGN_IN = """(() => {
+  const box = document.querySelector('form [name="password"]'); if (!box) return 'no form';
+  const form = box.closest('form');
+  const set = (name, value) => { const box = form.querySelector('[name="' + name + '"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, value);
+    box.dispatchEvent(new Event('input', {bubbles: true})); };
+  set('email', %s); set('password', %s); form.requestSubmit(); return 'sent';
+})()"""
+
 # What a to-do asks of the student, by its verdict's kind, and the order the window lists them in (view.ts's ASKS,
 # ORDER): a sign-in blocks every job on its site, so it comes first; a form to submit is done, so it comes last.
 ASKS = {"needs sign-in": "sign-in", "missing fact": "question", "needs code": "code", "captcha": "captcha",
@@ -149,6 +162,8 @@ def handle(bridge, action: str, body: dict) -> dict:
         got = (bridge.todos() if action == "todos" else bridge.scan_todos(wait=True) if action == "todo-scan"
                else bridge.mark_todo(str(body.get("id") or ""), str(body.get("status") or "")))
         return {"status": 403 if got.get("enabled") is False else 400 if "error" in got else 200, **got}
+    if action in SITE_ACTIONS:
+        return site(bridge, action, Path(str(body.get("env") or "")))
     if action not in ROUTES:
         return {"status": 404, "error": f"No such action: {action}. Use one of: state, applied, "
                                         f"{', '.join([*TODO_ACTIONS, *ROUTES])}."}
@@ -160,6 +175,64 @@ def handle(bridge, action: str, body: dict) -> dict:
     except ValueError:
         said = {"error": got["body"]}
     return {"status": got["status"], **(said if isinstance(said, dict) else {"reply": said})}
+
+
+def site(bridge, action: str, env: Path) -> dict:
+    """`site`: the website's page the web view shows, and whether it shows. `site-sign-in`: show the website in the
+    window (the rail's Home, pressed in the window's own page), then sign the web view in through the website's /login
+    with TEST_ACCOUNT_EMAIL and TEST_ACCOUNT_PASSWORD from `env`, neither ever printed."""
+    view = bridge._site
+    if view is None:
+        return {"status": 404, "error": "The window has no web view for the website: open it with APPLY_SITE_VIEW set "
+                                        "to the local website (docs/apply-window.md)."}
+    if action == "site":
+        if not bridge._site_in:
+            return {"status": 200, "in_window": False}
+        return {"status": 200, "in_window": True, "url": view.url(), "shows": not _on_main(view.web.isHidden)}
+    try:
+        values = dict(line.split("=", 1) for line in env.read_text(encoding="utf-8").splitlines()
+                      if "=" in line and not line.lstrip().startswith("#"))
+        email, password = (values[key].strip().strip('"') for key in ("TEST_ACCOUNT_EMAIL", "TEST_ACCOUNT_PASSWORD"))
+    except (OSError, KeyError):
+        return {"status": 400, "error": f"No TEST_ACCOUNT_EMAIL and TEST_ACCOUNT_PASSWORD in {env}."}
+    bridge._window.evaluate_js("document.querySelector('nav a[href=\"/home\"]')?.click()")
+    end = time.monotonic() + SITE_SIGN_IN_WAIT
+    while not bridge._site_in and time.monotonic() < end:
+        time.sleep(0.2)
+    view.show("/login")
+    while _in_page(view, "document.querySelector('form [name=password]') ? 'ready' : ''") != "ready":
+        if time.monotonic() > end:
+            return {"status": 504, "error": "The website's /login never showed its form.", "url": view.url()}
+        time.sleep(0.5)
+    sent = _in_page(view, SIGN_IN % (json.dumps(email), json.dumps(password)))
+    while "/login" in view.url() and time.monotonic() < end:
+        time.sleep(0.5)
+    return {"status": 200 if sent == "sent" and "/login" not in view.url() else 502, "url": view.url()}
+
+
+def _on_main(call):
+    """`call()` on the main thread, as AppKit asks, and its answer."""
+    from PyObjCTools import AppHelper
+
+    done, out = threading.Event(), {}
+    AppHelper.callAfter(lambda: (out.setdefault("value", call()), done.set()))
+    done.wait(10)
+    return out.get("value")
+
+
+def _in_page(view, script: str) -> object:
+    """`script`'s answer in the website's page (the web view's own evaluateJavaScript, on the main thread)."""
+    from PyObjCTools import AppHelper
+
+    done, out = threading.Event(), {}
+
+    def answered(value, error):
+        out["value"] = None if error else value
+        done.set()
+
+    AppHelper.callAfter(lambda: view.web.evaluateJavaScript_completionHandler_(script, answered))
+    done.wait(10)
+    return out.get("value")
 
 
 def screen(bridge) -> dict:

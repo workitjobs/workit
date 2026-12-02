@@ -511,6 +511,10 @@ shows it in a window with a stand-in rail and bar.
   has yet. So the web view shows the test account's pages beside the
   window's own pages of the student's account. Once the hand-over ships,
   the app loads `web_view_link` instead and catches `/login` again.
+  From a terminal: `uv run apply window site` says where the web view is,
+  and `uv run apply window site-sign-in --env <the primary checkout's
+  .env>` shows Home and signs the web view in with TEST_ACCOUNT_EMAIL and
+  TEST_ACCOUNT_PASSWORD, neither ever printed (`app_control.site`).
   - **The window's page** (`app.tsx`): the page `site`, with
     `data-site` on `<html>`, an empty page area and no white of the
     window's under it, so the website shows through where the window's
