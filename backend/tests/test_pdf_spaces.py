@@ -162,3 +162,11 @@ def test_words_the_other_mode_also_reads_apart_stay_apart():
     assert join_split_words("scanning 2,000+ files", "scanning2,000+ files") == "scanning 2,000+ files"
     # A column gap of three spaces or more is no gap inside a word
     assert join_split_words("Engineer   ing", "Engineering") == "Engineer   ing"
+
+
+def test_a_lone_letter_is_never_split_off_as_a_word():
+    # A Word PDF kerned "durin" and "g" apart, and the split read "durin g"
+    from app.services import pdf_spaces
+
+    assert pdf_spaces._LONE_LETTER_RE.fullmatch("g")
+    assert not any(pdf_spaces._LONE_LETTER_RE.fullmatch(w) for w in ("a", "A", "I", "X", "of"))

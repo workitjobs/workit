@@ -710,6 +710,12 @@ of the router so the router stays the HTTP layer. Two extractors:
     gains spaces around its "|" separators; the Google Docs and Word resumes
     read the same. Overleaf's pdfTeX is where the glue comes from: Tectonic
     (XeTeX) and Chrome PDFs already kept every space.
+  - **A lone letter is never split off** (2026-12-01, `_LONE_LETTER_RE`):
+    a Word PDF kerns a word's last letter apart, and the split read
+    "durin g", "f rom", "Marketplac e" and "Peer T utor". 83 of the 1,483
+    two-piece splits on the real resumes left a lone letter, nearly all
+    wrong; "a", "A", "I" and "X" (a sample's stand-in for a name) still
+    split. Four resumes read better (02: 87.7% to 94.7%).
   - **Ceilings:** text inside a Form XObject is not walked, and a glued
     token is split everywhere it appears on that page. A re-upload of a
     resume this fixes has a new `text_hash`, so the duplicate check lets it

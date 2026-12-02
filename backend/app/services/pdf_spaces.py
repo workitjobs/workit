@@ -90,8 +90,17 @@ def gapped_words(page) -> dict[str, str]:
     for words in chains:
         for i in range(len(words)):
             for j in range(i + 2, min(i + MAX_GLUED, len(words)) + 1):
-                glued.setdefault("".join(words[i:j]), " ".join(words[i:j]))
+                if not any(_LONE_LETTER_RE.fullmatch(w) for w in words[i:j]):
+                    glued.setdefault("".join(words[i:j]), " ".join(words[i:j]))
     return glued
+
+
+# A letter alone is a kerned piece of a word, not a word: a Word PDF set
+# "durin" and "g" apart, and "Peer Tutor" read "Peer T utor", "from" read
+# "f rom" (2026-12-01, 83 of 1,483 two-piece splits on the real resumes,
+# nearly all wrong). "a", "A" and "I" are words, and "X" stands for a name
+# on career-center samples ("X Elementary").
+_LONE_LETTER_RE = re.compile(r"[B-HJ-WYZb-z]")
 
 
 def _hugs(word: str, text: str) -> bool:
