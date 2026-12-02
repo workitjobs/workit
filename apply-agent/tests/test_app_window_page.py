@@ -485,7 +485,8 @@ def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkey
 
 
 def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypatch):
-    """Fault: a window with a web view opens on its own copy of Jobs, not the website's; a website row (Documents,
+    """Fault: a window with a web view opens on its own copy of Jobs, not the website's; the website's Home is named
+    "Home" in the bar where the website greets the student; a website row (Documents,
     Tracker) or Auto Apply's Application Info tab opens the browser or the window's own copy while the window has a web
     view, or shows the website with the rail and bar naming another page; the window's own page stays drawn under it
     (the website can't show through where a menu raises the window's page); a menu of the window's opens under the
@@ -553,6 +554,9 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         page.evaluate("window.workitSitePage('/experiences/12')")  # a link on the website's page
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Experiences')", timeout=5000)
         assert rail(page, "Experiences").get_attribute("aria-current") == "page"
+        page.evaluate("window.workitSitePage('/home')")  # Home's bar greets, as the website's does
+        page.wait_for_function("/^Good (Morning|Afternoon|Evening), Test$/.test(document.querySelector('header p').innerText)",
+                               timeout=5000)
         page.evaluate("window.workitSitePage('/jobs/12')")  # a job's page, from a link on the website's: still its own
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Jobs')", timeout=5000)
         page.evaluate("window.workitSitePage('/resumes')")

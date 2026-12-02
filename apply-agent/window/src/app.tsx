@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { AppSidebar, RailFootTile, RailMark, RailSidebarProvider, currentIndex, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
 import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
 import { EmptyState } from "../../../frontend/src/shared-ui/empty-state.tsx";
+import { Greeting } from "../../../frontend/src/shared-ui/greeting.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
 import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
 import { Account, Bell, Go, WindowLink } from "./account.tsx";
@@ -60,6 +61,9 @@ export function App({ bridge }: { bridge: Bridge }) {
   // The website's pages went to its sign-in, which never shows in the window (Bridge's site_view_for): the web view
   // stays hidden, and the page area says so, till a page of the website's loads again.
   const [siteOut, setSiteOut] = useState(false);
+  // The first name the website greets with on Home (its bar's title), from the window's own sign-in.
+  const [firstName, setFirstName] = useState("");
+  useEffect(() => void app.account?.().then((who) => setFirstName(who.name?.trim().split(/\s+/)[0] ?? ""), () => {}), [app]);
   useEffect(() => {
     const hook = window as unknown as { workitSitePage?: (path: string) => void; workitSiteSignedOut?: () => void };
     hook.workitSitePage = (path) => sitePage.current(path);
@@ -236,7 +240,10 @@ export function App({ bridge }: { bridge: Bridge }) {
         <div className={SHELL_COLUMN}>
           <div inert={!!looked} className="sticky top-0 z-10">
             <TopBar
-              title={<Title className={BAR_TITLE}>{title}</Title>}
+              title={
+                // On the website's Home, the bar greets, as the website's does: its title is the greeting.
+                site && sitePath === "/home" && firstName ? <Greeting firstName={firstName} className={BAR_TITLE} /> : <Title className={BAR_TITLE}>{title}</Title>
+              }
               end={
                 <>
                   <Bell app={app} />

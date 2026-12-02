@@ -253,7 +253,9 @@ def _in_sight(view) -> None:
 
     native = view.web.window()
     was = native.collectionBehavior()
-    native.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces)
+    # FullScreenAuxiliary too: over an app in full screen (Chrome, 2026-12-02) the window stayed on its own desktop.
+    native.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
+                                  | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary)
     native.orderFrontRegardless()
     native.setCollectionBehavior_(was)
     for web in (view.web, view.app):

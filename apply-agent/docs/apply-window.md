@@ -544,7 +544,14 @@ shows it in a window with a stand-in rail and bar.
     `data-site` on `<html>`, an empty page area and no white of the
     window's under it, so the website shows through where the window's
     page is raised. The rail lights the website's path and the bar names
-    its row (`currentIndex`, the rail's own rule). The website's own
+    its row (`currentIndex`, the rail's own rule). On the website's Home the
+    bar greets instead, as the website's bar does ("Good Afternoon, Test"):
+    the shared `Greeting` (`shared-ui/greeting.tsx`), with the first name
+    from the window's own sign-in (`app.account`). The website's own
+    greeting is in the web view but hidden, since inside the app the
+    website draws no bar (2026-12-02, the user's call: the app draws it,
+    rather than taking the website's title in a message, which would let a
+    page put its own words in the app's bar). The website's own
     moves come back through `window.workitSitePage` (`on_page`): to its
     Queue (`/auto-apply`, `OWN_PAGES`) the window shows its own and hides
     the web view; any other page lights its row.

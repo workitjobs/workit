@@ -28,8 +28,9 @@ website's rail and top bar): the rail (`app-sidebar.tsx` on shadcn's
 `TopBar`, `BAR_TITLE` and `BAR_ICON`; the account chip; `RailCount`; the
 frame's classes), the bell (`notifications-menu.tsx`,
 `notifications-bell.tsx`, `notification-items.ts`, `notification-groups.ts`,
-on `popover.tsx` and `badge.tsx`) and the account menu (`account-menu.tsx`,
-with `avatar.tsx` and `logo.tsx`). The website's `(seeker)/layout.tsx`
+on `popover.tsx` and `badge.tsx`), the account menu (`account-menu.tsx`,
+with `avatar.tsx` and `logo.tsx`) and Home's title, the greeting
+(`greeting.tsx`), which the window's bar draws over the website's Home. The website's `(seeker)/layout.tsx`
 and the window's `app.tsx` build the same frame from them. The rail
 takes the window's own parts as props, which the website never passes:
 `brand`, its top cell (the Mac's buttons, or `RailMark` where they are
