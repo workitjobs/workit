@@ -252,7 +252,8 @@ with the failure it prevents.
 - `docs/desktop_application_auto_apply.md` — KAN-723's design for WorkIt
   Auto Apply, decided 2026-11-13, being built (its section 6 says where
   each workstream stands): Apply as a downloadable Mac
-  app beside the extension. Its 34 decisions (every model call through
+  app beside the extension. Its 36 decisions (the website's own pages
+  in the app's window, D36, 2026-12-02; every model call through
   WorkIt's Model route with a daily Usage cap and personal data
   replaced; no research in the app; the Fill engine downloaded encrypted;
   the Worker extension on the Chrome Web Store through the Debugger API;
