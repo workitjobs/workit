@@ -333,9 +333,11 @@ def test_on_this_mac_the_buttons_are_on_the_headers_line_and_the_toolbar_goes_in
     assert native.frame().size.height == 700 and line > 20  # the taller bar's, not the corner's
     assert toolbar_hidden()
     assert f"'--bar', '{2 * line:g}px'" in told() and f"'--lights', '{end + title_bar.GAP:g}px'" in told()
+    assert "'data-lights', true" in told()  # the buttons hold the rail's top cell: WorkIt's mark stays out of it
     post = AppKit.NSNotificationCenter.defaultCenter().postNotificationName_object_
     post(AppKit.NSWindowWillEnterFullScreenNotification, native)
     assert native.toolbar() is None and f"'--lights', '{title_bar.NO_LIGHTS}'" in told()
+    assert "'data-lights', false" in told()  # full screen shows no buttons, and the mark takes their cell
     post(AppKit.NSWindowDidExitFullScreenNotification, native)
     native.layoutIfNeeded()
     assert buttons() == (end, lines) and toolbar_hidden() and f"'--lights', '{end + title_bar.GAP:g}px'" in told()

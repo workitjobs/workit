@@ -2,11 +2,10 @@
 import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { AppSidebar, RailSidebarProvider, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
+import { AppSidebar, RailFootTile, RailMark, RailSidebarProvider, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
 import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
-import { IconButton } from "../../../frontend/src/shared-ui/icon-button.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
-import { BAR_ICON, BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
+import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
 import { Account, Bell, Go, WindowLink } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
@@ -148,9 +147,23 @@ export function App({ bridge }: { bridge: Bridge }) {
           </a>
         )}
         {/* A form open over the page has every press and key: Tab never reaches the rail or the bar behind it. The rail's
-            top cell holds the Mac's three window buttons (title_bar.py), where the website's rail shows WorkIt's mark. */}
+            top cell holds the Mac's three window buttons (title_bar.py marks <html> data-lights while they are there),
+            and the website's mark where they are not: in full screen, and off the Mac. */}
         <div inert={!!looked} className="contents">
-          <AppSidebar groups={rail} label="WorkIt Auto Apply" variant="rail" pathname={PATH[page]} linkAs={WindowLink} brand={<span aria-hidden className="size-full" />} />
+          <AppSidebar
+            groups={rail}
+            label="WorkIt Auto Apply"
+            variant="rail"
+            pathname={PATH[page]}
+            linkAs={WindowLink}
+            brand={<RailMark href="/home" LinkAs={WindowLink} className="[html[data-lights]_&]:hidden" />}
+            foot={
+              <>
+                <Mode app={app} settings={settings} />
+                <UsageMeter usage={usage} run={state?.run} />
+              </>
+            }
+          />
         </div>
         <div className={SHELL_COLUMN}>
           <div inert={!!looked} className="sticky top-0 z-10">
@@ -158,8 +171,6 @@ export function App({ bridge }: { bridge: Bridge }) {
               title={<Title className={BAR_TITLE}>{title}</Title>}
               end={
                 <>
-                  <UsageMeter usage={usage} run={state?.run} />
-                  <Mode app={app} settings={settings} />
                   <Bell app={app} />
                   <Account app={app} running={v.running} onSettings={() => setPage("settings")} fail={setToast} />
                 </>
@@ -225,7 +236,7 @@ function Connecting({ lost }: { lost: boolean }) {
   );
 }
 
-// Today's AI Usage: a bar of the share of the Usage cap used, never a token count. It is read each minute, and again
+// Usage: the share of the day's Usage cap used, never a token count. It is read each minute, and again
 // whenever a form leaves "Still working on" (`filling` changes), so the bar moves on by what that form used. A failed
 // reading keeps the last one, so a WorkIt hiccup doesn't make the bar vanish; a reading from before a newer one
 // started is dropped (`live`), so a slow one can't move the bar back. At the cap forms fill on without AI, and the
@@ -252,11 +263,11 @@ function Paused({ usage, run }: { usage: Usage | null; run?: Run }) {
   return run?.paused && line ? <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p> : null;
 }
 
-// Today's AI in the top bar (2026-12-02, the user's pick): a ring the bell's size round Auto Apply's bolt, since Auto
-// Apply is what spends it. The ring fills as the day's AI is used, amber from 80%; never a word or a number in the bar,
-// which read as a quota. A press opens the bell's own popover (shared-ui/popover.tsx, as notifications-menu.tsx draws
-// it): what is left in words, when it starts again, and what the limit means.
-const RING = 2 * Math.PI * 17; // the ring's length: r 17 in a 40px box
+// Usage, today's AI, at the rail's foot (2026-12-02, the user's picks, and its name, "Usage": a ring round Auto Apply's bolt, since Auto Apply is what
+// spends it, then the rail's foot, where there is room, with Mode above it). The ring fills as the day's AI is used,
+// amber from 80%; never a number on the rail, which read as a quota. A press opens the bell's own popover
+// (shared-ui/popover.tsx) beside the rail: what is left in words, when it starts again, and what the limit means.
+const RING = 2 * Math.PI * 12; // the ring's length: r 12 in a 28px box
 function UsageMeter({ usage, run }: { usage: Usage | null; run?: Run }) {
   if (!usage) return null;
   const share = usedShare(usage);
@@ -266,22 +277,25 @@ function UsageMeter({ usage, run }: { usage: Usage | null; run?: Run }) {
     <Popover>
       <PopoverTrigger
         render={
-          <IconButton tooltip={false} label={`Today's AI: ${leftWords(usage)}`} className={cx(BAR_ICON, "relative")}>
-            <svg aria-hidden viewBox="0 0 40 40" className="pointer-events-none absolute inset-0 size-full -rotate-90">
-              <circle cx="20" cy="20" r="17" fill="none" strokeWidth="2.5" className="stroke-border" />
-              {/* None at 0%: a round end of no length still draws a dot at the top. */}
-              {share > 0 && <circle cx="20" cy="20" r="17" fill="none" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${(share / 100) * RING} ${RING}`} className={cx("transition-[stroke-dasharray] duration-700", high ? "stroke-warning-fill" : "stroke-brand")} />}
-            </svg>
-            <LightningRoundedIcon className="size-5" />
-          </IconButton>
+          <RailFootTile aria-label={`Usage: ${leftWords(usage)}`}>
+            <span aria-hidden className="relative grid size-6 place-items-center">
+              <svg viewBox="0 0 28 28" className="absolute -inset-0.5 size-7! -rotate-90">
+                <circle cx="14" cy="14" r="12" fill="none" strokeWidth="2" className="stroke-border" />
+                {/* None at 0%: a round end of no length still draws a dot at the top. */}
+                {share > 0 && <circle cx="14" cy="14" r="12" fill="none" strokeWidth="2" strokeLinecap="round" strokeDasharray={`${(share / 100) * RING} ${RING}`} className={cx("transition-[stroke-dasharray] duration-700", high ? "stroke-warning-fill" : "stroke-brand")} />}
+              </svg>
+              <LightningRoundedIcon className="size-3.5!" />
+            </span>
+            <span>Usage</span>
+          </RailFootTile>
         }
       />
-      <PopoverContent align="end" sideOffset={8} className="w-72 gap-0 p-0">
+      <PopoverContent side="right" align="end" sideOffset={8} className="w-72 gap-0 p-0">
         <div className="flex items-baseline justify-between gap-4 border-b border-border-subtle px-3 py-2.5">
-          <PopoverTitle className="text-subtitle text-ink">Today's AI</PopoverTitle>
+          <PopoverTitle className="text-subtitle text-ink">Usage</PopoverTitle>
         </div>
         <div className="px-3 py-2.5">
-          <div role="progressbar" aria-label="Today's AI use" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="h-1.5 overflow-hidden rounded-full bg-border">
+          <div role="progressbar" aria-label="Today's usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="h-1.5 overflow-hidden rounded-full bg-border">
             <div className={cx("h-full rounded-full", high ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
           </div>
           <p className="mt-2 text-label text-ink">{usageWords(usage)}</p>

@@ -747,7 +747,8 @@ class Bridge:
         last paused."""
         submits = safety.SUBMITS if build.STUDENT else (*safety.SUBMITS[:-1], safety.AUTO_SUBMITS)  # a checkout's only
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
-                 "safety": first_run.safety_level(), "levels": safety.NAMES, "always": list(safety.ALWAYS),
+                 "safety": first_run.safety_level(), "levels": safety.NAMES, "summaries": safety.SUMMARIES,
+                 "always": list(safety.ALWAYS),
                  "differences": [list(row) for row in (*safety.DIFFERENCES, submits)]}
         from apply import student
 

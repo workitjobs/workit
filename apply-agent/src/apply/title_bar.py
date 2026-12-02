@@ -6,8 +6,9 @@ macOS's unified style moves the buttons down to a taller bar's line, through a r
 puts its middle on that line. A window in full screen has no such toolbar: macOS would keep it on screen, over the
 header.
 
-The page is told where things are (PAGE, a user script, so it knows before it draws): --bar, the header's height, and
---lights, where it may start. The toolbar's view is hidden, so WKWebView takes every press in the bar, and a press on an
+The page is told where things are (PAGE, a user script, so it knows before it draws): --bar, the header's height,
+--lights, where it may start, and data-lights on <html> while the buttons are on screen, which hides WorkIt's mark in
+the rail's top cell, where they sit (full screen and every other OS show the mark). The toolbar's view is hidden, so WKWebView takes every press in the bar, and a press on an
 empty part of it calls Bridge.drag_window, and macOS moves the window from there; a double click does what System
 Settings says it does.
 
@@ -28,6 +29,7 @@ TAKES_PRESSES = "button, a, input, select, textarea, label, summary, img"
 PAGE = """(() => {
   document.documentElement.style.setProperty('--bar', '%(bar)spx');
   document.documentElement.style.setProperty('--lights', '%(lights)s');
+  document.documentElement.toggleAttribute('data-lights', %(buttons)s);
   if (window.workitBar) return;
   window.workitBar = true;
   addEventListener('mousedown', event => {
@@ -41,7 +43,8 @@ PAGE = """(() => {
 
 
 def page_script(bar: float, lights: str) -> str:
-    return PAGE % {"bar": f"{bar:g}", "lights": lights, "takes": TAKES_PRESSES}
+    buttons = "false" if lights == NO_LIGHTS else "true"
+    return PAGE % {"bar": f"{bar:g}", "lights": lights, "buttons": buttons, "takes": TAKES_PRESSES}
 
 
 def join(window, system: str = sys.platform) -> None:

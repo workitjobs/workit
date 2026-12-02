@@ -30,7 +30,12 @@ frame's classes), the bell (`notifications-menu.tsx`,
 `notifications-bell.tsx`, `notification-items.ts`, `notification-groups.ts`,
 on `popover.tsx` and `badge.tsx`) and the account menu (`account-menu.tsx`,
 with `avatar.tsx` and `logo.tsx`). The website's `(seeker)/layout.tsx`
-and the window's `app.tsx` build the same frame from them.
+and the window's `app.tsx` build the same frame from them. The rail
+takes the window's own parts as props, which the website never passes:
+`brand`, its top cell (the Mac's buttons, or `RailMark` where they are
+not), and `foot`, controls at its foot (`RailFootTile`s: the window's
+Mode and Usage, 2026-12-02). A part only the window draws goes in by a
+prop like these, never as a branch inside the rail.
 
 **The CSS both apps draw is here too** (2026-12-01): `tokens.css` (the
 design kit), `shadcn-roles.css` (shadcn's role names on the tokens:

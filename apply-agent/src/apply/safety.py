@@ -90,6 +90,14 @@ DIFFERENCES = (
      "You", "You", "Auto Apply signs with your name and today's date"),
 )
 SUBMITS = ("Pressing Submit", "", "After you approve", "After you approve", "After you approve")
+# Each level in one line, for the rail's Mode menu (window/src/app.tsx): DIFFERENCES above, said short. Change both
+# together.
+SUMMARIES = {
+    CAREFUL: "You answer every consent, agreement, opinion question, check and signature.",
+    BALANCED: "Auto Apply agrees to privacy and arbitration terms and answers opinion questions from your facts. "
+              "You certify, sign and agree to checks.",
+    FULL_AUTO: "Auto Apply also certifies, agrees to background checks and signs with your name and today's date.",
+}
 # Auto-submit (apply.auto_submit), which only a Developer checkout has: SUBMITS' last cell there.
 AUTO_SUBMITS = "After you approve, or 10 minutes after a form is ready unless you cancel"
 ALWAYS = (

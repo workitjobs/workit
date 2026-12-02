@@ -1,16 +1,28 @@
 // Settings: a page of the window like its others, drawn from app_window.Bridge.settings_state. Each change saves as it
 // is made, and the next Start uses it. Terms and Privacy open in place too; the website's own pages open in the
 // student's browser (Bridge.open_legal).
-import { ArrowSquareOutIcon, InfoIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, HandPointingIcon, InfoIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { RailFootTile } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../../../frontend/src/shared-ui/dropdown-menu.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../frontend/src/shared-ui/tooltip.tsx";
 import type { App, Legal, SettingsState } from "./bridge.ts";
 import { canReport, ReportForm } from "./report.tsx";
 import { Button, GLYPH, Select, cx, useDismiss } from "./ui.tsx";
 
 const LINK = "-mr-3 inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-control px-3 text-label font-semibold text-brand-ink hover:bg-brand-tint";
 
-// The settings, kept by the window itself: the top bar's Mode and the Settings page show and change the same ones.
+// The settings, kept by the window itself: the rail's Mode and the Settings page show and change the same ones.
 // Read once the app is there, and again as Settings opens or closes (`opened`).
 export function useSettings(app: App, fail: (message: string) => void, opened: boolean) {
   const [state, setState] = useState<SettingsState | Error | null>(null);
@@ -48,19 +60,43 @@ function Level({ id, app, state, change, className }: { id: string; app: App; st
   );
 }
 
-// The top bar's Safety level: the one in use, to change at once, and what each does behind the same info icon as
-// Settings'. Nothing until the settings are read. The panel hangs from the header, its closest positioned parent.
+// Mode, the Safety level, at the rail's foot (2026-12-02, the user's pick, after Claude Code's model menu): a tile
+// with a hand pointing up (how much is left to you; a shield, then sliders, were turned down) and the level in use, which opens the levels beside the rail, the current one ticked; each option, pointed at,
+// says in one line what it does (safety.SUMMARIES), in a card beside the menu. The whole table of what each level does
+// stays in Settings. Nothing until the settings are read.
 export function Mode({ app, settings: { state, change } }: { app: App; settings: Kept }) {
   if (!state || state instanceof Error || !state.levels) return null; // it is on every page: never what breaks the window
+  const name = state.levels[state.safety] ?? "Mode";
   return (
-    <div className="flex items-center gap-1">
-      <span aria-hidden className="mr-2 h-5 w-px bg-border-surface" />
-      <label htmlFor="mode" className="mr-1 text-detail text-ink-meta max-lg:sr-only">
-        Mode
-      </label>
-      <Level id="mode" app={app} state={state} change={change} className="h-8.5 font-medium" />
-      <Levels state={state} />
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <RailFootTile aria-label={`Mode: ${name}`}>
+            <HandPointingIcon aria-hidden />
+            <span>{name}</span>
+          </RailFootTile>
+        }
+      />
+      <DropdownMenuContent side="right" align="end" sideOffset={8} className="w-60">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{HOW_CAREFUL}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={state.safety} onValueChange={(level) => change({ safety: String(level) }, () => app.set_safety_level?.(String(level)))}>
+            {Object.entries(state.levels).map(([level, label]) => (
+              <Tooltip key={level}>
+                <TooltipTrigger delay={150} render={<DropdownMenuRadioItem value={level}>{label}</DropdownMenuRadioItem>} />
+                {state.summaries?.[level] && (
+                  <TooltipContent side="right" sideOffset={14} className="max-w-60 text-left text-label leading-snug">
+                    {state.summaries[level]}
+                  </TooltipContent>
+                )}
+              </Tooltip>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <p className="px-2 py-1.5 text-note text-ink-meta">You always press Submit.</p>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

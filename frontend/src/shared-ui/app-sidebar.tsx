@@ -325,6 +325,7 @@ export function AppSidebar({
   linkAs = "a",
   PendingMark,
   brand,
+  foot,
 }: {
   groups: SidebarNavGroup[];
   /** Rows pinned to the bottom of the panel, apart from the sections: the
@@ -346,8 +347,10 @@ export function AppSidebar({
   linkAs?: ElementType;
   /** Reports a row's pending navigation (GlideMenu). */
   PendingMark?: ComponentType<PendingMarkProps>;
-  /** The rail's top cell in place of the logo (the window's Mac buttons). */
+  /** The rail's top cell in place of the logo (the window's: the Mac's buttons, or `RailMark` where they are not). */
   brand?: ReactNode;
+  /** Controls at the rail's foot, apart from its sections (the window's Mode and Usage): `RailFootTile`s. */
+  foot?: ReactNode;
 }) {
   const { isMobile } = useSidebar();
   const links: RowLinks = { LinkAs: linkAs, PendingMark };
@@ -419,6 +422,12 @@ export function AppSidebar({
               <GlideMenu items={footer} pathname={pathname} links={links} />
             </SidebarFooter>
           )}
+
+          {tiles && foot && (
+            <SidebarFooter className={RAIL_GROUP}>
+              <SidebarMenu className={MENU}>{foot}</SidebarMenu>
+            </SidebarFooter>
+          )}
         </nav>
       </div>
     </Sidebar>
@@ -436,14 +445,52 @@ export function AppSidebar({
 function RailBrand({ href, LinkAs }: { href: string; LinkAs: ElementType }) {
   return (
     <RailBrandCell>
-      <LinkAs
-        href={href}
-        aria-label="WorkIt Home"
-        className="focus-visible:ring-brand-ring flex shrink-0 items-center rounded-xs transition-transform duration-150 ease-out focus-visible:ring-2 focus-visible:outline-none active:scale-[0.97]"
-      >
-        <Logo size="mark" />
-      </LinkAs>
+      <RailMark href={href} LinkAs={LinkAs} />
     </RailBrandCell>
+  );
+}
+
+/** The mark in that cell, linked home. The window passes it as `brand`, hidden while the Mac's buttons are there. */
+export function RailMark({
+  href,
+  LinkAs,
+  className,
+}: {
+  href: string;
+  LinkAs: ElementType;
+  className?: string;
+}) {
+  return (
+    <LinkAs
+      href={href}
+      aria-label="WorkIt Home"
+      className={cn(
+        "focus-visible:ring-brand-ring flex shrink-0 items-center rounded-xs transition-transform duration-150 ease-out focus-visible:ring-2 focus-visible:outline-none active:scale-[0.97]",
+        className,
+      )}
+    >
+      <Logo size="mark" />
+    </LinkAs>
+  );
+}
+
+/**
+ * A control at the rail's foot (`foot`): a row's tile, an icon over its name, that opens a menu or a popover rather
+ * than a page, so it carries its own hover fill (the glide is a menu's) and keeps it while its popup is open. Pass
+ * it as a trigger's `render`, so the trigger's props reach the button.
+ */
+export function RailFootTile({ className, ...props }: ComponentProps<typeof SidebarMenuButton>) {
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        {...props}
+        className={cn(
+          RAIL_BUTTON,
+          "hover:bg-rail-hover data-popup-open:bg-rail-hover active:bg-rail-hover cursor-pointer",
+          className,
+        )}
+      />
+    </SidebarMenuItem>
   );
 }
 

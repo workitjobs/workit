@@ -301,12 +301,18 @@ docstring first.
   (`Bridge.sign_out`). The menu asks `Bridge.status` as it opens, which
   knows of a run before its board does. A Sign Out that is refused anyway
   says why in the toast.
-- **The top bar shows the Safety level** (`settings.tsx`'s `Mode`), with
-  Settings' own list to change it and its info icon. The window keeps the
-  settings once (`useSettings`), for the top bar and Settings alike, so the
-  two never show different levels. It sits at the bar's end, beside the
-  account; on the smallest window (900 px) the word Mode is for screen
-  readers only.
+- **Mode, the Safety level, sits at the rail's foot** (`settings.tsx`'s
+  `Mode`, 2026-12-02, the user's pick, after Claude Code's model menu),
+  above Usage: a tile (`RailFootTile`, passed as the rail's `foot`) with a
+  hand pointing up, for how much is left to the student, over the level in
+  use. A press opens the levels beside the rail, the current one ticked,
+  and "You always press Submit." under them; a level pointed at says in one
+  line what it does, in a card beside the menu (`safety.SUMMARIES`, sent in
+  `settings_state`). The whole table of what each level does stays in
+  Settings. The window keeps the settings once (`useSettings`), for the
+  rail and Settings alike, so the two never show different levels. It sat
+  at the top bar's end, a list with an info icon, until then; a shield and
+  sliders were the icons turned down.
 - **The window has the website's sizes** (2026-11-30): a rem is 16px
   (`theme.css`), so a class copied from the website has its size here too.
   It was 14px, which made every size an eighth smaller: the website's 12px
@@ -335,13 +341,18 @@ docstring first.
   top bar (`TopBar`). Measured against the website: every tile, the bar's
   64px, the title, the bell and the photo stand where the website's do.
   - **The rail runs the window's height**, and its top cell, where the
-    website shows WorkIt's mark, holds the Mac's three buttons (`brand`,
-    empty). The bar starts at the rail's edge. The lockup (the app's icon,
-    Auto Apply, "by WorkIt") went with the old bar. **No WorkIt logo for
-    now** (2026-12-02, the user's call): the one way back weighed was the
-    logo just under the buttons, above Home, as Slack's and Linear's Mac
-    apps put their mark, with the rows about 36px lower than the website's.
-    Never move the buttons themselves: macOS places them.
+    website shows WorkIt's mark, holds the Mac's three buttons. The bar
+    starts at the rail's edge. The lockup (the app's icon, Auto Apply, "by
+    WorkIt") went with the old bar. **The cell shows WorkIt's mark only
+    where the buttons are not** (2026-12-02, the user's call): in full
+    screen, where macOS hides them, and on every other OS. `brand` is the
+    website's own mark (`RailMark`, linked to Home), hidden while
+    `title_bar.py` marks `<html>` with `data-lights`. Empty in full screen,
+    the cell read as a part that had not loaded. In a window, no logo: the
+    one way weighed was the logo just under the buttons, above Home, as
+    Slack's and Linear's Mac apps put their mark, with the rows about 36px
+    lower than the website's. Never move the buttons themselves: macOS
+    places them.
   - **A row is a link, as on the website.** The shared parts render
     `account.tsx`'s `WindowLink` where the website renders next/link's,
     and it hands the website's path to `app.tsx`'s `go`: Jobs, Auto Apply
@@ -354,8 +365,7 @@ docstring first.
     Auto Apply, whose page draws no heading of its own now) and a plain
     line over a page with its own h1 (the to-do page, Tracker's Applied,
     Settings, To-dos).
-  - **Its end**: the AI ring and Mode (the app's own, before the website's
-    parts), the website's bell (`NotificationsBell`, through
+  - **Its end**: the website's bell (`NotificationsBell`, through
     `Bridge.notifications` and `read_notifications`, with the website's
     rows by `notificationItems`) and its account menu (`AccountMenu` with
     `AccountChip`: the photo, the name and email from lg), whose rows are
@@ -1075,15 +1085,16 @@ for a student, not from `dashboard_page.py`.
   finish it yourself" while its page is held, and "Apply on the company's
   site", which calls `Bridge.open_posting` (opens only a posting this run
   lists, in the student's own browser).
-- **Today's AI (KAN-837).** In the top bar beside Mode, on every page
-  (`app.tsx`'s `UsageMeter`, 2026-12-01, the user's call: it matters on
-  every page, and at each page's foot, where it was, it was seldom seen).
-  Since 2026-12-02 (the user's pick) it is a ring the bell's size round
-  Auto Apply's bolt, since Auto Apply is what spends it: the ring fills as
-  the day's AI is used, with no word or number in the bar ("AI" and "65%"
-  read as a quota), and its name says what is left ("Today's AI: most of
-  it left", `view.leftWords`). A press opens the bell's own popover
-  (`shared-ui/popover.tsx`): a bar, what is left in words and when it
+- **Usage (KAN-837).** At the rail's foot under Mode, on every page
+  (`app.tsx`'s `UsageMeter`; the user's calls: in the top bar from
+  2026-12-01, since it matters on every page and at each page's foot it was
+  seldom seen; at the rail's foot from 2026-12-02, beside Mode). It is a
+  ring round Auto Apply's bolt, since Auto Apply is what spends it, over
+  the word Usage ("Today's AI" was turned down): the ring fills as the
+  day's AI is used, with no number on the tile ("65%" read as a quota), and
+  its name says what is left ("Usage: most of it left", `view.leftWords`).
+  A press opens the bell's own popover (`shared-ui/popover.tsx`) beside the
+  rail: a bar, what is left in words and when it
   starts again in the student's time ("Most of it left. It starts again at
   7:00 PM.", `view.usageWords`), from 80% "You're close to today's
   limit.", and what the limit means: forms still fill, but AI doesn't

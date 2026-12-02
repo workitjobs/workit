@@ -1141,12 +1141,15 @@ def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(mo
 
 
 def test_settings_shows_and_changes_the_safety_level():
-    """Fault: Settings showing another level than the one read, or a level no policy knows kept."""
+    """Fault: Settings showing another level than the one read, a level no policy knows kept, or a level the rail's
+    Mode menu has no line for."""
     from apply import profile
 
     with Dashboard(1, OneFrame(), serve=False) as board:
         bridge = Bridge(board, WorkIt(workit.LIVE))
         assert bridge.settings_state()["safety"] == "balanced"
+        state = bridge.settings_state()
+        assert set(state["summaries"]) == set(state["levels"]) and all(state["summaries"].values())
         assert bridge.set_safety_level("full_auto") == {"safety": "full_auto"}
         assert bridge.settings_state()["safety"] == "full_auto"
         assert profile.load_policies()["auto_submit"] is True

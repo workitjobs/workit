@@ -135,8 +135,8 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         assert not queue.get_by_text("We fill each form").count()
         # The Usage cap in words, never in tokens.
         # The top bar's ring: what is left in words, never the tokens, and the limit's warning from 80%.
-        queue.get_by_role("button", name="Today's AI: a little left").click(timeout=5000)
-        queue.get_by_role("progressbar", name="Today's AI use").wait_for(timeout=5000)
+        queue.get_by_role("button", name="Usage: a little left").click(timeout=5000)
+        queue.get_by_role("progressbar", name="Today's usage").wait_for(timeout=5000)
         queue.wait_for_selector("text=You're close to today's limit.", timeout=5000)
         assert "72" not in queue.get_by_role("dialog").inner_text() and "72" not in queue.inner_text("main")
         queue.keyboard.press("Escape")
@@ -153,8 +153,9 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
 def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_window(monkeypatch):
     """Fault: the header (the website's top bar, shared-ui/shell.tsx) starts under the Mac's close, minimize and zoom
     buttons, which sit in the rail's top cell where the website shows its logo, or runs past the smallest window, a
-    press on a tab or the Mode list moves the window, or one on an empty part of the bar doesn't (on every page: the
-    window has no title bar of its own)."""
+    press on a tab or a bar button moves the window, or one on an empty part of the bar doesn't (on every page: the
+    window has no title bar of its own), or WorkIt's mark shows under the buttons or is missing once they go (full
+    screen)."""
     from apply import dashboard, title_bar
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -187,7 +188,6 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
 
         page = opened(app_window.student_page(board))
         page.wait_for_selector("nav >> text=To-dos", timeout=5000)
-        page.wait_for_selector("#mode", timeout=5000)
         box = page.locator("header").bounding_box()
         assert (box["x"], box["y"], box["height"]) == (88, 0, 64)  # beside the rail, the website's 64px
         last = page.locator("header button").last.bounding_box()
@@ -203,9 +203,15 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         # The scroll bar runs the window's whole height, through the bar.
         page.locator("header").dispatch_event("mousedown", {"button": 0, "clientX": 900, "clientY": 20, "bubbles": True})
         page.click("nav >> text=Tracker")
-        page.locator("#mode").dispatch_event("mousedown", {"button": 0, "clientX": 300, "clientY": 26, "bubbles": True})
+        page.locator("header button").first.dispatch_event("mousedown", {"button": 0, "clientX": 300, "clientY": 26,
+                                                                          "bubbles": True})
         page.mouse.click(40, 300)  # below the bar
         assert len(moved(page)) == 3
+        mark = page.get_by_role("link", name="WorkIt Home")
+        assert not mark.is_visible()  # the buttons hold the rail's top cell
+        page.evaluate(title_bar.page_script(52, title_bar.NO_LIGHTS))  # full screen: macOS shows no buttons
+        box = mark.bounding_box()
+        assert box["x"] + box["width"] <= 88 and box["y"] + box["height"] <= 64  # the cell the website shows it in
         sign_in = opened(app_window.sign_in_page())  # the connect screen's top row is the bar too
         sign_in.wait_for_selector("text=Connect in Browser", timeout=5000)
         sign_in.mouse.click(450, 20)
@@ -372,7 +378,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         assert page.input_value("#workers") == "4" and not page.is_checked("#best")
         page.check("#best")
         # The info icon opens what each level does; Escape or a click beside it closes it.
-        info = page.locator("main").get_by_role("button", name="What each level does")  # the top bar has one too
+        info = page.locator("main").get_by_role("button", name="What each level does")
         info.click()
         assert page.locator("thead th").all_inner_texts()[1:] == ["Careful", "Balanced", "Full auto"]
         assert "10 minutes" in page.locator("tbody tr:last-child td").last.inner_text()  # a Developer checkout's Auto-submit
@@ -425,15 +431,15 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
     assert errors == []
 
 
-def test_the_top_bar_shows_and_changes_the_safety_level_settings_shows(monkeypatch, tmp_path):
-    """Fault: the top bar's Mode shows another level than the one kept or than Settings' (a change in one left the
-    other as it was), or it pushes the header past the smallest window."""
+def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkeypatch, tmp_path):
+    """Fault: the rail's Mode shows another level than the one kept or than Settings' (a change in one left the other
+    as it was), a level in its menu has no card that says what it does, or the bar runs past the smallest window."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
     monkeypatch.setattr(first_run, "STATE", tmp_path / "app.json")
     answers = {"queue": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
-               "todos": {"enabled": True, "todos": [], "scan": None}}  # the developer's To-dos: the header at its fullest
+               "todos": {"enabled": True, "todos": [], "scan": None}}  # the developer's To-dos: the rail at its fullest
     errors = []
     with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         bridge = Bridge(board, WorkIt(workit.LIVE))
@@ -449,24 +455,31 @@ def test_the_top_bar_shows_and_changes_the_safety_level_settings_shows(monkeypat
         page.expose_function("__bridge", call)
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
-        page.wait_for_selector("#mode", timeout=5000)
         page.wait_for_selector("nav >> text=To-dos", timeout=5000)
-        assert page.input_value("#mode") == first_run.safety_level() == "balanced"
+        mode = page.get_by_role("button", name=re.compile(r"^Mode: "))
+        mode.wait_for(timeout=5000)
+        assert mode.get_attribute("aria-label") == "Mode: Balanced" and first_run.safety_level() == "balanced"
+        assert mode.bounding_box()["y"] + mode.bounding_box()["height"] <= 600  # at the rail's foot, on screen
         assert page.evaluate("[...document.querySelectorAll('header button')].at(-1).getBoundingClientRect().right <= innerWidth")
         # The bar's title (the website's, shared-ui/shell.tsx) stays on one line in the bar at the smallest window.
         title = page.locator("header h1, header p").first
         assert title.bounding_box()["height"] <= 40
-        info = page.locator("header").get_by_role("button", name="What each level does")
-        info.click()
-        assert page.locator("thead th").all_inner_texts()[1:] == ["Careful", "Balanced", "Full auto"]
+        mode.click()
+        levels = page.get_by_role("menuitemradio")
+        levels.first.wait_for(timeout=5000)
+        assert levels.all_inner_texts() == ["Careful", "Balanced", "Full auto"]
+        levels.first.hover()
+        page.get_by_text("You answer every consent").wait_for(timeout=5000)  # its card, beside it
+        levels.last.click()
+        page.wait_for_function("document.querySelector('[aria-label^=\"Mode: \"]').ariaLabel === 'Mode: Full auto'",
+                               timeout=5000)
         page.keyboard.press("Escape")
-        assert not page.is_visible("table")
-        page.select_option("#mode", "full_auto")
+        page.get_by_role("menu").wait_for(state="detached", timeout=5000)
         settings(page)
         page.wait_for_selector("#safety", timeout=5000)
         assert page.input_value("#safety") == first_run.safety_level() == "full_auto"
         page.select_option("#safety", "careful")
-        assert page.input_value("#mode") == "careful"
+        assert mode.get_attribute("aria-label") == "Mode: Careful"
         browser.close()
     assert first_run.safety_level() == "careful" and errors == []
 
@@ -854,7 +867,7 @@ def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch)
                                   "applied": [], "usage": usage, "status": {"running": False, "said": ""}}.get(name, NOTHING.get(name, {})))
             page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
             page.evaluate(PYWEBVIEW)
-            page.get_by_role("button", name=re.compile(r"^Today's AI")).wait_for(timeout=5000)
+            page.get_by_role("button", name=re.compile(r"^Usage: ")).wait_for(timeout=5000)
             return page
         page = opened()  # nothing going, at the cap: it opens on Find jobs
         assert page.get_by_text(AI_UP).count() == page.get_by_text("today's limit").count() == 0

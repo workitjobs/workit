@@ -83,6 +83,7 @@ export type SettingsState = {
   automatic: number;
   safety: string;
   levels: Record<string, string>;
+  summaries?: Record<string, string>; // each level in one line (safety.SUMMARIES), for the rail's Mode menu
   differences: string[][];
   always: string[];
   claude?: { best: boolean; login: string; dropped?: string | null }; // `apply app --max-plan` only
