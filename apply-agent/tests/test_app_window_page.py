@@ -125,9 +125,13 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         assert first_run.is_visible("text=Try Again") and not first_run.is_visible("text=Set Up")
         assert "Now: Turn on Developer mode." in first_run.text_content("details")  # folded, still there
         rail(queue, "Jobs").click(timeout=5000)
-        # The queue is Auto Apply's Queue tab (progress.tsx): a queued job's box picks it, and the picks' bar starts
-        # them. Fault: a Paste a Link button or a how-it-works strip, which the website's page has neither of.
+        # The queue is Auto Apply's Queue tab (progress.tsx): in Grid View a queued job's card starts it; in List View
+        # its box picks it, and the picks' bar starts them. Fault: a Paste a Link button or a how-it-works strip, which
+        # the website's page has neither of.
         rail(queue, "Auto Apply").click(timeout=5000)
+        queue.get_by_role("button", name="Auto Apply: Acme, Intern").wait_for(timeout=5000)
+        assert queue.get_by_role("button", name="Auto Apply: Acme, Intern").is_enabled()
+        queue.get_by_label("List View", exact=True).click()
         queue.get_by_label("Select Acme, Intern").check(timeout=5000)
         picks = queue.get_by_role("toolbar", name="1 selected")
         assert picks.get_by_role("button", name="Auto Apply").is_enabled()
@@ -528,7 +532,7 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
             return [c for c in calls if c[0] == "cover_site"]
 
         page.wait_for_function("document.documentElement.hasAttribute('data-site')", timeout=5000)
-        assert [c for c in calls if c[0] == "show_site"][0] == ["show_site", "/jobs"]  # the window opens on it
+        assert next(c for c in calls if c[0] == "show_site") == ["show_site", "/jobs"]  # the window opens on it
         assert page.locator("header").inner_text().startswith("Jobs")
         assert rail(page, "Jobs").get_attribute("aria-current") == "page"
         rail(page, "Documents").click(timeout=5000)
@@ -719,7 +723,7 @@ def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initial
         page.wait_for_function(f"""[...document.images].some(i => i.src === {logo!r} && i.naturalWidth > 0
                                    && !i.className.includes('opacity-0'))""", timeout=5000)
         page.wait_for_function("document.images.length === 1", timeout=5000)  # Beta's failed Brandfetch icon: gone
-        beta = page.locator("tr", has_text="Analyst")
+        beta = page.locator("ul[aria-label='Queued'] > li", has_text="Analyst")  # Grid View's card
         assert beta.locator("span[aria-hidden].font-semibold").inner_text() == "B"  # its logo's tile
         browser.close()
 
@@ -750,7 +754,7 @@ def test_open_cover_letter_on_a_flagged_held_form_opens_the_pdf_it_was_given(tmp
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)
-        page.get_by_role("button", name="See what it needs: ENFOS, Intern").click()
+        page.get_by_role("button", name="Fix: ENFOS, Intern").click()
         page.click("text=Open cover letter", timeout=5000)
         page.wait_for_timeout(300)
         browser.close()
@@ -784,17 +788,22 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)
-        page.wait_for_selector("tbody[aria-label='Queued'] >> text=Gamma", timeout=5000)
+        page.wait_for_selector("ul[aria-label='Queued'] >> text=Gamma", timeout=5000)
         # A group's jobs, each as its company, its posting's link and where that opens: Grid View's cards, or the
-        # table's rows (the queued jobs, under the cards).
+        # table's rows.
         rows = """name => [...document.querySelectorAll(`ul[aria-label="${name}"] > li, tbody[aria-label="${name}"] tr:has(a)`)].map(
                     row => [row.querySelector('p.text-detail, p.text-note').textContent, row.querySelector('a').href,
                             row.querySelector('a').target])"""
         link = "https://jobs.lever.co/{}/1".format
-        # What waits on the student comes first, in sight as the window opens here.
-        assert page.locator("main h2").all_inner_texts() == ["Needs You\n1", "Filling\n1"]
-        assert page.evaluate(rows, "Filling") == [["Acme", link("acme"), "_blank"]]
+        # Grid View is cards only, in List View's groups, what waits on the student first, in sight as the window opens
+        # here; each card says where its job stands: a job the run hasn't started in the run's own words, one of the
+        # WorkIt queue as Queued.
+        steps = "[...document.querySelectorAll('section[data-group] [aria-current=step]')].map(s => s.textContent)"
+        assert page.evaluate(steps) == ["Needs You", "Filling", "Waiting to start", "Queued"]
+        assert page.locator("main h2").all_inner_texts() == ["Needs You\n1", "Filling\n1", "Queued\n2"]
+        assert not page.locator("main table").count()
         assert page.evaluate(rows, "Needs You") == [["Delta", link("delta"), "_blank"]]
+        assert page.evaluate(rows, "Filling") == [["Acme", link("acme"), "_blank"]]
         assert page.evaluate(rows, "Queued") == [["Beta", link("beta"), "_blank"], ["Gamma", link("gamma"), "_blank"]]
         # List View holds the same jobs in the same groups.
         page.get_by_label("List View", exact=True).click()
@@ -807,15 +816,13 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         assert not any(tile.get("let_go") for tile in board.state()["tiles"])
         in_menu(page, "Delta, Analyst", "Stop applying: Delta, Analyst")
         page.click("text=Stop applying >> nth=-1")
-        page.wait_for_function("!document.querySelector('ul[aria-label=\"Needs You\"]')", timeout=5000)
-        assert page.locator("ul[aria-label='Filling'] > li").count() == 1
+        page.wait_for_function(f"({steps}).join() === 'Filling,Waiting to start,Queued'", timeout=5000)  # Delta's card gone
         assert [bool(tile.get("let_go")) for tile in board.state()["tiles"]] == [False, True]
         in_menu(page, "Beta, Intern", "Remove: Beta, Intern")
         page.wait_for_timeout(300)
         assert removed == [link("beta")]
         board.run(queued=0, waiting=[])  # out of the run: one of the WorkIt queue's again
-        page.wait_for_function("document.querySelectorAll('tbody[aria-label=\"Queued\"] a').length === 2 && "
-                               "!document.body.innerText.includes('Removing')", timeout=5000)
+        page.get_by_role("button", name="Auto Apply: Beta, Intern").wait_for(timeout=5000)  # its card starts it now
         # A WorkIt queue's job isn't the run's to remove: it leaves the queue on WorkIt.
         page.get_by_role("button", name="More actions for Beta, Intern").click()
         page.get_by_role("menuitem", name="Remove From Queue").wait_for(timeout=5000)  # the menu opens as it animates
@@ -857,9 +864,10 @@ def test_the_apply_tab_with_nothing_going_says_so_and_a_job_just_added_shows_the
         page.get_by_label("Search jobs").wait_for(timeout=5000)  # Find jobs
         apply_tab.click()
         board.run(starting=["https://jobs.lever.co/acme/1"])
-        page.wait_for_selector("tbody[aria-label='Queued'] >> text=Starting…", timeout=5000)
+        cards = "ul[aria-label='Queued']"
+        page.wait_for_selector(f"{cards} >> text=Starting…", timeout=5000)
         assert empty.count() == 0
-        page.locator("tbody[aria-label='Queued'] [aria-haspopup=menu]").click()
+        page.locator(f"{cards} [aria-haspopup=menu]").click()
         assert page.get_by_role("menuitem", name="Remove", exact=False).count() == 0  # no run takes it yet
         page.keyboard.press("Escape")
         board.run(starting=[])
@@ -867,9 +875,9 @@ def test_the_apply_tab_with_nothing_going_says_so_and_a_job_just_added_shows_the
         queue.append({"url": "https://jobs.lever.co/beta/1", "company": "Beta", "title": "Intern"})
         page.get_by_role("button", name="Find Jobs").click()
         apply_tab.click()
-        page.wait_for_selector("tbody[aria-label='Queued'] >> text=Beta", timeout=5000)
+        page.wait_for_selector(f"{cards} >> text=Beta", timeout=5000)
         assert empty.count() == 0
-        assert page.locator("main tbody").evaluate_all("bodies => bodies.map(b => b.getAttribute('aria-label'))") == ["Queued"]
+        assert page.locator(f"{cards} > li").count() == 1 and not page.locator("main table").count()
         browser.close()
     assert errors == []
 
@@ -937,7 +945,7 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
         press(page, "Jobs")
         finds(page)
         press(page, "Auto Apply")
-        press(page, "Review and submit: Beta, Intern")
+        press(page, "Review and Submit: Beta, Intern")
         page.get_by_role("button", name="Approve and submit").wait_for(timeout=5000)
         press(page, "Auto Apply")
         press(page, "See Why")
@@ -1035,11 +1043,11 @@ def test_the_apply_tab_shows_every_forms_screen_at_once_and_a_click_on_one_never
                             return r > 200 && b < 60 ? 'red' : b > 200 && r < 60 ? 'blue' : g > 100 && r < 60 ? 'green' : 'other'; }"""
         # A form ready to submit has its screen with no other form open.
         page.wait_for_function(f"({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
-        assert page.locator("main h2").first.inner_text() == "Ready to Submit\n1"
+        assert page.locator("section[data-group] [aria-current=step]").first.inner_text() == "Ready to Submit"
         board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://j/1")
-        page.wait_for_function(f"({color})('Watch: Acme, Intern') === 'red' && ({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
+        page.wait_for_function(f"({color})('View: Acme, Intern') === 'red' && ({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
         shown[0] = (paint("rgb(0,128,0)"), 2)  # its form moved on
-        page.wait_for_function(f"({color})('Watch: Acme, Intern') === 'green'", timeout=8000)
+        page.wait_for_function(f"({color})('View: Acme, Intern') === 'green'", timeout=8000)
         page.click("[aria-label='Fix here: Beta, Analyst']")
         page.get_by_role("dialog", name="Fix: Beta, Analyst").wait_for(timeout=5000)
         page.wait_for_timeout(300)
@@ -1158,7 +1166,7 @@ def test_fix_here_sends_the_students_clicks_keys_picks_and_files_to_the_held_for
         page.wait_for_timeout(300)
         assert events == [{"type": "front"}]
 
-        page.click("[aria-label='Watch: Acme, Intern']")
+        page.click("[aria-label='View: Acme, Intern']")
         board.update(0, status="held", again=True)
         page.wait_for_selector("text=Click and type in the form", timeout=5000)
         page.keyboard.press("Escape")
@@ -1215,7 +1223,7 @@ def test_no_key_reaches_the_card_behind_a_form_that_is_watched(monkeypatch):
         page.wait_for_function("was => document.querySelector('main h2').innerText !== was", arg=asked, timeout=5000)
 
         rail(page, "Auto Apply").click()
-        page.click("[aria-label='Watch: Gamma, Tester']")
+        page.click("[aria-label='View: Gamma, Tester']")
         form = page.get_by_role("dialog")
         form.get_by_text("This form has a captcha").wait_for(timeout=5000)
         assert form.get_by_role("button", name="Open in Chrome").is_visible()
@@ -1403,10 +1411,10 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
         says(0, "Filled, ready to submit")
         says(1, "Filled, needs your OK")
         # Each card's button opens its own job's to-do.
-        page.click("[data-job=j0] >> text=Review and submit")
+        page.click("[data-job=j0] >> text=Review and Submit")
         page.wait_for_selector("main .rise:has-text('Acme 0')", timeout=5000)
         rail(page, "Jobs").click()
-        page.click("[data-job=j1] >> text=See what it needs")
+        page.locator("[data-job=j1]").get_by_role("button", name="Fix", exact=True).click()
         page.wait_for_selector("main .rise:has-text('Acme 1')", timeout=5000)
         rail(page, "Jobs").click()
         # Add to this run stays here: the job says so at once, and one picked meanwhile stays picked.
@@ -1434,7 +1442,7 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
         # Kept for the page the window loads as a run starts or ends.
         assert [job["url"] for job in [call for call in sent if call[0] == "keep_find"][-1][1]["picked"]] == [link(3)]
         # Home opened at one job stays on it as another comes first.
-        page.click("[data-job=j0] >> text=Review and submit")
+        page.click("[data-job=j0] >> text=Review and Submit")
         page.wait_for_selector("main .rise:has-text('Acme 0')", timeout=5000)
         tile(1, 1, status="needs sign-in", why="Sign in")
         page.wait_for_selector("main >> text=Sign in needed", timeout=5000)

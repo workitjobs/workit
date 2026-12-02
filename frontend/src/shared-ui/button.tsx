@@ -153,6 +153,15 @@ export const buttonVariants = cva(
          *  WorkIt-only. */
         decline:
           "bg-danger-tint text-danger hover:bg-danger/15 focus-visible:ring-destructive rounded-control border border-transparent focus-visible:ring-2",
+        /** Amber tint with dark amber text: a step that waits on the
+         *  student to set something right, beside the brand fill's next
+         *  step (WorkIt Auto Apply's Fix and Answer on a held form, beside
+         *  Review and Submit, 2026-12-02, the user's pick). The website's
+         *  amber notice as a button: its tint, its edge, and
+         *  --color-warning on the tint at 5.26:1. Pair it with the warning
+         *  glyph, so the colour is never the only cue. WorkIt-only. */
+        caution:
+          "border-warning/25 bg-warning-tint text-warning hover:bg-warning-fill/25 focus-visible:ring-brand-ring rounded-control border focus-visible:ring-2",
         /** Text only, in brand, no chrome: an inline action such as a form's
          *  Add Question or a table's Clear Selection. A section heading's
          *  action is `section` instead.
@@ -252,6 +261,7 @@ const DEFAULT_SIZE: Record<ButtonVariant, ButtonSize> = {
   destructive: "default",
   positive: "sm",
   decline: "sm",
+  caution: "sm",
   outline: "sm",
   inverse: "sm",
   ghost: "inline",

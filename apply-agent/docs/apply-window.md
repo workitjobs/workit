@@ -791,9 +791,16 @@ for a student, not from `dashboard_page.py`.
   first, since watching and fixing forms is what the app does that the
   website can't; the pick is kept in this browser (`apply.queue-view`) and
   never changes by itself. **Both views come from one list** (`rowsOf`)
-  under the same filters, so neither may do what the other can't. In Grid
-  View the jobs with no form yet (Queued, Posting Closed) are the table's
-  rows under the cards.
+  under the same filters. **Grid View is cards only** (2026-12-02, the
+  user's call): a job with no form yet (Queued, Posting Closed) is a card
+  too. Until then those jobs were a table under the cards, which made one
+  view two. Its cards are grouped by status, always, under List View's
+  group headings (a fold, the name and its count, and Posting Closed's
+  Remove All): one list of every card, with no groups, was hard to scan
+  (the user's call, the same day). Table Settings' Group By is List
+  View's only. Grid View has no select boxes: each card has its own
+  button (Auto Apply on a job of the WorkIt queue, Remove From Queue on a
+  closed posting), and picking several jobs at once is List View's.
   - **The data is the website's Up Next read** (`Bridge.up_next`, GET
     `.../applications?stage=queued&scored=true`, as `getRunApplications`):
     each queued job's WorkIt id, match score, date added, whether its
@@ -866,16 +873,52 @@ for a student, not from `dashboard_page.py`.
     "Waiting to start" in grey. The ⋯ menu (`ui.RowMenu`): Fix Here or
     Watch on a to-do's form, Open the Posting, Stop Applying (asks first),
     Remove From This Run, Remove From Queue.
-  - **A card** (Grid View) is KAN-957's tile: the form's live picture (a
-    button: Fix here on a form held for the student, else Watch on hover;
-    never a click for the form, which at that size could land on its
-    Submit), the job and its ⋯, the status on its own line (beside the
-    button it was cut to "N…"), and the to-do's button across the card.
-    Every card has the website's `border-surface` edge; the status carries
-    the colour. The grid asks for screens only in Grid View, while any card
-    has a form open, and for none while a form is open large or the window
-    is hidden (`live.useScreens`). Every picture is one size, four across,
-    fewer where the window is narrow.
+  - **A card** (Grid View) is one job, its parts stacked: **three cards a
+    row** on the app's usual window (`Tile`, `CARDS`, 2026-12-02, the
+    user's picks after a design review), two on the narrowest window and
+    four on a wide screen. It is built after the website Tracker's Card
+    View card (`applications/cards.tsx`): the form's live picture across
+    the top (16:10), then the job (logo, the role with the match after it,
+    the company with its glyph, ⋯), the line of steps (`FormSteps`, after
+    the Tracker's `stage-steps.tsx`, each name over its dot), and the
+    card's one button across its foot. The first step is named by what
+    the job is now: Queued, the run's own words for a job it hasn't
+    started ("Waiting to start", "Starting…"), Filling, Needs You in the
+    warning colour, or Posting Closed; then Ready to Submit, then
+    Submitted. The button is the to-do's next step (`row.opens`): Fix, or
+    Answer for a question, in the shared Button's amber `caution` with the
+    warning glyph, and Review and Submit in the brand fill; or a bordered
+    Auto Apply (a job of the WorkIt queue) or Remove From Queue (a closed
+    posting). The names and the amber are the user's picks (2026-12-02):
+    "See what it needs" said nothing a student could act on, and one
+    purple for both to-dos read as one kind of step. The window's Jobs
+    page cards say the same (`find.tsx`). The
+    groups come most urgent first (Needs You, Ready to Submit, Filling,
+    Queued, Posting Closed). **Why, in one day of reviews:** four small
+    cards across, each group on its own row, left most of the width empty
+    and the picture too small to read; then one wide card a row was
+    "abnormally large" (the user's words); then two a row, the picture
+    beside the text, read as too rectangular. A grey line under the steps
+    ("Needs your OK · just now") said the step again; the steps alone say
+    it. One list with no groups was hard to scan, so the groups came back
+    as List View's headings. A held form's card had
+    two buttons to two places (Fix here on its picture and the to-do's
+    button). The role was cut ("Software Engineer Intern,…"), and the
+    cards had no match where the table's rows did. The picture is a
+    button, never the form itself (a click on a small picture must not
+    land on its Submit). It opens the live view. Only a form being filled,
+    which has no button, names that on the picture: an eye and View (the
+    user's pick, over a blue dot and Watch). A job with no form yet shows
+    a dashed place for one, with a dashed page (the user's pick, over a
+    clock; a no-entry sign for a closed posting), and nothing to click. The role is
+    one line, cut off, with the match beside it (the user's call: a role
+    that wrapped pushed the match onto a line of its own and the steps out
+    of line with the cards beside it); its whole name is the link's
+    title. Every card
+    has the website's `border-surface` edge. While the queue is read, two
+    card skeletons hold the place. The grid asks for screens only in Grid
+    View, while any card has a form open, and for none while a form is
+    open large or the window is hidden (`live.useScreens`).
   - **Notices** over the toolbar are the website's amber notice
     (`ui.Notice`): forms filled without AI (`AI_UP`), why a run couldn't
     start (`status.said`; Chrome missing is `ChromeNotice`, the same look
@@ -957,8 +1000,8 @@ for a student, not from `dashboard_page.py`.
   it. While a run goes it opens on Apply, since the window's page is loaded
   again as a run starts and ends. A window that can't read the student's
   matches opens on Apply. Home, with the to-do cards, is a click from its
-  jobs: a Needs You tile on Apply ("Answer", "Review and submit", "See what
-  it needs", `Listed.opens`), or a card in Find jobs.
+  jobs: a Needs You tile on Apply ("Answer", "Fix", "Review and Submit",
+  `Listed.opens`), or a card in Find jobs.
 - **Notifications and the Dock badge.** While the window is behind, a
   macOS notification titled "WorkIt Auto Apply" names each form newly
   waiting and what it asks ("Amazon: sign in needed", "Stripe: ready to

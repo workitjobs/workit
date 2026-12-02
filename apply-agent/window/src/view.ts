@@ -544,9 +544,11 @@ export function inProgress(v: View, queue: Queued[], now: number): { filling: Li
   const waiting = (w: Waits, words: string): Listed => ({ key: w.link, company: w.company, role: w.role, words, link: web(w.link), remove: w.link, source: w.source });
   return {
     filling: v.working.map((j) => row(j, working(j, now))),
-    // A question shows itself on its card, so the student sees what is asked before opening it.
-    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: j.ask === "question" ? "Answer" : "See what it needs" })),
-    ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: "Review and submit" })),
+    // A question shows itself on its card, so the student sees what is asked before opening it. The button's words
+    // (2026-12-02, the user's picks): Fix for anything else held for the student, Review and Submit for a form ready
+    // to send; "See what it needs" said nothing a student could act on.
+    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: j.ask === "question" ? "Answer" : "Fix" })),
+    ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: "Review and Submit" })),
     queued: [
       ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),
       ...v.waiting.map((w) => waiting(w, "Waiting to start")),

@@ -156,7 +156,7 @@ export function useGroupBy(): [GroupBy, (by: GroupBy) => void] {
 }
 
 type Section = { key: string; label: string | null; rows: Row[] };
-function sectionsOf(rows: Row[], by: GroupBy): Section[] {
+export function sectionsOf(rows: Row[], by: GroupBy): Section[] {
   if (by === "none") return [{ key: "all", label: null, rows }];
   const all =
     by === "status"

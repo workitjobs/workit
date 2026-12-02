@@ -13,7 +13,7 @@ import { CHROME_DOWNLOAD, shortcut } from "./view.ts";
 // 2026-12-01, so a caller's class beside a part's own both stayed, and the stylesheet's order picked the winner.
 const cx = cn;
 
-type Look = { tone?: "primary" | "secondary" | "quiet" | "link" | "danger"; size?: "sm" | "md" | "lg" };
+type Look = { tone?: "primary" | "secondary" | "quiet" | "link" | "danger" | "caution"; size?: "sm" | "md" | "lg" };
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & Look;
 
 // `sm` is a row's own button. `link` reads as a link, with a button's room to press.
@@ -31,6 +31,8 @@ export function buttonLook({ tone = "secondary", size = "md" }: Look, className?
     tone === "quiet" && "text-ink-meta hover:bg-hover hover:text-ink",
     tone === "link" && "text-brand-ink hover:bg-brand-tint",
     tone === "danger" && "bg-danger font-semibold text-on-brand hover:bg-danger/90",
+    // The shared Button's `caution` (frontend/src/shared-ui/button.tsx): a held form's Fix, with the warning glyph.
+    tone === "caution" && "border border-warning/25 bg-warning-tint font-semibold text-warning hover:bg-warning-fill/25",
     className,
   );
 }

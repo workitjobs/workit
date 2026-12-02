@@ -22,6 +22,7 @@ import {
   PlusIcon,
   StepsIcon,
   WarningCircleIcon,
+  WarningIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -462,8 +463,11 @@ const Card = memo(function Card({ job, picked, stage, mark, saved, save, toggle,
             )}
             {stage ? (
               stage.key !== undefined && (
-                <Button tone={stage.tone === "stopped" ? "secondary" : "primary"} onClick={() => open(stage.key!)}>
-                  {stage.tone === "ready" ? "Review and submit" : stage.tone === "stopped" ? "See why" : "See what it needs"}
+                // A held form's Fix is amber with the warning glyph, apart from Review and Submit (the Queue's cards'
+                // own, progress.tsx).
+                <Button tone={stage.tone === "stopped" ? "secondary" : stage.tone === "needs" ? "caution" : "primary"} onClick={() => open(stage.key!)}>
+                  {stage.tone === "needs" && <WarningIcon aria-hidden className="size-4" />}
+                  {stage.tone === "ready" ? "Review and Submit" : stage.tone === "stopped" ? "See why" : "Fix"}
                 </Button>
               )
             ) : job.auto_apply ? (

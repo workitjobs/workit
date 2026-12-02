@@ -8,27 +8,31 @@
 //
 // TWO VIEWS OF THE SAME JOBS (the website's view rule, components/views.tsx): Grid View, the live forms as cards with
 // their pictures (KAN-957's board, every feature kept), and List View, Up Next's table (queue-table.tsx). Both come
-// from one list of rows (`rowsOf`) under the same filters, so neither can do what the other can't. In Grid View the
-// jobs with no form yet (Queued, Posting Closed) are the table's rows under the cards. The view picked is kept on this
-// computer and never changes by itself; Grid View comes first, since watching and fixing forms is what the app does
-// that the website can't.
-import { ListBulletsIcon, MagnifyingGlassIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
+// from one list of rows (`rowsOf`) under the same filters. Grid View is cards only (2026-12-02, the user's call): a job
+// with no form yet (Queued, Posting Closed) is a card too, with no picture; a table of them under the cards made one
+// view of two. Its cards are grouped by status under List View's group headings (the user's call, the same day: one
+// list of every card, with no groups, was hard to scan). Its picks are each card's own button (Auto Apply, Remove From
+// Queue); picking several at once is List View's select boxes. The view picked is kept on this computer and never changes by itself; Grid View comes first,
+// since watching and fixing forms is what the app does that the website can't.
+import { CaretDownIcon, EyeIcon, FileDashedIcon, ListBulletsIcon, MagnifyingGlassIcon, ProhibitIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "../../../frontend/src/shared-ui/button.tsx";
 import { cn } from "../../../frontend/src/shared-ui/cn.ts";
 import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
 import { EmptyState } from "../../../frontend/src/shared-ui/empty-state.tsx";
-import { TrashIcon } from "../../../frontend/src/shared-ui/icons.tsx";
+import { CompanyIcon, TrashIcon } from "../../../frontend/src/shared-ui/icons.tsx";
+import { MatchBadge } from "../../../frontend/src/shared-ui/match-badge.tsx";
 import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import { PAGE_SEARCH, SearchField } from "../../../frontend/src/shared-ui/search-field.tsx";
 import { SegmentedToggle } from "../../../frontend/src/shared-ui/segmented-control.tsx";
 import { SelectionAction, SelectionBar } from "../../../frontend/src/shared-ui/selection-bar.tsx";
+import { useFolds } from "../../../frontend/src/shared-ui/table-group.tsx";
 import { TabButtons } from "../../../frontend/src/shared-ui/tabs.tsx";
 import type { App, UpNext } from "./bridge.ts";
 import { useScreens } from "./live.tsx";
-import { type Acts, FilterRow, JobName, KINDS, More, nameOf, NO_FILTERS, QueueTable, type Row, rowsOf, sortRows, startable, Status, StopAsk, filterRows, linkOf, type Sort, useEnding, useGroupBy } from "./queue-table.tsx";
-import { ChromeNotice, useNow } from "./ui.tsx";
+import { type Acts, FilterRow, KINDS, More, nameOf, NO_FILTERS, QueueTable, type Row, rowsOf, sectionsOf, sortRows, startable, StopAsk, filterRows, linkOf, type Sort, useEnding, useGroupBy } from "./queue-table.tsx";
+import { ChromeNotice, Logo, useNow } from "./ui.tsx";
 import { AI_UP, chromeMissing, fixes, joinedWords, LIVE_OPENING, NO_FORM_OPEN, notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
@@ -80,8 +84,6 @@ function useLook(): [Look, (look: Look) => void] {
   return [look, pick];
 }
 
-const STARTED = new Set(["needs", "ready", "filling"]);
-
 // The student's queue on WorkIt as the Queue tab reads it (Bridge.up_next), each time the page opens and after a
 // Remove or its Undo: null while it is read. A window with only `queue` reads that, with no WorkIt facts. The run's own
 // jobs come with each state, so a queued job that starts moves up by itself.
@@ -113,6 +115,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   const now = useNow();
   const [look, setLook] = useLook();
   const [groupBy, setGroupBy] = useGroupBy();
+  const [folded, fold] = useFolds();
   const [up, read] = useUpNext(app);
   // Why the last run couldn't start or stopped: it ends with the window's page loaded again, here.
   const [ended, setEnded] = useState("");
@@ -121,8 +124,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   const [sort, setSort] = useState<Sort>("queue");
   const rows = rowsOf(v, Array.isArray(up) ? up : [], now);
   const shown = sortRows(filterRows(rows, filters), sort);
-  const cards = shown.filter((r) => STARTED.has(r.kind));
-  const screens = useScreens(app.frames, look === "grid" && !looking && cards.some((r) => r.job));
+  const screens = useScreens(app.frames, look === "grid" && !looking && shown.some((r) => r.job));
 
   // The picked rows, by key; a pick counts only while its row shows, so nothing hidden is started or removed.
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -323,27 +325,44 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
         ) : look === "list" ? (
           <QueueTable rows={shown} groupBy={groupBy} picked={picked} setPicked={setPicked} acts={all} loading={up === null} />
         ) : (
-          <div className="flex flex-col gap-8">
-            {KINDS.filter((k) => STARTED.has(k.kind)).map((k) => {
-              const group = cards.filter((r) => r.kind === k.kind);
+          // The groups by status, the most urgent first (KINDS' order: Needs You, Ready to Submit, Filling, Queued, Posting
+          // Closed), each under List View's heading: its fold, its name and count, and Posting Closed's Remove All.
+          <div className="flex flex-col gap-6">
+            {sectionsOf(shown, "status").map(({ key, label, rows: members }) => {
+              const open = !folded.has(key);
               return (
-                group.length > 0 && (
-                  <section key={k.kind} aria-label={k.label}>
-                    <h2 className="mb-2.5 flex items-center gap-2 text-subtitle">
-                      <k.Icon aria-hidden className={cn("size-4.5", k.ink)} />
-                      {k.label}
-                      <span className="text-body font-medium text-ink-meta tabular-nums">{group.length}</span>
+                <section key={key} data-group={key} aria-label={label!}>
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h2>
+                      <button type="button" onClick={() => fold(key)} aria-expanded={open} className="group/fold flex items-center gap-2 rounded-xs focus-visible:ring-2 focus-visible:ring-brand-ring focus-visible:outline-none">
+                        <CaretDownIcon aria-hidden className={cn("size-3.5 text-ink-meta transition-[transform,color] duration-150 group-hover/fold:text-ink", !open && "-rotate-90")} />
+                        <span className="text-label font-semibold text-ink">{label}</span>
+                        <span className="text-note text-ink-meta tabular-nums">{members.length}</span>
+                      </button>
                     </h2>
-                    <ul aria-label={k.label} className="grid items-start gap-4" style={{ gridTemplateColumns: COLUMNS }}>
-                      {group.map((row) => (
-                        <Tile key={row.key} row={row} screen={row.job && screens[row.job.worker!]} {...all} />
+                    {key === "closed" && (
+                      <Button variant="section" onClick={() => all.remove(members)}>
+                        Remove All
+                      </Button>
+                    )}
+                  </div>
+                  {open && (
+                    <ul aria-label={label!} className="grid gap-3" style={{ gridTemplateColumns: CARDS }}>
+                      {members.map((row) => (
+                        <Tile key={row.key} row={row} screen={row.job && screens[row.job.worker!]} start={app.start && !started ? () => start([linkOf(row)]) : undefined} {...all} />
                       ))}
                     </ul>
-                  </section>
-                )
+                  )}
+                </section>
               );
             })}
-            {(shown.length > cards.length || up === null) && <QueueTable rows={shown.filter((r) => !STARTED.has(r.kind))} groupBy="status" picked={picked} setPicked={setPicked} acts={all} loading={up === null} />}
+            {up === null && (
+              <ul aria-hidden className="grid gap-3" style={{ gridTemplateColumns: CARDS }}>
+                {[0, 1].map((i) => (
+                  <TileSkeleton key={i} />
+                ))}
+              </ul>
+            )}
           </div>
         )}
       </div>
@@ -351,57 +370,167 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   );
 }
 
-// Always four across, fewer where the window is too narrow for that many (gap-4 is 1rem), so a card is the same size
-// however many share its group.
-const COLUMNS = "repeat(auto-fill, minmax(max(15rem, calc((100% - 3rem) / 4 - 1px)), 1fr))";
+// Boxy cards: three a row on the app's usual window (1280px), two on its narrowest (900px), four on a wide screen.
+const CARDS = "repeat(auto-fill, minmax(min(100%, 20rem), 1fr))";
 
-// One form, live. Its picture is a button, never the form itself: a click on a small picture must not land on its
-// Submit. It opens the live view: Fix here on a form held for the student, else Watch, named on the picture.
-function Tile({ row, screen, ...acts }: Acts & { row: Row; screen?: string }) {
+// One job as a card (2026-12-02, the user's picks after a review of Grid View), its parts stacked, after the website
+// Tracker's Card View card (frontend/src/app/(seeker)/applications/cards.tsx): the form's live picture across the top,
+// then the job (logo, the role with the match after it, the company with its glyph, ⋯), the line of steps, and its one
+// next step as a button across the card's foot.
+// Before, in one day: four small cards across, each group on its own row, the picture too small to read; then one wide
+// card a row, "abnormally large" (the user's words); then two a row, picture beside the text, which the user found too
+// rectangular. Each said its status twice (a group heading or a grey line under the steps), and a held form's had two
+// buttons to two places (Fix here on its picture and the to-do's button).
+// The picture is a button, never the form itself (a click on a small picture must not land on its Submit): it opens the
+// live view, and only a form being filled, which has no button, names it, as View with an eye. A job with no form yet
+// shows a dashed place for one, with a dashed page (or a closed posting's no-entry sign), and nothing to click. Nothing shows on hover alone. The role is
+// one line, cut off.
+function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: string; start?: () => void }) {
   const ending = useEnding(acts.fail);
   const named = nameOf(row);
   const form = row.job;
   const yours = !!form && fixes(form);
   const act = form?.source.verified ? "Review" : "Fix here"; // checked, nothing left to fix: the student looks it over
+  const title = row.role || row.company;
+  const closed = row.kind === "closed";
+  // The card's one button: the to-do's next step, or what a job not started can do (bordered). A held form's (Fix,
+  // Answer) is amber with the warning glyph, apart from Review and Submit's brand fill (the user's pick, 2026-12-02):
+  // the two were one purple and read as the same kind of step.
+  const button = row.opens ? (
+    <Button variant={row.kind === "needs" ? "caution" : "default"} size="sm" className="w-full" onClick={() => acts.open(row.key)} aria-label={`${row.opens}: ${named}`}>
+      {row.kind === "needs" && <WarningIcon aria-hidden className="size-4" />}
+      {row.opens}
+    </Button>
+  ) : startable(row) ? (
+    <Button variant="secondary" size="sm" className="w-full" disabled={!start} onClick={start} aria-label={`Auto Apply: ${named}`}>
+      <LightningRoundedIcon aria-hidden className="size-4" />
+      Auto Apply
+    </Button>
+  ) : closed && row.id ? (
+    <Button variant="secondary" size="sm" className="w-full" onClick={() => acts.remove([row])} aria-label={`Remove From Queue: ${named}`}>
+      Remove From Queue
+    </Button>
+  ) : null;
+  // A dashed page for a form not opened yet (the user's pick, 2026-12-02, over a clock), the no-entry sign for a closed
+  // posting.
+  const Glyph = closed ? ProhibitIcon : FileDashedIcon;
   return (
-    <li className="flex flex-col overflow-hidden rounded-card border border-border-surface bg-panel">
+    <li aria-busy={ending.step === "ending" || undefined} className={cn("flex flex-col rounded-card border border-border-surface bg-panel p-3 transition-opacity", ending.step === "ending" && "opacity-60")}>
       <button
         disabled={!acts.look || !form}
         onClick={() => acts.look!(form!)}
-        aria-label={`${yours ? act : "Watch"}: ${named}`}
-        className="group relative block aspect-16/10 w-full cursor-pointer overflow-hidden border-b border-border bg-surface disabled:cursor-default"
+        aria-label={form ? `${yours ? act : "View"}: ${named}` : named}
+        className={cn(
+          "relative block aspect-16/10 w-full cursor-pointer overflow-hidden rounded-control border transition-colors enabled:hover:border-ink-meta focus-visible:ring-2 focus-visible:ring-brand-ring focus-visible:outline-none disabled:cursor-default",
+          // No form yet: an empty place for one, dashed, with the state's glyph.
+          form ? "border-border-subtle bg-surface" : "border-dashed border-border-control bg-panel",
+        )}
       >
         {screen ? (
           <img src={screen} alt="" draggable={false} className="size-full object-contain object-top" />
+        ) : form ? (
+          <span className="grid size-full animate-pulse place-items-center px-2 text-center text-note text-ink-meta">{LIVE_OPENING}</span>
+        ) : row.kind === "queued" || closed ? (
+          <span className="grid size-full place-items-center">
+            <Glyph aria-hidden className="size-7 text-ink-meta/60" />
+          </span>
         ) : (
-          <span className={cn("grid size-full place-items-center px-4 text-center text-ink-meta", form && "animate-pulse")}>{form ? LIVE_OPENING : NO_FORM_OPEN}</span>
+          <span className="grid size-full place-items-center px-2 text-center text-note text-ink-meta">{NO_FORM_OPEN}</span>
         )}
-        {form && acts.look && (
-          <span className={cn("absolute right-2 bottom-2 rounded-control px-3 py-1.5 text-label font-semibold shadow-lift", yours ? "bg-brand text-on-brand" : "bg-panel text-ink opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100")}>
-            {yours ? act : "Watch"}
+        {form && acts.look && !row.opens && (
+          <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-panel/95 px-2 py-0.5 text-meta font-medium text-ink shadow-sm ring-1 ring-border-subtle">
+            <EyeIcon aria-hidden className="size-3.5" />
+            View
           </span>
         )}
       </button>
-      <div className="flex items-start gap-2 pt-2.5 pr-1.5 pl-3">
+      <div className="mt-3 flex min-w-0 items-start gap-3">
+        <span className={cn("shrink-0", closed && "opacity-50 grayscale")}>
+          <Logo company={row.company} src={row.source} size="md" square />
+        </span>
         <div className="min-w-0 flex-1">
-          <JobName row={row} />
+          <div className="flex min-w-0 items-center gap-2">
+            {/* One line, cut off (the user's call, 2026-12-02): a role that wrapped pushed the match onto a line of its
+                own and the card's steps out of line with its neighbours'. The whole role is its title, and the
+                posting's. */}
+            {row.link ? (
+              <a href={row.link} target="_blank" rel="noreferrer noopener" title={title} className="min-w-0 truncate text-subtitle leading-5 text-ink transition-colors duration-150 hover:text-brand">
+                {title}
+              </a>
+            ) : (
+              <p title={title} className="min-w-0 truncate text-subtitle leading-5 text-ink">
+                {title}
+              </p>
+            )}
+            {row.match != null && <MatchBadge score={row.match} />}
+          </div>
+          {row.role && (
+            <p className="mt-1 flex items-center gap-1.5 text-note text-ink-meta">
+              <CompanyIcon aria-hidden className="size-3.5 shrink-0" />
+              <span className="truncate">{row.company}</span>
+            </p>
+          )}
         </div>
         <More row={row} acts={acts} ending={ending} />
       </div>
-      {/* The status on its own line, whole: beside the button it was cut to "N…". The button under it, across the card. */}
-      <div className="flex flex-col gap-2.5 px-3 pt-1.5 pb-3">
-        <Status row={row} acts={acts} step={ending.step} plain />
-        {row.opens && ending.step === "idle" && (
-          <Button variant="secondary" size="sm" className="w-full" onClick={() => acts.open(row.key)} aria-label={`${row.opens}: ${named}`}>
-            {row.opens}
-          </Button>
-        )}
-      </div>
+      <FormSteps row={row} className="mt-4" />
+      {button && ending.step === "idle" && <div className="mt-auto pt-4">{button}</div>}
       {ending.step === "asking" && (
-        <div className="border-t border-border px-3 py-3">
+        <div className="-mx-3 mt-3 border-t border-border px-3 pt-3">
           <StopAsk row={row} acts={acts} ending={ending} />
         </div>
       )}
     </li>
+  );
+}
+
+// A card's place while the queue is read, in its shape: no words the card replaces.
+function TileSkeleton() {
+  return (
+    <li className="flex flex-col rounded-card border border-border-surface bg-panel p-3">
+      <span className="block aspect-16/10 w-full rounded-control bg-ink/6" />
+      <span className="mt-3 flex items-start gap-3">
+        <span className="size-8 shrink-0 rounded-control bg-ink/6" />
+        <span className="flex-1">
+          <span className="block h-4 w-3/4 rounded bg-ink/6" />
+          <span className="mt-2 block h-3 w-1/3 rounded bg-ink/6" />
+        </span>
+      </span>
+      <span className="mt-5 block h-8 w-full rounded bg-ink/6" />
+    </li>
+  );
+}
+
+// Where a job stands, as the website Tracker's line of steps (applications/stage-steps.tsx): a dot a step on one rail,
+// its name over it. The first step is named by what the job is now: Queued (or the run's own word for a job it hasn't
+// started, "Waiting to start"), Filling, Needs You when it waits on the student (in the warning colour), or Posting
+// Closed. A held form is a stop on the way, not a step every form takes.
+const STEP_TONE: Record<string, { fill: string; tint: string; ring: string }> = {
+  filling: { fill: "bg-advanced", tint: "bg-advanced-tint", ring: "ring-advanced-tint" },
+  needs: { fill: "bg-warning", tint: "bg-warning-tint", ring: "ring-warning-tint" },
+  ready: { fill: "bg-positive", tint: "bg-positive-tint", ring: "ring-positive-tint" },
+  queued: { fill: "bg-ink-meta", tint: "bg-border-subtle", ring: "ring-border-subtle" },
+  closed: { fill: "bg-ink-muted", tint: "bg-border-subtle", ring: "ring-border-subtle" },
+};
+const FIRST: Partial<Record<Row["kind"], string>> = { needs: "Needs You", queued: "Queued", closed: "Posting Closed" };
+function FormSteps({ row, className }: { row: Row; className?: string }) {
+  const at = row.kind === "ready" ? 1 : 0;
+  const tone = STEP_TONE[row.kind] ?? STEP_TONE.filling;
+  const first = row.kind === "queued" && !row.fromQueue && row.words ? row.words : (FIRST[row.kind] ?? "Filling");
+  const steps = [first, "Ready to Submit", "Submitted"];
+  return (
+    <ol aria-label={`Step: ${steps[at]}`} className={cn("grid grid-cols-3", className)}>
+      {steps.map((step, i) => {
+        const done = i <= at;
+        const current = i === at;
+        return (
+          <li key={step} aria-current={current ? "step" : undefined} className="relative flex flex-col items-center gap-1.5 text-center">
+            <span title={step} className={cn("max-w-full truncate text-meta", current ? "font-semibold text-ink" : done ? "text-ink-muted" : "text-ink-meta")}>{step}</span>
+            {i < steps.length - 1 && <span aria-hidden className={cn("absolute top-[1.65rem] left-1/2 h-0.5 w-full", i < at ? tone.tint : "bg-border-subtle")} />}
+            <span aria-hidden className={cn("relative z-[1] size-3.5 rounded-full border-2", done ? cn(tone.fill, "border-transparent") : "border-border-strong bg-panel", current && cn("ring-4", tone.ring))} />
+          </li>
+        );
+      })}
+    </ol>
   );
 }

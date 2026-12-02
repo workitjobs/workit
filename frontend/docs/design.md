@@ -173,7 +173,10 @@ open choices (Settled choices, near the end).
     `secondary` for the others beside it, `outline` for an action inside a
     recessed area, `ghost` for an inline text action, `section` for a
     section heading's action, `positive` and `decline` for an accept and
-    decline pair, `destructive` for a permanent delete (drawn by
+    decline pair, `caution` (amber tint, with the warning glyph) for a
+    step that waits on the student to set something right beside a brand
+    next step (WorkIt Auto Apply's Fix beside Review and Submit,
+    2026-12-02), `destructive` for a permanent delete (drawn by
     `ConfirmButtons` where it answers a question). A link in running
     text is `TextLink`. Sizes: "Pick a button's size by where it sits",
     below.
