@@ -2080,3 +2080,56 @@ def test_a_projects_subtitle_is_its_context_and_a_titles_full_stop_goes():
     ])
     assert (project.title, project.organization) == ("workitjobs.ai", "AI Job Search Platform")
     assert (pastor.title, pastor.organization) == ("Construction laborer volunteer", "Habitat for Humanity")
+
+
+# --- spoken languages are a Languages section, never skills (2026-12-01) ------
+
+
+def test_a_languages_line_is_a_languages_section_one_language_a_line():
+    from app.services.bank_import import languages_entry
+
+    text = "SKILLS\nTechnical: Python, R\nLanguages- English (Native), Spanish (Basic), American Sign Language  (Basic)\n"
+    entry = languages_entry(text)
+    assert (entry.section.value, entry.section_name) == ("custom", "Languages")
+    assert entry.bullets == ["English (Native)", "Spanish (Basic)", "American Sign Language (Basic)"]
+
+
+def test_a_sentence_about_languages_stays_whole():
+    from app.services.bank_import import languages_entry
+
+    for line in (
+        "x  Bilingual in Spanish, conversational in French and Italian",
+        "Language: Fluently speak, read, and write Tagalog and Ilocano",
+        "French: Advanced - reading, writing, speaking, and listening",
+    ):
+        expected = line.removeprefix("x  ").removeprefix("Language: ")
+        assert languages_entry(f"SKILLS\n{line}\n").bullets == [expected]
+
+
+def test_a_languages_heading_keeps_its_name_and_reads_through_a_blank_line():
+    from app.services.bank_import import languages_entry
+
+    entry = languages_entry("LANGUAGE PROFICIENCIES\n\nNorwegian (native)  Chinese (basic)\nEXPERIENCE\nAcme\n")
+    assert (entry.section_name, entry.bullets) == ("Language Proficiencies", ["Norwegian (native)", "Chinese (basic)"])
+
+
+def test_programming_languages_and_a_jobs_bullet_are_no_languages_section():
+    from app.services.bank_import import languages_entry
+
+    assert languages_entry("SKILLS\nLanguages: Python, SQL\n") is None
+    assert languages_entry("EXPERIENCE\nNurse  Jan 2020 - May 2021\n• Fluent in Spanish when helping patients\n") is None
+    # A mixed list keeps its spoken ones
+    assert languages_entry("SKILLS\nLanguages: Python, Java, Spanish\n").bullets == ["Spanish"]
+
+
+def test_a_reading_saves_no_spoken_language_as_a_skill():
+    from app.services.bank_import import read
+
+    entries, skills = read(
+        "EXPERIENCE\nAcme  Jan 2024 - May 2024\nIntern\n• Built a tool\n"
+        "SKILLS\nTechnical: Python, Excel\nLanguages: English (fluent), Bengali (fluent)\n"
+    )
+    assert {name for name, _ in skills} >= {"Python", "Excel"}
+    assert not {"English", "Bengali", "English (fluent)"} & {name for name, _ in skills}
+    languages = [e for e in entries if e.section_name == "Languages"]
+    assert [e.bullets for e in languages] == [["English (fluent)", "Bengali (fluent)"]]

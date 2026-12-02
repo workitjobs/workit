@@ -16,6 +16,7 @@ one.
 import asyncio
 import calendar
 import datetime
+import functools
 import logging
 import re
 import unicodedata
@@ -30,10 +31,12 @@ from app.models.dto import Experience, ParsedResume, bank_section, entry_end_kin
 from app.schemas.bank import SECTION_FIELDS, YEAR_DATES, DraftEntry, ModelReading
 from app.services import skill_catalog
 from app.utils.resume_parser import (
+    BULLET_RE,
     COUNTRIES,
     DEGREE_HONOR_RE,
     ROLE_KEYWORDS,
     US_STATES,
+    display_heading,
     fix_symbols,
     gpa_matches,
     is_tools_line,
@@ -277,6 +280,164 @@ def skill_pairs(skills: list[tuple[str, str | None]]) -> list[tuple[str, str | N
     return out
 
 
+# --- Spoken languages are a Languages section, never skills (2026-12-01) ----
+#
+# The user's rule for the reading. Both readings filed "Languages: English
+# (fluent), Bengali (fluent)" as skills, and a Languages heading as the
+# Skills section; the catalog knows spoken languages, so they were saved as
+# skills, and on 24 of the 75 real resumes the Languages section their
+# answer keys hold was lost (88 fields).
+
+_LANGUAGE_WORDS = r"(?:foreign\s+|spoken\s+)?languages?(?:\s+(?:skills|spoken|proficienc(?:y|ies)))?"
+_LANGUAGE_HEADING_RE = re.compile(rf"{_LANGUAGE_WORDS}\s*:?", re.IGNORECASE)
+# "Languages: English", "Languages- English (Native)"
+_LANGUAGE_LABEL_RE = re.compile(rf"{_LANGUAGE_WORDS}\s*[:\-–]\s*(\S.*)", re.IGNORECASE)
+_LEVEL = r"(?:conversational|basic|fluent|native|proficient|intermediate|advanced|elementary|beginner|working)"
+# What starts a line about languages with no label: "Bilingual in Spanish",
+# "Fluent in Mandarin", "French: Advanced", "Basic Spanish language"
+_LEAD = rf"(?:{_LEVEL}|bilingual|trilingual|multilingual)\b"
+# A list's items; wide PDF gaps part them only on a line with no comma
+_ITEM_SPLIT_RE = re.compile(r"\s*[,;|•]\s*")
+_GAP_SPLIT_RE = re.compile(r"\s{2,}")
+# A Word bullet drawn as "x" or "o" ("x  Bilingual in Spanish")
+_GLYPH_BULLET_RE = re.compile(r"^[xo]\s{2,}")
+# Sections whose lines are a role's, a school's or the like: a language
+# named there is part of that line ("Fluent in Spanish when helping patients")
+_ENTRY_SECTIONS = {"experience", "education", "projects", "leadership", "awards", "certifications", "publications"}
+
+
+@functools.cache
+def _spoken_re() -> re.Pattern:
+    names = "|".join(re.escape(s) for s in skill_catalog.spoken_spellings())
+    return re.compile(rf"\b(?:{names})\b", re.IGNORECASE)
+
+
+def _starts_with_language(piece: str) -> bool:
+    """"English (fluent)", "Conversational Spanish", "French: Advanced"."""
+    spoken = _spoken_re().pattern
+    return bool(re.match(rf"(?:{_LEVEL}\s+)?{spoken}(?:\s*[:(\-–]|\s*$|\s+\(|\s+language)", piece, re.IGNORECASE))
+
+
+def _pieces(line: str) -> list[str]:
+    split = _ITEM_SPLIT_RE if _ITEM_SPLIT_RE.search(line) else _GAP_SPLIT_RE
+    return [" ".join(p.split()) for p in split.split(line) if p.strip()]
+
+
+def _language_items(line: str) -> list[str]:
+    """A labelled line's languages as the Languages section's lines: a list
+    split one a line, a sentence kept whole, nothing when it names no
+    spoken language."""
+    if not _spoken_re().search(line):
+        return []
+    whole = [" ".join(line.split())]
+    parts = _pieces(line)
+    if len(parts) < 2:
+        return whole
+    named = [bool(_spoken_re().search(p)) for p in parts]
+    if all(named):
+        # A list of languages, one a line; a sentence about them stays whole
+        # ("Bilingual in Spanish, conversational in French and Italian")
+        return parts if all(_starts_with_language(p) for p in parts) else whole
+    if named[0] and not any(named[1:]):
+        # The rest goes on about the first ("French: Advanced - reading, writing")
+        return whole
+    spoken = [p for p, n in zip(parts, named, strict=True) if n]
+    if any(p[0].islower() for p in spoken):
+        # A sentence that lists ("Fluently speak, read, and write Tagalog")
+        return whole
+    # A mixed list ("Python, Java, Spanish") keeps its spoken ones
+    return spoken
+
+
+def _unlabelled_items(line: str) -> list[str]:
+    """The pieces of a line with no label that are about spoken languages:
+    "Bilingual in Spanish, conversational in French and Italian" whole,
+    "Bilingual (Spanish/English)" out of a grid of skills."""
+    if not _spoken_re().search(line):
+        return []
+    # Wide gaps part a grid's cells, on a line with no comma to part them
+    split = r"\s*;\s*" if "," in line else r"\s*;\s*|\s{2,}"
+    pieces = [" ".join(p.split()) for p in re.split(split, line) if p.strip()]
+    found = []
+    for piece in pieces:
+        if _spoken_re().search(piece) and (re.match(_LEAD, piece, re.IGNORECASE) or _starts_with_language(piece)):
+            found += _language_items(piece)
+    return found
+
+
+def _joined(lines: list[str]) -> list[str]:
+    """Lines with each wrapped one joined to the line it continues: it starts
+    in lower case, or the line before ends in a comma or a dash ("German:
+    Proficient -" then "reading, writing, speaking, and listening")."""
+    out: list[str] = []
+    for line in lines:
+        if out and out[-1] and line and (line[0].islower() or out[-1][-1] in ",-–"):
+            out[-1] = f"{out[-1]} {line}"
+        else:
+            out.append(line)
+    return out
+
+
+def languages_entry(text: str) -> DraftEntry | None:
+    """The resume's spoken languages as one Languages section: the lines
+    under a Languages heading or after a "Languages:" label that name one,
+    and, outside a role's or school's section (an unknown heading counts as
+    outside: "SKILLS  Microsoft Excel" glued to its first line is none), a
+    line about them with no label ("Bilingual in Spanish")."""
+    lines = _joined([_GLYPH_BULLET_RE.sub("", BULLET_RE.sub("", line)).strip() for line in text.splitlines()])
+    heading, items, section, under = None, [], None, 0
+    for line in lines:
+        if under:
+            under -= 1
+            if not line:
+                continue
+            if section_of(line) is None and not _LANGUAGE_HEADING_RE.fullmatch(line):
+                items += _language_items(line)
+                continue
+            under = 0
+        if _LANGUAGE_HEADING_RE.fullmatch(line):
+            heading, under = heading or display_heading(line.rstrip(": ")), 8
+            continue
+        if found := section_of(line):
+            section = found
+            continue
+        if (label := _LANGUAGE_LABEL_RE.fullmatch(line)) and (found := _language_items(label.group(1))):
+            heading, items = heading or "Languages", items + found
+        elif section not in _ENTRY_SECTIONS and (found := _unlabelled_items(line)):
+            items += found
+    if not items:
+        return None
+    heading = heading or "Languages"
+    return _valid({
+        "section": bank_section.custom, "title": heading, "section_name": heading,
+        "bullets": list(dict.fromkeys(_clip(x, _LONG) for x in items))[:30],
+    })
+
+
+def with_languages(
+    entries: list[DraftEntry], skills: list[tuple[str, str | None]], text: str | None
+) -> tuple[list[DraftEntry], list[tuple[str, str | None]]]:
+    """A reading with its spoken languages as a Languages section, which no
+    other entry holds, and none among its skills."""
+    skills = [(name, group) for name, group in skills if not skill_catalog.is_spoken_language(name)]
+    entry = languages_entry(text) if text else None
+    if entry is None:
+        return entries, skills
+    lines = [_fold(b) for b in entry.bullets]
+    kept = [e for e in entries if not (e.section is bank_section.custom and _fold(e.title).startswith("language"))]
+    for e in kept:
+        # A line another section also kept: "Languages: English" in Skills'
+        # place, or a job's bullet the heading was glued to
+        e.bullets = [b for b in e.bullets if not any(
+            line in _fold(b) and len(_fold(b)) - len(line) <= 30 for line in lines
+        )]
+    return [*kept, entry], skills
+
+
+def _fold(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
 def read(raw_text: str | None) -> tuple[list[DraftEntry], list[tuple[str, str | None]]]:
     """The parser's entries and skills from an upload's stored text. A text
     the parser cannot read, or a parser crash, reads as nothing: an upload
@@ -288,7 +449,7 @@ def read(raw_text: str | None) -> tuple[list[DraftEntry], list[tuple[str, str | 
         parsed = None
     if parsed is None:
         return [], []
-    return tidy_drafts(draft_entries(parsed)), skill_pairs(parsed_skills(parsed))
+    return with_languages(tidy_drafts(draft_entries(parsed)), skill_pairs(parsed_skills(parsed)), raw_text)
 
 
 _BAR_RE = re.compile(r"\s*\|\s*")
@@ -711,9 +872,9 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
     # a skill the model left out is kept.
     beside = tools + [tool for draft in drafts for tool in draft.tools] + role_tools(reading, text)
     found = model_skills(reading, text) + [(tool, None) for tool in beside] + skills
-    return Reading(
-        tidy_drafts(drafts), skill_pairs(found), "model", fields_dropped=dropped, **_replied(answered)
-    )
+    # The model files spoken languages as skills too
+    drafts, kept_skills = with_languages(tidy_drafts(drafts), skill_pairs(found), text)
+    return Reading(drafts, kept_skills, "model", fields_dropped=dropped, **_replied(answered))
 
 
 def with_tools_split(drafts: list[DraftEntry]) -> tuple[list[DraftEntry], list[str]]:

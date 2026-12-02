@@ -65,7 +65,7 @@ Papers, Presentations and Patents are publications.
   learned "other" labels are headers, each under its own name, and
   `parse_resume` returns their text as `ParsedResume.others` (the heading as
   the resume first wrote it, in title case when it was all upper or all
-  lower case: `_display_heading`), which import saves as a Lines section of
+  lower case: `display_heading`), which import saves as a Lines section of
   that name (`../../../docs/custom_sections.md`). **References** is the one it
   drops. The lines (`_plain_lines`): with bullet markers, as `_bullets`
   reads them; without, a line continues the one above when it starts in
@@ -410,6 +410,27 @@ would read "Marketing - May 2026" as a range.
   skill the catalog lacks is left out as well: add its line to
   `data/skills.txt`. The clean-up script checks only skills read from an
   upload; one the student typed is never removed.
+- **Spoken languages are a Languages section, never skills** (2026-12-01,
+  `bank_import.with_languages`, on both readings; the user's rule). The
+  catalog keeps its "Spoken languages" lines, so a posting's "Spanish"
+  still spells and matches as a keyword (`skill_catalog.is_spoken_language`
+  reads that block), but a reading's skills lose them, and the resume's
+  languages become one custom Lines section (`languages_entry`): the lines
+  under a Languages heading (named as the resume names it, "Language
+  Proficiencies"), a "Languages:" or "Languages-" line that names a spoken
+  language, and, outside a role's, school's or award's section, a line with
+  no label that starts with a fluency word or a language ("Bilingual in
+  Spanish", "Fluent in Mandarin", "French: Advanced"). A list splits one
+  language a line ("English (fluent), Bengali (fluent)"); a sentence stays
+  whole ("Bilingual in Spanish, conversational in French and Italian",
+  "Fluently speak, read, and write Tagalog"); a mixed list keeps its
+  spoken items ("Python, Java, Spanish"); a wrapped line joins the one it
+  continues. The same line read into another entry (an Additional
+  Information line, or a job's bullet the heading was glued to) is taken
+  out there. Before, they saved as skills and the section was lost on 24 of
+  the 75 real resumes; the combined reading went from 79.6% to 81.1%, and
+  extra skills from 55 to 22. Seventeen languages joined the catalog's
+  block (Norwegian, Swedish, Danish, Ilocano and others the resumes name).
 - **A skills line that ends in a comma** continues on the next line, which
   keeps its group. Before this, a wrapped "Concepts:" list lost its group.
 - **A skills list splits at commas, semicolons, bars and bullets, never
