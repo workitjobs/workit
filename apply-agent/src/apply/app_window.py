@@ -1216,8 +1216,10 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
 
 def site_view_for(window, system: str = sys.platform):
     """The website's web view for `window` (site_view.SiteView), or None: only a Developer checkout on a Mac whose
-    SITE_VIEW names a local website. It moves the rail with the website's own moves (`workitSitePage` in the page),
-    and lets the website's /login show: a test shortcut until the web view's own sign-in ships (W14)."""
+    SITE_VIEW names a local website. It moves the rail with the website's own moves (`workitSitePage` in the page).
+    The website's /login and /signup never show in it, as in the app to come (D12): a page that goes there stays put,
+    and the page says the website's pages aren't signed in (`workitSiteSignedOut`). Until the web view's own sign-in
+    ships (W14), `apply window site-sign-in` signs it in with the test account, the one time /login shows."""
     address = os.environ.get(SITE_VIEW, "").strip()
     if build.STUDENT or system != "darwin" or not address:
         return None
@@ -1228,8 +1230,9 @@ def site_view_for(window, system: str = sys.platform):
         print(f"{SITE_VIEW}: the window's web view shows the local website only for now, not {site.host}.", flush=True)
         return None
     return site_view.SiteView(
-        site, catch=(),
-        on_page=lambda path: window.evaluate_js(f"window.workitSitePage && window.workitSitePage({json.dumps(path)})"))
+        site,
+        on_page=lambda path: window.evaluate_js(f"window.workitSitePage && window.workitSitePage({json.dumps(path)})"),
+        on_signed_out=lambda url: window.evaluate_js("window.workitSiteSignedOut && window.workitSiteSignedOut()"))
 
 
 class SteadyWindows(dict):

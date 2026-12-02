@@ -1,9 +1,10 @@
 // The window: one screen that answers "what do I do now?".
-import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, PlusIcon, SignInIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { AppSidebar, RailFootTile, RailMark, RailSidebarProvider, currentIndex, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
 import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
+import { EmptyState } from "../../../frontend/src/shared-ui/empty-state.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
 import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
 import { Account, Bell, Go, WindowLink } from "./account.tsx";
@@ -56,10 +57,14 @@ export function App({ bridge }: { bridge: Bridge }) {
   // (a link, Back), and the web view says where (site_view.py's on_page, through window.workitSitePage).
   const [sitePath, setSitePath] = useState("/home");
   const sitePage = useRef<(path: string) => void>(() => {});
+  // The website's pages went to its sign-in, which never shows in the window (Bridge's site_view_for): the web view
+  // stays hidden, and the page area says so, till a page of the website's loads again.
+  const [siteOut, setSiteOut] = useState(false);
   useEffect(() => {
-    const hook = window as unknown as { workitSitePage?: (path: string) => void };
+    const hook = window as unknown as { workitSitePage?: (path: string) => void; workitSiteSignedOut?: () => void };
     hook.workitSitePage = (path) => sitePage.current(path);
-    return () => void delete hook.workitSitePage;
+    hook.workitSiteSignedOut = () => setSiteOut(true);
+    return () => void (delete hook.workitSitePage, delete hook.workitSiteSignedOut);
   }, []);
   useEffect(
     () =>
@@ -123,9 +128,10 @@ export function App({ bridge }: { bridge: Bridge }) {
   // The website's web view shows only on its page: any page of the window's own hides it. And while it shows, a menu,
   // popover or dialog of the window's raises the window's page over it, and lowers it again once none is open.
   const site = page === "site";
+  const shows = site && !siteOut; // the website's page, over the page area
   useEffect(() => {
-    document.documentElement.toggleAttribute("data-site", site);
-    if (!site) return void app.hide_site?.().catch(() => {});
+    document.documentElement.toggleAttribute("data-site", shows);
+    if (!shows) return void app.hide_site?.().catch(() => {});
     let over = false;
     const watch = new MutationObserver(() => {
       const now = !!document.querySelector(OVER_THE_PAGE);
@@ -136,7 +142,7 @@ export function App({ bridge }: { bridge: Bridge }) {
       watch.disconnect();
       if (over) void app.cover_site?.(false).catch(() => {});
     };
-  }, [site, app]);
+  }, [shows, app]);
   // Each page opens at its top, never at the last page's scroll (scroll.ts). Before paint, so it never flashes.
   const [toTop] = useState(() => topOnSwitch(window));
   useLayoutEffect(() => toTop(page), [toTop, page]);
@@ -163,6 +169,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     void (app.show_site ? app.show_site(href) : Promise.resolve(false))
       .then((shown) => {
         if (shown !== true) return own();
+        setSiteOut(false); // it shows again; going to the sign-in, it says so again
         setSitePath(path);
         setPage("site");
       })
@@ -173,7 +180,9 @@ export function App({ bridge }: { bridge: Bridge }) {
   // read "WorkIt" and no row lit (2026-12-02).
   sitePage.current = (moved) => {
     const path = moved.split(/[?#]/)[0];
-    return OWN_PAGES.includes(path) ? go(moved) : setSitePath(path);
+    if (OWN_PAGES.includes(path)) return go(moved);
+    setSitePath(path);
+    if (!path.startsWith("/login") && !path.startsWith("/signup")) setSiteOut(false); // signed in again
   };
   // The website's rail and its rows (shared-ui/shell.tsx's seekerRail), with the window's count on Auto Apply: what
   // waits on the student there; and To-dos for a developer.
@@ -238,7 +247,13 @@ export function App({ bridge }: { bridge: Bridge }) {
           </div>
           {/* Every page fills the window, at one width. The website's page is the web view's, over this one: the page area
               here stays clear, so the website shows through where a menu of the window's raises this page over it. */}
-          {site ? (
+          {site && siteOut ? (
+            <main id="content" tabIndex={-1} className="flex flex-1 items-center justify-center bg-app px-6 outline-none!">
+              <EmptyState Icon={SignInIcon} title="WorkIt's pages aren't signed in" titleAs="h2">
+                The website's pages in this window need a sign-in of their own, which isn't built yet. For this try-out, sign them in from a terminal: <code>uv run apply window site-sign-in</code>.
+              </EmptyState>
+            </main>
+          ) : site ? (
             <main id="content" tabIndex={-1} className="flex-1 outline-none!" />
           ) : (
           <main id="content" tabIndex={-1} inert={!!looked} className={cx("@container/main flex min-w-0 flex-1 flex-col bg-app px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>

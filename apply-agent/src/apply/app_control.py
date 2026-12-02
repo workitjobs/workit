@@ -41,7 +41,7 @@ TODO_SCAN_WAIT = 300.0  # a scan reads up to two weeks of mail, and may ask a mo
 
 # The website's web view, a Developer checkout's try-out (APPLY_SITE_VIEW, docs/apply-window.md): where it is, and its
 # sign-in through the local website's /login with the shared test account, till the web view's own session ships.
-SITE_ACTIONS = ("site", "site-sign-in", "site-go")
+SITE_ACTIONS = ("site", "site-sign-in", "site-go", "site-awake", "site-eval")
 SITE_SIGN_IN_WAIT = 90.0
 # /login's form, once React has taken it (it puts its props on each node as it hydrates).
 READY = """(() => { const box = document.querySelector('form [name="password"]');
@@ -166,7 +166,7 @@ def handle(bridge, action: str, body: dict) -> dict:
                else bridge.mark_todo(str(body.get("id") or ""), str(body.get("status") or "")))
         return {"status": 403 if got.get("enabled") is False else 400 if "error" in got else 200, **got}
     if action in SITE_ACTIONS:
-        return site(bridge, action, Path(str(body.get("env") or "")), str(body.get("path") or ""))
+        return site(bridge, action, Path(str(body.get("env") or "")), str(body.get("path") or body.get("script") or ""))
     if action not in ROUTES:
         return {"status": 404, "error": f"No such action: {action}. Use one of: state, applied, "
                                         f"{', '.join([*TODO_ACTIONS, *ROUTES])}."}
@@ -189,6 +189,16 @@ def site(bridge, action: str, env: Path, path: str = "") -> dict:
     if view is None:
         return {"status": 404, "error": "The window has no web view for the website: open it with APPLY_SITE_VIEW set "
                                         "to the local website (docs/apply-window.md)."}
+    if action == "site-awake":  # a check of what the window shows: out of sight, a page never even finishes loading
+        if not bridge._site_in:
+            return {"status": 409, "error": "The web view isn't in the window yet: press a website row first."}
+        _on_main(lambda: _in_sight(view))
+        return {"status": 200}
+    if action == "site-eval":  # a check in the website's page (a measure, a move of its own): never a way into the app
+        if not bridge._site_in:
+            return {"status": 409, "error": "The web view isn't in the window yet: press a website row first."}
+        answer = _in_page(view, path)
+        return {"status": 200, "value": answer if isinstance(answer, (str, int, float, bool, type(None))) else str(answer)}
     if action == "site-go":
         pressed = bridge._window.evaluate_js(
             f"(() => {{ const row = document.querySelector('nav a[href=' + {json.dumps(json.dumps(path))} + ']');"
@@ -204,6 +214,16 @@ def site(bridge, action: str, env: Path, path: str = "") -> dict:
         email, password = (values[key].strip().strip('"') for key in ("TEST_ACCOUNT_EMAIL", "TEST_ACCOUNT_PASSWORD"))
     except (OSError, KeyError):
         return {"status": 400, "error": f"No TEST_ACCOUNT_EMAIL and TEST_ACCOUNT_PASSWORD in {env}."}
+    from apply import site_view
+
+    view.catch = ()  # the one time the website's /login shows in the web view: this sign-in
+    try:
+        return _site_sign_in(bridge, view, email, password)
+    finally:
+        view.catch = site_view.SIGN_IN_PATHS
+
+
+def _site_sign_in(bridge, view, email: str, password: str) -> dict:
     end = time.monotonic() + SITE_SIGN_IN_WAIT
     if not bridge._site_in:  # the rail's Home, as the student presses it: the web view goes into the window
         bridge._window.evaluate_js("document.querySelector('nav a[href=\"/home\"]')?.click()")
@@ -224,6 +244,20 @@ def site(bridge, action: str, env: Path, path: str = "") -> dict:
         away = away + 0.5 if "/login" not in view.url() else 0.0
         time.sleep(0.5)
     return {"status": 200 if sent == "sent" and away >= 3 else 502, "url": view.url()}
+
+
+def _in_sight(view) -> None:
+    """The window onto the desktop in use, in front, without the keyboard, and both web views drawing as if in front
+    (the gate's try-out's `front` and `occlusion off`): on another desktop the website's page loaded and never showed."""
+    import AppKit
+
+    native = view.web.window()
+    was = native.collectionBehavior()
+    native.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces)
+    native.orderFrontRegardless()
+    native.setCollectionBehavior_(was)
+    for web in (view.web, view.app):
+        web._setWindowOcclusionDetectionEnabled_(False)
 
 
 def _on_main(call):

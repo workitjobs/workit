@@ -512,19 +512,30 @@ shows it in a window with a stand-in rail and bar.
   goes in at the first press (`attach`), and every load of the window's
   own page hides it first (`Bridge._load`: sign-in, first run, Removed).
   Unset, in the Student build, off the Mac, or with an address that isn't
-  local, the rows open in the browser as before (`site_view_for`). **It
-  signs in through the website's own `/login`** (`catch=()`), with the
-  shared test account: the real hand-over (`WorkIt.web_view_link`) needs
+  local, the rows open in the browser as before (`site_view_for`). **The
+  website's `/login` and `/signup` never show in the window** (2026-12-02,
+  the user's call: inside the rail and bar it read as the app's sign-in,
+  which fills the whole window): a page that goes there stays put, and the
+  page area says the website's pages aren't signed in
+  (`workitSiteSignedOut`, an `EmptyState`) until a page of the website's
+  loads again. **The try-out signs the web view in with the shared test
+  account from a terminal** (`site-sign-in`, below), the one time `/login`
+  shows: the real hand-over (`WorkIt.web_view_link`) needs
   the API's web view routes and their tables (the migration
   `a16dd9dcd8ee`), on the shared database and the live API, which neither
   has yet. So the web view shows the test account's pages beside the
   window's own pages of the student's account. Once the hand-over ships,
-  the app loads `web_view_link` instead and catches `/login` again.
+  the app loads `web_view_link` instead.
   From a terminal: `uv run apply window site` says where the web view is,
-  `uv run apply window site-go /jobs` presses that rail row, and `uv run
-  apply window site-sign-in --env <the primary checkout's .env>` signs
-  the web view in with TEST_ACCOUNT_EMAIL and TEST_ACCOUNT_PASSWORD,
-  neither ever printed (`app_control.site`). It sends the form only once
+  `uv run apply window site-go /jobs` presses that rail row, `site-eval
+  <script>` runs a check in the website's page and prints its answer (a
+  measure, or `location.assign(...)` to a page no row reaches), `site-awake`
+  brings the window onto the desktop in use without the keyboard and keeps
+  both web views drawing (out of sight, the website's page loaded but
+  never showed, so a check captured a blank page area), and `uv run apply
+  window site-sign-in --env <the primary checkout's .env>` signs the web
+  view in with TEST_ACCOUNT_EMAIL and TEST_ACCOUNT_PASSWORD, neither ever
+  printed (`app_control.site`). It sends the form only once
   the page has settled on `/login` and React has taken the form (`READY`):
   sent sooner, a late load cut the sign-in off and the page went back to
   `/login`. The web view keeps no session past a quit, so sign it in

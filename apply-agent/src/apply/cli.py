@@ -361,6 +361,11 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     removed = window_commands.add_parser("remove", help="Remove a job waiting to start from the run")
     removed.add_argument("link", help="its `link` from the state's `waiting`")
     window_commands.add_parser("site", help="the website's page the window's web view shows (APPLY_SITE_VIEW)")
+    window_commands.add_parser("site-awake", help="keep both web views drawing while the window is out of sight "
+                                                  "(on another desktop): for a check, never a run")
+    looked = window_commands.add_parser("site-eval", help="run a script in the website's page in the web view and "
+                                                         "print its answer: a check, as in the browser's console")
+    looked.add_argument("script", help="the script; its last expression is the answer")
     went = window_commands.add_parser("site-go", help="press the rail's row for a path, as you would (/jobs)")
     went.add_argument("path", help="the row's path on the website, such as /jobs or /applications")
     signed = window_commands.add_parser("site-sign-in", help="sign the window's web view in to the local website "
@@ -670,6 +675,8 @@ def _window(args) -> int:
         body = {"new_only": True} if args.new_only else {}
     elif command == "site-go":
         body = {"path": args.path}
+    elif command == "site-eval":
+        body = {"script": args.script}
     elif command == "site-sign-in":
         return said(app_control.ask(command, {"env": str(args.env.resolve())},
                                     timeout=app_control.SITE_SIGN_IN_WAIT + 10))

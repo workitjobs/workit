@@ -939,8 +939,8 @@ def test_open_workit_opens_only_the_websites_own_pages(board):
 def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatch):
     """Fault: the page area loads another site's address (a path like "@host/" after the origin names that host), the
     web view goes into the window twice, the bridge says shown with no web view (so the rail's row opens nothing), a
-    sign-in or Removed screen keeps the website over it, or the window takes a website that isn't local or a Student
-    build takes one at all."""
+    sign-in or Removed screen keeps the website over it, the website's own sign-in shows inside the window, or the window
+    takes a website that isn't local or a Student build takes one at all."""
     from types import SimpleNamespace
 
     from apply import site_view
@@ -968,7 +968,7 @@ def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatc
     monkeypatch.setenv(app_window.SITE_VIEW, "http://localhost:3100")
     assert app_window.site_view_for(None, "linux") is None
     made = app_window.site_view_for(None, "darwin")
-    assert made.site == site_view.Site.of("http://localhost:3100") and made.catch == ()
+    assert made.site == site_view.Site.of("http://localhost:3100") and made.catch == site_view.SIGN_IN_PATHS
     monkeypatch.setattr(app_window.build, "STUDENT", True)
     assert app_window.site_view_for(None, "darwin") is None
     with pytest.raises(ValueError):  # attach checks a path itself too, as show does

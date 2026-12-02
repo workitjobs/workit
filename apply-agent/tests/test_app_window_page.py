@@ -489,8 +489,9 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
     Tracker) or Auto Apply's Application Info tab opens the browser or the window's own copy while the window has a web
     view, or shows the website with the rail and bar naming another page; the window's own page stays drawn under it
     (the website can't show through where a menu raises the window's page); a menu of the window's opens under the
-    website (no cover) or leaves it covered once shut; the rail doesn't follow the website's own moves, or keeps the
-    website over the window's own Queue; or a window with no web view opens nothing, or not its own Tracker."""
+    website (no cover) or leaves it covered once shut; the website's sign-in leaves its blank page over the page area
+    with no word of why; the rail doesn't follow the website's own moves, or keeps the website over the window's own
+    Queue; or a window with no web view opens nothing, or not its own Tracker."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -543,6 +544,12 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         page.keyboard.press("Escape")
         page.get_by_role("menu").wait_for(state="detached", timeout=5000)
         until(lambda: covers() == [["cover_site", True], ["cover_site", False]])
+        page.evaluate("window.workitSiteSignedOut()")  # the website went to its sign-in, which the window never shows
+        page.get_by_text("WorkIt's pages aren't signed in").wait_for(timeout=5000)
+        assert calls[-1] == ["hide_site"] and not page.evaluate("document.documentElement.hasAttribute('data-site')")
+        rail(page, "Documents").click()  # a press shows the website's page again
+        page.get_by_text("WorkIt's pages aren't signed in").wait_for(state="detached", timeout=5000)
+        page.wait_for_function("document.documentElement.hasAttribute('data-site')", timeout=5000)
         page.evaluate("window.workitSitePage('/experiences/12')")  # a link on the website's page
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Experiences')", timeout=5000)
         assert rail(page, "Experiences").get_attribute("aria-current") == "page"
