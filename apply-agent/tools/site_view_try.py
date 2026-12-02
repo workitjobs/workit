@@ -13,8 +13,13 @@ Driven from a terminal (no screen automation): `--send <folder> <command> [argum
 folder the window watches and prints its reply. Commands: go <path>, app, back, forward, reload, cover on|off, state,
 eval <script> (in the website's page: a check, never a way into the app; WebKit counts it as a press), app-eval
 <script> (in the app's page), key cmd+r|cmd+[|cmd+] (a key press as macOS sends it), close-panel (cancels an open file
-picker), sign-in <env file> (fills the website's
+picker), occlusion on|off (off: WebKit draws as if the window were in front), window min|restore, sign-in <env file> (fills the website's
 /login with TEST_ACCOUNT_EMAIL and TEST_ACCOUNT_PASSWORD from that file and presses Log In; values never print).
+
+Signing in through /login is a test shortcut only. In the real app the web view never shows /login or /signup: a
+signed-out app shows its own full-window sign-in screen with no rail (window/src/sign-in.tsx), and a web view whose
+session ran out gets a new one from the app without showing a page (W14's web session). `--let-login` and `sign-in`
+show the website's sign-in only to test.
 """
 
 import argparse
@@ -167,14 +172,29 @@ def _answer(view: SiteView, bridge: TryBridge, do: str, arg: str) -> object:
         view.cover(arg == "on")
         return f"cover {arg}"
     if do == "state":
+        native = view.web.window()
         return {"url": view.url(), "hidden": bool(view.web.isHidden()),
-                "on_top": view.frame.subviews()[-1] is view.web}
+                "on_top": view.frame.subviews()[-1] is view.web, "minimized": bool(native.isMiniaturized()),
+                "window_visible": bool(native.isVisible()), "on_this_screen": bool(native.isOnActiveSpace()),
+                "not_covered": bool(native.occlusionState() & 2)}  # NSWindowOcclusionStateVisible
     if do == "eval":
         return _evaluate(view, arg)
     if do == "app-eval":  # in the app's own page (the stand-in rail and bar)
         return str(bridge._window.evaluate_js(arg))
     if do == "key":
         return _key(view, arg)
+    if do == "occlusion":  # off: WebKit draws the page as if the window were in front (WKWebView's own switch)
+        from PyObjCTools import AppHelper
+
+        on = arg != "off"
+        AppHelper.callAfter(lambda: [w._setWindowOcclusionDetectionEnabled_(on) for w in (view.web, view.app)])
+        return f"occlusion detection {'on' if on else 'off'}"
+    if do == "window":  # min: minimize the window (its pages are then hidden), restore: back
+        from PyObjCTools import AppHelper
+
+        native = view.web.window()
+        AppHelper.callAfter(native.miniaturize_ if arg == "min" else native.deminiaturize_, None)
+        return f"window {arg}"
     if do == "close-panel":
         from PyObjCTools import AppHelper
 
@@ -231,6 +251,8 @@ def main() -> int:
     parser.add_argument("--control", type=Path, help="the folder the window takes commands from")
     parser.add_argument("--downloads", type=Path, help="where downloads go (default: the Downloads folder)")
     parser.add_argument("--no-browser", action="store_true", help="print another site's link instead of opening it")
+    parser.add_argument("--let-login", action="store_true",
+                        help="let /login and /signup show (a test shortcut: the app's web view never shows them)")
     parser.add_argument("--send", nargs="+", metavar=("FOLDER", "COMMAND"), help="send a command to a window")
     args = parser.parse_args()
     if args.send:
@@ -250,6 +272,8 @@ def main() -> int:
                     downloads=args.downloads,
                     open_outside=(lambda url: print(f"try-out: would open {url} in the browser", flush=True))
                     if args.no_browser else None)
+    if args.let_login:
+        view.catch = ()
     bridge._view = view
     started = threading.Event()
 

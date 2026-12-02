@@ -525,10 +525,35 @@ stand-in rail and bar, and the rest of W14 builds on it.
   held the main thread waiting for itself, and the window never drew. The
   delegate fails closed: a navigation or message its code couldn't read is
   refused, and says why on stdout.
-- **A window that isn't on screen draws no new frames**: its page reports
-  `visibilityState` hidden, and an entrance animation stops where it was (the
-  sign-in page's form, in the try-out). Check a page's look with the window
-  in front.
+- **A page loaded while the window isn't on screen shows its first frame
+  until the window shows** (2026-12-02): minimized or on another desktop,
+  its page reports `visibilityState` hidden and WebKit paints no new frame
+  (1 `requestAnimationFrame` in 2 s, against 136 in front). An entrance
+  animation that needs a paint (the sign-in page's rows rise from behind
+  a clip) stays at its first, clipped frame in the window's picture,
+  although its own clock has finished; one made of transforms alone (the
+  four cards) finishes anyway, since macOS runs it without a paint. So the
+  sign-in page drew its cards and an empty form column, and drew whole as
+  soon as the window was back. Nothing to fix in the app, whose window is
+  in front when used; check a page's look with the window in front, never
+  from a capture of a hidden one (as KAN-887 found for a window in the
+  background).
+- **The try-out's sign-in through `/login` is a test shortcut only**
+  (`--let-login`, `sign-in`): in the app the web view never shows `/login`
+  or `/signup`. A signed-out app shows its own sign-in screen over the whole
+  window, with no rail (`window/src/sign-in.tsx`), and a web view whose
+  session ran out gets a new one from the app without showing a page (W14's
+  web session).
+- **Still open** (W14, after the gate): signed-in pages are untested
+  (Supabase Auth was down on 2026-12-02); the web session's hand-over
+  (`WorkIt.web_view_link`, a native load of the website's `/app-session`)
+  needs the policy to refuse any `/app-session` the app didn't start, and
+  the website's sign-out before the app quits (the in-memory store leaves
+  each launch's session alive at Supabase); the app's own web view still
+  follows a link that isn't `target="_blank"` and should refuse any page
+  but its own; the app's toasts need a place that doesn't raise its page
+  over the website (`cover` blocks the website's clicks while it is up);
+  Cmd+R with the app's page focused is unchecked.
 - Tests: `tests/test_site_view.py` (no window, CI's fast list) and
   `tests/test_site_view_webkit.py` (a Mac, in `apply-hostile`): hostile
   pages that try every way to the bridge, in every kind of frame, and each
