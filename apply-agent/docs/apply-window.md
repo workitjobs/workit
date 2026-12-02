@@ -1031,8 +1031,14 @@ for a student, not from `dashboard_page.py`.
   page's charset meta, before its module script (`_before_scripts`, which the
   developer page's `page` uses too; with no charset meta, at the very start). A board
   swap (`Bridge.show_board`) reloads the page with the new board's token.
-- **Look:** WorkIt's tokens from `frontend/src/app/globals.css`, under the
-  same names (`src/theme.css`), and Inter's Latin subset inlined. The page
+- **Look:** WorkIt's tokens, the website's own file:
+  `src/theme.css` imports `frontend/src/shared-ui/tokens.css` (KAN-944,
+  2026-12-01), where it held a hand copy of 62 of them until then. A
+  token's change there reaches the window at its next `npm run build`,
+  which the same PR commits. The window defines the two faces the tokens
+  name (`--font-inter`, `--font-geist-mono`) and keeps only its own
+  tokens beside them. Its card animation is `card-rise`, never `rise`,
+  which the shared tokens name. Inter's Latin subset is inlined. The page
   follows `frontend/docs/design.md`: the type scale's `text-*` tokens, its
   radii and shadows, no hex, px or arbitrary value. Its own tokens are
   `--container-window` (its column) and `--color-updates-tint` (a logo

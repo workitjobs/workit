@@ -1794,7 +1794,9 @@ focus, invalid and disabled instead, since it has no hover look. A change
 that adds or alters a state edits the kit row in the same change.
 
 Tailwind v4 is configured entirely in `src/app/globals.css` via `@theme static`
-— there is no `tailwind.config.js`. Add design tokens there. The file also
+— there is no `tailwind.config.js`. The design tokens are in
+`src/shared-ui/tokens.css`, which `globals.css` imports and WorkIt Auto Apply's
+window imports too (KAN-944): add design tokens there. The file also
 records two open questions for whoever owns the mockups: the login and app
 screens disagree about which hex is a page and which is a card, and the board's
 grey "Applied" chip may or may not be a second chip token.

@@ -296,7 +296,9 @@ in Brandfetch's public client id from the repo secret
 `deploy.yml` builds the website with it. The committed page is built with it too, so a local rebuild must set it
 (`apply-agent/docs/apply-window.md`), or the diff fails. It runs only when
 the `changes` job's **`apply_window` filter** matches: `apply-agent/window/**`,
-the built page, `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
+the built page, `frontend/src/shared-ui/**` (the tokens and parts the page
+shares with the website, KAN-944: a change there changes the built page),
+`.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
 submodule and no Python, so it has its own filter, and an Apply change that
 leaves the page alone skips it. A change to the page alone starts no Mac
 job (`apply_mac`, above). The build is deterministic on a

@@ -2521,7 +2521,10 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   `border-t-*` both survive), which is why `ui/card.tsx` sets its accent edge
   one side at a time.
 - **Tailwind v4 is configured in `src/app/globals.css` via `@theme static`**;
-  there is no `tailwind.config.js`. Write the token names (`text-body`), never
+  there is no `tailwind.config.js`. The design kit's tokens are in
+  `src/shared-ui/tokens.css`, which `globals.css` imports and WorkIt Auto
+  Apply's window imports too (KAN-944, `src/shared-ui/CLAUDE.md`): add or
+  change a token there, and rebuild the window's page in the same change. Write the token names (`text-body`), never
   stock sizes like `text-sm`. A new token or shared component gets its row in
   `/design-kit` (titles in `design-kit/data.ts`) in the same change, and a
   control its States row (`docs/design.md`, Components). **A States row forces

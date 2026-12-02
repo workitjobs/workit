@@ -24,7 +24,10 @@ you work there. Python tooling stays inside its package; the repo root holds
 none.
 
 - `frontend/` — the Next.js app and the whole JS build. `npm install` runs
-  here, never at the root (`frontend/CLAUDE.md`, Commands).
+  here, never at the root (`frontend/CLAUDE.md`, Commands). Its
+  `src/shared-ui/` is the one folder another half reads: WorkIt Auto
+  Apply's window imports the UI both draw from it (KAN-944,
+  `docs/shared_ui.md`).
 - `backend/` — the Python API (FastAPI, SQLAlchemy, Alembic). Owns the
   database. Driven by `uv run ...` from inside `backend/`.
 - `scout/` — Scout, the job assistant's brain (KAN-138): a plain package the
@@ -269,6 +272,14 @@ with the failure it prevents.
   where): what stops Apply on Windows, one problem per section with its
   fix and test, and why Workers copy a WorkIt-only seed. Read it before
   porting any part of Apply to Windows.
+- `docs/shared_ui.md` — KAN-944, being built: one copy of the UI that the
+  website and WorkIt Auto Apply's window both draw, in
+  `frontend/src/shared-ui/` (decided 2026-12-01, in place of a new repo;
+  its rules are that folder's `CLAUDE.md`). The design tokens are built
+  there; the class helper, logic, icons, leaf components and composites
+  follow. The window stops copying website code by hand: a part both apps
+  draw moves into the folder. Read it before copying website code into
+  `apply-agent/window/` or moving a `ui/` component.
 - `docs/developer_apply_agent_testing_framework.md` — partly built:
   how developers test Apply and WorkIt Auto Apply (from source, the built
   app, a rehearsal), what only a Developer checkout has, and how
