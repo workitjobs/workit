@@ -431,15 +431,26 @@ so its session must open nothing the app's opens.
   sign-ins and the web view's share that limit now. Check the project's
   Auth rate limits before the beta grows.
 - **Each hand-over makes a new session and ends the one the web view
-  held**, so a web view holds one live session. Ask for a hand-over when
-  the web view has no session (the window opens, or the web view lands
-  on `/login`), not for each page.
+  still holds.** Ask for a hand-over when the web view has no session
+  (the window opens, or the web view lands on `/login`), not for each
+  page.
+- **The web view keeps its cookies in memory only** (the gate's
+  `apply-agent/src/apply/site_view.py`: a non-persistent
+  `WKWebsiteDataStore`, 2026-12-02), so it hands over at every launch,
+  and nothing of the session is written to disk. **So each quit leaves
+  that launch's session alive at Supabase with no holder**: its refresh
+  token was only in the web view's memory, and the next launch's route
+  finds no cookie to sign out.
 - **What ends a web view session:** the website's own sign-out in the
   web view, a password change, account deletion, a sign-out everywhere,
-  and the next hand-over. **The app's sign-out does not**: the app must
-  sign its web view out too (load the website's sign-out, or clear the
-  web view's website data). The API can't end one Supabase session by its
-  id.
+  and a hand-over in the same web view. **The app's sign-out and its
+  quit do not**: the app must sign its web view out first (load the
+  website's sign-out in it). The API can't end one Supabase session by
+  its id.
+- **Still open:** end each launch's session as the app quits (the
+  website's sign-out, best effort), or set Supabase's session inactivity
+  timeout; and decide whether `web_view` rows of `app_sessions` get a
+  retention period, since a launch adds one and none is ever reused.
 - **A hand-over cancels a password-reset link asked for just before**,
   as an app sign-in does (`generate_link` replaces the account's
   recovery token).
