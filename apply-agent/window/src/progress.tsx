@@ -306,7 +306,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
               )
             }
           >
-            Paste a job's link, or pick jobs on the Jobs page. Forms being filled and the ones that need you show here.
+            Pick jobs on the Jobs page. Forms being filled and the ones that need you show here.
           </EmptyState>
         ) : rows.length > 0 && shown.length === 0 ? (
           <EmptyState
