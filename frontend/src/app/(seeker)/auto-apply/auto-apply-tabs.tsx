@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { TabLinks, type TabLink } from "@/components/ui/tabs";
-import { showAppQueue, useAppMode } from "@/components/workit-app";
+import { useAppMode } from "@/components/workit-app";
 
 import { INFO_ROOT, partHref } from "./info/sections";
 
@@ -36,9 +36,9 @@ const under = (pathname: string, path: string) =>
  * The open tab is scrolled into the row sideways only: `scrollIntoView`
  * moved the page too, on a return to a page scrolled down.
  *
- * IN WORKIT AUTO APPLY'S WINDOW (D36) the queue is the app's: Queue asks the
- * app to show it (`queue/show`, lib/workit-app.ts) and goes nowhere, and
- * Desktop App, the page that offers the app, is gone.
+ * IN WORKIT AUTO APPLY'S WINDOW (D36) Desktop App, the page that offers the
+ * app, is gone. Queue still opens /auto-apply, where the app draws its own
+ * queue once the page tells it where it is (`page`, lib/workit-app.ts).
  */
 function tabs(inApp: boolean): TabLink[] {
   const queue: TabLink = { value: "queue", label: "Queue", href: "/auto-apply" };
@@ -47,7 +47,7 @@ function tabs(inApp: boolean): TabLink[] {
     label: "Application Info",
     href: partHref("work-authorization"),
   };
-  if (inApp) return [{ ...queue, intercept: showAppQueue }, info];
+  if (inApp) return [queue, info];
   return [queue, info, { value: "desktop", label: "Desktop App", href: DESKTOP }];
 }
 

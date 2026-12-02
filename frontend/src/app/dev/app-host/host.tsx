@@ -7,26 +7,30 @@ import { Button } from "@/components/ui/button";
 import { SegmentedToggle } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
 import {
-  APP_HANDLER,
   APP_TOKEN,
   checkAppMessage,
   DEV_APP_COOKIE,
-  EMBEDDED_TOKEN,
+  FAKE_APP_KEY,
+  FULL_FRAME_TOKEN,
   type AppFrame,
   type MessageCheck,
 } from "@/lib/workit-app";
 
-/** The version the fake app claims. */
-const VERSION = "0.0.0-dev";
+/** The version the fake app claims: the real web view's today. */
+const VERSION = "1";
 
 /** Where the web view opens. */
 const START = "/home";
 
-/** The app's own rail, in the embedded frame: website pages and the app's Queue. */
-const APP_RAIL: { label: string; path: string | null }[] = [
+/** The page that is the app's own queue. */
+const QUEUE = "/auto-apply";
+
+/** The app's own rail, when it draws the rail and bar: website pages, and
+ *  the Queue, which the app draws over the web view on /auto-apply. */
+const APP_RAIL: { label: string; path: string }[] = [
   { label: "Home", path: "/home" },
   { label: "Jobs", path: "/jobs" },
-  { label: "Queue", path: null },
+  { label: "Queue", path: QUEUE },
   { label: "Application Info", path: "/auto-apply/info/work-authorization" },
   { label: "Tracker", path: "/applications" },
   { label: "Experiences", path: "/experiences" },
@@ -48,27 +52,33 @@ function setDevCookie(frame: AppFrame | null) {
     return;
   }
   const token =
-    frame === "embedded" ? `${APP_TOKEN}/${VERSION} ${EMBEDDED_TOKEN}` : `${APP_TOKEN}/${VERSION}`;
+    frame === "full" ? `${APP_TOKEN}/${VERSION} ${FULL_FRAME_TOKEN}` : `${APP_TOKEN}/${VERSION}`;
   document.cookie = `${DEV_APP_COOKIE}=${encodeURIComponent(token)}; path=/; samesite=lax`;
 }
 
 /**
  * THE FAKE APP (development only, ./page.tsx). It hosts the website the way
- * WorkIt Auto Apply's window will (D36): the website's own pages in a frame
- * (an iframe here, a WKWebView there), in the "in the app" mode, and the
- * app's own screens beside them. In a normal browser:
+ * WorkIt Auto Apply's window does (D36, apply-agent/src/apply/site_view.py):
+ * the website's own pages in a frame (an iframe here, a WKWebView there), in
+ * the "in the app" mode, and the app's own screens beside them. In a normal
+ * browser:
  *
  * - The mode comes from a cookie, not the user agent, which a browser cannot
  *   change: it holds the token text, and the shell reads it only in `next
  *   dev`. It is set while this page is open and cleared when it closes, so
  *   another tab of this site is in the mode meanwhile.
- * - `window.webkit.messageHandlers.workitApp` is put on the frame's window
- *   on each load, as WebKit puts it on every page of the web view. Each
- *   message is checked with the rule the real handler mirrors
+ * - `window.webkit.messageHandlers.workitApp` is a stand-in the seeker shell
+ *   writes before the page's own scripts, in development only and while the
+ *   cookie is set (`getFakeAppShim`, lib/workit-app-server.ts), as WebKit
+ *   adds the real one before any script runs. It posts each message here.
+ *   Each is checked with the rule the real handler mirrors
  *   (`checkAppMessage`) and logged on the right, refused ones with why.
- * - The frame switch reloads the page with or without `WorkItFrame/embedded`:
- *   the website's rail and bar, or this page's stand-in for the app's own.
- *   `queue/show` covers the web view with a stand-in for the app's Queue.
+ * - It acts as the app does on what it hears: `ready` and `page` move its
+ *   rail, and on `/auto-apply` it covers the web view with a stand-in for
+ *   the app's Queue; `queue-changed` is counted, where the app reads its
+ *   queue again. No message makes it do anything else.
+ * - The frame switch reloads the page with or without `WorkItFrame/full`:
+ *   this page's stand-in for the app's rail and bar, or the website's own.
  *
  * The real handler also checks that a message comes from WorkIt's origin
  * and the web view's main frame; here the frame is the web view, and the
@@ -78,35 +88,10 @@ export function FakeAppHost() {
   const router = useRouter();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const nextId = useRef(1);
-  const [frame, setFrame] = useState<AppFrame>("full");
+  const [frame, setFrame] = useState<AppFrame>("embedded");
   const [log, setLog] = useState<Entry[]>([]);
-  const [queueShown, setQueueShown] = useState(false);
-  const [started, setStarted] = useState<string[]>([]);
   const [path, setPath] = useState(START);
-
-  // The token before the first page: the frame starts blank and opens START
-  // once the cookie is set. Cleared on leaving, so other tabs leave the mode.
-  useEffect(() => {
-    setDevCookie("full");
-    frameRef.current?.contentWindow?.location.replace(START);
-    const clear = () => setDevCookie(null);
-    window.addEventListener("pagehide", clear);
-    // The page's address, which a client-side move inside the frame changes
-    // with no load event.
-    const watch = setInterval(() => {
-      try {
-        const now = frameRef.current?.contentWindow?.location.pathname;
-        if (now && now !== "blank") setPath(now);
-      } catch {
-        // Another origin: no address to show.
-      }
-    }, 500);
-    return () => {
-      clear();
-      window.removeEventListener("pagehide", clear);
-      clearInterval(watch);
-    };
-  }, []);
+  const [changes, setChanges] = useState(0);
 
   function receive(body: unknown) {
     const check = checkAppMessage(body);
@@ -115,37 +100,50 @@ export function FakeAppHost() {
     setLog((now) => [entry, ...now].slice(0, 50));
     if (!check.ok) return;
     const message = check.message;
-    if (message.type === "queue/show") setQueueShown(true);
-    if (message.type === "queue/start") {
-      setStarted((now) => [...new Set([...now, ...message.jobIds])]);
-    }
-    // queue/changed: the real app reads its queue from WorkIt again.
+    if (message.type === "ready" || message.type === "page") setPath(message.path);
+    if (message.type === "queue-changed") setChanges((now) => now + 1);
   }
 
-  /** WebKit's handler, as the app registers it, on the page just loaded. */
-  function install() {
-    const win = frameRef.current?.contentWindow;
-    if (!win) return;
+  // The token before the first page: the frame starts blank and opens START
+  // once the cookie is set. Cleared on leaving, so other tabs leave the mode.
+  // The frame's stand-in handler posts each message here: only the frame's,
+  // from this origin, are taken.
+  useEffect(() => {
+    setDevCookie("embedded");
+    frameRef.current?.contentWindow?.location.replace(START);
+    const clear = () => setDevCookie(null);
+    const hear = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.source !== frameRef.current?.contentWindow) return;
+      if (typeof event.data !== "object" || event.data === null) return;
+      if (!(FAKE_APP_KEY in event.data)) return;
+      receive((event.data as Record<string, unknown>)[FAKE_APP_KEY]);
+    };
+    window.addEventListener("pagehide", clear);
+    window.addEventListener("message", hear);
+    return () => {
+      clear();
+      window.removeEventListener("pagehide", clear);
+      window.removeEventListener("message", hear);
+    };
+  }, []);
+
+  /** A page outside the seeker shell (/login) tells nothing; show where it is. */
+  function loaded() {
     try {
-      if (win.location.origin !== window.location.origin) return;
-      Object.assign(win, {
-        webkit: {
-          messageHandlers: { [APP_HANDLER]: { postMessage: (body: unknown) => receive(body) } },
-        },
-      });
-      setPath(win.location.pathname);
+      const at = frameRef.current?.contentWindow?.location.pathname;
+      if (at && at !== "blank") setPath(at);
     } catch {
-      // Another origin: no handler, as the real app gives none.
+      // Another origin: no address to read.
     }
   }
 
   function open(to: string) {
-    setQueueShown(false);
     frameRef.current?.contentWindow?.location.assign(to);
   }
 
   function changeFrame(value: string) {
-    const next: AppFrame = value === "embedded" ? "embedded" : "full";
+    const next: AppFrame = value === "full" ? "full" : "embedded";
     setFrame(next);
     setDevCookie(next);
     frameRef.current?.contentWindow?.location.reload();
@@ -155,6 +153,8 @@ export function FakeAppHost() {
     setDevCookie(null);
     router.push(START);
   }
+
+  const queueShown = path === QUEUE;
 
   return (
     <div className="bg-app flex h-svh flex-col">
@@ -170,8 +170,8 @@ export function FakeAppHost() {
           value={frame}
           onValueChange={changeFrame}
           options={[
-            { value: "full", label: "Website's Rail and Bar" },
             { value: "embedded", label: "App's Rail and Bar" },
+            { value: "full", label: "Website's Rail and Bar" },
           ]}
         />
         <p className="text-label text-ink-meta min-w-0 flex-1 truncate font-mono">{path}</p>
@@ -187,20 +187,19 @@ export function FakeAppHost() {
             className="bg-panel border-border-surface flex w-44 shrink-0 flex-col gap-1 border-r p-2"
           >
             {APP_RAIL.map((item) => {
-              const current = item.path === null ? queueShown : !queueShown && path === item.path;
+              const current = path === item.path;
               return (
                 <button
                   key={item.label}
                   type="button"
                   aria-current={current ? "page" : undefined}
-                  onClick={() => (item.path === null ? setQueueShown(true) : open(item.path))}
+                  onClick={() => open(item.path)}
                   className={cn(
                     "text-label rounded-control px-3 py-2 text-left font-medium",
                     current ? "bg-brand-tint text-brand" : "text-ink hover:bg-well",
                   )}
                 >
                   {item.label}
-                  {item.path === null && started.length > 0 && ` (${started.length} started)`}
                 </button>
               );
             })}
@@ -212,7 +211,7 @@ export function FakeAppHost() {
             ref={frameRef}
             title="WorkIt's website, as the app's web view shows it"
             src="about:blank"
-            onLoad={install}
+            onLoad={loaded}
             className="size-full border-0"
           />
           {queueShown && (
@@ -224,17 +223,21 @@ export function FakeAppHost() {
                 The App&apos;s Queue
               </h2>
               <p className="text-body text-ink-meta max-w-prose">
-                WorkIt Auto Apply draws this screen itself, from WorkIt&apos;s queue. The website
-                asked for it with <code>queue/show</code>.
+                WorkIt Auto Apply draws this screen itself, from WorkIt&apos;s queue, over the web
+                view: the website said it shows <code>/auto-apply</code>.
               </p>
               <p className="text-body text-ink">
-                {started.length === 0
-                  ? "No job started from the website yet."
-                  : `Started from the website: ${started.join(", ")}`}
+                The website told the app its queue changed {changes}{" "}
+                {changes === 1 ? "time" : "times"}. The app reads the queue again each time, and
+                starts jobs by its own rule.
               </p>
               <div>
-                <Button variant="secondary" size="sm" onClick={() => setQueueShown(false)}>
-                  Back to the Website
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => frameRef.current?.contentWindow?.history.back()}
+                >
+                  Back
                 </Button>
               </div>
             </section>
@@ -256,7 +259,7 @@ export function FakeAppHost() {
           <ol aria-live="polite" className="min-h-0 flex-1 overflow-y-auto">
             {log.length === 0 && (
               <li className="text-note text-ink-meta px-4 py-3">
-                None yet. Press Auto Apply on a job, or the Queue tab.
+                None yet. Sign in, then move between pages or press Auto Apply on a job.
               </li>
             )}
             {log.map((entry) => (

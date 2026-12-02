@@ -12,7 +12,6 @@ import {
 } from "react";
 
 import { useSidebarPin } from "@/components/hover-sidebar";
-import { isPlainClick } from "@/components/shallow-routing";
 import { Logo, LogoLockup } from "@/components/logo";
 import {
   Sidebar,
@@ -237,10 +236,6 @@ export type SidebarNavItem = NavRowBase &
          *  count sits on its button: the Auto Apply queue's (2026-11-09).
          *  The node draws nothing when there is nothing to count. */
         badge?: ReactNode;
-        /** Does the row's work some other way on a plain click, and answers
-         *  true when it did, so the link goes nowhere: the Auto Apply row in
-         *  WorkIt Auto Apply's window shows the app's own queue. */
-        intercept?: () => boolean;
       }
     | { action: () => void | Promise<void> }
   );
@@ -585,10 +580,7 @@ function NavRow({
         tooltip={label}
         render={<Link href={item.href} aria-current={current ? "page" : undefined} />}
         // Closes the phone sheet on the way out; a no-op on the desktop panel.
-        onClick={(event) => {
-          setOpenMobile(false);
-          if (isPlainClick(event) && item.intercept?.()) event.preventDefault();
-        }}
+        onClick={() => setOpenMobile(false)}
         {...focusProps}
         className={cn(size, ROW, lit && CURRENT_ITEM)}
       >

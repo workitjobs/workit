@@ -85,9 +85,10 @@ export const metadata: Metadata = {
  * panel; a batch or a queueing refreshes the route to redraw it. A failed
  * read says so, never a fixture (backend/CLAUDE.md).
  *
- * IN WORKIT AUTO APPLY'S WINDOW (D36) the queue is the app's own screen, so
- * this page reads nothing and asks the app to show it (../app-queue.tsx):
- * Up Next's tab states and the Chrome extension notice are the extension's.
+ * IN WORKIT AUTO APPLY'S WINDOW (D36) the queue is the app's own screen,
+ * which the app draws when the shell tells it this page shows, so this page
+ * reads nothing (../app-queue.tsx): Up Next's tab states and the Chrome
+ * extension notice are the extension's.
  */
 export default async function AutoApplyPage() {
   if (await getAppMode()) return <AppQueue />;

@@ -69,12 +69,14 @@ const STAGE_LABEL: Record<RunStage, string> = {
  * visitors have none).
  *
  * IN WORKIT AUTO APPLY'S WINDOW (D36) THE APP TAKES THE EXTENSION'S PART
- * (lib/workit-app.ts): a new queueing asks the app to start the job
- * (`queue/start` with its id) in place of the extension's tab, and taking
- * one out, or either Undo, tells the app the queue changed
- * (`queue/changed`). The API's queue is the same either way. There is no
- * Working in Browser there: the app shows its own progress. With no app to
- * take the message (a faked user agent), the extension is asked as ever.
+ * (lib/workit-app.ts): every change to the queue (a queueing, a removal,
+ * either Undo) tells the app the queue changed (`queue-changed`), and the
+ * extension is never asked. The message only tells: whether a newly queued
+ * job starts filling is the app's own rule, since no message from the
+ * website may start a fill (the user's call, 2026-12-02). The API's queue is
+ * the same either way. There is no Working in Browser there: the app shows
+ * its own progress. With no app to take the message (a faked user agent),
+ * the extension is asked as ever.
  */
 /** What a job's Auto Apply knows and does, shared by AutoApplyButton and the
  *  Jobs page's combined Apply button (../jobs/apply-split-button.tsx), so
@@ -155,10 +157,11 @@ export function useAutoApply({
     });
   }
 
-  /** The app starts the job in its window; elsewhere the extension's tab
-   *  opens in the background, and only a failure is worth a line. */
+  /** In the app's window the app hears the queue changed and starts the job
+   *  by its own rule; elsewhere the extension's tab opens in the
+   *  background, and only a failure is worth a line. */
   async function openInBrowser() {
-    if (app && sendToApp(appMessages.startJobs([jobId])).sent) return;
+    if (app && sendToApp(appMessages.queueChanged()).sent) return;
     const result = await openNextApplication();
     if (!result.opened && (result.reason === "signed_out" || result.reason === "error")) {
       setError(openedNote(result));

@@ -1577,39 +1577,50 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
 - **WorkIt Auto Apply's window shows the seeker pages in an "in the app"
   mode** (D36, W14 of `../docs/desktop_application_auto_apply.md`;
   `lib/workit-app.ts`, tested). The app's web view adds
-  `WorkItAutoApply/<version>` to its user agent, and `WorkItFrame/embedded`
-  beside it when the app draws the rail and the bar itself. The seeker
-  shell reads it per request (`getAppMode`, `lib/workit-app-server.ts`) and
-  hands it to the rail, the page and the modal (`AppModeProvider`,
-  `useAppMode` in `components/workit-app.tsx`); embedded, the shell leaves
-  out the rail and the bar and keeps the bar's title for screen readers.
+  `WorkItAutoApply/<version>` to its user agent (`WorkItAutoApply/1`,
+  `apply-agent/src/apply/site_view.py`). The app draws the rail and the bar,
+  so the seeker shell then draws the page alone, keeping the bar's title
+  for screen readers; `WorkItFrame/full` beside the token brings back the
+  website's own. The shell reads it per request (`getAppMode`,
+  `lib/workit-app-server.ts`) and hands it to the rail, the page and the
+  modal (`AppModeProvider`, `useAppMode` in `components/workit-app.tsx`).
   **The mode only hides and reroutes; it never grants anything.** A user
   agent can be faked, so no read, write or access check may depend on it;
   the API authorizes as everywhere. In the mode: the Desktop App tab goes,
   and its page sends an old link to Application Info; the Chrome
   extension's parts go (Add to Chrome, the Written Answers and Workday
-  Sign-Up cards, through `OutsideApp`); the queue is the app's, so the
-  Queue tab and the rail's Auto Apply row send `queue/show` and stay put,
-  and `/auto-apply` itself asks the app and reads nothing; an Auto Apply
-  button or Top Matches' Add to Queue still queues through the API, then
-  sends `queue/start` with the job ids where it would ask the extension to
-  open tabs, and a removal or an Undo sends `queue/changed`. **Every
-  message goes through `sendToApp`**: typed, `v: 1`, checked by
-  `checkAppMessage` before it leaves, posted to
+  Sign-Up cards, through `OutsideApp`); `/auto-apply` reads nothing, since
+  the app draws its own queue over it; and an Auto Apply button, Top
+  Matches' Add to Queue and a removal or an Undo change the queue through
+  the API as ever, then tell the app (`queue-changed`) where they would ask
+  the extension to open tabs. **The messages only tell the app what
+  happened; none asks it to act** (the user's call, 2026-12-02): the
+  website's code comes from the network, which the app does not vet, so no
+  message may start a fill, open a screen or touch the Mac. The app decides
+  what to do: it shows its queue when the page is `/auto-apply`, and starts
+  jobs by its own rule. `AppPageReport` in the shell sends `ready` with the
+  pathname on a full load and `page` on each later move (never the query,
+  which can hold a search's words). **Every message goes through
+  `sendToApp`**: `{ v: 1, type, ...fields }` with exactly that type's
+  fields, at most 4,096 characters as JSON, checked by `checkAppMessage`
+  before it leaves, posted as a plain object to
   `window.webkit.messageHandlers.workitApp` and never waited on. The app's
-  handler checks the same shapes, the origin and the main frame, so a new
-  message or field changes `AppMessage`, its test and that handler
-  together, and a changed meaning raises `v`. With no handler (a faked user
-  agent) a caller does what it does outside the app. A new part that makes
-  no sense in the app (an extension notice, a download offer) goes in
-  `OutsideApp`; a new link to `/auto-apply` needs nothing. Pages outside
-  the seeker shell never read the mode: the app does not show `/login`,
-  onboarding or the marketing pages. **To try it**, open `/dev/app-host`
-  under `npm run dev` (a 404 in any build): a fake app that frames the
-  site, stands in for the token with the `workit-dev-app` cookie (read in
-  development only), puts a fake handler on each page, logs each message
-  with the check's verdict, and switches the frame. While it is open,
-  every tab of the site on that port is in the mode.
+  handler (`read` in `site_view.py`) takes only the main frame on WorkIt's
+  origin and checks the same shapes in the same words, so a new type or
+  field changes both sides and their tests together, and a changed meaning
+  raises `v`. With no handler (a faked user agent) a caller does what it
+  does outside the app. A new part that makes no sense in the app goes in
+  `OutsideApp`. Pages outside the seeker shell never read the mode: the
+  app does not show `/login`, `/signup`, onboarding or the marketing pages.
+  **To try it**, open `/dev/app-host` under `npm run dev` (a 404 in any
+  build): a fake app that frames the site, stands in for the token with
+  the `workit-dev-app` cookie, logs each message with the check's verdict,
+  covers the page with a stand-in queue on `/auto-apply`, and switches the
+  frame. While the cookie is set the shell writes a stand-in handler before
+  the page's scripts (`getFakeAppShim`), as WebKit adds the real one before
+  any script runs: one added on the frame's load missed `ready`. Both read
+  the cookie in development only. While it is open, every tab of the site
+  on that port is in the mode.
 - **The company sidebar is pinned or opens on hover** (KAN-300,
   `components/hover-sidebar.tsx`). A hover opens shadcn's provider over the
   page, so anything sized by the panel's width reads `useSidebarPin().pinned`,

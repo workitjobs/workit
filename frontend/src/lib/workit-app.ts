@@ -6,46 +6,55 @@
  * components/workit-app.tsx, and the server's read is ./workit-app-server.ts.
  *
  * THE APP'S WEB VIEW ADDS A TOKEN TO ITS USER AGENT: `WorkItAutoApply/<the
- * app's version>`, and `WorkItFrame/embedded` beside it when the app draws
- * the rail and the top bar itself. A user agent can be faked, so the mode
- * only hides and reroutes; it never grants anything. What a page may read
- * or write is the API's to decide, on the session, as everywhere.
+ * app's version>` (`WorkItAutoApply/1` today, set through WKWebView's
+ * applicationNameForUserAgent). The app draws the rail and the top bar
+ * itself, so the website then draws the page alone; `WorkItFrame/full`
+ * beside the token asks for the website's own rail and bar instead. A user
+ * agent can be faked, so the mode only hides and reroutes; it never grants
+ * anything. What a page may read or write is the API's to decide, on the
+ * session, as everywhere.
  *
- * THE MESSAGES go through one WebKit message handler, `workitApp`, which the
- * app checks (origin, main frame, shape, version). Each is `{ v: 1, type,
- * ...fields }` with exactly the fields below, nothing more; a new field or
- * a changed meaning is a new `v`. The app's handler checks the same shapes
- * (the note option-b-in-app-mode.md in the session notes lists them for
- * apply-agent). The website only sends: no message asks for an answer, and
- * none carries anything but WorkIt job ids, which the app reads again from
- * WorkIt itself.
+ * THE MESSAGES ONLY TELL THE APP WHAT HAPPENED; NONE ASKS IT TO ACT (the
+ * user's call, 2026-12-02, with the app's handler in
+ * apply-agent/src/apply/site_view.py): the website's code comes from the
+ * network, which the app does not vet, so no message starts a fill, opens a
+ * screen or touches the Mac. The app decides what to do with what it hears:
+ * it shows its own queue when the page is `/auto-apply`, and starts a job by
+ * its own rule once the queue changed. They go through one WebKit message
+ * handler, `workitApp`; each is `{ v: 1, type, ...fields }` with exactly
+ * that type's fields, at most 4,096 characters as JSON. The app's handler
+ * takes only the main frame on the website's origin and checks the same
+ * shapes (`checkAppMessage` here and `read` there). A new type, a new field
+ * or a changed meaning changes both sides, and a changed meaning raises `v`.
  */
 
 /** The user agent token the app's web view adds. */
 export const APP_TOKEN = "WorkItAutoApply";
 
-/** The token beside it that asks the website for no rail and no top bar. */
-export const EMBEDDED_TOKEN = "WorkItFrame/embedded";
+/** The token beside it that asks the website for its own rail and top bar. */
+export const FULL_FRAME_TOKEN = "WorkItFrame/full";
 
-/** `full`: the website draws its own rail and top bar. `embedded`: the app
- *  draws them, and the website draws only the page. */
-export type AppFrame = "full" | "embedded";
+/** `embedded`: the app draws the rail and the top bar, and the website the
+ *  page alone (the app's choice, option (a) in docs/apply-window.md).
+ *  `full`: the website draws its own rail and top bar. */
+export type AppFrame = "embedded" | "full";
 
 /** The website in the app's window: the app's version and who draws the frame. */
 export type AppMode = { version: string; frame: AppFrame };
 
 // The token, as its own word: `Foo-WorkItAutoApply/1` or `WorkItAutoApplyX/1`
 // is not it. A version is numbers and dots, with an optional pre-release or
-// build part (`0.9.0-beta.2`, `1.0.0+44`).
-const APP_PATTERN = /(?:^|[\s(;])WorkItAutoApply\/(\d+(?:\.\d+){0,3}(?:[-+][0-9A-Za-z.-]+)?)(?=$|[\s);])/;
-const EMBEDDED_PATTERN = /(?:^|[\s(;])WorkItFrame\/embedded(?=$|[\s);])/;
+// build part (`1`, `0.9.0-beta.2`, `1.0.0+44`).
+const APP_PATTERN =
+  /(?:^|[\s(;])WorkItAutoApply\/(\d+(?:\.\d+){0,3}(?:[-+][0-9A-Za-z.-]+)?)(?=$|[\s);])/;
+const FULL_PATTERN = /(?:^|[\s(;])WorkItFrame\/full(?=$|[\s);])/;
 
 /** The mode a user agent asks for, or null outside the app. */
 export function appModeOf(userAgent: string | null | undefined): AppMode | null {
   if (!userAgent) return null;
   const app = APP_PATTERN.exec(userAgent);
   if (!app) return null;
-  return { version: app[1], frame: EMBEDDED_PATTERN.test(userAgent) ? "embedded" : "full" };
+  return { version: app[1], frame: FULL_PATTERN.test(userAgent) ? "full" : "embedded" };
 }
 
 /** The dev-only cookie that stands in for the token in a normal browser
@@ -53,100 +62,106 @@ export function appModeOf(userAgent: string | null | undefined): AppMode | null 
  *  where NODE_ENV is development (./workit-app-server.ts). */
 export const DEV_APP_COOKIE = "workit-dev-app";
 
+/** The key the fake app's stand-in handler wraps each message in, posted
+ *  to /dev/app-host (./workit-app-server.ts, `getFakeAppShim`). */
+export const FAKE_APP_KEY = "workitFakeApp";
+
 /** The WebKit message handler the app registers. */
 export const APP_HANDLER = "workitApp";
 
-/** The messages' version. A new field or a changed meaning raises it. */
+/** The messages' version. A new shape is a new version, never a changed one. */
 export const APP_MESSAGE_VERSION = 1;
 
-/** The most job ids one `queue/start` carries: Up Next's whole queue fits. */
-export const MAX_JOB_IDS = 50;
+/** A message's most characters, as JSON, and a path's (the app's MAX_MESSAGE, MAX_PATH). */
+export const MAX_MESSAGE = 4096;
+export const MAX_PATH = 2048;
 
 /**
- * Every message the website sends the app, version 1:
+ * Every message the website sends the app, version 1. Each only tells:
  *
- * - `queue/show`: show the app's Auto Apply Queue. The Queue tab and the
- *   rail's Auto Apply row send it, in place of opening the website's queue.
- * - `queue/start`: these WorkIt job postings are queued; start filling
- *   them. A job's Auto Apply button and Top Matches' Add to Queue send it
- *   right after the API queued them, where the website would ask the
- *   Chrome extension to open them. The app reads the queue again from
- *   WorkIt first, and starts only the ids it finds queued there.
- * - `queue/changed`: the student changed the queue on the website (took a
- *   job out, or put one back with Undo). The app reads the queue again.
+ * - `ready`: the in-the-app mode has drawn a page, on a full load. `path`
+ *   is the page's pathname, never its query (a search's words stay out).
+ * - `page`: the website moved to another page on its own (a link, Back), so
+ *   the app's rail follows. `/auto-apply` is the queue, which the app draws.
+ * - `signed-out`: the website lost its session; the app hands it a new one.
+ *   No page sends it yet: a lost session lands on /login, which the app's
+ *   web view catches itself.
+ * - `queue-changed`: the student queued a job, took one out, or undid
+ *   either, through WorkIt's API. The app reads its queue again and starts
+ *   or drops jobs by its own rule.
  */
 export type AppMessage =
-  | { v: 1; type: "queue/show" }
-  | { v: 1; type: "queue/start"; jobIds: string[] }
-  | { v: 1; type: "queue/changed" };
+  | { v: 1; type: "ready"; path: string }
+  | { v: 1; type: "page"; path: string }
+  | { v: 1; type: "signed-out" }
+  | { v: 1; type: "queue-changed" };
 
 export type AppMessageType = AppMessage["type"];
 
-/** The message types, for a reader that lists them. */
-export const APP_MESSAGE_TYPES: readonly AppMessageType[] = [
-  "queue/show",
-  "queue/start",
-  "queue/changed",
-];
-
-/** The messages, built the one way. `startJobs` drops repeated ids. */
+/** The messages, built the one way. */
 export const appMessages = {
-  showQueue: (): AppMessage => ({ v: 1, type: "queue/show" }),
-  startJobs: (jobIds: readonly string[]): AppMessage => ({
-    v: 1,
-    type: "queue/start",
-    jobIds: [...new Set(jobIds)],
-  }),
-  queueChanged: (): AppMessage => ({ v: 1, type: "queue/changed" }),
+  ready: (path: string): AppMessage => ({ v: 1, type: "ready", path }),
+  page: (path: string): AppMessage => ({ v: 1, type: "page", path }),
+  signedOut: (): AppMessage => ({ v: 1, type: "signed-out" }),
+  queueChanged: (): AppMessage => ({ v: 1, type: "queue-changed" }),
 };
 
-/** A WorkIt job posting id: a UUID, as the API writes it. */
-const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A page's path as the app takes it: from the site's root, not another
+ *  site's (`//`), no backslash, no control character, at most MAX_PATH. */
+export function isAppPath(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= MAX_PATH &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.includes("\\") &&
+    !/[\x00-\x1f\x7f]/.test(value)
+  );
+}
 
-/** The fields each type takes, besides `v` and `type`. */
-const FIELDS: Record<AppMessageType, readonly string[]> = {
-  "queue/show": [],
-  "queue/start": ["jobIds"],
-  "queue/changed": [],
+/** Each type's fields, besides `v` and `type`, and each field's kind. */
+const FIELDS: Record<AppMessageType, Record<string, (value: unknown) => boolean>> = {
+  ready: { path: isAppPath },
+  page: { path: isAppPath },
+  "signed-out": {},
+  "queue-changed": {},
 };
 
 export type MessageCheck = { ok: true; message: AppMessage } | { ok: false; reason: string };
 
 /**
- * Whether `value` is one of the messages above, exactly: a plain object
- * with `v` 1, a known `type` and that type's fields and no others. The
- * website checks each message before it sends it; the app's handler checks
- * the same rules on its side, and this is the rule it mirrors.
+ * Whether `value` is one of the messages above, exactly: a plain object of
+ * at most MAX_MESSAGE characters as JSON, with `v` 1, a known `type`, that
+ * type's fields and no others, each of its kind. The website checks each
+ * message before it sends it; the app's handler (`read` in
+ * apply-agent/src/apply/site_view.py) checks the same, and its reasons are
+ * these words.
  */
 export function checkAppMessage(value: unknown): MessageCheck {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return { ok: false, reason: "not an object" };
   }
+  if (JSON.stringify(value).length > MAX_MESSAGE) return { ok: false, reason: "too long" };
   const record = value as Record<string, unknown>;
-  if (record.v !== APP_MESSAGE_VERSION) return { ok: false, reason: "unknown version" };
+  if (record.v !== APP_MESSAGE_VERSION) return { ok: false, reason: "not version 1" };
   const type = record.type;
   if (typeof type !== "string" || !Object.hasOwn(FIELDS, type)) {
-    return { ok: false, reason: "unknown type" };
+    return { ok: false, reason: "no such type" };
   }
-  const allowed = new Set(["v", "type", ...FIELDS[type as AppMessageType]]);
-  const extra = Object.keys(record).find((key) => !allowed.has(key));
-  if (extra !== undefined) return { ok: false, reason: `unexpected field ${extra}` };
-  if (type === "queue/start") {
-    const ids = record.jobIds;
-    if (!Array.isArray(ids) || ids.length === 0) return { ok: false, reason: "no job ids" };
-    if (ids.length > MAX_JOB_IDS) return { ok: false, reason: "too many job ids" };
-    if (!ids.every((id) => typeof id === "string" && JOB_ID.test(id))) {
-      return { ok: false, reason: "a job id is not a WorkIt job id" };
-    }
-    if (new Set(ids).size !== ids.length) return { ok: false, reason: "a job id repeats" };
-    return { ok: true, message: { v: 1, type, jobIds: [...ids] as string[] } };
+  const fields = FIELDS[type as AppMessageType];
+  const keys = Object.keys(record);
+  const wanted = ["v", "type", ...Object.keys(fields)];
+  if (keys.length !== wanted.length || !wanted.every((key) => Object.hasOwn(record, key))) {
+    return { ok: false, reason: "not that type's fields" };
   }
-  return { ok: true, message: { v: 1, type } as AppMessage };
+  for (const [name, isKind] of Object.entries(fields)) {
+    if (!isKind(record[name])) return { ok: false, reason: `${name} is not a ${name}` };
+  }
+  return { ok: true, message: { ...record } as AppMessage };
 }
 
-export type SendResult =
-  | { sent: true }
-  | { sent: false; reason: "no_app" | "invalid" | "refused" };
+export type SendResult = { sent: true } | { sent: false; reason: "no_app" | "invalid" | "refused" };
 
 type Handler = { postMessage: (body: unknown) => unknown };
 

@@ -8,9 +8,9 @@ import { RailSidebarProvider } from "@/components/app-sidebar";
 import { SidebarInset, SidebarTrigger } from "@/components/shadcn/sidebar";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { ShallowRouting } from "@/components/shallow-routing";
-import { AppModeProvider } from "@/components/workit-app";
+import { AppModeProvider, AppPageReport } from "@/components/workit-app";
 import { getCurrentAccount, getSessionUser } from "@/lib/session";
-import { getAppMode } from "@/lib/workit-app-server";
+import { getAppMode, getFakeAppShim } from "@/lib/workit-app-server";
 
 import { SeekerAccount } from "./account-status";
 import { BAR_ICON, BAR_TITLE } from "./bar";
@@ -91,11 +91,12 @@ import { SeekerSidebar } from "./seeker-sidebar";
  *
  * IN WORKIT AUTO APPLY'S WINDOW (D36, lib/workit-app.ts) the shell reads the
  * mode from the request and hands it to the rail, the page and the modal
- * (AppModeProvider, around each, so the shell's markup keeps its shape).
- * With `WorkItFrame/embedded` the app draws the rail and the bar itself, so
- * the shell leaves out both and draws the page alone; the bar's title stays
- * for screen readers, since on a section's own page it is the h1. Outside
- * the app nothing here changes.
+ * (AppModeProvider, around each, so the shell's markup keeps its shape),
+ * and tells the app which page shows (AppPageReport). The app draws the
+ * rail and the bar itself, so the shell leaves out both and draws the page
+ * alone; the bar's title stays for screen readers, since on a section's own
+ * page it is the h1. With `WorkItFrame/full` the shell draws its own, as in
+ * a browser. Outside the app nothing here changes.
  */
 
 /** The bar's Scout button is archived (2026-11-01). Scout stays: Fill With
@@ -129,6 +130,8 @@ export default async function AppLayout({
   // Null in a browser. It only hides and reroutes (lib/workit-app.ts).
   const mode = await getAppMode();
   const embedded = mode?.frame === "embedded";
+  // Development only: the fake app's handler, before the page's scripts.
+  const fakeAppShim = await getFakeAppShim();
 
   const title = (
     <BarTitle
@@ -165,6 +168,7 @@ export default async function AppLayout({
       >
         Skip to Content
       </a>
+      {fakeAppShim && <script dangerouslySetInnerHTML={{ __html: fakeAppShim }} />}
 
       {!embedded && (
         <AppModeProvider mode={mode}>
@@ -183,7 +187,7 @@ export default async function AppLayout({
         {/* 64px with its rule, the rail's logo header's height. The rule stops
             at the rail's edge, which runs the window's full height: the
             logo header has no rule, since one there crossed that edge in a
-            "+" (2026-11-03). Embedded in the app, the app's own bar shows
+            "+" (2026-11-03). In the app (embedded), the app's own bar shows
             the title, and this one is the page's h1 for a screen reader. */}
         {embedded ? (
           <div className="sr-only">{title}</div>
@@ -276,7 +280,10 @@ export default async function AppLayout({
                       container's flex child. */}
                   <Suspense fallback={null}>
                     <div className="contents">
-                      <AppModeProvider mode={mode}>{children}</AppModeProvider>
+                      <AppModeProvider mode={mode}>
+                        <AppPageReport />
+                        {children}
+                      </AppModeProvider>
                     </div>
                   </Suspense>
                 </ShallowRouting>

@@ -1599,10 +1599,9 @@ queue's order.
 KAN-359 put jobs first: Up Next, Ready to Queue and History, below.
 
 **In WorkIt Auto Apply's window the queue is the app's** (D36,
-`auto-apply/app-queue.tsx`): the Queue tab and the rail's row ask the app
-to show its own queue, and this page asks it too and reads nothing. The
-tabs are Queue and Application Info. `frontend/CLAUDE.md` has the mode's
-rules.
+`auto-apply/app-queue.tsx`): this page reads nothing, and the app draws its
+own queue over it once the page tells it where it is. The tabs are Queue
+and Application Info. `frontend/CLAUDE.md` has the mode's rules.
 
 **The header holds no button** (asked for 2026-10-29, `auto-apply/
 (queue)/page.tsx`): the app's page headers keep their top right for a

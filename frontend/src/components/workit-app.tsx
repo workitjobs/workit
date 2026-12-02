@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 
 import {
   appMessages,
@@ -28,19 +29,33 @@ export function useAppMode(): AppMode | null {
   return useContext(AppModeContext);
 }
 
-/** Sends one message to the app (never throws, never waits). */
+/** Tells the app something (never throws, never waits). */
 export function sendToApp(message: AppMessage): SendResult {
   return sendToAppVia(window, message);
-}
-
-/** Asks the app to show its Auto Apply Queue. True when the app took it,
- *  so the caller skips the website's own queue; false with no app. */
-export function showAppQueue(): boolean {
-  return sendToApp(appMessages.showQueue()).sent;
 }
 
 /** Its children, only outside the app: for what makes no sense in the
  *  app's window (the Chrome extension's notices and pages). */
 export function OutsideApp({ children }: { children: ReactNode }) {
   return useAppMode() ? null : children;
+}
+
+/**
+ * Tells the app which page shows, in its window: `ready` once the shell
+ * first draws a page on a full load, then `page` on each move to another
+ * (a link, Back, a redirect), so the app's rail follows and the app draws
+ * its own queue on `/auto-apply`. The pathname only: a query can hold a
+ * search's words. Draws nothing.
+ */
+export function AppPageReport() {
+  const mode = useAppMode();
+  const pathname = usePathname();
+  const told = useRef<string | null>(null);
+  useEffect(() => {
+    if (!mode || told.current === pathname) return;
+    const first = told.current === null;
+    told.current = pathname;
+    sendToApp(first ? appMessages.ready(pathname) : appMessages.page(pathname));
+  }, [mode, pathname]);
+  return null;
 }

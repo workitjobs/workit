@@ -13,7 +13,7 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { SectionLink } from "@/components/ui/section-link";
 import { Tip } from "@/components/ui/tip";
 import { useToast } from "@/components/ui/toast";
-import { sendToApp, showAppQueue, useAppMode } from "@/components/workit-app";
+import { sendToApp, useAppMode } from "@/components/workit-app";
 import { openNextApplication } from "@/lib/autofill-extension";
 import { cn } from "@/lib/cn";
 import { appMessages } from "@/lib/workit-app";
@@ -100,9 +100,10 @@ const NO_PICKS = "None of your matches can be auto applied to right now.";
  * a tooltip that says why, when no match can be picked.
  *
  * In WorkIt Auto Apply's window (D36, lib/workit-app.ts) the app takes the
- * extension's part: Add N to Queue asks it to start the jobs just queued
- * (`queue/start` with their ids), and View Queue shows the app's own queue
- * (`queue/show`), as a job's own Auto Apply does.
+ * extension's part: Add N to Queue tells it the queue changed
+ * (`queue-changed`), as a job's own Auto Apply does, and the app starts the
+ * jobs by its own rule. View Queue opens /auto-apply, where the app draws
+ * its own queue.
  */
 export function TopMatchesList({
   rows,
@@ -160,20 +161,19 @@ export function TopMatchesList({
     const ids = [...picked];
     start(async () => {
       // One at a time, in the list's order, so the queue keeps the best first.
-      const queuedIds: string[] = [];
+      let queued = 0;
       let failed = 0;
       for (const id of ids) {
         const result = await queueJob(id);
         if (result.stage) {
           // Every other button for the job follows (KAN-217).
           rememberStage(id, result.stage);
-          if (result.stage === "queued") queuedIds.push(id);
+          if (result.stage === "queued") queued++;
         } else failed++;
       }
       leave();
-      const queued = queuedIds.length;
-      // In the app's window the app starts them; elsewhere the extension opens the queue.
-      if (queued > 0 && !(app && sendToApp(appMessages.startJobs(queuedIds)).sent)) {
+      // In the app's window the app hears of them; elsewhere the extension opens the queue.
+      if (queued > 0 && !(app && sendToApp(appMessages.queueChanged()).sent)) {
         void openNextApplication().then((result) => {
           if (!result.opened && (result.reason === "signed_out" || result.reason === "error")) {
             toast.show({ message: openedNote(result) });
@@ -189,12 +189,7 @@ export function TopMatchesList({
               }`,
         action:
           queued > 0
-            ? {
-                label: "View Queue",
-                onClick: () => {
-                  if (!(app && showAppQueue())) router.push("/auto-apply");
-                },
-              }
+            ? { label: "View Queue", onClick: () => router.push("/auto-apply") }
             : undefined,
       });
     });

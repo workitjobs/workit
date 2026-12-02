@@ -6,16 +6,7 @@ import { useState } from "react";
 import { isPlainClick, useShallowPush } from "@/components/shallow-routing";
 import { cn } from "@/lib/cn";
 
-export type TabLink = {
-  value: string;
-  label: string;
-  href: string;
-  /** Does the tab's work some other way on a plain click, and answers true
-   *  when it did: the click then goes nowhere. Auto Apply's Queue tab in
-   *  WorkIt Auto Apply's window asks the app to show its own queue
-   *  (components/workit-app.tsx). False, and the tab is a link as ever. */
-  intercept?: () => boolean;
-};
+export type TabLink = { value: string; label: string; href: string };
 
 /** A tab's look, open or not, shared by the link tabs and the button tabs. */
 function tabClasses(open: boolean, ruled: boolean) {
@@ -179,10 +170,6 @@ export function TabLinks({
             prefetch={shallow ? false : undefined}
             onClick={(event) => {
               if (!isPlainClick(event)) return;
-              if (option.intercept?.()) {
-                event.preventDefault();
-                return;
-              }
               setPending(option.value);
               if (shallow) {
                 event.preventDefault();
