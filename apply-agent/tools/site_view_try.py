@@ -13,7 +13,7 @@ Driven from a terminal (no screen automation): `--send <folder> <command> [argum
 folder the window watches and prints its reply. Commands: go <path>, app, back, forward, reload, cover on|off, state,
 eval <script> (in the website's page: a check, never a way into the app; WebKit counts it as a press), app-eval
 <script> (in the app's page), key cmd+r|cmd+[|cmd+] (a key press as macOS sends it), close-panel (cancels an open file
-picker), occlusion on|off (off: WebKit draws as if the window were in front), window min|restore, sign-in <env file> (fills the website's
+picker), occlusion on|off (off: WebKit draws as if the window were in front), window min|restore, front (onto the screen in use), sign-in <env file> (fills the website's
 /login with TEST_ACCOUNT_EMAIL and TEST_ACCOUNT_PASSWORD from that file and presses Log In; values never print).
 
 Signing in through /login is a test shortcut only. In the real app the web view never shows /login or /signup: a
@@ -150,7 +150,8 @@ def _account(env: Path) -> tuple[str, str]:
 
 
 SIGN_IN = """(() => {
-  const form = document.querySelector('form'); if (!form) return 'no form';
+  const box = document.querySelector('form [name="password"]'); if (!box) return 'no form';
+  const form = box.closest('form');
   const set = (name, value) => { const box = form.querySelector('[name="' + name + '"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, value);
     box.dispatchEvent(new Event('input', {bubbles: true})); };
@@ -189,6 +190,19 @@ def _answer(view: SiteView, bridge: TryBridge, do: str, arg: str) -> object:
         on = arg != "off"
         AppHelper.callAfter(lambda: [w._setWindowOcclusionDetectionEnabled_(on) for w in (view.web, view.app)])
         return f"occlusion detection {'on' if on else 'off'}"
+    if do == "front":  # onto the screen in use, in front, without taking the keyboard: a hidden window draws nothing
+        import AppKit
+        from PyObjCTools import AppHelper
+
+        native = view.web.window()
+
+        def front():
+            native.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
+                                          | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary)
+            native.orderFrontRegardless()
+
+        AppHelper.callAfter(front)
+        return "in front"
     if do == "window":  # min: minimize the window (its pages are then hidden), restore: back
         from PyObjCTools import AppHelper
 

@@ -258,10 +258,10 @@ class SiteView:
         _main(lambda: _raise(self.frame, self.app if on else self.web))
 
     def back(self) -> None:
-        _main(lambda: self.web.goBack_(None))
+        _main(lambda: _history(self.web, -1))
 
     def forward(self) -> None:
-        _main(lambda: self.web.goForward_(None))
+        _main(lambda: _history(self.web, 1))
 
     def reload(self) -> None:
         _main(lambda: self.web.reload_(None))
@@ -305,6 +305,24 @@ def _load(web, url: str) -> None:
     import Foundation
 
     web.loadRequest_(Foundation.NSURLRequest.requestWithURL_(Foundation.NSURL.URLWithString_(url)))
+
+
+def _history(web, step: int) -> None:
+    """Back (-1) or Forward (1) as the website's own Back link goes: history.go in the page, run in WebKit's client
+    world, so the page's code can't change or block it. WebKit's own goBack: skips each page the website added by its
+    own links (a client-side move, pushState after the click's fetch): three such moves, then Cmd+[ went back past all
+    three to the last full load (2026-12-02, signed in). It is the fallback when there is no page to run in."""
+    import WebKit
+
+    def fallback(_value, error):
+        if error is not None:
+            (web.goBack_ if step < 0 else web.goForward_)(None)
+
+    if web.URL() is None:
+        fallback(None, True)
+        return
+    web.evaluateJavaScript_inFrame_inContentWorld_completionHandler_(
+        f"history.go({int(step)}), true", None, WebKit.WKContentWorld.defaultClientWorld(), fallback)
 
 
 def _raise(frame, top) -> None:
@@ -385,7 +403,7 @@ def _classes() -> tuple:
                 and self.window().firstResponder().isDescendantOf_(self)
             if mine and event.modifierFlags() & AppKit.NSEventModifierFlagCommand:
                 key = event.charactersIgnoringModifiers()
-                does = {"r": self.reload_, "[": self.goBack_, "]": self.goForward_}.get(key)
+                does = {"r": self.reload_, "[": lambda _: _history(self, -1), "]": lambda _: _history(self, 1)}.get(key)
                 if does and not event.modifierFlags() & (AppKit.NSEventModifierFlagShift | AppKit.NSEventModifierFlagOption):
                     does(None)
                     return True

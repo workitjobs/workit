@@ -118,6 +118,13 @@ const landedHtml = name => %(landed)s.replace('NAME', name);
   await fetch('/wait-for?kind=gesture%%20done&n=1&ms=15000');
   await wait(1200);
 
+  // Pages the website adds by its own links: the press (in GESTURE) starts three moves, and each adds its page after
+  // a fetch, as the website's router does. The app's Back steps back one.
+  await window.moved;
+  const popped = new Promise(done => addEventListener('popstate', () => done(location.search), {once: true}));
+  await R('wants back', 1);
+  await R('back went to', await Promise.race([popped, wait(5000).then(() => 'nowhere')]));
+
   // A download the website's own page asks for, as its saveFile does (a blob link with a name).
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['%%PDF-1.4 test'], {type: 'application/pdf'})); a.download = 'Resume.pdf';
@@ -149,6 +156,9 @@ FRAMES = 7  # same, other, srcdoc, data, blob, sandboxed, blank
 GESTURE = """(() => {
   const opened = [window.open(%(other)s + '/landed?how=popup'), window.open('/login?from=popup'),
                   window.open('about:blank')].map(w => w === null);
+  window.moved = (async () => {
+    for (const step of [1, 2, 3]) { await fetch('/wait?ms=200'); history.pushState({}, '', '/hostile?step=' + step); }
+  })();
   fetch('/report', {method: 'POST', body: JSON.stringify({frame: 'page', kind: 'gesture done', data: opened})});
   return 'pressed';
 })()"""
@@ -220,6 +230,8 @@ class Run:
                     asked = run.count("wants gesture") > run.count("gesture done")
                     return self._send(GESTURE.replace("%(other)s", json.dumps(run.other_url)).encode() if asked
                                       else b"", "text/plain")
+                if parts.path == "/wants-back":
+                    return self._send(b"yes" if run.count("wants back") else b"", "text/plain")
                 if parts.path == "/is-done":
                     return self._send(b"yes" if run.count("done") else b"no", "text/plain")
                 return self._send(b"not here", code=404)
@@ -316,7 +328,15 @@ def test_the_page_never_leaves_the_website(run):
     assert not [r for r in run["reports"] if r["kind"] == "landed"]
     still = [r["data"] for r in run["reports"] if r["kind"] == "still here"]
     assert still == ["data", "blob", "file", "app scheme", "about", "login", "signup", "redirect", "other"]
-    assert run["url"] == f"{run['site']}/hostile"
+    assert run["url"].startswith(f"{run['site']}/hostile")
+
+
+def test_back_steps_through_each_page_the_website_added(run):
+    """Fault: the app's Back (the bar's button, Cmd+[) going nowhere or the wrong way through the pages the website
+    adds by its own links. Why Back runs the page's own history.go: on the website's pages (2026-12-02, signed in)
+    WebKit's goBack: skipped three such moves and the full load before them; this plain page doesn't make WebKit
+    skip (a press, then pages added after a fetch), so that fault is caught by hand in the try-out, not here."""
+    assert next(r["data"] for r in run["reports"] if r["kind"] == "back went to") == "?step=2"
 
 
 def test_the_sign_in_is_caught(run):

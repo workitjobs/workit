@@ -83,7 +83,7 @@ def main() -> int:
     def watch() -> None:
         end = time.monotonic() + args.seconds
         site = args.done.rsplit("/", 1)[0]
-        pressed = False
+        pressed = backed = False
         while time.monotonic() < end:
             try:
                 if urllib.request.urlopen(args.done, timeout=2).read() == b"yes":
@@ -93,6 +93,9 @@ def main() -> int:
                 if gesture and not pressed:
                     pressed = True
                     press(gesture)
+                if not backed and urllib.request.urlopen(f"{site}/wants-back", timeout=2).read() == b"yes":
+                    backed = True
+                    view.back()  # the app's Back, as the bar's button and Cmd+[ call it
             except OSError:
                 pass
             time.sleep(0.2)

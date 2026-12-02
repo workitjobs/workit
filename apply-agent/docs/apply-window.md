@@ -503,7 +503,14 @@ stand-in rail and bar, and the rest of W14 builds on it.
   has (`file_name`), and only the website's own files and blobs are saved
   (`may_save`: never a data: file or another site's, which a frame of
   another site could use to fill the folder), Cmd+R reloads it and Cmd+[ and Cmd+] go back and
-  forward while it has the focus, and a trackpad swipe does too. An
+  forward while it has the focus, and a trackpad swipe does too.
+  **The app's Back and Forward run the page's own `history.go`** (`_history`,
+  in WebKit's client world, so the page's code can't change or block it):
+  signed in on the website (2026-12-02), WebKit's own `goBack:` skipped
+  the three pages the website had added by its own links and the full load
+  before them, while the page's `history.back()` stepped through each. A
+  plain test page doesn't make WebKit skip, so that case is checked by hand
+  in the try-out. An
   uploaded resume's Download is a link to Supabase Storage, another
   origin: it opens in the default browser, which saves it.
 - **Where it sits: option (a), the app draws the rail and the bar** and
@@ -544,8 +551,21 @@ stand-in rail and bar, and the rest of W14 builds on it.
   window, with no rail (`window/src/sign-in.tsx`), and a web view whose
   session ran out gets a new one from the app without showing a page (W14's
   web session).
-- **Still open** (W14, after the gate): signed-in pages are untested
-  (Supabase Auth was down on 2026-12-02); the web session's hand-over
+- **Signed in, it works** (2026-12-02, the try-out on the local website
+  with `main`'s code, the shared test account): Home, Jobs, Tracker,
+  Experiences, Documents, a built resume, an uploaded resume and Profile
+  load with their data; the resume upload's file picker opens (`.pdf`,
+  `.docx`) and Cancel chooses nothing; a built resume's Download PDF saves
+  the API's PDF into Downloads; Cmd+R reloads and keeps the session; Back
+  and Forward step through every page. **A page loaded while the window is
+  hidden is also unfinished, not only unpainted**: the website streams a
+  page's main part in, and React shows it only on a new frame, so it stays
+  hidden, with no handlers, until the window is on screen (an uploaded
+  resume's Download did nothing then).
+- **Still open** (W14, after the gate): signed in, the job page's Apply
+  link (another site, `target="_blank"`) and an uploaded resume's own
+  Download were not pressed, since the try-out's window was on another
+  desktop (a link of the same shape went to the browser both times); the web session's hand-over
   (`WorkIt.web_view_link`, a native load of the website's `/app-session`)
   needs the policy to refuse any `/app-session` the app didn't start, and
   the website's sign-out before the app quits (the in-memory store leaves
