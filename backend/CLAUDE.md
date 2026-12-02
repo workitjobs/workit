@@ -1243,9 +1243,10 @@ Find files with a directory listing; these are the rules for where code goes.
   that show one of its entries). The view groups them by name
   (`resume_view.custom_key`), the page prints them by
   `resume_render.printed_order`, Fit cuts them first, and import makes a
-  Lines section for each heading the parser keeps (`ParsedResume.others`),
-  for an AI reading too, since the combined reading adds every parser
-  entry the AI's lacks (`bank_import.with_parsers_reading`). An import stamps
+  Lines section for each heading the parser keeps (`ParsedResume.others`)
+  and each extra section the AI reading returns as `custom` (2026-12-01;
+  a parser section of the same heading adds nothing,
+  `bank_import._same_heading`), at most five. An import stamps
   each section it makes with `clock_timestamp()`: under `now()`, the
   transaction's start, one import's sections tied and the bank listed them
   in a random order. Intake refuses `custom` (422). Tests:

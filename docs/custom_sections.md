@@ -90,10 +90,15 @@ under any other heading the parser found.
 
 - Scout's facts (`workit_scout.facts`) and the autofiller read the six
   fixed sections only, so a custom section's text never reaches Scout.
-- The AI reading (KAN-732) reads the six fixed sections only; the
-  combined reading keeps the parser's custom sections, since the AI's
-  reading holds no entry for them (`bank_import.with_parsers_reading`), so
-  the model never reads them.
+- ~~The AI reading reads the six fixed sections only~~ (closed
+  2026-12-01): the AI reading returns any other section as `custom`, its
+  heading as the title and its lines as bullets (References never), so a
+  section the parser's rules miss (a heading on two columns, or glued to
+  its text) is kept too. A heading that names a fixed section (courses,
+  skills, work experience by `section_of`) is never one: the model put a
+  school's courses and the skills there when first asked. A parser
+  section of the same heading is the model's (`bank_import._same_heading`)
+  and adds nothing. An upload still keeps the first five.
 - An entry's layout cannot change: a student who picked the wrong one
   deletes the section and adds it again.
 - Intake (Fill With Scout) asks about the fixed sections only.

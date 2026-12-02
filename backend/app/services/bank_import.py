@@ -28,7 +28,13 @@ from workit_scout.identity import PLACEHOLDERS, Identity, placeholders_in
 from workit_scout.llm import LLM, Answered, InvalidReply
 
 from app.models.dto import Experience, ParsedResume, bank_section, entry_end_kind
-from app.schemas.bank import SECTION_FIELDS, YEAR_DATES, DraftEntry, ModelReading
+from app.schemas.bank import (
+    SECTION_FIELDS,
+    YEAR_DATES,
+    DraftEntry,
+    ModelEntry,
+    ModelReading,
+)
 from app.services import skill_catalog
 from app.utils.resume_parser import (
     BULLET_RE,
@@ -621,7 +627,14 @@ stays "B.S.", "NYC" stays "NYC".
 Entries, in the resume's order:
 - section is one of "education", "experience", "projects", "leadership" \
 (clubs, activities, volunteering), "awards", "certifications". \
-A publication or paper is "projects", with its whole citation as the title.
+A publication or paper is "projects", with its whole citation as the title. \
+Any other section the resume has (an Objective, a Summary, Interests, \
+Additional Information) is "custom": title is its heading as written, \
+bullets are its lines, one per line or item, and its other fields are \
+empty. Jobs, clubs, projects, awards and certifications under any other \
+heading ("Clinical Experience", "Additional Work Experience") are still \
+entries of their section, courses still go in the school's coursework, \
+skills in skills, and References is never a section.
 - title: the role, school, project, award or certification name. \
 organization: the company or group, and for an award the group that gives \
 it. Education: the school is the title.
@@ -688,6 +701,21 @@ def checked_drafts(reading: ModelReading, text: str | None = None) -> tuple[list
     drafts: list[DraftEntry] = []
     for entry in reading.entries:
         raw = entry.model_dump()
+        if raw["section"] is bank_section.custom:
+            # A section the bank has no place for, by its heading (KAN-498);
+            # References is the one the parser drops too
+            heading = (raw["title"] or "").strip().rstrip(":").strip()
+            if not heading or _fixed_heading(heading):
+                continue
+            heading = display_heading(heading)
+            raw = {**{k: v for k, v in raw.items() if k in ("section", "bullets")}, "title": heading,
+                   "section_name": _clip(heading, _NAME)}
+            raw.update({k: None for k in ModelEntry.model_fields if k not in raw})
+            raw["coursework"], raw["tools"] = [], []
+            # The model copies each printed line: a sentence the column
+            # wrapped is one line ("and s upervisor, managing..." went on
+            # "...technician" above it)
+            raw["bullets"] = [b for b in _joined([b.strip() for b in raw["bullets"] if b and b.strip()]) if b]
         # A citation that ends in its URL ("... arXiv preprint, [link]") lost
         # its whole title to the placeholder, so the paper was dropped. The
         # link is the parser's (`with_links`); the title keeps the rest.
@@ -998,6 +1026,12 @@ def with_parsers_reading(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> 
     headers = [_header_words(d) for d in drafts]
     said = set().union(*(_said_words(d) for d in drafts))
     for entry in parsed:
+        # A section of the same heading is the same section: the model reads
+        # extra sections too since 2026-12-01
+        if entry.section is bank_section.custom and _same_heading(entry, drafts):
+            # The model's lines win: the parser's are the same text wrapped
+            # differently ("and s upervisor") more often than lines it lacks
+            continue
         twin = _twin(entry, drafts)
         if twin is None:
             if _already_said(entry, said):
@@ -1017,6 +1051,30 @@ def with_parsers_reading(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> 
             twin.bullets.append(bullet)
             held.append(words)
     return out
+
+
+_FIXED_SECTIONS = {"education", "experience", "projects", "leadership", "awards", "certifications", "skills",
+                   "publications", "references"}
+_COURSE_OR_SKILL_RE = re.compile(r"\b(?:course|courses|coursework|skills?)\b", re.IGNORECASE)
+
+
+def _fixed_heading(heading: str) -> bool:
+    """Whether a heading the model filed as an extra section names one the
+    bank has a place for, or References: the rules read it so
+    (`section_of`: "Relevant Coursework" is education, "Technical Skills"
+    skills), or it names courses or skills ("Related Coursework", "Skills,
+    Service, & Interests"). The model moved a school's courses and the
+    skills into such sections when first asked for extra ones (2026-12-01),
+    and they read better where they belong."""
+    return section_of(heading) in _FIXED_SECTIONS or bool(_COURSE_OR_SKILL_RE.search(heading))
+
+
+def _same_heading(entry: DraftEntry, drafts: list[DraftEntry]) -> DraftEntry | None:
+    """The model's custom section of the same heading as a parser's one,
+    case and marks aside ("OBJECTIVE:" and "Objective")."""
+    key = " ".join(_words(entry.section_name or entry.title))
+    return next((d for d in drafts if d.section is bank_section.custom
+                 and " ".join(_words(d.section_name or d.title)) == key), None)
 
 
 def _said_words(entry: DraftEntry) -> set[str]:

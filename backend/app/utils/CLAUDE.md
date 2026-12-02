@@ -591,6 +591,23 @@ Rules:
   parser's reading it matches (three in four of its other words): a line
   of the resume, never a value put back for the placeholder. One with no
   match is dropped (`model_drafts`), never saved with "[name]".
+- **The model reads the extra sections too** (2026-12-01): the prompt asks
+  for any section the six do not hold (an Objective, a Summary, Interests)
+  as `custom`, its heading as written and its lines, and `checked_drafts`
+  makes each a Lines section of that heading (`display_heading`) with only
+  its lines kept, a line the column wrapped joined to the one it continues
+  (`_joined`). Before, only this parser's rules saved them, and a heading
+  they missed (two columns, a heading glued to its text) lost the section.
+  **Asked for "any other section" alone, the model moved a school's
+  courses, the skills and some jobs into such sections**, and the real
+  set fell from 85.9% to 84.0%; so the prompt says jobs, clubs, projects,
+  courses and skills under any heading stay where they belong, and a
+  section whose heading names a fixed one is dropped in code whatever the
+  model does (`_fixed_heading`: `section_of` maps it, or it names courses
+  or skills; References too). A parser section of the same heading is the
+  model's (`_same_heading`) and adds nothing: its lines were the same text
+  wrapped differently more often than lines the model lacked. Real set
+  85.9% to 86.4% (students 89.1% to 89.6%), made-up 96.5% to 96.7%.
 - **A field the seam put "[name]" in takes the resume's own words**
   (`with_text_names`, 2026-12-01), before `with_own_wording`: the field is
   matched against the resume's text with each "[name]" as one word, and the
@@ -768,7 +785,10 @@ of the router so the router stays the HTTP layer. Two extractors:
   codes or more, so a real Greek letter stays; and another export shifts
   punctuation ("Children¶s", "³Top 100´", "20xx ± Present"), changed only
   on a text with a letter, "¶" and a letter. A C1 control character where
-  a bullet was drawn is a bullet. Match the PDF's code point, not one that
+  a bullet was drawn is a bullet, and so is Word's Wingdings bullet read as
+  "x" or "o" before a wide gap at a line's start ("x  Taught full-day...",
+  16 Seton Hall samples), on a text with three such lines or more: the
+  model copied the "x" into bullets once asked for extra sections. Match the PDF's code point, not one that
   looks like it: "ʹ" was typed as U+02B9 where the PDF has U+0374, and the
   dates beside it stayed unread. On the 75 real resumes, 12 Seton Hall
   samples read better and the combined reading went from 78.0% to 78.8%.

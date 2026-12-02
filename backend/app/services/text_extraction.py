@@ -81,12 +81,17 @@ _GLYPH_CODE_RE = re.compile("[" + "".join(_GLYPH_CODES) + "]")
 _SHIFTED_MARK = re.compile(r"(?<=[A-Za-z])¶(?=[A-Za-z])")
 # C1 control characters, which some PDFs leave where a bullet was drawn
 _C1_RE = re.compile("[\x80-\x9f]")
+# Word's Wingdings bullet read as a letter: "x  Taught full-day..." (16 Seton
+# Hall samples), a line at a time; three or more on a page mark the fault
+_GLYPH_BULLET_RE = re.compile(r"(?m)^[xo](?=\s{2,}\S)")
 
 
 def repair_codes(text: str) -> str:
     """`text` with the characters a Word PDF stored under the wrong codes put
     back, where the text shows the fault."""
     text = _C1_RE.sub("•", text)
+    if len(_GLYPH_BULLET_RE.findall(text)) >= 3:
+        text = _GLYPH_BULLET_RE.sub("•", text)
     if len(set(_GLYPH_CODE_RE.findall(text))) >= 3:
         text = _GLYPH_CODE_RE.sub(lambda m: _GLYPH_CODES[m.group()], text)
     if _SHIFTED_MARK.search(text):

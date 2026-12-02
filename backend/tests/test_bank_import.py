@@ -2219,3 +2219,51 @@ def test_a_degree_that_repeats_the_major_loses_the_repeat():
     school = DraftEntry(section="education", title="SIUE", degree="Bachelor of Science in Accountancy",
                         field_of_study="Accountancy")
     assert tidy_drafts([school])[0].degree == "Bachelor of Science"
+
+
+# --- the model reads the extra sections too (2026-12-01) -----------------------
+
+
+def test_a_section_the_bank_has_no_place_for_is_read_by_the_model_once():
+    from app.schemas.bank import ModelReading
+    from app.services.bank_import import model_drafts, read, with_parsers_reading
+
+    text = (
+        "OBJECTIVE\nSeeking a summer internship in accounting.\n"
+        "EXPERIENCE\nAcme  Jan 2024 - May 2024\nIntern\n• Filed invoices\n"
+        "INTERESTS\nHiking, chess\nREFERENCES\nAvailable upon request\n"
+    )
+    reading = ModelReading.model_validate({"entries": [
+        {"section": "custom", "title": "OBJECTIVE:", "organization": "stray",
+         "bullets": ["Seeking a summer internship in accounting."]},
+        {"section": "experience", "title": "Intern", "organization": "Acme", "bullets": ["Filed invoices"]},
+        # References is never kept, as the parser never keeps it
+        {"section": "custom", "title": "References", "bullets": ["Available upon request"]},
+    ]})
+    drafts = model_drafts(reading, text)
+    objective = drafts[0]
+    assert (objective.section.value, objective.section_name, objective.organization) == ("custom", "Objective", None)
+    assert "References" not in [d.title for d in drafts]
+    parsed, _ = read(text)
+    merged = with_parsers_reading(drafts, parsed)
+    # The parser's Objective is the model's; its Interests, which the model
+    # left out, is added
+    assert [d.section_name for d in merged if d.section.value == "custom"] == ["Objective", "Interests"]
+
+
+def test_an_extra_section_that_names_a_fixed_one_is_dropped_and_its_wrapped_lines_join():
+    from app.schemas.bank import ModelReading
+    from app.services.bank_import import model_drafts
+
+    text = (
+        "SUMMARY\nVeteran offering over 8 years of experience as a technician\nand supervisor, managing teams\n"
+        "RELATED COURSEWORK\nManagerial Accounting\nTECHNICAL SKILLS\nExcel\n"
+    )
+    reading = ModelReading.model_validate({"entries": [
+        {"section": "custom", "title": "SUMMARY",
+         "bullets": ["Veteran offering over 8 years of experience as a technician", "and supervisor, managing teams"]},
+        {"section": "custom", "title": "RELATED COURSEWORK", "bullets": ["Managerial Accounting"]},
+        {"section": "custom", "title": "TECHNICAL SKILLS", "bullets": ["Excel"]},
+    ]})
+    (summary,) = model_drafts(reading, text)
+    assert summary.bullets == ["Veteran offering over 8 years of experience as a technician and supervisor, managing teams"]

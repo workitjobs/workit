@@ -72,3 +72,9 @@ def test_a_scanned_pages_invisible_text_is_kept():
     # OCR text over a scan is invisible and the page's only text
     ocr = b"BT 3 Tr /F1 11 Tf 72 700 Td (Research Assistant at the lab) Tj ET"
     assert "Research Assistant" in extract_pdf_text(_pdf(ocr))
+
+
+def test_words_wingdings_bullet_read_as_x_is_a_bullet():
+    text = "Intern\nx  Taught math.\nx  Graded tests.\no  Led a club.\nx-ray tech\n"
+    assert repair_codes(text) == "Intern\n•  Taught math.\n•  Graded tests.\n•  Led a club.\nx-ray tech\n"
+    assert repair_codes("x  Only one line") == "x  Only one line"
