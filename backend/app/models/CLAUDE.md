@@ -1547,6 +1547,26 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   table, safe before or after the deploy; until it is applied, the
   sign-in routes answer 500.
 
+## The sessions WorkIt made, and the web view's codes — `app_sign_in.py` (D28, D36)
+
+- **`app_sessions`: one row per Supabase session WorkIt made**, keyed by
+  its `session_id` (a uuid every access token of it carries, the same
+  across refreshes), with the account and `kind`: `app` (an app sign-in's
+  trade) or `web_view` (a web view code's trade), a CHECK, not an enum.
+  Only an `app` row of the token's account downloads the Fill engine; a
+  session on no row (any browser's) is no app's. CASCADE from
+  `applicant_profiles`. No retention rule: a row lives as long as its
+  session, which has no end date (`services/retention.py`).
+- **`web_view_codes`: one row per hand-over to the app's web view**,
+  keyed by the sha256 of its one-time code, with `traded_at` set at the
+  first trade. A code lives 60 seconds; rows over an hour old go at each
+  new code, the hour's rows count toward the 30-an-hour limit, and the
+  daily purge deletes what is left after a day.
+- Only `app/services/app_sign_in.py` writes either. Migration
+  `a16dd9dcd8ee` (RLS on, no policies): two new tables, but **apply it
+  before the deploy**, since the new code reads `app_sessions` on each
+  engine download and app sign-in, which answer 500 without it.
+
 ## WorkIt Auto Apply's reports — `apply_reports.py` (KAN-837)
 
 - **One row per report a student sent from the app's support form**

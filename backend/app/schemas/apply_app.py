@@ -90,11 +90,26 @@ class SessionTrade(BaseModel):
 
 
 class AppSession(BaseModel):
-    """A Supabase session of the app's own: it refreshes it at Supabase Auth."""
+    """A Supabase session of the app's own, or of its web view's (D36): its holder refreshes it at Supabase Auth."""
 
     access_token: str
     refresh_token: str
     expires_at: int
+
+
+class WebViewCode(BaseModel):
+    """The one-time code that signs the app's web view in to the website (D36), and its seconds to live."""
+
+    code: str
+    expires_in: int
+
+
+class WebViewTrade(BaseModel):
+    """The website's /app-session route, on its server: the code the web view brought (secrets.token_urlsafe(32))."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
 
 
 class EngineDownload(BaseModel):

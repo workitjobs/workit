@@ -189,11 +189,16 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
          FastAPI ──admin get_user_by_id, generate_link(magiclink)──▶ Supabase Auth (no email sent)
          FastAPI ──POST /auth/v1/verify {token_hash}──▶ Supabase Auth: a new session
          ◀── {access_token, refresh_token, expires_at}; the app refreshes it at Supabase itself
+                                    its session_id kept as the app's (app_sessions, kind app)
 ```
 
 - **A new session, never the website's.** Supabase rotates a refresh
   token at each use, so the website and the app holding one session
   would sign each other out, and a reused token can end the session.
+- **WorkIt keeps the new session's id as the app's** (`app_sessions`,
+  kind `app`), read from the access token's `session_id`. Only such a
+  session downloads the Fill engine: "WorkIt Auto Apply's web view",
+  below, says why.
 - **PKCE makes a code useless to anyone but the app that asked.** A
   program that catches the `workit-auto-apply://` link, or a code pasted
   anywhere else, has no verifier. A code works once for 5 minutes, and a
@@ -267,6 +272,231 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   (`apply-agent/docs/workit.md`) in a Developer checkout; the built app
   ignores them and is always on the live WorkIt. The local API's database
   needs the migration too.
+
+## WorkIt Auto Apply's web view (D36, W14)
+
+The app's window shows the website's own signed-in pages in a web view
+(D36 of `desktop_application_auto_apply.md`). The web view needs a
+WorkIt session, and it can have neither of the two the student already
+has:
+
+- **Not a sign-in of its own.** Google refuses its OAuth inside an
+  embedded web view (`disallowed_useragent`), so the web view never
+  shows `/login` or `/signup`. The app catches a move to `/login`.
+- **Not the app's session.** Supabase rotates a refresh token at each
+  use: the app and the web view holding one session would sign each
+  other out.
+
+So WorkIt makes the web view a session of its own from the app's
+sign-in. The code is `backend/app/services/app_sign_in.py` (the web
+view's half beside the app's), the routes in
+`backend/app/routers/apply_app.py`, the website's route
+`frontend/src/app/app-session/` (`route.ts`, and `hand-over.ts` for its
+checks and its page), and the app's side `apply.workit`'s
+`web_view_link`.
+
+```
+app      ──POST /apply-app/web-view-code, Bearer (the app's own session)──▶ FastAPI
+                     refused (401) unless the token's session is the app's (app_sessions, kind app)
+                     a one-time code, its sha256 kept 60 seconds (web_view_codes); 30 an hour
+app      loads https://workitjobs.ai/app-session#code=<code>&next=<page> in the web view
+         (the web view's own load, never a link or a script on a page)
+GET      /app-session: served only to a load no page started (Sec-Fetch-Site none, or none sent);
+         its one script takes the fragment off the address and posts it in a form, same origin
+POST     /app-session: the browser's Origin must be the site's own
+         Next server ──POST /apply-app/web-view-session {code}──▶ FastAPI
+                     the code goes at the first try; generate_link(magiclink) and /verify as for
+                     the app: a new session, its session_id kept as the web view's (kind web_view)
+         ◀── {access_token, refresh_token, expires_at}
+         signs out the session the web view held, if any (scope local);
+         setSession writes the sb-* cookies (httpOnly, sessionCookieWrites)
+         303 to <page>, a path on the site (/home when none, or one refused);
+         a failure goes to /login?error=app_session, which the app catches
+web view the website's pages, signed in; src/proxy.ts refreshes its session as in any browser
+```
+
+### How Supabase makes a session on the server
+
+Supabase Auth has **no admin call that makes a session** for a user.
+The API can't sign a token itself either: the project signs with
+asymmetric keys, the API holds only the public half (How a token is
+verified, above), and a token it signed would have no refresh token
+behind it. Dashboard impersonation is not an API. The one way a server
+gets a real session, with a refresh token Supabase rotates, is a
+one-time token: the admin API's `generate_link` makes a magic link's
+token and sends no email, and Auth's `/verify` trades it as a click on
+the link would. The app's sign-in already does this (`_new_session`),
+so the web view's session takes the same code path.
+
+**The API does `/verify` itself and hands the Next server the tokens**,
+rather than handing it the magic link's token for `verifyOtp` (as
+`/auth/confirm` does with an email's). Then the API sees the new
+session's `session_id` and keeps it as the web view's, and the Next
+server only writes cookies (`setSession`, which checks the token with
+Supabase's `/user` first). The tokens go server to server only, never
+to the browser except as the httpOnly cookies.
+
+### The code
+
+- **One-time, 60 seconds, bound to the account.** It is
+  `secrets.token_urlsafe(32)`; only its sha256 is kept
+  (`web_view_codes`), with the account that asked, and the first trade
+  spends it (`traded_at`). No PKCE: a verifier would travel the same way
+  as the code, in the address the app loads, so it would prove nothing.
+- **It may sit in the URL's fragment, never its query.** A browser never
+  sends a fragment to a server, so no request log holds the code: the
+  website's Worker logs each request's URL (`observability` in
+  `frontend/wrangler.jsonc`), and so would any proxy log or `Referer`.
+  The page's script takes the fragment off the address, and out of the
+  web view's history, before it posts the code in a form's body. Nothing
+  in WorkIt logs the code: the route logs only why a hand-over failed,
+  and the API only the account.
+- **The page's referrer policy is `same-origin`, never `no-referrer`.**
+  Under `no-referrer` a browser sends `Origin: null` on a form's POST
+  (the Fetch standard), and the Origin check below refused the page's own
+  post (found in the browser, 2026-12-02). A `Referer` never holds a
+  fragment, so `same-origin` gives nothing away.
+- **A copy is worth little.** The code is spent by the request that
+  carries it, within a second of being made. One read off the web view's
+  traffic (which is not pinned: a proxy on the Mac can read it) trades
+  for a web view session at most, which downloads nothing (below).
+
+### Login CSRF: someone else's code in your browser
+
+The route signs a browser in to whichever account its code names. A
+student who has the app can make codes for their own account, so they
+could try to sign another person's browser in to their account and read
+what that person then saves (login CSRF). Three checks stop it:
+
+- **The page runs only for a load no page started**
+  (`loadNoPageStarted`): the app's own load of its web view sends
+  `Sec-Fetch-Site: none`. A link or a script on another site, or on
+  WorkIt itself, sends `cross-site`, `same-site` or `same-origin`, and a
+  frame another `Sec-Fetch-Dest`: all get a 403. The page also sets
+  `frame-ancestors 'none'`.
+- **Only the page posts a code** (`postedByThePage`): the POST must name
+  the site's own Origin, which another site's form can't.
+- **A code lives 60 seconds.** A link with a code, sent by mail or chat
+  and opened from there (a browser sends `Sec-Fetch-Site: none` for a
+  link another app opens), must be opened within a minute of its making.
+
+**Residual:** a browser that sends no fetch metadata (Safari before 16.4,
+which D18's macOS 13 can still have) gets the page for any link, so for
+it the 60 seconds are the whole defense. The app must also cancel any
+navigation to `/app-session` it did not start itself, so a link inside a
+page the web view shows can't switch its account.
+
+### D28: only the app's own session downloads the Fill engine
+
+The app pins its traffic to WorkIt (D28) so that a proxy on the Mac
+can't read the engine's download. The web view's traffic is not pinned,
+so its session must open nothing the app's opens.
+
+- **WorkIt keeps every session it makes**, by the `session_id` every
+  access token of it carries, which stays the same across refreshes
+  (`app_sessions`, with the account and the kind: `app` or `web_view`).
+  `GET /apply-app/engine`, `POST /apply-app/engine-key` and `POST
+  /apply-app/web-view-code` take only a token whose session is the
+  account's and of kind `app` (`_app_session`); any other answers 401.
+- **It also closes an older gap:** until this change, any session of the
+  student downloaded the engine, the website's in any browser included.
+- **A web view session can't become an app session through WorkIt:**
+  `POST /apply-app/sign-in` refuses it (403; the web view never shows
+  `/app-sign-in`, since the app signs in in the default browser, D12),
+  and it gets no web view code.
+- **Why a list of sessions, and not:**
+  - the token's `amr` claim: both sessions are magic-link sessions, and
+    anyone can make one with the public anon key, so it tells nothing;
+  - a custom access token hook that adds a claim: a Postgres function in
+    Supabase's `auth` schema and a dashboard setting, outside Alembic and
+    review, run on every token Supabase issues;
+  - a second secret the app keeps and sends: the same guarantee, one
+    more secret in the keychain, and no way to tell the web view's
+    session apart on other routes.
+- **401, not 403.** For the app the cure is a new sign-in, and the app
+  reads a 401 as a login to redo (`LoginExpired`). Every app signed in
+  before `app_sessions` existed is on no row, so each asks its student to
+  sign in once more after the deploy.
+- **What it does not cover:** any website session can start an app
+  sign-in, by D12's design, so whoever holds the student's account or
+  browser can get an app session and the engine. D28 keeps the app's own
+  traffic from a proxy; it was never a defense against the account's
+  owner.
+
+### Limits and lifetime
+
+- **30 web view codes an hour per student** (429 with `Retry-After`).
+  Each code traded is a Supabase session and a `/verify` call from the
+  API's own address, which Supabase limits by IP address: the app's
+  sign-ins and the web view's share that limit now. Check the project's
+  Auth rate limits before the beta grows.
+- **Each hand-over makes a new session and ends the one the web view
+  held**, so a web view holds one live session. Ask for a hand-over when
+  the web view has no session (the window opens, or the web view lands
+  on `/login`), not for each page.
+- **What ends a web view session:** the website's own sign-out in the
+  web view, a password change, account deletion, a sign-out everywhere,
+  and the next hand-over. **The app's sign-out does not**: the app must
+  sign its web view out too (load the website's sign-out, or clear the
+  web view's website data). The API can't end one Supabase session by its
+  id.
+- **A hand-over cancels a password-reset link asked for just before**,
+  as an app sign-in does (`generate_link` replaces the account's
+  recovery token).
+- **Rows:** `web_view_codes` go after an hour (and the daily purge after
+  a day); `app_sessions` stay until the account goes, since a session
+  has no end date (`services/retention.py` says why).
+
+### Testing it
+
+- **In CI:** `backend/tests/test_web_view_session.py` (real Postgres, a
+  fake Supabase whose every session has its own id: the hand-over makes
+  a session that is not the app's, once, for 60 seconds, 30 an hour;
+  only the app's own session gets a code or the engine, and only for its
+  own account; a web view session can't start an app sign-in; a 503
+  keeps nothing), `backend/tests/test_app_sign_in.py` (the trade keeps
+  the app's session), and `frontend/src/app/app-session/hand-over.test.ts`
+  (where `next` may go, the fetch-metadata and Origin checks, the page's
+  script and policy).
+- **In a browser, on this computer** (2026-12-02, Chromium, `next dev`
+  with no API behind it): the page ran under its policy, took the
+  fragment off the address and posted; the route passed the Origin check
+  and, with no API, sent the browser to `/login?error=app_session`,
+  logging only "the API did not answer". A script on a WorkIt page
+  moving to `/app-session`, a link from another site, and another site's
+  form post were each refused (403). Not yet checked: the trade with a
+  real Supabase session and the cookies it writes. Supabase Auth did not
+  answer that day (the live API's database reads were failing too).
+- **Live, once the migration is applied and the API and website
+  deployed:** sign the app in again (an older login gets 401), open the
+  window, and check that its web view lands on Home signed in, that a
+  reload keeps it signed in, that the app's next run still downloads the
+  engine, and that `/app-session#code=...` pasted into Safari or Chrome
+  from a link on another page shows "Open WorkIt from WorkIt Auto
+  Apply".
+
+### What an adversarial review should try
+
+1. Download the engine (`/engine`, `/engine-key`) with the web view's
+   cookies, and with a website session from any browser: both must 401.
+2. Turn a web view session into an app session: `/apply-app/sign-in`,
+   `/apply-app/web-view-code`, Supabase's own endpoints with the anon key
+   (a refresh keeps the same `session_id`).
+3. Use a code twice, after 60 seconds, from two requests at once, or as
+   another account's (the `UPDATE ... RETURNING` spends it once).
+4. Sign someone else's browser in (login CSRF): a link or form from
+   another site, a frame, a same-origin link or script, a link opened
+   from mail or chat, a browser with no fetch metadata.
+5. Leave the site through `next`: `//host`, `/\host`, encoded dots,
+   tabs and newlines, a full URL, a very long one.
+6. Get the fragment's values into the page's markup (the script must
+   only set form fields), or run another script (the CSP hash).
+7. Find the code in a log: the Worker's request log, Next's, the API's,
+   a `Referer`, the web view's history.
+8. Read the allow-list wrong: a token of another account's app session,
+   a token with no `session_id`, a malformed one, a company account.
+9. Leave two live sessions where one should be: a hand-over over a
+   session of another account, the app's sign-out.
 
 ## Identity
 
