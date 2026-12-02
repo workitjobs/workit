@@ -91,7 +91,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [toTop] = useState(() => topOnSwitch(window));
   useLayoutEffect(() => toTop(page), [toTop, page]);
   if (!v) return <Connecting lost={lost} />;
-  // The Queue tab, where the student's queue and a pasted link are (progress.tsx).
+  // The Queue tab, where the student's queue is (progress.tsx).
   const toQueue = () => setPage("progress");
   // A job's to-do, on its page under the Queue: from its row or card there, or its card in Find jobs.
   const open = (key: string) => (setOpenAt(key), setPage("home"));

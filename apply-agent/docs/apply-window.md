@@ -558,16 +558,15 @@ for a student, not from `dashboard_page.py`.
     keeps these facts as it starts, found by its link (`jobKey`). The first
     cut (2026-12-01) had only Job, Status and ⋯, since `queue()` reads
     none of them; the user found the table plainly not the website's.
-  - **Up Next's toolbar, both rows**: the search, the view switch and
-    **Paste a Link** (primary, in Add Jobs' place: the window can't read
-    saved jobs; it opens a field with Auto Apply and Cancel); then Sort
+  - **Up Next's toolbar, both rows**: the search and the view switch,
+    where the website has Add Jobs; then Sort
     (Queue Order, Best Match, Company A to Z), Status, Company (with a
     search) and Match (the website's four bands and Not Scored), Clear
     Filters, All Filters (the three as chips, in a panel under its round
     button rather than a dialog) and, in List View, Table Settings (Group
     By Status, Match or None, kept in `apply.queue-group-by`).
   - **Built from the website's own parts** (KAN-944, 2026-12-01): the
-    tabs, search, view switch, Paste a Link, Sort and the three filters,
+    tabs, search, view switch, Sort and the three filters,
     All Filters, Table Settings, the table's cells and group heads, its
     select boxes, the match badge, the ⋯ menu (Base UI's), the picks'
     bar, the notices and the empty states are `frontend/src/shared-ui`'s,
@@ -637,8 +636,12 @@ for a student, not from `dashboard_page.py`.
     (`ui.Notice`): forms filled without AI (`AI_UP`), why a run couldn't
     start (`status.said`; Chrome missing is `ChromeNotice`, the same look
     with Download Chrome), "N applications didn't go through." with See Why
-    (the to-do page's list), and a queue WorkIt didn't answer. How it works
-    is a dismissible strip while no run goes.
+    (the to-do page's list), and a queue WorkIt didn't answer.
+  - **No Paste a Link and no how-it-works strip** (2026-12-01, the user's
+    call): the website's page has neither, and each broke the match. A
+    link pasted in belongs on the Jobs page, for a job it doesn't list,
+    once that is designed to match the website; until then the window has
+    no way to paste a link.
   - **Empty** is the website's empty state (`ui.EmptyState`): "Nothing
     Queued Yet" with Find Jobs; filters that match nothing, "No Matching
     Jobs" with Clear Filters.
@@ -648,7 +651,8 @@ for a student, not from `dashboard_page.py`.
     "Picked at Start".
   - The queue screen (`Start`, "What should we apply to?") is gone: the
     Queue tab does its work. Find jobs' "Paste a Link or Use Your Queue"
-    (`PICK_SHORTCUTS`, off) goes to the Queue tab when it comes back.
+    (`PICK_SHORTCUTS`, off) went to the Queue tab, which has no paste box
+    now: bring it back only as the Jobs page's own design.
 - **The main page is Find jobs** (`App`'s `main`, 2026-11-30; home was):
   the window opens on it, and its logo and a tab pressed again go back to
   it. While a run goes it opens on Apply, since the window's page is loaded
@@ -895,7 +899,7 @@ for a student, not from `dashboard_page.py`.
 - **Add jobs (decided, stories 33 and 41).** The caught-up card on the
   to-do page has Add jobs whenever no run is going (`addsJobs`), which goes
   to the Queue tab. The rail's Add Jobs tile went with the queue screen
-  (2026-12-01): the Queue tab's Paste a Link and picks do its work.
+  (2026-12-01): the Queue tab's picks do its work.
 - **The Submit card** (`checks`) lists only what Apply says it did:
   "Checked against your WorkIt profile" when `verified`, and "Resume
   attached" when a file the form was given answers its resume question

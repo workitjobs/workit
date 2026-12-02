@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing } from "./view.ts";
+import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -624,8 +624,7 @@ test("the done line counts this run's submitted jobs, not the student's earlier 
   assert.equal(submittedLine(view({ tiles: [], items: [job({ tone: "submitted", from: "tracker", id: 9 })] })), "");
 });
 
-test("the how-it-works strip and the live wait say what happens next", () => {
-  assert.match(HOW_IT_WORKS, /you press Submit\. Filled forms wait for you as long as you need\./);
+test("the live wait says what happens next", () => {
   assert.match(WAITING_FOR_SCREEN, /It can take a minute the first time\./);
 });
 

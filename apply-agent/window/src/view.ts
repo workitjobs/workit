@@ -572,9 +572,6 @@ export function headline(v: View): string {
   return `${plural(n, "thing")} for you to do`;
 }
 
-// Start's one-time strip: the whole flow in one line, and that a filled form waits as long as the student needs.
-export const HOW_IT_WORKS = "We fill each form → you check it → you press Submit. Filled forms wait for you as long as you need.";
-
 // The share of the run's submitted jobs worth a line once nothing is left to do: those this run submitted, not the
 // student's earlier ones from WorkIt's tracker. "" when there are none.
 export function submittedLine(v: Pick<View, "applied">): string {

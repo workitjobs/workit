@@ -298,8 +298,8 @@ only Next knows. That call keeps a website wrapper.
   `app.tsx`, the Bridge contract (`bridge.ts`), the mock (`mock.ts`),
   `view.ts`, `words.ts`, `report.tsx` and the window's own tokens.
 - **What differs on purpose** (`apply-window.md`, "What differs from
-  the website": Start applying, Paste a link, the Resume column with no
-  PDF viewer) becomes a prop or a slot of the shared part. It never
+  the website": Start applying, the Resume column with no PDF viewer)
+  becomes a prop or a slot of the shared part. It never
   becomes a second copy.
 
 ### 2.6 The package's rules

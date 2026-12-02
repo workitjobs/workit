@@ -1,9 +1,10 @@
 // Auto Apply, as the website's (frontend/src/app/(seeker)/auto-apply: layout.tsx, auto-apply-tabs.tsx, up-next.tsx):
 // the page's h1 and two tabs, Queue and Application Info (2026-12-01, the user's call; the website's third, Desktop
 // App, is this app). The Queue tab is Up Next with the run in it: every job of the student's once, the forms that wait
-// on them, those being filled, and their queue on WorkIt, under Up Next's toolbar (the search, Paste a Link in Add
-// Jobs' place, then Sort, Status, Company, Match, All Filters and Table Settings) and its picks' bar (Auto Apply,
-// Remove).
+// on them, those being filled, and their queue on WorkIt, under Up Next's toolbar (the search and the view switch,
+// then Sort, Status, Company, Match, All Filters and Table Settings) and its picks' bar (Auto Apply, Remove). No
+// Paste a Link and no how-it-works strip (2026-12-01, the user's call): the website's page has neither, and a link
+// pasted in belongs on the Jobs page, for a job it doesn't list, once that is designed.
 //
 // TWO VIEWS OF THE SAME JOBS (the website's view rule, components/views.tsx): Grid View, the live forms as cards with
 // their pictures (KAN-957's board, every feature kept), and List View, Up Next's table (queue-table.tsx). Both come
@@ -11,7 +12,7 @@
 // jobs with no form yet (Queued, Posting Closed) are the table's rows under the cards. The view picked is kept on this
 // computer and never changes by itself; Grid View comes first, since watching and fixing forms is what the app does
 // that the website can't.
-import { LinkSimpleIcon, ListBulletsIcon, MagnifyingGlassIcon, SquaresFourIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
+import { ListBulletsIcon, MagnifyingGlassIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "../../../frontend/src/shared-ui/button.tsx";
@@ -19,7 +20,6 @@ import { cn } from "../../../frontend/src/shared-ui/cn.ts";
 import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
 import { EmptyState } from "../../../frontend/src/shared-ui/empty-state.tsx";
 import { TrashIcon } from "../../../frontend/src/shared-ui/icons.tsx";
-import { Input } from "../../../frontend/src/shared-ui/input.tsx";
 import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import { PAGE_SEARCH, SearchField } from "../../../frontend/src/shared-ui/search-field.tsx";
 import { SegmentedToggle } from "../../../frontend/src/shared-ui/segmented-control.tsx";
@@ -28,8 +28,8 @@ import { TabButtons } from "../../../frontend/src/shared-ui/tabs.tsx";
 import type { App, UpNext } from "./bridge.ts";
 import { useScreens } from "./live.tsx";
 import { type Acts, FilterRow, JobName, KINDS, More, nameOf, NO_FILTERS, QueueTable, type Row, rowsOf, sortRows, startable, Status, StopAsk, filterRows, linkOf, type Sort, useEnding, useGroupBy } from "./queue-table.tsx";
-import { ChromeNotice, GLYPH, useNow } from "./ui.tsx";
-import { AI_UP, chromeMissing, fixes, HOW_IT_WORKS, joinedWords, LIVE_OPENING, NO_FORM_OPEN, notStarted, STARTING_WAIT, type View } from "./view.ts";
+import { ChromeNotice, useNow } from "./ui.tsx";
+import { AI_UP, chromeMissing, fixes, joinedWords, LIVE_OPENING, NO_FORM_OPEN, notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
 export type Tab = "queue" | "info";
@@ -132,8 +132,6 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   // Start, as the queue screen's was: pressed, it says so in place until the run's board shows (the window's page is
   // loaded again then), or `notStarted` says why it didn't. During a run the links join it instead (Bridge.start), and
   // the toast says how many did.
-  const [pasting, setPasting] = useState(false);
-  const [link, setLink] = useState("");
   const [started, setStarted] = useState(0);
   const [why, setWhy] = useState("");
   const start = (links: string[]) => {
@@ -145,8 +143,6 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
         if (!v.running) return; // the run's own board comes, with the window's page loaded again
         setStarted(0);
         clear();
-        setPasting(false);
-        setLink("");
         say(joinedWords(got));
       },
       (e: Error) => (setStarted(0), setWhy(e.message)),
@@ -165,7 +161,6 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
     }, STARTING_WAIT);
     return () => ((live = false), clearTimeout(timer));
   }, [started, v.running, app]);
-  const pasted = /^https?:\/\/\S+$/.test(link.trim()) ? link.trim() : "";
   const stopped = why || (!v.running && ended);
 
   // Remove, for any rows (the picks' bar, a row's ⋯, Posting Closed's Remove All): a form being filled or held stops
@@ -231,12 +226,10 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
           </Notice>
         )}
         {up instanceof Error && <Notice Icon={WarningIcon}>We couldn't read your Auto Apply queue on WorkIt.</Notice>}
-        {!v.running && <HowItWorks />}
       </div>
 
       {/* Up Next's first row (queue-filters.tsx): the search, then the view switch (the website's segmented toggle
-          with its view glyphs, components/views.tsx) and the page's main action, Paste a Link, filled, in Add Jobs'
-          place: the window can't read saved jobs. */}
+          with its view glyphs, components/views.tsx) where the website has Add Jobs. */}
       <div className="flex flex-wrap items-center gap-3">
         {rows.length > 0 && <SearchField id="queue-search" label="Search the queue" placeholder="Search job or company" value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} enterKeyHint="search" className={PAGE_SEARCH} />}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -249,26 +242,8 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
               { value: "list", label: "List View", icon: <ListBulletsIcon aria-hidden className="size-4" /> },
             ]}
           />
-          {app.start && (
-            <Button size="sm" aria-expanded={pasting} onClick={() => setPasting(!pasting)}>
-              <LinkSimpleIcon aria-hidden className="size-4" />
-              Paste a Link
-            </Button>
-          )}
         </div>
       </div>
-      {pasting && (
-        <form className="mt-3 flex items-center gap-2 rounded-card border border-border-surface bg-panel p-2 shadow-panel" onSubmit={(e) => (e.preventDefault(), pasted && start([pasted]))}>
-          <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste a job posting's link" aria-label="A job posting's link" className="h-9 flex-1" />
-          <Button size="sm" type="submit" disabled={!pasted || !!started}>
-            <LightningRoundedIcon aria-hidden className="size-4" />
-            {started ? "Starting…" : "Auto Apply"}
-          </Button>
-          <Button variant="ghost" size="sm" type="button" onClick={() => (setPasting(false), setLink(""))}>
-            Cancel
-          </Button>
-        </form>
-      )}
       {/* Up Next's second row, and the picks' bar over it. */}
       {rows.length > 0 && (
         <FilterRow
@@ -428,33 +403,5 @@ function Tile({ row, screen, ...acts }: Acts & { row: Row; screen?: string }) {
         </div>
       )}
     </li>
-  );
-}
-
-// A one-time strip: how it works, until the student dismisses it. Remembered in this browser only, as a convenience:
-// where storage fails (a private window), it shows again.
-const SEEN = "apply.how-it-works.seen";
-function HowItWorks() {
-  const [seen, setSeen] = useState(() => {
-    try {
-      return localStorage.getItem(SEEN) === "1";
-    } catch {
-      return false;
-    }
-  });
-  if (seen) return null;
-  const dismiss = () => {
-    setSeen(true);
-    try {
-      localStorage.setItem(SEEN, "1");
-    } catch {}
-  };
-  return (
-    <div role="note" className="flex items-start gap-3 rounded-card border border-border-surface bg-panel py-2 pr-2 pl-4 text-ink-muted">
-      <p className="flex-1 py-1.5">{HOW_IT_WORKS}</p>
-      <button onClick={dismiss} aria-label="Dismiss how it works" className={GLYPH}>
-        <XIcon className="size-4" />
-      </button>
-    </div>
   );
 }

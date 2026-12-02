@@ -122,14 +122,14 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         assert first_run.is_visible("text=Try Again") and not first_run.is_visible("text=Set Up")
         assert "Now: Turn on Developer mode." in first_run.text_content("details")  # folded, still there
         rail(queue, "Jobs").click(timeout=5000)
-        # The queue and a pasted link are Auto Apply's Queue tab (progress.tsx): a queued job's box picks it, and the
-        # picks' bar starts them.
+        # The queue is Auto Apply's Queue tab (progress.tsx): a queued job's box picks it, and the picks' bar starts
+        # them. Fault: a Paste a Link button or a how-it-works strip, which the website's page has neither of.
         rail(queue, "Auto Apply").click(timeout=5000)
         queue.get_by_label("Select Acme, Intern").check(timeout=5000)
-        assert queue.get_by_role("toolbar", name="1 selected").is_visible()
-        queue.get_by_role("button", name="Paste a Link").click()
-        queue.get_by_label("A job posting's link").fill("https://jobs.lever.co/acme/2")
-        assert queue.locator("form").get_by_role("button", name="Auto Apply").is_enabled()
+        picks = queue.get_by_role("toolbar", name="1 selected")
+        assert picks.get_by_role("button", name="Auto Apply").is_enabled()
+        assert not queue.get_by_role("button", name="Paste a Link").count()
+        assert not queue.get_by_text("We fill each form").count()
         # The Usage cap in words, never in tokens.
         queue.get_by_role("progressbar", name="Today's AI Usage").hover(timeout=5000)  # the top bar's meter
         queue.wait_for_selector("text=You're close to today's limit.", timeout=5000)
