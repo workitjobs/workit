@@ -8,8 +8,27 @@ import { Figure, Now } from "../now";
 import { SCRAPE_SECTIONS } from "../pages";
 
 /** A share as a percent with one decimal: "2.0%". */
-const percent = (part: number, whole: number) =>
+export const percent = (part: number, whole: number) =>
   whole === 0 ? "–" : `${((part / whole) * 100).toFixed(1)}%`;
+
+/** The period's sums the opening shows: reads done and failed, and new jobs. */
+export function sumsOf(data: ScrapeHealth) {
+  const sum = (key: "done" | "failed" | "new_jobs") => data.days.reduce((n, d) => n + d[key], 0);
+  return { done: sum("done"), failed: sum("failed"), newJobs: sum("new_jobs") };
+}
+
+/** The worker's and the queue's facts now, as label and value. */
+export function factsOf(data: ScrapeHealth) {
+  const { boards } = data;
+  return {
+    lastImport: data.last_import_at ? `${when(data.last_import_at)} UTC` : "Never",
+    stale: count(boards.stale),
+    resting: count(boards.resting),
+    pending: count(boards.pending),
+    claimed: count(boards.claimed),
+    oldest: boards.oldest_pending_at ? `${when(boards.oldest_pending_at)} UTC` : "None",
+  };
+}
 
 /**
  * Scrape Health's opening (KAN-879, redrawn in KAN-1010): whether the

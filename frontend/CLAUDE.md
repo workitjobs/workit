@@ -3945,6 +3945,15 @@ user found it dense and "AI-ish". What was wrong, measured, and what to do:
 **Every admin page has this look since KAN-1010** (2026-12-01, the user's
 ask: "critique everything as a design engineer"):
 
+**Being redrawn (draft, 2026-12-01):** the user found the near-white
+ground and the card-less numbers below ugly, and the 40px lead out of
+scale. Two directions are drawn on Scrape Health alone
+(`scrape-health/draft-looks.tsx`, `?look=a` or `?look=b`, a switch at the
+window's foot): A, a `bg-well` ground with the status and its facts in a
+card over Home's `StatTile`s; B, a white ground with every card on its
+hairline and one summary card. The pick replaces the `Now` row below on
+every page and deletes the draft.
+
 - **Each page opens with `Now`** (`admin/now.tsx`): a glyph, a title and a
   reason in one line, then labelled numbers on the ground, the first
   leading, and on Scrape Health the facts in columns (`facts`: the last

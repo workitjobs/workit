@@ -72,24 +72,10 @@ export function Now({
    */
   facts?: { label: string; value: string }[];
 }) {
-  const look = level && LEVELS[level];
   return (
     <section id={id} aria-labelledby={`${id}-title`} className={FIRST_SECTION_TARGET}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {look && (
-          <span
-            className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-full",
-              look.chip,
-            )}
-          >
-            {Icon ? (
-              <Icon size={18} weight="fill" aria-hidden />
-            ) : (
-              <look.Icon size={18} weight={look.weight} aria-hidden />
-            )}
-          </span>
-        )}
+        {level && <StateGlyph level={level} icon={Icon} />}
         <h2 id={`${id}-title`} className="text-title text-ink">
           {title}
         </h2>
@@ -149,5 +135,21 @@ export function Figure({
         {unit && <span className="text-body text-ink-muted whitespace-nowrap">{unit}</span>}
       </dd>
     </div>
+  );
+}
+
+/** A level's glyph in its round chip, or the page's own glyph for it (`icon`). */
+export function StateGlyph({ level, icon: Icon }: { level: Level; icon?: Glyph }) {
+  const look = LEVELS[level];
+  return (
+    <span
+      className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", look.chip)}
+    >
+      {Icon ? (
+        <Icon size={18} weight="fill" aria-hidden />
+      ) : (
+        <look.Icon size={18} weight={look.weight} aria-hidden />
+      )}
+    </span>
   );
 }
