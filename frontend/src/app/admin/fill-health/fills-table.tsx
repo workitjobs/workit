@@ -13,7 +13,7 @@ import {
   NO_FILL_FILTERS,
   percent,
 } from "@/lib/fill-health";
-import { systemName, type Window, windowHref } from "@/lib/scrape-status";
+import { dayLabel, systemName, type Window, windowHref } from "@/lib/scrape-status";
 
 import { count } from "../format";
 import { FILL_SECTIONS } from "../pages";
@@ -77,9 +77,15 @@ export function FillsTable({
   };
   const shown = rows.filter((r) => matchesFilters(r, held)).toSorted(bySort(sort));
 
+  // Nothing to filter: the opening line says there are no fills, so the table draws
+  // nothing, where four filters stood over a line saying it again (KAN-1010). An engine
+  // version in the address keeps the filters, so its pick can be undone here.
+  if (rows.length === 0 && !version) return null;
+
   return (
     <Panel section={FILL_SECTIONS.fills} bodyClassName="p-0">
-      <div className="border-border-subtle flex flex-wrap items-end gap-4 border-b px-5 py-4">
+      {/* Two equal columns on a phone: four fields at their own widths stacked ragged. */}
+      <div className="border-border-subtle flex flex-wrap items-end gap-4 border-b px-5 py-4 max-sm:grid max-sm:grid-cols-2 max-sm:gap-3">
         <SelectField
           id="fills-system"
           label="Job System"
@@ -89,7 +95,7 @@ export function FillsTable({
             { value: ALL_FILLS, label: "All Job Systems" },
             ...systems.map((s) => ({ value: s, label: systemName(s) })),
           ]}
-          className="w-48"
+          className="w-48 max-sm:w-full"
         />
         <SelectField
           id="fills-needs-you"
@@ -97,7 +103,7 @@ export function FillsTable({
           value={filters.needsYou}
           onValueChange={(needsYou) => setFilters({ ...filters, needsYou })}
           options={NEEDS_YOU}
-          className="w-44"
+          className="w-44 max-sm:w-full"
         />
         <SelectField
           id="fills-errors"
@@ -110,7 +116,7 @@ export function FillsTable({
             { value: "none", label: "No Errors" },
             ...errorNames.map((name) => ({ value: `name:${name}`, label: name })),
           ]}
-          className="w-52"
+          className="w-52 max-sm:w-full"
         />
         <SelectField
           id="fills-version"
@@ -124,16 +130,19 @@ export function FillsTable({
             )
           }
           options={[{ value: ALL_FILLS, label: "All Versions" }, ...versions]}
-          className="w-52"
+          className="w-52 max-sm:w-full"
         />
-        <p className="text-note text-ink-meta ml-auto pb-2" aria-live="polite">
+        <p
+          className="text-note text-ink-meta ml-auto pb-2 max-sm:col-span-2 max-sm:ml-0 max-sm:pb-0"
+          aria-live="polite"
+        >
           Showing {shown.length} of {rows.length} rows
         </p>
       </div>
       {shown.length === 0 ? (
         <p className="text-body text-ink-muted p-5">
           {rows.length === 0
-            ? "No fills in this period. Move the period back, or pick a longer one."
+            ? "No fills with this engine version in this period."
             : "No fills match these filters."}
         </p>
       ) : (
@@ -151,7 +160,7 @@ export function FillsTable({
                   key={`${r.day}:${r.job_system}`}
                   className="border-border-subtle text-ink border-b align-top last:border-b-0"
                 >
-                  <td className={cn(TD, "whitespace-nowrap")}>{r.day}</td>
+                  <td className={cn(TD, "whitespace-nowrap")}>{dayLabel(r.day)}</td>
                   <td className={cn(TD, "font-medium")}>{systemName(r.job_system)}</td>
                   <td className={cn(TD, "text-right tabular-nums")}>{count(r.fills)}</td>
                   <td className={cn(TD, "text-right tabular-nums")}>{percent(r.clean_share)}</td>
@@ -160,13 +169,15 @@ export function FillsTable({
                     {r.top_errors.length === 0 ? (
                       <span className="text-ink-meta">None</span>
                     ) : (
-                      <span className="flex flex-wrap gap-1.5">
+                      // A name and its count in red, never a pill: a pill per error made
+                      // the column a stripe of alarms (KAN-1010).
+                      <span className="flex flex-wrap gap-x-4 gap-y-1">
                         {r.top_errors.map((e) => (
-                          <span
-                            key={e.name}
-                            className="bg-danger-tint text-danger text-note rounded-full px-2 py-0.5 whitespace-nowrap tabular-nums"
-                          >
-                            {e.name} {count(e.count)}
+                          <span key={e.name} className="whitespace-nowrap">
+                            {e.name}{" "}
+                            <span className="text-danger font-medium tabular-nums">
+                              {count(e.count)}
+                            </span>
                           </span>
                         ))}
                       </span>

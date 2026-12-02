@@ -36,7 +36,9 @@ export type Series = { label: string; swatch: string };
  * count is a button: its numbers show in a tooltip on hover and on keyboard
  * focus, and its name says them to a screen reader. The figure's caption
  * sums the window. The page's period sets its days; it has no controls of
- * its own, and its header is the one place the days in view are written.
+ * its own. The axis under it names the first, middle and last days, so the
+ * header says only that they are UTC days: it also wrote the range ("Oct 29
+ * to Nov 27"), the axis's dates a second time (KAN-1010).
  *
  * A column has a 2px floor (`min-h-0.5`): 3 failed reads on a 5,000 axis
  * drew 0.13px, so a day with failures showed no red.
@@ -77,7 +79,7 @@ export function DayColumns({
     <Panel
       section={section}
       className={className}
-      action={<span className="text-note text-ink-meta">{range} (UTC)</span>}
+      action={<span className="text-note text-ink-meta">Days in UTC</span>}
     >
       <figure className="flex h-full flex-col">
         <figcaption className="sr-only">
@@ -135,13 +137,16 @@ export function DayColumns({
           <span>{label(dates[Math.floor(dates.length / 2)])}</span>
           <span>{label(dates[dates.length - 1])}</span>
         </div>
-        <div className="text-note text-ink-muted mt-4 flex flex-wrap justify-center gap-5">
-          {series.map((s) => (
-            <Key key={s.label} swatch={s.swatch}>
-              {s.label}
-            </Key>
-          ))}
-        </div>
+        {/* A key only for a stack: one series is named by the card's title. */}
+        {series.length > 1 && (
+          <div className="text-note text-ink-muted mt-4 flex flex-wrap justify-center gap-5">
+            {series.map((s) => (
+              <Key key={s.label} swatch={s.swatch}>
+                {s.label}
+              </Key>
+            ))}
+          </div>
+        )}
       </figure>
     </Panel>
   );

@@ -1,18 +1,18 @@
 import {
   BracketsCurlyIcon,
-  CheckCircleIcon,
   ClockIcon,
   CloudSlashIcon,
+  FileTextIcon,
   FileXIcon,
+  GaugeIcon,
   HourglassMediumIcon,
-  MinusCircleIcon,
   QuestionIcon,
   TextStrikethroughIcon,
-  WarningCircleIcon,
-  WarningIcon,
+  TimerIcon,
 } from "@phosphor-icons/react/ssr";
 import type { ComponentType } from "react";
 
+import { SparkleIcon } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import {
   dollars,
@@ -28,7 +28,8 @@ import { dayLabel } from "@/lib/scrape-status";
 
 import { DayColumns, type Series } from "../day-columns";
 import { count } from "../format";
-import { FIRST_SECTION_TARGET, READING_SECTIONS } from "../pages";
+import { Summary } from "../summary";
+import { READING_SECTIONS } from "../pages";
 import { Panel, TD, TH } from "../panel";
 
 /**
@@ -50,86 +51,40 @@ type Glyph = ComponentType<{
   "aria-hidden"?: boolean;
 }>;
 
-/** Each level's glyph and chip. The glyph and the title say the level, so it is never colour alone. */
-const LEVELS: Record<Status["level"], { Icon: Glyph; chip: string }> = {
-  red: { Icon: WarningIcon, chip: "bg-danger-tint text-danger" },
-  amber: { Icon: WarningCircleIcon, chip: "bg-warning-tint text-warning" },
-  green: { Icon: CheckCircleIcon, chip: "bg-positive-tint text-positive-ink" },
-  none: { Icon: MinusCircleIcon, chip: "bg-well text-ink-meta" },
-};
-
 /**
- * One number of the first row: its label over the figure, a rule at its left
- * from the second on. The lead is `text-hero` (40px) and the rest
- * `text-heading` (26px): at 40px beside 36px the four read as equal, so the
- * lead did not lead. Each is a subgrid over the row's two tracks, labels in
- * one and figures in the other, and the figures sit on one baseline, which
- * two sizes side by side need.
- */
-function Figure({
-  label,
-  value,
-  unit,
-  lead = false,
-}: {
-  label: string;
-  value: string;
-  /** Body text beside the figure: "of 100", "s". */
-  unit?: string;
-  lead?: boolean;
-}) {
-  return (
-    <div className="@3xl/main:border-border-surface row-span-2 grid grid-rows-subgrid gap-y-1 @3xl/main:border-l @3xl/main:pl-8 @3xl/main:first:border-l-0 @3xl/main:first:pl-0">
-      <dt className="text-label text-ink-meta">{label}</dt>
-      <dd className="flex items-baseline gap-1.5 self-baseline">
-        <span
-          className={cn("text-ink font-medium tabular-nums", lead ? "text-hero" : "text-heading")}
-        >
-          {value}
-        </span>
-        {unit && <span className="text-body text-ink-muted">{unit}</span>}
-      </dd>
-    </div>
-  );
-}
-
-/**
- * The page's answer and its four numbers, on the page's ground with no box:
- * the share AI read leads, since it is what the page is opened for.
+ * The page's summary card (`../summary.tsx`): its answer, then the share AI
+ * read first, since it is what the page is opened for. A period with no
+ * readings draws the line alone: four zeros would say it again.
  */
 export function Now({ status, health }: { status: Status; health: ReadingHealth }) {
   const { ai, all } = readingTotals(health.days);
-  const { Icon, chip } = LEVELS[status.level];
   return (
-    <section
+    <Summary
       id={READING_SECTIONS.status.id}
-      aria-labelledby="reading-status"
-      className={FIRST_SECTION_TARGET}
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", chip)}>
-          <Icon size={18} weight="fill" aria-hidden />
-        </span>
-        <h2 id="reading-status" className="text-title text-ink">
-          {status.title}
-        </h2>
-        <p className="text-body text-ink-muted">{status.reason}</p>
-      </div>
-      <dl className="mt-6 grid grid-cols-2 gap-x-8 gap-y-6 @3xl/main:grid-cols-4">
-        <Figure lead label="Read by AI" value={share(ai, all)} />
-        <Figure label="Readings" value={count(all)} />
-        <Figure
-          label="AI Readings Today"
-          value={count(health.today.used)}
-          unit={`of ${count(health.today.cap)}`}
-        />
-        <Figure
-          label="Median AI Reading Time"
-          value={health.median_seconds === null ? "–" : health.median_seconds.toFixed(1)}
-          unit={health.median_seconds === null ? undefined : "s"}
-        />
-      </dl>
-    </section>
+      level={status.level}
+      title={status.title}
+      reason={status.reason}
+      figures={
+        all > 0
+          ? [
+              { label: "Read by AI", value: share(ai, all), Icon: SparkleIcon },
+              { label: "Readings", value: count(all), Icon: FileTextIcon },
+              {
+                label: "AI Readings Today",
+                value: count(health.today.used),
+                unit: `of ${count(health.today.cap)}`,
+                Icon: GaugeIcon,
+              },
+              {
+                label: "Median AI Reading Time",
+                value: health.median_seconds === null ? "–" : health.median_seconds.toFixed(1),
+                unit: health.median_seconds === null ? undefined : "s",
+                Icon: TimerIcon,
+              },
+            ]
+          : undefined
+      }
+    />
   );
 }
 
@@ -249,7 +204,9 @@ export function Accuracy({
       ) : (
         <>
           <p className="text-label text-ink-meta">Combined Reading (Saved)</p>
-          <p className="text-hero text-ink mt-1 font-medium tabular-nums">
+          {/* The page's one figure size (`../summary.tsx`): at 40px it was the largest
+              number on the page, in a card that is not the page's answer. */}
+          <p className="text-heading text-ink mt-1 font-medium tabular-nums">
             {run.combined.toFixed(1)}%
           </p>
           <dl className="border-border-subtle mt-5 border-t">

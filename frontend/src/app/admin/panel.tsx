@@ -11,11 +11,12 @@ import { type AdminSection, SECTION_TARGET } from "./pages";
  * `SectionHeading`, over a rule, then the body. Every section of an admin
  * page is one, 16px from the next.
  *
- * It is the `tile` tone, as Home's sections and the stat tiles beside it
- * are: no outline, set apart by `--shadow-tile`, the 20px corner. It was the
- * default card (an outline over `--shadow-panel`, a 1px halo), so on one
- * page the tiles stood up from the ground and the cards under them lay
- * flat, and the user asked for a shadow on every box.
+ * FLAT ON ITS HAIRLINE (KAN-1010): the default card, its `border-surface`
+ * edge and 10px corner, with no shadow, on the white ground. It was the
+ * `tile` tone (no outline, `--shadow-tile`, the 20px corner) on the
+ * near-white ground from 2026-11-19, at the user's ask for a shadow on every
+ * box; on 2026-12-01 the user found that ground ugly and picked a white
+ * page of flat cards over it, drawn on the real page beside the tiles.
  *
  * It takes its `section` from `./pages.ts`, never a title of its own: the
  * section's label is the card's title and its id is the card's, so the
@@ -40,8 +41,8 @@ export function Panel({
   return (
     <Card
       as="section"
-      tone="tile"
       padding="none"
+      elevated={false}
       id={section.id}
       aria-labelledby={titleId}
       className={cn("flex flex-col", SECTION_TARGET, className)}

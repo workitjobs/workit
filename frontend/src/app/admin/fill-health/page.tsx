@@ -1,21 +1,18 @@
 import type { Metadata } from "next";
 
-import { cn } from "@/lib/cn";
 import { versionOf } from "@/lib/fill-health";
 import { getFillHealth } from "@/lib/fill-report-queries";
-import { datesOf, HISTORY, windowOf } from "@/lib/scrape-status";
+import { HISTORY, windowOf } from "@/lib/scrape-status";
 
-import { ADMIN_FRAME } from "../panel";
 import { refuse } from "../refuse";
-import { WindowControls } from "../scrape-health/window-controls";
-import { FillsTable } from "./fills-table";
-import { FillMetrics } from "./metrics";
+import { FillView } from "./view";
 
 export const metadata: Metadata = { title: "Fill Health" };
 
 /**
- * Fill numbers (KAN-476), the admins' page: how the extension's fills went.
- * Metrics counts the window's fills, all of them and per job system. Fills
+ * Fill numbers (KAN-476), the admins' page: how the extension's fills went,
+ * drawn by `./view.tsx`. Its opening counts the window's fills, all of
+ * them and per job system. Fills
  * is the table per job system per day (UTC): fills, the share with no
  * failed field, the share of fields left needing the student, and the top
  * error names. A job system that breaks shows as its No Failed Field share
@@ -39,29 +36,5 @@ export default async function FillHealthPage({ searchParams }: PageProps<"/admin
 
   // The API has no read time, so the newest day is today (UTC).
   const today = new Date().toISOString().slice(0, 10);
-  const dates = datesOf(window, today);
-  const rows = data.rows.filter((r) => r.day >= dates[0] && r.day <= dates[dates.length - 1]);
-
-  return (
-    <main className={cn("@container/main", ADMIN_FRAME)}>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-heading text-ink">Fill Health</h1>
-          <p className="text-note text-ink-meta mt-1">
-            How the extension&apos;s fills went. Counts only, never answers.
-          </p>
-        </div>
-        <WindowControls
-          window={window}
-          path="/admin/fill-health"
-          keep={{ engine_version: version }}
-        />
-      </div>
-
-      <div className="mt-6 flex flex-col gap-4">
-        <FillMetrics rows={rows} />
-        <FillsTable rows={rows} versions={data.engine_versions} version={version} window={window} />
-      </div>
-    </main>
-  );
+  return <FillView data={data} window={window} version={version} today={today} />;
 }

@@ -8,7 +8,6 @@ import { SelectField } from "@/components/ui/select-field";
 import { Tip } from "@/components/ui/tip";
 import { cn } from "@/lib/cn";
 import { type RecentReading, reasonOf, routeName } from "@/lib/resume-reading";
-import { dayLabel } from "@/lib/scrape-status";
 
 import { count, when } from "../format";
 import { READING_SECTIONS } from "../pages";
@@ -134,9 +133,7 @@ export function ReadingsTable({ rows }: { rows: RecentReading[] }) {
                     key={`${r.at}:${r.account}:${r.route}`}
                     className="border-border-subtle text-ink border-b last:border-b-0"
                   >
-                    <td className={cn(TD, "whitespace-nowrap tabular-nums")}>
-                      {dayLabel(r.at.slice(0, 10))} {when(r.at).slice(11)}
-                    </td>
+                    <td className={cn(TD, "whitespace-nowrap tabular-nums")}>{when(r.at)}</td>
                     <td className={TD}>
                       <AccountId id={r.account} />
                     </td>
