@@ -328,7 +328,8 @@ them. `apply.plain.tile.PortFrames` is their frame source for the same
   works on a plain Worker).
 - **Never take Lisul's focus.** On the Mac, plain Workers start with `open -g -n`
   (`launcher.start_in_background`; on Windows and Linux, the binary itself as a
-  plain background process, W4) with `--no-startup-window`, then the
+  plain background process, W4) with `--no-startup-window` (on Windows with
+  `--keep-alive-for-test` too, or that Chrome quits at once: KAN-973), then the
   extension opens the window unfocused (`windows.create`), 1280 x 900 (readable at 100%),
   shrunk to the main screen's visible area, at its top-left corner. Only his Show brings one forward. Tests share one Worker and
   stop it when they end. A Chrome that comes forward on its own (a launch, a

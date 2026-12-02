@@ -734,9 +734,10 @@ block shows just the photo). Help joins them once its page has guides
 (`HELP_LIVE`, KAN-826). A "N New Roles Since Yesterday" pill used to sit
 beside it from xl; it was removed as a distraction, along with the
 `/jobs?limit=500` fetch it made on every page.
-The greeting is Home's heading, and the resume nudge is the profile
-strength card at the panel's foot (`(seeker)/profile-strength.tsx`), which
-counts only steps the API can see. Only messages backed by real data belong in
+The greeting is Home's heading. The panel's foot had a profile strength
+card (a Setup ring on the rail: upload a resume, add a photo) until
+2026-11-30, when the team removed it; the resume nudge is the Jobs page's
+bank prompt (`(seeker)/jobs/bank-prompt.tsx`). Only messages backed by real data belong in
 the bar — deadlines go first once the tracker has a backend, and not before.
 The seeker panel holds only the search (Home, Jobs, Auto Apply,
 Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
@@ -759,8 +760,7 @@ the phone's sheet shows the same one: until 2026-11-05 the sheet showed
 longer names ("Applications Tracker"), two sets for one app. Page titles,
 the bar's title and Back links use the same names. The rail's icons draw a
 lighter line than the app's other icons (about 1.7px against 2px), which
-read heavy at 24px. The logo is the mark alone, in a 64px header. The
-profile strength card is a ring tile named Setup there. Below md it is
+read heavy at 24px. The logo is the mark alone, in a 64px header. Below md it is
 shadcn's sheet, with an icon beside each full name. `RailSidebarProvider`
 (`app-sidebar.tsx`) holds shadcn's provider open, so the bar's toggle shows
 below md only and opens the sheet. **The phone bar holds the toggle, the
@@ -1794,7 +1794,9 @@ focus, invalid and disabled instead, since it has no hover look. A change
 that adds or alters a state edits the kit row in the same change.
 
 Tailwind v4 is configured entirely in `src/app/globals.css` via `@theme static`
-— there is no `tailwind.config.js`. Add design tokens there. The file also
+— there is no `tailwind.config.js`. The design tokens are in
+`src/shared-ui/tokens.css`, which `globals.css` imports and WorkIt Auto Apply's
+window imports too (KAN-944): add design tokens there. The file also
 records two open questions for whoever owns the mockups: the login and app
 screens disagree about which hex is a page and which is a card, and the board's
 grey "Applied" chip may or may not be a second chip token.

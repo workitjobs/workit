@@ -721,6 +721,35 @@ Find files with a directory listing; these are the rules for where code goes.
   choice) and the top 3 error names, plus the
   period's engine versions for the filter. A job system that breaks shows
   as its `clean_share` dropping that day. Tests: `tests/test_fill_events.py`.
+- **Resume reading for admins** (KAN-953, `routers/resume_reading.py` over
+  `queries/resume_readings.py`'s `reading_health`): `GET
+  /admin/resume-reading?days=` behind `get_admin`, as `/admin/fill-health`.
+  For the last `days` days (UTC), today included, it answers the reading
+  log's rows as counts: per day by reader, why the parser's reading was
+  saved (most first), the model readings' median time, each model that
+  replied with its readings, median time and tokens, today's AI readings
+  against the day's limit (the pool row of `ai_usage_counters` for
+  `parsing`, and `ai_daily_pool * ai_parsing_share`), and the newest 50
+  readings. **Nothing of a student but the account id leaves it**: the log
+  holds no resume text, and the test checks the answer for the student's
+  name and email. **It keeps no answer in memory** (the scraper's route
+  does): the log is small and every period is its own read, since a median
+  cannot be cut from a longer period's answer. **A model's cost is its
+  tokens at `MODEL_PRICES`** (`Settings.prices`: JSON, a model's name to
+  its input and output dollars a million tokens; `docs/secrets.md`), null
+  for a model with no price: WorkIt's free tiers charge nothing, so the
+  page shows what the same readings would cost on a paid plan. A value
+  that is not that JSON is no prices, never an error. A new API setting
+  also joins `FORWARDED` in `cloudflare/src/index.ts`, or the container
+  never sees it. **`accuracy` is the newest run in
+  `data/reading_scores.json`** (`services/reading_scores.py`): a committed
+  record of the scoring runs the team keeps (KAN-900's
+  `app.scripts.reading_score`), totals only, so a run on real resumes is
+  safe to commit. A file, not a table, because a score belongs to the code
+  it scored: a new one reaches the page when its change deploys. The first
+  run was copied in by hand from KAN-900's notes; the scoring command does
+  not write the file yet (KAN-954). Tests:
+  `tests/test_resume_reading_health.py`.
 - **The scraper's health for admins** (KAN-879, `routers/scrape_health.py`
   over `queries/scrape_health.py`): `GET /admin/scrape-health?days=`
   behind `get_admin`, as `/admin/fill-health`. It answers the enabled
@@ -1321,7 +1350,9 @@ Find files with a directory listing; these are the rules for where code goes.
   `resume_readings`, `app/models/CLAUDE.md`): `read_upload` writes the
   route, the reader, the reason `read_resume` gives for saving the
   parser's reading (`Reading.reason`), the time, the counts and the model's
-  fields the check dropped (`checked_drafts`, `unbacked_skills`), never the
+  fields the check dropped (`checked_drafts`, `unbacked_skills`), the model
+  that replied and its tokens (KAN-955: `complete_json`'s `answered`,
+  through `Reading.model`, `input_tokens` and `output_tokens`), never the
   text, with the use, so a failed save keeps neither; the reason changes
   nothing the reading saves. `app.scripts.reading_report` counts them by
   day, reader and reason (KAN-806 needs those numbers). Tests:
@@ -2378,6 +2409,16 @@ go then. A change needs to work on Cloudflare only.
   and reached `main` before the code did (the KAN-888 group's migrations).
   The bank job runs none of the reading code and never reads the table,
   so it needs no pull or restart for it.
+- **Apply `4c07869c8bf9` (`resume_readings.model`, `input_tokens`,
+  `output_tokens`, KAN-955) before the deploy that writes them.** The row
+  each reading adds names the three columns, so deployed first, every
+  upload, parse preview, Import Updated Resume and Import Again answers
+  500. All three are nullable and old code never names them, so applying
+  it early is safe. The bank job needs no pull or restart for it either.
+  It sits on `c3f9a1d27b6e` (W11's drop of `fill_answers`). It sat on
+  `b3e7a1c9d452` until main's `b7e4c2a9d816` took that parent
+  (2026-11-30): two revisions on one parent made two heads. It was not
+  applied anywhere then, so the move was safe.
 - **Apply `e6a2c8f4b015` (`bank_skills.position`, KAN-816) before the
   deploy that maps it.** The model selects the column with every skill and
   `load_bank` orders by it, so deployed first, `GET /bank`, uploads,

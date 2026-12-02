@@ -14,14 +14,13 @@ Architecture (plan rev 2):
 from __future__ import annotations
 
 import asyncio
-import concurrent.futures
 import datetime
 import logging
 import time
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from workit_scraper import providers
 from workit_scraper.board_read import BoardRead, ReadStatus, read_board
@@ -34,14 +33,21 @@ from app.models.job_roles import Job_Role
 from app.models.locations import Country, State
 from app.schemas.jobs import JobListing
 from app.scraper.closures import (
+    bulk_update_sources,
     detect_and_close,
-    update_sources,
+    touch_unchanged_sources,
+)
+from app.scraper.descriptions import (
+    _experience_level,
+    _job_type,
+    _work_style,
+    fetch_descriptions,
 )
 from app.scraper.schedules import (
     advance_fingerprint,
     advance_reads,
-    record_failure,
-    record_missing,
+    bulk_record_failure,
+    bulk_record_missing,
     release_lease,
     renew_lease,
     select_due_from_rows,
@@ -54,22 +60,19 @@ from app.services.role_resolver import RoleResolver
 
 logger = logging.getLogger(__name__)
 
-# Same work_style mapping as feed.py.
-_WORK_STYLE = {"Remote": "remote", "Hybrid": "hybrid", "On site": "onsite"}
 
 # A board returning more listings than this is treated as failed.
 MAX_BOARD_LISTINGS = 5000
 
-# Phase 2: description enrichment.
-MAX_DESCRIPTIONS_PER_CYCLE = 500
-DESCRIPTION_BATCH_SIZE = 50
-DESCRIPTION_WORKERS = 8
 BOARD_WORKERS = 4
-MAX_DESCRIPTION_ATTEMPTS = 3
 
 # Batch writer (D7).
 BATCH_BOARDS = 50
 BATCH_SECONDS = 60
+
+# Transient errors worth one retry in _reader.
+TRANSIENT_RETRY_DELAY = 2.0
+_TRANSIENT_REASONS = frozenset({"timeout", "connection", "incomplete"})
 
 # Sentinel value placed on the results queue after all readers finish.
 _SENTINEL = object()
@@ -148,31 +151,6 @@ def job_to_listing(job, company: str) -> JobListing:
     )
 
 
-def _experience_level(facts) -> str | None:
-    if facts is None:
-        return None
-    jt = facts.job_type
-    if jt is None:
-        return None
-    if jt == "internship":
-        return "student"
-    return "new_grad"
-
-
-def _job_type(facts) -> str | None:
-    if facts is None:
-        return None
-    return facts.job_type
-
-
-def _work_style(job, facts) -> str | None:
-    # The job-level work_style (from the listing, e.g. Rippling) takes priority.
-    ws = job.work_style
-    if ws:
-        return _WORK_STYLE.get(ws)
-    if facts and facts.work_style:
-        return _WORK_STYLE.get(facts.work_style)
-    return None
 
 
 # ---------------------------------------------------------------------------
@@ -195,7 +173,7 @@ async def _reader(
         started_at = datetime.datetime.now(tz=datetime.UTC)
         provider = PROVIDERS.get(schedule.ats)
         if provider is None:
-            results.put_nowait(_Read(
+            await results.put(_Read(
                 schedule=schedule,
                 status="failed",
                 error=f"unknown provider: {schedule.ats}",
@@ -205,26 +183,54 @@ async def _reader(
             continue
 
         board = Board(schedule.ats, schedule.token, schedule.company)
-        try:
-            result, jobs, boards_s = await asyncio.to_thread(
-                read_board_listing, board, robots
-            )
-        except Exception as exc:
-            results.put_nowait(_Read(
-                schedule=schedule,
-                status="failed",
-                error=str(exc)[:200],
-                boards_s=0.0,
-                started_at=started_at,
-                finished_at=datetime.datetime.now(tz=datetime.UTC),
-            ))
-            continue
+
+        # Read the board, retrying once on transient errors (timeout,
+        # connection reset, incomplete page).
+        result = jobs = boards_s = error = None
+        for attempt in range(2):
+            try:
+                result, jobs, boards_s = await asyncio.to_thread(
+                    read_board_listing, board, robots
+                )
+                error = None
+            except Exception as exc:
+                result, jobs, boards_s, error = None, None, 0.0, str(exc)[:200]
+
+            # Decide whether to retry.
+            if attempt == 0:
+                is_transient = False
+                if error is not None:
+                    # Python-level exception: check the message.
+                    is_transient = any(t in error.lower() for t in _TRANSIENT_REASONS)
+                elif result is not None and result.status is ReadStatus.FAILED:
+                    is_transient = result.reason in _TRANSIENT_REASONS
+
+                if is_transient:
+                    logger.info(
+                        "Board %s/%s: transient failure, retrying in %.0fs",
+                        schedule.ats, schedule.token, TRANSIENT_RETRY_DELAY,
+                    )
+                    await asyncio.sleep(TRANSIENT_RETRY_DELAY)
+                    continue
+            break
 
         finished_at = datetime.datetime.now(tz=datetime.UTC)
 
+        # Exception on both attempts.
+        if error is not None:
+            await results.put(_Read(
+                schedule=schedule,
+                status="failed",
+                error=error,
+                boards_s=boards_s or 0.0,
+                started_at=started_at,
+                finished_at=finished_at,
+            ))
+            continue
+
         if result.status is ReadStatus.MISSING:
             logger.info("Board %s/%s: not found", schedule.ats, schedule.token)
-            results.put_nowait(_Read(
+            await results.put(_Read(
                 schedule=schedule,
                 status="missing",
                 boards_s=boards_s,
@@ -234,14 +240,14 @@ async def _reader(
             continue
 
         if result.status is not ReadStatus.OK:
-            error = f"{result.reason}: {result.error}" if result.error else result.reason
+            reason = f"{result.reason}: {result.error}" if result.error else result.reason
             logger.warning(
-                "Board %s/%s unread: %s", schedule.ats, schedule.token, error
+                "Board %s/%s unread: %s", schedule.ats, schedule.token, reason
             )
-            results.put_nowait(_Read(
+            await results.put(_Read(
                 schedule=schedule,
                 status="failed",
-                error=error,
+                error=reason,
                 boards_s=boards_s,
                 started_at=started_at,
                 finished_at=finished_at,
@@ -253,7 +259,7 @@ async def _reader(
         if len(listings) > MAX_BOARD_LISTINGS:
             error = f"oversized: {len(listings)} listings (max {MAX_BOARD_LISTINGS})"
             logger.warning("Board %s/%s: %s", schedule.ats, schedule.token, error)
-            results.put_nowait(_Read(
+            await results.put(_Read(
                 schedule=schedule,
                 status="failed",
                 error=error,
@@ -296,7 +302,7 @@ async def _reader(
             " [unchanged]" if unchanged else "",
         )
 
-        results.put_nowait(_Read(
+        await results.put(_Read(
             schedule=schedule,
             status="done",
             listings=[] if unchanged else listings,
@@ -365,53 +371,52 @@ async def _write_batch(
                     role_resolver=role_resolver,
                 )
 
-        # 2. update_sources for changed boards only (D2).
-        for r in changed:
-            if r.all_postings:
-                await update_sources(
-                    conn,
-                    r.schedule.id,
-                    r.all_postings,
-                    inline_versions={
-                        url: providers.PAGE_VERSION for url in r.inline_urls
-                    },
-                )
+        # 2. update_sources for changed boards only (D2), one INSERT for all.
+        source_boards = [
+            (
+                r.schedule.id,
+                r.all_postings,
+                {url: providers.PAGE_VERSION for url in r.inline_urls},
+            )
+            for r in changed
+            if r.all_postings
+        ]
+        await bulk_update_sources(conn, source_boards)
 
-        # 2b. Touch last_seen_at for unchanged boards (finding #1).
-        # Unchanged boards skip update_sources, but their jobs are still
-        # listed.  Without this, last_seen_at freezes while advance_reads
-        # advances prior_read_at, and after two unchanged reads the closure
-        # detection falsely closes every job on those boards.
+        # 2b. Touch last_seen_at for unchanged boards.
         unchanged = [r for r in batch if r.status == "done" and r.unchanged]
         if unchanged:
-            unchanged_sids = [r.schedule.id for r in unchanged]
-            await conn.execute(
-                text(
-                    "UPDATE job_sources SET last_seen_at = GREATEST(last_seen_at, now())"
-                    " WHERE schedule_id = ANY(:sids)"
-                ),
-                {"sids": unchanged_sids},
+            await touch_unchanged_sources(
+                conn, [r.schedule.id for r in unchanged]
             )
 
         # 3. Bulk schedule updates.
+        done_ids: list = []
+        fp_pairs: list[tuple] = []
+        missing_boards: list[tuple] = []
+        failed_boards: list[tuple] = []
         for r in batch:
             if r.status == "done":
-                # advance_reads for ALL done boards, changed and unchanged (D2).
-                await advance_reads(conn, r.schedule.id)
+                done_ids.append(r.schedule.id)
                 if r.fingerprint is not None:
-                    await advance_fingerprint(
-                        conn, r.schedule.id, new_fingerprint=r.fingerprint
-                    )
+                    fp_pairs.append((r.schedule.id, r.fingerprint))
                 summary["boards_ok"] += 1
                 if r.unchanged:
                     summary["boards_unchanged"] += 1
                 summary["jobs_scraped"] += len(r.listings)
             elif r.status == "missing":
-                await record_missing(conn, r.schedule.id)
+                missing_boards.append((r.schedule.id, r.schedule.missing_at))
                 summary["boards_missing"] += 1
             elif r.status == "failed":
-                await record_failure(conn, r.schedule.id)
+                failed_boards.append((r.schedule.id, r.schedule.consecutive_failures))
                 summary["boards_failed"] += 1
+
+        # One UPDATE for all done boards, one for all fingerprints,
+        # one or two for missing, one for failed.
+        await advance_reads(conn, done_ids)
+        await advance_fingerprint(conn, fp_pairs)
+        await bulk_record_missing(conn, missing_boards)
+        await bulk_record_failure(conn, failed_boards)
 
         # 4. Bulk task log INSERT (D4, H3).
         task_rows = []
@@ -421,7 +426,7 @@ async def _write_batch(
                 "status": "done" if r.status in ("done", "missing") else "failed",
                 "started_at": r.started_at,
                 "finished_at": r.finished_at,
-                "boards_s": r.boards_s if r.boards_s else None,
+                "boards_s": r.boards_s if r.boards_s is not None else None,
                 "error": r.error,
             })
         await bulk_log_tasks(conn, task_rows)
@@ -436,6 +441,7 @@ async def _write_batch(
             summary["boards_missing"] = _missing_before
             summary["boards_failed"] = _failed_before + len(batch)
             summary["jobs_scraped"] = _scraped_before
+            summary["lease_lost"] = True
             return False
 
         # 6. Commit.
@@ -443,7 +449,12 @@ async def _write_batch(
         return True
 
     except Exception:
-        logger.exception("Batch write failed for %d boards", len(batch))
+        board_keys = [f"{r.schedule.ats}/{r.schedule.token}" for r in batch]
+        logger.exception(
+            "Batch write failed for %d boards: %s",
+            len(batch),
+            ", ".join(board_keys),
+        )
         try:
             await conn.rollback()
         except Exception:
@@ -455,6 +466,29 @@ async def _write_batch(
         summary["boards_failed"] = _failed_before + len(batch)
         summary["jobs_scraped"] = _scraped_before
         return False
+
+
+async def _drain_results(
+    results: asyncio.Queue, summary: dict
+) -> None:
+    """Consume remaining results so readers unblock on the bounded queue.
+
+    Called when the writer stops early (lease lost, transaction failure).
+    Without this, readers block on ``results.put()`` and
+    ``asyncio.gather`` on the reader tasks never returns."""
+    keys: list[str] = []
+    while True:
+        item = await results.get()
+        if item is _SENTINEL:
+            break
+        keys.append(f"{item.schedule.ats}/{item.schedule.token}")
+    if keys:
+        summary["boards_failed"] += len(keys)
+        logger.warning(
+            "Writer stopped early; discarded %d unwritten board results: %s",
+            len(keys),
+            ", ".join(keys),
+        )
 
 
 async def _writer(
@@ -499,8 +533,8 @@ async def _writer(
         except TimeoutError:
             # Timeout: flush the partial batch.
             if not await flush():
-                # Lease lost: drain and discard remaining results.
-                break
+                await _drain_results(results, summary)
+                return
             continue
 
         if item is _SENTINEL:
@@ -509,7 +543,8 @@ async def _writer(
         batch.append(item)
 
         if len(batch) >= BATCH_BOARDS and not await flush():
-            break
+            await _drain_results(results, summary)
+            return
 
     # Final flush (the last partial batch).
     await flush()
@@ -612,7 +647,7 @@ async def run_cycle(
 
         # 5. Read boards in parallel (D4, D8), write batches (D7).
         input_queue: asyncio.Queue = asyncio.Queue()
-        results_queue: asyncio.Queue = asyncio.Queue()
+        results_queue: asyncio.Queue = asyncio.Queue(maxsize=BATCH_BOARDS * 2)
 
         for schedule in due:
             input_queue.put_nowait(schedule)
@@ -655,7 +690,7 @@ async def run_cycle(
                 item = input_queue.get_nowait()
                 if item is None:
                     continue  # skip sentinels
-                results_queue.put_nowait(_Read(
+                await results_queue.put(_Read(
                     schedule=item,
                     status="failed",
                     error="reader crashed",
@@ -667,7 +702,7 @@ async def run_cycle(
                 logger.warning("Drained %d unread boards as failed", drained)
 
             # Signal the writer that all results are in.
-            results_queue.put_nowait(_SENTINEL)
+            await results_queue.put(_SENTINEL)
             await writer_task
 
             # Count changed vs unchanged from the results the writer processed.
@@ -676,24 +711,37 @@ async def run_cycle(
             )
 
         # 6. Description enrichment (phase 2).
+        #    Renew the lease first: phase 1 may have taken long enough for
+        #    it to expire, and another worker could have taken it.
         async with engine.connect() as conn:
-            try:
-                await _fetch_descriptions(conn, summary, robots=robots)
-            except Exception:
-                await conn.rollback()
-                logger.exception(
-                    "Description enrichment failed; continuing to closures"
-                )
+            if not summary.get("lease_lost"):
+                if not await renew_lease(conn, lease_id, holder):
+                    await conn.rollback()
+                    summary["lease_lost"] = True
+                    logger.warning("Lease lost before phase 2; skipping")
+                else:
+                    await conn.commit()
+                    try:
+                        await fetch_descriptions(conn, summary, robots=robots)
+                    except Exception:
+                        await conn.rollback()
+                        logger.exception(
+                            "Description enrichment failed; continuing to closures"
+                        )
 
-            # 7. Closure detection (D10: skip when no boards changed).
-            if summary["boards_changed"] > 0:
+            # 7. Closure detection.  Always run when the lease is ours:
+            #    a job removed in cycle N needs closures in cycle N+1 even
+            #    when every board fingerprint-matches (advance_reads still
+            #    moved the timestamps that make the job stale).
+            if summary.get("lease_lost"):
+                logger.warning(
+                    "Skipping closures: lease was lost mid-cycle"
+                )
+            elif summary["boards_ok"] > 0:
                 summary["jobs_closed"] = await detect_and_close(conn)
                 await conn.commit()
             else:
-                logger.info(
-                    "All %d boards unchanged; skipping closure detection (D10)",
-                    summary["boards_ok"],
-                )
+                logger.info("No boards read; skipping closure detection")
 
     finally:
         # 8. Release cycle lease (always, even on crash).
@@ -707,199 +755,3 @@ async def run_cycle(
     return summary
 
 
-# ---------------------------------------------------------------------------
-# Phase 2: description enrichment (unchanged from the old worker)
-# ---------------------------------------------------------------------------
-
-_STALE_QUERY = text("""\
-    WITH candidates AS (
-        SELECT js.apply_url, js.external_id, js.schedule_id,
-               ss.ats, ss.token, ss.company,
-               jp.title, jp.work_style, js.first_seen_at,
-               ROW_NUMBER() OVER (
-                   PARTITION BY js.apply_url
-                   ORDER BY js.schedule_id, js.first_seen_at
-               ) AS rn
-        FROM job_sources js
-        JOIN scraper_schedules ss ON js.schedule_id = ss.id
-        JOIN job_postings jp ON jp.apply_url = js.apply_url
-        WHERE ((js.description_version IS NULL
-                   AND js.description_attempts < :max_attempts)
-               OR (js.description_version IS NOT NULL
-                   AND js.description_version < :version))
-          AND jp.status = 'published'
-          AND jp.company_id IS NULL
-          AND jp.added_by_student = FALSE
-    )
-    SELECT apply_url, external_id, schedule_id,
-           ats, token, company, title, work_style
-    FROM candidates
-    WHERE rn = 1
-    ORDER BY schedule_id, first_seen_at
-    LIMIT :cap
-""")
-
-_UPDATE_POSTING = text("""\
-    UPDATE job_postings SET
-        description = :description,
-        embedding = CASE WHEN description IS DISTINCT FROM :description THEN NULL ELSE embedding END,
-        keywords = CASE WHEN description IS DISTINCT FROM :description THEN NULL ELSE keywords END,
-        keywords_hash = CASE WHEN description IS DISTINCT FROM :description THEN NULL ELSE keywords_hash END,
-        job_type = :job_type,
-        experience_level = :experience_level,
-        work_style = COALESCE(:work_style, work_style),
-        salary_min = :salary_min,
-        salary_max = :salary_max,
-        salary_currency = COALESCE(:salary_currency, salary_currency),
-        salary_period = COALESCE(:salary_period, salary_period),
-        min_years_experience = :min_years,
-        start_term = :start_term,
-        sponsorship = :sponsorship,
-        updated_at = now()
-    WHERE apply_url = :apply_url
-      AND company_id IS NULL
-      AND status = 'published'
-""")
-
-_STAMP_SOURCE_OK = text("""\
-    UPDATE job_sources
-    SET description_version = :version,
-        description_fetched_at = now(),
-        description_attempts = 0
-    WHERE apply_url = :apply_url AND schedule_id = :schedule_id
-""")
-
-_STAMP_SOURCE_FAIL = text("""\
-    UPDATE job_sources
-    SET description_attempts = description_attempts + 1
-    WHERE apply_url = :apply_url AND schedule_id = :schedule_id
-""")
-
-
-def _describe_one(row, robots: Robots) -> tuple[object, Job | None, str | None]:
-    """Fetch one posting's description page.  Blocking, runs in a thread.
-
-    Returns ``(row, described_job | None, error | None)``.  A provider with
-    no ``job_url`` (inline descriptions) returns ``(row, None, None)``."""
-    provider = PROVIDERS.get(row.ats)
-    if not provider or not provider.job_url:
-        return row, None, None
-    try:
-        url = providers.job_url(row.ats, row.token, row.external_id)
-        if not robots.allows(url):
-            return row, None, "robots"
-        robots.pace(url)
-        job = Job(
-            ats=row.ats,
-            token=row.token,
-            company=row.company,
-            external_id=row.external_id,
-            title=row.title,
-            apply_url=row.apply_url,
-            work_style=next(
-                (key for key, value in _WORK_STYLE.items() if value == row.work_style),
-                None,
-            ),
-        )
-        described = providers.describe(job)
-        return row, described, None
-    except Exception as exc:
-        return row, None, str(exc)[:200]
-
-
-async def _fetch_descriptions(conn: AsyncConnection, summary: dict, *, robots: Robots | None = None) -> None:
-    """Phase 2: fetch descriptions for postings that lack a current one.
-
-    Queries job_sources for rows whose description_version is NULL or stale,
-    ordered by schedule_id and first_seen_at.
-    Fetches pages in threads, batch-commits every DESCRIPTION_BATCH_SIZE."""
-    rows = (
-        await conn.execute(
-            _STALE_QUERY,
-            {
-                "version": providers.PAGE_VERSION,
-                "cap": MAX_DESCRIPTIONS_PER_CYCLE,
-                "max_attempts": MAX_DESCRIPTION_ATTEMPTS,
-            },
-        )
-    ).all()
-
-    if not rows:
-        return
-
-    logger.info("Phase 2: %d descriptions to fetch", len(rows))
-    if robots is None:
-        robots = Robots()
-    loop = asyncio.get_running_loop()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=DESCRIPTION_WORKERS) as pool:
-        results = await asyncio.gather(
-            *(loop.run_in_executor(pool, _describe_one, row, robots) for row in rows)
-        )
-    for offset in range(0, len(results), DESCRIPTION_BATCH_SIZE):
-        fetched, failed = await _commit_description_batch(
-            conn, results[offset : offset + DESCRIPTION_BATCH_SIZE]
-        )
-        summary["descriptions_fetched"] += fetched
-        summary["descriptions_failed"] += failed
-    logger.info(
-        "Phase 2 done: %d fetched, %d failed",
-        summary["descriptions_fetched"],
-        summary["descriptions_failed"],
-    )
-
-
-async def _commit_description_batch(
-    conn: AsyncConnection, batch: list[tuple]
-) -> tuple[int, int]:
-    """Write one batch of description results to the database and commit.
-    Returns ``(fetched_count, failed_count)``."""
-    fetched = 0
-    failed = 0
-    for row, described, error in batch:
-        if described and described.page:
-            # Success: update posting fields and stamp source.
-            facts = described.page.facts
-            pay = facts.pay if facts else None
-            await conn.execute(
-                _UPDATE_POSTING,
-                {
-                    "apply_url": row.apply_url,
-                    "description": described.page.description,
-                    "job_type": _job_type(facts),
-                    "experience_level": _experience_level(facts),
-                    "work_style": _work_style(described, facts),
-                    "salary_min": pay.low if pay else None,
-                    "salary_max": pay.high if pay else None,
-                    "salary_currency": pay.currency if pay else None,
-                    "salary_period": pay.period if pay else None,
-                    "min_years": facts.min_years if facts else None,
-                    "start_term": facts.start_term if facts else None,
-                    "sponsorship": facts.sponsorship if facts else None,
-                },
-            )
-            await conn.execute(
-                _STAMP_SOURCE_OK,
-                {
-                    "apply_url": row.apply_url,
-                    "schedule_id": row.schedule_id,
-                    "version": providers.PAGE_VERSION,
-                },
-            )
-            fetched += 1
-        else:
-            await conn.execute(
-                _STAMP_SOURCE_FAIL,
-                {
-                    "apply_url": row.apply_url,
-                    "schedule_id": row.schedule_id,
-                },
-            )
-            failed += 1
-            logger.warning(
-                "Description fetch failed for %s: %s",
-                row.apply_url,
-                error or "provider returned no description page",
-            )
-
-    await conn.commit()
-    return fetched, failed

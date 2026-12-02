@@ -87,6 +87,12 @@ BY_HAND = (
          "The student page's icons. Copy LICENSE from window/node_modules/@phosphor-icons/react."),
     Hand("Tailwind CSS", "MIT (c) Tailwind Labs, Inc.", "https://tailwindcss.com/", "Tailwind-LICENSE.txt",
          "The student page's base styles. Copy LICENSE from window/node_modules/tailwindcss."),
+    # The UI the student page shares with the website (frontend/src/shared-ui, KAN-944) brings these with it.
+    Hand("clsx", "MIT (c) Luke Edwards", "https://github.com/lukeed/clsx", "clsx-LICENSE.txt",
+         "The shared UI's class helper (cn.ts). Copy license from window/node_modules/clsx."),
+    Hand("tailwind-merge", "MIT (c) 2021 Dany Castillo", "https://github.com/dcastil/tailwind-merge",
+         "tailwind-merge-LICENSE.txt",
+         "The shared UI's class helper (cn.ts). Copy LICENSE.md from window/node_modules/tailwind-merge."),
 )
 
 

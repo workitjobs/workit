@@ -1248,8 +1248,23 @@ for a student, not from `dashboard_page.py`.
   page's charset meta, before its module script (`_before_scripts`, which the
   developer page's `page` uses too; with no charset meta, at the very start). A board
   swap (`Bridge.show_board`) reloads the page with the new board's token.
-- **Look:** WorkIt's tokens from `frontend/src/app/globals.css`, under the
-  same names (`src/theme.css`), and Inter's Latin subset inlined. The page
+- **Look:** WorkIt's tokens, the website's own file:
+  `src/theme.css` imports `frontend/src/shared-ui/tokens.css` (KAN-944,
+  2026-12-01), where it held a hand copy of 62 of them until then. A
+  token's change there reaches the window at its next `npm run build`,
+  which the same PR commits. The window defines the two faces the tokens
+  name (`--font-inter`, `--font-geist-mono`) and keeps only its own
+  tokens beside them. Its card animation is `card-rise`, never `rise`,
+  which the shared tokens name. Inter's Latin subset is inlined.
+- **The website's parts, not copies** (KAN-944): `ui.tsx`'s `cx` is the
+  website's `cn` (`frontend/src/shared-ui/cn.ts`), and a part both apps
+  draw is imported from `frontend/src/shared-ui/` (the Apply tab's AI
+  usage warning is its `Notice`), never copied into `src/`. A package a
+  shared part imports joins the window in four places
+  (`frontend/src/shared-ui/CLAUDE.md`, Rules). `npm test` ends with
+  `scripts/shared-check.mjs` (every shared file bundles with this
+  folder's packages alone), and the build fails on a shipped package
+  that `licenses.json` doesn't name. The page
   follows `frontend/docs/design.md`: the type scale's `text-*` tokens, its
   radii and shadows, no hex, px or arbitrary value. Its own tokens are
   `--container-window` (its column) and `--color-updates-tint` (a logo

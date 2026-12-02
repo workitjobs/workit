@@ -407,3 +407,13 @@ class Bridge:
 
     def connection(self, worker: int) -> Connection | None:
         return self._workers.get(worker)
+
+    def forget(self, worker: int) -> None:
+        """Drop what Worker `worker`'s last Chrome left, its connection or its refusal: before its Chrome starts
+        again, so that wait_for takes the new Chrome's hello. A stopped Chrome that takes a moment to end says hello
+        again 2 s after its port closed (background.js), which on Windows every stop does (launcher.KEEP_ALIVE)."""
+        with self._changed:
+            left = self._workers.pop(worker, None)
+            self._refused.pop(worker, None)
+        if left:
+            left.close()

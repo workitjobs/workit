@@ -129,6 +129,8 @@ jobs:
             apply_window:
               - apply-agent/window/**
               - apply-agent/src/apply/student_page/**
+              # The design tokens and parts the page shares with the website (KAN-944)
+              - frontend/src/shared-ui/**
               - .nvmrc
               - .github/workflows/ci.yml
             # What the hostile pages' control reads (KAN-780): the pages, the fake site, Chromium (uv.lock pins

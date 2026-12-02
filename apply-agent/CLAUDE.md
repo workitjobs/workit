@@ -90,7 +90,9 @@ has neither.
   (`title_bar.join`, the Mac's only), which Chrome has a profile open (`browsers.chrome_pid`),
   the plain Workers' channel (`plain/channel.py`), a native host's files and
   where Chrome finds them (`chrome_host`: a NativeMessagingHosts folder, or on
-  Windows a registry key and a `.bat`), a Chrome's start
+  Windows a registry key and a `.bat`), a Worker's command line
+  (`PlainWorkers.arguments`: on Windows `--keep-alive-for-test` too, or a
+  Chrome with no window quits at once, KAN-973), a Chrome's start
   (`plain/launcher.start_in_background`: a Worker's in the
   background, the seed's in front; on the Mac through `open`, never as
   Apply's child, or macOS blames the built app for what Chrome's updater
@@ -668,6 +670,12 @@ app's build (W8) finds them.
   section, which is the attribution that license needs. WorkIt's
   `/terms` sums it up (`../frontend/src/app/(landing)/terms/page.tsx`):
   change the two together, and only with the team's yes.
+- **Every package the student page ships has its license text in the
+  app** (2026-12-01, KAN-944): the window's build fails on a JavaScript
+  package that `window/licenses.json` doesn't name with a file in
+  `legal/licenses/`, and `tests/test_third_party_notices.py` on a file
+  there with no `Hand` entry. The UI shared with the website
+  (`frontend/src/shared-ui`) brings its packages into the page.
 - **`THIRD-PARTY-NOTICES.txt` is made, never kept**: `uv run python
   scripts/third_party_notices.py` writes it to `dist/` from `uv.lock`.
   Never add a Python package to it by hand: a dependency in

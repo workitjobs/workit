@@ -2,10 +2,14 @@
 import { ArrowSquareOutIcon, CaretDownIcon, DotsThreeIcon, GoogleChromeLogoIcon, type Icon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject, type SelectHTMLAttributes } from "react";
 
+import { cn } from "../../../frontend/src/shared-ui/cn.ts";
 import { logoSources, type LogoFields } from "./logo.ts";
 import { CHROME_DOWNLOAD, shortcut } from "./view.ts";
 
-const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
+// The website's class helper (frontend/src/shared-ui/cn.ts, KAN-944): it joins classes and lets a later one win over
+// an earlier one of the same kind, with WorkIt's own type, radius and shadow names known. It only joined them until
+// 2026-12-01, so a caller's class beside a part's own both stayed, and the stylesheet's order picked the winner.
+const cx = cn;
 
 type Look = { tone?: "primary" | "secondary" | "quiet" | "link" | "danger"; size?: "sm" | "md" | "lg" };
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & Look;

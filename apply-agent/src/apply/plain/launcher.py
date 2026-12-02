@@ -5,7 +5,8 @@ A plain Worker's Chrome runs on its own profile, APPLY_PROFILES/plain-<k>, with 
 beyond the profile are first-run, default-browser, crash-bubble, window placement, and
 `--disable-backgrounding-occluded-windows` (Lisul, 2026-11-04), so a Worker covered by
 Lisul's apps keeps painting, and `--restore-last-session` (KAN-718), so a quit keeps the job
-sites' session cookies: their sign-ins. `--silent-debugger-extension-api` (KAN-716) hides the bar Chrome
+sites' session cookies: their sign-ins. `--no-startup-window`, so it takes no focus at its start, with on
+Windows `--keep-alive-for-test` (KAN-973), or that Chrome quits at once. `--silent-debugger-extension-api` (KAN-716) hides the bar Chrome
 shows while the worker extension types trusted text through chrome.debugger: no CDP client connects to the
 Worker, and the extension's debugger sends only text, Backspace/Delete and a click on a radio, checkbox or option. Workers sit on-screen, never minimized.
 
@@ -84,6 +85,11 @@ WINDOW = (1280, 900)
 # browser" bar on each attach, and the page's viewport jumps by its height.
 FLAGS = ("--no-first-run", "--no-default-browser-check", "--disable-backgrounding-occluded-windows",
          "--hide-crash-restore-bubble", "--restore-last-session", "--silent-debugger-extension-api")
+# Windows only: there a Chrome with no window quits within a second, before the worker extension loads, so no
+# Worker said hello. The Mac keeps an app with no window running. What it costs, and why not a window at start:
+# P6 of docs/windows_desktop.md (in the repo's root).
+# ponytail: a Chrome test switch, which a later Chrome may drop; tests/test_plain_workers.py's hello then fails.
+KEEP_ALIVE = "--keep-alive-for-test"
 # Never passed to a plain Worker: each would make it an automated browser.
 NEVER = ("--remote-debugging-port", "--remote-debugging-pipe", "--enable-automation", "--headless")
 HELLO_WAIT = 30.0  # s from launch to the extension's hello
@@ -225,8 +231,8 @@ class PlainWorkers:
         """The top-left corner, staggered: never minimized or off-screen."""
         return 20 * worker, 25 + 20 * worker
 
-    def arguments(self, worker: int) -> list[str]:
-        """Worker `worker`'s Chrome command line."""
+    def arguments(self, worker: int, system: str = sys.platform) -> list[str]:
+        """Worker `worker`'s Chrome command line, on `system`."""
         x, y = self.position(worker)
         arguments = [str(self.binary()), f"--user-data-dir={self.profile(worker)}", *FLAGS,
                      f"--window-position={x},{y}", f"--window-size={WINDOW[0]},{WINDOW[1]}"]
@@ -236,6 +242,8 @@ class PlainWorkers:
         # No window at start: Chrome activates itself when it shows its first window, even under
         # `open -g`. The extension opens the Worker's window unfocused once it says hello.
         arguments.append("--no-startup-window")
+        if system == "win32":
+            arguments.append(KEEP_ALIVE)
         assert not any(a.startswith(NEVER) for a in arguments)
         return arguments
 
@@ -350,6 +358,7 @@ class PlainWorkers:
         # extension would run its old code: drop the stored service workers (sites' re-register).
         shutil.rmtree(profile / "Default" / "Service Worker", ignore_errors=True)
         self.prepare(worker)  # into the folder its extension loads from too: its own vendor set
+        self.bridge.forget(worker)  # no Chrome holds the profile now: a connection left is a stopped Chrome's
         self.bridge.start()
         self.install_host(worker)
         own(profile)
@@ -557,8 +566,10 @@ def _copy(source: Path, profile: Path) -> None:
 def ask_to_quit(process: "Chrome | subprocess.Popen", system: str = sys.platform) -> None:
     """Ask a Chrome to quit as a person would, so that it saves its settings and session cookies (P7). macOS and
     Linux: SIGTERM. On Windows every signal, Popen.terminate and psutil's terminate end a process at once, with
-    no save, so `taskkill` with no /F asks its windows to close, as a click on X does. A Chrome with no window
-    can't be asked so: its stop (`_stop`) kills it after STOP_WAIT."""
+    no save, so `taskkill` with no /F asks its window to close, as a click on X does. That quits the seed's Chrome,
+    which saves (measured, P7). It never quits a Worker's: kept alive (KEEP_ALIVE), it stays up with its
+    window closed, so a Worker's stop on Windows (`_stop`) always waits STOP_WAIT and ends in the kill (P7 of
+    docs/windows_desktop.md)."""
     if process.poll() is not None:
         return
     if system != "win32":

@@ -1,4 +1,9 @@
 @import "tailwindcss";
+/* WorkIt's design tokens, the website's own file (KAN-944, frontend/src/shared-ui/CLAUDE.md): every colour, radius,
+ * shadow and text size reads the same here as on the website, from one line. The window held a hand copy of them. */
+@import "../../../frontend/src/shared-ui/tokens.css";
+/* The shared parts' classes: Tailwind looks for classes only under this folder unless told. */
+@source "../../../frontend/src/shared-ui/*.{ts,tsx}";
 
 /* Inter, WorkIt's face, latin only: the window ships it inside its one HTML file. */
 @font-face {
@@ -27,102 +32,30 @@
   src: url(@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2) format("woff2-variations");
 }
 
-/* WorkIt's design kit (frontend/src/app/globals.css), the tokens this window uses,
- * under the same names, so a class reads the same here as on the website. */
+/* The window's own tokens, beside the shared ones: what only the window draws. */
 @theme static {
-  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  /* The faces the shared tokens name (--font-sans, --font-mono), loaded here by @font-face; next/font on the website. */
   --font-display: "Plus Jakarta Sans Variable", "Inter Variable", system-ui, sans-serif;
+  /* The face WorkIt's wordmark is drawn in (workit-logo.tsx): the top bar's "Auto Apply". */
   --font-brand: "Figtree Variable", "Inter Variable", system-ui, sans-serif;
-  --font-weight-normal: 400;
-  --font-weight-medium: 450;
-
-  --color-app: #fcfcfc;
-  --color-panel: #ffffff;
-  --color-surface: #f8f8f8;
-  --color-hover: #f0f0f0;
-  --color-border: #e8e8e8;
-  --color-border-surface: #d9d9d9;
-  --color-border-control: #929292;
-  --color-border-strong: #dee5ee;
-  /* Rules and boxes inside a card or a panel (All Filters' rules), never a control's edge or a card's outer one. */
-  --color-border-subtle: #e8e8e8;
-  --color-well: #f5f5f5;
-
-  --color-ink: #121a28;
-  --color-ink-muted: #3b3e46;
-  --color-ink-meta: #465266;
-  --color-ink-faint: #8893a4;
-
-  --color-brand: #6d3fd8;
-  --color-brand-hover: #5b30c0;
-  --color-brand-active: #4c27a3;
-  --color-brand-tint: #efeaff;
-  /* The website's rail (globals.css): a hovered tile and the current one, a step deeper. */
-  --color-rail-hover: #efeaff;
-  --color-rail-selected: #e9e2ff;
-  --color-brand-pale: #ddd2ff;
-  --color-brand-ink: #5b30c0;
-  --color-on-brand: #ffffff;
-
-  --color-positive: #17b076;
-  --color-positive-ink: #107a52;
-  --color-positive-tint: #e3f7f0;
-  --color-warning: #8a5a00;
-  --color-warning-deep: #a16207;
-  --color-warning-tint: #fdf0d9;
-  --color-warning-fill: #f2a516;
-  --color-danger: #c02a3d;
-  --color-danger-tint: #fce9eb;
-  --color-advanced: #2f5fd6;
-  --color-advanced-tint: #e3ebff;
-  --color-updates-ink: #a01f81;
-  --color-inert-tint: #e8ecef;
-  --color-match-excellent: #139564;
-  --color-match-good: #b98600;
-  --color-match-fair: #d9620d;
-  --color-match-weak: #c02a3d;
-  /* The pipeline's products (pipeline.tsx), the website's tokens under the same names. */
+  /* The pipeline's products (pipeline.tsx), the website's marketing colours under the same names. */
   --color-matching: #f97b2f;
   --color-matching-ink: #b9480e;
-  --color-updates: #bd3a9b;
-  /* The window's own: a company tile's pink, beside the website's tints above. */
+  /* A company tile's pink, beside the website's tints. */
   --color-updates-tint: #fbe7f3;
-
-  --radius-control: 0.5rem;
-  --radius-card: 0.625rem;
-  --radius-shell: 1.25rem;
-  --shadow-panel: 0 1px 2px rgb(18 26 40 / 0.05);
-  /* The website's easing for a thing that slides into place (a segmented control's thumb). */
-  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
-  --shadow-lift: 0 2px 4px rgb(18 26 40 / 0.04), 0 10px 24px rgb(18 26 40 / 0.08);
-
-  /* The type scale (frontend/docs/design.md, Legibility): each kind of text has one size. */
-  --text-note: 0.75rem; /* 12px: the floor for reading text (hints, errors, statuses) */
-  --text-note--line-height: 1rem;
-  --text-label: 0.8125rem; /* 13px — field labels, links, social buttons */
-  --text-label--line-height: 1.125rem;
-  --text-label--font-weight: var(--font-weight-medium);
-  /* The window's own: 13px at the body's weight, a row's second line (a role, a status, a count). */
+  /* 13px at the body's weight, a row's second line (a role, a status, a count). */
   --text-detail: 0.8125rem;
   --text-detail--line-height: 1.125rem;
-  --text-body: 0.875rem; /* 14px — body copy, inputs, primary button */
-  --text-body--line-height: 1.25rem;
-  --text-subtitle: 1rem; /* 16px — work-history job titles */
-  --text-subtitle--line-height: 1.375rem;
-  --text-subtitle--font-weight: 600;
-  --text-title: 1.25rem; /* 20px — "Welcome Back" */
-  --text-title--line-height: 1.75rem;
-  --text-title--font-weight: 600;
-  --text-title--letter-spacing: -0.01em;
-  --text-heading: 1.625rem; /* 26px — "Applications Tracker" */
-  --text-heading--line-height: 2rem;
-  --text-heading--font-weight: 700;
-  --text-heading--letter-spacing: -0.02em;
-
   /* The website's drafting grid (the marketing pages and the auth screens' frame): its hairlines and its marks. */
   --color-grid: rgb(15 23 42 / 0.08);
   /* A piece of mock UI floating over colour (the website's --mk-shadow-float). */
   --shadow-float: 0 0 0 1px rgb(15 23 42 / 0.05), 0 1px 2px rgb(15 23 42 / 0.06), 0 14px 30px -14px rgb(15 23 42 / 0.28);
+}
+
+/* The two faces the shared tokens take from each app (next/font sets them on the website). */
+:root {
+  --font-inter: "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* The window's one bar: its height, and where the header starts past the Mac's close, minimize and zoom buttons. The
@@ -157,13 +90,14 @@ textarea {
 }
 /* A card's rise moves it only, never fades it in: WKWebView pauses animations while the window is in the background,
  * and a fade paused at its start left the to-do card at opacity 0, blank but for its accessibility text (KAN-887). */
-@keyframes rise {
+/* Its own name: the shared tokens' `rise` fades in too, and with one name the build kept only theirs (KAN-944). */
+@keyframes card-rise {
   from {
     transform: translateY(6px);
   }
 }
 .rise {
-  animation: rise 0.25s ease-out;
+  animation: card-rise 0.25s ease-out;
 }
 /* A bar with no count yet: a third of it sweeps across, so it moves without claiming a share. */
 @keyframes sweep {
