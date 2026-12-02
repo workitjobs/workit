@@ -89,7 +89,9 @@ export function AdminShell({
     <SidebarProvider
       defaultOpen={defaultOpen}
       style={{ "--sidebar-width": "15rem", "--sidebar-width-icon": "3.5rem" } as CSSProperties}
-      className={cn("bg-app", MOTION)}
+      // White, as the cards are: the cards stand on their hairlines (`./panel.tsx`). The
+      // near-white app ground read as a dirty grey beside the white sidebar (KAN-1010).
+      className={cn("bg-panel", MOTION)}
     >
       <Sidebar collapsible="icon" className="border-border-surface">
         {/* The panel's own white, under shadcn's lavender, on the desktop column and

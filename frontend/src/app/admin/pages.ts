@@ -48,6 +48,7 @@ export const READING_SECTIONS = {
 } as const satisfies Record<string, AdminSection>;
 
 export const REPORT_SECTIONS = {
+  summary: { id: "summary", label: "Summary" },
   groups: { id: "groups", label: "Groups" },
   reports: { id: "reports", label: "Reports" },
 } as const satisfies Record<string, AdminSection>;

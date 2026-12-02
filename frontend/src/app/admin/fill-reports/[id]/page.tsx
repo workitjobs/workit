@@ -74,7 +74,7 @@ export default async function FillReportPage({ params }: PageProps<"/admin/fill-
       </div>
 
       <div className="mt-6 flex flex-col gap-4">
-        <Card as="section" tone="tile" padding="lg" aria-label="Summary">
+        <Card as="section" padding="lg" elevated={false} aria-label="Summary">
           <dl className="grid grid-cols-2 gap-x-6 gap-y-4 @3xl/main:grid-cols-4">
             <Fact label="Sent (UTC)" value={when(r.created_at)} />
             <Fact label="Engine Version" value={r.engine_version} />

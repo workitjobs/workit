@@ -2,13 +2,17 @@ import {
   BracketsCurlyIcon,
   ClockIcon,
   CloudSlashIcon,
+  FileTextIcon,
   FileXIcon,
+  GaugeIcon,
   HourglassMediumIcon,
   QuestionIcon,
   TextStrikethroughIcon,
+  TimerIcon,
 } from "@phosphor-icons/react/ssr";
 import type { ComponentType } from "react";
 
+import { SparkleIcon } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import {
   dollars,
@@ -24,7 +28,7 @@ import { dayLabel } from "@/lib/scrape-status";
 
 import { DayColumns, type Series } from "../day-columns";
 import { count } from "../format";
-import { Figure, Now as NowRow } from "../now";
+import { Summary } from "../summary";
 import { READING_SECTIONS } from "../pages";
 import { Panel, TD, TH } from "../panel";
 
@@ -48,37 +52,39 @@ type Glyph = ComponentType<{
 }>;
 
 /**
- * The page's answer and its four numbers, on the shared opening row
- * (`../now.tsx`): the share AI read leads, since it is what the page is
- * opened for.
+ * The page's summary card (`../summary.tsx`): its answer, then the share AI
+ * read first, since it is what the page is opened for. A period with no
+ * readings draws the line alone: four zeros would say it again.
  */
 export function Now({ status, health }: { status: Status; health: ReadingHealth }) {
   const { ai, all } = readingTotals(health.days);
   return (
-    <NowRow
+    <Summary
       id={READING_SECTIONS.status.id}
       level={status.level}
       title={status.title}
       reason={status.reason}
-    >
-      {/* No readings: the title says so, and four zeros would say it again. */}
-      {all > 0 && (
-        <>
-          <Figure lead label="Read by AI" value={share(ai, all)} />
-          <Figure label="Readings" value={count(all)} />
-          <Figure
-            label="AI Readings Today"
-            value={count(health.today.used)}
-            unit={`of ${count(health.today.cap)}`}
-          />
-          <Figure
-            label="Median AI Reading Time"
-            value={health.median_seconds === null ? "–" : health.median_seconds.toFixed(1)}
-            unit={health.median_seconds === null ? undefined : "s"}
-          />
-        </>
-      )}
-    </NowRow>
+      figures={
+        all > 0
+          ? [
+              { label: "Read by AI", value: share(ai, all), Icon: SparkleIcon },
+              { label: "Readings", value: count(all), Icon: FileTextIcon },
+              {
+                label: "AI Readings Today",
+                value: count(health.today.used),
+                unit: `of ${count(health.today.cap)}`,
+                Icon: GaugeIcon,
+              },
+              {
+                label: "Median AI Reading Time",
+                value: health.median_seconds === null ? "–" : health.median_seconds.toFixed(1),
+                unit: health.median_seconds === null ? undefined : "s",
+                Icon: TimerIcon,
+              },
+            ]
+          : undefined
+      }
+    />
   );
 }
 
@@ -198,7 +204,9 @@ export function Accuracy({
       ) : (
         <>
           <p className="text-label text-ink-meta">Combined Reading (Saved)</p>
-          <p className="text-hero text-ink mt-1 font-medium tabular-nums">
+          {/* The page's one figure size (`../summary.tsx`): at 40px it was the largest
+              number on the page, in a card that is not the page's answer. */}
+          <p className="text-heading text-ink mt-1 font-medium tabular-nums">
             {run.combined.toFixed(1)}%
           </p>
           <dl className="border-border-subtle mt-5 border-t">

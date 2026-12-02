@@ -2,18 +2,22 @@ import Link from "next/link";
 
 import { buttonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { EyeIcon, StackIcon, TrayIcon, WrenchIcon } from "@phosphor-icons/react/ssr";
+
 import {
   type FillReportGroup,
   type FillReportSummary,
   PAGE_SIZE,
+  type ReportStatus,
   signatureOf,
   statusOf,
 } from "@/lib/fill-reports";
 import { systemName } from "@/lib/scrape-status";
 
 import { count, when } from "../format";
-import { FIRST_SECTION_TARGET, REPORT_SECTIONS } from "../pages";
+import { REPORT_SECTIONS } from "../pages";
 import { ADMIN_FRAME, Panel, TD, TH } from "../panel";
+import { Summary } from "../summary";
 import { ReportFilters } from "./filters";
 import { StatusPill } from "./parts";
 
@@ -37,16 +41,22 @@ const LINK = "text-brand-ink font-medium underline-offset-2 hover:underline";
  * form and two unstyled tables, then a form in a card with a Filter
  * button until KAN-1010.
  *
- * It opens with no row of numbers: it is a work list, and its one count,
- * the reports, heads the Reports panel.
+ * It opens with its summary card (`../summary.tsx`), as every admin page
+ * does: the reports waiting for triage, then the count of each status and
+ * the groups, under the page's filters but its status. It opened with none
+ * until KAN-1010, the one admin page that did. It draws no level: a new
+ * report is work to do, not a failure or an alarm. `counts` is null when
+ * one of its three reads failed, and the card then counts the list alone.
  */
 export function ReportsView({
   data,
   groups: read,
+  counts,
   params,
 }: {
   data: { reports: FillReportSummary[]; total: number };
   groups: FillReportGroup[] | null;
+  counts: Record<ReportStatus, number> | null;
   params: Record<string, string | string[] | undefined>;
 }) {
   const system = typeof params.job_system === "string" ? params.job_system : "";
@@ -107,20 +117,35 @@ export function ReportsView({
       </div>
 
       <div className="mt-8 flex flex-col gap-8">
+        {counts ? (
+          <Summary
+            id={REPORT_SECTIONS.summary.id}
+            // The state in words, never the count again: the New cell holds it, and
+            // "9 New Reports" over "New 9" said one fact twice.
+            title={counts.new > 0 ? "Reports to Triage" : "Nothing to Triage"}
+            reason={
+              counts.new > 0
+                ? "New reports wait for a first look."
+                : "Every report has had a first look."
+            }
+            figures={[
+              { label: "New", value: count(counts.new), Icon: TrayIcon },
+              { label: "Triaged", value: count(counts.triaged), Icon: EyeIcon },
+              { label: "Fixed", value: count(counts.fixed), Icon: WrenchIcon },
+              { label: "Groups", value: read ? count(groups.length) : "–", Icon: StackIcon },
+            ]}
+          />
+        ) : (
+          <Summary
+            id={REPORT_SECTIONS.summary.id}
+            title={`${count(data.total)} ${data.total === 1 ? "Report" : "Reports"}`}
+            reason="The counts by status couldn't be loaded."
+          />
+        )}
+
         {/* Each section has its id from ../pages.ts, the sidebar's link to it. Groups always
             draws, so that link has a target when no group matches. */}
-        <Panel
-          section={REPORT_SECTIONS.groups}
-          bodyClassName="p-0"
-          className={FIRST_SECTION_TARGET}
-          action={
-            groups.length > 0 && (
-              <span className="text-note text-ink-meta">
-                {count(groups.length)} {groups.length === 1 ? "group" : "groups"}
-              </span>
-            )
-          }
-        >
+        <Panel section={REPORT_SECTIONS.groups} bodyClassName="p-0">
           {groups.length === 0 ? (
             <p className="text-body text-ink-muted p-5">
               {!read

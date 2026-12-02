@@ -13,7 +13,7 @@ import { ReadingsTable } from "./readings-table";
  *
  * Four groups, 32px apart, with 16px inside a group: the space between
  * groups is larger than the space inside one, so the groups read as groups.
- * Now (the answer and four numbers, on the ground), the trend (the chart
+ * the summary card (the answer and four numbers), the trend (the chart
  * beside the reasons), quality and cost (accuracy beside the models, the
  * split mirrored so the page does not repeat one shape), and the log. A
  * period with no readings is the opening line and the accuracy alone.

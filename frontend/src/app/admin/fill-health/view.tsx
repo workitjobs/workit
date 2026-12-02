@@ -39,7 +39,7 @@ export function FillView({
       </div>
 
       <div className="mt-8 flex flex-col gap-8">
-        <FillOpening rows={rows} />
+        <FillOpening rows={rows} days={dates.length} />
         <FillsTable rows={rows} versions={data.engine_versions} version={version} window={window} />
       </div>
     </main>

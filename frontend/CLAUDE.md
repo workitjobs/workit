@@ -3903,13 +3903,12 @@ cut from a longer period's answer, as Scrape Health cuts its days).
 card.** The first build stood seven equal white cards 16px apart, and the
 user found it dense and "AI-ish". What was wrong, measured, and what to do:
 
-- **One number leads the first screen.** Every card had the same weight
-  and the largest number was the size of the page title. The page's
-  answer and its four numbers now stand on the ground with no box, and
-  the lead number is `text-hero` (40px) beside three at `text-heading`
-  (26px): at 40px beside 36px the four read as equal. Two sizes side by
-  side sit on one baseline, which a subgrid row gives them (`Figure` in
-  `admin/now.tsx`).
+- **The page's answer comes first, in one card** (`Summary` in
+  `admin/summary.tsx`, since KAN-1010). KAN-953 stood the answer and four
+  numbers on the ground with no box, the lead at `text-hero` (40px) beside
+  three at `text-heading` (26px); on 2026-12-01 the user found that loose
+  text in no consistent size, and every number is now 26px, the first
+  leading by its place (below).
 - **One format for one kind of value.** A day is "Nov 27" on every admin
   page (`dayLabel`), and a time "Nov 27 19:42" (`when` in
   `admin/format.ts`): the chart, the accuracy card and the tables each
@@ -3924,8 +3923,10 @@ user found it dense and "AI-ish". What was wrong, measured, and what to do:
 - **No pill for a count.** Six tinted pills in one list read as a
   generated page. A reason is a glyph, its name, a plain count and a thin
   bar for its share, which a pill never showed.
-- **A glyph only where it carries meaning**: one per reason and one per
-  reader, so a list scans by shape. Never beside every number or title.
+- **A glyph where it lets the eye find a thing by its shape**: one per
+  reason, per reader, and per number and fact in a summary card (KAN-1010:
+  the facts were grey words beside black words, which the user found hard
+  to scan). Never a glyph as decoration beside a title.
 - **Red is a model's failure; grey is by design** (the daily limit, a file
   with no text), and the grey is the light one (`ink-subtle`): a dark
   grey bar on the longest reason took the eye from the red failures under
@@ -3945,28 +3946,35 @@ user found it dense and "AI-ish". What was wrong, measured, and what to do:
 **Every admin page has this look since KAN-1010** (2026-12-01, the user's
 ask: "critique everything as a design engineer"):
 
-**Being redrawn (draft, 2026-12-01):** the user found the near-white
-ground and the card-less numbers below ugly, and the 40px lead out of
-scale. Two directions are drawn on Scrape Health alone
-(`scrape-health/draft-looks.tsx`, `?look=a` or `?look=b`, a switch at the
-window's foot): A, a `bg-well` ground with the status and its facts in a
-card over Home's `StatTile`s; B, a white ground with every card on its
-hairline and one summary card. The pick replaces the `Now` row below on
-every page and deletes the draft.
-
-- **Each page opens with `Now`** (`admin/now.tsx`): a glyph, a title and a
-  reason in one line, then labelled numbers on the ground, the first
-  leading, and on Scrape Health the facts in columns (`facts`: the last
-  import, the queue), label and value at a column's two ends, each column
-  16rem at most, that an admin reads only when the numbers look wrong.
-  The lead is the number that answers the page's question, with a good or
-  a bad of its own. The grey glyph is an outline dashed ring, or the
-  page's own (`icon`: a pause): a filled minus-circle read as a bullet, or
-  as "remove". A figure's unit never breaks inside; on a phone it moves
-  whole under the figure. Scrape Health's red-edged status card beside a box of four equal
-  tiles, and Fill Health's chips, went. A page with no rule for its state
-  draws no glyph (`level` left out: Fill Health has no threshold yet), and
-  a work list opens with none (Fill Reports, whose count heads its panel).
+- **Each page opens with one summary card** (`Summary` in
+  `admin/summary.tsx`): a glyph, a title and a reason in one line, then
+  four numbers in cells ruled apart, each with a glyph before its label,
+  then, where a page has them, its facts in two columns filled down (a
+  glyph, the label, the value at the column's end; the second column starts
+  under the third number). **Every number is `text-heading`, 26px**, the
+  page title's size: the first leads by its place, never by its size. **The
+  first number answers the page's question with a good or a bad of its
+  own** (Scrape Health's failure rate, Resume Reading's share read by AI).
+  **One kind of number per cell**: Fill Health's two largest job systems
+  under their names ("Greenhouse 426") made a label a value. **The title
+  never repeats a cell**: "9 New Reports" over "New 9" said one fact twice,
+  so Fill Reports' title is "Reports to Triage". The grey glyph is an
+  outline dashed ring, or the page's own (`icon`: a pause): a filled
+  minus-circle read as a bullet, or as "remove". A unit never breaks
+  inside; on a phone it moves whole under the figure. A page with no rule
+  for its state draws no glyph (`level` left out: Fill Health and Fill
+  Reports). Fill Reports opened with none until then; its card counts New,
+  Triaged and Fixed (`countQuery` in `lib/fill-reports.ts`: one row of each,
+  for its `total`) and its groups, which its Groups panel no longer
+  repeats.
+- **A white ground and flat cards** (2026-12-01, the user's pick): the
+  admin ground is `bg-panel`, and every card is WorkIt's default card on
+  its `border-surface` hairline with a 10px corner and no shadow
+  (`elevated={false}`; `Panel` sets it). The near-white `bg-app` ground
+  under white shadowed tiles read as a dirty grey, 1% from the sidebar's
+  white. A grey ground with Home's `StatTile`s (36px figures, glyph chips)
+  was drawn beside it on the real page, and the user picked white. Only a
+  box that acts lifts, under the pointer (a hiring system's row).
 - **Red is a failure; grey is by design, on the status line too.** The
   scrape worker is not scheduled, so Scrape Health was a red "Not Running"
   on every visit. While `WORKER_SCHEDULED` (`lib/scrape-status.ts`) is
@@ -4000,7 +4008,7 @@ every page and deletes the draft.
 **The admin pages share one shell** (KAN-879, redrawn in KAN-1010:
 `app/admin/admin-shell.tsx`): shadcn's sidebar, white with a
 `border-surface` edge as the seeker rail is, beside the page on the
-near-white ground. Its head is the WorkIt lockup (the mark and the
+white ground. Its head is the WorkIt lockup (the mark and the
 wordmark), a hairline and "Admin" in `ink-meta`, 8px apart, with the
 collapse icon at the head's right end; its current page is the brand tint
 with `brand-ink`; Back to WorkIt sits at its foot. It collapses to its
@@ -4048,9 +4056,9 @@ sees it. Never add a `not-found.tsx` under `app/admin/`: it would draw the
 
 **An admin page follows `docs/design.md` as a seeker page does**: the
 page's frame (`ADMIN_FRAME` in `admin/panel.tsx`: `max-w-dashboard`, the
-gutters, 24px under the top), white cards 16px apart on the near-white
+gutters, 24px under the top), flat white cards 16px apart on the white
 ground, type tokens only, and WorkIt's own parts (`SectionHeading` through
-`Panel`, `StatTile`, `SegmentedLinks`, `SelectField`, `Tip`). Colour marks
+`Panel`, `SegmentedLinks`, `SelectField`, `Tip`). Colour marks
 a state or what acts, never rank: red is a failure only, and violet is a
 pick, a link or a chart's one series. The first builds (2026-11-19) drew
 four filled tiles, hand-made headings and buttons, raw sizes and a
@@ -4064,13 +4072,12 @@ second fact that matters is a second labelled number, and secondary text
 earns its place only when the reader cannot get it from the label and the
 number (a date, a unit, an error).
 
-**Every box on an admin page has a shadow**, the user's rule
-(2026-11-19). A card is `Card tone="tile"`, as Home's sections and the
-stat tiles are: no outline, set apart by `--shadow-tile`, the 20px corner.
-`Panel` sets it. The default card's `--shadow-panel` is a 1px halo, which
-read as no shadow at all beside the tiles. A page's state is its opening
-line's glyph and title, never a card's edge. A box inside a card that is a button (a hiring
-system's row) rests on `--shadow-card` and lifts onto `--shadow-lift`.
+**No box on an admin page has a shadow at rest** (KAN-1010, 2026-12-01,
+reversing the user's rule of 2026-11-19 that every box had one, the `tile`
+tone's `--shadow-tile`): a card stands on its hairline. A page's state is
+its summary card's glyph and title, never a card's edge. A box inside a
+card that is a button (a hiring system's row) is flat on its edge and lifts
+onto `--shadow-lift` under the pointer.
 
 **`admin/pages.ts` is the one list** of the admin pages and each page's
 sections (`ADMIN_PAGES`, `SCRAPE_SECTIONS`, `REPORT_SECTIONS`...). A section
@@ -4095,7 +4102,7 @@ Admin page parts:
   `notFound()` itself.
 - **Shared admin parts, each used by more than one page**:
   `admin/format.ts` (`count`, `when`: seven files had their own
-  `count`), `admin/now.tsx` (`Now`, `Figure`), `admin/show-more.tsx`
+  `count`), `admin/summary.tsx` (`Summary`, `StateGlyph`), `admin/show-more.tsx`
   (`ExpandButton`, `ShowMore`), `admin/sort-heads.tsx` (`SortHeads` and `bySort`, the
   sortable header both tables draw, so their `aria-sort` cannot drift),
   and `admin/day-columns.tsx` (`DayColumns`, the stacked columns per day
@@ -4150,7 +4157,7 @@ file in `admin/scrape-health/`:
   own switch, Move By (Week or Month), went for the same reason
   (2026-11-22), and before that the chart's own zoom beside the page's
   day pills.
-- **The opening** (`status-line.tsx`, on `Now`): Not Scheduled (a pause
+- **The summary card** (`status-line.tsx`, on `Summary`): Not Scheduled (a pause
   glyph), Not Running, Needs Attention or Healthy, the reason in a
   sentence, then the period's failure rate leading, with the failed reads
   as its unit, the reads done, new jobs and failing boards of all boards,
@@ -4186,7 +4193,7 @@ file in `admin/scrape-health/`:
   first because it holds boards the second list lacks (a failed publish
   is no board failure: 2 failing boards beside 90 failed reads on
   2026-11-15). **It covers the page's period, as everything on the page
-  does** (below). The failing boards' total is the opening's Failing Boards; the
+  does** (below). The failing boards' total is the summary card's Failing Boards; the
   list stops at 25 and says "Worst 25" when it is cut. Each list shows 5
   rows, then See More (`ShowMore`): a list in a tile never scrolls inside
   it (KAN-828). A scroll box was built first
@@ -4198,13 +4205,13 @@ file in `admin/scrape-health/`:
 - **Fill Health is built from the same parts** (`fill-health/`,
   2026-11-23): `WindowControls` with its own `path` and the engine version
   in `keep`, so it reads all `HISTORY` days once and cuts them to the
-  window; its opening (`opening.tsx`, on `Now`), the newest fill's day and
-  system, the window's fills leading and the largest job systems' fills,
-  the rest as Other Job Systems; and Fills (`fills-table.tsx`), the table with sortable columns.
+  window; its summary card (`opening.tsx`, on `Summary`), the newest
+  fill's day and system, then the period's fills, job systems, the system
+  with most fills and the days with any; and Fills (`fills-table.tsx`), the table with sortable columns.
   **Job System, Needs You Rate and Errors filter the rows in the browser**
   (`matchesFilters` in `lib/fill-health.ts`, tested); **Engine Version is
   the API's filter**, so its pick opens the address and every window link
-  keeps it. **The opening shows sums only, never a rate for the window**: a
+  keeps it. **The card shows sums and counts only, never a rate for the window**: a
   true rate needs the pages and fields behind each row, which the API does
   not answer, and a mean of the rows' rates is another number. A new admin
   page takes its time control from `WindowControls`, never a form of its

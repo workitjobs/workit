@@ -105,9 +105,9 @@ export function ReadsExplorer({
                   onClick={() => setSystem(picked ? ALL : s.ats)}
                   className={cn(
                     "rounded-control focus-visible:ring-brand-ring w-full border px-3.5 py-3 text-left transition duration-150 focus-visible:ring-2 focus-visible:outline-none",
-                    // A shadow at rest, as every box on the page has, and WorkIt's lift
+                    // Flat at rest, as every box on the page is, and WorkIt's lift
                     // (--shadow-lift, for a card that is one target) under the pointer.
-                    "shadow-card hover:shadow-lift motion-safe:hover:-translate-y-0.5",
+                    "hover:shadow-lift motion-safe:hover:-translate-y-0.5",
                     picked
                       ? "border-brand bg-brand-tint"
                       : "border-border-surface bg-panel hover:border-ink-meta",

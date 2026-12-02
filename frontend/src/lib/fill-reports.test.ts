@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { groupsQuery, isReportId, reportsQuery, statusOf } from "./fill-reports.ts";
+import { countQuery, groupsQuery, isReportId, reportsQuery, statusOf } from "./fill-reports.ts";
 
 test("the admin list's query keeps only a known status, a job system's name and a page", () => {
   assert.equal(
@@ -43,4 +43,15 @@ test("the list and the groups filter by engine version, and the list by a group'
     "?job_system=workday&status=new&engine_version=0.3.2",
   );
   assert.equal(groupsQuery({}), "");
+});
+
+test("a count's query keeps the page's filters but its status, and asks for one row", () => {
+  assert.equal(
+    countQuery(
+      { status: "fixed", job_system: "greenhouse", signature: "lever::", page: "3" },
+      "new",
+    ),
+    "?job_system=greenhouse&status=new&signature=lever%3A%3A&limit=1",
+  );
+  assert.equal(countQuery({}, "triaged"), "?status=triaged&limit=1");
 });

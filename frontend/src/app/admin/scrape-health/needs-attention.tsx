@@ -26,7 +26,7 @@ const SHOWN = 5;
  * control that said 14 until KAN-1010.
  *
  * FAILING BOARDS is each board with failed reads in a row, most first, with
- * its last error. The API sends 25 at most; the opening row's Failing
+ * its last error. The API sends 25 at most; the summary card's Failing
  * Boards has the total, so the list says only that it is cut.
  *
  * A count is a number in its row, red where it counts failures, never a

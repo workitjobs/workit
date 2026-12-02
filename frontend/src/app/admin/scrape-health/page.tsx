@@ -4,7 +4,6 @@ import { getScrapeHealth } from "@/lib/fill-report-queries";
 import { windowOf } from "@/lib/scrape-status";
 
 import { refuse } from "../refuse";
-import { lookOf } from "./draft-looks";
 import { ScrapeView } from "./view";
 
 export const metadata: Metadata = { title: "Scrape Health" };
@@ -31,5 +30,5 @@ export default async function ScrapeHealthPage({
   const window = windowOf(params);
   const { data: all, status } = await getScrapeHealth(window.days);
   if (!all) refuse(status);
-  return <ScrapeView all={all} window={window} look={lookOf(params.look)} />;
+  return <ScrapeView all={all} window={window} />;
 }
