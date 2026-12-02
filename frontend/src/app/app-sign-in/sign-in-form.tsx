@@ -1,9 +1,12 @@
 "use client";
 
-import { WarningCircleIcon } from "@phosphor-icons/react/ssr";
-import { useActionState, useEffect, useState } from "react";
+import { CheckCircleIcon, WarningCircleIcon } from "@phosphor-icons/react/ssr";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
+import { BUTTON_SHAPE, BUTTON_SIZES } from "@/app/(home-new)/buttons";
+import { AuthSubmit } from "@/components/auth-submit";
+import { Notice } from "@/components/ui/notice";
+import { cn } from "@/lib/cn";
 
 import { startAppSignIn, type AppSignInState } from "./actions";
 
@@ -14,49 +17,80 @@ function appLink(code: string): string {
   return `workit-auto-apply://signed-in?code=${encodeURIComponent(code)}`;
 }
 
+/** The frame's second button (the consent page's Deny): a soft grey fill. */
+const SECONDARY = cn(
+  BUTTON_SHAPE,
+  BUTTON_SIZES.lg,
+  "text-ink w-full bg-slate-900/[0.06] transition-colors hover:bg-slate-900/[0.1]",
+);
+
 /**
- * Sign In asks for the code; then the page opens the app's link, with no
+ * Connect asks for the code; then the page opens the app's link, with no
  * code on screen and no link to copy, so nobody can talk a student into
  * sending one (docs/auth.md). Open WorkIt Auto Apply opens it again, a click
  * of its own for a browser that wants one. Only for WorkIt's admins (the
- * API's `paste`) the page shows the code too, for a Developer checkout,
- * which macOS can't hand the link.
+ * API's `paste`) and only when the app asked for one (`wantsCode`: the
+ * page's `code=1`, which the app sends where no link can reach it), the
+ * page shows the code too: an admin in the real app connects as a student
+ * does.
  */
-export function SignInForm({ challenge }: { challenge: string }) {
+export function SignInForm({
+  challenge,
+  wantsCode = false,
+  notYou,
+}: {
+  challenge: string;
+  wantsCode?: boolean;
+  /** "Not you? Use another account" (page.tsx), shown only before Connect: once the app holds this
+   *  account's session, signing the browser out changes nothing, and under the status it read as clutter. */
+  notYou?: ReactNode;
+}) {
   const [state, formAction, pending] = useActionState(startAppSignIn, INITIAL_STATE);
   const [said, setSaid] = useState<string | null>(null);
+  const paste = state.paste && wantsCode;
 
   useEffect(() => {
-    if (state.code && !state.paste) window.location.assign(appLink(state.code));
-  }, [state.code, state.paste]);
+    if (state.code && !paste) window.location.assign(appLink(state.code));
+  }, [state.code, paste]);
 
   if (state.code) {
     const code = state.code;
     const open = (
-      <Button onClick={() => window.location.assign(appLink(code))}>Open WorkIt Auto Apply</Button>
+      <button
+        type="button"
+        className={SECONDARY}
+        onClick={() => window.location.assign(appLink(code))}
+      >
+        Open WorkIt Auto Apply
+      </button>
     );
-    if (!state.paste)
+    // Connected: Connect's own click opened the app's link (a browser opens another app only from a click on
+    // the page, so Connect gets the code and opens the app in one press). The status is the app's `Notice` in
+    // its `done` tone, holding the status alone, and the way to open the app again is the page's second button
+    // under it, where Connect stood: as a text link inside the band it read as part of the status
+    // (2026-11-23). The button is for a browser that asked first and was refused, or an app that didn't come
+    // forward.
+    if (!paste)
       return (
-        <div className="mt-6 flex flex-col gap-2.5">
+        <div className="mt-6 flex flex-col gap-3">
+          <Notice Icon={CheckCircleIcon} tone="done">
+            Connected. Go back to WorkIt Auto Apply.
+          </Notice>
           {open}
-          <p className="text-note text-ink-meta mt-2">
-            WorkIt Auto Apply opens and finishes signing in. If it didn&apos;t open, press Open
-            WorkIt Auto Apply, or start again from the app.
-          </p>
         </div>
       );
     return (
       <div className="mt-6 flex flex-col gap-2.5">
         {open}
         <p className="text-note text-ink-meta mt-2">
-          If the app didn&apos;t open, copy this code into it. Use it only in WorkIt Auto Apply on
-          this computer: WorkIt never asks for it anywhere else. It works once, for 5 minutes.
+          Paste this code into WorkIt Auto Apply on this computer. It works once, for 5 minutes.
         </p>
         <code className="text-label text-ink bg-surface-tint rounded-control px-3 py-2 break-all">
           {code}
         </code>
-        <Button
-          variant="secondary"
+        <button
+          type="button"
+          className={SECONDARY}
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(code);
@@ -67,7 +101,7 @@ export function SignInForm({ challenge }: { challenge: string }) {
           }}
         >
           Copy Code
-        </Button>
+        </button>
         {said && <p className="text-note text-ink-muted text-center">{said}</p>}
       </div>
     );
@@ -85,12 +119,12 @@ export function SignInForm({ challenge }: { challenge: string }) {
           {state.error}
         </p>
       )}
-      <Button type="submit" disabled={pending}>
-        Sign In to the App
-      </Button>
-      <p className="text-note text-ink-meta mt-2">
-        Only continue if you just opened this page from WorkIt Auto Apply.
+      <AuthSubmit pending={pending}>{pending ? "Connecting…" : "Connect"}</AuthSubmit>
+      {/* The page hands this account to whatever opened it: a link someone sent must not. */}
+      <p className="text-note text-ink-meta mt-1">
+        Didn&apos;t start this in the app? Close this page.
       </p>
+      {notYou}
     </form>
   );
 }

@@ -178,10 +178,12 @@ W5). The code is `backend/app/services/app_sign_in.py`, the page
 
 ```
 app      makes a PKCE verifier; opens /app-sign-in?challenge=<S256> in the default browser
-page     signed out: /login?next=... and back.  Sign In to the App:
+page     signed out: /login?next=... and back.  Connect (its click also opens the app's link: a browser
+         opens another app only from a click on the page):
          Next action ──POST /apply-app/sign-in {challenge}, Bearer──▶ FastAPI
                                     one-time code, its sha256 kept 5 minutes (app_sign_ins)
-         opens workit-auto-apply://signed-in?code=...; shows the code only to an admin (paste)
+         opens workit-auto-apply://signed-in?code=...; shows the code only to an admin (paste), and only
+         when the app asked with code=1 (no link can reach it: not a Mac, `apply login`)
 app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
                                     the code goes at the first try; S256(verifier) must match
          FastAPI ──admin get_user_by_id, generate_link(magiclink)──▶ Supabase Auth (no email sent)
@@ -203,12 +205,16 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   the app's link by itself, and its Open WorkIt Auto Apply button opens
   it again with no `href`: nothing on screen to copy or send. Only for
   WorkIt's admins (`WORKIT_ADMINS`; the API answers `paste`) the page
-  shows the code with Copy Code, for a Developer checkout, which macOS
-  can't hand the link. A teammate who signs Apply in to the live site
-  needs their email on that list, which also opens the admin pages
-  (every student's fix reports) and sends them the reports' alert emails.
-  Locally it is the root `.env`; for the live API, the `CF_API_SECRETS_JSON`
-  secret (`.github/CLAUDE.md`), which reaches the API at the next deploy.
+  shows the code with Copy Code, for a Developer checkout where the
+  sign-in helper can't be made (not a Mac, a data folder in a temp
+  folder). Everywhere else a Developer checkout takes the link as the app
+  does: `uv run apply app`'s window and, since 2026-11-28, `uv run apply
+  login` (`apply-agent/docs/workit.md`). So no teammate needs to be on that
+  list to sign Apply in: it opens the admin pages (every student's fix
+  reports) and sends the reports' alert emails, so it is for admins only.
+  Locally it is the root `.env`; for the live API, `WORKIT_ADMINS` in
+  Infisical's `workit-prod/api` (`secrets.md`), which reaches the API at the
+  next deploy.
 - **Not the shared client's `verify_otp`**: it would keep the student's
   session on the service-role client that every route uses. `/verify`
   is a plain HTTP call, and no log holds its body.
@@ -243,7 +249,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   sign-in-next.test.ts` (no open redirect).
 - **Live, once the migration is applied and the API deployed:**
   1. `uv run apply login` in `apply-agent/`. The browser opens
-     `/app-sign-in`; sign in, press Sign In to the App, Copy Code (an
+     `/app-sign-in`; sign in, press Connect, Copy Code (an
      admin's page only), paste.
      It prints "Logged in to WorkIt as ...". `uv run apply doctor` says
      "WorkIt: logged in as", and Keychain Access shows `apply-workit`.
@@ -256,10 +262,11 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   4. Change the password in Settings: the next `apply doctor` says the
      login expired.
   5. Signed in as an account not on `WORKIT_ADMINS`, the page shows no
-     code after Sign In to the App, only Open WorkIt Auto Apply.
+     code after Connect, only Open WorkIt Auto Apply.
 - Against a local stack, set `APPLY_WORKIT_WEB` and `APPLY_WORKIT_API`
-  (`apply-agent/docs/workit.md`); the local API's database needs the
-  migration too.
+  (`apply-agent/docs/workit.md`) in a Developer checkout; the built app
+  ignores them and is always on the live WorkIt. The local API's database
+  needs the migration too.
 
 ## Identity
 

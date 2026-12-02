@@ -1,28 +1,30 @@
 // The one card the student acts on: the to-do at the top of the pile.
-import { ArrowSquareOutIcon, CheckIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, CheckIcon, CursorClickIcon, InfoIcon, UploadSimpleIcon, WarningIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { App, Bridge, Upload } from "./bridge.ts";
 import { Report } from "./report.tsx";
+import { said } from "./words.ts";
 import { Button, Logo, cx, pressed } from "./ui.tsx";
-import { type Asked, type Job, answerOf, asking, checks } from "./view.ts";
+import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, aiReview, answerOf, asking, changes, checks, clip, fileIn, filledIn, openLabel, reuse, toCheck, wantedFields } from "./view.ts";
 
-type Props = { job: Job; bridge: Bridge; app: App; at: number; of: number; skip?: () => void; fail: (message: string) => void };
+// `look` opens a form's live view (live.tsx), in a window that has one: Fix here, over a form held for the student.
+type Props = { job: Job; bridge: Bridge; app: App; at: number; of: number; skip?: () => void; look?: (job: Job) => void; fail: (message: string) => void };
 
 export function TodoCard(props: Props) {
   const { job, at, of, skip } = props;
   return (
-    <div key={job.key} className="rise overflow-hidden rounded-shell border border-border bg-panel shadow-lift">
+    <div key={job.key} className="rise overflow-clip rounded-shell border border-border bg-panel shadow-lift">
       <div className="flex items-center gap-3 px-6 pt-5">
         <Logo company={job.company} src={job.source} />
         <div className="min-w-0">
           <div className="font-semibold">{job.company}</div>
-          <div className="truncate text-note text-ink-meta">{job.role}</div>
+          <div className="truncate text-detail text-ink-meta">{job.role}</div>
         </div>
         {of > 1 && (
-          <div className="ml-auto flex items-center gap-1 text-note text-ink-meta">
+          <div className="ml-auto flex items-center gap-1 text-detail text-ink-meta">
             {at + 1} of {of}
-            <Button tone="quiet" className="h-7 px-2 text-note" onClick={skip}>
+            <Button tone="quiet" size="sm" onClick={skip}>
               Skip for now
             </Button>
           </div>
@@ -30,6 +32,7 @@ export function TodoCard(props: Props) {
       </div>
       <div className="px-6 pt-5 pb-6">
         <Body {...props} />
+        {job.held && job.worker !== undefined && !job.source.submitting && !job.source.sending && <LetGo key={job.key} {...props} />}
         <Report key={job.key} job={job} app={props.app} at="mt-5" />
       </div>
     </div>
@@ -48,55 +51,141 @@ function Body(props: Props) {
       return <Submit {...props} />;
     case "sign-in":
       return (
-        <Open title={`Sign in to ${site ?? job.company}`} button="Open sign-in page" note={`You only do this once. We'll remember it for every ${site ?? "job on this site"}${site ? " job" : ""}.`} {...props}>
-          {job.company} needs an account before you can apply.
+        <Open title={`Sign in to ${site ?? job.company}`} button="Open sign-in page" note={`You only do this once. We'll remember it for every ${site ?? "job on this site"}${site ? " job" : ""}.`} chrome="first" {...props}>
+          {job.company} needs an account before you can apply. {HANDOFF["sign-in"]}
         </Open>
       );
     case "code":
       return (
-        <Open title="Type the code they emailed you" button="Open the form" {...props}>
-          {job.company} sent a code to your email. Type it into the form.
-        </Open>
+        <>
+          <Open title="Type the code they emailed you" button="Open the form" {...props}>
+            {HANDOFF.code}
+          </Open>
+          {job.held && job.worker !== undefined && <EnterCode {...props} />}
+        </>
       );
     case "captcha":
       return (
-        <Open title="Show you're not a robot" button="Open the form" note="We carry on by ourselves once it's done." {...props}>
-          The form has a captcha. Only you can do it.
+        <Open title="Show you're not a robot" button="Open the form" note="We carry on by ourselves once it's done." chrome="only" {...props}>
+          The form has a captcha. Only you can do it. {HANDOFF.captcha}
         </Open>
       );
-    case "check": {
-      const flag = job.source.flags?.[0];
+    case "check":
+      return <Check {...props} />;
+    default: {
+      const wanted = wantedFields(job.source.why);
       return (
-        <Open title="Check one answer" button="Fix it in the form" {...props}>
-          {flag ? `${flag.field ? `${flag.field}: ` : ""}${flag.why}` : "One answer doesn't match your WorkIt profile."}
+        <Open title="Finish this one yourself" button="Open the form" {...props}>
+          {wanted.length ? `${site ?? "The site"} won't go on until you fill in:` : HANDOFF.finish}
+          {wanted.length > 0 && (
+            <>
+              <ul className="mt-2 list-disc pl-5">
+                {wanted.map((field) => (
+                  <li key={field}>{field}</li>
+                ))}
+              </ul>
+              <span className="mt-2 block">{HANDOFF.fields}</span>
+            </>
+          )}
         </Open>
       );
     }
-    default:
-      return (
-        <Open title="Finish this one yourself" button="Open the form" {...props}>
-          We got as far as we could. The rest of the form needs you.
-        </Open>
-      );
   }
 }
 
 const Title = ({ children }: { children: ReactNode }) => <h2 className="text-title">{children}</h2>;
-const Note = ({ children }: { children: ReactNode }) => <p className="mt-3 text-note text-ink-meta">{children}</p>;
+const Note = ({ children }: { children: ReactNode }) => <p className="mt-3 text-detail text-ink-meta">{children}</p>;
 
+const IN_CHROME = "Open in Chrome";
+const canLook = ({ job, look }: Props) => !!look && !!job.held && job.worker !== undefined;
+// A form checked with nothing left to fix is the student's to look over before it goes, not to fix.
+export const REVIEW = "Review form";
+const FixHere = ({ job, look, tone, label = "Fix here" }: Props & { tone: "primary" | "secondary"; label?: string }) => (
+  <Button tone={tone} size="lg" onClick={() => look!(job)}>
+    <CursorClickIcon className="size-4" /> {label}
+  </Button>
+);
 const show = ({ job, bridge, fail }: Props) => job.worker !== undefined && bridge.open(job.worker).catch((e) => fail(e.message));
 
-function Open({ title, button, note, children, ...props }: Props & { title: string; button: string; note?: string; children: ReactNode }) {
+// The student's way into a form held for them: Fix here, in this window (KAN-855), or its Chrome window. A sign-in wants
+// Chrome first (its saved passwords, Google's own page), and a captcha takes no relayed click, so it is Chrome's only.
+// Once Chrome is opened, the card says it waits for the student there: the window can't see Chrome's focus, so this is
+// what it knows (the student opened it, and the job is still theirs).
+type Chrome = { chrome?: "first" | "only" };
+function OpenForm({ label, chrome, ...props }: Props & Chrome & { label: string }) {
+  const [opened, setOpened] = useState(false);
+  const here = chrome !== "only" && canLook(props);
+  const inChrome = (
+    <Button tone={here && !chrome ? "secondary" : "primary"} size="lg" onClick={() => (setOpened(true), show(props))}>
+      {here && !chrome ? IN_CHROME : label}
+      <ArrowSquareOutIcon className="size-4" />
+    </Button>
+  );
+  return (
+    <>
+      <div className="mt-5 flex flex-wrap gap-2.5">
+        {chrome && inChrome}
+        {here && <FixHere tone={chrome ? "secondary" : "primary"} {...props} />}
+        {!chrome && inChrome}
+      </div>
+      {opened && (
+        <p role="status" className="mt-3 animate-pulse text-ink-meta">
+          {WAITING_IN_CHROME}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Open({ title, button, note, children, ...props }: Props & Chrome & { title: string; button: string; note?: string; children: ReactNode }) {
   return (
     <>
       <Title>{title}</Title>
-      <p className="mt-1 text-ink-meta">{children}</p>
-      <Button tone="primary" size="lg" className="mt-5" onClick={() => show(props)}>
-        {button}
-        <ArrowSquareOutIcon className="size-4" />
-      </Button>
+      <div className="mt-1 text-ink-meta">{children}</div>
+      <OpenForm label={button} {...props} />
       {note && <Note>{note}</Note>}
     </>
+  );
+}
+
+export const CODE_LABEL = "Paste the code from your email";
+export const ENTERING_CODE = "Entering the code and submitting. We'll mark it applied once the job site confirms it.";
+
+// The emailed code (Greenhouse's eight case-sensitive characters), typed for the student: Apply puts one character
+// in each box, reads them back and presses Submit, once.
+function EnterCode({ job, bridge, fail }: Props) {
+  const s = job.source;
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  if (s.coding || (sent && !s.code_said))
+    return (
+      <p role="status" className="mt-5 animate-pulse font-medium text-ink-muted">
+        {ENTERING_CODE}
+      </p>
+    );
+  const given = code.replace(/\s+/g, "");
+  const send = () => {
+    setSent(true);
+    bridge.code(`tile-${job.worker}`, given).catch((e: Error) => (setSent(false), fail(e.message)));
+  };
+  return (
+    <form className="mt-5" onSubmit={(e) => (e.preventDefault(), given && send())}>
+      <label htmlFor={`code-${job.key}`} className="font-medium">
+        {CODE_LABEL}
+      </label>
+      {s.code_said && (
+        <p role="alert" className="mt-2 flex items-start gap-2.5 rounded-card bg-warning-tint px-3.5 py-2.5 text-ink-muted">
+          <WarningIcon weight="fill" className="mt-0.5 size-4 shrink-0 text-warning-deep" />
+          {said(s.code_said)}
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap gap-2.5">
+        <input id={`code-${job.key}`} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" spellCheck={false} autoCapitalize="off" className="h-11 min-w-0 flex-1 rounded-card border border-border bg-panel px-3 font-mono tracking-widest" />
+        <Button tone="primary" size="lg" type="submit" disabled={!given}>
+          Submit with this code
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -116,6 +205,8 @@ const upload = (file: File) =>
     reader.onerror = () => fail(new Error(`Couldn't read ${file.name}.`));
     reader.readAsDataURL(file);
   });
+
+export const uploads = (files: FileList | null) => Promise.all([...(files ?? [])].map(upload));
 
 const pickClass = "hover:border-brand hover:bg-brand-tint hover:text-brand-ink";
 const picked = "border-brand bg-brand-tint text-brand-ink";
@@ -178,7 +269,7 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
         <div className="mt-5 grid gap-1.5">
           {options.map((option, i) => (
             <Button key={option} disabled={busy} onClick={() => send(option)} className={cx("h-10 justify-start", picks.includes(option) ? picked : pickClass)}>
-              {i < 9 && <span className="w-4 text-note text-ink-meta">{i + 1}</span>}
+              {i < 9 && <span className="w-4 text-detail text-ink-meta">{i + 1}</span>}
               {option}
             </Button>
           ))}
@@ -247,7 +338,7 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
         </form>
       )}
       {(form === "buttons" || form === "list") && skip && <div className="mt-3">{skip}</div>}
-      {form !== "file" && <Note>You answer this once. We'll use it on every application that asks.</Note>}
+      {form !== "file" && <Note>{reuse(question, job.source.only_here)}</Note>}
     </>
   );
 }
@@ -270,7 +361,7 @@ function Approve(props: Props) {
       <p className="mt-1 text-ink-meta">We wrote this answer from your profile. Change anything you like.</p>
       {essays.map((essay, i) => (
         <div key={essay.question} className="mt-4">
-          <div className="mb-1.5 text-note font-semibold">{essay.question}</div>
+          <div className="mb-1.5 font-semibold">{essay.question}</div>
           {editing ? (
             <textarea
               autoFocus={i === 0}
@@ -298,11 +389,13 @@ function Approve(props: Props) {
   );
 }
 
+// The Review card (ADR 0006): what was checked, what changed, the answers worth a look first, then the decision.
 function Submit(props: Props) {
   const s = props.job.source;
+  const review = aiReview(s);
   return (
     <>
-      <Title>Take a quick look</Title>
+      <Title>Ready to submit</Title>
       <ul className="mt-3 grid gap-2">
         {checks(s).map((line) => (
           <li key={line} className="flex items-center gap-2.5 text-ink-muted">
@@ -313,11 +406,260 @@ function Submit(props: Props) {
           </li>
         ))}
       </ul>
-      <Button tone="primary" size="lg" className="mt-5" onClick={() => show(props)}>
-        Open form to submit
-        <ArrowSquareOutIcon className="size-4" />
-      </Button>
-      <Note>Look it over, then press Submit at the bottom of the form. We never submit for you.</Note>
+      {review && (
+        <p className="mt-2 flex items-start gap-2.5 text-ink-muted">
+          <span className="mt-0.5 grid size-4.5 shrink-0 place-items-center rounded-full bg-brand-tint text-brand-ink">
+            <InfoIcon weight="bold" className="size-3" />
+          </span>
+          {review}
+        </p>
+      )}
+      <Changed {...props} />
+      <WhatWeFilled {...props} />
+      <Decide {...props} />
     </>
+  );
+}
+
+export const SUBMITTING = "Submitting. We'll mark it applied once the job site confirms it.";
+export const SEND_ANYWAY_ASK = "Send it with the flagged answers as they are? It can't be undone.";
+export const WE_SUBMIT = "We press Submit for you, once. Or open the form and submit it yourself.";
+
+// Approve and submit, and Fix here. On a form with something to check, fixing comes first and submitting it
+// as it is comes second. A form not held open (an earlier run's) can only be opened.
+function Decide({ fix, ...props }: Props & { fix?: boolean }) {
+  const { job, bridge, fail } = props;
+  const s = job.source;
+  const [pressed, setPressed] = useState(false);
+  const [anyway, setAnyway] = useState(false);
+  if (!job.held || job.worker === undefined) return <OpenForm label={fix ? "Open the form" : "Open form to submit"} {...props} />;
+  if (s.submitting || (pressed && !s.submit_said))
+    return (
+      <p role="status" className="mt-5 animate-pulse font-medium text-ink-muted">
+        {SUBMITTING}
+      </p>
+    );
+  const submit = (override?: string) => {
+    setPressed(true);
+    setAnyway(false);
+    bridge.submit(`tile-${job.worker}`, override).catch((e: Error) => (setPressed(false), fail(e.message)));
+  };
+  if (s.auto_at) return <Countdown {...props} when={s.auto_at} submit={() => submit()} />;
+  // The decision stays in sight: it sticks to the window's foot while the answers above it scroll by.
+  return (
+    <div className="sticky bottom-0 z-[1] -mx-6 mt-1 border-t border-border bg-panel/95 px-6 pb-3 backdrop-blur">
+      {s.submit_said && (
+        <p role="alert" className="mt-4 flex items-start gap-2.5 rounded-card bg-warning-tint px-3.5 py-2.5 text-ink-muted">
+          <WarningIcon weight="fill" className="mt-0.5 size-4 shrink-0 text-warning-deep" />
+          {said(s.submit_said)}
+        </p>
+      )}
+      {isHeld(s.submit_said) && (
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+          {anyway ? (
+            <>
+              <span className="text-ink-muted">{SEND_ANYWAY_ASK}</span>
+              <Button tone="primary" onClick={() => submit(SENT_ANYWAY)}>
+                Yes, send it
+              </Button>
+              <Button tone="quiet" onClick={() => setAnyway(false)}>
+                Keep it held
+              </Button>
+            </>
+          ) : (
+            <Button tone="secondary" onClick={() => setAnyway(true)}>
+              Send anyway
+            </Button>
+          )}
+        </div>
+      )}
+      <div className="mt-4 flex flex-wrap gap-2.5">
+        <Button tone={fix ? "secondary" : "primary"} size="lg" onClick={() => submit()}>
+          {fix ? "Submit as it is" : "Approve and submit"}
+        </Button>
+        {canLook(props) && <FixHere {...props} tone={fix ? "primary" : "secondary"} label={fix ? undefined : REVIEW} />}
+        <Button tone={canLook(props) || !fix ? "secondary" : "primary"} size="lg" onClick={() => show(props)}>
+          {canLook(props) ? IN_CHROME : "Fix in the form"}
+          <ArrowSquareOutIcon className="size-4" />
+        </Button>
+      </div>
+      <Note>{s.auto_said ? `${said(s.auto_said)} ${WE_SUBMIT}` : WE_SUBMIT}</Note>
+    </div>
+  );
+}
+
+// Auto-submit (ADR 0006, a Developer checkout's policy): Apply presses Submit by itself when the wait is over, unless
+// the student cancels first, or submits it now.
+function Countdown({ when, submit, ...props }: Props & { when: number; submit: () => void }) {
+  const { job, bridge, fail } = props;
+  const [now, setNow] = useState(Date.now);
+  const [cancelling, setCancelling] = useState(false);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const cancel = () => {
+    setCancelling(true);
+    bridge.cancelAuto(`tile-${job.worker}`).catch((e: Error) => (setCancelling(false), fail(e.message)));
+  };
+  return (
+    <div role="group" aria-label="Auto-submit" className="sticky bottom-0 z-[1] -mx-6 mt-1 border-t border-border bg-panel/95 px-6 pb-3 backdrop-blur">
+      <p role="timer" className="mt-4 font-medium">
+        We'll submit this in <span className="tabular-nums">{autoLeft(when, now)}</span> unless you cancel.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2.5">
+        <Button tone="primary" size="lg" disabled={cancelling} onClick={cancel}>
+          {cancelling ? "Cancelling…" : "Cancel"}
+        </Button>
+        <Button tone="secondary" size="lg" onClick={submit}>
+          Submit now
+        </Button>
+      </div>
+      <Note>{AUTO_NOTE}</Note>
+    </div>
+  );
+}
+
+export const AUTO_NOTE = "It passed every check, with no Essay and nothing flagged. Cancel to review it yourself first.";
+
+// Not applying to this one: asked once more, then its held form closes unsubmitted and its card goes (`let_go`).
+function LetGo({ job, bridge, fail }: Props) {
+  const [step, setStep] = useState<"idle" | "asking" | "closing">("idle");
+  const close = () => {
+    setStep("closing");
+    bridge.letGo(`tile-${job.worker}`).catch((e: Error) => (setStep("idle"), fail(e.message)));
+  };
+  if (step === "idle")
+    return (
+      <Button tone="quiet" size="sm" className="mt-4 -ml-3" onClick={() => setStep("asking")}>
+        Not applying to this one
+      </Button>
+    );
+  return (
+    <div role="group" aria-label="Not applying to this one" className="mt-5 flex flex-wrap items-center gap-2">
+      <span className="text-ink-meta">{step === "closing" ? "Closing…" : job.source.maybe_sent ? MAYBE_SENT : "Close this form without applying? Nothing gets submitted."}</span>
+      {step === "asking" && (
+        <>
+          <Button size="sm" onClick={close}>
+            Close it
+          </Button>
+          <Button tone="quiet" size="sm" onClick={() => setStep("idle")}>
+            Keep it
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+// Opens a file the form was given (the cover letter WorkIt wrote, say) in the computer's own viewer: app_window.SHIM
+// hands the link to Bridge.open, which opens only a file the tile or item lists.
+function OpenFile({ file }: { file: Sent }) {
+  return (
+    <a href={file.link} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-label text-brand-ink hover:underline">
+      {openLabel(file)}
+      <ArrowSquareOutIcon className="size-3.5" />
+    </a>
+  );
+}
+
+// A form verifying found answers in that need the student: each one first, in plain words, and what to do.
+function Check(props: Props) {
+  const lines = toCheck(props.job.source);
+  const n = lines.length;
+  return (
+    <>
+      <Title>{n === 1 ? "Check one answer before you submit" : `Check ${n} answers before you submit`}</Title>
+      <ul className="mt-3 grid gap-2">
+        {lines.map((line) => {
+          const file = fileIn(props.job.files, line);
+          return (
+            <li key={line} className="flex items-start gap-2.5 rounded-card bg-warning-tint px-3.5 py-2.5 text-ink-muted">
+              <WarningIcon weight="fill" className="mt-0.5 size-4 shrink-0 text-warning-deep" />
+              <span className="min-w-0 flex-1">{line}</span>
+              {file && <OpenFile file={file} />}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 font-medium">{FIX_IN_FORM}</p>
+      <Changed {...props} />
+      <WhatWeFilled {...props} />
+      <Decide fix {...props} />
+    </>
+  );
+}
+
+// What the Pre-submit review changed after checking, from what to what.
+function Changed({ job }: Props) {
+  const changed = changes(job.source);
+  if (!changed) return null;
+  return (
+    <div className="mt-4 rounded-card bg-surface px-3.5 py-3">
+      <div className="font-semibold">{changed.heading}</div>
+      <ul className="mt-1.5 grid gap-1 text-ink-muted">
+        {changed.lines.map((line, i) => (
+          <li key={i}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// "What we filled": every answer on the form and where it came from, the ones worth a glance first and marked. Open
+// at first, so the student sees it before they submit; the rest of the answers are one press away.
+function WhatWeFilled({ job }: Props) {
+  const { look, rest } = filledIn(job.source);
+  const [open, setOpen] = useState(true);
+  const [all, setAll] = useState(false);
+  if (!look.length && !rest.length) return null;
+  return (
+    <section className="mt-5 border-t border-border pt-4">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full cursor-pointer items-center gap-2 rounded-control py-1.5 text-left">
+        <span className="text-subtitle">What we filled</span>
+        <span className="text-detail text-ink-meta">{look.length + rest.length} answers</span>
+        <CaretDownIcon className={cx("ml-auto size-4 text-ink-meta transition", !open && "-rotate-90")} />
+      </button>
+      {open && (
+        <>
+          {look.length > 0 && <p className="mt-1 text-ink-meta">Worth a look before you submit:</p>}
+          <ul className="mt-2 grid gap-2">
+            {look.map((row, i) => (
+              <Answer key={`look-${i}`} row={row} files={job.files} />
+            ))}
+            {all && rest.map((row, i) => <Answer key={`rest-${i}`} row={row} files={job.files} />)}
+          </ul>
+          {rest.length > 0 && (
+            <Button tone="quiet" size="sm" className="mt-2 -ml-3" onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : `Show the other ${rest.length} answers`}
+            </Button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+// An answer that is a file (kind or topic "file") gets the button that opens the very file the form was given.
+function Answer({ row, files }: { row: Row; files?: Sent[] }) {
+  const [more, setMore] = useState(false);
+  const short = clip(row.answer);
+  const file = row.kind === "file" || row.topic === "file" ? fileIn(files, `${row.question} ${row.answer}`) : undefined;
+  return (
+    <li className={cx("rounded-card px-3.5 py-2.5", row.glance ? "border border-brand-pale bg-brand-tint" : "bg-surface")}>
+      <div className="flex items-baseline gap-2">
+        <div className="min-w-0 text-label font-semibold">{row.question}</div>
+        {row.glance && <span className="ml-auto shrink-0 text-note font-medium text-brand-ink">{row.glance}</span>}
+      </div>
+      <p className="mt-0.5 text-body whitespace-pre-line text-ink-muted">{more ? row.answer : short.text}</p>
+      {short.cut && (
+        <Button type="button" tone="link" size="sm" className="-ml-3" onClick={() => setMore(!more)}>
+          {more ? "Show less" : "Show more"}
+        </Button>
+      )}
+      <div className="mt-0.5 flex items-baseline gap-3 text-note">
+        <span className="text-ink-meta">{FROM[row.from]}</span>
+        {file && <OpenFile file={file} />}
+      </div>
+    </li>
   );
 }

@@ -8,11 +8,21 @@
   font-display: swap;
   src: url(@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) format("woff2-variations");
 }
+/* Plus Jakarta Sans, the website's headline face (frontend/src/app/fonts.ts), latin only: the connect screen's
+ * heading, as the website's auth screens set theirs (KAN-934). */
+@font-face {
+  font-family: "Plus Jakarta Sans Variable";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url(@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2) format("woff2-variations");
+}
 
 /* WorkIt's design kit (frontend/src/app/globals.css), the tokens this window uses,
  * under the same names, so a class reads the same here as on the website. */
 @theme static {
   --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Inter Variable", system-ui, sans-serif;
   --font-weight-normal: 400;
   --font-weight-medium: 450;
 
@@ -23,6 +33,8 @@
   --color-border: #e8e8e8;
   --color-border-surface: #d9d9d9;
   --color-border-control: #929292;
+  --color-border-strong: #dee5ee;
+  --color-well: #f5f5f5;
 
   --color-ink: #121a28;
   --color-ink-muted: #3b3e46;
@@ -40,19 +52,31 @@
   --color-positive: #17b076;
   --color-positive-ink: #107a52;
   --color-positive-tint: #e3f7f0;
+  --color-warning: #8a5a00;
   --color-warning-deep: #a16207;
   --color-warning-tint: #fdf0d9;
   --color-warning-fill: #f2a516;
+  --color-danger: #c02a3d;
+  --color-danger-tint: #fce9eb;
   --color-advanced: #2f5fd6;
   --color-advanced-tint: #e3ebff;
   --color-updates-ink: #a01f81;
   --color-inert-tint: #e8ecef;
+  --color-match-excellent: #139564;
+  --color-match-good: #b98600;
+  --color-match-fair: #d9620d;
+  --color-match-weak: #c02a3d;
+  /* The pipeline's products (pipeline.tsx), the website's tokens under the same names. */
+  --color-matching: #f97b2f;
+  --color-matching-ink: #b9480e;
+  --color-updates: #bd3a9b;
   /* The window's own: a company tile's pink, beside the website's tints above. */
   --color-updates-tint: #fbe7f3;
 
   --radius-control: 0.5rem;
   --radius-card: 0.625rem;
   --radius-shell: 1.25rem;
+  --shadow-panel: 0 1px 2px rgb(18 26 40 / 0.05);
   --shadow-lift: 0 2px 4px rgb(18 26 40 / 0.04), 0 10px 24px rgb(18 26 40 / 0.08);
 
   /* The type scale (frontend/docs/design.md, Legibility): each kind of text has one size. */
@@ -61,6 +85,9 @@
   --text-label: 0.8125rem; /* 13px — field labels, links, social buttons */
   --text-label--line-height: 1.125rem;
   --text-label--font-weight: var(--font-weight-medium);
+  /* The window's own: 13px at the body's weight, a row's second line (a role, a status, a count). */
+  --text-detail: 0.8125rem;
+  --text-detail--line-height: 1.125rem;
   --text-body: 0.875rem; /* 14px — body copy, inputs, primary button */
   --text-body--line-height: 1.25rem;
   --text-subtitle: 1rem; /* 16px — work-history job titles */
@@ -75,19 +102,32 @@
   --text-heading--font-weight: 700;
   --text-heading--letter-spacing: -0.02em;
 
-  /* The window's own: its one column, narrower than any of the website's pages. */
-  --container-window: 37.5rem;
+  /* The website's drafting grid (the marketing pages and the auth screens' frame): its hairlines and its marks. */
+  --color-grid: rgb(15 23 42 / 0.08);
+  /* A piece of mock UI floating over colour (the website's --mk-shadow-float). */
+  --shadow-float: 0 0 0 1px rgb(15 23 42 / 0.05), 0 1px 2px rgb(15 23 42 / 0.06), 0 14px 30px -14px rgb(15 23 42 / 0.28);
 }
 
+/* The window's one bar: its height, and where the header starts past the Mac's close, minimize and zoom buttons. The
+ * window says both (apply/title_bar.py); these are for a window that has a title bar of its own. */
+:root {
+  --bar: 3.25rem;
+  --lights: 1.25rem;
+}
+/* A rem is 16px, as on the website, so a class copied from it has its size here too (2026-11-30: a rem of 14px made
+ * every size an eighth smaller). Text with no class is the website's body. */
 html,
 body {
   background: var(--color-app);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: 14px;
   -webkit-font-smoothing: auto;
   user-select: none;
   -webkit-user-select: none;
+}
+body {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 input,
 textarea {

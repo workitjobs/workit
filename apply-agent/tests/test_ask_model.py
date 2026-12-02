@@ -9,7 +9,6 @@ import pytest
 from apply import ask_model, doctor, workit
 from apply.adapters import ClaudeError, SetupError, UsageLimitHit, UsageReading, lean
 from apply.ask_model import PROVIDERS, Endpoint, HostedAsk, live_claude, strict
-from apply.claude_cli import ClaudeCLI
 from apply.keychain import InMemoryKeychain
 
 NOW = datetime(2026, 11, 10, 9, 0)
@@ -328,10 +327,10 @@ def test_workit_at_its_usage_cap_pauses_the_run_until_it_resets():
     midnight = datetime.fromtimestamp(datetime(2026, 11, 15, tzinfo=UTC).timestamp())  # local, as the Clock's
     usage = {"used": 80_000, "cap": 80_000, "resets_at": "2026-11-15T00:00:00Z"}
     asks, fake, _ = workit_ask(usage)
-    assert asks.reading() == UsageReading(limited=True, resets_at=midnight)
+    assert asks.reading() == UsageReading(limited=True, resets_at=midnight, capped=True)  # a rehearsal goes on at it
     assert fake.calls[0][:2] == ("GET", "/apply-app/usage")
-    asks, _, _ = workit_ask({**usage, "used": 79_999})
-    assert asks.reading() == UsageReading()
+    asks, _, _ = workit_ask({**usage, "used": 79_999, "bank_version": 4})
+    assert asks.reading() == UsageReading(bank_version=4)  # the Answer bank's, which the run follows (W11)
     asks, _, _ = workit_ask(workit.Unreachable("api.workitjobs.ai: timed out"))  # the next ask says so
     assert asks.reading() == UsageReading()
     # A Developer checkout's Max limit, past WorkIt's reset, still holds the run.
@@ -340,7 +339,7 @@ def test_workit_at_its_usage_cap_pauses_the_run_until_it_resets():
     assert asks.reading() == UsageReading(weekly=1.0, limited=True, resets_at=later)
     # A Developer checkout with no claude CLI: WorkIt's cap alone, never a rehearsal that fails at setup.
     asks, _, _ = workit_ask(usage, claude=_NoClaude(SetupError("install claude")))
-    assert asks.reading() == UsageReading(limited=True, resets_at=midnight)
+    assert asks.reading() == UsageReading(limited=True, resets_at=midnight, capped=True)
 
 
 def test_workit_busy_or_down_is_asked_again_and_a_misfit_is_not():
@@ -367,5 +366,3 @@ def test_ask_model_workit_stands_alone_and_other_adapters_refuse_a_kind():
     assert isinstance(live_claude({"ask_model": "workit"}, claude=_NoClaude()), ask_model.WorkItAsk)
     with pytest.raises(SetupError):
         live_claude({"ask_model": ["workit", "groq"]}, claude=_NoClaude())
-    with pytest.raises(SetupError, match="ask_model: workit"):
-        ClaudeCLI().ask_kind("writing.check", {})

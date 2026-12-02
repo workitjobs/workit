@@ -133,16 +133,26 @@ def style_card(voice: str) -> str:
     return re.sub(r"^\s*<!--.*?-->", "", voice, count=1, flags=re.DOTALL).strip()
 
 
+def card_left_out(card: str, has_samples: bool) -> str | None:
+    """Why voice.md's style card (`card`, from style_card) can't be saved, or None. One rule for this import and for
+    `apply upload` (POST /apply-app/profile/upload), which says it to the developer."""
+    if not card:
+        return "voice.md is empty"
+    if len(card) > CARD_MAX:
+        return f"voice.md is over {CARD_MAX} characters"
+    if not has_samples:
+        return "no writing samples to go with it"
+    return None
+
+
 async def set_style_card(session: AsyncSession, applicant_id: uuid.UUID, apply_dir: Path) -> str | None:
     """Step 7: None when saved, else why it was left out."""
     path = apply_dir / VOICE
-    card = style_card(path.read_text()) if path.is_file() else ""
-    if not card:
-        return None if not path.is_file() else "style card left out: voice.md is empty"
-    if len(card) > CARD_MAX:
-        return f"style card left out: voice.md is over {CARD_MAX} characters"
-    if not await writing.sample_texts(session, applicant_id):
-        return "style card left out: no writing samples to go with it"
+    if not path.is_file():
+        return None
+    card = style_card(path.read_text())
+    if why := card_left_out(card, bool(await writing.sample_texts(session, applicant_id))):
+        return f"style card left out: {why}"
     await writing.save_style_card(session, applicant_id, card)
     return None
 

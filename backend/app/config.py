@@ -2,6 +2,7 @@
 Environment configuration, imported by other files and migration
 """
 
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -26,6 +27,12 @@ def to_asyncpg(url: str) -> str:
         return url
 
     return f"postgresql+asyncpg://{rest}"
+
+
+def _entries(listed: str) -> list[str]:
+    '''a comma-separated list setting (WORKIT_ADMINS, DESKTOP_APP_DEVELOPERS): each entry stripped and
+    lower-cased, empty ones dropped, in order'''
+    return [entry for entry in (e.strip().lower() for e in listed.split(",")) if entry]
 
 
 # env from the root directory
@@ -132,15 +139,44 @@ class Settings(BaseSettings):
 
     @property
     def admins(self) -> list[str]:
-        '''WORKIT_ADMINS parsed once for every reader (deps.is_admin, services/fill_report_alerts.py):
-        each entry stripped and lower-cased, empty ones dropped, in order.'''
-        return [entry for entry in (e.strip().lower() for e in self.workit_admins.split(",")) if entry]
+        '''WORKIT_ADMINS parsed once for every reader (deps.is_admin, services/fill_report_alerts.py).'''
+        return _entries(self.workit_admins)
+
+    # WorkIt Auto Apply's developers (D5): emails or account ids, comma-separated, whose Developer checkout
+    # fetches each kind's prompt from POST /apply-app/prompt to run on their own `claude -p` (`apply app
+    # --max-plan`). Not WORKIT_ADMINS: being on that list opens the admin pages, and since 2026-11-28 a
+    # developer joins it for nothing else. Unset, no one gets a prompt.
+    desktop_app_developers: str = ""
+
+    @property
+    def developers(self) -> list[str]:
+        '''DESKTOP_APP_DEVELOPERS parsed (routers/apply_app.py's /prompt).'''
+        return _entries(self.desktop_app_developers)
+
+    # What a model's tokens cost on a paid plan (KAN-953), for the admins' Resume Reading page: JSON,
+    # a model's name as the reading log holds it to [input, output] US dollars a million tokens, as
+    # {"gemini-3.5-flash-lite": [0.10, 0.40]}. The page prints what the logged tokens would cost at
+    # these prices; WorkIt's free tiers charge nothing. Unset, or a model not named: no cost shows.
+    model_prices: str = ""
+
+    @property
+    def prices(self) -> dict[str, tuple[float, float]]:
+        '''MODEL_PRICES parsed for its one reader (queries/resume_readings.py). A value that is not
+        that JSON shape is no prices at all, never an error: the page is the admins' own.'''
+        try:
+            raw = json.loads(self.model_prices or "{}")
+            return {str(model): (float(pair[0]), float(pair[1])) for model, pair in raw.items()}
+        except (ValueError, TypeError, IndexError, KeyError, AttributeError):
+            return {}
 
     # Per-account daily caps on the extension's writes (KAN-478, app/services/daily_caps.py): one
     # account in a loop can't fill the database. Past one, the route answers 429. Days are UTC.
     fill_report_daily_cap: int = 30
     # WorkIt Auto Apply's Send report (KAN-837): a report is up to 24 MB, mostly screenshots.
     apply_report_daily_cap: int = 10
+    # What an application WorkIt Auto Apply filled sent (W11): one per Submit the student pressed. A student sends
+    # far fewer a day; a loop can't add 300 new questions of 2,000 characters to form_questions without end.
+    sent_application_daily_cap: int = 100
     job_system_request_daily_cap: int = 50
     # Fill events (KAN-476), one per fill: five batch tabs filling all day stay far below it.
     fill_event_daily_cap: int = 2000

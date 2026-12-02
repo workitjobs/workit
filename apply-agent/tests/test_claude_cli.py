@@ -15,7 +15,7 @@ import pytest
 from conftest import FIXTURES
 
 from apply import claude_cli
-from apply.adapters import ClaudeError, Drive, UsageLimitHit
+from apply.adapters import ClaudeError, Drive, SetupError, UsageLimitHit
 from apply.claude_cli import ClaudeCLI, run_claude
 
 SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}}
@@ -38,6 +38,21 @@ class FakeRun:
     def __call__(self, argv: list[str], stdin: str, env: dict) -> str:
         self.calls.append((argv, stdin, env))
         return self._outputs.pop(0)
+
+
+class FakeWorkIt:
+    """Stands in for WorkIt's prompt route (POST /apply-app/prompt): a kind's prompt is its data's values, one a
+    line, on the model size `size` names. `refuse` is raised instead."""
+
+    def __init__(self, size: str = "large", refuse: Exception | None = None):
+        self.size, self.refuse, self.calls = size, refuse, []
+
+    def call(self, method: str, path: str, body=None, timeout=None) -> dict:
+        self.calls.append((method, path, body))
+        if self.refuse:
+            raise self.refuse
+        return {"size": self.size, "system": f"Answer {body['kind']}.",
+                "prompt": "\n".join(str(value) for value in body["data"].values()), "schema": SCHEMA}
 
 
 def ask(claude: ClaudeCLI) -> dict:
@@ -146,6 +161,59 @@ def test_any_other_failure_is_an_error():
         ask(ClaudeCLI(run=FakeRun("Error: claude not signed in\n")))
 
 
+FLAGGED = ('{"type":"result","is_error":true,"api_error_status":400,"result":"API Error: Opus 5.5\'s safeguards flagged '
+           'this message (https://www.anthropic.com/legal/aup). This sometimes happens with safe, normal conversations."}\n')
+
+
+def test_an_opus_call_its_safeguards_refuse_is_asked_once_more_on_sonnet():
+    run = FakeRun(FLAGGED, recorded("answer"))
+
+    answer = ClaudeCLI(run=run).ask(model="opus", system="Reply in JSON.", prompt="Plan the essay.", schema=SCHEMA)
+
+    assert answer == {"answer": "yes"} and [flag(argv, "--model") for argv, _, _ in run.calls] == ["opus", "sonnet"]
+    with pytest.raises(ClaudeError, match="safeguards"):  # only once, and only Opus
+        ClaudeCLI(run=FakeRun(FLAGGED, FLAGGED)).ask(model="opus", system="", prompt="", schema=SCHEMA)
+    with pytest.raises(ClaudeError, match="safeguards"):
+        ask(ClaudeCLI(run=FakeRun(FLAGGED)))
+
+
+def test_a_kind_opus_refuses_goes_on_sonnet_with_its_postings_description_cut_short_and_is_kept_for_the_record():
+    """Fault: Mach Industries (run11, a defense posting) failed outright on Opus's safeguards; the retry must reach
+    every kind, cut the posting's own words that likely tripped it, and leave a line for the fill's Record."""
+    posting = '<posting>\n{"company": "Mach", "role": "GNC Intern"}\n<description>\n' + "x" * 5000 + "\n</description>\n</posting>"
+    run = FakeRun(FLAGGED, recorded("answer"))
+    claude = ClaudeCLI(run=run, workit=FakeWorkIt())
+
+    claude.ask_kind("probe.typical", PROBE | {"posting": posting})
+
+    [(first, asked, _), (again, trimmed, _)] = run.calls
+    assert [flag(first, "--model"), flag(again, "--model")] == ["opus", "sonnet"]
+    assert "x" * 5000 in asked and "x" * 5000 not in trimmed
+    assert "x" * claude_cli.TRIMMED + "\n(cut)\n</description>" in trimmed and '"role": "GNC Intern"' in trimmed
+    assert claude.refused() == ["probe.typical"]
+    seen = []
+    other = threading.Thread(target=lambda: seen.append(claude.refused()))
+    other.start()
+    other.join()
+    assert seen == [[]]  # each fill's own thread: another fill's Record never says so
+
+
+def test_ask_claudes_opus_drive_its_safeguards_refuse_drives_once_more_on_sonnet():
+    """Fault: an Ask Claude message on a held form failing on Opus's safeguards when Sonnet would answer it."""
+    flagged = json.loads(FLAGGED)
+    stream = Streams([flagged], [turn(1, 1_000), DONE])
+    claude = ClaudeCLI(stream=stream, endpoint=lambda page: "http://127.0.0.1:9333")
+
+    done = claude.drive(page="the Worker's page", model="opus", system="Fix the form.", prompt="pick New York",
+                        schema=SCHEMA, files=[], max_turns=40, max_tokens=100_000)
+
+    assert done.output == {"blocked": "", "questions": []}
+    assert [flag(argv, "--model") for argv, *_ in stream.calls] == ["opus", "sonnet"]
+    assert claude.refused() == ["a drive on the form"]
+    with pytest.raises(ClaudeError, match="safeguards"):  # Haiku's Claude fill: no second model to try
+        drive(ClaudeCLI(stream=Streams([flagged]), endpoint=lambda page: ""))
+
+
 def test_reading_before_any_call_makes_one_tiny_call_to_learn_usage():
     run = FakeRun(recorded("answer"))
     claude = ClaudeCLI(run=run, now=lambda: BEFORE_RESETS)
@@ -191,6 +259,18 @@ class FakeStream:
         for line in self._lines:
             self.read += 1
             yield line
+
+
+class Streams(FakeStream):
+    """A FakeStream whose each call streams the next of `runs`, each a list of lines or events."""
+
+    def __init__(self, *runs: list):
+        super().__init__([])
+        self._runs = [[line if isinstance(line, str) else json.dumps(line) for line in run] for run in runs]
+
+    def __call__(self, argv, stdin, env, cwd):
+        self._lines = self._runs.pop(0)
+        return super().__call__(argv, stdin, env, cwd)
 
 
 def turn(n: int, tokens: int) -> str:
@@ -414,3 +494,116 @@ def test_no_claude_cli_on_the_path_is_a_setup_error(monkeypatch, tmp_path):
     monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(SetupError, match="isn't installed"):
         run_claude(["claude", "-p"], "", {"PATH": str(tmp_path)})
+
+
+PROBE = {"posting": "Build robots.", "questions": {"q1": "Why us?"}, "school": "Stony Brook", "pronouns": "she/her/hers"}
+
+
+def test_a_kind_runs_on_claude_with_the_prompt_workit_builds():
+    # Fault: a kind sent at another version than WorkItAsk sends (essays.write is 2), or claude -p given anything
+    # but WorkIt's build of it: the developer would test a prompt no student's call runs.
+    run, workit = FakeRun(recorded("answer")), FakeWorkIt()
+    ClaudeCLI(run=run, workit=workit).ask_kind("essays.write", PROBE)
+    assert workit.calls == [("POST", "/apply-app/prompt", {"kind": "essays.write", "version": 2, "data": PROBE})]
+    argv, stdin, _ = run.calls[0]
+    assert flag(argv, "--model") == "opus"  # a large kind, on the Best model
+    assert flag(argv, "--system-prompt") == "Answer essays.write."
+    assert "Why us?" in stdin and json.loads(flag(argv, "--json-schema")) == SCHEMA
+
+
+def test_a_kind_needs_a_workit_sign_in_and_a_developer_account():
+    # Fault: --max-plan failing with no word of what to do, signed out or on an account not on DESKTOP_APP_DEVELOPERS.
+    from apply.workit import NotLoggedIn, WorkItError
+
+    with pytest.raises(SetupError, match="apply login"):
+        ClaudeCLI(run=FakeRun(), workit=FakeWorkIt(refuse=NotLoggedIn())).ask_kind("probe.typical", PROBE)
+    refused = WorkItError("Only WorkIt's developers can fetch a prompt.", 403)
+    with pytest.raises(SetupError, match="DESKTOP_APP_DEVELOPERS"):
+        ClaudeCLI(run=FakeRun(), workit=FakeWorkIt(refuse=refused)).ask_kind("probe.typical", PROBE)
+
+
+def test_a_saved_setup_token_signs_every_call_in_before_the_claude_login(monkeypatch):
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    run = FakeRun(recorded("answer"), recorded("answer"))
+    assert claude_cli.saved_token() is None  # the tests' keychain keeps nothing
+    assert claude_cli.login() == "your claude login"
+    ask(ClaudeCLI(run=run))
+
+    monkeypatch.setattr(claude_cli, "saved_token", lambda: "sk-ant-oat-test-token")
+    ask(ClaudeCLI(run=run))
+
+    [(_, _, before), (_, _, after)] = run.calls
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in before
+    assert after["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-ant-oat-test-token"
+    assert claude_cli.login() == "your setup token in Keychain"
+
+
+def test_the_best_model_writes_large_kinds_and_the_presubmit_review_unless_turned_off():
+    from apply.claude_cli import model
+
+    assert [model("essays.write", "large", True), model("presubmit.review", "small", True),
+            model("generic_fill.pick", "small", True)] == ["opus", "opus", "haiku"]
+    assert [model("essays.write", "large", False), model("presubmit.review", "small", False)] == ["sonnet", "haiku"]
+
+
+def test_settings_can_put_large_kinds_back_on_sonnet():
+    from apply import first_run
+
+    run = FakeRun(recorded("answer"))
+    assert first_run.set_best_model(False) is False
+    ClaudeCLI(run=run, workit=FakeWorkIt()).ask_kind("probe.typical", PROBE)
+    assert flag(run.calls[0][0], "--model") == "sonnet"
+    assert first_run.set_best_model(True) is True
+
+
+def test_near_the_plans_limits_the_best_models_calls_drop_to_sonnet_and_say_so():
+    from apply.adapters import UsageReading
+
+    run = FakeRun(recorded("answer"), recorded("answer"), recorded("answer"))
+    claude = ClaudeCLI(run=run, workit=FakeWorkIt())
+    claude._reading = UsageReading(five_hour=0.75, weekly=0.2)
+    claude.ask_kind("probe.typical", PROBE)
+    assert claude_cli.dropped == ("Opus paused: your plan is at 75% of its 5-hour limit, so large calls run on "
+                                  "Sonnet until it resets.")
+    claude._reading = UsageReading(five_hour=0.1, weekly=0.65)
+    claude.ask_kind("probe.typical", PROBE)
+    assert "65% of its weekly limit" in claude_cli.dropped
+    claude._reading = UsageReading(five_hour=0.1, weekly=0.1)
+    claude.ask_kind("probe.typical", PROBE)
+
+    assert [flag(argv, "--model") for argv, _, _ in run.calls] == ["sonnet", "sonnet", "opus"]
+    assert claude_cli.dropped is None
+
+
+def test_each_call_counts_its_usage_under_its_stage():
+    # Fault: a call that adds no usage row, or one counted under the wrong stage, leaves the Record's usage.json
+    # without the tokens a prompt change is measured by.
+    from apply import usage
+
+    claude = ClaudeCLI(run=FakeRun(recorded("answer"), recorded("answer")),
+                       stream=FakeStream(recorded("drive").splitlines()), endpoint=lambda page: "http://127.0.0.1:9333")
+    before = usage.snapshot()
+
+    claude.ask(model="opus", system="s", prompt="p", schema=SCHEMA, kind="writing.check")
+    claude.ask(model="opus", system="s", prompt="p", schema=SCHEMA, kind="writing.check")
+    drive(claude, max_tokens=400_000)
+
+    used = usage.since(before)
+    assert used["check"] == {"calls": 2, "turns": 2, "input": 4, "output": 106, "cache_read": 0, "cache_write": 2_278,
+                             "models": {"opus": 2}}
+    assert used["fill"]["calls"] == 1 and used["fill"]["turns"] == 11 and usage.total(used["fill"]) == 152_412
+    assert usage.short(used) == "fill 152k, check 2k ×2"
+
+
+def test_a_session_stopped_at_its_cap_still_counts_its_usage():
+    # Fault: a research session past its cap returns before its usage is counted: the costliest stage reads as 0.
+    from apply import usage
+
+    claude = ClaudeCLI(stream=FakeStream([turn(1, 20_000), turn(2, 25_000), turn(3, 30_000), DONE]))
+    before = usage.snapshot()
+
+    done = claude.research(model="sonnet", system="s", prompt="p", schema=SCHEMA, max_turns=2, max_tokens=10**6)
+
+    assert done.capped
+    assert usage.since(before)["research"] | {"models": None} == {
+        "calls": 1, "turns": 3, "input": 30, "output": 300, "cache_read": 71_700, "cache_write": 2_970, "models": None}

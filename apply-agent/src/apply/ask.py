@@ -142,7 +142,7 @@ def sources(profile, bank, resume: Path | None) -> str:
     """The applicant's sources as the prompt gives them: profile, Answer bank, policies, resume text."""
     facts = yaml.safe_dump(profile.facts(), sort_keys=False, allow_unicode=True)[:SOURCE_CHARS]
     answers = "\n".join(f"- {e.question} → {'; '.join(e.answer) if isinstance(e.answer, list) else e.answer}"
-                        f" ({'theirs' if e.source == 'lisul' else 'a draft'})" for e in bank.entries())[:SOURCE_CHARS]
+                        f" ({'theirs' if e.own else 'a draft'})" for e in bank.entries())[:SOURCE_CHARS]
     policies = yaml.safe_dump(profile.policies(), sort_keys=False, allow_unicode=True, default_flow_style=None)[:SOURCE_CHARS]
     return (f"<profile>\n{facts}</profile>\n<answer_bank>\n{answers}\n</answer_bank>\n"
             f"<policies>\n{policies}</policies>\n<resume>\n{resume_text(resume)}\n</resume>")
@@ -286,7 +286,7 @@ def ask(claude: Claude, page, message: str, thread: list[dict], form: Form, give
                             "changed": said.get("changed") or []})
     finally:
         guard.asking(False)
-        guard.lift()  # the page is Lisul's again: his own Submit goes through
+        guard.lift(pop_ups=True)  # the page is Lisul's again: his own Submit goes through
     blocked = drive_blocks(guard.blocked()[was_blocked:])
     after = settled(page)
     changed = changes(before, after)
@@ -490,7 +490,7 @@ def register(folder: Path, url: str, token: str, pid: int) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     note = folder / f"{pid}-{url.rsplit(':', 1)[-1]}.json"
     note.touch(mode=0o600)
-    note.write_text(json.dumps({"url": url, "token": token, "pid": pid}))
+    note.write_text(json.dumps({"url": url, "token": token, "pid": pid}), encoding="utf-8")
     return note
 
 
@@ -521,7 +521,7 @@ def windows(folder: Path, alive: Callable[[int], bool], fetch: Callable[[dict, s
     forms = []
     for note in sorted(folder.glob("*.json")) if folder.is_dir() else []:
         try:
-            window = json.loads(note.read_text())
+            window = json.loads(note.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if not alive(int(window.get("pid") or 0)):

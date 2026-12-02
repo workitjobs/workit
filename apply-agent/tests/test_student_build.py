@@ -29,6 +29,7 @@ from apply import (
     upload_origin,
 )
 from apply.adapters import ClaudeError, SetupError
+from apply.answer_bank import AnswerBank
 from apply.ask_model import live_claude
 from apply.fillers import FILLERS
 from apply.generic_fill import GenericFiller
@@ -37,6 +38,7 @@ from apply.profile import (
     load_policies as real_policies,  # before conftest's fixture strips the switches
 )
 from apply.worker import Result
+from apply.workit import Unreachable
 
 # In a new process, so nothing a test imported counts. It runs what the app runs first: its adapters, and a plain
 # Worker's first page call (which loaded Ask Claude and Gmail, KAN-723). As conftest does, it blocks the network and
@@ -53,9 +55,10 @@ network_block.install()
 network_block.begin()
 keyring.set_keyring(null.Keyring())
 from apply import student
+from apply.answer_bank import AnswerBank
 from apply.plain import fixed
 from apply.profile import ApplicantProfile
-run = student.adapters(ApplicantProfile.load(Path(sys.argv[1])))
+run = student.adapters(ApplicantProfile.load(Path(sys.argv[1])), AnswerBank())
 fixed.functions()
 print(json.dumps({"loaded": sorted(m for m in sys.modules if m in build.DEVELOPER), "reached": network_block.end(),
                   "usage": type(run.usage.reading.__self__).__name__}))"""
@@ -102,6 +105,16 @@ def test_policies_in_the_data_folder_change_nothing(tmp_path, monkeypatch, stude
 
 def test_even_ask_model_claude_builds_no_claude_cli():
     assert isinstance(live_claude({"ask_model": "claude"}, student.NoClaude()), student.NoClaude)
+
+
+def test_only_a_developer_checkouts_max_plan_asks_claude(monkeypatch):
+    from apply.claude_cli import ClaudeCLI
+
+    workit = {"ask_model": "workit"}
+    assert isinstance(student.asking(workit, environ={}).__dict__.get("_claude"), student.NoClaude)
+    assert isinstance(student.asking(workit, environ={student.MAX_PLAN: "1"}), ClaudeCLI)
+    monkeypatch.setattr(build, "STUDENT", True)
+    assert not isinstance(student.asking(workit, environ={student.MAX_PLAN: "1"}), ClaudeCLI)
 
 
 @pytest.mark.parametrize("call", ["ask", "drive", "research"])
@@ -275,22 +288,114 @@ def test_a_stopped_run_ends_only_once_its_workers_profiles_are_free(monkeypatch)
                            tracker=SimpleNamespace(rows=list, employer_accounts=list))
     monkeypatch.setattr(student, "FREE_POLL", 0.0)
     monkeypatch.setattr(student, "workers", lambda: 1)
-    runs = student.Runs({}, make=lambda profile: made, rehearse=lambda *args: None)
+    runs = student.Runs({}, AnswerBank(), make=lambda profile, bank: made, rehearse=lambda *args, **kwargs: None)
 
     runs.run(["https://jobs.lever.co/acme/1"], lambda board: None)
 
     assert site.busy == 0
 
 
+def test_a_form_submitted_from_the_window_is_kept_in_its_tracker(monkeypatch):
+    """Fault: the window's run gave rehearse no Tracker to keep a Submit in, so 85 applications sent from it never
+    reached the Applications Tracker on WorkIt (live, 2026-11-27)."""
+    class Site:
+        def endpoint(self, worker):
+            return None
+
+        def close(self):
+            pass
+
+        def refuse_in_use(self):
+            pass
+
+    tracker = SimpleNamespace(rows=list, employer_accounts=list)
+    made = SimpleNamespace(site=Site(), answer_bank=None, keychain=None, everyday=None, tracker=tracker)
+    monkeypatch.setattr(student, "FREE_POLL", 0.0)
+    monkeypatch.setattr(student, "workers", lambda: 1)
+    given = {}
+    runs = student.Runs({}, AnswerBank(), make=lambda profile, bank: made, rehearse=lambda *args, **kwargs: given.update(kwargs))
+
+    runs.run(["https://jobs.lever.co/acme/1"], lambda board: None)
+
+    assert given["submitted_to"] is tracker
+
+
 def test_the_student_builds_tracker_outlives_a_launch_and_writes_workit(student_build):
     """Fault: the Student build's Tracker in memory, so its Employer accounts (and the passwords Remove All My Data
     removes) were lost at each launch, and the student's own Submit never reached their Applications Tracker."""
+def test_the_student_builds_tracker_outlives_a_launch_and_writes_workit(student_build, monkeypatch):
+    """Fault: the Student build's Employer accounts (and the passwords Remove All My Data removes) were lost at each
+    launch, it kept a Tracker file (W11: only the keychain holds them), or the student's own Submit never reached
+    their Applications Tracker."""
     from apply.home import HOME
-    from apply.tracker import EmployerAccount, WorkItTracker
+    from apply.keychain import InMemoryKeychain
+    from apply.tracker import TRACKER, EmployerAccount, WorkItTracker
 
+    keychain = InMemoryKeychain()
+    monkeypatch.setattr(student, "SystemKeychain", lambda: keychain)
     applicant = profile.ApplicantProfile.load(HOME / "applicant-profile.yaml")
     account = EmployerAccount("Acme", "acme.wd1.myworkdayjobs.com", "test.person@example.com", date(2026, 11, 15))
-    first = student.adapters(applicant)
+    first = student.adapters(applicant, AnswerBank())
     assert isinstance(first.tracker, WorkItTracker)
     first.tracker.add_employer_account(account)
-    assert student.adapters(applicant).tracker.employer_accounts() == [account]  # the next launch's
+    assert student.adapters(applicant, AnswerBank()).tracker.employer_accounts() == [account]  # the next launch's
+    assert not TRACKER.exists()
+
+
+def test_a_run_waits_for_the_answer_bank_and_starts_nothing_without_it(monkeypatch):
+    """With no bank yet, a run would draft every one-off question again and send none of them (W11)."""
+    class Down:
+        def read(self):
+            raise Unreachable("WorkIt didn't answer")
+
+    monkeypatch.setattr(student, "BANK_WAIT", 0.01)
+    started = []
+    runs = student.Runs({}, AnswerBank(Down()), make=lambda profile, bank: started.append("made"),
+                        rehearse=lambda *args: started.append("rehearsed"))
+
+    with pytest.raises(SetupError, match="Answer bank"):
+        runs.run(["https://jobs.lever.co/acme/1"], show=lambda board: None)
+    assert started == []
+
+
+def test_the_compiled_apps_workers_start_its_own_program_as_the_relay():
+    """Fault: a plain Worker's wrapper in the compiled app runs `-I host.py`, which the app has neither of (no Python,
+    no .py file), or names its program by sys.executable, which in a Nuitka program is a `python` beside it that
+    doesn't exist. Either way Chrome never reaches Apply and no plain Worker says hello (W8). Its own program, as the
+    OS names it, is the relay when host.APP_FLAG comes first (scripts/app_entry.py); a checkout keeps its isolated
+    Python on host.py."""
+    import psutil
+
+    from apply.plain import host, launcher
+
+    assert launcher.host_command(compiled=True) == [psutil.Process().exe(), host.APP_FLAG]
+    assert launcher.host_command(compiled=False) == [sys.executable, "-I", host.__file__]
+
+
+def test_the_compiled_apps_relay_finds_its_channel_with_no_py_file(tmp_path, monkeypatch):
+    """Fault: the compiled app's relay loads channel.py from beside host.py, a file the app doesn't ship, so every
+    plain Worker's host stops before it connects to Apply and none says hello (W8, KAN-929)."""
+    from apply.plain import channel, host
+
+    monkeypatch.setattr(host, "__file__", str(tmp_path / "host.py"))  # as in the app: no .py file beside it
+    assert host._channel(compiled=True) is channel
+
+
+def test_the_compiled_app_films_with_the_helper_it_ships_and_builds_none(tmp_path, monkeypatch):
+    """Fault: the compiled app builds the window capture helper with swiftc, which a student's Mac lacks, so every
+    plain Worker's tile drops to the slow captureVisibleTab path; or it films with a helper left in a cache folder
+    instead of the one signed with the app (W8)."""
+    from apply.plain import window_capture
+
+    shipped = tmp_path / window_capture.BUNDLED_NAME
+    shipped.write_bytes(b"helper")
+    monkeypatch.setattr(window_capture, "BUNDLED", shipped)
+    monkeypatch.setattr(window_capture.shutil, "which", lambda name: pytest.fail(f"looked for {name}"))
+    window_capture.helper.cache_clear()
+    try:
+        assert window_capture.helper() == shipped
+        shipped.unlink()
+        window_capture.helper.cache_clear()
+        assert window_capture.helper() is None  # a missing helper: the tile's extension frames, never a build
+    finally:
+        window_capture.helper.cache_clear()

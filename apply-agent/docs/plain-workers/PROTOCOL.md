@@ -14,7 +14,7 @@ chose, and Apply's left click on a radio, checkbox or option in the top frame (K
 
 ```
 Apply process                                   Worker k (plain Chrome)
-  apply.plain.bridge.Bridge  <── Unix socket ──  host relay  <── native messaging ──  worker extension
+  apply.plain.bridge.Bridge  <──── channel ────  host relay  <── native messaging ──  worker extension
   (listens on APPLY_PROFILES/workers.sock, 0600) (apply/plain/host.py,                (apply-agent/worker-extension/,
   apply.plain.page.PortPage                       Chrome starts it)                     background.js + ops/*.js)
   apply.plain.launcher.PlainWorkers
@@ -40,22 +40,43 @@ Apply process                                   Worker k (plain Chrome)
   - `vendor/fixed.js` (S5): Apply's fixed page functions (`apply.plain.fixed`), written from
     the very strings `on_page`, `stuck` and `email_code` evaluate; sets `globalThis.__applyFixed`.
 - **Host:** `com.workit.apply_worker`. Its manifest is written into each Worker profile's
-  own `NativeMessagingHosts/` folder (never Lisul's Chrome folder) and names only the
-  worker extension's origin. Its `path` is a per-profile wrapper that runs
-  `python3 -I apply/plain/host.py --socket <sock> --worker <k>`. The host is stdlib only.
-- **Socket:** `workers.sock` in the Worker profiles folder (`APPLY_PROFILES`, default
+  own `NativeMessagingHosts/` folder (never Lisul's Chrome folder), or on Windows into one
+  folder for every Worker that a registry key names (`apply.chrome_host`), and names only the
+  worker extension's origin. Its `path` is a wrapper that runs `python3 -I apply/plain/host.py`
+  and names no Worker: the host finds its Worker and the channel from the Chrome that started it
+  (its `--user-data-dir`), since on Windows one wrapper serves every Worker. The host imports
+  only the standard library and psutil.
+- **Socket:** (the channel; on Windows a named pipe, below) `workers.sock` in the Worker
+  profiles folder (`APPLY_PROFILES`, default
   `APPLY_HOME/profiles`), mode 0600, in a folder only Lisul can read. One Apply process
   drives one profiles folder's Workers; a rehearsal held for Lisul keeps its process up, so
   another rehearsal runs with its own `APPLY_PROFILES` (KAN-634).
   macOS caps a socket path at 104 bytes; when the profiles folder's path is too long
   (test temp folders), the socket goes to `/tmp/apply-<uid>/<hash>.sock` (folder 0700).
-  `Bridge.path` says which.
+  `Bridge.path` says which. The channel's code is `apply.plain.channel`: a checkout's host loads
+  it by its file path, and the built app's program has it compiled in.
+- **Windows (KAN-929):** a named pipe in place of the socket file, named from the
+  `workers.sock` path (`channel.pipe_name`), with `workers.key` beside that path. A second Apply
+  on the folder gets `BridgeBusy`. The framing below is unchanged.
+- **The check (KAN-929).** Before any frame, both ends prove that they know the channel's
+  secret: `workers.key` beside the socket, mode 0600, new each time the Bridge starts, and
+  written only once the Bridge holds the address. Raw bytes, with no framing:
+  1. Bridge to host: a random challenge, 32 bytes.
+  2. Host to Bridge: `HMAC-SHA256(secret, "client" + challenge)`, then its own random
+     challenge, 32 bytes.
+  3. Bridge to host: `HMAC-SHA256(secret, "server" + the host's challenge)`.
+
+  The host reads the secret once the challenge came, never sooner: the Bridge writes its new
+  secret just after it takes the address. Each side compares with `hmac.compare_digest`. A wrong answer, or none within 5 s
+  (`channel.GREET_WAIT`), closes the connection with no other message. Then the host sends its
+  `relay` frame, as below. A stranger can't connect, and a program that took the address after
+  Apply went can't pass for Apply to a Worker's next host.
 
 ## Framing
 
 Every message is one JSON object. Chrome ↔ host is Chrome's native messaging framing:
 a 4-byte length in native byte order, then that many bytes of UTF-8 JSON. Host ↔ Apply
-uses **the same framing** over the stream socket, so the host relays frames verbatim.
+uses **the same framing** over the channel, so the host relays frames verbatim.
 
 Limits: Chrome → host up to 64 MiB a message; **host → Chrome at most 1 MB**. So Apply
 splits any message whose JSON is over 512 KiB into `chunk` messages (below); the
@@ -69,7 +90,8 @@ extension joins them before handling. The extension never needs to chunk.
    The open port keeps the MV3 service worker alive.
 3. Host → Apply, first frame (written by the host itself):
    `{"type": "relay", "protocol": 1, "worker": k, "origin": "chrome-extension://<id>/", "host_pid": n}`
-   (`worker` is 0-based everywhere, as `WorkerBrowsers.open(worker=0)`; Worker k's profile is `plain-<k+1>`.)
+   (`worker` is 0-based everywhere, as `WorkerBrowsers.open(worker=0)`; Worker k's profile is `plain-<k+1>`,
+   which the host reads from its Chrome's `--user-data-dir`.)
 4. Extension → Apply:
    ```json
    {"type": "hello", "protocol": 1, "extension": "0.3.0", "features": 5,
@@ -127,7 +149,7 @@ Extension → Apply:
 Error names: `TimeoutError`, `Navigated` (the frame or tab went away mid-op: Apply retries
 like `fill_engine.NAVIGATED`), `NoTab`, `NoFrame`, `NotFound`, `Strict` (strict-mode
 violation: more than one element), `NotActionable` (hidden, disabled, covered; Apply's
-auto-wait retries it), `EvalError` (the page's code threw), `NoCodeScripts` (an init script with no
+auto-wait retries it), `Unfocused` (KAN-716: the page took the focus off the field before any trusted text or key went; nothing was typed, and `PortLocator.fill` tries again), `EvalError` (the page's code threw), `NoCodeScripts` (an init script with no
 guard file), `NoEngine` (`engine.load` before Apply handed the engine over), `Refused`,
 `BadOp`, `Crash`. On the Python side every error raises `apply.plain.page.PortError`,
 a subclass of `playwright.sync_api.Error`, and `TimeoutError` raises
@@ -143,9 +165,9 @@ Targets: `tab` is a Chrome tab id; `frame` is a webNavigation frame id (0 = top,
 | Op | Params | Value |
 |---|---|---|
 | `ping` | | `{"pong": true, "webdriver": bool, "tabs": n}` |
-| `tabs.query` | | `[{"tab", "url", "title", "status", "active", "window"}]` |
+| `tabs.query` | | `[{"tab", "url", "title", "status", "active", "window", "opener"}]`: `opener` is the tab that opened it (Chrome's `openerTabId`), or `null` (KAN-796: the drive guard arms a page's pop-ups too) |
 | `tabs.create` | `url?`, `active?` | that tab's info |
-| `tabs.get` | `tab` | `{"tab", "url", "title", "status"}` |
+| `tabs.get` | `tab` | `{"tab", "url", "title", "status", "opener"}` |
 | `tabs.close` | `tab` | `null` |
 | `extension.reload` | | `null`; then `chrome.runtime.reload()`: the extension loads its files again from its folder, this port closes, and the new code says hello. Its guards come back first: registered scripts, session rules, lifts, held notes and bindings (`keepAcrossReload`, KAN-657). Web tabs, their pages and cookies stay; registered guards and scripts go (KAN-643: Apply calls it only before the welcome, or `Bridge.reload`). |
 | `tabs.goto` | `tab`, `url`, `waitUntil` (`load`/`domcontentloaded`/`commit`), `timeout` ms | `{"url", "title"}`; the tab's about:blank events (a tab `tabs.create` just made) don't count unless `url` is about:blank |
@@ -153,7 +175,7 @@ Targets: `tab` is a Chrome tab id; `frame` is a webNavigation frame id (0 = top,
 | `tabs.waitForLoad` | `tab`, `state`, `timeout` | `null` |
 | `tabs.activate` | `tab` | `null` (also focuses its window, never minimizes) |
 | `windows.focus` | | `null`: the Worker's last focused window comes to the front (`chrome.windows.update({focused: true})`). Only Lisul's Show calls it (`PlainWorkers.show`): on Windows and Linux, which have no FocusKeeper, and on the Mac when FocusKeeper can't (features 6, KAN-850) |
-| `tabs.screenshot` | `tab`, `format` (`png`/`jpeg`), `quality?` | `{"data": base64}`; activates the tab; waits out the ~2/s quota |
+| `tabs.screenshot` | `tab`, `format` (`png`/`jpeg`), `quality?` | `{"data": base64}`; activates the tab, and takes it again when another was brought forward during it; waits out the ~2/s quota |
 | `frames` | `tab` | `[{"frame", "parent", "url"}]` |
 | `eval` | `tab`, `frame?`, `code` | the value of `code` (an expression; promises are awaited), run in the frame's MAIN world through the debugger (`cdp.eval`, below), which page CSP doesn't govern. The value must be JSON-serializable. |
 | `vendor.use` | `root` | `{root}`: read Apply's generated files from that vendor set from now (a new engine) |
@@ -345,8 +367,9 @@ events of its own.
 
 ### Apply's MCP server
 
-`claude_cli.drive` on a PortPage starts `apply.plain.tools.ToolServer` (a Unix socket of its own
-for that drive, 0600 in `/tmp/apply-<uid>/`, 0700) and gives `claude -p` this server as
+`claude_cli.drive` on a PortPage starts `apply.plain.tools.ToolServer` (a channel of its own for
+that drive, with its own secret and the Bridge's check; on macOS and Linux a socket, 0600 in
+`/tmp/apply-<uid>/`, 0700) and gives `claude -p` this server as
 `playwright`: `python -I -m apply.plain.mcp --socket <path>`. That stdio process (stdlib only)
 answers `initialize` and `tools/list` itself (`apply/plain/mcp_tools.json`: @playwright/mcp@0.0.83's
 own schemas for `claude_cli.BROWSER_TOOLS`, nothing else) and sends each `tools/call` as one JSON
@@ -443,7 +466,7 @@ and Backspace/Delete in a text field go in trusted through the extension's `chro
 (`Input.insertText`; `Input.dispatchKeyEvent` for Backspace and Delete only), with `dom` answering
 the service worker a request (`{__applyType, token}`, `{__applyKey, token}`, `{__applyKeys, chosen}`)
 with `aim` just before and `landed` after it; the op's answer to Apply stays `{"ok": null}`, or is an
-error (`KAN-716 trusted input: ...`) when the input missed. Text never goes in trusted with a line
+error (`KAN-716 trusted input: ...`) when the input missed. For `fill`, `type`, `press`, `keys` and `insert` the service worker attaches the debugger and turns on its focus emulation before the call focuses the field: a Worker's window has no focus, and emulation that came on after the field had it gave the page a window focus that Workday's sign-in answered by moving the focus (Cadence, 2026-11-27). Text never goes in trusted with a line
 break: a lone `"\n"` is the Enter key. A `click` or `check` of a radio, checkbox or option in the top
 frame, with the choice alone under the point, is a trusted left press and release the same way
 (`{__applyClick}`, `Input.dispatchMouseEvent`); every other click is synthetic. Without the debugger they are
@@ -489,7 +512,8 @@ matches a student's app (`worker-extension-todo.md`, item 0).
 connection), `open(url, worker)`, `stop(worker)` / `stop_all()` (by PID only),
 `show(worker)`. Launch flags: `--user-data-dir`, `--no-first-run`,
 `--no-default-browser-check`, `--disable-backgrounding-occluded-windows`,
-`--hide-crash-restore-bubble`, `--window-position`, `--window-size`, and in dev/tests
+`--hide-crash-restore-bubble`, `--restore-last-session`, `--silent-debugger-extension-api`,
+`--window-position`, `--window-size`, `--no-startup-window` (on Windows with `--keep-alive-for-test`), and in dev/tests
 `--load-extension=<worker-extension>`. Never `--remote-debugging-port`,
 `--enable-automation`, `--headless`. Workers are never minimized and sit on-screen.
 

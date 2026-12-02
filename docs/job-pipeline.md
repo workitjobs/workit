@@ -60,7 +60,7 @@ separate `import_jobs.py` run loads it, while the **backend worker**
 `import_feed` (`backend/app/scripts/import_jobs.py`), which owns the upsert,
 location resolution and role tagging. The CLI path is
 simpler and useful for development and offline testing; the worker is the
-production path with per-board checkpoint resilience (section 3.3).
+production path with batch writes and a cycle lease (section 3.3).
 
 ---
 
@@ -164,14 +164,21 @@ above is for development and offline testing.
 | | CLI scraper | Backend worker |
 |---|---|---|
 | **State** | `jobs.json` (flat file) | `scraper_schedules`, `scraper_tasks`, `job_sources` (database tables) |
-| **Output** | `feed.json` → `import_jobs.py` as a script | Calls `import_feed` directly per board |
-| **Checkpoint** | All boards finish, then one feed, one import | Each board publishes independently |
+| **Output** | `feed.json` → `import_jobs.py` as a script | Calls `import_feed` directly in batch transactions |
+| **Checkpoint** | All boards finish, then one feed, one import | Batches of 50 boards in one transaction each |
 | **Closures** | Feed diff: a job not in the feed is closed | Two-complete-read rule on `job_sources` |
 
-**Phase 1** reads each board's listing through `asyncio.to_thread`, filters
-by `classify(title)` alone (no page fetches) and publishes each board's kept
-jobs through `import_feed` as soon as it finishes. A failed board logs and
-continues; it never stalls the rest. Providers that return descriptions
+**Phase 1** uses a reader/writer split (KAN-945): 4 async reader tasks pull
+boards from an in-memory queue, read them over the network through
+`asyncio.to_thread` (no database), compare fingerprints in memory and put
+results on a results queue. One writer task collects results, batches them
+(50 boards or 60 seconds) and writes each batch in one transaction:
+`import_feed` for changed boards, `update_sources` for changed boards, bulk
+schedule updates for all boards, and a task-log INSERT. A cycle lease
+prevents two workers from running at the same time. When a board's
+fingerprint matches its stored one, `import_feed` and `update_sources` are
+skipped (the main disk I/O saving), but `advance_reads` still runs so the
+two-read closure rule is preserved. Providers that return descriptions
 inline (Lever, Ashby, Recruitee) stamp them during phase 1.
 
 **Phase 2**, after all boards finish, fetches description pages for postings
@@ -367,7 +374,7 @@ table. Scraped ones have no `company_id`.
 | `sponsorship` | Section 3.2's three values, or empty |
 | `status`, `posted_at` | Published or closed; when the company job board says it went up. The type also has `unlisted` (KAN-542), which nothing writes: a job a student added is `added_by_student` (ADR 0008), and a later migration removes the value |
 | `added_by_student` | A job WorkIt does not list that a student added by its link (`POST /jobs/added-by-link`, KAN-515): only the company, the title and the link, published. The Jobs page, search and Scout never show it, and the import makes it an ordinary scraped job when the scraper finds the same job |
-| `embedding`, `fts` | For job matching (KAN-139): the Jobs page's Best Match order ranks by them (KAN-231, KAN-288). The embedding reads the title, Overview (or the intro when there is none), Responsibilities, Requirements and Preferred Qualifications (KAN-229) |
+| `embedding`, `fts` | For job matching (KAN-139): the Jobs page's Best Match order ranks by them (KAN-231, KAN-288). The embedding reads the title, Overview (or the intro when there is none), Responsibilities, Requirements and Preferred Qualifications (KAN-229). An HNSW index over it, as a halfvec, picks each student's 500 nearest jobs (KAN-915) |
 | `keywords`, `keywords_hash` | Tailor's keywords (KAN-215): at most 20, each required or preferred, read by the model, with a hash of what the model read: the title and the job's own sections of the description, not its perks (`posting_text_hash`, which the import and Tailor's check share). The import reads them after it commits, for new and changed job postings, at most 100 a run (KAN-392); a company's job posting is read when it is saved as published. A job posting neither has reached yet is read the first time a student's resume is matched against it. A change to the title or the job's sections makes them stale, and the import clears them when the description changes |
 
 ### 5.2 `job_locations`, one row per place a job posting is in
@@ -539,7 +546,7 @@ browser can't restore your place by itself. The app does it instead:
 | You come back by | You land |
 |---|---|
 | Browser Back or Forward | Where you were, on any page in the app |
-| "Back to Jobs" | Where you were in the list, with your Load More pages still loaded (for 30 minutes) |
+| "Back to Jobs" | Where you were in the list, with your Load More pages still loaded (for 60 minutes) |
 | A sidebar link, a fresh link or a reload | At the top, with the first 50 job postings |
 
 ---

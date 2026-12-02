@@ -10,7 +10,6 @@ and its message's shape, or the question's wording. Requests live as one
 JSON file each in a gitignored folder.
 """
 
-import fcntl
 import hashlib
 import json
 import re
@@ -19,6 +18,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from apply import locks
 from apply.home import HOME
 from apply.model import Posting, Status, one_line
 from apply.records import SECRET, Filled
@@ -120,7 +120,7 @@ class RepairRequests:
         if self.folder is None:
             texts = [self._memory[k] for k in sorted(self._memory)]
         else:
-            texts = [p.read_text() for p in sorted(self.folder.glob("*.json"))] if self.folder.exists() else []
+            texts = [p.read_text(encoding="utf-8") for p in sorted(self.folder.glob("*.json"))] if self.folder.exists() else []
         return [RepairRequest.from_json(text) for text in texts]
 
     def waiting(self) -> list[RepairRequest]:
@@ -131,13 +131,13 @@ class RepairRequests:
         if self.folder is None:
             return self._memory.get(signature)
         path = self.folder / f"{signature}.json"
-        return path.read_text() if path.exists() else None
+        return path.read_text(encoding="utf-8") if path.exists() else None
 
     def _write(self, request: RepairRequest) -> None:
         if self.folder is None:
             self._memory[request.signature] = request.to_json()
         else:
-            (self.folder / f"{request.signature}.json").write_text(request.to_json())
+            (self.folder / f"{request.signature}.json").write_text(request.to_json(), encoding="utf-8")
 
     @contextmanager
     def _locked(self):
@@ -145,13 +145,8 @@ class RepairRequests:
             if self.folder is None:
                 yield
                 return
-            self.folder.mkdir(parents=True, exist_ok=True)
-            with open(self.folder / ".lock", "a") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                try:
-                    yield
-                finally:
-                    fcntl.flock(lock, fcntl.LOCK_UN)
+            with locks.held(self.folder / ".lock"):
+                yield
 
 
 def _questions(filled: Filled | None) -> list[dict]:

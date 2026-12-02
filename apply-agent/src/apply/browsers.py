@@ -23,17 +23,20 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 import urllib.request
 from collections.abc import Callable
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
+import psutil
 from playwright.sync_api import BrowserContext, Page, sync_playwright
 
 from apply import chrome_finder, submit_guard, trace
 from apply.focus import KEEPER
 from apply.home import HOME
+from apply.plain import host
 from apply.profile import load_policies
 
 PROFILES = HOME / "profiles"
@@ -65,7 +68,7 @@ NOT_COPIED = shutil.ignore_patterns("Singleton*", "DevToolsActivePort", "Running
 def google_account(profile: Path) -> str | None:
     """The Google account a Worker profile is signed in to, if any."""
     try:
-        preferences = json.loads((profile / "Default" / "Preferences").read_text())
+        preferences = json.loads((profile / "Default" / "Preferences").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return next((a["email"] for a in preferences.get("account_info", []) if a.get("email")), None)
@@ -81,7 +84,7 @@ def web_google_account(profile: Path) -> str | None:
     the web, which is what Google's account chooser offers. Read from disk, it
     may be stale: Google may have signed the session out since."""
     try:
-        preferences = json.loads((profile / "Default" / "Preferences").read_text())
+        preferences = json.loads((profile / "Default" / "Preferences").read_text(encoding="utf-8"))
         listed = base64.b64decode(preferences.get("gaia_cookie", {}).get("last_list_accounts_binary_data", ""))
     except (OSError, ValueError, binascii.Error, AttributeError):
         return None
@@ -93,18 +96,37 @@ BUSY = "open in another browser (an Apply run or rehearsal?): try again once it 
 
 
 def in_use(profile: Path) -> bool:
-    """Whether a browser has the profile open: Chrome's SingletonLock names its pid."""
+    """Whether a browser has the profile open (chrome_pid)."""
     return chrome_pid(profile) is not None
 
 
-def chrome_pid(profile: Path) -> int | None:
-    """The pid of the Chrome that has the profile open, if one does."""
+def chrome_pid(profile: Path, system: str = sys.platform) -> int | None:
+    """The PID of the Chrome that has `profile` open, if one does: a browser (not a helper) whose `--user-data-dir`
+    is this very profile (docs/windows_desktop.md, P2 and P3).
+
+    - macOS and Linux: the PID that the profile's SingletonLock names, while it is that browser. A Chrome that
+      crashed leaves its lock behind, and the OS gives its PID to another process later: the student's own Chrome,
+      or another user's process, whose arguments Apply may not read. Neither counts, or the profile would stay in
+      use for good.
+    - Windows: Chrome makes no SingletonLock there (its `lockfile` holds no PID), so the browser is found by every
+      process's arguments. A process whose arguments Apply may not read is no browser of Apply's."""
+    if system == "win32":
+        target = profile.resolve()
+        # A process Apply may not read, or a zombie, gets no arguments; one that ends meanwhile is skipped (psutil).
+        found = (p.pid for p in psutil.process_iter(["cmdline"], ad_value=None) if _browser_on(p.info["cmdline"], target))
+        return next(found, None)
     try:
         pid = int(os.readlink(profile / "SingletonLock").rsplit("-", 1)[1])
-        os.kill(pid, 0)
-    except (OSError, ValueError, IndexError):
+        arguments = psutil.Process(pid).cmdline()
+    except (OSError, ValueError, IndexError, psutil.Error):  # no lock, gone, a zombie, or another user's
         return None
-    return pid
+    return pid if _browser_on(arguments, profile.resolve()) else None
+
+
+def _browser_on(arguments: list[str] | None, profile: Path) -> bool:
+    """Whether a process with these arguments is a browser (not a helper) on `profile`, resolved."""
+    found = host.profile_of(arguments)
+    return found is not None and found.resolve() == profile
 
 
 class WorkerBrowsers:
@@ -165,13 +187,13 @@ class WorkerBrowsers:
         """Note that Lisul signed the Worker profiles in to `site` (walls.site) by hand."""
         sites = sorted(self.signed_in() | {site})
         self._profiles.mkdir(parents=True, exist_ok=True)
-        (self._profiles / SIGNED_IN).write_text(json.dumps(sites, indent=1) + "\n")
+        (self._profiles / SIGNED_IN).write_text(json.dumps(sites, indent=1) + "\n", encoding="utf-8")
 
     def signed_in(self) -> frozenset[str]:
         """The sites Lisul signed the Worker profiles in to by hand. Only their
         names are kept: never a password."""
         try:
-            return frozenset(json.loads((self._profiles / SIGNED_IN).read_text()))
+            return frozenset(json.loads((self._profiles / SIGNED_IN).read_text(encoding="utf-8")))
         except (OSError, ValueError):
             return frozenset()
 
@@ -266,10 +288,9 @@ class WorkerBrowsers:
         On the Mac FocusKeeper brings it, so it stays in front as his app. On
         Windows and Linux there is no FocusKeeper, and Chrome itself brings it
         (`activate`), as it does on the Mac when FocusKeeper can't. Only a
-        Chrome that the profile's lock names as running: Chrome leaves its
+        Chrome that chrome_pid finds on the profile: Chrome leaves its
         DevToolsActivePort file behind when it quits, and another Chrome may
-        listen on that port later. (Windows' Chrome makes no SingletonLock:
-        F4's.)"""
+        listen on that port later."""
         if self._headless:
             return False
         pid = chrome_pid(self._profiles / f"worker-{worker + 1}")
@@ -284,7 +305,7 @@ class WorkerBrowsers:
         """Where another client (the dashboard) can reach Worker `worker`'s
         browser over CDP, while it is open."""
         try:
-            return f"http://127.0.0.1:{int((self._profiles / f'worker-{worker + 1}' / 'DevToolsActivePort').read_text().split()[0])}"
+            return f"http://127.0.0.1:{int((self._profiles / f'worker-{worker + 1}' / 'DevToolsActivePort').read_text(encoding="utf-8").split()[0])}"
         except (OSError, ValueError, IndexError):
             return None
 
@@ -312,13 +333,13 @@ def _no_saved_passwords(profile: Path) -> None:
     """Turn off Chrome's offer to save a password in `profile`, before Lisul signs in there."""
     preferences = profile / "Default" / "Preferences"
     try:
-        settings = json.loads(preferences.read_text())
+        settings = json.loads(preferences.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         settings = {}
     settings["credentials_enable_service"] = False
     settings.setdefault("profile", {})["password_manager_enabled"] = False
     preferences.parent.mkdir(parents=True, exist_ok=True)
-    preferences.write_text(json.dumps(settings))
+    preferences.write_text(json.dumps(settings), encoding="utf-8")
 
 
 def _copy(source: Path, profile: Path) -> None:
@@ -340,7 +361,7 @@ def headed(page: Page) -> bool:
 def _port(profile: Path) -> int:
     active = profile / "DevToolsActivePort"
     for _ in range(100):
-        if active.exists() and active.read_text().strip():
-            return int(active.read_text().split()[0])
+        if active.exists() and active.read_text(encoding="utf-8").strip():
+            return int(active.read_text(encoding="utf-8").split()[0])
         time.sleep(0.05)
     raise RuntimeError(f"Chrome never opened its DevTools port for {profile.name}")

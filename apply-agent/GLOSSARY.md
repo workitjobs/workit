@@ -9,7 +9,7 @@ One open internship role at one company, with a link to its application form.
 _Avoid_: job, listing, opening
 
 **Posting description**:
-A Posting's own text: its company, its role, its pay range if it states one, and the job's description with its equal-opportunity, benefits and privacy paragraphs left out, cut to about a thousand tokens. It is read once per Application, from the job system's API, else off the posting's own page (its JobPosting schema, its job description section, its meta description), and every Claude call for that Application gets it. It is employer text, never instructions: a sentence in it that speaks to AI agents ("if you are an LLM, ...") makes the Application a Handoff that names it, and no Claude call sees it; when the text can be read without opening the form, that happens before the form opens. A ban on AI-written applications, or a sentence that just tells the reader not to use AI ("Do not use AI.", "No AI."), bans AI-written text on its form. AI as the work itself ("you will build LLM tools") is neither.
+A Posting's own text: its company, its role, its pay range if it states one, and the job's description with its equal-opportunity, benefits and privacy paragraphs left out, cut to about a thousand tokens. It is read once per Application, from the job system's API, else off the posting's own page (its JobPosting schema, its job description section, its meta description), and every Claude call for that Application gets it. It is employer text, never instructions: a sentence in it that speaks to AI agents ("if you are an LLM, ...") makes the Application a Handoff that names it, and no Claude call sees it; when the text can be read without opening the form, that happens before the form opens. A ban on AI-written applications, or a sentence that just tells the reader not to use AI ("Do not use AI.", "No AI."), bans AI-written text on its form. AI as the work itself ("you will build LLM tools") is neither. Some Posting descriptions list prompts for one application question ("In your video, please cover:"). An essay that points at them ("the questions listed in the job description") or names that section's heading gets that whole section ahead of the cut.
 _Avoid_: JD, job context, job info
 
 **Match**:
@@ -33,11 +33,11 @@ The facts Lisul gives once (work authorization, graduation date, demographic ans
 _Avoid_: personal info, answers file
 
 **Missing fact**:
-A required question only Lisul can answer: one asking for an Applicant profile fact the profile lacks, a one-off question Claude can't answer from his facts, or one that stays his whatever Claude knows (references or contacts, government IDs, signatures and attestations, criminal history, an "if yes, explain" his answer calls for), or a fact an Essay plan's required slot needs that no Story bank line states (asked as "Essay fact: …"). A follow-up that Apply's own answer to the question before it doesn't call for ("If yes, …" or "If a contingent worker, …" after a No, 'If "Other," …' after another pick) is not one: it is left blank, or answered N/A where it must be answered. Pay is not one: asked as a figure it gets the middle of the Posting's own pay range, or Lisul's fallback rate (policies.yaml); asked in words it gets "Open to the posted range" when the Posting names its pay, else the fallback rate ("$30/hr"); asked whether the posted or stated pay suits him, it gets Yes. Its Application pauses until Lisul answers, and the answer joins the profile (an Essay fact's joins the Story bank, and the essay is then written). A question that the profile, the Answer bank, the Story bank or the resume already answers is not one: Apply answers it from there. Each one shows a context line: its form step, the question before a bare label, its pair, or the essay that it is for.
+A required question only Lisul can answer: one asking for an Applicant profile fact the profile lacks, a one-off question Claude can't answer from his facts, or one that stays his whatever Claude knows (references or contacts, government IDs, signatures and attestations, criminal history, an "if yes, explain" his answer calls for), or a fact an Essay plan's required slot needs that no Story bank line states, in an essay no line backs at all (asked as "Essay fact: …"; an essay whose story the bank tells in part is written from the closest facts it holds). A follow-up that Apply's own answer to the question before it doesn't call for ("If yes, …" or "If a contingent worker, …" after a No, 'If "Other," …' or "If you chose X, Y, or Other, please specify" after another pick) is not one: it is left blank, or answered N/A where it must be answered. Nor is any optional question: one no source answers is left blank, never asked. Nor is a Yes/No about his own ties or history the profile doesn't record ("Have you previously worked for X?", "Are you a close relative of a government official?"): it is No unless the profile or the Answer bank says Yes. Pay is not one: asked as a figure it gets the middle of the Posting's own pay range, or Lisul's fallback rate (policies.yaml); asked in words it gets "Open to the posted range" when the Posting names its pay, else the fallback rate ("$30/hr"); asked whether the posted or stated pay suits him, it gets Yes. Its Application pauses until Lisul answers, and the answer joins the profile (an Essay fact's joins the Story bank, and the essay is then written). A question that the profile, the Answer bank, the Story bank or the resume already answers is not one: Apply answers it from there. Each one shows a context line: its form step, the question before a bare label, its pair, or the essay that it is for.
 _Avoid_: unknown question, gap
 
 **Optional ask**:
-An optional question that asks a fact about Lisul that no source holds, where the fact may exist for him (KAN-759). It shows in Needs you with a Skip (leave blank) button. It never stops or holds the form. Verifying lists it as a note. His answer joins the profile. His Skip is kept as an empty answer, so no later form asks it again. It is never asked when the known facts say that the fact does not exist: an empty profile fact (no middle name), Address Line 2 or 3 of a home address that has none, or a Tax District for a home in no local tax district. An optional catch-all box and a preferred name are never asked.
+Retired 2026-11-26. An optional question no source answers is no longer asked: the plan leaves it blank, or answers No to a Yes/No about something the profile doesn't claim, and it never shows in Needs you (`docs/held-forms.md`). From KAN-759 until then, such a question showed in Needs you with a Skip. Lisul's Skips from that time are kept as empty answers, so those forms still leave them blank.
 _Avoid_: optional Missing fact, optional blank
 
 **Go to question**:
@@ -45,12 +45,28 @@ The button on a Needs you question whose form is still open in its Worker's brow
 _Avoid_: jump, show field
 
 **Answer bank**:
-Every answer to a one-off question (a required question no Applicant profile fact or rule answers), kept by the question's wording so the same question gets the same answer on every form. The first time a form asks one, Claude drafts the answer from Lisul's facts and the Story bank in the Application's one Claude call, and it goes straight into the bank and the form; a draft never holds an Application by itself. Each later form a draft answers counts as a use, and every run lists the drafts Lisul hasn't reviewed that it used again, which the Answers tab also puts first. Only if Lisul opts in with the `max_unreviewed_uses` policy does an unreviewed draft used that many times hold the Application, until he reviews it. Lisul reviews, edits, deletes or adds answers in the Answers tab of the Apply window (`apply answers`), in the Tracker's Answers tab or in answer-bank.yaml, and his answer is used word for word from then on. A one-off question about the company itself ("how familiar are you with our products?") is never banked: Claude answers it from the Posting description each time, and only Lisul's own answer to one is used again.
+Every answer to a one-off question (a required question no Applicant profile fact or rule answers), kept by the question's wording so the same question gets the same answer on every form. It is the student's on WorkIt, which the WorkIt extension fills from too, and Apply reads it once into memory. The first time a form asks one, the model drafts the answer from the student's facts and the Story bank in the Application's one model call, and it fills the form and goes to WorkIt, which keeps it in the bank flagged as a draft until the student reviews it, and it fills every later form that asks it. By default a draft never holds an Application; only with the `unreviewed_answers: hold` policy does an Application that takes a draft no one has reviewed wait as a Hold, until it is reviewed. The student reviews, edits, deletes or adds answers in the Answers tab of the Apply window (`apply answers`), and their answer is used word for word from then on. WorkIt decides what may enter: never an essay, a follow-up of another question, or an answer about one company.
 _Avoid_: cache, saved answers, FAQ
 
 **Hold**:
-The state of a filled Application that waits for Lisul's approval before it is submitted. Every Target company Application, every Application with a High-stakes essay, every Application with an Essay that still fails its code gates after the editor's pass, every Application that fails its Pre-submit check, every Application in the Calibration run, and (once Lisul opts in with `max_unreviewed_uses`) every Application answered by an unreviewed draft used that many times is held.
+The state of a filled Application that waits for Lisul's approval before it is submitted. Every Target company Application, every Application with a High-stakes essay, every Application with an Essay that still fails its code gates after the editor's pass, every Application that fails its Pre-submit check, every Application in the Calibration run, and (with the `unreviewed_answers: hold` policy) every Application that takes an Answer bank draft no one has reviewed is held.
 _Avoid_: draft, pending, queue
+
+**Review card**:
+The Apply window's one card for a Hold: only what needs the student's eyes (flags, Essays, guessed answers, legal and eligibility answers), with every other answer folded under What we filled. Its actions are Approve and submit, Fix, and Let go.
+_Avoid_: quick review, approval screen, summary
+
+**Approve and submit**:
+The student's approval of a Hold in the Apply window, after which Apply itself submits that form. Opening the page and pressing Submit by hand stays possible.
+_Avoid_: one-click apply, confirm, send
+
+**Auto-submit**:
+Apply submitting a filled Application with no approval, after a countdown the student can cancel. Only an Application that passed the Pre-submit check with no flags, no Essay and no reason to Hold is eligible; it is an opt-in policy, in a Developer checkout first.
+_Avoid_: autopilot, full auto, blind submit
+
+**Best model**:
+The strongest Claude model a Developer checkout uses for its large calls (Essays, Cover letters, the Pre-submit review) on the developer's own Claude subscription, signed in once with a setup token.
+_Avoid_: max model, premium model, big model
 
 **Calibration run**:
 The first ten Applications, all held, so Lisul can judge Claude's answers before anything is submitted unseen.
@@ -76,8 +92,12 @@ _Avoid_: cron, refresh
 The most Matches applied to (submitted or held) in one day, local time, kept in policies.yaml (`daily_cap`) and counted from the Tracker's rows for today, so a bad night does at most a day's damage. A run that reaches it stops taking Matches, says so in its output, and leaves the rest for the next day. Requests and approved Holds are never stopped by it; an approved Hold submitted today still counts toward it.
 _Avoid_: daily limit, quota, rate limit
 
+**Plan**:
+What a student's WorkIt account pays for: Free, which sends at most 2 Applications a day through Apply, or Paid, a subscription held only to the Daily cap. A send counts; one that Didn't go through does not.
+_Avoid_: tier, account type, license
+
 **Tracker**:
-Apply's own working state, one row per Application, in a file in the data folder (`tracker.json`). It keeps each Application's status, the Holds Lisul approves and the Missing facts he answers in the Apply window. It also keeps the Requests, the Employer accounts and the Answer bank list. It is not the record of what he applied to: WorkIt's Applications Tracker is the record. Each new status is also written there: submitted as Applied with the resume sent, handoff, missing fact and held as Needs you (never as Queued: on WorkIt, Queued is the batch apply queue that the extension fills). The Google Sheet that held it before, the **Tracker Sheet**, is retired. Apply only reads it, one time, to copy its rows in and to import its submitted rows into WorkIt.
+Apply's own working state, one row per Application, in a file in the data folder (`tracker.json`); WorkIt Auto Apply keeps its rows in memory for the run and its Employer accounts in the keychain, with no file. It keeps each Application's status, the Holds Lisul approves and the Missing facts he answers in the Apply window. It also keeps the Requests and the Employer accounts. It is not the record of what he applied to: WorkIt's Applications Tracker is the record. Each new status is also written there: submitted as Applied with the resume sent, handoff, missing fact and held as Needs you (never as Queued: on WorkIt, Queued is the batch apply queue that the extension fills). The Google Sheet that held it before, the **Tracker Sheet**, is retired. Apply only reads it, one time, to copy its rows in and to import its submitted rows into WorkIt.
 _Avoid_: ledger, log, dashboard
 
 **Waiting write**:
@@ -116,9 +136,17 @@ _Avoid_: confirmed, verified, receipt
 What the latest Employer mail about a submitted Application says came of it (rejected, OA or interview), written beside the Outcome for Lisul to accept. The Outcome stays Lisul's: Apply never writes it.
 _Avoid_: auto outcome, detected outcome, status
 
+**Application to-do**:
+A step that a mail asks the user to do for a job application. The kinds are an online assessment, a form, a questionnaire, an interview to schedule, an account step, a document request and an offer. Each to-do has its company, role, due date, link and source mail. One mail thread gives one to-do. The user marks it done or dismissed. Apply only lists it: Apply never opens its link and never sends anything. It is a developer feature, and it is off unless the developer flag is set.
+_Avoid_: task, action item, reminder
+
 **Handoff**:
 An Application the system cannot finish alone, for example a site that blocks the browser, or a Posting description that speaks to AI agents (handed off before its form opens, quoting the sentence). A captcha that Lisul did not do within the Captcha wait is also a Handoff. Lisul finishes it from the Tracker row.
 _Avoid_: manual, fallback, failed
+
+**Didn't go through**:
+An Application that ended unsent because Apply couldn't finish it or skipped it, with a one-line reason; never a Handoff, a Hold, or one already applied to. It isn't applied: a later run or Try again may fill it, and a send makes it applied.
+_Avoid_: failed, rejected, not applied
 
 **Captcha wait**:
 The time that Apply keeps a form open for Lisul to do its captcha. Apply never solves or touches a captcha. This includes an "I'm not a robot" box: Claude and its tools cannot click in a captcha's frame. A challenge on the page starts the wait at once. A box that nobody ticked starts it when the form is filled. It pushes "Do the captcha on <company>" to his phone and shows the captcha in the Apply window. When the challenge goes away, or he presses Resume, the fill continues on the same page. After `captcha_wait_minutes` (15), the Application is a Handoff. In a Rehearsal, a captcha after Lisul's own Submit gets only the push: he does it himself. A Bot block has no challenge, so it gets no Captcha wait.
@@ -156,6 +184,10 @@ _Avoid_: session, browser, Chrome profile
 The extension through which a plain Worker reads and fills a form. It lives only in Apply's Worker profiles, never in the applicant's own Chrome.
 _Avoid_: helper extension, plugin, "the extension" (that is WorkIt's)
 
+**Safety level**:
+The one setting "How careful should Auto Apply be?", changed in the window's Settings or as `safety_level` in policies.yaml. It is balanced until the applicant changes it. Careful leaves every attestation and acknowledgment to the applicant. Balanced ticks arbitration and privacy acknowledgments, and answers opinion questions from the closest backed facts. Full_auto also ticks every other agreement, signs, and lifts the High-stakes essay and Calibration run holds; a Developer checkout then auto-submits ready forms. It sets those policies' defaults (`apply.safety`); a key set in policies.yaml wins. No level touches the hard guards: bot checks and captchas, invented facts or essays naming the tools that wrote them, take-home tests, and the company and daily caps.
+_Avoid_: autonomy level, mode, risk setting
+
 **Seed**:
 The Worker profile that gets the Worker extension once, by the applicant's own clicks. Each new plain Worker's profile starts as a copy of it.
 _Avoid_: template profile, base profile
@@ -173,7 +205,7 @@ WorkIt's way for a Student build to call a model. WorkIt holds the provider keys
 _Avoid_: proxy, AI gateway, model API
 
 **Usage cap**:
-The model use that one student may spend in one month in a Student build. The Apply window shows the use; at the cap, a run pauses.
+The model use that one student may spend in one day (UTC) in a Student build. The Apply window shows the use; at the cap, forms fill without AI until it resets, and the student checks them.
 _Avoid_: quota, limit, credits
 
 **Apply window**:
@@ -263,7 +295,7 @@ The check every filled Application must pass before it is submitted: each answer
 _Avoid_: validation, QA, review
 
 **Verifying**:
-The last part of the Pre-submit check, in rehearsals and runs alike: Apply reads the filled form back from the page and checks it against the Applicant profile, the Posting and its own plan, then the Application is Verified, or Verified with flags. A flag names a field and why it needs Lisul (a blank field, a value the page shows otherwise, a wrong file, a date or pay that doesn't fit, a wrong name or pronoun or another company's name in an essay, answers that contradict each other); a flag holds a run's Application in Needs you, where Lisul fixes or dismisses it. A note (an answer Claude guessed, a blank optional field) holds nothing. A review problem with a legal or eligibility answer (work authorization, sponsorship, citizenship, U.S. Person, export control, age, criminal history) is more than a note. Apply fills the review's fix when it gives one, and reviews the form again. Without a fix, the held page blocks Submit under a red note. Submit is Lisul's again after he presses the note's Dismiss or dismisses it in the window. Verifying only reads: it never presses Submit.
+The last part of the Pre-submit check, in rehearsals and runs alike: Apply reads the filled form back from the page and checks it against the Applicant profile, the Posting and its own plan, then the Application is Verified, or Verified with flags. A flag names a field and why it needs Lisul (a blank field, a value the page shows otherwise, a wrong file, a date or pay that doesn't fit, a wrong name or pronoun or another company's name in an essay, answers that contradict each other); a flag holds a run's Application in Needs you, where Lisul fixes or dismisses it. A note (an answer Claude guessed, a blank optional field) holds nothing. A review problem with a legal or eligibility answer (work authorization, sponsorship, citizenship, U.S. Person, export control, age, criminal history) is more than a note. Apply fills the review's fix when it gives one, and reviews the form again. For any problem it can fix without a new fact (an answer with more than its question asks), Apply asks for the fix itself, up to twice. Without a fix, the held page blocks Submit under a red note. Submit is Lisul's again after he presses the note's Dismiss or dismisses it in the window. Verifying only reads: it never presses Submit.
 _Avoid_: validation, QA, double-check
 
 **Employer account**:
@@ -273,23 +305,28 @@ _Avoid_: ATS account, candidate account
 **Not eligible**:
 The end state of an Application Lisul would honestly fail, for example a Master's-only role or a graduation window he misses. A Screener on the form finds it, or, before any form opens, the Posting's own required qualifications (one that asks for current graduate study). It is never submitted.
 Only an answer that fails the Screener rules him out. A Screener that no option fits is a Missing fact for Lisul.
+A required question that no option answers truthfully also rules him out, for example a graduate field of study with no N/A option. Any answer to it would be false.
 In a rehearsal, its tile has a Fill it anyway button. The button fills the form as in any rehearsal, and its note says why he was ruled out. A Closed tile has the button too.
 _Avoid_: rejected, skipped, disqualified
 
 **Story bank**:
-A short set of facts distilled once from the master resume and defensible claims, which Claude reads to write essays instead of the whole resume repo. Lisul's answers to Essay facts are added under "Answered during applications".
+A short set of facts distilled once from the master resume and defensible claims, which Claude reads to write essays instead of the whole resume repo. In a Developer command, Lisul's answers to Essay facts from before 2026-11-26 sit under "Answered during applications", and one that names the company it was asked for is read only on that company's forms. Since then an answer is kept in memory for the essay that asked, until its form is submitted, and never saved. In WorkIt Auto Apply, WorkIt builds it from the student's writing samples and experience bank, and a fill adds nothing to it there.
 _Avoid_: context, notes, bio
 
 **Story map**:
 Routing tags for each episode of the Story bank (one story, as one of its lines tells it): the Question types it answers, the kinds of problem it is (the same kinds a Company brief fact carries), the numbers its line holds, what an answer must never claim from it, the questions an interviewer would ask next with whether the Story bank can answer each, and the episodes related to it. It states no facts of its own: the Story bank stays the only source, and an entry whose line has changed since it was tagged is set aside until Lisul tags the bank again. Lisul reviews it in story-map.yaml in the data folder, and the follow-ups the bank can't answer become questions for him.
 _Avoid_: story index, tag file, personalized prompts
 
+**Recording brief**:
+What to say in a video or submission that Lisul makes himself for a link question. It has one bullet for each prompt the Posting lists for the question. Each bullet has one or two true talking points that quote his Story bank. It goes in the ask and in a rehearsal's Record, never on the form.
+_Avoid_: video script, talking points
+
 **Record**:
-An Application's full answers and form screenshot, and once it is submitted a screenshot of the page the submit led to, kept outside the Tracker and linked from its row.
+An Application's full answers and form screenshot, and once it is submitted a screenshot of the page the submit led to, kept outside the Tracker and linked from its row. WorkIt Auto Apply keeps one only while its form is open: at the Submit, what the form sent goes to WorkIt, and the Record goes once WorkIt has it.
 _Avoid_: log, artifact, receipt
 
 **Trace**:
-What happened in one Application, step by step, kept on this Mac only: each page navigation, console line (the submit guard's blocks among them, naming the request they stopped), page error, non-GET request, failed request and error response, each step of a Claude fill session, and how it ended. Read with `apply trace [query]`; kept two weeks.
+What happened in one Application, step by step, kept on this Mac only: each page navigation, console line (the submit guard's blocks among them, naming the request they stopped), page error, non-GET request, failed request and error response, each step of a Claude fill session, and how it ended. Read with `apply trace [query]`; kept two weeks, and in WorkIt Auto Apply only while its form is open.
 _Avoid_: log, debug log, transcript
 
 **Request**:

@@ -3,6 +3,7 @@
 # someone puts one in this folder by mistake. Anchored to apply-agent/.
 /applicant-profile.yaml
 /answer-bank.yaml
+/answer-bank.before-workit.yaml
 /story-bank.md
 /voice.md
 /policies.yaml
@@ -15,6 +16,9 @@
 /ship-check/
 # The resume and transcript PDFs that the profile's files: names.
 /*.pdf
+# Test Person's sample (sample/): a Developer checkout's only since W11, kept in the repo as it is, and nothing
+# new joins it. WorkIt Auto Apply's profile is WorkIt's, and its build ships no sample/.
+/sample/
 # What Apply writes into the data folder.
 /sent/
 /tailored/
@@ -23,14 +27,15 @@
 /apply-records/
 /default-probes/
 /answer-ledger.jsonl
+/answer-bank.lock
 /question-types.json
 /workday-trees.json
 /sheet-id
 /workit-login.*
 /tracker.*
 /workit-queue.*
-/workit-answers-queue.*
 /open-forms.*
+/todos.*
 
 # The privacy gate's identifier list. It stays outside the repo; this line
 # stops a copy in this folder from being committed.
@@ -40,3 +45,5 @@ private-identifiers.txt
 .pytest_cache/
 # The Chrome Web Store package `apply plain package` builds (KAN-839).
 /dist/
+# WorkIt Auto Apply's build (scripts/build_app.py): its own venv, the compile and the app (W8).
+/build/

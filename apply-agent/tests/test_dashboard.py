@@ -31,6 +31,7 @@ from apply.dashboard import (
     to_page,
     verdict,
 )
+from apply.plain import seed_setup
 
 JPEG = b"\xff\xd8\xff\xe0 a frame"
 
@@ -160,6 +161,7 @@ def test_captions_say_what_each_worker_is_on():
 
     assert kind == "application/json"
     tiles = json.loads(state)["tiles"]
+    assert isinstance(tiles[1].pop("since"), float)  # when it took its status: the window says how long it waits
     assert tiles == [
         {"tone": "idle", "label": "Waiting for the next job", "detail": "", "thread": []},
         {"company": "Arc Boat Company", "role": "Software Engineering Intern", "job_system": "greenhouse",
@@ -707,7 +709,7 @@ def test_raise_window_brings_the_dashboard_chrome_to_the_front(monkeypatch, tmp_
         return _Done("4242\n") if cmd[0] == "pgrep" else _Done("true\n")
 
     monkeypatch.setattr(dashboard.subprocess, "run", run)
-    assert raise_window(tmp_path / "dashboard")
+    assert raise_window(tmp_path / "dashboard", system="darwin")
     assert calls[0][-1].startswith("MacOS/Google Chrome --app=") and str(tmp_path / "dashboard") in calls[0][-1]
     assert calls[1][0] == "osascript" and "unix id is 4242" in calls[1][-1]
 
@@ -717,23 +719,23 @@ def test_raise_window_waits_for_the_window_to_be_drawn(monkeypatch, tmp_path):
     monkeypatch.setattr(dashboard.subprocess, "run",
                         lambda cmd, **kwargs: _Done("4242\n") if cmd[0] == "pgrep" else _Done(next(answers)))
     monkeypatch.setattr(dashboard.time, "sleep", lambda s: None)
-    assert raise_window(tmp_path / "dashboard")
+    assert raise_window(tmp_path / "dashboard", system="darwin")
 
 
 def test_raise_window_gives_up_when_the_window_never_appears(monkeypatch, tmp_path):
     monkeypatch.setattr(dashboard.subprocess, "run", lambda cmd, **kwargs: _Done())
     monkeypatch.setattr(dashboard.time, "sleep", lambda s: None)
-    assert not raise_window(tmp_path / "dashboard", timeout=0)
+    assert not raise_window(tmp_path / "dashboard", timeout=0, system="darwin")
 
 
 def test_window_open_says_whether_the_windows_own_chrome_still_runs(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(dashboard.subprocess, "run", lambda cmd, **kwargs: seen.append(cmd) or _Done("4242\n"))
-    assert dashboard.window_open(tmp_path / "answers")
+    assert dashboard.window_open(tmp_path / "answers", "darwin")
     assert seen[0][0] == "pgrep" and f"--user-data-dir={tmp_path / 'answers'}" in seen[0][-1]
 
     monkeypatch.setattr(dashboard.subprocess, "run", lambda cmd, **kwargs: _Done(""))
-    assert not dashboard.window_open(tmp_path / "answers")
+    assert not dashboard.window_open(tmp_path / "answers", "darwin")
 
 
 def test_the_page_cannot_be_selected_into_a_blue_wash():
@@ -800,14 +802,14 @@ def test_show_in_finder_reveals_a_listed_file_only_for_the_window_itself(tmp_pat
     letter = tmp_path / "Test_Person_Resume.pdf"
     letter.write_bytes(b"%PDF")
     opened = []
-    monkeypatch.setattr(dashboard.subprocess, "run", lambda args, **kw: opened.append(args))
+    monkeypatch.setattr(seed_setup, "reveal", opened.append)  # each OS's file manager: test_each_os.py
     with Dashboard(1, FakeFrames({})) as board:
         board.update(0, files=[{"label": "Resume", "name": letter.name, "path": str(letter)}])
         reveal = lambda token: _status(board.url + "/reveal/0/0", data=b"", headers={"X-Apply-Token": token})
         codes = (reveal("wrong"), reveal(board.token))
 
     assert codes == (403, 204)
-    assert opened == [["open", "-R", str(letter)]]
+    assert opened == [letter]
 
 
 def test_the_window_lists_each_file_sent_with_view_and_show_in_finder(tmp_path, window):
@@ -1216,7 +1218,7 @@ def test_each_question_says_whether_its_form_requires_it(window):
 def test_each_question_card_says_where_it_sits_or_which_essay_it_is_for(window):
     from apply import essays, notify
     from apply.answer_bank import AnswerBank
-    from apply.model import Question, Status
+    from apply.model import Posting, Question, Status
 
     step = "Application Questions 1 of 2"
     worked, start, end = (Question(f"{step} / {label}", label, kind, True) for label, kind in [
@@ -1227,7 +1229,8 @@ def test_each_question_card_says_where_it_sits_or_which_essay_it_is_for(window):
     planned.questions, planned.written, planned.lisuls, planned.found = [worked, start, end], [essay], {}, {}
     planned._rehearse, planned.missing, planned._on_missing = True, (), lambda *heard: None
     planned.profile = type("Profile", (), {"get": lambda self, key: None})()  # made up: it holds nothing
-    planned._bank = AnswerBank()
+    planned._bank, planned.briefs = AnswerBank(), {}
+    planned.posting = Posting("p", "Example Co", "Software Engineer Intern", "https://jobs.example.com/example/1")
     planned._missing([start], ["Essay fact: What did the robot do?"])
 
     assert planned.where == {
@@ -1317,6 +1320,69 @@ def test_a_rehearsed_answer_goes_to_its_open_form_but_a_runs_and_an_essays_do_no
         assert reply["message"] == "Saved. Claude fills it in on the open form now."
         assert board.answered(0) == [("Certifications", "None")]
         assert board.answered(0) == board.answered(1) == []  # each given once; a run's goes on from its Tracker row
+
+
+def test_a_paused_form_goes_on_by_itself_once_its_last_answer_is_on_the_page():
+    """KAN-981 (Brian, 2026-11-29): a form paused on questions only he knows stayed paused after he answered them all,
+    so he pressed Fill again, which starts it over. Fault: the last answer queues no Resume, or the Resume goes before
+    the answers are filled in, or it goes on while a question still waits."""
+    with Dashboard(1, FakeFrames({}), answer=lambda *a: "Saved.") as board:
+        board.update(0, company="ZOLL", posting_url="https://z.example/1", status="handoff",
+                     missing=["Speaking", "Writing"], resume={"ok": True, "why": "Answer the questions"})
+        [item] = board.state()["items"]
+        post_answer(board, item, "Speaking", "5 - Fluent")
+        assert board.answered(0) == [("Speaking", "5 - Fluent")]
+        assert not board.resumed(0)  # "Writing" still waits on him
+
+        post_answer(board, item, "Writing", "3 - Intermediate")
+        assert not board.resumed(0)  # not before the answer is on the page
+        assert board.answered(0) == [("Writing", "3 - Intermediate")]
+        assert board.resumed(0) and not board.resumed(0)  # then it goes on, once
+
+
+def test_a_form_filled_again_asks_again_what_was_answered_on_it_and_no_other_forms():
+    with Dashboard(2, FakeFrames({}), answer=lambda *a: "Kept on this application only.") as board:
+        for k in (0, 1):
+            board.update(k, company=f"C{k}", posting_url=f"https://j/{k}", status="ready to submit", missing=["Why us?"])
+            post_answer(board, board.state()["items"][0], "Why us?", "Because")
+        board.ask_again(0)
+        board.update(0, company="C0", posting_url="https://j/0", status="filling")
+        board.update(0, status="ready to submit", missing=["Why us?"])
+        board.update(1, status="ready to submit", missing=["Why us?"])
+        assert {i["company"]: i["questions"] for i in board.state()["items"]} == {"C0": ["Why us?"], "C1": []}
+
+
+def test_a_form_that_pauses_on_questions_answered_while_it_filled_goes_on_once_and_never_loops():
+    """KAN-981: a form asks its Missing facts while it fills. Fault: answered then, it pauses on them with no question
+    left to answer, and waits for a Resume nobody knows to press; or it goes on and pauses, over and over, on an
+    answer the form won't take."""
+    paused = {"status": "handoff", "missing": ["Speaking"], "resume": {"ok": True}, "why": "Answer the question"}
+    with Dashboard(1, FakeFrames({}), answer=lambda *a: "Saved.") as board:
+        board.update(0, company="ZOLL", posting_url="https://z.example/1", status="filling", missing=["Speaking"])
+        post_answer(board, board.state()["items"][0], "Speaking", "5 - Fluent")
+        assert not board.resumed(0)  # still filling: no pause to end
+        board.update(0, **paused)
+        assert not board.resumed(0)  # not before the answer is on the page
+        assert board.answered(0) == [("Speaking", "5 - Fluent")]
+        assert board.resumed(0) and not board.resumed(0)
+
+        board.update(0, company="ZOLL", posting_url="https://z.example/1", status="filling")
+        board.update(0, **paused)  # the form wouldn't take it: theirs now
+        assert board.answered(0) == [] and not board.resumed(0)
+
+
+def test_an_answer_given_at_a_captcha_never_ends_a_later_pause():
+    """KAN-981: the last question asked so far, answered at a captcha, queued a Resume that the captcha's end never
+    took. Fault: the form's next pause ends by itself, with a new question still waiting."""
+    with Dashboard(1, FakeFrames({}), answer=lambda *a: "Saved.") as board:
+        told = {"company": "ZOLL", "posting_url": "https://z.example/1"}
+        board.update(0, **told, status="filling", missing=["Speaking"])
+        board.update(0, status="handoff", captcha=True, resume={"ok": True}, why="Do the captcha")
+        post_answer(board, board.state()["items"][0], "Speaking", "5 - Fluent")
+        board.update(0, **told, status="filling")  # the captcha is done
+        board.update(0, status="handoff", missing=["Speaking", "Salary"], resume={"ok": True}, why="Answer the questions")
+        assert board.answered(0) == [("Speaking", "5 - Fluent")]
+        assert not board.resumed(0)  # "Salary" waits
 
 
 @pytest.mark.parametrize("answer_first", [False, True])
@@ -1458,6 +1524,16 @@ def test_the_tile_s_ask_claude_box_sends_his_words_to_claude_not_to_the_page(win
 
 # Notifications.
 
+def test_a_tile_says_when_it_took_its_status_and_keeps_it_while_the_status_holds():
+    with Dashboard(1, FakeFrames({})) as board:
+        board.update(0, status="filling", company="Stripe")
+        first = board.state()["tiles"][0]["since"]
+        time.sleep(0.02)
+        board.update(0, doing="Reading the form")
+        assert board.state()["tiles"][0]["since"] == first
+        board.update(0, status="ready to submit")
+        assert board.state()["tiles"][0]["since"] > first
+
 def test_new_asks_are_told_in_one_notification_a_minute_while_the_window_is_behind(monkeypatch):
     monkeypatch.setattr(dashboard, "NOTIFY_EVERY", 0.5)
     told = []
@@ -1467,8 +1543,50 @@ def test_new_asks_are_told_in_one_notification_a_minute_while_the_window_is_behi
         board.update(2, company="Arc", status="submitted")  # nothing to do: never told
         time.sleep(0.8)
 
-    assert told == ["1 application needs you: Stripe (Waiting for your OK)",
-                    "1 application needs you: Cohere (Question only you can answer)"]
+    assert told == ["Stripe: your OK needed", "Cohere: question for you"]
+
+
+def test_a_notification_is_titled_for_the_app_and_names_each_company_and_what_it_asks(monkeypatch):
+    monkeypatch.setattr(dashboard, "NOTIFY_EVERY", 0.2)
+    sent = []
+    with Dashboard(3, FakeFrames({}), notify=lambda title, message: sent.append((title, message))) as board:
+        board.update(0, company="Amazon", status="needs sign-in", job_system="workday")
+        board.update(1, company="Stripe", status="ready to submit")
+        board.update(2, company="Arc", status="submitted")
+        time.sleep(0.6)
+
+    assert sent == [("WorkIt Auto Apply", "Amazon: sign in needed"), ("WorkIt Auto Apply", "Stripe: ready to submit")]
+
+
+def test_a_long_notification_names_three_forms_and_counts_the_rest():
+    assert dashboard.notice_text([{"company": "Amazon", "status": "needs sign-in"}, {"company": "Stripe", "status": "ready to submit"}]) \
+        == "Amazon: sign in needed; Stripe: ready to submit"
+    items = [{"company": c, "status": "ready to submit"} for c in ("A", "B", "C", "D", "E")]
+    assert dashboard.notice_text(items) == "A: ready to submit; B: ready to submit; C: ready to submit; and 2 more"
+
+
+def test_the_dock_badge_counts_the_forms_waiting_and_clears_when_the_window_closes():
+    badges = []
+    with Dashboard(2, FakeFrames({}), badge=badges.append) as board:
+        board.state()
+        board.update(0, company="Stripe", status="ready to submit", posting_url="https://s")
+        board.update(1, company="Amazon", status="needs sign-in", posting_url="https://a")
+        board.state()
+        board.state()  # unchanged: said once
+        board.update(1, company="Amazon", status="filling", posting_url="https://a")
+        board.state()
+
+    assert badges == [2, 1, 0]
+
+
+def test_todo_count_counts_each_job_once_by_where_it_is_now():
+    tiles = [{"tone": "needs", "posting_url": "https://a"}, {"tone": "filling", "posting_url": "https://b"}, {"tone": "idle"}]
+    items = [{"tone": "needs", "posting_url": "https://a", "id": 1},  # the same job as its tile
+             {"tone": "needs", "posting_url": "https://b", "id": 2},  # its tile fills it again
+             {"tone": "ready", "posting_url": "https://c", "id": 3},
+             {"tone": "needs", "posting_url": "https://d", "id": 4, "answered": True},
+             {"tone": "ready", "posting_url": "https://e", "id": 5, "let_go": True}]  # the student let it go
+    assert dashboard.todo_count(tiles, items) == 2
 
 
 def test_nothing_is_told_while_the_window_is_in_front():
@@ -1503,14 +1621,20 @@ def post_show(board, k, token=None):
 
 
 def test_open_in_chrome_brings_the_workers_window_forward_only_for_the_window_itself():
+    """Fault: a page of another site opens a Worker's window; or it opens on another form's tab (KAN-957)."""
     shown = []
-    with Dashboard(2, FakeFrames({}), show=lambda k: shown.append(k) or k == 1) as board:
+
+    class Frames(FakeFrames):
+        def input(self, worker, event, tab=None):
+            shown.append((worker, event["type"]))
+
+    with Dashboard(2, Frames({}), show=lambda k: shown.append(k) or k == 1) as board:
         assert post_show(board, 1) == 204
         assert post_show(board, 0) == 409  # no window: headless, or closed
         assert post_show(board, 1, token="guessed") == 403
         assert post_show(board, 7) == 404
 
-    assert shown == [1, 0]
+    assert shown == [(1, "front"), 1, (0, "front"), 0]
 
 
 def test_a_sign_in_card_leads_with_open_in_chrome_and_a_fix_with_fix_here(window):
@@ -1578,6 +1702,102 @@ def test_stop_applying_ends_the_run_and_only_the_window_may():
         assert _status(board.url + "/stop", data=b"{}", headers={"X-Apply-Token": board.token}) == 204
 
     assert stopped == [True]
+
+
+def test_stop_new_ones_only_reaches_the_run_as_its_own_stop():
+    """Fault: Stop new ones only ends the whole run, closing the forms held for the student."""
+    stopped = []
+    with Dashboard(2, FakeFrames({})) as board:
+        board.stopping(lambda new_only=False: stopped.append(new_only))
+        post = lambda body: _status(board.url + "/stop", data=body, headers={"X-Apply-Token": board.token})
+        assert post(b'{"new_only": true}') == 204
+        assert post(b"not json") == 400
+        assert post(b"{}") == 204
+
+    assert stopped == [True, False]
+
+
+def test_not_applying_lets_go_only_a_held_form_and_only_the_window_may():
+    """Fault: another site's page closes a held form, one not open (or submitted, or being submitted) is let go, or the
+    run never hears."""
+    post = lambda body, token: _status(board.url + "/let-go", data=json.dumps(body).encode(),
+                                       headers={"X-Apply-Token": token})
+    with Dashboard(3, FakeFrames({})) as board:
+        board.update(0, status="ready", again=True)
+        board.update(1, status="failed")
+        board.update(2, status="submitted", again=True)
+        assert post({"id": "tile-0"}, "guessed") == 403
+        assert post({"id": "tile-1"}, board.token) == 409  # ended: no form open to let go
+        assert post({"id": "tile-2"}, board.token) == 409  # sent already
+        assert post({"id": "tile-9"}, board.token) == 404
+        assert post({}, board.token) == 400
+        assert board.held() == 1
+        assert post({"id": "tile-0"}, board.token) == 200
+        assert board.held() == 0  # it waits for the student no more, before the run lets its page go
+        assert board.state()["tiles"][0]["let_go"] is True
+        assert [board.let_go_asked(0), board.let_go_asked(0), board.let_go_asked(1)] == [True, False, False]
+        for pressed in ("submitting", "coding", "sending"):  # it may go in, so it is never closed unrecorded
+            board.update(1, status="ready", again=True, **{pressed: True})
+            assert post({"id": "tile-1"}, board.token) == 409
+            board.update(1, **{pressed: False})
+        board.update(0, status="ready", again=True)
+        assert post({"id": "tile-0"}, board.token) == 200
+        board.update(0, status="filling")  # its next job, before the run saw the press: that job's form isn't let go
+        assert board.let_go_asked(0) is False
+
+
+def test_stop_reaches_a_form_still_filling_or_at_a_captcha_until_its_fill_ends():
+    """Fault: Stop on one application is refused while it fills, its fill never sees it, it stays in the window, or a
+    notification asks the student for a form they stopped."""
+    told = []
+    with Dashboard(3, FakeFrames({}), notify=lambda title, text: told.append(text)) as board:
+        board.update(0, company="Acme", status="filling")
+        with pytest.raises(dashboard.Refused):  # a live run's board: nothing looks for the press, and its form would be sent
+            board.let_go("tile-0")
+        board.run(mode="rehearsal")
+        board.update(1, company="Beta", status="filling")
+        board.update(1, status="handoff", captcha=True)
+        with pytest.raises(dashboard.Refused):  # a captcha after the student's Submit, its window closed: no fill waits on it
+            board.let_go("tile-1")
+        board.update(1, resume={"ok": True})
+        told.clear()  # Beta's own captcha
+        board.update(2, company="Gamma", status="filling")
+        for k in (0, 1):
+            assert board.letting_go(k) is False
+            board.let_go(f"tile-{k}")
+            assert [board.letting_go(k), board.letting_go(k)] == [True, True]  # each step of the fill sees it
+            assert board.state()["tiles"][k]["let_go"] is True
+        assert board.letting_go(2) is False
+        board._told_at = -1e9  # the last notification was long ago
+        board.update(0, status="ready to submit")  # the fill ended before it saw the stop
+        assert told == []
+        assert board.let_go_asked(0) is True and board.letting_go(0) is False  # its hold took the press
+
+
+def test_a_stop_stays_while_the_same_posting_goes_back_to_filling():
+    """Fault: a Stop pressed in the last moment of a sign-in is taken back as the tile says filling again."""
+    with Dashboard(1, FakeFrames({})) as board:
+        board.run(mode="rehearsal")
+        board.update(0, status="needs sign-in", again=True, posting_url="https://j/1")
+        board.let_go("tile-0")
+        board.update(0, status="filling", posting_url="https://j/1", company="Acme")
+        assert board.letting_go(0) and board.state()["tiles"][0]["let_go"] is True
+        board.update(0, status="ended", posting_url="https://j/1")
+        board.update(0, status="filling", posting_url="https://j/2")  # the next job's form is another
+        assert not board.letting_go(0) and "let_go" not in board.state()["tiles"][0]
+
+
+def test_auto_submits_press_cant_be_stopped_and_a_sent_form_shows_again():
+    """Fault: Stop closes a form as Auto-submit presses it, or a form sent after its Stop was pressed stays hidden."""
+    with Dashboard(1, FakeFrames({})) as board:
+        board.update(0, status="ready to submit", again=True, auto_at=time.time())
+        assert board.auto_go(0)
+        with pytest.raises(dashboard.Refused, match="being submitted"):
+            board.let_go("tile-0")
+        board.update(0, submitting=False, maybe_sent=True)
+        assert "may have been sent" in board.let_go("tile-0")
+        board.update(0, status="submitted")
+        assert not board.state()["tiles"][0]["let_go"]
 
 
 def test_remove_takes_a_job_that_hasnt_started_out_of_the_run_and_only_the_window_may():
@@ -1764,3 +1984,76 @@ def test_a_tiles_input_comes_only_from_the_window_itself():
             assert _status(board.url + "/input/0", data=press, headers=headers) == 403
     assert not board_frames.inputs
 
+
+
+def test_approve_and_submit_goes_only_to_a_held_form_with_no_answers_left_and_only_from_the_window():
+    """ADR 0006. Fault: another site's page submits a form, or one that still needs the student's answers is sent."""
+    post = lambda body, token: _status(board.url + "/submit", data=json.dumps(body).encode(),
+                                       headers={"X-Apply-Token": token})
+    with Dashboard(3, FakeFrames({})) as board:
+        board.update(0, status="ready", again=True)
+        board.update(1, status="ready", again=True, missing=["Why us?"], required={"Why us?": True})
+        board.update(2, status="submitted", again=True)
+        assert post({"id": "tile-0"}, "guessed") == 403
+        assert post({"id": "tile-1"}, board.token) == 409  # still needs an answer
+        assert post({"id": "tile-2"}, board.token) == 409  # sent already
+        assert post({}, board.token) == 400
+        assert post({"id": "tile-0"}, board.token) == 200
+        assert board.state()["tiles"][0]["submitting"] is True
+        assert [board.submit_asked(0), board.submit_asked(0), board.submit_asked(1)] == [True, False, False]
+        board.update(1, required={"Why us?": False})  # an optional one left empty doesn't hold it
+        assert post({"id": "tile-1"}, board.token) == 200
+
+
+def test_cancel_ends_an_auto_submit_countdown_once_and_only_from_the_window():
+    """ADR 0006. Fault: Cancel doesn't stop the countdown, another site's page cancels it, or approving it by hand
+    still shows the countdown."""
+    post = lambda path, body, token: _status(board.url + path, data=json.dumps(body).encode(),
+                                             headers={"X-Apply-Token": token})
+    with Dashboard(2, FakeFrames({})) as board:
+        board.update(0, status="ready", again=True, auto_at=1e10)
+        board.update(1, status="ready", again=True, auto_at=1e10)
+        assert post("/auto-cancel", {"id": "tile-0"}, "guessed") == 403
+        assert post("/auto-cancel", {"id": "tile-0"}, board.token) == 200
+        assert board.state()["tiles"][0]["auto_at"] is None
+        assert [board.auto_cancel_asked(0), board.auto_cancel_asked(0)] == [True, False]
+        assert post("/auto-cancel", {"id": "tile-0"}, board.token) == 409  # no countdown now
+        assert post("/submit", {"id": "tile-1"}, board.token) == 200  # approved by hand first
+        assert board.state()["tiles"][1]["auto_at"] is None
+        assert board.auto_cancel_asked(1) is False  # approved, not cancelled
+
+
+def test_a_countdown_that_runs_out_and_a_cancel_never_both_win():
+    """ADR 0006. Fault: a Cancel that lands as the wait runs out is told "Cancelled" while the form is pressed."""
+    post = lambda body: _status(board.url + "/auto-cancel", data=json.dumps(body).encode(),
+                                headers={"X-Apply-Token": board.token})
+    with Dashboard(2, FakeFrames({})) as board:
+        board.update(0, status="ready", again=True, auto_at=1e10)
+        board.update(1, status="ready", again=True, auto_at=1e10)
+        assert board.auto_go(0) is True  # the wait ran out first: Cancel finds nothing to cancel
+        assert post({"id": "tile-0"}) == 409
+        assert post({"id": "tile-1"}) == 200  # Cancel first: the press doesn't happen
+        assert board.auto_go(1) is False
+
+
+def test_a_press_in_fix_here_ends_the_countdown_and_looking_does_not():
+    """Fault: Auto-submit sends a form in the middle of the student's change to it in Fix here."""
+    with Dashboard(1, FakeFrames({0: jpeg(1280, 800)})) as board:
+        board.update(0, status="ready to submit", again=True, auto_at=1e10)
+        press = lambda event: _status(f"{board.url}/input/0", data=json.dumps(event).encode(),
+                                      headers={"X-Apply-Token": board.token, "Origin": board.url})
+        for event in ({"type": "front"}, {"type": "copy"}, {"type": "move", "x": 1, "y": 1, "w": 1280, "h": 800}):
+            assert press(event) == 204
+        assert board.state()["tiles"][0]["auto_at"] == 1e10
+        assert press({"type": "text", "text": "a"}) == 204
+        assert board.state()["tiles"][0]["auto_at"] is None and board.auto_go(0) is False
+
+
+def test_a_countdown_that_runs_out_never_presses_a_form_just_stopped():
+    """Fault: Stop, told "Closed it, unsubmitted", lands between two looks of the hold, and the countdown submits it."""
+    with Dashboard(1, FakeFrames({}), serve=False) as board:
+        board.run(mode="rehearsal")
+        board.update(0, status="ready to submit", again=True, auto_at=1e10, posting_url="https://j/1")
+        board.let_go("tile-0")
+        assert board.auto_go(0) is False
+        assert board.let_go_asked(0) is True  # the hold still lets it go

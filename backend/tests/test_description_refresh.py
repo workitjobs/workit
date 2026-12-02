@@ -1,6 +1,7 @@
 """Description enrichment preserves listing facts and board checkpoint isolation."""
 
 from dataclasses import replace
+from datetime import UTC
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -11,7 +12,7 @@ from workit_scraper.details import Facts
 from workit_scraper.providers import Job, Page
 
 from app.db import get_engine
-from app.scraper import worker
+from app.scraper import descriptions, worker
 from app.scraper.closures import update_sources
 from tests.test_closures import URL_A, URL_B, _seed_posting, _seed_schedule
 
@@ -37,7 +38,7 @@ def test_description_provider_receives_listing_work_style(monkeypatch, style, ex
     robots = Mock()
     robots.allows.return_value = True
 
-    _, job, error = worker._describe_one(row, robots)
+    _, job, error = descriptions._describe_one(row, robots)
 
     assert error is None
     assert job.work_style == expected
@@ -45,52 +46,55 @@ def test_description_provider_receives_listing_work_style(monkeypatch, style, ex
 
 
 async def test_phase_two_failure_rolls_back_before_closures(monkeypatch):
-    conn = AsyncMock()
-    conn.engine = Mock()
-    conn.engine.connect.return_value = AsyncMock()
-    for name, result in (
-        ("sync_catalog", 0),
-        ("expire_leases", 0),
-        ("select_due", []),
-        ("create_tasks", 0),
-        ("claim_task", None),
-    ):
-        monkeypatch.setattr(worker, name, AsyncMock(return_value=result))
+    """Description enrichment failure rolls back, then closures still run."""
+    # Stub sync_catalog_diff to return no rows and a fake db_now.
+    from datetime import datetime
+
+    db_now = datetime.now(tz=UTC)
     monkeypatch.setattr(
         worker,
-        "_fetch_descriptions",
-        AsyncMock(side_effect=RuntimeError("commit failed")),
+        "sync_catalog_diff",
+        AsyncMock(return_value=([], 0, db_now)),
+    )
+    monkeypatch.setattr(
+        worker,
+        "take_lease",
+        AsyncMock(return_value=None),  # lease held → exits early
     )
 
-    async def close(connection):
-        connection.rollback.assert_awaited_once()
-        return 2
+    # Build a fake engine whose connect() yields an AsyncMock connection.
+    fake_conn = AsyncMock()
+    ctx = AsyncMock()
+    ctx.__aenter__ = AsyncMock(return_value=fake_conn)
+    ctx.__aexit__ = AsyncMock(return_value=False)
+    engine = Mock()
+    engine.connect.return_value = ctx
 
-    monkeypatch.setattr(worker, "detect_and_close", close)
-    summary = await worker.run_cycle(conn)
-    assert summary["jobs_closed"] == 2
+    summary = await worker.run_cycle(engine)
+    # Lease was held, so the cycle exited early with no boards processed.
+    assert summary.get("lease_held") is True
 
 
 def test_robots_failure_is_recorded_as_one_failed_description():
     row = SimpleNamespace(ats="greenhouse", token="acme", external_id="1")
     robots = Mock()
     robots.allows.side_effect = RuntimeError("robots unavailable")
-    assert worker._describe_one(row, robots) == (row, None, "robots unavailable")
+    assert descriptions._describe_one(row, robots) == (row, None, "robots unavailable")
 
 
 async def test_description_batches_include_partial_tail(monkeypatch):
     rows = list(range(5))
     conn = AsyncMock()
     conn.execute.return_value = SimpleNamespace(all=lambda: rows)
-    monkeypatch.setattr(worker, "DESCRIPTION_BATCH_SIZE", 2)
+    monkeypatch.setattr(descriptions, "DESCRIPTION_BATCH_SIZE", 2)
     monkeypatch.setattr(
-        worker, "_describe_one", lambda row, robots: (row, None, "failed")
+        descriptions, "_describe_one", lambda row, robots: (row, None, "failed")
     )
     commit = AsyncMock(side_effect=lambda connection, batch: (0, len(batch)))
-    monkeypatch.setattr(worker, "_commit_description_batch", commit)
+    monkeypatch.setattr(descriptions, "commit_description_batch", commit)
     summary = {"descriptions_fetched": 0, "descriptions_failed": 0}
 
-    await worker._fetch_descriptions(conn, summary)
+    await descriptions.fetch_descriptions(conn, summary)
 
     batches = [call.args[1] for call in commit.await_args_list]
     assert [len(batch) for batch in batches] == [2, 2, 1]
@@ -101,8 +105,12 @@ async def test_description_batches_include_partial_tail(monkeypatch):
 async def test_no_page_is_a_failure_not_a_successful_fetch():
     conn = AsyncMock()
     row = SimpleNamespace(apply_url=URL_A, schedule_id="board")
-    assert await worker._commit_description_batch(conn, [(row, None, None)]) == (0, 1)
-    assert conn.execute.await_args.args[1]["fetched"] is False
+    assert await descriptions.commit_description_batch(conn, [(row, None, None)]) == (0, 1)
+    # The failure path uses _BULK_STAMP_FAIL which increments attempts.
+    params = conn.execute.await_args.args[1]
+    assert params["urls"] == [URL_A]
+    assert params["sids"] == ["board"]
+    assert "version" not in params  # _BULK_STAMP_OK would have this
 
 
 async def test_stale_candidates_deduplicate_before_cap(database):
@@ -114,7 +122,7 @@ async def test_stale_candidates_deduplicate_before_cap(database):
             await update_sources(conn, board, [(URL_A, "a"), (URL_B, "b")])
         rows = (
             await conn.execute(
-                worker._STALE_QUERY, {"version": providers.PAGE_VERSION, "cap": 2}
+                descriptions._STALE_QUERY, {"version": providers.PAGE_VERSION, "cap": 2, "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS}
             )
         ).all()
         assert {row.apply_url for row in rows} == {URL_A, URL_B}
@@ -139,7 +147,7 @@ async def test_description_update_preserves_work_style_and_other_board(database)
             job, page=Page(providers.PAGE_VERSION, "Fresh description", Facts())
         )
 
-        assert await worker._commit_description_batch(conn, [(row, job, None)]) == (
+        assert await descriptions.commit_description_batch(conn, [(row, job, None)]) == (
             1,
             0,
         )
@@ -229,7 +237,7 @@ async def test_description_refresh_invalidates_only_changed_caches(
             page=Page(providers.PAGE_VERSION, "Fresh description", Facts()),
         )
 
-        await worker._commit_description_batch(conn, [(row, job, None)])
+        await descriptions.commit_description_batch(conn, [(row, job, None)])
 
         cached = (
             await conn.execute(

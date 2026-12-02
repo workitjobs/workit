@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { addsJobs, answerOf, appliedJobs, bar, checks, asking, chosen, classify, headline, limit, notStarted, queueNote, shortcut, startWords, usageLine, usedShare, view } from "./view.ts";
+import { MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedJobs, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -52,11 +52,11 @@ test("stopped jobs are in neither the pile nor the working list", () => {
 test("a failed or skipped job didn't go through, with its reason in the student's words", () => {
   // Each label as verdict() in dashboard.py gives it, by the Application's status.
   const cases: [Partial<Shown>, string][] = [
-    [{ tone: "failed", kind: "failed", status: "failed", label: "Couldn't finish: the page took too long to respond" }, "Couldn't finish: the page took too long to respond"],
+    [{ tone: "failed", kind: "failed", status: "failed", label: "Couldn't finish: the page took too long to respond" }, "We couldn't finish filling this one."],
     [{ tone: "ended", kind: "skipped", status: "not eligible", label: "Skipped: you don't qualify (needs US work authorization)" }, "You don't qualify (needs US work authorization)"],
-    [{ tone: "ended", kind: "skipped", status: "closed", label: "Skipped: no longer taking applications" }, "No longer taking applications"],
-    [{ tone: "ended", kind: "skipped", status: "already applied", label: "Already applied" }, "Already applied"],
-    [{ tone: "ended", kind: "skipped", status: "skipped", label: "Skipped: you already applied to this job" }, "You already applied to this job"],
+    [{ tone: "ended", kind: "skipped", status: "closed", label: "Skipped: no longer taking applications" }, "This job was taken down. Nothing to do."],
+    [{ tone: "ended", kind: "skipped", status: "already applied", label: "Already applied" }, "You already applied. Nothing to do."],
+    [{ tone: "ended", kind: "skipped", status: "skipped", label: "Skipped: you already applied to this job" }, "You already applied. Nothing to do."],
     [{ tone: "ended", kind: "skipped", status: "paused", label: "Paused at Claude's usage limit; it goes on by itself" }, "Stopped at today's limit. Try again once it resets"],
     // A job that reached WorkIt's Usage cap and ended failed, in UsageLimitHit's words (KAN-837).
     [{ tone: "failed", kind: "failed", status: "failed", label: "Couldn't finish: UsageLimitHit: Usage limit reached; resets at 2026-11-17 19:00:00" }, "Stopped at today's limit. Try again once it resets"],
@@ -73,9 +73,9 @@ test("a failed or skipped job didn't go through, with its reason in the student'
 
 test("a reason in Apply's developer words is said plainly, never as it is", () => {
   const cases: [Partial<Shown>, string][] = [
-    [{ tone: "failed", status: "failed", label: "Couldn't finish: setup: ask_model: workit needs a WorkIt sign-in" }, "We couldn't finish filling it out"],
-    [{ tone: "failed", status: "failed", label: "Couldn't finish: the rehearsal stopped" }, "We couldn't finish filling it out"],
-    [{ tone: "failed", status: "failed", label: "Couldn't finish: Claude fill gave up on the page" }, "We couldn't finish filling it out"],
+    [{ tone: "failed", status: "failed", label: "Couldn't finish: setup: ask_model: workit needs a WorkIt sign-in" }, "We couldn't finish filling this one."],
+    [{ tone: "failed", status: "failed", label: "Couldn't finish: the rehearsal stopped" }, "We couldn't finish filling this one."],
+    [{ tone: "failed", status: "failed", label: "Couldn't finish: Claude fill gave up on the page" }, "We couldn't finish filling this one."],
     [{ tone: "ended", kind: "skipped", status: "skipped", label: "Skipped: today's limit reached; 3 more go tomorrow" }, "Today's limit was reached before it started"],
     [{ tone: "ended", kind: "skipped", status: "skipped", label: "Skipped: OpenAI takes at most 5 applications in any 180 days" }, "OpenAI takes at most 5 applications in any 180 days"],
   ];
@@ -204,12 +204,15 @@ test("the daily limit is said in words only from 80%, never as tokens", () => {
   const usage = (used: number) => ({ used, cap: 1000, resets_at: "2026-11-16T05:00:00Z" });
   assert.equal(limit(usage(799), at), "");
   assert.equal(limit(usage(800), at), "You're close to today's limit.");
-  // At the cap with no run paused (none going, or a reading before the run's pause shows), when applying works again.
-  assert.equal(limit(usage(1000), at), "You've reached today's limit. You can apply again from 05:00.");
-  assert.equal(limit(usage(1200), at), "You've reached today's limit. You can apply again from 05:00.");
+  // At the cap forms fill on without AI, which the Apply tab says: so long as it is, or one filled so still waits.
+  assert.equal(limit(usage(1000), at), "");
+  const filled = (no_ai?: boolean) => view({ tiles: [job({ tone: "ready", posting_url: "https://j/1", again: true, no_ai })], items: [] });
+  assert.deepEqual([usage(999), usage(1000), usage(1200), null].map((u) => aiUp(u, filled())), [false, true, true, false]);
+  assert.equal(aiUp(usage(0), filled(true)), true); // it reset since: the form is still not checked
+  assert.equal(aiUp(null, filled(true)), true);
 });
 
-test("a run Apply paused at the cap says so, with or without a usage reading", () => {
+test("a run paused at Claude's own limit says so, with or without a usage reading", () => {
   const at = (d: Date) => d.toISOString().slice(11, 16);
   const paused = { paused: true, reason: "usage cap", paused_until: "2026-11-16T05:30:00Z" };
   const words = "You've reached today's limit, so applying is paused. It starts again at 05:30.";
@@ -340,12 +343,80 @@ test("the idle board has no run to stop and nothing waiting", () => {
   assert.deepEqual([v.running, v.waiting, v.queued], [false, [], 0]);
 });
 
+test("a form open in a Worker can be stopped, and one sent, being sent or ended can't", () => {
+  const stops = (over: Partial<Shown>) => {
+    const v = view({ tiles: [job(over)], items: [] });
+    return [...v.todo, ...v.working, ...v.applied, ...v.stopped][0].letGo;
+  };
+  for (const open of [{}, { tone: "verifying" }, { tone: "needs", kind: "captcha", resume: { ok: true } }, { tone: "ready", again: true }, { tone: "needs", kind: "missing fact", again: true }] as Partial<Shown>[])
+    assert.equal(stops(open), "tile-0", JSON.stringify(open));
+  // A captcha whose window the student closed has no form; one whose Submit the job site may still confirm is waited for.
+  for (const shut of [{ tone: "needs", kind: "captcha" }, { tone: "ready", again: true, sending: true }, { tone: "submitted", again: true }, { tone: "failed" }, { tone: "ready" }, { tone: "ready", again: true, submitting: true }, { tone: "needs", kind: "needs code", again: true, coding: true }] as Partial<Shown>[])
+    assert.equal(stops(shut), undefined, JSON.stringify(shut));
+  // An item alone (an earlier run's, or a Worker that moved on) has no form open.
+  assert.equal(view({ tiles: [], items: [job({ tone: "needs", kind: "captcha", worker: 0 })] }).todo[0].letGo, undefined);
+});
+
+test("a job the student stopped comes back in no list while its run goes", () => {
+  // Fault: stopped, it showed at once as one of the WorkIt queue's, as if Stop had only put it back.
+  const v = view({ tiles: [job({ let_go: true, posting_url: "https://form", link: "https://q/1" })], items: [], run: { mode: "rehearsal" } });
+  assert.deepEqual(inProgress(v, [{ url: "https://q/1", company: "Acme" }, { url: "https://q/2", company: "Beta" }], 0).queued.map((j) => j.company), ["Beta"]);
+});
+
+test("a form held for the student is fixed here, a captcha's or one still filling is only watched", () => {
+  const open = (over: Partial<Shown>) => {
+    const v = view({ tiles: [job(over)], items: [] });
+    const { filling, needs, ready } = inProgress(v, [], 0);
+    const row = [...filling, ...needs, ...ready][0].job!;
+    return fixes(row);
+  };
+  assert.equal(open({ tone: "ready", again: true }), true);
+  assert.equal(open({ tone: "needs", kind: "handoff", again: true }), true);
+  assert.equal(open({ tone: "needs", kind: "captcha", again: true, resume: { ok: true } }), false);
+  assert.equal(open({}), false);
+  // No form open: no live view.
+  assert.equal(inProgress(view({ tiles: [job({ tone: "ready" })], items: [] }), [], 0).ready[0].job, undefined);
+});
+
+test("a job stopped after a Submit nothing confirmed says it may have gone in, and opens its posting", () => {
+  const v = view({ tiles: [job({ tone: "ended", status: "already applied", label: "Already applied on an unknown day", why: "Already applied on an unknown day (you pressed Submit, and the job site never confirmed it)" })], items: [] });
+  assert.equal(v.stopped[0].reason, MAYBE_APPLIED);
+  assert.equal(stopActions(v.stopped[0], true).site, true);
+  assert.equal(stopActions(view({ tiles: [job({ tone: "ended", status: "already applied", label: "Already applied" })], items: [] }).stopped[0], true).site, false);
+});
+
+test("a form the student isn't applying to leaves the pile, with its earlier item", () => {
+  const v = view({
+    tiles: [job({ tone: "ready", again: false, let_go: true, posting_url: "https://a" }), job({ tone: "ready", again: true, posting_url: "https://b" })],
+    items: [job({ tone: "ready", id: 3, posting_url: "https://a" })],
+  });
+  assert.deepEqual(v.todo.map((j) => j.source.posting_url), ["https://b"]);
+  // Its tile on to the next job: the let-go form's item stays gone.
+  const after = view({ tiles: [job({ tone: "filling", posting_url: "https://c" })], items: [job({ tone: "ready", id: 3, let_go: true, posting_url: "https://a" })] });
+  assert.deepEqual(after.todo, []);
+  assert.deepEqual(after.working.map((j) => j.source.posting_url), ["https://c"]);
+});
+
 test("+ Add jobs shows whenever no run is going and the window can start one, never during a run", () => {
   const idle = view({ tiles: [], items: [], run: {} });
   const run = view({ tiles: [job({})], items: [], run: { mode: "rehearsal", queued: 0 } });
   assert.equal(addsJobs(idle, true), true);
-  assert.equal(addsJobs(run, true), false); // app_window.Bridge.start refuses a second run
+  assert.equal(addsJobs(run, true), false); // the queue screen starts runs; Find jobs adds to one
   assert.equal(addsJobs(idle, false), false); // a Developer checkout's window has no queue or Start
+});
+
+test("Find jobs stays reachable during a run, whose picks join it", () => {
+  // Fault: a run started from `apply app <link>` hid Find jobs till its last form closed (live, 2026-11-26).
+  assert.equal(findsJobs(true, true), true);
+  assert.equal(findsJobs(false, true), false); // a window that can't start a run can't take a pick
+  assert.equal(findsJobs(true, false), false); // nor one that can't read matches
+});
+
+test("Find jobs says which picks joined the run and which wait for it to end", () => {
+  // Fault: it said "Added" of jobs the run couldn't take, which waited unseen and started by themselves after it.
+  assert.equal(joinedWords({ added: 1, later: 0 }), "Added 1 job to this run.");
+  assert.equal(joinedWords({ added: 0, later: 1 }), "1 job starts when this run ends. See the Apply tab.");
+  assert.equal(joinedWords({ added: 3, later: 2 }), "Added 3 jobs to this run. 2 jobs start when this run ends. See the Apply tab.");
 });
 
 test("Applied lists this run's submitted jobs, then what WorkIt has from before, each once", () => {
@@ -364,6 +435,25 @@ test("Applied lists this run's submitted jobs, then what WorkIt has from before,
   assert.deepEqual(appliedJobs(sent, null).map((j) => j.company), ["Stripe"]); // WorkIt not read (yet)
 });
 
+test("Applied lists the latest applied first, and a job of this run takes WorkIt's logo for it", () => {
+  const sent = view({
+    tiles: [
+      job({ tone: "submitted", company: "Stripe", posting_url: "https://job-boards.greenhouse.io/stripe/jobs/1", since: 100 }),
+      job({ tone: "submitted", company: "Figma", role: "Intern", posting_url: "https://job-boards.greenhouse.io/figma/jobs/2", since: 200 }),
+    ],
+    items: [],
+  }).applied;
+  const earlier = [
+    { url: "https://jobs.lever.co/old/1", company: "Old", title: "Intern", applied_at: "2026-11-01T10:00:00Z" },
+    { url: "https://job-boards.greenhouse.io/figma/jobs/2", company: "Figma", title: "Intern", company_domain: "figma.com", applied_at: "2026-11-26T10:00:00Z" },
+    { url: "https://jobs.lever.co/new/1", company: "New", title: "Intern", applied_at: "2026-11-20T10:00:00Z" },
+  ];
+  const all = appliedJobs(sent, earlier);
+  assert.deepEqual(all.map((j) => j.company), ["Figma", "Stripe", "New", "Old"]);
+  assert.equal(all[0].source.company_domain, "figma.com");
+  assert.equal(all[1].source.company_domain, undefined);
+});
+
 test("the Submit card lists only what Apply says it did: checked against the profile, a resume attached", () => {
   const resume = [{ label: "Resume/CV", name: "Resume.pdf" }];
   assert.deepEqual(checks(job({ tone: "ready", asked: 22, verified: true, files: resume })), [
@@ -371,6 +461,7 @@ test("the Submit card lists only what Apply says it did: checked against the pro
     "Checked against your WorkIt profile",
     "Resume attached",
   ]);
+  assert.deepEqual(checks(job({ tone: "ready", asked: 22, verified: true, no_ai: true })), ["All 22 questions answered"]); // no AI checked it
   assert.deepEqual(checks(job({ tone: "ready", files: [{ label: "Unofficial transcript", name: "t.pdf" }] })), ["Every question answered"]);
   assert.deepEqual(checks(job({ tone: "ready", files: [{ label: "Upload your résumé", name: "r.pdf" }] })), ["Every question answered", "Resume attached"]);
 });
@@ -393,4 +484,285 @@ test("a run whose board never showed brings the queue back, saying why it didn't
   );
   assert.equal(notStarted({ running: false, said: "The run stopped: KeyError: 'x'" }), "Applying stopped because something went wrong. Press Start to try again.");
   assert.equal(notStarted(new Error("Apply didn't take that.")), "Your applications didn't start. Press Start to try again."); // status() itself failed
+});
+
+test("an Essay fact's card never says its answer is used on every application", () => {
+  // Fault: the card promised to reuse an answer the app keeps for one application's essay and never saves.
+  assert.equal(reuse("Essay fact: What made you pick YOLOv8-OBB?"), "We use this for this application's essay only.");
+  assert.match(reuse("Which shift can you work?"), /every application that asks/);
+  // Nor one only this form takes: what AI would have written but for the usage limit, or a bare date.
+  assert.equal(reuse("Why Acme?", ["Why Acme?"]), "We use this for this application only.");
+  assert.match(reuse("Which shift can you work?", ["Why Acme?"]), /every application that asks/);
+});
+
+test("the Submit card says how many answers the AI wrote for the student to review, and nothing when it wrote none", () => {
+  // Fault: an AI answer went on a form with no word of it before the student submits.
+  const essay = { name: "why", label: "Why us?" };
+  assert.equal(aiReview({ tone: "ready", written: [essay] }), "1 answer was written by AI and needs your review. It has a mark beside it on the form.");
+  assert.match(aiReview({ tone: "ready", written: [essay, { name: "city", label: "Why this city?" }] }) ?? "", /^2 answers were written by AI/);
+  assert.equal(aiReview({ tone: "ready" }), undefined);
+});
+
+// "What we filled" on the held card. Its fault: an answer worth a glance (one WorkIt wrote, work authorization, EEO,
+// school, pay, a file) buried among the name and phone, or one marked that needs no glance.
+test("what we filled puts the answers worth a glance first, in their order, then the rest in the form's", () => {
+  const answers: NonNullable<Shown["answers"]> = [
+    { question: "First Name", answer: "Test", from: "profile", kind: "text", topic: "" },
+    { question: "Resume", answer: "r.pdf", from: "profile", kind: "file", topic: "file" },
+    { question: "Gender", answer: "Decline", from: "profile", kind: "select", topic: "eeo" },
+    { question: "Why us?", answer: "Because.", from: "written", kind: "textarea", topic: "" },
+    { question: "Sponsorship?", answer: "No", from: "profile", kind: "select", topic: "legal" },
+    { question: "Heard from?", answer: "WorkIt", from: "saved", kind: "select", topic: "" },
+  ];
+  const { look, rest } = filledIn(job({ tone: "ready", answers }));
+  assert.deepEqual(look.map((r) => [r.question, r.glance]), [
+    ["Why us?", "WorkIt wrote this"],
+    ["Sponsorship?", "Work authorization"],
+    ["Gender", "Demographics"],
+    ["Resume", "File attached"],
+  ]);
+  assert.deepEqual(rest.map((r) => [r.question, r.glance]), [["First Name", ""], ["Heard from?", ""]]);
+  assert.deepEqual(filledIn(job({ tone: "ready" })), { look: [], rest: [] });
+});
+
+test("a long answer is cut at a word with Show more, and a short one is left whole", () => {
+  assert.deepEqual(clip("Short."), { text: "Short.", cut: false });
+  const cut = clip("word ".repeat(100).trim(), 50);
+  assert.ok(cut.cut && cut.text.endsWith("word…") && cut.text.length <= 51, cut.text);
+});
+
+test("the review's changes say each question, from what to what, and nothing when it changed none", () => {
+  const fixed = [{ question: "Graduation", was: "May 2027", now: "May 2028" }, { question: "Start", was: "", now: "June" }];
+  assert.deepEqual(changes(job({ tone: "ready", fixed })), {
+    heading: "We changed 2 answers after checking",
+    lines: ["Graduation: May 2027 → May 2028", "Start: blank → June"],
+  });
+  assert.equal(changes(job({ tone: "ready", fixed: [] })), null);
+});
+
+test("each flag is said with its question and in WorkIt's words, never Apply's", () => {
+  const flags = [{ field: "Pay", why: "Pre-submit review: Claude wrote $90, more than the posting's range" }, { field: "", why: "Verify: a file is empty" }];
+  assert.deepEqual(flagged(job({ tone: "needs", kind: "check", flags })), ["Pay: WorkIt wrote $90, more than the posting's range", "A file is empty"]);
+});
+
+test("a form with no flags lists its reason's checks, never Something went wrong", () => {
+  // Fault: a Review card whose reason named the Pre-submit review said "Something went wrong. Try again."
+  const why = "Pre-submit review: Claude wrote May 2027 for the graduation date; Verify: a file is empty";
+  assert.deepEqual(toCheck(job({ tone: "needs", kind: "check", why })), ["WorkIt wrote May 2027 for the graduation date", "A file is empty"]);
+  assert.deepEqual(toCheck(job({ tone: "needs", kind: "check", why: "Pre-submit check failed. Handoff: Browser 2" })), [ONE_ANSWER]);
+  assert.deepEqual(toCheck(job({ tone: "needs", kind: "check" })), [ONE_ANSWER]);
+});
+
+test("a handoff's fields are named once each, from the reason's Error- lines", () => {
+  const why = "Workday won't leave its 'Application Questions 1 of 2' step: Error-Are you currently employed? The field Are you currently employed? is required and must have a value. Error-Do you have IP? The field Do you have IP? is required. Error-Are you currently employed? The field Are you currently employed? is required.";
+  assert.deepEqual(wantedFields(why), ["Are you currently employed?", "Do you have IP?"]);
+  assert.deepEqual(wantedFields("Needs your iCIMS account"), []);
+  assert.deepEqual(wantedFields(undefined), []);
+});
+
+test("each handoff says how to hand back, and never that the app solves, reads or submits", () => {
+  assert.match(HANDOFF["sign-in"], /Sign in yourself.*come back here/);
+  assert.match(HANDOFF.code, /We don't read your email/);
+  assert.match(HANDOFF.captcha, /^Finish the check/);
+  assert.match(HANDOFF.fields, /press Next there/);
+  for (const line of Object.values(HANDOFF)) assert.doesNotMatch(line, /we (solve|read your|submit)/i);
+});
+
+test("a raw failure is never shown, whatever the label carries", () => {
+  const raw = ["PortTimeoutError: Locator.click: Timeout 30000ms exceeded.", "TimeoutError: Oracle page didn't get there in 30 s", "Workday won't leave its step"];
+  for (const why of raw) {
+    const [j] = view({ tiles: [], items: [job({ id: 3, tone: "failed", status: "failed", label: `Couldn't finish: ${why}` })] }).stopped;
+    assert.equal(j.reason, "We couldn't finish filling this one.", why);
+    assert.equal(j.stop, "failed");
+  }
+});
+
+test("a closed posting, by its status or its Closed: label, has nothing to do and no retry", () => {
+  for (const over of [{ status: "closed", label: "Skipped: no longer taking applications" }, { tone: "failed" as const, status: "failed", label: "Closed: the page doesn't exist, so it was skipped" }]) {
+    const v = view({ tiles: [job({ tone: "ended", again: true, ...over })], items: [] });
+    const [j] = v.stopped;
+    assert.equal(j.reason, "This job was taken down. Nothing to do.");
+    assert.deepEqual(stopActions(j, true), { finish: false, site: false });
+  }
+});
+
+test("a failure offers the company's site and, while its form is held, finishing it yourself", () => {
+  const held = view({ tiles: [job({ tone: "failed", status: "failed", posting_url: "https://held", again: true })], items: [] }).stopped[0];
+  assert.deepEqual(stopActions(held, true), { finish: true, site: true });
+  assert.deepEqual(stopActions(held, false), { finish: true, site: false }); // a window that can't open links
+  const gone = view({ tiles: [], items: [job({ tone: "failed", status: "failed", posting_url: "https://gone", id: 7 })] }).stopped[0];
+  assert.deepEqual(stopActions(gone, true), { finish: false, site: true });
+  const applied = view({ tiles: [], items: [job({ tone: "ended", status: "already applied", id: 8 })] }).stopped[0];
+  assert.deepEqual(stopActions(applied, true), { finish: false, site: false });
+});
+
+test("the done line counts this run's submitted jobs, not the student's earlier ones", () => {
+  const v = view({ tiles: [job({ tone: "submitted", posting_url: "https://a" }), job({ tone: "submitted", posting_url: "https://b" })], items: [job({ tone: "submitted", from: "tracker", posting_url: "https://old", id: 9 })] });
+  assert.equal(submittedLine(v), "2 applications submitted this run.");
+  assert.equal(submittedLine(view({ tiles: [job({ tone: "submitted" })], items: [] })), "1 application submitted this run.");
+  assert.equal(submittedLine(view({ tiles: [], items: [job({ tone: "submitted", from: "tracker", id: 9 })] })), "");
+});
+
+test("the how-it-works strip and the live wait say what happens next", () => {
+  assert.match(HOW_IT_WORKS, /you press Submit\. Filled forms wait for you as long as you need\./);
+  assert.match(WAITING_FOR_SCREEN, /It can take a minute the first time\./);
+});
+
+const NOW = Date.parse("2026-11-25T12:00:00");
+const waiting = (over: Partial<Shown>): Shown => job({ tone: "needs", kind: "needs sign-in", ...over });
+
+test("the Needs you list puts forms ready to submit first and says how long each waited", () => {
+  const v = view({
+    tiles: [
+      waiting({ company: "Amazon", posting_url: "https://a", worker: 0, since: NOW / 1000 - 180 }),
+      job({ tone: "ready", company: "Stripe", posting_url: "https://s2", worker: 1, since: NOW / 1000 - 720 }),
+    ],
+    items: [],
+  });
+  assert.deepEqual(
+    needsYou(v.todo, NOW).map((n) => [n.company, n.words, n.at]),
+    [
+      ["Stripe", "Ready to submit · 12 min", 1],
+      ["Amazon", "Sign in needed · 3 min", 0],
+    ],
+  );
+});
+
+test("a to-do with no start time says what it asks and nothing more, and an ended item's time is when it ended", () => {
+  const v = view({ tiles: [], items: [fact({ at: "2026-11-25T11:50:00" }), waiting({ id: "5", posting_url: "https://x", company: "Ramp" })] });
+  assert.deepEqual(needsYou(v.todo, NOW).map((n) => n.words), ["Sign in needed", "Question for you · 10 min"]);
+});
+
+test("a wait reads in minutes, then hours", () => {
+  assert.equal(ago(NOW - 20_000, NOW), "just now");
+  assert.equal(ago(NOW - 59 * 60_000, NOW), "59 min");
+  assert.equal(ago(NOW - 125 * 60_000, NOW), "2 h 5 min");
+  assert.equal(ago(NOW - 120 * 60_000, NOW), "2 h");
+  assert.equal(ago(undefined, NOW), "");
+});
+
+test("the run's line counts every job of this run, and none of an earlier run's", () => {
+  const v = view({
+    tiles: [job({ posting_url: "https://f1" }), job({ posting_url: "https://f2" }), waiting({ posting_url: "https://w", worker: 2 })],
+    items: [job({ tone: "submitted", posting_url: "https://d" }), job({ tone: "submitted", posting_url: "https://old", from: "tracker" })],
+    run: { mode: "rehearsal", queued: 1 },
+  });
+  assert.equal(runLine(v), "1 of 5 done · 1 needs you · 2 filling · 1 waiting");
+  assert.equal(runLine(view({ tiles: [], items: [] })), "");
+  assert.equal(runLine(view({ tiles: [job({ tone: "failed", posting_url: "https://p" })], items: [], run: { mode: "rehearsal" } })), "0 of 1 done · 1 didn't go through");
+});
+
+test("a form being worked on says how long, and the step only when Apply's line is one the student knows", () => {
+  const filling = view({ tiles: [job({ doing: "Writing answers for page 2", since: NOW / 1000 - 360 })], items: [] }).working[0];
+  assert.equal(working(filling, NOW), "Filling · 6 min");
+  assert.equal(filling.step, "Writing answers");
+  const other = view({ tiles: [job({ doing: "Claude is rehearsing", tone: "verifying", since: NOW / 1000 - 60 })], items: [] }).working[0];
+  assert.equal(working(other, NOW), "Checking · 1 min");
+  assert.equal(other.step, undefined);
+  assert.equal(view({ tiles: [job({ doing: "Handoff to Browser 2" })], items: [] }).working[0].step, undefined);
+});
+
+test("the window says jobs wait because the open-form cap is full, and only then", () => {
+  const held = (url: string) => job({ tone: "ready", again: true, posting_url: url });
+  const full = view({ tiles: [held("https://a"), held("https://b")], items: [], run: { mode: "rehearsal", queued: 3, open_forms: 2 } });
+  assert.equal(full.full, 2);
+  const filling = view({ tiles: [held("https://a"), job({ tone: "filling", posting_url: "https://b" })], items: [], run: { mode: "rehearsal", queued: 3, open_forms: 2 } });
+  assert.equal(filling.full, undefined); // a job still fills: nothing waits on the cap yet
+  const none = view({ tiles: [held("https://a"), held("https://b")], items: [], run: { mode: "rehearsal", queued: 0, open_forms: 2 } });
+  assert.equal(none.full, undefined);
+});
+
+test("Auto-submit's countdown reads minutes and seconds, and never goes below zero", () => {
+  assert.equal(autoLeft(1000 + 582, 1000_000), "9:42");
+  assert.equal(autoLeft(1000 + 5.2, 1000_000), "0:06");
+  assert.equal(autoLeft(1000 - 30, 1000_000), "0:00");
+});
+
+test("a held form's flag on its cover letter opens the very file the form was given", () => {
+  const files = [
+    { label: "Resume", name: "Lisul_Resume.pdf" },
+    { label: "Cover Letter", name: "Lisul_Cover_Letter.pdf" },
+  ];
+  const flags = [{ field: "Cover Letter", why: "names Rippling, another company, unlike your resume" }];
+  const held = job({ tone: "needs", kind: "check", again: true, flags, files });
+  const [onTile] = view({ tiles: [job({ tone: "idle" }), held], items: [] }).todo;
+  const line = toCheck(onTile.source)[0];
+  const file = fileIn(onTile.files, line)!;
+  assert.equal(file.link, "/file/1/1"); // tile 1's second file: named by its question, though the line says "resume" too
+  assert.equal(openLabel(file), "Open cover letter");
+  assert.equal(openLabel(fileIn(onTile.files, "Resume: Lisul_Resume.pdf")!), "Open resume");
+  assert.equal(fileIn(onTile.files, "Graduation date: 2027 is not on your profile"), undefined);
+  // An ended Application Apply keeps opens by its item's id; a live item's id names no file.
+  const [ended] = view({ tiles: [], items: [{ ...held, tone: "needs", id: 7 }] }).todo;
+  assert.equal(fileIn(ended.files, line)!.link, "/file/item/7/1");
+  assert.equal(view({ tiles: [], items: [{ ...held, id: "live-0" }] }).todo[0].files, undefined);
+  // A file named only by its name: "Open" and the name.
+  assert.equal(openLabel({ label: "Portfolio", name: "work.pdf", link: "/file/0/0" }), "Open work.pdf");
+});
+
+test("the Apply tab lists the forms filling, needing the student and ready to submit apart, each with its posting's link", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const since = now / 1000 - 360;
+  const v = view({
+    tiles: [job({ tone: "ready", again: true, company: "Beta", posting_url: "https://b", since }), job({ posting_url: "https://s", since }), job({ tone: "submitted", posting_url: "https://sent" })],
+    items: [],
+  });
+  const { filling, needs, ready } = inProgress(v, [], now);
+  assert.deepEqual(
+    [filling, needs, ready].map((list) => list.map((j) => [j.company, j.words, j.link, j.letGo])),
+    [[["Stripe", "Filling · 6 min", "https://s", "tile-1"]], [], [["Beta", "Ready to submit · 6 min", "https://b", "tile-0"]]],
+  );
+});
+
+test("the queue is the run's jobs not started, then the WorkIt queue's that this run hasn't had, each once", () => {
+  const v = view({
+    tiles: [job({ posting_url: "https://form.example/1", link: "https://q/filling" }), job({ tone: "failed", posting_url: "https://q/failed" })],
+    items: [],
+    run: { mode: "rehearsal", queued: 1, waiting: [{ link: "https://q/waiting", company: "Acme", title: "Intern" }], later: [{ link: "https://q/next", company: "Acme", title: "Next" }] },
+  });
+  const queue = ["filling", "failed", "waiting", "next", "later"].map((n) => ({ url: `https://q/${n}`, company: "Acme", title: n }));
+  assert.deepEqual(
+    inProgress(v, queue, 0).queued.map((j) => [j.role, j.words, j.link, j.remove]),
+    [["Intern", "Waiting to start", "https://q/waiting", "https://q/waiting"], ["Next", "Starts when this run ends", "https://q/next", "https://q/next"], ["later", "In your WorkIt queue", "https://q/later", undefined]],
+  );
+});
+
+test("a job the run was given by another form of its link isn't in the queue too", () => {
+  // Fault: a posting pasted as its embed's link shows in Filling Now, and again in the queue, to be started twice.
+  const v = view({ tiles: [job({ posting_url: "https://boards.greenhouse.io/embed/job_app?for=acme&token=4001", link: "https://jobs.lever.co/acme/1/" })], items: [] });
+  const queue = ["https://job-boards.greenhouse.io/acme/jobs/4001", "https://jobs.lever.co/acme/1", "https://jobs.lever.co/acme/2"].map((url) => ({ url, company: "Acme" }));
+  assert.deepEqual(inProgress(v, queue, 0).queued.map((j) => j.link), ["https://jobs.lever.co/acme/2"]);
+  // A Start just pressed: its jobs show at once, one of the WorkIt queue's once, with no Remove (no run takes it yet).
+  const starts = view({ tiles: [], items: [], run: { starting: [{ link: "https://q/1", company: "Acme", title: "Intern" }] } });
+  assert.equal(starts.running, false);
+  assert.deepEqual(
+    inProgress(starts, [{ url: "https://q/1", company: "Acme" }, { url: "https://q/2", company: "Beta" }], 0).queued.map((j) => [j.company, j.words, j.remove]),
+    [["Acme", "Starting…", undefined], ["Beta", "In your WorkIt queue", undefined]],
+  );
+});
+
+test("a job sent in again after it failed is still in the queue", () => {
+  const v = view({ tiles: [], items: [job({ tone: "failed", posting_url: "https://q/1" })], run: { waiting: [{ link: "https://q/1", company: "Acme" }] } });
+  assert.equal(inProgress(v, [], 0).queued.length, 1);
+});
+
+test("only a web address is a posting's link", () => {
+  for (const url of ["javascript:alert(1)", "file:///etc/passwd", "not a link", ""]) {
+    const v = view({ tiles: [job({ posting_url: url, link: url })], items: [] });
+    assert.equal(inProgress(v, [], 0).filling[0].link, undefined, url);
+    assert.equal(inProgress(view({ tiles: [], items: [] }), [{ url, company: "Acme" }], 0).queued[0].link, undefined, url);
+  }
+});
+
+// Fault: the to-do being read gives way to another job's as the list moves, so its button acts on the wrong application.
+test("the to-do on top stays the same job while the list moves around it", () => {
+  const todos = (...ns: number[]) => view({ tiles: ns.map((n) => ({ tone: "ready" as const, company: `C${n}`, role: "Intern", posting_url: `https://j/${n}` })), items: [] }).todo;
+  const top = { key: "https://j/2", at: 1 };
+  assert.equal(placeOf(todos(1, 2), top), 1);
+  assert.equal(placeOf(todos(3, 1, 2), top), 2);
+  assert.equal(placeOf(todos(2), top), 0);
+  // It left: the one in its place, or the first when it was last. None: nothing to show.
+  assert.equal(placeOf(todos(1, 3), top), 1);
+  assert.equal(placeOf(todos(1), top), 0);
+  assert.equal(placeOf([], top), 0);
 });

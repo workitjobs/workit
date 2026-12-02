@@ -6,11 +6,13 @@ import tempfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 APPLY = Path(__file__).parents[1]
 FIXTURES = Path(__file__).parent / "fixtures"
 # The data folder every test runs on: Apply sets its data paths when it is imported, so
 # APPLY_HOME points here before that, never at ~/.config/apply. data_folder() fills it.
+_REAL_PID = Path(os.environ.get("APPLY_HOME") or Path.home() / ".config" / "apply") / "app.pid"
 os.environ["APPLY_HOME"] = tempfile.mkdtemp(prefix="apply-test-home-")
 os.environ["APPLY_TEST_TEMP_OK"] = "1"  # that folder is temp on purpose (home.temp_state, KAN-665)
 atexit.register(shutil.rmtree, os.environ["APPLY_HOME"], True)
@@ -82,6 +84,7 @@ from apply import (
     cli,
     cover_letter,
     doctor,
+    essays,
     fill_engine,
     gates,
     home,
@@ -166,6 +169,39 @@ BELVEDERE_FORM = FORMS / "lever-belvedere"
 BELVEDERE_URL = "https://jobs.lever.co/belvederetrading/10746b3d-1760-4573-9b63-b93f5a5e4fc0/apply"
 
 
+def pytest_configure(config):
+    """No test run while the Apply window is open: its held forms are a browser each, and the tests' own browsers
+    beside them once slowed the computer to a halt (live, 2026-11-26). APPLY_TESTS_WITH_APP=1 runs them anyway."""
+    try:
+        pid = int(_REAL_PID.read_text())
+        os.kill(pid, 0)
+    except (OSError, ValueError):
+        return
+    if not os.environ.get("APPLY_TESTS_WITH_APP"):
+        pytest.exit(f"WorkIt Auto Apply is open (PID {pid}): quit it before running the tests, or set "
+                    "APPLY_TESTS_WITH_APP=1.", 2)
+
+
+@pytest.fixture
+def browser_on():
+    """Starts a stand-in for a browser that has a profile open, and gives its PID for the profile's SingletonLock:
+    a process whose command line names the profile, as Chrome's does. browsers.chrome_pid counts a lock's PID only
+    for such a process, so a lock that names the test's own process counts as no browser (KAN-929)."""
+    import sys
+
+    started: list[subprocess.Popen] = []
+
+    def start(profile: Path) -> int:
+        started.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)",
+                                         f"--user-data-dir={profile}"]))
+        return started[-1].pid
+
+    yield start
+    for process in started:
+        process.kill()
+        process.wait()
+
+
 @pytest.fixture(autouse=True)
 def no_network(request):
     """Fails a test that tried to reach past loopback, even if it swallowed the error, or a server's thread did.
@@ -190,6 +226,8 @@ def data_folder() -> Path:
     shutil.rmtree(home.HOME, ignore_errors=True)
     shutil.copytree(home.SAMPLE, home.HOME)
     shutil.copy(FIXTURES / "story-bank.md", home.STORY_BANK)
+    home.WORKIT = None  # a Developer command's files, unless the test makes them WorkIt Auto Apply's
+    essays.TOLD.clear()  # the Essay facts' answers a test gave, kept in memory only
     # WorkIt's Question types, as a run fetches them (GET /apply-app/types), saved from the server's own copy.
     shutil.copy(FIXTURES / "question-types.json", answering.CACHE)
     answering._served.cache_clear()
@@ -236,11 +274,16 @@ SWITCHES = ("live_runs", "phone_push", "worker_headless", "worker_mode", "ask_mo
 def switches_at_their_defaults(monkeypatch):
     load = profile.load_policies
 
-    def without_switches(path: Path = profile.POLICIES) -> dict:
-        rules = load(path)
+    def without_switches(path: Path = profile.POLICIES, beside: Path | None = None) -> dict:
+        rules = load(path, beside)
         if Path(path).resolve() == profile.POLICIES.resolve():
+            # A test's own policies.yaml beside its profile keeps the switches it sets (live_runs: true).
+            own = (yaml.safe_load(beside.read_text()) or {}) if beside is not None else {}
             for switch in SWITCHES:
-                rules.pop(switch, None)
+                if switch in own:
+                    rules[switch] = own[switch]
+                else:
+                    rules.pop(switch, None)
         return rules
 
     for module in (profile, cli, browsers, doctor):  # doctor reads the policies itself with no profile
@@ -282,3 +325,17 @@ ENFOS_FORM = FORMS / "workable-enfos"
 ENFOS_URL = "https://apply.workable.com/enfos-inc/j/CA15908E0A/apply"
 
 
+
+
+@pytest.fixture(autouse=True)
+def _no_board_reads(monkeypatch):
+    """A job with no logo source reads its job board for one (apply.company_site); in a test, that board never
+    answers, unless the test gives it a page."""
+    from apply import company_site
+
+    def unreachable(url):
+        raise OSError(f"no job board in tests: {url}")
+
+    monkeypatch.setattr(company_site, "read", unreachable)
+    monkeypatch.setattr(company_site, "_found", {})
+    monkeypatch.setattr(company_site, "RETRY", 0)

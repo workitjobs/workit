@@ -2,14 +2,16 @@
 the window checks after sign-in and before the Apply window, one step at a time, in this order.
 
 1. Google Chrome (D21): the Chrome finder's. Missing, the window links its download and looks again.
-2. The disclosure (D8, W10): what leaves the computer, and the app's license. Accepted once for each DISCLOSURE.
-3. Screen Recording, on a Mac only: asked once. Without it, a form's live view in the window (Fix here) is about two
+2. Screen Recording, on a Mac only: asked once. Without it, a form's live view in the window (Fix here) is about two
    frames a second (W2), so the student may skip it.
-4. The seed: `apply plain seed`'s guided setup (apply.plain.seed_setup.Wizard), its words in the window, until a
-   real Worker says hello. It stays the way in until a Chrome Web Store copy can be used (W6).
+3. The seed: `apply plain seed`'s guided setup (apply.plain.seed_setup.Wizard), its words in the window, until a
+   real Worker says hello. It stays the way in until a Chrome Web Store copy can be used (W6). Only Workers on Google
+   Chrome need it (plain_chrome: chrome, the default): Chrome for Testing (plain_chrome: testing) loads the worker
+   extension itself, so the step is skipped.
 
-Chrome and the seed are looked at again at each launch; the disclosure and the Screen Recording ask are kept as done
-in the data folder (STATE), with Settings' Worker count (`workers`).
+Chrome and the seed are looked at again at each launch; the Screen Recording ask is kept as done in the data folder
+(STATE), with Settings' Worker count (`workers`). The terms are no step here: signing in agrees to them
+(app_window.sign_in_page). Nor is the Safety level (apply.safety): it is balanced until Settings changes it.
 
 `remove_all_data` is Settings' Remove All My Data (D25), in the Student build only: with the data folder, it removes
 the job-site passwords the Tracker's Employer accounts name.
@@ -22,76 +24,203 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from apply import build, chrome_finder
-from apply.home import CODE, HOME
-from apply.keychain import SystemKeychain
-from apply.tracker import TRACKER, FileTracker
+import psutil
 
-STATE = HOME / "app.json"
-# The disclosure's version: a new text is shown again to everyone who accepted an older one.
-DISCLOSURE = 2  # 2: logos load from Brandfetch (KAN-871)
+from apply import build, chrome_finder, safety
+from apply.home import CODE, HOME
+from apply.keychain import CHOSEN, SystemKeychain
+from apply.tracker import ACCOUNT_LIST, TRACKER, FileTracker, accounts_in
+from apply.workit import QUEUE, Stage, WaitingWrites, waiting_writes
+
+STATE = safety.STATE
 EULA = CODE / "legal" / "EULA.txt"
 # The third-party notices: W8 puts them in the app's bundle; a checkout makes them with scripts/third_party_notices.py.
 NOTICES = CODE / "dist" / "THIRD-PARTY-NOTICES.txt"
 CHROME_DOWNLOAD = "https://www.google.com/chrome/"
-# Workers at once (D24): two by default, one to three.
-WORKERS, MOST_WORKERS = 2, 3
-CHROME, SHOWN, SCREEN, SEED, READY = "chrome", "disclosure", "screen", "seed", "ready"
+# Workers at once (D24): one to four (four since 2026-11-26). Until the student picks a count in Settings, the count
+# follows the computer's memory (automatic_workers), at most AUTOMATIC_MOST; WORKERS is the count when the memory
+# can't be read. Four is the student's own choice only.
+WORKERS, AUTOMATIC_MOST, MOST_WORKERS = 2, 3, 4
+GB = 2**30
+CHROME, SCREEN, SEED, READY = "chrome", "screen", "seed", "ready"
+# The seed's setup, as the window draws it (FirstRun.stage).
+OPEN, DEVELOPER, EXTENSION, CHECK = "open", "developer", "extension", "check"
 
 
 def _kept(state: Path) -> dict:
     try:
-        kept = json.loads(state.read_text())
+        kept = json.loads(state.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return kept if isinstance(kept, dict) else {}
 
 
+_writing = threading.Lock()  # one change of app.json at a time: the window's calls each come in a thread of their own
+
+
 def _keep(state: Path, **values: object) -> None:
-    state.parent.mkdir(parents=True, exist_ok=True)
-    state.write_text(json.dumps(_kept(state) | values, indent=1) + "\n")
+    """`values` over what `state` keeps (None: no longer kept), written whole or not at all: a level that can't be read
+    is Balanced, so a file emptied by a full disk had Auto Apply agree to what a Careful student kept to themselves."""
+    with _writing:
+        kept = {key: value for key, value in (_kept(state) | values).items() if value is not None}
+        state.parent.mkdir(parents=True, exist_ok=True)
+        part = state.with_name(state.name + ".new")
+        part.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
+        part.replace(state)
 
 
-def workers(state: Path | None = None) -> int:
-    """The Worker count the student set in Settings, within one to MOST_WORKERS."""
+def memory() -> int | None:
+    """The computer's total memory in bytes, or None when it can't be read."""
     try:
-        count = int(_kept(state or STATE).get("workers", WORKERS))
-    except (TypeError, ValueError):
-        count = WORKERS
+        return int(psutil.virtual_memory().total) or None
+    except Exception:  # any failure falls back to WORKERS
+        return None
+
+
+def automatic_workers(total: int | None = None) -> int:
+    """The Worker count for this computer's memory (D24): under 8 GB one, 8 to 16 GB two, over 16 GB three.
+    The memory is rounded to whole GB first, as a laptop sold with 8 GB can report a little less."""
+    total = memory() if total is None else total
+    if not total:
+        return WORKERS
+    size = round(total / GB)
+    return 1 if size < 8 else 2 if size <= 16 else AUTOMATIC_MOST
+
+
+def chosen_workers(state: Path | None = None) -> int | None:
+    """The Worker count the student set in Settings, within one to MOST_WORKERS, or None for Automatic."""
+    try:
+        count = int(_kept(state or STATE)["workers"])
+    except (KeyError, TypeError, ValueError):
+        return None
     return min(max(count, 1), MOST_WORKERS)
 
 
-def set_workers(count: int, state: Path | None = None) -> int:
-    _keep(state or STATE, workers=min(max(int(count), 1), MOST_WORKERS))
+def workers(state: Path | None = None) -> int:
+    """The Worker count a run uses: the student's choice in Settings, else the automatic count."""
+    chosen = chosen_workers(state)
+    return automatic_workers() if chosen is None else chosen
+
+
+def set_workers(count: int | None, state: Path | None = None) -> int:
+    """Keep Settings' Worker count; None goes back to Automatic."""
+    _keep(state or STATE, workers=None if count is None else min(max(int(count), 1), MOST_WORKERS))
     return workers(state)
 
 
-def remove_all_data(forget: Callable[[], None], home: Path = HOME, keychain=None) -> str:
-    """Settings' Remove All My Data (D25): the app's login (`forget`, its keychain item), each job-site password
-    Apply made (the keychain's apply-ats item of each Employer account in the Tracker), and its whole data folder,
-    which holds the Worker profiles, the seed, the Records, the Traces and the local copy of the student's data.
+def best_model(state: Path | None = None) -> bool:
+    """Whether a Developer checkout's large calls run on the Best model (GLOSSARY): on unless Settings turned it off."""
+    return _kept(state or STATE).get("best_model", True) is not False
+
+
+def set_best_model(on: bool, state: Path | None = None) -> bool:
+    _keep(state or STATE, best_model=bool(on))
+    return best_model(state)
+
+
+def safety_level(state: Path | None = None) -> str:
+    """The Safety level (apply.safety): a Developer checkout's policies.yaml's, else the window's, else the default."""
+    return safety.level_of({} if build.STUDENT else _own_policies(), state or STATE) or safety.DEFAULT
+
+
+def set_safety_level(level: str, state: Path | None = None) -> str:
+    """Keep `level` where it is read: the window's app.json, and in a Developer checkout its policies.yaml too
+    (round trip, its comments kept), whose own key would win over the window's."""
+    if level not in safety.LEVELS:
+        raise ValueError(f"no Safety level {level!r}: {', '.join(safety.LEVELS)}")
+    if not build.STUDENT:  # first, so a policies.yaml that can't take it leaves app.json as it was
+        import io
+
+        from apply import profile
+
+        y = profile._yaml()
+        try:
+            kept = (y.load(profile.OVERRIDE.read_text(encoding="utf-8")) if profile.OVERRIDE.is_file() else None) or {}
+        except Exception as e:  # ruamel's errors share no base class
+            raise ValueError(f"{profile.OVERRIDE} isn't YAML Apply can read: {e}") from e
+        if not isinstance(kept, dict):
+            raise ValueError(f"{profile.OVERRIDE} isn't a mapping of policies")
+        kept[safety.KEY] = level
+        out = io.StringIO()
+        y.dump(kept, out)
+        profile.OVERRIDE.parent.mkdir(parents=True, exist_ok=True)
+        written = profile.OVERRIDE.with_name(profile.OVERRIDE.name + ".new")
+        written.write_text(out.getvalue(), encoding="utf-8")
+        written.replace(profile.OVERRIDE)  # whole or not at all: a Worker never reads half a file
+    _keep(state or STATE, **{safety.KEY: level})
+    return level
+
+
+def _own_policies() -> dict:
+    import yaml
+
+    from apply import profile
+
+    try:
+        return (yaml.safe_load(profile.OVERRIDE.read_text(encoding="utf-8")) or {}) if profile.OVERRIDE.is_file() else {}
+    except (OSError, yaml.YAMLError):
+        return {}
+
+
+# What Remove All My Data says of a submit that never reached WorkIt: the window stays open on it (apply.app_window).
+UNSENT = "These applications you submitted never reached your Applications Tracker"
+
+
+def remove_all_data(forget: Callable[[], None], home: Path = HOME, keychain=None, client=None) -> str:
+    """Settings' Remove All My Data (D25): the app's login (`forget`, its keychain item), each job-site account's
+    password Apply made and their list (the keychain's apply-ats items, W11), the password chosen for new accounts,
+    and its whole data folder, which holds the Worker profiles, the seed, any open form's working files and the
+    writes waiting for WorkIt. Those are sent first, while the student is signed in (`client`); a submit WorkIt still
+    can't take is named, since nothing else would remember it was sent.
     Only the Student build, whose data folder is its own (home.APP_FOLDER): a Developer checkout's is the developer's."""
     if not build.STUDENT:
         return f"Only WorkIt Auto Apply removes its data. This checkout's data folder is yours: {home}"
+    unsent = _send_waiting(home / QUEUE.name, client)
     forget()
     kept = _forget_passwords(home / TRACKER.name, keychain or SystemKeychain())
     shutil.rmtree(home, ignore_errors=True)
     stay = f" These job-site passwords stay in your Keychain, under apply-ats: {', '.join(kept)}." if kept else ""
+    if unsent:
+        return (f"Removed.{stay} {UNSENT}: {'; '.join(unsent)}. Mark each one applied on WorkIt, then quit WorkIt "
+                "Auto Apply. Your WorkIt account stays.")
     return f"Removed.{stay} WorkIt Auto Apply closes now; your WorkIt account stays."
 
 
-def _forget_passwords(tracker: Path, keychain) -> list[str]:
-    """Forget the password of each Employer account `tracker` lists: the sites whose item the keychain kept."""
+def _send_waiting(queue: Path, client=None) -> list[str]:
+    """The writes waiting for WorkIt, sent before the queue goes with the data folder: each submit WorkIt still
+    couldn't take, as "Company, Role"."""
     try:
-        accounts = FileTracker(tracker).employer_accounts() if tracker.is_file() else []
-    except Exception:  # a Tracker that won't read names no site: say so rather than leave them unsaid
+        if not waiting_writes(queue):
+            return []
+    except Exception:
+        return ["any (the queue of writes for WorkIt would not read)"]
+    try:
+        WaitingWrites(client, queue).flush()
+    except Exception:  # WorkIt down, or signed out: what still waits is said below
+        pass
+    try:
+        return [f"{w.company}, {w.title}" for w in waiting_writes(queue) if w.stage == Stage.APPLIED]
+    except Exception:
+        return ["any (the queue of writes for WorkIt would not read)"]
+
+
+def _forget_passwords(older: Path, keychain) -> list[str]:
+    """Forget each job-site account's password the keychain's list names (and an older version's tracker.json,
+    still there), the list itself and the password chosen for new accounts: the sites whose item stayed."""
+    try:
+        accounts = accounts_in(keychain) + (FileTracker(older).employer_accounts() if older.is_file() else [])
+    except Exception:  # a list that won't read names no site: say so rather than leave them unsaid
         return ["every job site's (the list of them would not read)"]
     kept = []
-    for site in dict.fromkeys(account.site for account in accounts):
+    for site in dict.fromkeys([*(account.site for account in accounts), CHOSEN]):
         try:
             keychain.forget(site)
         except RuntimeError:  # a locked keychain, access denied
             kept.append(site)
+    try:
+        keychain.forget(ACCOUNT_LIST)
+    except RuntimeError:
+        pass  # the list holds no password: a site's own item is what the student needs to hear about
     return kept
 
 
@@ -111,11 +240,15 @@ def ask_screen() -> None:
     Quartz.CGRequestScreenCaptureAccess()
 
 
-def seed_problem() -> object | None:
-    """The seed's first step that isn't saved yet (seed_setup.Problem), or None when it is set up."""
+def seed_problem(kind: str | None = None) -> object | None:
+    """The seed's first step that isn't saved yet (seed_setup.Problem), or None when it is set up. `kind` is the
+    Workers' Chrome (default: launcher.chrome_kind()); only Google Chrome's Workers start from the seed, so with
+    Chrome for Testing, which loads the worker extension itself, nothing is missing."""
     from apply.plain import seed_setup
-    from apply.plain.launcher import PlainWorkers
+    from apply.plain.launcher import PlainWorkers, chrome_kind
 
+    if (kind or chrome_kind()) != "chrome":
+        return None
     workers = PlainWorkers(kind="chrome")
     return seed_setup.first_problem(seed_setup.read_state(workers.seed), workers.copy)
 
@@ -146,25 +279,34 @@ class FirstRun:
         self._failed = ""  # why the last seed setup stopped
 
     def step(self) -> str:
-        """The first step not done: CHROME, SHOWN, SCREEN, SEED, or READY."""
+        """The first step not done: CHROME, SCREEN, SEED, or READY."""
         if self._chrome() is None:
             return CHROME
-        kept = self._kept()
-        if kept.get("disclosure") != DISCLOSURE:
-            return SHOWN
-        if self._screen() is False and not kept.get("screen_asked"):
+        if self._screen() is False and not self._kept().get("screen_asked"):
             return SCREEN
         if self.seeding() or self._problem() is not None:
             return SEED
         return READY
 
     def state(self) -> dict:
-        """The step, and the seed's setup as the window shows it."""
-        return {"step": self.step(), "lines": list(self._said), "running": self.seeding(),
-                "waiting": self._waiting, "failed": self._failed}
+        """The step, and the seed's setup as the window shows it: its wizard's lines, and `stage`, the setup's step
+        as data, for the window's picture of it (KAN-934)."""
+        step = self.step()
+        return {"step": step, "stage": self.stage() if step == SEED else "", "lines": list(self._said),
+                "running": self.seeding(), "waiting": self._waiting, "failed": self._failed}
 
-    def accept(self) -> None:
-        self._keep(disclosure=DISCLOSURE)
+    def stage(self) -> str:
+        """Where the seed's setup is: OPEN before it runs (Chrome opens on its own profile once the student presses
+        Set Up), then the first unsaved step the seed's preference files show, DEVELOPER or EXTENSION, then CHECK
+        once both are saved and the wizard starts one real Worker to see it say hello."""
+        if not self.seeding():
+            return OPEN
+        problem = self._problem()
+        if problem is None:
+            return CHECK
+        from apply.plain import seed_setup
+
+        return DEVELOPER if getattr(problem, "step", "") == seed_setup.DEVELOPER else EXTENSION
 
     def allow_screen(self) -> None:
         self._ask()

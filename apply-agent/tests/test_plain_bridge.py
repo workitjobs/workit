@@ -13,9 +13,10 @@ import threading
 import time
 from pathlib import Path
 
+import fake_chrome
 import pytest
 
-from apply.plain import extension, host
+from apply.plain import channel, extension, host
 from apply.plain.bridge import (
     CHUNK_OVER,
     FEATURES,
@@ -26,7 +27,6 @@ from apply.plain.bridge import (
     PortTimeoutError,
     Refused,
     WorkerGone,
-    socket_path,
 )
 from apply.plain.extension import EXTENSION_DIR, EXTENSION_ORIGIN
 from apply.plain.launcher import PlainWorkers
@@ -58,8 +58,7 @@ def bridge():
 def fake_worker(bridge, worker=0, origin=EXTENSION_ORIGIN, engine=ENGINE, protocol=1, features=None, packaged=None,
                 install_type=None) -> socket.socket:
     """A relay plus extension: says relay and hello, as the host and the worker extension do."""
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    sock.connect(str(bridge.path))
+    sock = channel.connect(bridge.path)  # as the host connects: the check in both directions first
     sock.sendall(frame({"type": "relay", "protocol": 1, "worker": worker, "origin": origin, "host_pid": 1}))
     sock.sendall(frame({"type": "hello", "protocol": protocol, "extension": "0.1.0", "engine": engine,
                         "packaged": packaged, "installType": install_type, "webdriver": False,
@@ -83,14 +82,16 @@ def serve(sock, answer):
 
 
 def test_the_socket_is_only_lisuls(bridge):
+    """Fault: the socket or its secret is readable by other users (the secret proves a host is Apply's, P4)."""
     assert stat.S_IMODE(os.stat(bridge.path).st_mode) == 0o600
+    assert stat.S_IMODE(os.stat(channel.secret_path(bridge.path)).st_mode) == 0o600
 
 
 def test_a_long_data_folder_puts_the_socket_under_tmp():
     long = Path("/tmp") / ("x" * 120)
-    path = socket_path(long)
+    path = channel.socket_path(long)
     assert len(str(path)) < 104 and path.parent.name == f"apply-{os.getuid()}"
-    assert socket_path(Path("/tmp/short")) == Path("/tmp/short/workers.sock")
+    assert channel.socket_path(Path("/tmp/short")) == Path("/tmp/short/workers.sock")
 
 
 def test_each_profiles_folder_has_its_own_socket(tmp_path):
@@ -248,26 +249,52 @@ def test_a_closed_worker_is_gone(bridge):
         connection.call("ping")
 
 
-def test_the_host_relays_both_ways_and_names_its_worker(bridge):
-    """The real host script, run as Chrome runs it, between a fake extension's pipes and the bridge."""
-    relay = subprocess.Popen([sys.executable, "-I", host.__file__, "--socket", str(bridge.path), "--worker", "1",
-                              EXTENSION_ORIGIN], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-    relay.stdin.write(frame({"type": "hello", "protocol": 1, "engine": ENGINE}))
-    relay.stdin.flush()
-    assert read(relay.stdout) == {"type": "welcome", "worker": 1, "protocol": 1}
-    connection = bridge.wait_for(1, timeout=5)
-    assert connection.relay["origin"] == EXTENSION_ORIGIN and connection.relay["worker"] == 1
+def test_a_stopped_workers_connection_is_forgotten_before_its_chrome_starts_again(bridge):
+    """Fault: a stopped Chrome that is still up says hello again, and the Worker's next start takes that dead
+    Chrome's connection, or its refusal, for the new one's (on Windows, every stop: launcher.KEEP_ALIVE)."""
+    sock = fake_worker(bridge)
+    read(sock)
+    left = bridge.wait_for(0, timeout=5)
+    bridge.forget(0)
+    assert left.closed.wait(5) and bridge.connection(0) is None
+    refused = fake_worker(bridge, origin="chrome-extension://another/")  # the stopped Chrome's, refused once more
+    assert read(refused)["type"] == "refuse"
+    with bridge._changed:  # the bridge notes the refusal after it sends the frame
+        assert bridge._changed.wait_for(lambda: 0 in bridge._refused, 5)
+    bridge.forget(0)
+    with pytest.raises(TimeoutError):  # not Refused: the next start waits for the new Chrome's own hello
+        bridge.wait_for(0, timeout=0)
 
-    def extension():
-        while (message := read(relay.stdout)) is not None:
-            relay.stdin.write(frame({"type": "result", "id": message["id"], "value": message["op"].upper()}))
-            relay.stdin.flush()
-    threading.Thread(target=extension, daemon=True).start()
-    assert connection.call("ping") == "PING"
-    relay.stdin.close()
-    relay.wait(5)
-    connection.closed.wait(5)
-    assert connection.closed.is_set()
+
+def test_the_host_relays_both_ways_and_finds_its_worker_from_its_chrome(tmp_path):
+    """The real host script, started as Chrome starts it, between a fake extension's pipes and the bridge. Faults:
+    the host takes its Worker or its channel from anything but the Chrome that started it (on Windows one wrapper
+    serves every Worker and every profiles folder, P5), or reads only its parent, which on Windows is cmd.exe."""
+    profiles = tmp_path / "profiles"  # on the Mac, too long for a socket: the host finds the /tmp one too
+    bridge = Bridge(channel.socket_path(profiles), engine=ENGINE)
+    bridge.start()
+    try:
+        relay = subprocess.Popen(fake_chrome.command(profiles / "plain-2", sys.executable, "-I", host.__file__,
+                                                     EXTENSION_ORIGIN, "--parent-window=0"),
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        relay.stdin.write(frame({"type": "hello", "protocol": 1, "engine": ENGINE}))
+        relay.stdin.flush()
+        assert read(relay.stdout) == {"type": "welcome", "worker": 1, "protocol": 1}
+        connection = bridge.wait_for(1, timeout=5)
+        assert connection.relay["origin"] == EXTENSION_ORIGIN and connection.relay["worker"] == 1
+
+        def extension():
+            while (message := read(relay.stdout)) is not None:
+                relay.stdin.write(frame({"type": "result", "id": message["id"], "value": message["op"].upper()}))
+                relay.stdin.flush()
+        threading.Thread(target=extension, daemon=True).start()
+        assert connection.call("ping") == "PING"
+        relay.stdin.close()
+        relay.wait(5)
+        connection.closed.wait(5)
+        assert connection.closed.is_set()
+    finally:
+        bridge.stop()
 
 
 def test_a_second_apply_on_the_same_socket_is_told_so(bridge):

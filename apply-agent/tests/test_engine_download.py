@@ -136,7 +136,9 @@ def from_workit(monkeypatch, tmp_path):
     monkeypatch.setattr(fill_engine, "_download", {})
     monkeypatch.setattr(fill_engine, "_nodes", {})
     monkeypatch.setattr(fill_engine, "_loaded", {})
+    fill_engine.no_checkout.cache_clear()  # decided once per process: each test decides again on its own ENGINE
     yield downloads
+    fill_engine.no_checkout.cache_clear()
     for node in fill_engine._nodes.values():
         node.kill()
 
@@ -197,6 +199,25 @@ def test_the_student_build_always_runs_workits_engine(monkeypatch):
     monkeypatch.setattr(fill_engine, "_policy_says_workit", lambda: False)
     assert fill_engine.from_workit()
     assert build.STUDENT_POLICIES["fill_engine"] == "workit"
+
+
+def test_a_checkout_with_no_engine_of_its_own_runs_workits(from_workit, monkeypatch, capsys):
+    """Fault: a Developer checkout with no fill-engine submodule (no read access to the private repo) stopped every
+    form on EngineMissing, though WorkIt's download is the engine the app itself runs."""
+    monkeypatch.setattr(fill_engine, "_policy_says_workit", lambda: False)  # fill_engine: checkout, the default
+    monkeypatch.setattr(fill_engine, "CHOSEN", False)
+    assert fill_engine.source() and from_workit == [1]
+    assert "No Fill engine in this checkout" in capsys.readouterr().err
+
+
+def test_an_engine_folder_apply_fill_engine_names_never_falls_back_to_workits(from_workit, monkeypatch):
+    """Fault: a folder APPLY_FILL_ENGINE names with no bundle (a developer's engine branch, not built yet) ran
+    WorkIt's published engine instead, so the developer tested another engine than theirs, unaware."""
+    monkeypatch.setattr(fill_engine, "_policy_says_workit", lambda: False)
+    monkeypatch.setattr(fill_engine, "CHOSEN", True)
+    with pytest.raises(fill_engine.EngineMissing, match="APPLY_FILL_ENGINE"):
+        fill_engine.source()
+    assert from_workit == []
 
 
 def test_the_live_api_and_its_session_refresh_are_pinned_to_cloudflares_cas_and_nothing_else():

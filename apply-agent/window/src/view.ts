@@ -1,8 +1,9 @@
 // Apply's state, as the student sees it: a pile of things to do, one at a
 // time, and the jobs WorkIt is still working on. A job is in one or the other.
-import type { ApplyState, Run, Shown, Waiting } from "./apply.ts";
+import type { ApplyState, Filled, Run, Shown, Waiting } from "./apply.ts";
 import type { AppliedJob, Queued, Usage } from "./bridge.ts";
-import { DEVELOPER, said } from "./words.ts";
+import type { LogoFields } from "./logo.ts";
+import { DEVELOPER, said, step } from "./words.ts";
 
 export type Status = "filling" | "checking" | "todo" | "submitted" | "stopped";
 
@@ -19,9 +20,19 @@ export type Job = {
   id?: string; // what /answer and /approve name it by: its item's id
   worker?: number; // what /show/<k> names its form's Chrome window by: its tile's place on the board
   reason?: string; // why it didn't go through, in the student's words
+  stop?: Stop; // what kind of end it was, which says the next step
   retry?: string; // what /fill-again names it by, when Apply holds its page to fill again: Try again
+  step?: string; // what it is doing now, in the student's words, when Apply says
+  since?: number; // when it took its status (ms since 1970), when Apply says: how long it has filled or waited
+  held?: boolean; // its form is open and waiting for the student: Stop or quitting closes it
+  letGo?: string; // what /let-go names it by while its form is open, filling or held: Stop. None as it's submitted
   source: Shown; // the tile over its item, so a tile's to-do keeps the item's questions
+  files?: Sent[]; // each file its form was given, with the link that opens it (none for an earlier run's)
 };
+
+// A file the form was given (a résumé, a cover letter WorkIt wrote), by the form's question for it, and the link
+// app_window.SHIM hands Bridge.open: /file/<tile>/<i> for a tile's, /file/item/<id>/<i> for an ended Application's.
+export type Sent = { label: string; name: string; link: string };
 
 export type View = {
   todo: Job[]; // what waits on the student, most blocking first
@@ -29,12 +40,18 @@ export type View = {
   applied: Job[];
   stopped: Job[]; // failed or skipped: "Didn't go through"
   queued: number; // waiting to start
+  full?: number; // the open-form cap, when every slot holds a form waiting on the student and jobs wait for one
   waiting: Waits[]; // those of them Apply names: Remove takes one out
-  running: boolean; // a run's board, which Stop applying ends; not the idle board
+  starting: Waits[]; // what a Start pressed now is about to run, before its run has a board of its own
+  later: Waits[]; // what waits for this run to end, and starts the next one: Remove takes one out too
+  over: string[]; // the links of the jobs the student stopped: this run's, shown nowhere
+  running: boolean; // a run's board; not the idle board
 };
 
 // A job waiting to start, as a row shows it. `link` is what /remove names it by.
 export type Waits = { link: string; company: string; role: string; source: Waiting };
+
+const waits = (w: Waiting): Waits => ({ link: w.link, company: w.company || site(w.link), role: w.title || "", source: w });
 
 // A pasted link has no WorkIt job to name it: its site does.
 const site = (link: string) => {
@@ -76,20 +93,78 @@ export function classify(shown: Shown): { status: Status; ask?: Ask } {
   }
 }
 
-// Why a job didn't go through, from verdict()'s label: "Skipped: " said by the list's own heading, and no
-// developer words (words.ts): a cause in Apply's own words is said plainly instead.
-export const reason = (shown: Shown) => {
+// A form open in a Worker now: being filled or checked, at a captcha its fill waits at, or held for the student.
+const openForm = (tile: Shown, c: ReturnType<typeof classify>) => c.status === "filling" || c.status === "checking" || (c.ask === "captcha" && !!tile.resume?.ok) || (!!tile.again && c.status !== "submitted");
+
+// How a job that didn't go through ended, which decides what the student can do next: a closed posting and one
+// already applied to have nothing to do; a failure can be tried again, or done on the company's own site; the rest
+// (not eligible, an employer's limit, today's usage limit) say their own reason.
+export type Stop = "closed" | "applied" | "failed" | "limit" | "other";
+
+export const CLOSED = "This job was taken down. Nothing to do.";
+export const APPLIED = "You already applied. Nothing to do.";
+// already_applied.NEVER_CONFIRMED: a Submit pressed before, whose form was then stopped.
+export const MAYBE_APPLIED = "You pressed Submit on this one before, and it may have gone in. Check your email before you apply again.";
+export const COULDNT = "We couldn't finish filling this one.";
+
+export function stopOf(shown: Shown): Stop {
   const label = (shown.label ?? "").replace(/^Skipped: /, "");
-  if (/^today's limit reached/.test(label)) return "Today's limit was reached before it started";
   // A job that reached the Usage cap mid-form ends there; the run waits for the reset before the next one
   // (rehearsal._after_the_limit). "Usage limit reached" since KAN-837 (adapters.UsageLimitHit); "hit" before.
-  if (shown.status === "paused" || /usage limit (hit|reached)/i.test(label)) return "Stopped at today's limit. Try again once it resets";
-  if (DEVELOPER.test(label)) return "We couldn't finish filling it out";
+  if (shown.status === "paused" || /usage limit (hit|reached)/i.test(label) || /^today's limit reached/.test(label)) return "limit";
+  if (shown.status === "closed" || /^closed\b|no longer taking applications|taken down|page doesn't exist/i.test(label)) return "closed";
+  if (shown.status === "already applied" || /\balready applied\b/i.test(label)) return "applied";
+  if (shown.tone === "failed" || shown.status === "failed") return "failed";
+  return "other";
+}
+
+// Why a job didn't go through, from verdict()'s label: "Skipped: " said by the list's own heading, and no
+// developer words (words.ts): a cause in Apply's own words is said plainly instead. A failure never shows its cause
+// (a timeout, a raw exception): it says it couldn't finish, and the row offers what to do.
+export const reason = (shown: Shown) => {
+  const label = (shown.label ?? "").replace(/^Skipped: /, "");
+  const stop = stopOf(shown);
+  if (stop === "closed") return CLOSED;
+  if (stop === "applied") return /never confirmed/.test(shown.why ?? label) ? MAYBE_APPLIED : APPLIED;
+  if (/^today's limit reached/.test(label)) return "Today's limit was reached before it started";
+  if (stop === "limit") return "Stopped at today's limit. Try again once it resets";
+  if (stop === "failed") return COULDNT;
+  if (DEVELOPER.test(label)) return COULDNT;
   return label ? label[0].toUpperCase() + label.slice(1) : "Something went wrong";
 };
 
+// What a stopped row offers besides Try again. `finish`: its form is still held, so the student can open it and finish
+// it. `site`: the job's own posting in their browser, for a failure when the window can open it. A closed or applied
+// job offers nothing: there is nothing to do.
+export const stopActions = (job: Job, canOpenSite: boolean) => ({
+  finish: job.stop === "failed" && !!job.held && job.worker !== undefined,
+  site: (job.stop === "failed" || job.reason === MAYBE_APPLIED) && canOpenSite && !!job.source.posting_url,
+});
+
+// One job by its link, as WorkIt and the run match links (workit.job_key): a Greenhouse job by its id, else the link
+// without its scheme, www., query, fragment and last slash. A link pasted in another form is the same job.
+export function jobKey(link: string): string {
+  try {
+    const url = new URL(link);
+    const id = /(^|\.)greenhouse\.io$/i.test(url.hostname)
+      ? (/^\/[\w-]+\/jobs\/(\d+)(\/|$)/.exec(url.pathname)?.[1] ?? (url.pathname.startsWith("/embed/job_app") ? url.searchParams.get("token") : null))
+      : null;
+    const job = [id, url.searchParams.get("gh_jid")].find((n) => n && /^\d+$/.test(n));
+    if (job) return `greenhouse:${job}`;
+  } catch {
+    // no web address: told by its own words
+  }
+  return link.replace(/^[a-z][a-z0-9+.-]*:\/\/(www\.)?/i, "").split("#")[0].split("?")[0].replace(/\/+$/, "").toLowerCase();
+}
+
 // One job, one key: its posting, else its company and role when it has both, else its own id.
 const keyOf = (s: Shown) => String(s.posting_url || (s.company && s.role ? `${s.company}|${s.role}` : s.id));
+
+// When a job took its status, in ms: the tile's own stamp, else when its item ended. None when Apply gave neither.
+const sinceOf = (s: Shown): number | undefined => {
+  const at = typeof s.since === "number" ? s.since * 1000 : s.at ? Date.parse(s.at) : NaN;
+  return Number.isFinite(at) ? at : undefined;
+};
 
 export function view(state: ApplyState): View {
   // A tile is the form as it is now; an item is how an earlier pass ended, or a live form's questions. The tile
@@ -101,11 +176,14 @@ export function view(state: ApplyState): View {
   });
   for (const item of state.items) if (!items.has(keyOf(item))) items.set(keyOf(item), item);
   const jobs: Job[] = [];
+  const over: string[] = [];
   for (const key of new Set([...tiles.keys(), ...items.keys()])) {
     const tile = tiles.get(key);
     const item = items.get(key);
     const shown = tile ? { ...item, ...tile } : item!;
     if (!tile && item!.tone === "idle") continue;
+    if (tile ? tile.let_go : item!.let_go) over.push(...[shown.link, shown.posting_url].filter((link) => link !== undefined));
+    if (tile ? tile.let_go : item!.let_go) continue; // not applying to it: its card goes, with its item once its tile moves on
     const c = classify(shown);
     if (item?.answered && (!tile || c.status === "todo")) continue; // answered in the window: it waits on the student no more
     jobs.push({
@@ -117,8 +195,14 @@ export function view(state: ApplyState): View {
       id: item?.id === undefined ? undefined : String(item.id),
       worker: tile ? tile.worker : item?.worker,
       reason: c.status === "stopped" ? reason(shown) : undefined,
+      stop: c.status === "stopped" ? stopOf(shown) : undefined,
       retry: c.status === "stopped" && tile && (tile.again || tile.askable || tile.refill) ? `tile-${tile.worker}` : undefined,
+      step: c.status === "filling" ? step(shown.doing) : undefined,
+      since: sinceOf(shown),
+      held: !!tile?.again && c.status !== "submitted",
+      letGo: tile && openForm(tile, c) && !tile.submitting && !tile.coding && !tile.sending ? `tile-${tile.worker}` : undefined,
       source: { ...shown, questions: item?.questions ?? tile?.questions },
+      files: sentOf(tile, item),
     });
   }
   return {
@@ -127,17 +211,64 @@ export function view(state: ApplyState): View {
     applied: jobs.filter((j) => j.status === "submitted"),
     stopped: jobs.filter((j) => j.status === "stopped"),
     queued: state.run?.queued ?? 0,
-    waiting: (state.run?.waiting ?? []).map((w) => ({ link: w.link, company: w.company || site(w.link), role: w.title || "", source: w })),
+    waiting: (state.run?.waiting ?? []).map(waits),
+    starting: (state.run?.starting ?? []).map(waits),
+    later: (state.run?.later ?? []).map(waits),
+    over,
     running: !!state.run?.mode,
+    full: fullAt(state, jobs),
   };
 }
 
-// The Applied page: this run's submitted jobs, then what the student applied to on WorkIt before (Bridge.applied),
-// each once. A job is the same by its link or its form's address, or by its company and role.
+// The files a job's form was given, each with its link: the tile's while it has them, else its item's when the item
+// is one Apply keeps (a whole-number id). A file with no link isn't listed: Open would open nothing.
+function sentOf(tile: Shown | undefined, item: Shown | undefined): Sent[] | undefined {
+  const at = tile?.files?.length ? `/file/${tile.worker}` : item?.files?.length && /^\d+$/.test(String(item.id ?? "")) ? `/file/item/${item.id}` : "";
+  if (!at) return undefined;
+  const files = (tile?.files?.length ? tile.files : item!.files)!;
+  return files.map((f, i) => ({ label: f.label ?? "", name: f.name ?? "", link: `${at}/${i}` }));
+}
+
+const COVER = /cover[\s_-]*letter/i;
+const RESUME = /r[eé]sum[eé]|\bcv\b/i;
+
+// What the button that opens a file says: "Open cover letter", "Open resume", else the file's own name.
+export function openLabel(f: Sent): string {
+  const named = `${f.label} ${f.name}`;
+  if (COVER.test(named)) return "Open cover letter";
+  if (RESUME.test(named)) return "Open resume";
+  return `Open ${f.name || f.label || "file"}`;
+}
+
+// The file a line on a card is about, if any: a flag ("Cover Letter: names Rippling, another company") or an answer
+// that names the file's question or its name, or says "cover letter" or "resume" of a file that is one.
+export function fileIn(files: Sent[] | undefined, text: string): Sent | undefined {
+  const said = text.toLowerCase();
+  const all = files ?? [];
+  const named = (f: Sent) => `${f.label} ${f.name}`;
+  // The file the line names first by its question or its name: a cover letter's flag ("Cover Letter: ...") may name
+  // the résumé later on.
+  const at = (f: Sent) => Math.min(...[f.label, f.name].filter(Boolean).map((n) => said.indexOf(n.toLowerCase())).map((i) => (i < 0 ? Infinity : i)), Infinity);
+  const first = all.reduce<Sent | undefined>((best, f) => (at(f) < (best ? at(best) : Infinity) ? f : best), undefined);
+  return first ?? all.find((f) => (COVER.test(said) && COVER.test(named(f))) || (RESUME.test(said) && RESUME.test(named(f))));
+}
+
+// The Applied page, latest applied first: this run's submitted jobs (by when each was sent), then what the student
+// applied to on WorkIt before (Bridge.applied, by its applied_at), each once. A job is the same by its link or its
+// form's address, or by its company and role; one of this run's that has no logo takes WorkIt's for it.
 export function appliedJobs(thisRun: Job[], earlier: AppliedJob[] | null): Job[] {
-  const seen = new Set(thisRun.flatMap((j) => [j.source.link, j.source.posting_url, `${j.company}|${j.role}`]).filter(Boolean));
-  const jobs = [...thisRun];
-  for (const a of earlier ?? []) {
+  const before = [...(earlier ?? [])].sort((a, b) => at(b.applied_at) - at(a.applied_at));
+  const keys = (j: Job) => [j.source.link, j.source.posting_url, `${j.company}|${j.role}`].filter(Boolean);
+  const jobs = [...thisRun].sort((a, b) => (b.since ?? 0) - (a.since ?? 0)).map((j) => {
+    if (j.source.company_domain || j.source.logo_url) return j;
+    const own = new Set(keys(j));
+    const on = before.find((a) => own.has(a.url) || own.has(`${a.company || site(a.url)}|${a.title ?? ""}`));
+    return on && (on.company_domain || on.logo_url)
+      ? { ...j, source: { ...j.source, company_domain: on.company_domain ?? undefined, logo_url: on.logo_url ?? undefined } }
+      : j;
+  });
+  const seen = new Set(jobs.flatMap(keys));
+  for (const a of before) {
     const company = a.company || site(a.url);
     const role = a.title ?? "";
     if (seen.has(a.url) || (role && seen.has(`${company}|${role}`))) continue;
@@ -148,25 +279,257 @@ export function appliedJobs(thisRun: Job[], earlier: AppliedJob[] | null): Job[]
   return jobs;
 }
 
+// An ISO instant as ms, or 0 (sorts last) when there is none.
+function at(iso: string | null | undefined): number {
+  const ms = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
 // What the Submit card says WorkIt checked: only what Apply says it did. A resume went in when a file the form was
 // given answers its resume question.
 export function checks(s: Shown): string[] {
   return [
     s.asked ? `All ${s.asked} questions answered` : "Every question answered",
-    s.verified && "Checked against your WorkIt profile",
+    s.verified && !s.no_ai && "Checked against your WorkIt profile",
     s.files?.some((f) => /r[eé]sum[eé]|\bcv\b/i.test(f.label ?? "")) && "Resume attached",
   ].filter((line): line is string => !!line);
+}
+
+// The Submit card's line for the answers the AI wrote on the form (regenerate.form_of: its essays and drafts, and an
+// Answer bank draft not reviewed yet), each marked there for the student's review. None when the AI wrote none.
+export function aiReview(s: Shown): string | undefined {
+  const n = s.written?.length ?? 0;
+  if (!n) return undefined;
+  return n === 1
+    ? "1 answer was written by AI and needs your review. It has a mark beside it on the form."
+    : `${n} answers were written by AI and need your review. Each has a mark beside it on the form.`;
+}
+
+// Where an answer came from, in the student's words.
+export const FROM: Record<Filled["from"], string> = { profile: "Your profile", saved: "Your saved answer", written: "Written by WorkIt" };
+
+// Why an answer is worth a glance before Submit, most first: what WorkIt wrote, then work authorization and
+// sponsorship, demographics, school and graduation, pay, and the files attached. A wrong one of these is what an
+// employer reads first; the rest (a name, a phone number) comes straight from the student's profile.
+const GLANCE: [(a: Filled) => boolean, string][] = [
+  [(a) => a.from === "written", "WorkIt wrote this"],
+  [(a) => a.topic === "legal", "Work authorization"],
+  [(a) => a.topic === "eeo", "Demographics"],
+  [(a) => a.topic === "school", "Education"],
+  [(a) => a.topic === "pay", "Pay"],
+  [(a) => a.topic === "file" || a.kind === "file", "File attached"],
+];
+
+export type Row = Filled & { glance: string }; // glance: why to look at it, or "" for one that needs no glance
+
+// "What we filled": the answers worth a glance first (`look`, in GLANCE's order, then the form's), then the rest in
+// the form's order. Only what Apply sent in the state: nothing the window reads or guesses itself.
+export function filledIn(s: Shown): { look: Row[]; rest: Row[] } {
+  const rows = (s.answers ?? []).map((a) => {
+    const at = GLANCE.findIndex(([test]) => test(a));
+    return { ...a, glance: at < 0 ? "" : GLANCE[at][1], at };
+  });
+  const look = rows.filter((r) => r.at >= 0).sort((a, b) => a.at - b.at);
+  const strip = ({ at: _, ...row }: Row & { at: number }): Row => row;
+  return { look: look.map(strip), rest: rows.filter((r) => r.at < 0).map(strip) };
+}
+
+// A long answer (an essay) cut at a word to `max` characters, with whether it was cut: "Show more" shows the rest.
+export function clip(text: string, max = 220): { text: string; cut: boolean } {
+  if (text.length <= max) return { text, cut: false };
+  const at = text.lastIndexOf(" ", max);
+  return { text: `${text.slice(0, at > max / 2 ? at : max).trimEnd()}…`, cut: true };
+}
+
+// What the Pre-submit review changed after checking, as the card says it: a heading and a line each.
+export function changes(s: Shown): { heading: string; lines: string[] } | null {
+  const fixed = s.fixed ?? [];
+  if (!fixed.length) return null;
+  return {
+    heading: `We changed ${plural(fixed.length, "answer")} after checking`,
+    lines: fixed.map((f) => `${f.question}: ${f.was || "blank"} → ${f.now}`),
+  };
+}
+
+// Each answer verifying says needs the student, in plain words: its question, then why. Apply's own names for itself
+// and its checks (words.ts' DEVELOPER) are said as WorkIt's.
+const checkWords = (why: string) =>
+  why.replace(/^(Verify|Pre-submit (review|check failed\.?)):?\s*/i, "").replace(/\bClaude\b/g, "WorkIt");
+const capital = (line: string) => line.charAt(0).toUpperCase() + line.slice(1);
+
+export function flagged(s: Shown): string[] {
+  return (s.flags ?? []).map((f) => {
+    const why = checkWords(f.why);
+    return f.field ? `${f.field}: ${why}` : capital(why);
+  });
+}
+
+export const ONE_ANSWER = "One answer doesn't match your WorkIt profile.";
+
+// What a Check card lists: each flag, else each part of the form's reason ("; " between), in the same words. The
+// reason said whole named the Pre-submit review, so the card said "Something went wrong" over a form that only
+// needed a look (KAN-839). A part still in Apply's own words is left out; with none left, ONE_ANSWER.
+export function toCheck(s: Shown): string[] {
+  const lines = flagged(s);
+  if (lines.length) return lines;
+  const parts = (s.why ?? "").split("; ").map((part) => capital(checkWords(part.trim()))).filter((part) => part && !DEVELOPER.test(part));
+  return parts.length ? parts.map(said) : [ONE_ANSWER];
+}
+
+// What to do about a flagged answer: fix it on the form, or submit it as it is (ADR 0006).
+// What is left of Auto-submit's wait, as "9:42"; "0:00" once it is over (Apply presses Submit any moment).
+export const autoLeft = (at: number, now = Date.now()): string => {
+  const left = Math.max(0, Math.ceil(at - now / 1000));
+  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+};
+
+export const FIX_IN_FORM = "Fix it in the form, or submit it as it is if it's right.";
+
+// What each handoff card says to do, in the student's voice: how to hand the form back, since on these the app never presses Submit,
+// types into an employer's sign-in, solves a captcha or reads email.
+export const WAITING_IN_CHROME = "Waiting for you in Chrome…";
+
+// Send anyway: why the student sent a form past the Pre-submit review's hold, as its Record keeps it.
+export const SENT_ANYWAY = "The student chose Send anyway in the window and confirmed the flagged answers.";
+// The run's words when the review's hold kept it from pressing Submit (rehearsal.HELD_FIRST).
+export const isHeld = (said?: string) => !!said?.startsWith("Submit is held on the form");
+
+export const HANDOFF = {
+  "sign-in": "Sign in yourself in the window that opens, then come back here. We'll carry on.",
+  code: "Check your email for the code and type it into the form. We don't read your email.",
+  captcha: "Finish the check in the window that opens.",
+  finish: "We got as far as we could. The rest of the form needs you.",
+  fields: "Fill these in the form, then press Next there.",
+} as const;
+
+// The fields an ATS (Workday) won't go past a step without, from the Worker's reason ("... Error-<field> The field <field>
+// is required ..."), each once and in the form's order. None when the reason names none.
+export function wantedFields(why: string | undefined): string[] {
+  const found = [...(why ?? "").matchAll(/Error-(.+?)\s+The field\b/g)].map((m) => m[1].trim());
+  return [...new Set(found)];
 }
 
 // How far a job still being worked on has got, for its bar: the share of questions filled, or "unknown" while Apply
 // hasn't counted them (it counts them when a fill pauses or ends) or checks the answers. Never a made-up share.
 export const bar = (job: Job): number | "unknown" => (job.progress === undefined ? "unknown" : job.progress);
 
-// + Add jobs (the queue screen again): whenever no run is going, in a window that can start one. Never during a run,
-// since app_window.Bridge.start refuses a second while one goes.
+// + Add jobs (the queue screen again): whenever no run is going, in a window that can start one. Never during a run:
+// the queue screen starts runs, and Find jobs is the way to add to one (findsJobs).
 export const addsJobs = (v: View, canStart: boolean) => canStart && !v.running;
 
+// Find jobs: in a window that can start a run and read the student's matches, during a run too. A pick then joins
+// the run going (app_window.Bridge.start), as `apply app <link>` does: a run started from links lasts till its last
+// form closes, often hours, and Find jobs was out of reach all that time.
+export const findsJobs = (canStart: boolean, canMatch: boolean) => canStart && canMatch;
+
+// What Find jobs says of its picks once a run is going: how many joined it, and how many it couldn't take, which wait
+// for it to end (they are on the Apply tab, with their Remove).
+export const joinedWords = ({ added = 0, later = 0 }: { added?: number; later?: number }) =>
+  [added > 0 && `Added ${plural(added, "job")} to this run.`, later > 0 && `${plural(later, "job starts", "jobs start")} when this run ends. See the Apply tab.`].filter(Boolean).join(" ");
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// The open-form cap reached (rehearsal.OPEN_FORMS): nothing fills, jobs wait, and the to-dos fill every slot.
+function fullAt(state: ApplyState, jobs: Job[]): number | undefined {
+  const cap = state.run?.open_forms;
+  const working = jobs.some((j) => j.status === "filling" || j.status === "checking");
+  return cap && (state.run?.queued ?? 0) > 0 && !working && jobs.filter((j) => j.ask).length >= cap ? cap : undefined;
+}
+
+// The run's count under the heading: "3 of 10 done · 2 need you · 4 filling · 1 waiting". Only this run's jobs count:
+// the applications from earlier runs (Tracker rows) aren't in it. Empty when no run goes or it has no jobs.
+export function runLine(v: View): string {
+  const done = v.applied.filter((j) => j.source.from !== "tracker").length;
+  const total = done + v.todo.length + v.working.length + v.stopped.length + v.queued;
+  if (!v.running || !total) return "";
+  return [
+    `${done} of ${total} done`,
+    v.todo.length && `${v.todo.length} ${v.todo.length === 1 ? "needs" : "need"} you`,
+    v.working.length && `${v.working.length} filling`,
+    v.queued && `${v.queued} waiting`,
+    v.stopped.length && `${v.stopped.length} didn't go through`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// A form being worked on, as its row says: "Filling · 6 min", or "Checking · 6 min".
+export const working = (job: Job, now: number) => [job.status === "checking" ? "Checking" : "Filling", ago(job.since, now)].filter(Boolean).join(" · ");
+
+// What each to-do asks, in a few plain words, for the "Needs you" list.
+export const ASKS_IN_WORDS: Record<Ask, string> = {
+  "sign-in": "Sign in needed",
+  question: "Question for you",
+  code: "Code needed",
+  captcha: "Captcha to do",
+  check: "Answer to check",
+  approve: "Needs your OK",
+  submit: "Ready to submit",
+  finish: "Finish it yourself",
+};
+
+// How long ago `since` was, short: "just now", "12 min", "2 h 5 min". Empty when it isn't known.
+export function ago(since: number | undefined, now: number): string {
+  if (since === undefined) return "";
+  const min = Math.max(0, Math.floor((now - since) / 60_000));
+  if (min < 1) return "just now";
+  return min < 60 ? `${min} min` : min % 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min / 60} h`;
+}
+
+// The to-do on top, told by its key: a new one that comes before it, or one that leaves, never puts another job's card
+// under the student. Once it leaves itself, the one that took its place (`at`) shows.
+export type Place = { key: string; at: number };
+export function placeOf(todo: Job[], top: Place): number {
+  const found = todo.findIndex((j) => j.key === top.key);
+  return found >= 0 ? found : todo.length ? top.at % todo.length : 0;
+}
+
+export type Need = { key: string; company: string; role: string; words: string; at: number }; // at: its place in `todo`
+
+// The "Needs you" list over the card: one row per to-do, forms ready to submit first, then the order of `todo`.
+// Each says what it asks and how long it has waited: "Ready to submit · 12 min".
+export function needsYou(todo: Job[], now: number): Need[] {
+  const rows = todo.map((j, at) => {
+    const waited = ago(j.since, now);
+    return { key: j.key, company: j.company, role: j.role, words: ASKS_IN_WORDS[j.ask!] + (waited ? ` · ${waited}` : ""), at, ready: j.ask === "submit" };
+  });
+  return [...rows.filter((r) => r.ready), ...rows.filter((r) => !r.ready)].map(({ ready: _, ...row }) => row);
+}
+
+// One job on the Apply tab: what it is doing, and its posting's address when that is a web link.
+// `letGo` and `remove` are what its Stop and its Remove name it by, when it has one; `job` is one with a form open, whose
+// live view it opens.
+// `opens` is what its button that opens its to-do on home says, for one that waits on the student.
+export type Listed = { key: string; company: string; role: string; words: string; link?: string; letGo?: string; remove?: string; job?: Job; opens?: string; source: LogoFields };
+
+// A link the page may show: a web address only, since a run takes whatever link it is given.
+const web = (...links: (string | undefined)[]) => links.find((link) => /^https?:\/\/\S+$/i.test(link ?? ""));
+
+// The Apply tab. Filling Now: the forms being filled or checked. Needs You: those waiting on the student for an answer
+// or a fix, as home orders them. Ready to Submit: those filled and checked, which only want a look and Submit. In the Queue: the jobs a Start just took, then the run's jobs not started yet, which start by themselves, then
+// those that wait for the run to end, then the rest of the student's Auto Apply queue on WorkIt (`queue`), which they start. A queued job this
+// run has had already is told by its jobKey, so it never shows twice, whatever form of its link the run was given; one
+// that ended shows on home or Applied instead.
+export function inProgress(v: View, queue: Queued[], now: number): { filling: Listed[]; needs: Listed[]; ready: Listed[]; queued: Listed[] } {
+  const row = (j: Job, words: string): Listed => ({ key: j.key, company: j.company, role: j.role, words, link: web(j.source.posting_url, j.source.link), letGo: j.letGo, job: j.letGo || j.held ? j : undefined, source: j.source });
+  const asks = (j: Job) => [ASKS_IN_WORDS[j.ask!], ago(j.since, now)].filter(Boolean).join(" · ");
+  const had = new Set([...[...v.working, ...v.todo, ...v.applied, ...v.stopped].flatMap((j) => [j.source.link ?? "", j.source.posting_url ?? ""]), ...v.over, ...[...v.starting, ...v.waiting, ...v.later].map((w) => w.link)].map(jobKey));
+  const waiting = (w: Waits, words: string): Listed => ({ key: w.link, company: w.company, role: w.role, words, link: web(w.link), remove: w.link, source: w.source });
+  return {
+    filling: v.working.map((j) => row(j, working(j, now))),
+    // A question shows itself on its card, so the student sees what is asked before opening it.
+    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: j.ask === "question" ? "Answer" : "See what it needs" })),
+    ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: "Review and submit" })),
+    queued: [
+      ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),
+      ...v.waiting.map((w) => waiting(w, "Waiting to start")),
+      ...v.later.map((w) => waiting(w, "Starts when this run ends")),
+      ...queue
+        .filter((q) => !had.has(jobKey(q.url)))
+        .map((q) => ({ key: `queue ${q.url}`, company: q.company || site(q.url), role: q.title ?? "", words: "In your WorkIt queue", link: web(q.url), source: q })),
+    ],
+  };
+}
 
 // The page's heading: what the student should do now, in a few words. Questions count one by one, since a job
 // asks each on its own card.
@@ -182,6 +545,32 @@ export function headline(v: View): string {
   return `${plural(n, "thing")} for you to do`;
 }
 
+// Start's one-time strip: the whole flow in one line, and that a filled form waits as long as the student needs.
+export const HOW_IT_WORKS = "We fill each form → you check it → you press Submit. Filled forms wait for you as long as you need.";
+
+// The share of the run's submitted jobs worth a line once nothing is left to do: those this run submitted, not the
+// student's earlier ones from WorkIt's tracker. "" when there are none.
+export function submittedLine(v: Pick<View, "applied">): string {
+  const n = v.applied.filter((j) => j.source.from !== "tracker").length;
+  return n ? `${plural(n, "application")} submitted this run.` : "";
+}
+
+// Whether a form's live view takes the student's clicks and keys (Fix here): one held for them, but for a captcha, which
+// takes no relayed click. Any other is only watched.
+export const fixes = (job: Job) => !!job.held && job.ask !== "captcha";
+
+// The live view's lines (live.tsx).
+export const LIVE_OPENING = "Opening the form…";
+export const NO_FORM_OPEN = "No form is open for this one.";
+export const LIVE_WATCH = "Just watching. WorkIt is filling this form.";
+export const LIVE_CAPTCHA = "This form has a captcha. Open it in Chrome and do it there: only you can.";
+export const LIVE_FIX = "Click and type in the form. Nothing is sent unless you press the form's own Submit.";
+export const LIVE_SLOW = "This view is slow. For a smooth one, turn on WorkIt Auto Apply in System Settings, Privacy & Security, Screen & System Audio Recording. Then open the app again.";
+// Asked before a form is closed whose Submit the job site never confirmed.
+export const MAYBE_SENT = "You pressed Submit on this one, and the job site never confirmed it. It may have been sent. Close its form?";
+
+export const WAITING_FOR_SCREEN = "Waiting for the form's screen… It can take a minute the first time.";
+
 const clock = (d: Date) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 const pausedAt = (resets: Date, at: (resets: Date) => string) => `You've reached today's limit, so applying is paused. It starts again at ${at(resets)}.`;
@@ -195,15 +584,17 @@ export const usedShare = (usage: Usage) => (usage.cap > 0 ? Math.min(100, Math.f
 export const usageLine = (usage: Usage, at: (resets: Date) => string = clock) =>
   `${usedShare(usage)}% used · resets at ${at(new Date(usage.resets_at))}`;
 
-// Today's model use against the Usage cap, in words beside the bar: nothing under 80%. A run paused at the cap says so,
-// and when it goes on, from /state (the run waits for the reset: rehearsal._after_the_limit); a reading at the cap
-// with no run paused says when applying works again.
+// Today's model use against the Usage cap, in words beside the bar: from 80% of it, and nothing at the cap, where forms
+// fill on without AI (`aiUp`). A developer's run paused at Claude's own limit says so, and when it goes on.
 export function limit(usage: Usage | null, at: (resets: Date) => string = clock, run?: Run): string {
   if (run?.paused && run.paused_until) return pausedAt(new Date(run.paused_until), at);
-  if (!usage) return "";
-  if (usage.used >= usage.cap) return `You've reached today's limit. You can apply again from ${at(new Date(usage.resets_at))}.`;
-  return usage.used >= usage.cap * 0.8 ? "You're close to today's limit." : "";
+  return usage && usage.used < usage.cap && usage.used >= usage.cap * 0.8 ? "You're close to today's limit." : "";
 }
+
+// The Apply tab's warning: the usage is up, so forms fill without AI now, or one of these did and still waits on the
+// student (`no_ai`), the usage reset since.
+export const AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy.";
+export const aiUp = (usage: Usage | null, v: View) => (!!usage && usage.used >= usage.cap) || [...v.working, ...v.todo].some((j) => j.source.no_ai);
 
 // What Start runs: the queue's ticked jobs, then the pasted link if it is one and isn't ticked already.
 export function chosen(queue: Queued[], ticked: boolean[], pasted: string): string[] {
@@ -247,6 +638,17 @@ export function asking(source: Shown, done: string[]): Asked | undefined {
     choice?.kind === "file" ? "file" : !options.length ? "text" : choice?.kind === "multi_select" ? "checks" : options.length > 4 ? "list" : "buttons";
   return { question, form, options, optional: source.required?.[question] === false, planned: source.planned?.[question] ?? "" };
 }
+
+// What the card says becomes of an answer: an Essay fact's (apply.essays.ASK) is kept for that application's essay
+// alone and never saved, so it is never "every application that asks" (2026-11-26); nor is one in `here`, kept for this
+// form alone (what AI would have written but for the usage limit, a bare date).
+export const ESSAY_FACT = "Essay fact: ";
+export const reuse = (question: string, here: string[] = []) =>
+  question.startsWith(ESSAY_FACT)
+    ? "We use this for this application's essay only."
+    : here.includes(question)
+      ? "We use this for this application only."
+      : "You answer this once. We'll use it on every application that asks.";
 
 // What /answer gets for the options picked: several joined by "; " in the form's order, as the Answer cell holds them.
 export const answerOf = (asked: Asked, picks: string[]) => asked.options.filter((o) => picks.includes(o)).join("; ");

@@ -46,6 +46,22 @@ Databases:
 https://workitjobs.ai/jobs
 ```
 
+## Env files
+
+The `.env` files come from Infisical, never from Slack. Once: accept the
+Infisical invite, join its `dev`, `prod` and `Logins` projects
+(`docs/secrets.md`, Access), install the CLI
+(`brew install infisical/get-cli/infisical` on macOS, `winget install
+infisical` on Windows) and run `infisical login`. Then, from the repo root:
+
+```bash
+npm run env
+```
+
+Run it again whenever someone says a value changed. To change a value,
+change it in Infisical and tell the team its name. Details:
+[docs/secrets.md](docs/secrets.md).
+
 ## Local Development 
 ```bash
 cd frontend

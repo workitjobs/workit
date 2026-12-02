@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from apply import trace
+from apply import trace, usage
 from apply.adapters import (
     NEEDS_WORKIT,
     ClaudeError,
@@ -54,6 +54,11 @@ from apply.workit import (
 
 if TYPE_CHECKING:
     from apply.claude_cli import ClaudeCLI
+
+
+# The version of each WorkIt kind this app reads, where it is not 1 (backend/app/apply_prompts/).
+# essays.write 2: a question only the applicant can answer is flagged needs_applicant.
+VERSIONS = {"essays.write": 2}
 
 
 @dataclass(frozen=True)
@@ -142,7 +147,7 @@ def _from_dotenv(provider: Provider, path: Path) -> str | None:
         return None
     host = urlsplit(provider.url).hostname
     values = {}
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         name, sep, value = line.partition("=")
         if sep and not name.lstrip().startswith("#"):
             values[name.strip()] = value.strip().strip("'\"")
@@ -441,9 +446,10 @@ class WorkItAsk:
 
     def reading(self) -> UsageReading:
         """The run's usage (Adapters.usage): `claude`'s (a Developer checkout's Max windows), and limited from the
-        moment today's use reaches WorkIt's Usage cap (GET /apply-app/usage) until it resets, so no form opens until
-        then (rehearsal._after_the_limit, orchestrator._resume_at). WorkIt not answering reads as not limited: the
-        next ask says what is wrong itself."""
+        moment today's use reaches WorkIt's Usage cap (GET /apply-app/usage) until it resets, so a live run starts no
+        Application until then (orchestrator._resume_at); a rehearsal fills on without AI (`capped`). And the Answer
+        bank's version (W11), which the run follows (AnswerBank.follow). WorkIt not answering reads as not limited: the next ask says what is wrong
+        itself."""
         try:
             reading = self._claude.reading()
         except SetupError:  # no claude -p on this Mac: only drive and research need it, and they say so
@@ -452,6 +458,7 @@ class WorkItAsk:
             usage = self._workit.call("GET", "/apply-app/usage")
         except WorkItError:
             return reading
+        reading = replace(reading, bank_version=usage.get("bank_version"))
         if usage["used"] < usage["cap"]:
             return reading
         # Local and naive, as the Clock's and claude_cli's times are; a minute away at least, so a Mac clock a little
@@ -460,16 +467,16 @@ class WorkItAsk:
                      self._now() + timedelta(minutes=1))
         if reading.limited and reading.resets_at:
             resets = max(resets, reading.resets_at)
-        return replace(reading, limited=True, resets_at=resets)
+        return replace(reading, limited=True, resets_at=resets, capped=not reading.limited)
 
     def ask(self, *, model: str, system: str, prompt: str, schema: dict) -> dict:
         raise SetupError("ask_model: workit sends each call as a kind and its data, never a prompt (D5, KAN-723)")
 
     def ask_kind(self, kind: str, data: dict) -> dict:
         """WorkIt's answer. Its per-minute limit is waited out once, and WorkIt down or every model busy
-        (BUSY_WAITS); its Usage cap raises UsageLimitHit, which pauses the run until the cap resets (midnight
-        UTC)."""
-        return self._post("/apply-app/ask", {"kind": kind, "version": 1, "data": data}, kind)
+        (BUSY_WAITS); its Usage cap raises UsageLimitHit: a rehearsal's form goes on without AI (worker), and a
+        live run pauses until the cap resets (midnight UTC)."""
+        return self._post("/apply-app/ask", {"kind": kind, "version": VERSIONS.get(kind, 1), "data": data}, kind)
 
     def _post(self, path: str, body: dict, kind: str) -> dict:
         waited, busy = False, list(BUSY_WAITS)
@@ -494,7 +501,9 @@ class WorkItAsk:
             except WorkItError as e:
                 raise ClaudeError(f"WorkIt's Model route refused {kind}: {e}") from None
             self._spent.tokens = getattr(self._spent, "tokens", 0) + int(reply.get("tokens") or 0)
-            trace.event("claude", block="ask", ask_kind=kind, backend=WORKIT, answer=reply.get("answer"))
+            used = usage.add(kind, WORKIT, reply.get("usage") if isinstance(reply.get("usage"), dict) else None,
+                             tokens=int(reply.get("tokens") or 0))
+            trace.event("claude", block="ask", ask_kind=kind, backend=WORKIT, answer=reply.get("answer"), usage=used)
             return reply["answer"]
 
 def _said(reply: dict) -> str:

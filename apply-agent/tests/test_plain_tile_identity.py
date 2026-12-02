@@ -34,6 +34,7 @@ class Worker:
         self.closed = threading.Event()
         self.started: list[dict] = []
         self.inputs: list[dict] = []
+        self.activated: list[int] = []
         self._handlers: dict[str, list] = {}
 
     def on(self, event, handler):
@@ -47,6 +48,9 @@ class Worker:
         if op == "tile.start":
             self.started.append(params)
             threading.Thread(target=self._stream, args=(len(self.started), params.get("native")), daemon=True).start()
+        if op == "tabs.activate":
+            self.activated.append(params["tab"])
+            self.tab = params["tab"]
         if op == "tile.input":
             self.inputs.append(params)
             return {}
@@ -186,10 +190,12 @@ def test_each_into_tile_shows_and_takes_input_on_its_own_tab_only():
         worker.tab = 2
         time.sleep(0.3)
         served = [get(f"{board.url}/frame/{k}") for k in range(3)]
+        board._frames.input(0, {"type": "key", "key": "a"})
         board._frames.input(0, {"type": "down", "x": 1, "y": 1})
 
     assert served == [forms[1], forms[2], forms[3]]
-    assert worker.inputs[-1]["tab"] == 1  # tile 0's click went to tile 0's form, though tab 2 is shown
+    # Tile 0's key went to tile 0's form, though tab 2 is shown; its press only brought that form's tab forward.
+    assert [(i["event"]["type"], i["tab"]) for i in worker.inputs] == [("key", 1)] and worker.activated == [1]
 
 
 def test_a_forms_own_popup_shows_and_takes_input_on_its_tile_but_another_tab_doesnt():
@@ -207,12 +213,13 @@ def test_a_forms_own_popup_shows_and_takes_input_on_its_tile_but_another_tab_doe
         shown = [shows(1), shows(2)]
         frames.input(0, {"type": "down", "x": 1, "y": 1}, tab=1)
         shown.append(shows(3))  # a tab no page of this form opened: not this tile's
-        frames.input(0, {"type": "down", "x": 1, "y": 1}, tab=1)
+        frames.input(0, {"type": "key", "key": "a"}, tab=1)
+        frames.input(0, {"type": "down", "x": 1, "y": 1}, tab=1)  # hidden by it: its pop-up comes forward
         worker.send("tab.removed", tab=2)
         shown.append(shows(1))
 
     assert shown == [forms[1], forms[2], forms[2], forms[1]]
-    assert [i["tab"] for i in worker.inputs] == [2, 2]
+    assert [(i["event"]["type"], i["tab"]) for i in worker.inputs] == [("down", 2), ("key", 2)] and worker.activated == [2]
 
 
 class Filmed:
@@ -263,3 +270,25 @@ def test_filmed_frames_from_around_a_tab_switch_go_to_neither_tab(helper):
 ])
 def test_a_window_title_matches_its_tab_as_macos_lists_it(window, tab, same):
     assert window_capture.title_matches(window, tab) is same
+
+
+def test_a_press_on_a_form_behind_another_ones_tab_only_brings_its_tab_forward(helper):
+    """Fault: Fix here on a held form whose Worker went on to its next form in another tab: its picture is old, so a
+    press lands on whatever the page has there now (its Submit), or the student types into a picture that never moves."""
+    behind, front = b"\xff\xd8\xff\xe0 the held form", b"\xff\xd8\xff\xe0 the form filling now"
+    worker = Worker(101, "Sign In", {5: behind, 6: front}, tab=5)
+    with PortFrames(1, lambda k: worker, capture="extension", chrome={0: 1000}.get) as frames:
+        seen(frames, 0, 1)
+        for pressed in ("down", "front"):
+            worker.tab, worker.activated, worker.inputs = 6, [], []
+            assert seen(frames, 0, 1)[-1] == front
+            for kind in ("move", "wheel", "key"):  # hovering, or a key, never takes the tab being filled from its fill
+                frames.input(0, {"type": kind}, tab=5)
+            assert worker.activated == [] and len(worker.inputs) == 3
+            frames.input(0, {"type": pressed}, tab=5)
+            assert worker.activated == [5] and len(worker.inputs) == 3  # shown, not pressed
+            seen(frames, 0, 1)
+            frames.input(0, {"type": "front"}, tab=5)
+            frames.input(0, {"type": "down"}, tab=5)
+            assert worker.activated == [5]  # shown already
+            assert [i["event"]["type"] for i in worker.inputs[3:]] == ["down"] and worker.inputs[-1]["tab"] == 5

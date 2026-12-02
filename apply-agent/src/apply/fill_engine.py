@@ -11,8 +11,9 @@ navigation cut short (Workday's Save and Continue loads the next step) is made
 again on the new page.
 
 Where the bundle comes from (`source`): the engine checkout's file in a Developer checkout, or WorkIt's
-download in the Student build and wherever the policies say `fill_engine: workit` (apply.engine_download, W7):
-fetched once per process, checked, and kept only in memory. Either way every reader takes its text from
+download in the Student build, wherever the policies say `fill_engine: workit`, and in a Developer checkout with no
+engine checkout (`no_checkout`) (apply.engine_download, W7): fetched once per process, checked, and kept only in
+memory. Either way every reader takes its text from
 `source`: the page through page.evaluate, a plain Worker over native messaging, and Node on its stdin, so no
 plain engine file is written anywhere.
 
@@ -36,9 +37,10 @@ import mimetypes
 import os
 import re
 import subprocess
+import sys
 import threading
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -47,9 +49,9 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from apply import tracker
+from apply import asking, stuck, tracker
 from apply.adapters import JobSite, SetupError
-from apply.answer_bank import LISUL, AnswerBank
+from apply.answer_bank import AnswerBank
 from apply.model import (
     Answers,
     FillError,
@@ -65,6 +67,7 @@ from apply.model import (
 from apply.profile import ApplicantProfile
 
 # The Fill engine's checkout: the extension's submodule, so one engine pin serves both.
+CHOSEN = bool(os.environ.get("APPLY_FILL_ENGINE"))  # a developer named the engine checkout: no_checkout never applies
 ENGINE_DIR = Path(os.environ.get("APPLY_FILL_ENGINE")
                   or Path(__file__).resolve().parents[3] / "autofiller_extension" / "fill-engine").expanduser()
 ENGINE = ENGINE_DIR / "dist" / "engine.js"
@@ -132,10 +135,27 @@ _download_lock = threading.Lock()
 
 
 def from_workit() -> bool:
-    """Whether this process runs WorkIt's downloaded engine, not the checkout's file: always in the Student build."""
+    """Whether this process runs WorkIt's downloaded engine, not the checkout's file: always in the Student build,
+    with `fill_engine: workit`, and in a Developer checkout with no engine of its own (no_checkout)."""
     from apply import build
 
-    return build.STUDENT or _policy_says_workit()
+    return build.STUDENT or _policy_says_workit() or no_checkout()
+
+
+@functools.cache
+def no_checkout() -> bool:
+    """A Developer checkout with no Fill engine of its own: the submodule never fetched (no read access to the private
+    fill-engine repo) and no APPLY_FILL_ENGINE. It runs WorkIt's download, as the app does, so a developer needs the
+    engine repo only for engine work and the tests. A folder APPLY_FILL_ENGINE names never falls back: a developer
+    who named an engine branch would otherwise test WorkIt's published engine instead, unaware. Decided once per
+    process: while `git submodule update` rewrites the bundle, a look at each call switched a running process to
+    WorkIt's engine and back."""
+    return not CHOSEN and not ENGINE.exists()
+
+
+# Said once, at the download, when a checkout with no engine of its own runs WorkIt's.
+NO_CHECKOUT = ("No Fill engine in this checkout ({}): Apply runs WorkIt's download, as WorkIt Auto Apply does. "
+               "For the checkout's own engine, run `git submodule update --init` (read access to the fill-engine repo)")
 
 
 @functools.cache
@@ -151,7 +171,7 @@ def source() -> str:
     again at once, with no new download, until Apply restarts; any other is tried again at the next use."""
     if not from_workit():
         _built()
-        return ENGINE.read_text()
+        return ENGINE.read_text(encoding="utf-8")
     with _download_lock:
         if "text" not in _download:
             if "refused" in _download:
@@ -164,6 +184,8 @@ def source() -> str:
                 if refused.lasting:
                     _download["refused"] = refused
                 raise
+            if no_checkout():
+                print(NO_CHECKOUT.format(ENGINE_DIR), file=sys.stderr)
         return _download["text"]
 
 
@@ -297,8 +319,8 @@ class Plan:
     # Each attestation the attest_from_sources policy's rules settled from the profile's facts, by name: that fact
     # (KAN-761). The plan answers it with the form's affirmative option; it goes on the Check before Submit list.
     attested: dict[str, str] = field(default_factory=dict)
-    # Optional questions that ask a fact of Lisul's no source holds, which may exist for him (KAN-759): asked in Needs
-    # you with a Skip, never a Missing fact that stops the form. Each is in `blanks` too, until he answers it.
+    # Optional questions for Lisul to answer or skip (KAN-759). Always empty since 2026-11-26: the engine leaves an
+    # optional question no source holds blank (or No, for a Yes/No) and never asks it. Kept for an older engine.
     optional: list[Question] = field(default_factory=list)
 
 
@@ -370,12 +392,13 @@ def plan(questions: QuestionSet, posting: Posting, profile: ApplicantProfile, ba
     beside the form (the Posting description, Company material): an AI trap in it makes the
     Application a Handoff, and an AI ban in it bans AI-written text on the form."""
     bank = bank or AnswerBank()
-    entries = {question: {"answer": entry.answer, "own": entry.source == LISUL, "none": entry.none}
+    entries = {question: {"answer": entry.answer, "own": entry.own, "none": entry.none, "options": list(entry.options)}
                for question, entry in bank.answers().items()}
     context = {"posting": posting, "today": (today or date.today()).isoformat(), "postingText": HostCall(functools.cache(posting_text)),
                "employerText": employer_text}
-    result = call_without_page("plan", list(questions), _facts(profile, posting), profile.policies(), entries, context,
-                               questions=questions)
+    asked = [_as_home_address(q) for q in questions]
+    result = call_without_page("plan", asked, _facts(profile, posting), profile.policies(), entries, context,
+                               questions=asked)
     answers = {name: _answer(value) for name, value in result["answers"].items()}
     accepted = {name: tuple(wordings) for name, wordings in result["accepted"].items()}
     if posting.job_system == "workday":
@@ -397,16 +420,50 @@ def plan(questions: QuestionSet, posting: Posting, profile: ApplicantProfile, ba
         if question.kind != "file" and _local_path(answers.get(question.name)):
             del answers[question.name]
             blanks[question.name] = LOCAL_PATH
+    # A quiz, test or challenge to take at a link is answered by its result, which only Lisul has: no rule, bank
+    # answer or draft answers it, and he is asked it, with its link. The engine's GitHub rule answered Ramp's
+    # "Take this builder's quiz: https://awu-ramp.github.io/..." with his GitHub profile (2026-11-26).
+    sources = result.get("sources") or {}
+    takes = [q for q in questions if asking.takes_elsewhere(q) and sources.get(q.name) != "student"]
+    # A link to something Lisul must make or host first (a video, a submission, a portfolio, a demo) is never
+    # written: OpenSesame's YouTube link box got an essay (2026-11-26). An answer keeps only a link that fits it,
+    # and an essay or a draft is never written: he is asked, and asking.known fills it from a link of his that names it.
+    # One the engine left blank, handed off or asked him already stays as it planned it.
+    takes += [q for q in questions if q not in takes and asking.to_make(q) and sources.get(q.name) != "student"
+              and (q.name in answers or q in result["essays"] or q in result["drafts"])
+              and not asking.fits_made(q, answers.get(q.name))]
+    for question in takes:
+        answers.pop(question.name, None)
+    essays, drafts = ([q for q in result[kind] if q not in takes] for kind in ("essays", "drafts"))
+    missing = result["missing"] + [q for q in takes if q not in result["missing"]]
     return Plan(
         answers=answers,
-        essays=result["essays"], missing=result["missing"], not_eligible=result["not_eligible"],
-        high_stakes=result["high_stakes"], handoffs=result["handoffs"], drafts=result["drafts"], banked=result["banked"],
-        accepted=accepted, blanks=blanks,
+        essays=essays, missing=missing, not_eligible=result["not_eligible"],
+        high_stakes=[q for q in result["high_stakes"] if q not in takes], handoffs=result["handoffs"], drafts=drafts,
+        banked=result["banked"], accepted=accepted, blanks=blanks,
         sections=dict(result.get("sections") or {}), filed=dict(result.get("filed") or {}),
         waiting=dict(result.get("waiting") or {}), attestations=dict(result.get("attestations") or {}),
         attested=dict(result.get("attested") or {}),
         optional=list(result.get("optional") or []),
     )
+
+
+# A part of an address under a bare "Address" heading (Oracle's Address block, read as "Address: Country"): the
+# engine read the heading alone, and planned the street for each part (Honeywell's Country got "204 ...", 2026-11-25).
+ADDRESS_HEADED = re.compile(r"^\s*address\s*:\s*((street )?address( line)? ?\d?|city( ?/ ?town)?|town|(county ?/ ?)?state"
+                            r"( ?/ ?province)?|county|province|(zip|postal|postcode)\S*( ?/ ?\S+)?( code)?|country( ?/ ?\w+)?)"
+                            r"\s*\*?\s*$", re.IGNORECASE)
+
+
+def _as_home_address(question: Question) -> Question:
+    """`question`, a part of the address under a bare "Address" heading asked as the home address's part, which the
+    engine plans from that part's fact: "Home address: Country". Its name, and so its answer, stay its own."""
+    found = ADDRESS_HEADED.match(question.label)
+    if found and found[1].strip().lower() == "county":
+        # The engine knows no home address's county: "Home address: County" got the whole address (Honeywell's, live
+        # 2026-11-27). Asked bare, it is planned from the county the profile holds.
+        return replace(question, label=found[1])
+    return replace(question, label=f"Home address: {found[1]}") if found else question
 
 
 # Why a field was left blank rather than given a file's path (KAN-785).
@@ -421,14 +478,27 @@ def _local_path(answer: Any) -> bool:
     return isinstance(answer, Path) or (isinstance(answer, str) and LOCAL.match(answer.strip()) is not None)
 
 
-def remember(profile: ApplicantProfile, posting: Posting, question: Question, answer: str) -> None:
+def remember(profile: ApplicantProfile, posting: Posting, question: Question, answer: str,
+             bank: AnswerBank | None = None) -> None:
     """Add Lisul's answer to a Missing fact to the profile: as the fact the
-    question asks for, or else by the question's wording. The caller saves it."""
+    question asks for, or else by the question's wording. The caller saves it.
+    A pick from a list that renders a fact the profile holds (a 3.85 on a GPA list in steps of 0.05, for a 3.86)
+    goes to `bank` instead, as his, with the list's options: it answers only a list of just those options, never
+    the profile's fact (Freeform, 2026-11-26)."""
     change = call_without_page("remember", question, posting, _facts(profile), profile.policies(), answer, questions=[question])
     if "fact" in change:
         profile.set(change["fact"], change["value"])
+    elif "options" in change and bank is not None:
+        bank.answer(change["question"], change["answer"], options=change["options"])
     else:
         profile.set_answered(change["question"], change["answer"])
+
+
+def list_pick(profile: ApplicantProfile, posting: Posting, question: Question, answer: str) -> tuple[str, ...] | None:
+    """The options Lisul's `answer` to `question` is kept with when it is a pick from a list that renders a fact the
+    profile holds (remember's bank case); None when it is a fact, or an answer kept by its wording."""
+    change = call_without_page("remember", question, posting, _facts(profile), profile.policies(), answer, questions=[question])
+    return tuple(change["options"]) if "options" in change else None
 
 
 def context_free(label: str) -> bool:
@@ -502,8 +572,18 @@ def with_past_applications(facts: dict, posting: Posting) -> dict:
     if interviewed:
         known = screeners.get("previously_interviewed_at") or []
         screeners["previously_interviewed_at"] = list(known) + [c for c in interviewed if c not in known]
+    if here := [c for c in applied if _same_company(c, posting.company)]:
+        # Said outright too: the Pre-submit review's small model missed Anduril Industries in a list of 46 (live,
+        # 2026-11-25) and called the plan's Yes to "previously applied to Anduril?" wrong.
+        screeners["applied_to_this_company_before"] = here
     facts["screeners"] = screeners
     return facts
+
+
+def _same_company(name: str, other: str) -> bool:
+    """Whether two names are one company's: "Anduril Industries" and "Anduril", but not "Amazon" and "Amazonia"."""
+    a, b = (" ".join(re.findall(r"[a-z0-9]+", n.lower())) for n in (name, other))
+    return bool(a and b) and (a == b or a.startswith(b + " ") or b.startswith(a + " "))
 
 
 def _answer(value: Any) -> Any:
@@ -511,15 +591,23 @@ def _answer(value: Any) -> Any:
     return Path(value["file"]) if isinstance(value, dict) and "file" in value else value
 
 
+def _as_shown(meant: Any, shown: Any) -> Any:
+    """`meant` in the form `shown` takes: a file by its name, and one choice as the one box ticked when the field reads
+    back its boxes. Honeywell's Yes/No pair (Oracle, live 2026-11-27) was read as a group of boxes, so its planned "No"
+    read back as ["No"], and the match was flagged."""
+    meant = meant.name if isinstance(meant, Path) else meant
+    return [meant] if isinstance(meant, str) and isinstance(shown, list) and len(shown) == 1 else meant
+
+
 def shows(shown: Any, meant: Any, accepted: tuple[str, ...] = ()) -> bool:
     """Whether a field showing `shown` shows the answer `meant`, or a wording of it in `accepted`."""
-    return call_without_page("shows", shown, meant.name if isinstance(meant, Path) else meant, list(accepted))
+    return call_without_page("shows", shown, _as_shown(meant, shown), list(accepted))
 
 
 def readback_problems(questions: QuestionSet, answers: Answers, readback: Readback,
                       accepted: dict[str, tuple[str, ...]] | None = None) -> list[str]:
     """Each answer the Readback doesn't show as meant: "<label>: meant <answer>, page shows <shown>"."""
-    named = {name: value.name if isinstance(value, Path) else value for name, value in answers.items()}
+    named = {name: _as_shown(value, readback.get(name)) for name, value in answers.items()}
     return call_without_page("readbackProblems", questions_arg(questions), named, readback,
                              {name: list(wordings) for name, wordings in (accepted or {}).items()})
 
@@ -606,7 +694,8 @@ def forget_drafts(page: Page, site: Site) -> None:
 
 def call(page: Page, name: str, *args):
     """`FillEngine[name](*args)` in the page, and what it returns. The engine's
-    NoForm, Handoff and FillError raise Apply's own."""
+    NoForm, Handoff and FillError raise Apply's own. A fill the student stopped ends here (stuck.check)."""
+    stuck.check()
     for attempt in range(CALLS):
         try:
             if hasattr(page, "engine_call"):  # a plain Worker's page (apply.plain.page): the extension's own engine.call
@@ -651,8 +740,10 @@ class EngineMissing(FillError, SetupError):
 
 
 def _built() -> None:
+    """Only a folder APPLY_FILL_ENGINE names gets here with no bundle: a checkout with none runs WorkIt's (no_checkout)."""
     if not ENGINE.exists():
-        raise EngineMissing(f"the Fill engine isn't built at {ENGINE}: run `git submodule update --init`")
+        raise EngineMissing(f"the Fill engine isn't built at {ENGINE}: build it in that engine checkout, or unset "
+                            "APPLY_FILL_ENGINE to use this checkout's engine (or WorkIt's download without one)")
 
 
 def questions_arg(questions: QuestionSet) -> list[dict]:
@@ -667,9 +758,11 @@ def answers_arg(answers: Answers) -> dict:
 
 def question_set(questions: list[dict]) -> QuestionSet:
     """Questions as the engine gives them, with the form's help text, character
-    limit and section heading when the engine reads them."""
+    limit and section heading when the engine reads them, and whether the field
+    takes only a web address."""
     return [Question(q["name"], q["label"], q["kind"], q["required"], tuple(q["options"]),
-                     q.get("description") or "", q.get("maxLength") or q.get("max_length"), q.get("section") or "")
+                     q.get("description") or "", q.get("maxLength") or q.get("max_length"), q.get("section") or "",
+                     q.get("url") is True)
             for q in questions]
 
 

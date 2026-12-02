@@ -167,7 +167,11 @@ and twice GitHub cancelled them after 15 minutes with no step run. So:
   browsers**: some of the fast tests' files have browser cases that skip
   without one, and with the browsers installed first they ran in parallel
   and hung the fast tests at 96% until the step's 5 minutes ran out
-  (2026-11-15).
+  (2026-11-15). **When the step times out, read its `--durations=15`
+  list** in a passing run of the same branch against another PR's: on
+  2026-11-26 `test_profile.py`'s save loop starved the threads it waited
+  for and took 140 s instead of 8 s, and once past the 5 minutes. A test
+  that loops until other threads finish pauses between turns.
 - **`apply` (macOS)** runs `test_plain_focus.py`, `test_plain_guards.py`,
   `test_plain_routing.py` and `test_upload_origin.py`, the last three on a
   real plain Worker (KAN-667; `test_upload_origin.py`'s hostile upload pages
@@ -287,9 +291,9 @@ Node's own runner), `npm run build`, then `git diff --exit-code` on
 one self-contained HTML file committed into the Python package so a
 Student build ships it with no Node. So a PR that changes the page's source
 without rebuilding, or rebuilds it differently, fails here. The build bakes
-in Brandfetch's public client id from the repo variable
-`NEXT_PUBLIC_BRANDFETCH_CLIENT_ID`, as `deploy.yml` builds the website with
-it. The committed page is built with it too, so a local rebuild must set it
+in Brandfetch's public client id from the repo secret
+`NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (Infisical's `workit-prod/github`), as
+`deploy.yml` builds the website with it. The committed page is built with it too, so a local rebuild must set it
 (`apply-agent/docs/apply-window.md`), or the diff fails. It runs only when
 the `changes` job's **`apply_window` filter** matches: `apply-agent/window/**`,
 the built page, `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
@@ -297,6 +301,19 @@ submodule and no Python, so it has its own filter, and an Apply change that
 leaves the page alone skips it. A change to the page alone starts no Mac
 job (`apply_mac`, above). The build is deterministic on a
 Mac. A Linux build that differs from a Mac's would show here first.
+
+**Lint runs last in `apply-fast`, `backend` and `scraper`, and after a
+failed test step too** (`if: ${{ !cancelled() && steps.<setup>.outcome ==
+'success' }}`; 2026-11-28). Lint ran first, and a failed step skips every
+step after it, so one ruff finding (#785's, RUF059) hid `apply-fast`'s
+tests on every PR from #785 to #789: #786, #788 and #789 merged with test
+failures no run showed. A new test step in these jobs takes the same `if:`,
+so one failed step never hides the next.
+
+**No check is required to merge into `main`** (2026-11-28): the ruleset
+"Disable Push To Main" targets no branch, so `main` has no rules at all and
+a red PR merges. The root rule "merge only on a green check" is a habit
+until the ruleset targets the default branch and requires the checks.
 
 The frontend job runs `format:check`, so an unformatted file fails the PR.
 Run `npm run format` before pushing. Markdown docs are in
@@ -322,23 +339,41 @@ one's code and the API on the other's.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (account token from the "Edit Cloudflare
   Workers" template, scoped to the WorkIt account and the `workitjobs.ai`
   zone) and `CLOUDFLARE_ACCOUNT_ID`, which wrangler reads from the env.
-- **The API's runtime values are one secret, `CF_API_SECRETS_JSON`**: a JSON
-  object of every variable the API reads in production (first copied from
-  Vercel's production env, before Vercel was retired). The job pipes it to
-  `wrangler secret bulk` **before** the deploy: the image rollout restarts the containers with the secrets of that
-  moment, and a secrets-only version restarts none, so set after, the new
-  values reach no container until each sleeps (found 2026-10-21). `secret
-  bulk` never deletes a secret, so a key dropped from the JSON keeps its old
-  value. **Build it from the root `.env`, never `vercel env pull`**: Vercel
-  returns every sensitive variable as the text `[SENSITIVE]`, which once
-  shipped as the database URL and keys. To change one value, rewrite the whole JSON
-  (`gh secret set CF_API_SECRETS_JSON < file.json`); never put a value in the
-  workflow. `DIRECT_URL` never goes in it: migrations stay a local step.
+- **The API's runtime values are the `API_*` repo secrets** that Infisical's
+  `workit-prod/api` sync writes (key schema `API_{{secretKey}}`,
+  `../docs/secrets.md`, which lists every key). The job collects every
+  `API_*` secret, drops the prefix and any empty value (GitHub passes a
+  missing secret as `""`), and pipes the JSON to `wrangler secret bulk`
+  **before** the deploy: the image rollout restarts the containers with the
+  secrets of that moment, and a secrets-only version restarts none, so set
+  after, the new values reach no container until each sleeps (found
+  2026-10-21). With no `API_*` secret at all the step fails, since the sync
+  then wrote nothing. `secret bulk` never deletes a secret, so a key removed
+  from Infisical keeps its old value on the Worker until someone deletes it
+  in the Cloudflare dashboard. **To change a value, change it in Infisical**
+  and run this workflow; never `gh secret set` an `API_*` secret, which the
+  next sync overwrites, and never put a value in the workflow. `DIRECT_URL`
+  never goes in `/api`: migrations stay a local step. The web job does the
+  same with the `WEB_*` secrets (`workit-prod/web`) and skips when there is
+  none, so `GOOGLE_CLIENT_SECRET`, set on the Worker by hand, stays until
+  `/web` holds it. The old single secret, `CF_API_SECRETS_JSON`, is no longer
+  read; delete it after the first good deploy from the `API_*` secrets.
 - **`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (KAN-442) and
-  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` are repo variables, not secrets**: Next
-  inlines them at build time and all are public by design. Setting them as
-  Worker secrets would do nothing. Without the Brandfetch one, every company
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` are repo secrets from Infisical's
+  `workit-prod/github`** (KAN-928, 2026-11-28; repo variables set by hand
+  before). Next inlines them at build time and all are public by design,
+  but Infisical syncs only secrets, so each one lives in one place
+  (`../docs/secrets.md`). GitHub masks them in
+  logs, which changes nothing. `deploy.yml` and `deploy-preview.yml` stop
+  before the build unless the Supabase pair works: the URL a plain
+  `https://<project>.supabase.co`, the key a publishable key or the anon
+  JWT (never a service key, which would ship to every browser), and
+  Supabase taking the pair. Only empty values were refused until
+  2026-11-29, when a reference's text in the URL passed, and every page
+  behind the proxy answered 500 for half an hour (`../docs/secrets.md`,
+  References). Setting them as Worker secrets would do
+  nothing. Without the Brandfetch one, every company
   logo falls back to what the scraper found. The Turnstile site key and the
   API's `TURNSTILE_SECRET_KEY` go in together: the secret alone makes every
   signup answer 400, since the form then sends no token.
@@ -360,6 +395,37 @@ one's code and the API on the other's.
   because a fresh Container takes a while to start and a rollout replaces
   instances in steps; a red API job with a green deploy step usually means
   the rollout is not finished.
+
+## Deploy preview (`workflows/deploy-preview.yml`)
+
+Shows one branch's website at https://preview.workitjobs.ai (the Worker
+`workit-web-preview`), so the team can compare it with production before
+it merges. Actions → Deploy preview → Run workflow, "Use workflow from:
+main", and the branch's name; or `gh workflow run deploy-preview.yml --ref
+main -f branch=<branch>`. **Never use `deploy.yml` for this**: run by hand
+on a branch, it deploys that branch to production.
+
+- **The website only.** The preview talks to the production API and
+  database, like `workitjobs.ai`, so it is for pages that need no sign-in
+  (the marketing site). It gets no runtime secrets, and Google sign-in is
+  not set up for its address (`../frontend/CLAUDE.md`, Deployment).
+- **One preview at a time.** The last run wins; a newer run cancels an
+  older one still going (group `deploy-preview`).
+- **Any branch deploys, even one older than this workflow.** The workflow
+  checks out the branch, then copies `frontend/wrangler.preview.jsonc` and
+  `scripts/ensure-worker.sh` from its own commit on `main` over it. So a
+  branch whose own `wrangler.jsonc` adds a binding deploys without it until
+  `wrangler.preview.jsonc` gets it too.
+- **Search engines are kept out** by a `robots.txt` that disallows every
+  path, written into the branch's `public/` before the build. The app has
+  no robots file of its own, so nothing is overwritten.
+- **The first run creates the Worker and the address** (`ensure-worker.sh`,
+  then the custom domain from the config). If it fails with "No access",
+  the token's Workers Routes permission must cover the `workitjobs.ai` zone
+  (above); an Admin fixes it in the dashboard.
+- **Cost:** none beyond Workers Paid, whose requests and CPU time the
+  Workers on the account share (`../docs/adr/0004-host-on-cloudflare.md`).
+  It needs no second API container.
 
 ## Scheduled scrape and import (KAN-160)
 
@@ -419,19 +485,22 @@ and the bank job), why every import embedded 0
 before, and a shorter PR run not yet taken up are in
 `../docs/scraper_gh_action/plan.md`.
 
-- **Secret:** `DATABASE_URL` (the API's pooler URL, from the root `.env`), in the
-  repo's Actions secrets. Without it the run fails at the import step and says so.
+- **Secret:** `API_DATABASE_URL`, the API's own pooler URL, which
+  Infisical's `workit-prod/api` sync writes (`../docs/secrets.md`); the step
+  passes it as `DATABASE_URL`. The scrape, the purge and the job alerts read
+  the API's `API_*` copies, never a second copy of the same value: one
+  change in `/api` reaches the API and every workflow. Without it the run
+  fails at the import step and says so.
 - **The keyword pass's model** (`backend/CLAUDE.md`, The feed import):
   `SCOUT_ENDPOINTS_SMALL` is a plain value in the workflow, the computer's
   own Ollama (`qwen3.5:9b` at `localhost:11434`), since it holds no key; the
-  `SCOUT_ENDPOINTS` secret, the hosted default chain copied from the root
-  `.env` as one JSON line, is its fallback. The four single `SCOUT_*`
+  hosted default chain, the API's own `API_SCOUT_ENDPOINTS` secret passed
+  as `SCOUT_ENDPOINTS`, is its fallback. The four single `SCOUT_*`
   variables are not passed. These are the import's own: the deployed API
-  reads its chains from `CF_API_SECRETS_JSON`. The step unsets an empty
+  reads its chains from its `API_*` secrets. The step unsets an empty
   one, because GitHub passes a missing secret as `""`, which Scout's
-  settings refuse as a list. The `SCOUT_ENDPOINTS_SMALL` and
-  `GEMINI_API_KEY` secrets are no longer read here; `GEMINI_API_KEY` stays
-  for the job alerts.
+  settings refuse as a list. No `SCOUT_ENDPOINTS_SMALL` or `GEMINI_API_KEY`
+  secret is read here, and the repo holds neither (2026-11-20).
 - **`EMBEDDING_PROVIDER: ollama`**: the import embeds jobs on the
   computer's Ollama with the code's default model, `qwen3-embedding:4b`, the
   one model every vector comes from (the computer's bank job embeds the
@@ -487,7 +556,7 @@ bell-notification path — `send_email` catches the missing-credentials
 error, logs it, and returns `False`, the same best-effort outcome as a
 bounced send.
 
-- **Secret:** `DATABASE_URL` only. **It makes no embeddings** (KAN-726):
+- **Secret:** `API_DATABASE_URL` only, passed as `DATABASE_URL`. **It makes no embeddings** (KAN-726):
   the default provider `none` reads the bank vectors the team computer
   stores. It set `EMBEDDING_PROVIDER=gemini` until then, which wrote
   Gemini bank vectors beside the others; **the EC2 crontab's environment
@@ -522,7 +591,7 @@ skipped and logged as such.
   Only the schedule, on `main`, deletes. A manual run (Actions → Retention
   purge → Run workflow, or `gh workflow run retention-purge.yml`) is always
   a dry run: it logs what it would delete and deletes nothing.
-- **Secret:** `DATABASE_URL`, the one the scrape already uses.
+- **Secret:** `API_DATABASE_URL`, passed as `DATABASE_URL`, the one the scrape already uses.
 - **A failed scheduled run opens an issue** titled "Retention purge failed"
   (or comments on the open one) with the run's link, so the team is told.
   Close it once fixed. GitHub also emails whoever last edited the cron line.
@@ -627,7 +696,8 @@ not a re-run.
   Store listing — a one-time human setup, not reproducible from this
   file), `CHROME_EXTENSION_ID` (the Store item id; this extension pins it
   via `manifest.json`'s `key`, so it matches the id Chrome already
-  assigns the unpacked dev build, `cpklhdkoafegnndlafmiceehfloodjgi`) and
+  assigns the unpacked dev build, `nejadaaigpkenldhafhhogbmhlfhabda`; the
+  old `cpklhd…` was a dev key's, before KAN-447) and
   **`CHROME_PUBLISHER_ID`** (Publisher > Settings in the Developer
   Dashboard — a different value from the item id, and new with the v2
   endpoints above; v1.1 never needed it) and **`FILL_ENGINE_TOKEN`** (a
@@ -663,6 +733,16 @@ not a re-run.
 - **Still open:** no notification when a submitted version clears (or
   fails) Google's review — that's checked by hand in the Dashboard for
   now.
+- **Still open: no publish from a merge has passed** (2026-11-26). From
+  2026-11-03, after KAN-447's key, to 2026-11-05 every upload failed with
+  "Permission denied on resource 'publishers/…/items/…' (or it might not
+  exist)": a wrong item or publisher id in the secrets, or an account that
+  doesn't own the item (the upload reads the secrets, never the key).
+  Since 2026-11-10 the step before it fails, "Get an access token": Google answers
+  `invalid_grant`, "Token has been expired or revoked", for the refresh
+  token set 2026-11-01. Most likely the OAuth consent screen is in
+  Testing, where Google expires a refresh token after 7 days: set it to
+  In production, then mint a new token (above).
 
 ## Publish the Fill engine (`workflows/publish-engine.yml`, KAN-836)
 
@@ -672,8 +752,11 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
 `../docs/desktop_application_auto_apply.md`). It runs
 `backend/app/scripts/publish_engine.py publish`.
 
-- **When.** A push to `main` that moves the engine pointer or
-  `backend/app/scripts/engine_min_app.txt`, and by hand from `main`
+- **When.** A push to `main` that moves the engine pointer, changes
+  `backend/app/scripts/engine_min_app.txt` or changes
+  `backend/app/scripts/publish_engine.py` (it decides the bytes signed: the
+  minify of 2026-11-28 reached no app until the next pointer move), and by
+  hand from `main`
   (`gh workflow run publish-engine.yml`). Never on a PR: whoever holds the
   key makes every app run what it signs, and a PR's run is the PR's code.
   A run whose engine is already last in `builds.json` at that min app
@@ -689,6 +772,20 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   engine older apps can't run: they keep the build before it. The workflow
   publishes only `main`'s engine, so a fix for older apps alone is a
   hand-run publish with its own `--engine` and `--min-app`.
+- **It publishes the engine minified, with its copyright notice first**
+  (2026-11-28). The submodule's `dist/engine.js` is the plain bundle, every
+  name kept. `publish_engine` minifies it with the store build's
+  esbuild (the workflow's `npm ci --prefix autofiller_extension/store`, pinned
+  by that lockfile, as the extension's own package is minified), with
+  `NOTICE` as esbuild's banner (`--banner=`, as `store/build.mjs` puts
+  `BANNER` first), runs one real call in Node (`FillEngine.call("textOf")`:
+  a check that the function exists passed a bundle that can't fill), and
+  signs that. Without the esbuild install the script stops before it signs.
+  esbuild and Node run with only `PATH` and `SYSTEMROOT` (`CHILD_ENV`): the step's
+  environment holds the signing key and the service key. A change to the
+  flags or the check is tested by `backend/tests/test_apply_engine.py`'s two
+  esbuild tests, which CI skips (no store install there), so run them on
+  your Mac. `NOTICE` names the same people as `BANNER`; a test checks it.
 - **It signs only a reviewed engine.** The pin step makes it the commit
   `main` records, and on the pointer's PR `ci.yml`'s `extension` job
   checked that this commit's `dist/` is what its `src/` builds.
@@ -699,15 +796,17 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   `publish_engine.APP_KEY` must read the key from there.
 - **Secrets:**
   - `APPLY_ENGINE_SIGNING_KEY`, the private key's PEM from `make-key`, is a
-    secret of the **`apply-engine` environment**, never a repo secret. The
+    secret of the **`auto-apply-desktop` environment**, which holds every
+    publish secret of the desktop app, never a repo secret. Infisical's
+    `workit-prod/auto-apply-desktop` sync writes it (`../docs/secrets.md`). The
     environment takes jobs from `main` only, so a workflow pushed to any
     other branch can't read it; a repo secret reaches every branch's
     workflows. A job that names an environment that doesn't exist makes it
     with no branch rule, so make the environment before the first run.
-  - `CF_API_SECRETS_JSON`: the step takes its `SUPABASE_URL` and
-    `SUPABASE_SERVICE_KEY`, so the build goes to the project the deployed
-    API reads, with no second copy of the service key. It masks the key it
-    takes out: GitHub masks only a secret's whole value.
+  - `API_SUPABASE_URL` and `API_SUPABASE_SERVICE_KEY`, the repo secrets
+    Infisical's `workit-prod/api` sync writes (`../docs/secrets.md`), so the
+    build goes to the project the deployed API reads, with no second copy of
+    the service key. The environment job reads repo secrets too.
   - `FILL_ENGINE_TOKEN`, for the submodule, as in `publish-extension.yml`.
     Without it the job fails at checkout.
 - **One run at a time** (group `publish-engine`): each run reads
@@ -726,17 +825,82 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
      A new key needs a new app: every installed app refuses its builds.
   2. The private `ApplyEngine` bucket: Supabase dashboard, Storage, New
      bucket, Public off.
-  3. The environment, then its secret:
-     `gh api -X PUT repos/workitjobs/workit/environments/apply-engine -F
+  3. The environment, then its secret (done 2026-11-26):
+     `gh api -X PUT repos/workitjobs/workit/environments/auto-apply-desktop -F
      'deployment_branch_policy[protected_branches]=false' -F
      'deployment_branch_policy[custom_branch_policies]=true'`, then
      `gh api -X POST
-     repos/workitjobs/workit/environments/apply-engine/deployment-branch-policies
-     -f name=main -f type=branch`, then `gh secret set
-     APPLY_ENGINE_SIGNING_KEY --env apply-engine --repo workitjobs/workit <
-     <file>`.
+     repos/workitjobs/workit/environments/auto-apply-desktop/deployment-branch-policies
+     -f name=main -f type=branch`. The secret comes from the Infisical
+     sync, never `gh secret set`.
   4. `gh workflow run publish-engine.yml --ref main`, then check its log for
      "Published".
+
+## Publish WorkIt Auto Apply (`workflows/publish-app.yml`, KAN-941, KAN-950)
+
+Builds a release of the Mac app from `main` on a GitHub-hosted Apple
+Silicon Mac, signs it with WorkIt's Developer ID, has Apple notarize it,
+signs it for Sparkle, and puts it in the R2 bucket `auto-apply-desktop`
+behind https://downloads.workitjobs.ai (W8 steps 2 and 4 of
+`../docs/desktop_application_auto_apply.md`). Every installed app reads the
+feed there, `appcast.xml`, and updates itself; the website's Download for
+Mac links `WorkIt-Auto-Apply.dmg`. How a person publishes:
+`apply-agent/docs/app-build.md`, Publish a release. The workflow's comments
+give each step's mechanism; these are its rules.
+
+- **A release is built and signed here only** (D32): the Developer ID
+  certificate, the notarization key and the update key live in the
+  environment, and the build is a clean checkout of `main`. The
+  certificate goes into a keychain the run makes, which only `codesign`
+  may use, on a runner thrown away after the job.
+- **Every installed app installs what it publishes,** at its next check
+  (at launch and each day), when the student quits, with no question.
+  Test `main`'s app on a Mac first.
+- **Three refusals guard every app.** A commit that isn't `main`'s newest:
+  a re-run of an old run would publish old code under a new build number.
+  A DMG with no notarization ticket (`publish_app.py`): macOS would block
+  it on every student's Mac. A build number that isn't higher than the
+  live feed's: every app would ignore it while the run passed (numbering:
+  `apply-agent/CLAUDE.md`, `CFBundleVersion`). To undo a bad build, revert
+  it on `main` and publish again.
+- **The feed goes last.** The build's own DMG, then the website's
+  `WorkIt-Auto-Apply.dmg`, then `appcast.xml`, so the feed only ever names
+  a DMG that is there. An R2 upload replaces a file whole or not at all,
+  so the workflow retries a dropped upload freely.
+- **A declined key stops the run at once, with its fix; a missed answer
+  is tried again.** Each step names the secret and what to do: a
+  certificate that isn't base64, a wrong `.p12` password, an expired or
+  revoked certificate, a notarization key Apple declines (401) or a
+  missing agreement (403), and a token R2 declines. A failure no try
+  again fixes is never retried. Tried again: an upload R2 dropped, a
+  timestamp Apple's server missed, a notarization whose connection
+  dropped, and a ticket not there yet to staple.
+- **After a failed run, start a new run** (`gh workflow run
+  publish-app.yml --ref main`): a re-run builds again, and is refused once
+  `main` has a newer commit. A run that failed after the website's DMG
+  leaves the website on the new build and the feed on the last one until
+  the next publish; any other failure leaves the live build as it was.
+- **Secrets,** of the `auto-apply-desktop` environment only (`main` only),
+  from Infisical's `workit-prod/auto-apply-desktop`
+  (`../docs/secrets.md`): the five `APPLE_*` keys (the Developer ID
+  certificate and its password, the notarization key, its ID and issuer),
+  `SPARKLE_PRIVATE_KEY`, and the three `R2_AUTO_APPLY_DESKTOP_*` keys of a
+  token that writes only this bucket.
+  Whoever can change a workflow on `main` can read them, so a workflow
+  change gets the same review as code.
+- **Time and cost.** `macos-15` has 3 M1 cores and 7 GB. The first run
+  (2026-11-27, before step 2) took 10 minutes 16 seconds: 9 minutes 58
+  seconds to build, then seconds to sign for Sparkle and to upload.
+  Apple's notarization adds a few minutes, not measured yet. The job's
+  timeout is 90 minutes, the notarize step's 45. The run takes one of the
+  organization's 5 macOS jobs (CI, the Apply jobs) and can queue behind
+  them. Free while the repo is public; once W0 makes Apply's repo private,
+  a Mac minute counts as about 10 of the plan's free minutes.
+- **Setup, once** (the user's steps): the bucket `auto-apply-desktop`, its
+  custom domain `downloads.workitjobs.ai`, the token, and the
+  `/auto-apply-desktop` sync to the environment (done 2026-11-26). Then,
+  for step 2, not done yet: the Apple enrollment and its five keys
+  (`../docs/secrets.md`, Load the Apple keys).
 
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 
