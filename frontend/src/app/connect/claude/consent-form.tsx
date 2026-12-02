@@ -3,7 +3,7 @@
 import { WarningCircleIcon } from "@phosphor-icons/react/ssr";
 import { useActionState, useState } from "react";
 
-import { BUTTON_SHAPE, BUTTON_SIZES } from "@/app/(home-new)/buttons";
+import { BUTTON_SHAPE, BUTTON_SIZES } from "@/app/(landing)/buttons";
 import { AuthSubmit } from "@/components/auth-submit";
 import { cn } from "@/lib/cn";
 

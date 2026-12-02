@@ -110,7 +110,7 @@ const LEVEL: Record<SceneId, number> = { one: 0, nine: 1, twentyFive: 2, fortyNi
 export default function AutoApplyVisual() {
   // The darker green: white on the brand green is 2.8:1.
   return (
-    <Story scenes={SCENES} rest="fortyNine" accent="bg-positive-ink" stageHeight={H}>
+    <Story scenes={SCENES} rest="fortyNine" accent="bg-gold-ink" stageHeight={H}>
       {(scene) => <Stage level={LEVEL[scene]} />}
     </Story>
   );
@@ -226,8 +226,8 @@ function Application({ live, style }: { live: boolean; style: React.CSSPropertie
   // window that is not live is already submitted.
   const [active, setActive] = React.useState(live ? -1 : COUNT + 1);
 
-  // One step at a time, so Pause Animations holds the form on its field
-  // and Play goes on from there.
+  // One step at a time, so a hidden tab holds the form on its field and
+  // goes on from there when it shows again.
   const held = useLoopsHeld();
   React.useEffect(() => {
     if (!live || held || active > COUNT) return;

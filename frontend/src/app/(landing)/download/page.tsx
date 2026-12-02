@@ -14,12 +14,12 @@ import { DESKTOP_DOWNLOAD_URL } from "@/lib/auto-apply-desktop";
 import { EXTENSION_INSTALL_URL } from "@/lib/autofill-extension";
 import { cn } from "@/lib/cn";
 
-import { BUTTON_SHAPE, BUTTON_SIZES, PrimaryButton, SecondaryButton } from "../../buttons";
-import { site } from "../../data";
-import { ClosingCta } from "../../closing-cta";
-import { FaqList } from "../../faq-list";
-import { backdrop, FEATURES } from "../../features/catalog";
-import { FeatureIcon } from "../../features/feature-icon";
+import { BUTTON_SHAPE, BUTTON_SIZES, PrimaryButton, SecondaryButton } from "../buttons";
+import { site } from "../data";
+import { ClosingCta } from "../closing-cta";
+import { FaqList } from "../faq-list";
+import { backdrop, FEATURES } from "../features/catalog";
+import { FeatureIcon } from "../features/feature-icon";
 import {
   CONTAINER,
   HERO_PILL,
@@ -30,15 +30,14 @@ import {
   StudioBox,
   studioGround,
   TYPE,
-} from "../../layout-parts";
+} from "../layout-parts";
 
 export const metadata: Metadata = {
   title: "Download",
   description: DESKTOP_DOWNLOAD_URL
     ? "Download WorkIt Auto Apply for Mac. It fills out the jobs in your Auto Apply queue in its own Chrome windows, and you press Submit on each one."
     : "WorkIt Auto Apply for Mac is coming soon. It will fill out the jobs in your Auto Apply queue in its own Chrome windows, and you press Submit on each one.",
-  alternates: { canonical: "/new/download" },
-  robots: { index: false, follow: false },
+  alternates: { canonical: "/download" },
 };
 
 const AUTO_APPLY = FEATURES["auto-apply"];
