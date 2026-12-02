@@ -384,7 +384,12 @@ docstring first.
     It is the website's modal menu: open, it holds the page, and the arrows
     stop at its last row.
   - Auto Apply's count on the rail is the window's (`RailCount`): what
-    waits on the student. The website's counts the queue.
+    waits on the student. The website's counts the queue. **Kept on
+    purpose** (2026-12-02, the user's call, after the design review): the
+    app fills the queue by itself, so the number that needs the student's
+    action is the forms held for them, as a mail app counts unread mail,
+    not all of it. The two badges still mean different things; making the
+    website's count what waits on the student too is open.
   - The window still scrolls its document (`scroll.ts`), so the bar sticks
     to the top; the website scrolls only its page.
 - `app.json` is written whole or not at all (`first_run._keep`, the one
