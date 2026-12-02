@@ -477,10 +477,15 @@ stand-in rail and bar, and the rest of W14 builds on it.
   object `{v: 1, type, ...its fields}`, exactly those keys, under 4096
   characters as JSON, from the main frame, on the website's own origin
   (WKFrameInfo's `securityOrigin`, never the web view's address: a frame of
-  another site inside the page has the page's address). Today `ready`,
-  `page` and `signed-out`, which only log. No type asks the app to act on
-  a run, a form, a file or this Mac, and none may: the website's origin
-  runs code the app doesn't vet. WebKit drops a body it can't copy (a
+  another site inside the page has the page's address). Today `ready`
+  (a full load) and `page` (each later move, the path only), `signed-out`
+  and `queue-changed` (the student's queue changed on WorkIt), which only
+  log. No type asks the app to act on a run, a form, a file or this Mac,
+  and none may: the website's origin runs code the app doesn't vet. So
+  `queue-changed` carries nothing: the app reads the queue from WorkIt
+  itself and its own rule decides what to start. The website's side is
+  the in-app mode's typed client (2026-12-02, the user's call that
+  messages only tell). WebKit drops a body it can't copy (a
   function in it) without a word.
 - **Where the page may go** (`decide`): the website's own origin stays;
   `/login` and `/signup` are caught (`on_signed_out`: Google refuses its

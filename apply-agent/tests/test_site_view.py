@@ -34,6 +34,7 @@ def test_each_message_type_is_taken_in_its_own_shape():
     assert read(GOOD, SITE, HOME, True)["path"] == "/home"
     assert read(json.dumps({"v": 1, "type": "page", "path": "/jobs?sort=match"}), SITE, HOME, True)["type"] == "page"
     assert read(json.dumps({"type": "signed-out", "v": 1}), SITE, HOME, True)["type"] == "signed-out"
+    assert read(json.dumps({"v": 1, "type": "queue-changed"}), SITE, HOME, True)["type"] == "queue-changed"
     live = Site.of("https://workitjobs.ai")
     assert read(GOOD, live, ("https", "workitjobs.ai", 0), True)  # WebKit says port 0 for the scheme's own
 
@@ -73,6 +74,7 @@ BAD = {
     "no such type": json.dumps({"v": 1, "type": "start", "path": "/x"}),
     "type of the object's own": json.dumps({"v": 1, "type": "__proto__", "path": "/x"}),
     "a field too many": json.dumps({"v": 1, "type": "ready", "path": "/x", "run": True}),
+    "a field on a type with none": json.dumps({"v": 1, "type": "queue-changed", "links": ["https://x.example"]}),
     "a field missing": json.dumps({"v": 1, "type": "ready"}),
     "path not text": json.dumps({"v": 1, "type": "ready", "path": 5}),
     "path to another host": json.dumps({"v": 1, "type": "ready", "path": "//evil.example/x"}),

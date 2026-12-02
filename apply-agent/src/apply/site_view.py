@@ -48,6 +48,9 @@ MESSAGES: dict[str, dict[str, str]] = {
     "ready": {"path": "path"},  # the website's in-the-app mode has drawn a page
     "page": {"path": "path"},  # the website moved to another page on its own (the rail follows)
     "signed-out": {},  # the website lost its session: the app hands it a new one
+    # The student's queue changed on WorkIt (queued, removed, Undo). The app reads the queue from WorkIt itself and its
+    # own rule decides what to start: the message carries nothing to act on.
+    "queue-changed": {},
 }
 # The website's own pages the web view never shows: the app signs in, in the default browser (D12).
 SIGN_IN_PATHS = ("/login", "/signup")
