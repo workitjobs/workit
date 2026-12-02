@@ -191,6 +191,15 @@ has neither.
   engine checkout, and always in the Student build, the engine is WorkIt's
   signed download, kept only in memory, and no engine file may be written
   (`docs/fill-engine.md`, "Where the bundle comes from").
+- **The website's pages load only in `apply.site_view`'s web view, never in
+  pywebview's** (D36, 2026-12-02): pywebview's bridge answers every frame
+  of its web view, from any origin, `_private` names too, and it can start
+  runs and press through the submit guards. The website's web view has one
+  handler, `workitApp`, which takes only typed facts from the website's own
+  page. A change to `site_view.py`, or anything that lets a page reach the
+  bridge, joins `tests/test_site_view_webkit.py`'s hostile pages and gets an
+  adversarial review before it merges, as the guards do (KAN-666;
+  `docs/apply-window.md`, "The website's pages").
 - **The Student build is always on the live WorkIt** (`workit.site`,
   2026-11-28). Only a Developer checkout reads the `APPLY_WORKIT_*`
   variables: the pin covers only the live hosts (D28), so another host named
@@ -220,7 +229,7 @@ this folder's `CLAUDE.md` for its area.
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
 - `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`, `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
 - `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_app.py`), changing what goes into the app, or launching and testing the built app.
-- `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt Auto Apply's window with no port (`apply app`, `app_window.py`), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
+- `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt Auto Apply's window with no port (`apply app`, `app_window.py`), the website's pages in the window (`site_view.py`, D36), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
 - `docs/plain-workers/guide.md`: `apply/plain/`, `worker_mode`, `--into`, or the worker extension; `docs/plain-workers/worker-extension-todo.md` for its store package and what is left.
 - `docs/plain-workers/PROTOCOL.md`: a message between Apply and the worker extension.
