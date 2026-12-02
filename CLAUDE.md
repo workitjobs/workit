@@ -383,7 +383,11 @@ with the failure it prevents.
   presses through one (the keep-alive's stay press, `keepalive.press`). A second reviewer tries to make the change send an
   application, and the PR merges only once each way they find is fixed. A
   new click path, or a new way a page can trick the guard, joins
-  `apply-agent/tests/test_submit_guard_hostile.py` in the same PR.
+  `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
+  holds for the website's web view in WorkIt Auto Apply's window
+  (`apply-agent/src/apply/site_view.py`, D36): the reviewer tries to make a
+  page reach the app's bridge, and a new way joins
+  `apply-agent/tests/test_site_view_webkit.py`.
 
 ## Agent skills
 

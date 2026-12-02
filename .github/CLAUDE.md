@@ -201,6 +201,12 @@ Plain-Worker step.
 **`test_submit_guard_hostile.py` runs in its own job, `apply-hostile`**, on a
 second runner beside `apply` (KAN-780, 2026-11-14), so a PR waits for the
 longer of the two, not their sum (the one job took 9 to 15 minutes).
+`apply-hostile` also runs `test_site_view_webkit.py` (D36, 2026-12-02): the
+website's web view in WebKit against its hostile pages, in a pywebview window
+of its own, about 11 s on a Mac. It needs a Mac's WebKit and a window, so it
+can't join `apply-fast`; its no-window half, `test_site_view.py`, does. Not yet
+seen on a runner: if a runner can't open a window, the step fails, never
+skips.
 **Its limit is 25 minutes** (KAN-780, 2026-11-10; raised from 15 on
 2026-11-11, to 35 on 2026-11-13, and back to 25 on 2026-11-14): the job took 16 to 20 minutes once the hostile pages'
 plain-Worker cases ran there (it was raised to 35 for that), about 6 after
@@ -212,7 +218,7 @@ limit too, so a hang fails in that step. But the steps' limits came to 38
 minutes under the job's 25, so the job's limit could stop a run whose every
 step was inside its own. **Since the split, every step of both jobs has a
 limit, setup included, and each job's limit is the sum of its steps'**
-(`apply` 34, `apply-hostile` 29): a hang fails in its own step, and the job's
+(`apply` 34, `apply-hostile` 32): a hang fails in its own step, and the job's
 limit never fires first. A step added to either job adds its limit to the
 job's.
 **CI does not run the other 28 test files**, which hold the Filler tests

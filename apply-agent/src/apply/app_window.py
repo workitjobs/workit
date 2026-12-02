@@ -42,7 +42,9 @@ port and no clicks. `send_links` writes them as one file in INBOX; the window ta
 goes, each is filled beside its forms (Dashboard.into), else it waits for the next run. Either way, Apply submits a
 form only once the student approves it (ADR 0006).
 
-pywebview gives the page every public method of Bridge, and nothing whose name starts with "_".
+pywebview gives the page every public method of Bridge, and nothing whose name starts with "_". That hides a name and
+never guards it: a page that posts to the jsBridge handler itself reaches `_private` names too, from any frame. So only
+the app's own page loads in this web view; the website's pages load in apply.site_view's (D36).
 """
 
 import atexit

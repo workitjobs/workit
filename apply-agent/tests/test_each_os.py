@@ -248,6 +248,15 @@ def test_off_the_mac_the_window_keeps_its_own_title_bar(system):
     assert window.events.before_show == []
 
 
+@pytest.mark.parametrize("system", ["win32", "linux"])
+def test_off_the_mac_the_websites_view_says_it_is_the_macs_only(system):
+    """Fault: a Mac's WebKit asked for on another OS (apply.site_view, D36), where the import fails with no reason."""
+    from apply import site_view
+
+    with pytest.raises(NotImplementedError, match="Mac only"):
+        site_view.attach(None, site_view.SiteView(site_view.Site.of("https://workitjobs.ai")), system=system)
+
+
 def test_the_bars_page_code_ships_no_comment():
     """Fault: a comment in it ships in the app: its placeholders keep the build's strip_js_comments.py from parsing it."""
     assert "//" not in title_bar.PAGE and "/*" not in title_bar.PAGE

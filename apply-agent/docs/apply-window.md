@@ -148,7 +148,14 @@ docstring first.
   does nothing: the window's own close ends the app.
 - pywebview gives the page every public method and attribute of
   `Bridge`, nested ones too, and nothing whose name starts with `_`. Keep
-  every reference the page must not call behind an underscore.
+  every reference the page must not call behind an underscore. **That hides
+  a name, it never guards it** (found 2026-12-02, the Option B gate): a
+  page that posts to `window.webkit.messageHandlers.jsBridge` itself reaches
+  any attribute by name, `_private` ones too (pywebview's `js_bridge_call`
+  skips no underscore), and pywebview registers that handler for every
+  frame of its web view, from any origin, and injects `window.pywebview`
+  after every navigation. So only the app's own page ever loads in the
+  app's web view: the website loads in `apply.site_view`'s (below).
 - What the window shows comes from one place, `Bridge._html`: the connect
   screen signed out (`sign_in_page`), first run (`first_run_page`) while
   `first_run.FirstRun.step()` isn't `READY`, else the student page
@@ -449,6 +456,85 @@ docstring first.
   that, and it moved the page's start from the queue: two tests failed
   unseen from 2026-11-16 to 2026-11-26. Give each new method its answer
   in the test, of the type the real `Bridge` returns.
+
+## The website's pages (Option B, D36, W14)
+
+`src/apply/site_view.py`, the gate of W14 (2026-12-02): the website's own
+pages in WorkIt Auto Apply's window, in a web view that can't reach the
+app's bridge. Read the module's docstring first. Not wired into
+`apply app` yet: `tools/site_view_try.py` shows it in a window with a
+stand-in rail and bar, and the rest of W14 builds on it.
+
+- **A second WKWebView of its own** (`SiteView`, `attach`): its own
+  configuration and user content controller, no user script, and one
+  message handler, `workitApp`. Its data store is in memory only
+  (`nonPersistentDataStore`): no session of the website's is written to
+  disk, nothing is shared with the app's page, and the app hands it a
+  session at each launch (W14's web session). Its user agent ends in
+  `WorkItAutoApply/1`, so the website can draw its in-the-app mode on the
+  first paint.
+- **`workitApp` takes facts, never orders** (`read`, `MESSAGES`): a plain
+  object `{v: 1, type, ...its fields}`, exactly those keys, under 4096
+  characters as JSON, from the main frame, on the website's own origin
+  (WKFrameInfo's `securityOrigin`, never the web view's address: a frame of
+  another site inside the page has the page's address). Today `ready`,
+  `page` and `signed-out`, which only log. No type asks the app to act on
+  a run, a form, a file or this Mac, and none may: the website's origin
+  runs code the app doesn't vet. WebKit drops a body it can't copy (a
+  function in it) without a word.
+- **Where the page may go** (`decide`): the website's own origin stays;
+  `/login` and `/signup` are caught (`on_signed_out`: Google refuses its
+  sign-in in an app's web view, and the app hands the web view its
+  session); another site's `http`, `https` or `mailto` opens in the default
+  browser, at most once a second; anything else (data:, blob:, file:,
+  about:, the app's own `workit-auto-apply:`) never loads as the page. A
+  frame inside the page may load the web's own schemes: it never reaches
+  `workitApp`. WebKit asks the policy again on each redirect, so a
+  website link that redirects to another site (`/connect/claude/add` to
+  claude.ai) opens in the browser and the page stays; a request of the
+  page's in flight at that moment fails ("Load failed"), as in a browser.
+  No new window ever opens: `window.open` and `target="_blank"` give no
+  web view (one would take this one's configuration and handler); a page
+  of the website's own loads in place, another site's goes to the browser.
+- **What the web view does itself:** a file box opens an `NSOpenPanel`
+  sheet (only for the website's own page), a download the website's page
+  asks for (Download PDF's blob link with a name, a response marked as an
+  attachment) goes into the Downloads folder under a name no file there
+  has (`file_name`), and only the website's own files and blobs are saved
+  (`may_save`: never a data: file or another site's, which a frame of
+  another site could use to fill the folder), Cmd+R reloads it and Cmd+[ and Cmd+] go back and
+  forward while it has the focus, and a trackpad swipe does too. An
+  uploaded resume's Download is a link to Supabase Storage, another
+  origin: it opens in the default browser, which saves it.
+- **Where it sits: option (a), the app draws the rail and the bar** and
+  this web view fills the page area under the bar and right of the rail
+  (`attach`'s `left` and `top`). The window's content view becomes a frame
+  holding the app's web view and this one; `SiteView.cover` raises the
+  app's page over it while a menu or dialog of the app's is open (the
+  app's page is clear where the website shows). Why (a): the app's chrome
+  never reloads between the website's pages and the app's own screens; the
+  Mac's bar (`title_bar`, the window's drag) stays the app's, so
+  `workitApp` needs no message to move the window; the app draws its run's
+  status itself; and a page can't draw anything in the bar or the rail
+  that looks like the app's. Its cost: the rail and bar move into
+  `frontend/src/shared-ui` so both apps draw the same, the app's menus,
+  dialogs and toasts call `cover`, and the website's in-the-app mode draws
+  no shell of its own.
+- **Every callback runs on a thread of its own** (`SiteView._later`), in
+  order: a callback that waited on the window (pywebview's `evaluate_js`)
+  held the main thread waiting for itself, and the window never drew. The
+  delegate fails closed: a navigation or message its code couldn't read is
+  refused, and says why on stdout.
+- **A window that isn't on screen draws no new frames**: its page reports
+  `visibilityState` hidden, and an entrance animation stops where it was (the
+  sign-in page's form, in the try-out). Check a page's look with the window
+  in front.
+- Tests: `tests/test_site_view.py` (no window, CI's fast list) and
+  `tests/test_site_view_webkit.py` (a Mac, in `apply-hostile`): hostile
+  pages that try every way to the bridge, in every kind of frame, and each
+  test names the fault it alone catches (a fault run, 2026-12-02, put each
+  one in). **A change to `site_view.py` or to what reaches the bridge gets
+  an adversarial review before it merges** (root `CLAUDE.md`, KAN-666).
 
 ## Rehearsal records
 
