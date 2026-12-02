@@ -374,7 +374,7 @@ export async function getJobListing(
     // production's data cache is off (frontend/open-next.config.ts). Since
     // the job page has a loading.tsx, a prefetch of a job link runs its
     // generateMetadata, which reads this, so job links prefetch on hover only
-    // (components/hover-prefetch-link.tsx, KAN-916): prefetched in view, one
+    // (components/intent-link.tsx, KAN-916): prefetched in view, one
     // Jobs page of 50 cards cost about 100 API calls (KAN-368).
     const res = await apiGet(`/jobs/${encodeURIComponent(id)}`);
     if (res.status === 404) return { job: null, error: null };

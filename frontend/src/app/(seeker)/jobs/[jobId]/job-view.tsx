@@ -6,7 +6,7 @@ import { JOB_CARD_IN_PANEL, JobDetailHeader } from "@/components/job-detail/job-
 import { AskScoutButton } from "@/components/scout/scout-buttons";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { buttonClasses } from "@/components/ui/button";
-import { HoverPrefetchLink } from "@/components/hover-prefetch-link";
+import IntentLink from "@/components/intent-link";
 import { Card } from "@/components/ui/card";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { listBuiltResumes } from "@/lib/built-resume-actions";
@@ -166,17 +166,17 @@ export function JobViewActions({ view, job }: { view: JobView; job: JobListing }
         data-phone-first
         className="contents max-md:flex max-md:basis-full max-md:flex-wrap max-md:gap-2 max-md:*:grow"
       >
-        {/* Prefetched on hover only (components/hover-prefetch-link.tsx):
+        {/* Prefetched on intent only (components/intent-link.tsx):
             Tailor's metadata reads GET /jobs/{id}, and in view this link
             was prefetched twice per open job, two reads of a job the page
             had just read (KAN-916). */}
-        <HoverPrefetchLink
+        <IntentLink
           href={`/jobs/${encodeURIComponent(job.id)}/tailor`}
           className={buttonClasses({ variant: "secondary", size: "sm", className: "shrink-0" })}
         >
           <TailorIcon className="size-4" />
           <TailorLabel jobId={job.id} tailored={tailored} />
-        </HoverPrefetchLink>
+        </IntentLink>
       </div>
       {/* One Apply where auto apply can fill the form (Greenhouse for now):
           Auto Apply, with Apply Manually under its arrow

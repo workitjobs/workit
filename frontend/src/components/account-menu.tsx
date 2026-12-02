@@ -1,7 +1,7 @@
 "use client";
 
 import { SignInIcon } from "@phosphor-icons/react/ssr";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import type { ReactNode } from "react";
 
 import { Avatar } from "@/components/avatar";

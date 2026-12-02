@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import type { ComponentProps } from "react";
 
 import { rememberReturnTo } from "../jobs/[jobId]/page-actions";

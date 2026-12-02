@@ -1,6 +1,7 @@
 "use client";
 
-import Link, { useLinkStatus } from "next/link";
+import { useLinkStatus } from "next/link";
+import Link from "@/components/intent-link";
 import { usePathname } from "next/navigation";
 import {
   useEffect,

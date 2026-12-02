@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useRef, useState, type ChangeEvent } from "react";
 
 import { PendingResumeCard, ResumeRow, type RowPick } from "@/components/resume-row";

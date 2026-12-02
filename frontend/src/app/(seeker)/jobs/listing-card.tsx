@@ -2,7 +2,7 @@ import { CloudSlashIcon } from "@phosphor-icons/react/ssr";
 
 import { TailorIcon } from "@/components/icons";
 import { AutoApplyChip } from "@/components/auto-apply-chip";
-import { HoverPrefetchLink } from "@/components/hover-prefetch-link";
+import IntentLink from "@/components/intent-link";
 import { TailoredChip } from "@/components/tailored-chip";
 import { JobPostingCard, NOT_LISTED } from "@/components/job-posting-card";
 import { AskScoutButton } from "@/components/scout/scout-buttons";
@@ -161,16 +161,16 @@ export function ListingCard({
       actions={
         <>
           <div className="contents @max-xl:flex @max-xl:basis-full @max-xl:flex-wrap @max-xl:gap-2 @max-xl:*:grow">
-            {/* On hover only, as the title (components/hover-prefetch-link):
+            {/* On intent only, as every signed-in link (components/intent-link):
                 Tailor's metadata reads GET /jobs/{id}, so five cards in
                 view cost five API calls on every filter change (KAN-916). */}
-            <HoverPrefetchLink
+            <IntentLink
               href={`/jobs/${encodeURIComponent(job.id)}/tailor`}
               className={buttonClasses({ variant: "secondary", size: "sm" })}
             >
               <TailorIcon className="size-4" />
               {tailored ? "Tailored Resume" : "Tailor My Resume"}
-            </HoverPrefetchLink>
+            </IntentLink>
           </div>
 
           {/* The job posting page's own dialog (KAN-290): which resume to

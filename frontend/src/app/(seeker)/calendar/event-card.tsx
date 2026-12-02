@@ -2,7 +2,7 @@
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { differenceInCalendarDays, parseISO } from "date-fns";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useState, type ReactNode } from "react";
 
 import { ListChecksIcon } from "@phosphor-icons/react/ssr";

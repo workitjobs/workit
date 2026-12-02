@@ -2,7 +2,7 @@
 
 import { ListChecksIcon } from "@phosphor-icons/react/ssr";
 import { format, formatDistanceToNowStrict } from "date-fns";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 

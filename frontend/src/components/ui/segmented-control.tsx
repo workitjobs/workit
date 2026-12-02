@@ -2,7 +2,7 @@
 
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { isPlainClick, useShallowPush } from "@/components/shallow-routing";
