@@ -548,6 +548,11 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         assert rail(page, "Experiences").get_attribute("aria-current") == "page"
         page.evaluate("window.workitSitePage('/jobs/12')")  # a job's page, from a link on the website's: still its own
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Jobs')", timeout=5000)
+        page.evaluate("window.workitSitePage('/resumes')")
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Documents')", timeout=5000)
+        page.evaluate("window.workitSitePage('/jobs?sort=match&job_type=internship')")  # the filters in the address
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Jobs')", timeout=5000)
+        assert rail(page, "Jobs").get_attribute("aria-current") == "page"
         page.evaluate("window.workitSitePage('/auto-apply')")  # the website's Queue tab: the window's own Queue
         page.wait_for_function("!document.documentElement.hasAttribute('data-site')", timeout=5000)
         assert page.locator("header").inner_text().startswith("Auto Apply") and calls[-1] == ["hide_site"]

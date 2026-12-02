@@ -168,8 +168,13 @@ export function App({ bridge }: { bridge: Bridge }) {
       })
       .catch((e: Error) => setToast(e.message));
   };
-  // The website moved on its own: to a page the window draws itself, which it then shows, or to another of its own.
-  sitePage.current = (path) => (OWN_PAGES.includes(path) ? go(path) : setSitePath(path));
+  // The website moved on its own: to a page the window draws itself, which it then shows, or to another of its own. The
+  // web view says the path with its query (the Jobs page writes its filters into it), which names no row: the bar
+  // read "WorkIt" and no row lit (2026-12-02).
+  sitePage.current = (moved) => {
+    const path = moved.split(/[?#]/)[0];
+    return OWN_PAGES.includes(path) ? go(moved) : setSitePath(path);
+  };
   // The website's rail and its rows (shared-ui/shell.tsx's seekerRail), with the window's count on Auto Apply: what
   // waits on the student there; and To-dos for a developer.
   const rail: SidebarNavGroup[] = seekerRail({ inbox: false, calendar: false }).map((group) => ({
