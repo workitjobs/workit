@@ -71,10 +71,20 @@ shared file imports from its own `node_modules` (`resolve.dedupe`,
 `tsconfig.json` paths) and built the same page with `frontend/node_modules`
 moved away, as CI's job installs it.
 
-**Next.** The parts on Base UI (Button, Checkbox, the segmented control,
-tooltips and menus, the selection bar), which bring `@base-ui/react`,
-`class-variance-authority` and their license texts into the app; then
-icons; then the screens rebuilt from the shared parts. The
+**Built too (2026-12-01, third round).** The parts on Base UI: `Button`,
+`Checkbox`, `Tooltip`, `Tip`, the dropdown menu, the selection bar,
+`SegmentedToggle` and `TabButtons`. A part with a Next.js link is split:
+`ButtonLink`, `SegmentedLinks` and `TabLinks` stay in the website, built
+from the shared part's exports. The window has Base UI and
+`class-variance-authority` at the website's versions, and two checks: its
+`npm test` bundles every shared file with the window's packages alone,
+and its build fails on a shipped package with no license text
+(`window/licenses.json`, tied to the notices by a test). No window page
+uses a Base UI part yet, so the app ships none of it.
+
+**Next.** Icons (step 3), then the screens rebuilt from the shared parts:
+the Auto Apply page first (its behaviour on branch
+`claude/desktop-auto-apply-80cac4`), with its look from these parts. The
 `redesign/*` branches (2026-11-24: the window on the kit's Button,
 `tailwind-merge` and Base UI) never merged, and the window on `main`
 diverged since: take what they settled (the 16px root, the kit's Button

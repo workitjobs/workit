@@ -434,9 +434,10 @@ hand first (decision e above); the lint names each one.
    is wrong, the token mapping in `globals.css` is wrong — fix it there and
    every component benefits.
 5. **Don't hand-edit `src/components/shadcn/*`** unless you accept that the file
-   is now forked and `add` will clobber it. `table.tsx` there is a re-export
-   of `src/shared-ui/table.tsx` (KAN-944, which WorkIt Auto Apply's window
-   draws too): never `add` it again.
+   is now forked and `add` will clobber it. `table.tsx`, `checkbox.tsx`,
+   `tooltip.tsx` and `dropdown-menu.tsx` there are re-exports of
+   `src/shared-ui/` (KAN-944, which WorkIt Auto Apply's window draws too):
+   never `add` them again; change the shared copy.
 6. **Adding a design token?** Add it to `src/shared-ui/tokens.css` (the
    website and WorkIt Auto Apply's window both import it, KAN-944) _and_ to
    the lists in `src/lib/cn.ts`.

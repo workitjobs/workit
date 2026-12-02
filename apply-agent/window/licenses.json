@@ -1,0 +1,8 @@
+{
+  "@phosphor-icons/react": "Phosphor-LICENSE.txt",
+  "clsx": "clsx-LICENSE.txt",
+  "react": "React-LICENSE.txt",
+  "react-dom": "React-LICENSE.txt",
+  "scheduler": "React-LICENSE.txt",
+  "tailwind-merge": "tailwind-merge-LICENSE.txt"
+}

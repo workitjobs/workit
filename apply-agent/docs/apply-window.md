@@ -1044,7 +1044,10 @@ for a student, not from `dashboard_page.py`.
   draw is imported from `frontend/src/shared-ui/` (the Apply tab's AI
   usage warning is its `Notice`), never copied into `src/`. A package a
   shared part imports joins the window in four places
-  (`frontend/src/shared-ui/CLAUDE.md`, Rules). The page
+  (`frontend/src/shared-ui/CLAUDE.md`, Rules). `npm test` ends with
+  `scripts/shared-check.mjs` (every shared file bundles with this
+  folder's packages alone), and the build fails on a shipped package
+  that `licenses.json` doesn't name. The page
   follows `frontend/docs/design.md`: the type scale's `text-*` tokens, its
   radii and shadows, no hex, px or arbitrary value. Its own tokens are
   `--container-window` (its column) and `--color-updates-tint` (a logo

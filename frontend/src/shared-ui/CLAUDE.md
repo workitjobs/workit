@@ -11,9 +11,18 @@ both. It holds the design tokens (`tokens.css`), the class helper
 (`cn.ts`), the match tiers (`match.ts`), the text roles and the page
 table's classes (`text-roles.ts`, `fill-page.ts`), and the parts that
 need only React: `Notice`, `EmptyState`, `Card`, `MatchBadge`, shadcn's
-table cells (`table.tsx`) and the group heading (`table-group.tsx`).
-Next: the parts on Base UI (Button, Checkbox, the segmented control,
-tooltips and menus), then icons, then the larger parts.
+table cells (`table.tsx`) and the group heading (`table-group.tsx`); and
+the parts on Base UI: `Button`, `Checkbox`, `Tooltip` and `Tip`, the
+dropdown menu, the selection bar, `SegmentedToggle` and `TabButtons`.
+Next: icons, then the larger parts.
+
+**A part with a Next.js link is split** (2026-12-01): the part and its
+look are here, and its link version stays in the website, built from
+what this file exports: `ButtonLink` (`components/ui/button.tsx`, from
+`buttonClasses`), `SegmentedLinks` (`components/ui/segmented-control.tsx`,
+from `TRACK`, `SIZES`, `itemClass` and `Thumb`) and `TabLinks`
+(`components/ui/tabs.tsx`, from `tabClasses` and `TabLabel`). Each of
+those website files re-exports the rest, so no import changed.
 
 It sits inside `frontend/`, not at the repo's top, on purpose
 (2026-12-01). The website's build reads no file above `frontend/`:
@@ -47,14 +56,25 @@ window reaches in here instead.
   1. the window's `package.json`, **at the version the website's lockfile
      holds** (a shared helper runs the same code in both apps:
      `tailwind-merge` is pinned at 3.6.0 in both);
-  2. `SHARED_PACKAGES` in the window's `vite.config.ts` (`resolve.dedupe`,
-     so it comes from the window's `node_modules`: from here it resolved to
-     `frontend/node_modules`, a second React);
-  3. `paths` in the window's `tsconfig.json`, for its types;
-  4. a `Hand` entry in `apply-agent/scripts/third_party_notices.py` and its
-     license text in `apply-agent/legal/licenses/`, since the app ships it.
-  Then build the window with `frontend/node_modules` moved away: the page
-  must come out the same (checked 2026-12-01).
+  2. the window's `shared-packages.json` (`resolve.dedupe` in its
+     `vite.config.ts`, so it comes from the window's `node_modules`: from
+     here it resolved to `frontend/node_modules`, a second React);
+  3. `paths` in the window's `tsconfig.json`, for its types (the window's
+     type check covers every file here, with its own TypeScript 7);
+  4. once a window page ships it: its license text in
+     `apply-agent/legal/licenses/`, its file in the window's
+     `licenses.json`, and a `Hand` entry in
+     `apply-agent/scripts/third_party_notices.py`.
+  **Two checks hold this.** The window's `npm test` runs
+  `scripts/shared-check.mjs`, which bundles every file here with the
+  window's packages alone and fails on one taken from anywhere else (CI's
+  job has no `frontend/node_modules`). The window's build fails when the
+  page ships a package `licenses.json` doesn't name, and
+  `tests/test_third_party_notices.py` when a file there has no `Hand`
+  entry. Base UI brings eight packages (`@base-ui/utils`, four
+  `@floating-ui/*`, `reselect`, `use-sync-external-store`, and
+  `class-variance-authority` for Button): the first window page that
+  uses a Base UI part adds their license texts, as the build will say.
 - **A change here rebuilds the window's page.** Run `npm run build` in
   `apply-agent/window/` and commit `apply-agent/src/apply/student_page/index.html`
   in the same PR. CI's `apply-window` job runs on a change here
@@ -70,7 +90,9 @@ window reaches in here instead.
 joined classes before). Its four pages drew pixel for pixel the same
 after the swap. Its `theme.css` names this folder's `.ts` and `.tsx`
 files as a Tailwind `@source`, or a class only a shared part uses would
-draw nothing. The Apply tab's AI usage warning is the shared `Notice`.
+draw nothing; so the page carries every shared part's classes, used or
+not (about 50 KB of its 787 KB). The Apply tab's AI usage warning is the
+shared `Notice`.
 
 ## `tokens.css`
 
