@@ -92,9 +92,11 @@ def supabase(monkeypatch):
 
 
 def _signed_in(account=None, session="session-1"):
+    """Signed in with the app's own session: whether a session is the app's is tests/test_web_view_session.py's."""
     account = account or _account()
     app.dependency_overrides[get_current_account] = lambda: account
     app.dependency_overrides[apply_app._session_id] = lambda: session
+    app.dependency_overrides[apply_app._app_session] = lambda: session
 
 
 def _publish(client, bundle=BUNDLE, min_app="0.1.0"):

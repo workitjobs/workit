@@ -1,18 +1,18 @@
 "use client";
 
-import { CaretDownIcon } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 
 import { SelectField } from "@/components/ui/select-field";
 import { cn } from "@/lib/cn";
 import type { ScrapeHealth } from "@/lib/fill-health";
-import { systemName } from "@/lib/scrape-status";
+import { dayLabel, systemName } from "@/lib/scrape-status";
 
+import { Key } from "../day-columns";
 import { count } from "../format";
 import { SCRAPE_SECTIONS } from "../pages";
 import { Panel, TD } from "../panel";
+import { ExpandButton } from "../show-more";
 import { bySort, type Sort, SortHeads } from "../sort-heads";
-import { Key } from "../day-columns";
 
 /** The systems the first card shows before its arrow opens the rest. */
 const FIRST = 5;
@@ -44,7 +44,9 @@ type SortKey = (typeof COLUMNS)[number]["key"];
  * by colour alone. Each row is a button that filters Board Reads to its
  * system, and a second press clears it. It lifts under the pointer because
  * it acts: the rows lifted before they did anything, which a design review
- * found promised a click that did nothing. The card shows the five largest
+ * found promised a click that did nothing. No line says so: a sentence
+ * telling the admin to select a system sat over the card until KAN-1010,
+ * and the lift and the pressed state say it. The card shows the five largest
  * until Show All opens the rest. Bars, never a donut: 13 systems are
  * compared, and a donut's slices cannot be.
  *
@@ -83,25 +85,15 @@ export function ReadsExplorer({
         section={SCRAPE_SECTIONS.systems}
         action={
           more > 0 && (
-            <button
-              type="button"
-              onClick={() => setOpen(!open)}
-              aria-expanded={open}
-              className="text-label text-ink-muted hover:text-ink focus-visible:ring-brand-ring rounded-control flex items-center gap-1.5 px-2 py-1 focus-visible:ring-2 focus-visible:outline-none"
-            >
-              {open ? "Show Fewer" : `Show All ${systems.length}`}
-              <CaretDownIcon
-                size={16}
-                aria-hidden
-                className={cn("transition-transform", open && "rotate-180")}
-              />
-            </button>
+            <ExpandButton
+              open={open}
+              onToggle={() => setOpen(!open)}
+              closed={`Show All ${systems.length}`}
+              opened="Show Fewer"
+            />
           )
         }
       >
-        <p className="text-note text-ink-meta mb-3">
-          Select a hiring system to filter Board Reads below.
-        </p>
         <ul className="grid gap-3 @3xl/main:grid-cols-2">
           {listed.map((s) => {
             const picked = s.ats === system;
@@ -113,9 +105,9 @@ export function ReadsExplorer({
                   onClick={() => setSystem(picked ? ALL : s.ats)}
                   className={cn(
                     "rounded-control focus-visible:ring-brand-ring w-full border px-3.5 py-3 text-left transition duration-150 focus-visible:ring-2 focus-visible:outline-none",
-                    // A shadow at rest, as every box on the page has, and WorkIt's lift
+                    // Flat at rest, as every box on the page is, and WorkIt's lift
                     // (--shadow-lift, for a card that is one target) under the pointer.
-                    "shadow-card hover:shadow-lift motion-safe:hover:-translate-y-0.5",
+                    "hover:shadow-lift motion-safe:hover:-translate-y-0.5",
                     picked
                       ? "border-brand bg-brand-tint"
                       : "border-border-surface bg-panel hover:border-ink-meta",
@@ -149,7 +141,8 @@ export function ReadsExplorer({
       </Panel>
 
       <Panel section={SCRAPE_SECTIONS.reads} bodyClassName="p-0">
-        <div className="border-border-subtle flex flex-wrap items-end gap-4 border-b px-5 py-4">
+        {/* Two equal columns on a phone: four fields at their own widths stacked ragged. */}
+        <div className="border-border-subtle flex flex-wrap items-end gap-4 border-b px-5 py-4 max-sm:grid max-sm:grid-cols-2 max-sm:gap-3">
           <SelectField
             id="reads-system"
             label="Hiring System"
@@ -159,7 +152,7 @@ export function ReadsExplorer({
               { value: ALL, label: "All Hiring Systems" },
               ...systems.map((s) => ({ value: s.ats, label: systemName(s.ats) })),
             ]}
-            className="w-56"
+            className="w-56 max-sm:w-full"
           />
           <SelectField
             id="reads-result"
@@ -167,16 +160,19 @@ export function ReadsExplorer({
             value={result}
             onValueChange={setResult}
             options={RESULTS}
-            className="w-56"
+            className="w-56 max-sm:w-full"
           />
-          <p className="text-note text-ink-meta ml-auto pb-2" aria-live="polite">
+          <p
+            className="text-note text-ink-meta ml-auto pb-2 max-sm:col-span-2 max-sm:ml-0 max-sm:pb-0"
+            aria-live="polite"
+          >
             Showing {shown.length} of {rows.length} rows
           </p>
         </div>
         {shown.length === 0 ? (
           <p className="text-body text-ink-muted p-5">
             {rows.length === 0
-              ? "No board was read in this period. Move the period back, or pick a longer one."
+              ? "No board was read in this period. Pick a longer one."
               : "No board reads match these filters."}
           </p>
         ) : (
@@ -193,14 +189,13 @@ export function ReadsExplorer({
                     key={`${r.day}:${r.ats}`}
                     className="border-border-subtle text-ink border-b last:border-b-0"
                   >
-                    <td className={cn(TD, "whitespace-nowrap")}>{r.day}</td>
+                    <td className={cn(TD, "whitespace-nowrap")}>{dayLabel(r.day)}</td>
                     <td className={cn(TD, "font-medium")}>{systemName(r.ats)}</td>
                     <td className={cn(TD, "text-right tabular-nums")}>{count(r.done)}</td>
                     <td className={cn(TD, "text-right tabular-nums")}>
+                      {/* Red text, never a pill: a pill per row made the column a stripe of alarms. */}
                       {r.failed > 0 ? (
-                        <span className="bg-danger-tint text-danger rounded-full px-2 py-0.5 font-medium">
-                          {count(r.failed)}
-                        </span>
+                        <span className="text-danger font-medium">{count(r.failed)}</span>
                       ) : (
                         0
                       )}

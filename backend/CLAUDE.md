@@ -271,8 +271,11 @@ module docstring has the steps.
   `resumes.get_supabase` and `sent_resumes.get_supabase` for resume routes
   (`tests/test_sent_resumes.py`'s `storage` fixture is the pattern),
   `app_sign_in.get_supabase` and `app_sign_in._verify` for desktop sign-in
-  (`tests/test_app_sign_in.py`), and `apply_app.get_supabase` for engine
-  download (`tests/test_apply_engine.py`). Without the patch, tests hit
+  and the web view's session (`tests/test_app_sign_in.py`,
+  `tests/test_web_view_session.py`, which also swaps
+  `apply_app.decode_access_token` to read a test token's `session_id`),
+  and `apply_app.get_supabase` for engine download
+  (`tests/test_apply_engine.py`, which stands in `_app_session`). Without the patch, tests hit
   real Supabase.
 - **A test that calls a model route swaps the model with
   `tests/fake_models.py`'s `use(fake)`**, which overrides all three
@@ -435,7 +438,9 @@ Find files with a directory listing; these are the rules for where code goes.
   nearest app version at or below the app's (`engine_builds.newest_fit`),
   encrypted with AES-GCM under a key for this account, this Supabase
   session (the token's `session_id`) and this download, and `POST
-  /apply-app/engine-key` makes that key again for two minutes. The key is
+  /apply-app/engine-key` makes that key again for two minutes. Both take
+  only a session WorkIt made for the app itself (`app_sessions`, Auth
+  below), never the web view's or a browser's. The key is
   an HMAC under a key derived from `SUPABASE_SERVICE_KEY`, so no key is
   stored and both instances make the same one, with no new setting. The
   builds live in the private `ApplyEngine` Storage bucket (made in the
@@ -2552,6 +2557,18 @@ why each rule exists.
   refresh tokens, so two holders sign each other out). The code's answer
   says `paste` only for `deps.is_admin`: a student's page shows no code,
   so nobody can be talked into sending one.
+- **WorkIt keeps every session it makes, and only the app's downloads the
+  Fill engine** (D28, D36; `../docs/auth.md`, "WorkIt Auto Apply's web
+  view"): each trade keeps the new session's `session_id` in
+  `app_sessions` with its kind, `app` or `web_view`, and the engine's two
+  routes and `POST /apply-app/web-view-code` take only an `app` session
+  of the token's account (`apply_app._app_session`, 401 otherwise: the
+  app reads it as a login to redo). The app's web view gets its own
+  session from a one-time code the app asks for (60 seconds, 30 an hour),
+  traded by the website's `/app-session` route on its server through
+  `POST /apply-app/web-view-session`; a web view session can't start an
+  app sign-in (403). A session WorkIt didn't make (any browser's) is on
+  no row, so it downloads nothing either.
 - **Signup goes through `POST /auth/signup`, never `supabase.auth.signUp()`**,
   so the account type lands in `app_metadata` (only the service-role key can
   write it). If any profile write fails, the route deletes the auth user it

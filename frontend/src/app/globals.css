@@ -244,9 +244,7 @@ body {
  * this rule is the only way it learns which shell it is holding.
  *
  * The design kit grounds on --color-app, the same #fcfcfc as the canvas, so
- * the default above is already right for it. The auth screens paint a sky
- * over the canvas (components/skyline.tsx) and say so with data-skyline; the
- * rule after these two gives them its white top. The two
+ * the default above is already right for it. The two
  * signed-in shells are the ones that diverge: they paint their pages with
  * --background, which is white, while the canvas underneath stayed grey.
  * Rubber-band a trackpad there and a grey band opened up — under the bar going
@@ -267,12 +265,6 @@ body:has([data-shell]) {
 body:has([data-shell="seeker"]),
 body:has([data-shell="company"]) {
   background: var(--color-app);
-}
-
-/* The auth screens' sky is white overhead, so a bounce past their top opens
- * white rather than a grey band over it. */
-body:has([data-skyline]) {
-  background: var(--color-panel);
 }
 
 /* The marketing pages' headline face, Plus Jakarta Sans (app/fonts.ts):

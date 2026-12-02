@@ -19,6 +19,14 @@ access token lasts about one hour; `call` refreshes it at Supabase Auth when
 it expires, and saves the new refresh token (Supabase rotates it on each
 use). A lock file stops two processes from using one refresh token.
 
+The window's web view shows the website's own pages (D36) with a session of
+its own, never Apply's: `web_view_link` asks WorkIt for a one-time code with
+Apply's session and puts it in the address the web view loads, and the
+website's `/app-session` trades it for a new session on its server. WorkIt
+keeps which sessions are Apply's own, and only those download the Fill engine
+(D28): the web view's traffic is not pinned (`../docs/auth.md`, "WorkIt Auto
+Apply's web view").
+
 The API checks the bearer token itself (`backend/app/deps.py`,
 `security.py`): the token's signature, audience and issuer, then the
 account row.
@@ -68,7 +76,7 @@ from enum import StrEnum
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from apply import build, locks
 from apply.home import HOME
@@ -90,6 +98,8 @@ REPORT_TIMEOUT = 120  # seconds: a report's screenshots are megabytes on a home 
 USER_AGENT = "WorkIt-Apply/1"
 # The page's link, as `apply login` may get it pasted in place of the code (`frontend/src/app/app-sign-in/`).
 APP_LINK = "workit-auto-apply://"
+# The website's route that signs the web view in (`frontend/src/app/app-session/`, D36).
+WEB_VIEW_PAGE = "/app-session"
 # This process's access token for each WorkIt (its Supabase URL) and when it expires, shared by every client in
 # the process, so a run refreshes once an hour, not once for each of its clients. Never on disk.
 _ACCESS: dict[str, tuple[str, float]] = {}
@@ -434,6 +444,18 @@ class WorkIt:
             self._save(answer)
         self._account = None
         return self.me()
+
+    def web_view_link(self, page: str = "/home") -> str:
+        """The address that signs the window's web view in to the website and opens `page`, a path there (D36).
+        Its one-time code comes from `POST /apply-app/web-view-code`, asked with Apply's own session over the
+        pinned connection, and goes in the address's fragment, which the web view never sends to a server. The
+        website's /app-session trades it on its server for a session of the web view's own: never Apply's, which
+        Supabase's rotating refresh token would sign out, and never one that downloads the Fill engine (D28).
+        The code works once, for 60 seconds, so ask for a new address each time and load it at once with the web
+        view's own load: a link or a script on a page gets a refusal from /app-session. A login from before WorkIt
+        kept Apply's sessions is refused with a 401, which `call` raises as LoginExpired: sign in again."""
+        code = self.call("POST", "/apply-app/web-view-code")["code"]
+        return f"{self.site.web}{WEB_VIEW_PAGE}#{urlencode({'code': code, 'next': page})}"
 
     def sign_out(self) -> None:
         """End this login: its session at Supabase Auth (this one only, scope=local), then the keychain's item and

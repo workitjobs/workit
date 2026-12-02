@@ -28,12 +28,24 @@ const boards = (failing: number) => ({
   oldest_pending_at: null,
 });
 
-test("the status is red when no board was read in 24 hours", () => {
-  const never = statusOf({ boards: boards(0), systems: [system(null)] }, NOW);
+test("a scheduled worker is red when no board was read in 24 hours", () => {
+  const never = statusOf({ boards: boards(0), systems: [system(null)] }, NOW, true);
   assert.equal(never.level, "red");
-  const old = statusOf({ boards: boards(0), systems: [system("2026-11-15T02:46:00Z")] }, NOW);
+  const old = statusOf({ boards: boards(0), systems: [system("2026-11-15T02:46:00Z")] }, NOW, true);
   assert.equal(old.level, "red");
   assert.match(old.reason, /4 days ago/);
+});
+
+test("a worker that is not scheduled is grey, never red, when it has not read", () => {
+  const old = statusOf(
+    { boards: boards(0), systems: [system("2026-11-15T02:46:00Z")] },
+    NOW,
+    false,
+  );
+  assert.equal(old.level, "none");
+  assert.equal(old.title, "Not Scheduled");
+  assert.match(old.reason, /4 days ago/);
+  assert.equal(statusOf({ boards: boards(0), systems: [system(null)] }, NOW, false).level, "none");
 });
 
 test("the status is amber when more than 5% of boards are failing, else green", () => {

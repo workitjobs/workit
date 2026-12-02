@@ -135,3 +135,17 @@ export function reportsQuery(params: ListParams): string {
   query.set("offset", String((page - 1) * PAGE_SIZE));
   return `?${query}`;
 }
+
+/**
+ * GET /admin/fill-reports's query for one status's count (KAN-1010): the
+ * page's job system, engine version and group, that status in place of the
+ * page's own, and one row, since the page reads only the answer's `total`.
+ * Fill Reports' summary card counts New, Triaged and Fixed with three.
+ */
+export function countQuery(params: ListParams, status: ReportStatus): string {
+  const query = filters({ ...params, status });
+  const signature = signatureOf(params.signature);
+  if (signature) query.set("signature", signature);
+  query.set("limit", "1");
+  return `?${query}`;
+}

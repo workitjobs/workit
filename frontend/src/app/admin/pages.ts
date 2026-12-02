@@ -7,9 +7,10 @@ import {
 
 /**
  * The admin pages and each page's sections (KAN-879), in one place: the
- * sidebar draws a link per page and, under it, a link per section, and each
- * page gives its sections these ids, so a section link always has its
- * target. A section's `label` is also its card's title on the page.
+ * sidebar draws a link per page, and each page gives its cards these
+ * sections' ids and titles (`Panel`), so an address with a fragment
+ * (`#board-reads`) lands on its card. A section's `label` is its card's
+ * title. The sidebar listed each page's sections under it until KAN-1010.
  *
  * This file is not a client file on purpose: the pages (server) and the
  * sidebar (client) both read it, and a server file that reads a value from
@@ -26,6 +27,7 @@ export type AdminSection = {
 export const SCRAPE_SECTIONS = {
   status: { id: "status", label: "Status" },
   perDay: { id: "reads-per-day", label: "Board Reads per Day" },
+  failedPerDay: { id: "failed-per-day", label: "Failed Reads per Day" },
   attention: { id: "needs-attention", label: "Needs Attention" },
   systems: { id: "hiring-systems", label: "Boards by Hiring System" },
   reads: { id: "board-reads", label: "Board Reads" },
@@ -46,49 +48,45 @@ export const READING_SECTIONS = {
 } as const satisfies Record<string, AdminSection>;
 
 export const REPORT_SECTIONS = {
+  summary: { id: "summary", label: "Summary" },
   groups: { id: "groups", label: "Groups" },
   reports: { id: "reports", label: "Reports" },
 } as const satisfies Record<string, AdminSection>;
 
-/** The admin pages, in the sidebar's order. A new admin page joins this list, with its sections. */
+/** The admin pages, in the sidebar's order. A new admin page joins this list, and its sections a list above. */
 export const ADMIN_PAGES = [
   {
     href: "/admin/scrape-health",
     label: "Scrape Health",
     icon: PulseIcon,
-    sections: Object.values(SCRAPE_SECTIONS),
   },
   {
     href: "/admin/fill-health",
     label: "Fill Health",
     icon: HeartbeatIcon,
-    sections: Object.values(FILL_SECTIONS),
   },
   {
     href: "/admin/resume-reading",
     label: "Resume Reading",
     icon: FileMagnifyingGlassIcon,
-    sections: Object.values(READING_SECTIONS),
   },
   {
     href: "/admin/fill-reports",
     label: "Fill Reports",
     icon: BugBeetleIcon,
-    sections: Object.values(REPORT_SECTIONS),
   },
 ] as const satisfies readonly {
   href: string;
   label: string;
   icon: typeof PulseIcon;
-  sections: readonly AdminSection[];
 }[];
 
-/** Where a section stops when its link scrolls to it: 24px under the top, the page's own top padding. */
+/** Where a card stops when an address's fragment scrolls to it: 24px under the top, the page's own top padding. */
 export const SECTION_TARGET = "scroll-mt-6";
 /**
  * The same for a page's first section, which sits under the page's title
- * row: 192px, more than that row's height at any width the links show at,
- * so the link shows the page from its top, the title and its controls
- * included. At 24px the title row was scrolled out of view.
+ * row: 192px, more than that row's height, so the page shows from its
+ * top, the title and its controls included. At 24px the title row was
+ * scrolled out of view.
  */
 export const FIRST_SECTION_TARGET = "scroll-mt-48";
