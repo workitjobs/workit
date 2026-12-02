@@ -566,9 +566,24 @@ for a student, not from `dashboard_page.py`.
     Filters, All Filters (the three as chips, in a panel under its round
     button rather than a dialog) and, in List View, Table Settings (Group
     By Status, Match or None, kept in `apply.queue-group-by`).
-  - **The table is Up Next's**: a select box on every row and in the head,
-    Job ruled off from the rest, Status, Resume, Match (the website's
-    match badge), Date Added and ⋯; a head over each group with its caret
+  - **Copy the website's markup, never redraw it by eye** (2026-12-01).
+    The window can't import the website's components (another build, no
+    shadcn), so a part is ported from its source class for class: the
+    element tree, every class, and the shared parts it uses (shadcn's
+    `TableHead`/`TableCell`, `text-roles.ts`, `fill-page.ts`). The first
+    redrawn table put the select box in a 56px column of its own, with
+    14px text and an 8px-round logo; the website has it in the Job cell,
+    12px from a 4px-round logo, at 12px and 13px. **Then measure both**:
+    one script reads the same boxes on workitjobs.ai (in Chrome) and on the
+    window's page (Playwright, at the same table width): row and head
+    heights, the box's size, corners and edge, the gaps from box to logo
+    to title, font sizes and colours, filter and search sizes, and each
+    column's start. A port is done when they match; after this port every
+    one did, to 2px from a narrower table.
+  - **The table is Up Next's**: a select box on every row and in the head
+    (the website's 16px box, `PickBox`, in the Job cell), Job ruled off
+    from the rest, Status, Resume, Match (the website's match badge), Date
+    Added and ⋯; a head over each group with its caret
     that folds it, its glyph and count, and Remove All on Posting Closed.
     Its groups are the run's (Needs You, Ready to Submit, Filling, Queued,
     Posting Closed), finer than the website's In Progress and Queued: the

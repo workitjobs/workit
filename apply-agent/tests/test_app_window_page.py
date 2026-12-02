@@ -592,7 +592,7 @@ def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initial
                                    && !i.className.includes('opacity-0'))""", timeout=5000)
         page.wait_for_function("document.images.length === 1", timeout=5000)  # Beta's failed Brandfetch icon: gone
         beta = page.locator("tr", has_text="Analyst")
-        assert beta.locator("span[aria-hidden]").first.inner_text() == "B"  # its logo's tile
+        assert beta.locator("span[aria-hidden].font-semibold").inner_text() == "B"  # its logo's tile
         browser.close()
 
 
@@ -660,7 +660,7 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         # A group's jobs, each as its company, its posting's link and where that opens: Grid View's cards, or the
         # table's rows (the queued jobs, under the cards).
         rows = """name => [...document.querySelectorAll(`ul[aria-label="${name}"] > li, tbody[aria-label="${name}"] tr:has(a)`)].map(
-                    row => [row.querySelector('p.text-detail').textContent, row.querySelector('a').href,
+                    row => [row.querySelector('p.text-detail, p.text-note').textContent, row.querySelector('a').href,
                             row.querySelector('a').target])"""
         link = "https://jobs.lever.co/{}/1".format
         # What waits on the student comes first, in sight as the window opens here.

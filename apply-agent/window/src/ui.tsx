@@ -223,7 +223,8 @@ const SQUARE = { min: 0.8, max: 1.25 };
 // The company's real logo, as the website's CompanyLogo draws it: the first source that loads (logo.ts), with the
 // initials under it until it shows. A source that fails moves on to the next, then to the initials alone, so a
 // broken image never shows. Brandfetch's client id is put in at build time (vite.config.ts).
-export function Logo({ company, src = {}, size = "lg" }: { company: string; src?: LogoFields; size?: keyof typeof SIZES }) {
+// `square`: a table row's, which the website draws with 4px corners (CompanyLogo's `rounded`).
+export function Logo({ company, src = {}, size = "lg", square: corner = false }: { company: string; src?: LogoFields; size?: keyof typeof SIZES; square?: boolean }) {
   const sources = logoSources(src, __BRANDFETCH_CLIENT_ID__);
   const key = sources.join(" ");
   // Kept against the list they were for, so a tile reused for another company starts again.
@@ -236,7 +237,8 @@ export function Logo({ company, src = {}, size = "lg" }: { company: string; src?
     <span
       aria-hidden
       className={cx(
-        "relative grid shrink-0 place-items-center overflow-hidden rounded-control font-semibold",
+        "relative grid shrink-0 place-items-center overflow-hidden font-semibold",
+        corner ? "rounded" : "rounded-control",
         SIZES[size],
         square == null ? TINTS[sum % TINTS.length] : "bg-panel",
       )}
@@ -248,7 +250,8 @@ export function Logo({ company, src = {}, size = "lg" }: { company: string; src?
           src={url}
           alt=""
           className={cx(
-            "absolute inset-0 size-full rounded-control",
+            "absolute inset-0 size-full",
+            corner ? "rounded" : "rounded-control",
             square ? "object-cover" : "border border-border object-contain p-[10%]",
             square == null && "opacity-0",
           )}

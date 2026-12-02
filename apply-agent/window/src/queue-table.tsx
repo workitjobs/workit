@@ -135,6 +135,9 @@ function sectionsOf(rows: Row[], by: GroupBy): Section[] {
   return all.filter((s) => s.rows.length);
 }
 
+// The website's three field filters are 144px at least (queue-filters.tsx's `min-w-36`), on the button itself.
+const FIELD = "min-w-36 [&>button]:w-full";
+
 // The filter row (queue-filters.tsx's second row): Sort, Status, Company and Match, Clear Filters, then All Filters
 // and, in List View, Table Settings. While rows are picked, their bar takes its place (`selection`).
 export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroupBy, selection }: {
@@ -161,13 +164,13 @@ export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroup
           ))
         }
       </Facet>
-      <Facet label="Status" Icon={RadioButtonIcon} count={filters.kinds.length}>
+      <Facet label="Status" Icon={RadioButtonIcon} count={filters.kinds.length} className={FIELD}>
         {() => <Ticks options={KINDS.map((k) => ({ value: k.kind, label: k.label, Icon: k.Icon, ink: k.ink }))} values={filters.kinds} set={(kinds) => set({ ...filters, kinds: kinds as Kind[] })} />}
       </Facet>
-      <Facet label="Company" Icon={BuildingsIcon} count={filters.companies.length}>
+      <Facet label="Company" Icon={BuildingsIcon} count={filters.companies.length} className={FIELD}>
         {() => <Companies companies={companies} values={filters.companies} set={(companies) => set({ ...filters, companies })} />}
       </Facet>
-      <Facet label="Match" Icon={TargetIcon} count={filters.match.length}>
+      <Facet label="Match" Icon={TargetIcon} count={filters.match.length} className={FIELD}>
         {() => <Ticks options={MATCH_KEYS.map((key) => ({ value: key, label: key, ink: BANDS.find((b) => b.label === key)?.ink ?? "text-ink-faint", dot: true }))} values={filters.match} set={(match) => set({ ...filters, match })} />}
       </Facet>
       {isFiltered(filters) && (
@@ -339,100 +342,144 @@ export function useEnding(fail: Acts["fail"]) {
 }
 export type Ending = ReturnType<typeof useEnding>;
 
-const TH = "h-11 px-4 text-note font-medium text-ink-meta";
-const TD = "px-4 py-3";
-const COLS = 7;
+// The website's table, class for class (shadcn/table.tsx's TableHead and TableCell, activity-list.tsx's TH and TD,
+// text-roles.ts's columnHeader and tableCell, fill-page.ts's STICKY_TH, queue-table.tsx's COLUMNS and ROLE_FROZEN):
+// copied, never redrawn by eye. The first cut was redrawn: a select box in a 56px column of its own, 14px text and an
+// 8px-round logo, where the website has the box in the Job cell 12px from a 4px-round logo, and 12px and 13px text.
+const TH = "h-10 px-4 text-left align-middle whitespace-nowrap text-note font-medium text-ink-meta shadow-[inset_0_-1px_0_var(--color-border-subtle)]";
+const TD = "px-4 py-3 align-middle whitespace-nowrap text-note text-ink";
+// The Job column's edge, as the website's frozen column draws it.
+const EDGE = "relative after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border-surface";
+const COLS = 6;
 
-// Up Next's table: a select box on every row, Job (ruled off from the rest, as the website's frozen column), Status,
-// Resume, Match, Date Added and ⋯; a group head over each group, whose caret folds it, with Remove All on Posting
-// Closed's.
+// The website's select box (shadcn/checkbox.tsx): 16px, 4px corners, an ink-meta edge, the brand's fill with a white
+// check when on. A real checkbox under it, so it is one to the keyboard and to a screen reader.
+export function PickBox({ label, checked, mixed, onChange }: { label: string; checked: boolean; mixed?: boolean; onChange: () => void }) {
+  return (
+    <span className="relative grid size-4 shrink-0 place-items-center">
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        ref={(box) => void (box && (box.indeterminate = !!mixed && !checked))}
+        onChange={onChange}
+        className="peer size-4 cursor-pointer appearance-none rounded-[4px] border border-ink-meta bg-panel transition-colors outline-none checked:border-brand checked:bg-brand indeterminate:border-brand indeterminate:bg-brand focus-visible:ring-3 focus-visible:ring-brand/50"
+      />
+      <CheckIcon aria-hidden weight="bold" className="pointer-events-none absolute size-3 text-on-brand opacity-0 peer-checked:opacity-100" />
+      <span aria-hidden className="pointer-events-none absolute h-0.5 w-2 rounded-full bg-on-brand opacity-0 peer-indeterminate:opacity-100" />
+    </span>
+  );
+}
+
+// Up Next's table: Job (its select box, logo, title and company, ruled off from the rest), Status, Resume, Match, Date
+// Added and ⋯; a group head over each group, whose caret folds it, with Remove All on Posting Closed's.
 export function Table({ rows, groupBy, picked, setPicked, acts, loading }: { rows: Row[]; groupBy: GroupBy; picked: Set<string>; setPicked: (picked: Set<string>) => void; acts: Acts; loading?: boolean }) {
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const all = rows.length > 0 && rows.every((r) => picked.has(r.key));
+  const some = rows.some((r) => picked.has(r.key));
   const pick = (keys: string[], on: boolean) => {
     const next = new Set(picked);
     keys.forEach((k) => (on ? next.add(k) : next.delete(k)));
     setPicked(next);
   };
   return (
-    <div className="overflow-x-auto rounded-card border border-border-surface bg-panel">
-      <table className="w-full min-w-[47rem] table-fixed border-collapse">
-        <thead>
-          <tr className="border-b border-border-subtle">
-            <th className={cx(TH, "w-14 pr-0 text-left")}>
-              {rows.length > 0 && <input type="checkbox" aria-label="Select all" checked={all} onChange={() => pick(rows.map((r) => r.key), !all)} className="size-4 cursor-pointer align-middle accent-brand" />}
-            </th>
-            <th className={cx(TH, "border-r border-border-subtle text-left")}>Job</th>
-            <th className={cx(TH, "w-64 text-left")}>Status</th>
-            <th className={cx(TH, "w-40 text-center")}>Resume</th>
-            <th className={cx(TH, "w-24 text-center")}>Match</th>
-            <th className={cx(TH, "w-28 text-left")}>Date Added</th>
-            <th className={cx(TH, "w-14")}>
-              <span className="sr-only">More</span>
-            </th>
-          </tr>
-        </thead>
-        {sectionsOf(rows, groupBy).map((s) => {
-          const open = !folded.has(s.key);
-          return (
-            <tbody key={s.key} aria-label={s.label ?? undefined}>
-              {s.label && (
-                <tr className="border-b border-border-subtle bg-well/50">
-                  <td colSpan={COLS} className="px-4 py-2">
-                    <div className="flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        onClick={() => setFolded((f) => (f.has(s.key) ? new Set([...f].filter((k) => k !== s.key)) : new Set([...f, s.key])))}
-                        className="group/fold flex cursor-pointer items-center gap-2 rounded-xs"
-                      >
-                        <CaretDownIcon className={cx("size-3.5 text-ink-meta transition-[transform,color] duration-150 group-hover/fold:text-ink", !open && "-rotate-90")} />
-                        {s.Icon && <s.Icon className={cx("size-4 shrink-0", s.ink)} />}
-                        <span className="text-label font-semibold text-ink">{s.label}</span>
-                        <span className="text-note text-ink-meta tabular-nums">{s.rows.length}</span>
-                      </button>
-                      {s.key === "closed" && (
-                        <Button tone="quiet" size="sm" className="-my-1 hover:text-danger" onClick={() => acts.remove(s.rows)}>
-                          Remove All
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              )}
-              {open && s.rows.map((row) => <TableRow key={row.key} row={row} on={picked.has(row.key)} pick={(on) => pick([row.key], on)} acts={acts} />)}
-            </tbody>
-          );
-        })}
-        {loading && (
-          <tbody>
+    <div className="overflow-hidden rounded-card border border-border-surface bg-panel shadow-panel">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[60rem] table-fixed caption-bottom">
+          <thead>
             <tr>
-              <td colSpan={COLS} role="status" className={cx(TD, "animate-pulse text-ink-meta")}>
-                Reading your Auto Apply queue…
-              </td>
+              <th className={cx(TH, EDGE)}>
+                <span className="flex items-center gap-3">
+                  {/* As the website's: a press picks every row, or unpicks while any is picked. */}
+                  <PickBox label={some ? "Unselect All" : "Select All"} checked={all} mixed={some} onChange={() => (some ? setPicked(new Set()) : pick(rows.map((r) => r.key), true))} />
+                  Job
+                </span>
+              </th>
+              <th className={cx(TH, "w-60")}>Status</th>
+              <th className={cx(TH, "w-52 text-center")}>Resume</th>
+              <th className={cx(TH, "w-24 text-center")}>Match</th>
+              <th className={cx(TH, "w-28")}>Date Added</th>
+              <th className={cx(TH, "w-14 text-center")}>
+                <span className="sr-only">More</span>
+              </th>
             </tr>
-          </tbody>
-        )}
-      </table>
+          </thead>
+          {sectionsOf(rows, groupBy).map((s) => {
+            const open = !folded.has(s.key);
+            return (
+              <tbody key={s.key} aria-label={s.label ?? undefined}>
+                {s.label && (
+                  // components/table-group.tsx's GroupHeadingRow.
+                  <tr className="border-b border-border-subtle bg-well/50">
+                    <td colSpan={COLS} className="px-4 py-2 align-middle">
+                      <div className="flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          aria-expanded={open}
+                          onClick={() => setFolded((f) => (f.has(s.key) ? new Set([...f].filter((k) => k !== s.key)) : new Set([...f, s.key])))}
+                          className="group/fold flex cursor-pointer items-center gap-2 rounded-xs focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
+                        >
+                          <CaretDownIcon className={cx("size-3.5 text-ink-meta transition-[transform,color] duration-150 group-hover/fold:text-ink", !open && "-rotate-90")} />
+                          <span className="text-label font-semibold text-ink">{s.label}</span>
+                          <span className="text-note text-ink-meta tabular-nums">{s.rows.length}</span>
+                        </button>
+                        {s.key === "closed" && (
+                          // The website's `section` button: text only.
+                          <button type="button" className="cursor-pointer rounded-xs text-label text-ink-muted hover:text-danger" onClick={() => acts.remove(s.rows)}>
+                            Remove All
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                {open && s.rows.map((row) => <TableRow key={row.key} row={row} on={picked.has(row.key)} pick={(on) => pick([row.key], on)} acts={acts} />)}
+              </tbody>
+            );
+          })}
+          {loading && (
+            <tbody>
+              <tr>
+                <td colSpan={COLS} role="status" className={cx(TD, "animate-pulse text-ink-meta")}>
+                  Reading your Auto Apply queue…
+                </td>
+              </tr>
+            </tbody>
+          )}
+        </table>
+      </div>
     </div>
   );
 }
 
 function TableRow({ row, on, pick, acts }: { row: Row; on: boolean; pick: (on: boolean) => void; acts: Acts }) {
   const ending = useEnding(acts.fail);
+  const title = row.role || row.company;
   return (
     <>
-      <tr className={cx("border-b border-border-subtle last:border-0", on && "bg-brand-tint/40")}>
-        <td className={cx(TD, "pr-0")}>
-          <input type="checkbox" aria-label={`Select ${nameOf(row)}`} checked={on} onChange={() => pick(!on)} className="size-4 cursor-pointer align-middle accent-brand" />
+      {/* A row opens nothing, so it takes no hover tint (the website's rows that open nothing); a picked one the
+          brand's tint (fill-page.ts's rowFill). */}
+      <tr className={cx("border-b border-border-subtle transition-colors last:border-0", on && "bg-brand-tint")}>
+        <td className={cx(TD, EDGE)}>
+          <div className="flex min-w-0 items-center gap-3">
+            <PickBox label={`Select ${nameOf(row)}`} checked={on} onChange={() => pick(!on)} />
+            <Logo company={row.company} src={row.source} size="md" square />
+            <div className="min-w-0">
+              {row.link ? (
+                <a href={row.link} target="_blank" rel="noreferrer noopener" className="block rounded-xs text-label font-semibold wrap-break-word whitespace-normal text-ink transition-colors duration-150 hover:text-brand">
+                  {title}
+                </a>
+              ) : (
+                <p className="text-label font-semibold wrap-break-word whitespace-normal text-ink">{title}</p>
+              )}
+              {row.role && <p className="truncate text-note text-ink-meta">{row.company}</p>}
+            </div>
+          </div>
         </td>
-        <td className={cx(TD, "border-r border-border-subtle")}>
-          <JobName row={row} />
-        </td>
-        <td className={TD}>
+        <td className={cx(TD, "overflow-hidden")}>
           <Status row={row} acts={acts} step={ending.step} />
         </td>
-        <td className={cx(TD, "text-center")}>
+        <td className={cx(TD, "overflow-hidden text-center")}>
           <Resume row={row} />
         </td>
         <td className={cx(TD, "text-center")}>{row.match == null ? <None /> : <MatchBadge score={row.match} />}</td>
@@ -443,7 +490,7 @@ function TableRow({ row, on, pick, acts }: { row: Row; on: boolean; pick: (on: b
       </tr>
       {ending.step === "asking" && (
         <tr className="border-b border-border-subtle">
-          <td colSpan={COLS} className="px-4 pt-1 pb-3">
+          <td colSpan={COLS} className="px-4 pt-1 pb-3 text-body whitespace-normal">
             <StopAsk row={row} acts={acts} ending={ending} />
           </td>
         </tr>
@@ -511,8 +558,8 @@ export function Status({ row, acts, step, plain }: { row: Row; acts: Acts; step:
   const k = KIND[row.kind];
   if (!k.word)
     return row.fromQueue ? null : (
-      <span className="inline-flex max-w-full items-center gap-1.5 text-ink-meta">
-        <ClockIcon aria-hidden className="size-4 shrink-0" />
+      <span className="inline-flex max-w-full items-center gap-1.5 font-medium text-ink-meta">
+        <ClockIcon aria-hidden className="size-3.5 shrink-0" />
         <span className="truncate">{row.words}</span>
       </span>
     );
@@ -520,17 +567,19 @@ export function Status({ row, acts, step, plain }: { row: Row; acts: Acts; step:
   const act = plain ? undefined : row.opens ? () => acts.open(row.key) : row.job && acts.look ? () => acts.look!(row.job!) : undefined;
   const words = (
     <>
-      <k.Icon aria-hidden weight="bold" className="size-4 shrink-0" />
-      <span className="shrink-0 font-medium">{row.job?.status === "checking" ? "Checking" : k.word}</span>
-      {detail && <span className="truncate text-ink-meta">· {detail}</span>}
+      <k.Icon aria-hidden className="size-3.5 shrink-0" />
+      <span className="shrink-0">{row.job?.status === "checking" ? "Checking" : k.word}</span>
+      {detail && <span className="truncate font-normal text-ink-meta">· {detail}</span>}
     </>
   );
+  // The website's status (queue-table.tsx's Status): a 12px word in its colour with its glyph; one that acts
+  // underlines under the pointer.
   return act ? (
-    <button type="button" onClick={act} aria-label={`${row.opens ?? "Watch"}: ${nameOf(row)}`} className={cx("-mx-2 inline-flex max-w-[calc(100%+1rem)] cursor-pointer items-center gap-1.5 rounded-control px-2 py-1 hover:bg-hover", k.ink)}>
+    <button type="button" onClick={act} aria-label={`${row.opens ?? "Watch"}: ${nameOf(row)}`} className={cx("inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-note font-medium underline-offset-2 hover:underline", k.ink)}>
       {words}
     </button>
   ) : (
-    <span className={cx("inline-flex max-w-full items-center gap-1.5", k.ink)}>{words}</span>
+    <span className={cx("inline-flex max-w-full items-center gap-1.5 text-note font-medium", k.ink)}>{words}</span>
   );
 }
 
