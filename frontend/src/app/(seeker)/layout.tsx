@@ -8,7 +8,9 @@ import { RailSidebarProvider } from "@/components/app-sidebar";
 import { SidebarInset, SidebarTrigger } from "@/components/shadcn/sidebar";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { ShallowRouting } from "@/components/shallow-routing";
+import { AppModeProvider } from "@/components/workit-app";
 import { getCurrentAccount, getSessionUser } from "@/lib/session";
+import { getAppMode } from "@/lib/workit-app-server";
 
 import { SeekerAccount } from "./account-status";
 import { BAR_ICON, BAR_TITLE } from "./bar";
@@ -86,6 +88,14 @@ import { SeekerSidebar } from "./seeker-sidebar";
  * PAGES BREAK ON @container/main, the width they actually get, never the
  * window's: Scout's panel takes room beside the page when open, and the page
  * fits itself to what is left.
+ *
+ * IN WORKIT AUTO APPLY'S WINDOW (D36, lib/workit-app.ts) the shell reads the
+ * mode from the request and hands it to the rail, the page and the modal
+ * (AppModeProvider, around each, so the shell's markup keeps its shape).
+ * With `WorkItFrame/embedded` the app draws the rail and the bar itself, so
+ * the shell leaves out both and draws the page alone; the bar's title stays
+ * for screen readers, since on a section's own page it is the h1. Outside
+ * the app nothing here changes.
  */
 
 /** The bar's Scout button is archived (2026-11-01). Scout stays: Fill With
@@ -116,6 +126,20 @@ export default async function AppLayout({
   // /auth/me, so the check never waits on the API.
   if (!(await getSessionUser())) redirect("/login");
 
+  // Null in a browser. It only hides and reroutes (lib/workit-app.ts).
+  const mode = await getAppMode();
+  const embedded = mode?.frame === "embedded";
+
+  const title = (
+    <BarTitle
+      home={
+        <Suspense fallback={<Skeleton aria-hidden="true" className="h-8 w-64 max-w-full" />}>
+          <HomeTitle />
+        </Suspense>
+      }
+    />
+  );
+
   return (
     /* h-svh makes this row the window, so the only thing left to scroll is
        the page panel: a min-height would hand the scroll back to the
@@ -142,56 +166,55 @@ export default async function AppLayout({
         Skip to Content
       </a>
 
-      <SeekerSidebar
-        queueBadge={
-          <Suspense fallback={null}>
-            <QueueCount />
-          </Suspense>
-        }
-      />
+      {!embedded && (
+        <AppModeProvider mode={mode}>
+          <SeekerSidebar
+            queueBadge={
+              <Suspense fallback={null}>
+                <QueueCount />
+              </Suspense>
+            }
+          />
+        </AppModeProvider>
+      )}
 
       {/* The bar and the page. */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 64px with its rule, the rail's logo header's height. The rule stops
             at the rail's edge, which runs the window's full height: the
             logo header has no rule, since one there crossed that edge in a
-            "+" (2026-11-03). */}
-        <header className="bg-panel border-border-surface flex h-16 shrink-0 items-center gap-3 border-b px-3 sm:gap-4 sm:px-4">
-          {/* The rail is always open from md, so the toggle only opens the
+            "+" (2026-11-03). Embedded in the app, the app's own bar shows
+            the title, and this one is the page's h1 for a screen reader. */}
+        {embedded ? (
+          <div className="sr-only">{title}</div>
+        ) : (
+          <header className="bg-panel border-border-surface flex h-16 shrink-0 items-center gap-3 border-b px-3 sm:gap-4 sm:px-4">
+            {/* The rail is always open from md, so the toggle only opens the
               phone's sheet. Named here, since shadcn's own name is "Toggle
               Sidebar". No logo beside it: the sheet's header shows the logo,
               and the bar's room on a phone goes to the bell (KAN-570). */}
-          <SidebarTrigger
-            aria-label="Open Menu"
-            className="text-ink hover:bg-well size-10 shrink-0 rounded-full md:hidden [&_svg]:size-4"
-          />
-
-          <div className="min-w-0 flex-1 md:pl-2 lg:pl-4">
-            <BarTitle
-              home={
-                <Suspense
-                  fallback={<Skeleton aria-hidden="true" className="h-8 w-64 max-w-full" />}
-                >
-                  <HomeTitle />
-                </Suspense>
-              }
+            <SidebarTrigger
+              aria-label="Open Menu"
+              className="text-ink hover:bg-well size-10 shrink-0 rounded-full md:hidden [&_svg]:size-4"
             />
-          </div>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {SCOUT_LAUNCHER_LIVE && <ScoutLauncher className={BAR_ICON} />}
+            <div className="min-w-0 flex-1 md:pl-2 lg:pl-4">{title}</div>
 
-            <SeekerNotificationsBell className={BAR_ICON} />
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              {SCOUT_LAUNCHER_LIVE && <ScoutLauncher className={BAR_ICON} />}
 
-            {/* Streamed: it waits on the API, and nothing else in the bar or
+              <SeekerNotificationsBell className={BAR_ICON} />
+
+              {/* Streamed: it waits on the API, and nothing else in the bar or
                 the page should wait with it. The fallback holds the photo's
                 40px and, from lg, the name and email's two lines, so the bar
                 doesn't shift when they land. */}
-            <Suspense fallback={<AccountSkeleton />}>
-              <SeekerAccount />
-            </Suspense>
-          </div>
-        </header>
+              <Suspense fallback={<AccountSkeleton />}>
+                <SeekerAccount />
+              </Suspense>
+            </div>
+          </header>
+        )}
 
         {/* min-h-0 because a flex item will not shrink below its content by
             default, which would push the column past h-svh and hand the
@@ -252,7 +275,9 @@ export default async function AppLayout({
                       display: contents leaves no box, so the page is still the
                       container's flex child. */}
                   <Suspense fallback={null}>
-                    <div className="contents">{children}</div>
+                    <div className="contents">
+                      <AppModeProvider mode={mode}>{children}</AppModeProvider>
+                    </div>
                   </Suspense>
                 </ShallowRouting>
               </ProfileCacheProvider>
@@ -263,7 +288,7 @@ export default async function AppLayout({
           <ScrollMemory />
           <ScoutPanel />
         </div>
-        {modal}
+        <AppModeProvider mode={mode}>{modal}</AppModeProvider>
       </div>
     </RailSidebarProvider>
   );

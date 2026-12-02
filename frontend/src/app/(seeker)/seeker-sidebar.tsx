@@ -14,6 +14,7 @@ import { LightningRoundedIcon } from "@/components/custom-icons";
 import type { ReactNode } from "react";
 
 import { AppSidebar, type SidebarNavGroup } from "@/components/app-sidebar";
+import { showAppQueue, useAppMode } from "@/components/workit-app";
 
 import { CALENDAR_LIVE } from "./calendar/live";
 import { INBOX_LIVE } from "./inbox/live";
@@ -118,6 +119,10 @@ const GROUPS: SidebarNavGroup[] = [
  * card: upload a resume, add a photo), removed on 2026-11-30 at the team's
  * call. A student with no resume is still sent to upload one where it matters,
  * by the Jobs page's bank prompt (./jobs/bank-prompt.tsx).
+ *
+ * In WorkIt Auto Apply's window (D36) the Auto Apply row shows the app's own
+ * queue (`queue/show`, lib/workit-app.ts), as the Queue tab does: the app
+ * draws the live queue there, not the website.
  */
 export function SeekerSidebar({
   queueBadge,
@@ -126,10 +131,13 @@ export function SeekerSidebar({
    *  layout, which reads the queue. */
   queueBadge?: ReactNode;
 }) {
+  const inApp = useAppMode() != null;
   const groups = GROUPS.map((group) => ({
     ...group,
     items: group.items.map((item) =>
-      "href" in item && item.href === "/auto-apply" ? { ...item, badge: queueBadge } : item,
+      "href" in item && item.href === "/auto-apply"
+        ? { ...item, badge: queueBadge, ...(inApp ? { intercept: showAppQueue } : {}) }
+        : item,
     ),
   }));
   return <AppSidebar groups={groups} label="Job Search Sections" variant="rail" home="/home" />;

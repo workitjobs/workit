@@ -1598,6 +1598,12 @@ Tracker's Applied does (`defaultSortFor`); any other view opens on the
 queue's order.
 KAN-359 put jobs first: Up Next, Ready to Queue and History, below.
 
+**In WorkIt Auto Apply's window the queue is the app's** (D36,
+`auto-apply/app-queue.tsx`): the Queue tab and the rail's row ask the app
+to show its own queue, and this page asks it too and reads nothing. The
+tabs are Queue and Application Info. `frontend/CLAUDE.md` has the mode's
+rules.
+
 **The header holds no button** (asked for 2026-10-29, `auto-apply/
 (queue)/page.tsx`): the app's page headers keep their top right for a
 view switcher, not a primary action. Start Auto Apply sat there until then.
@@ -2055,6 +2061,8 @@ rail row of its own, "Auto Apply Desktop" at `/auto-apply-desktop`, which
 `next.config.ts` forwards here: the rail lists the places a student works
 in, the row led to a download that is not ready, and the app and the
 Chrome extension fill one queue, so two rows read as two products.
+In WorkIt Auto Apply's window the tab is gone, and the page sends an old
+link to Application Info (D36).
 
 It is mostly drawings (`auto-apply/desktop/graphics.tsx`), each copied from
 the app's own window (`apply-agent/window/src`) with its words: a hero with
