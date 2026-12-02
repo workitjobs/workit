@@ -30,9 +30,9 @@ type Page = "home" | "progress" | "applied" | "find" | "answers" | "todos" | "se
 // Each page as the website's address for it, which lights its row on the shared rail (KAN-944, D36). Settings lights
 // none, as the website's Settings, a dialog over the page, lights none.
 const PATH: Record<Exclude<Page, "site">, string> = { find: "/jobs", progress: "/auto-apply", answers: "/auto-apply/info", home: "/auto-apply/to-do", applied: "/applications", todos: "/todos", settings: "/settings" };
-// The website's moves that go to a page the window draws itself: its Jobs, Auto Apply and Tracker. A page under them
-// (a job's, an application's) stays the website's.
-const OWN_PAGES = ["/jobs", "/auto-apply", "/applications"];
+// The website's moves that go to a page the window draws itself: Auto Apply's Queue, which acts on this Mac (D36). Every
+// other page of the website's, Application Info under it too, stays the website's.
+const OWN_PAGES = ["/auto-apply"];
 // The bar's title, as the website's (its (seeker)/bar-title.tsx): the section's name, the page's h1 on a section's own
 // page and a plain line over a page that has its own h1 (the to-do page, Tracker's Applied, Settings, To-dos).
 const TITLE: Record<Exclude<Page, "site">, [string, boolean]> = { find: ["Jobs", true], progress: ["Auto Apply", true], answers: ["Auto Apply", true], home: ["Auto Apply", false], applied: ["Tracker", false], todos: ["To-dos", false], settings: ["Settings", false] };
@@ -112,6 +112,14 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (v) wasRunning.current = v.running;
   }, [v?.running, picked]);
   useEffect(() => void (page !== "home" && setOpenAt("")), [page]);
+  // A window with a web view opens on the website's own Jobs page, where the window's own would open (`main`).
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !v || !app.show_site) return;
+    opened.current = true;
+    if (picked || v.running || main !== "find") return;
+    void app.show_site("/jobs").then((shown) => shown === true && (setSitePath("/jobs"), setPage("site")), () => {});
+  }, [v, app]);
   // The website's web view shows only on its page: any page of the window's own hides it. And while it shows, a menu,
   // popover or dialog of the window's raises the window's page over it, and lowers it again once none is open.
   const site = page === "site";
@@ -140,19 +148,21 @@ export function App({ bridge }: { bridge: Bridge }) {
   // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches.
   const finds = page === "find" && findsJobs(!!app.start, !!app.matches);
   const jobs = findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : undefined;
-  // Where a shared link goes (WindowLink): the window's own page for Jobs, Auto Apply and Tracker; the rest of WorkIt
-  // (Home, Experiences, Documents, Profile) is the website's own page in the window's web view (D36), or, in a window
-  // with none, in the student's browser.
+  // Where a shared link goes (WindowLink): the window's own Auto Apply Queue, which acts on this Mac; every other page is
+  // the website's own, in the window's web view (D36). A window with none shows its own copy of Jobs, Tracker and
+  // Application Info, and opens the rest of WorkIt in the student's browser.
   const go = (href: string) => {
     const path = href.split(/[?#]/)[0];
     const under = (p: string) => path === p || path.startsWith(`${p}/`);
-    if (under("/jobs") || under("/search")) return (jobs ?? toQueue)();
-    if (under("/auto-apply")) return toQueue();
-    if (under("/applications")) return setPage("applied");
     if (under("/todos") && todosOn) return setPage("todos");
-    void (app.show_site ? app.show_site(path) : Promise.resolve(false))
+    if (under("/auto-apply") && !under("/auto-apply/info")) return toQueue();
+    const own = under("/jobs") || under("/search") ? jobs ?? toQueue
+      : under("/applications") ? () => setPage("applied")
+      : under("/auto-apply/info") ? () => setPage("answers")
+      : () => void app.open_workit?.(path.split("/")[1] ?? "");
+    void (app.show_site ? app.show_site(href) : Promise.resolve(false))
       .then((shown) => {
-        if (!shown) return void app.open_workit?.(path.split("/")[1] ?? "");
+        if (shown !== true) return own();
         setSitePath(path);
         setPage("site");
       })
@@ -234,11 +244,11 @@ export function App({ bridge }: { bridge: Bridge }) {
               </p>
             )}
             {page === "answers" || page === "progress" || (page === "find" && !finds) ? (
-              <AutoApply tab={page === "answers" ? "info" : "queue"} setTab={(tab) => setPage(tab === "info" ? "answers" : "progress")}>
+              <AutoApply tab={page === "answers" ? "info" : "queue"} setTab={(tab) => (tab === "info" ? go("/auto-apply/info") : setPage("progress"))}>
                 {page === "answers" ? (
                   <AnswersPage bridge={bridge} />
                 ) : (
-                  <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={say} find={jobs} />
+                  <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
                 )}
               </AutoApply>
             ) : page === "todos" && todosOn ? (
@@ -246,11 +256,11 @@ export function App({ bridge }: { bridge: Bridge }) {
             ) : page === "settings" ? (
               <Settings app={app} settings={settings} fail={setToast} />
             ) : page === "applied" ? (
-              <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={jobs} />
+              <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={jobs && (() => go("/jobs"))} />
             ) : finds ? (
               <Find app={app} v={v} open={open} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
             ) : (
-              <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => setPage("applied")} />
+              <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => go("/applications")} />
             )}
           </main>
           )}

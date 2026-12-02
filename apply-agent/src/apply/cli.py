@@ -361,6 +361,8 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     removed = window_commands.add_parser("remove", help="Remove a job waiting to start from the run")
     removed.add_argument("link", help="its `link` from the state's `waiting`")
     window_commands.add_parser("site", help="the website's page the window's web view shows (APPLY_SITE_VIEW)")
+    went = window_commands.add_parser("site-go", help="press the rail's row for a path, as you would (/jobs)")
+    went.add_argument("path", help="the row's path on the website, such as /jobs or /applications")
     signed = window_commands.add_parser("site-sign-in", help="sign the window's web view in to the local website "
                                                              "with the shared test account (a try-out shortcut)")
     signed.add_argument("--env", type=Path, required=True,
@@ -666,6 +668,8 @@ def _window(args) -> int:
         body = {"link": args.link}
     elif command == "stop":
         body = {"new_only": True} if args.new_only else {}
+    elif command == "site-go":
+        body = {"path": args.path}
     elif command == "site-sign-in":
         return said(app_control.ask(command, {"env": str(args.env.resolve())},
                                     timeout=app_control.SITE_SIGN_IN_WAIT + 10))

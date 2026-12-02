@@ -485,11 +485,12 @@ def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkey
 
 
 def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypatch):
-    """Fault: a website row (Documents) opens the browser while the window has a web view, or shows the website with
-    the rail and bar naming another page; the window's own page stays drawn under it (the website can't show through
-    where a menu raises the window's page); a menu of the window's opens under the website (no cover) or leaves it
-    covered once shut; the rail doesn't follow the website's own moves, or keeps the website over the window's own
-    Auto Apply; or a window with no web view opens nothing."""
+    """Fault: a window with a web view opens on its own copy of Jobs, not the website's; a website row (Documents,
+    Tracker) or Auto Apply's Application Info tab opens the browser or the window's own copy while the window has a web
+    view, or shows the website with the rail and bar naming another page; the window's own page stays drawn under it
+    (the website can't show through where a menu raises the window's page); a menu of the window's opens under the
+    website (no cover) or leaves it covered once shut; the rail doesn't follow the website's own moves, or keeps the
+    website over the window's own Queue; or a window with no web view opens nothing, or not its own Tracker."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -524,9 +525,14 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         def covers():
             return [c for c in calls if c[0] == "cover_site"]
 
-        rail(page, "Documents").click(timeout=5000)
         page.wait_for_function("document.documentElement.hasAttribute('data-site')", timeout=5000)
-        assert ["show_site", "/resumes"] in calls and not [c for c in calls if c[0] == "open_workit"]
+        assert [c for c in calls if c[0] == "show_site"][0] == ["show_site", "/jobs"]  # the window opens on it
+        assert page.locator("header").inner_text().startswith("Jobs")
+        assert rail(page, "Jobs").get_attribute("aria-current") == "page"
+        rail(page, "Documents").click(timeout=5000)
+        until(lambda: ["show_site", "/resumes"] in calls)
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Documents')", timeout=5000)
+        assert not [c for c in calls if c[0] == "open_workit"]
         assert rail(page, "Documents").get_attribute("aria-current") == "page"
         assert page.locator("header").inner_text().startswith("Documents")
         assert page.locator("main").inner_text() == ""  # nothing of the window's own under the website
@@ -540,10 +546,24 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         page.evaluate("window.workitSitePage('/experiences/12')")  # a link on the website's page
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Experiences')", timeout=5000)
         assert rail(page, "Experiences").get_attribute("aria-current") == "page"
-        page.evaluate("window.workitSitePage('/auto-apply')")  # the website's Auto Apply: the window's own
+        page.evaluate("window.workitSitePage('/jobs/12')")  # a job's page, from a link on the website's: still its own
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Jobs')", timeout=5000)
+        page.evaluate("window.workitSitePage('/auto-apply')")  # the website's Queue tab: the window's own Queue
         page.wait_for_function("!document.documentElement.hasAttribute('data-site')", timeout=5000)
         assert page.locator("header").inner_text().startswith("Auto Apply") and calls[-1] == ["hide_site"]
-        has_site[0] = False  # a window with no web view: the row opens in the browser
+        page.get_by_role("tab", name="Application Info").click()
+        until(lambda: ["show_site", "/auto-apply/info"] in calls)
+        page.wait_for_function("document.documentElement.hasAttribute('data-site')", timeout=5000)
+        assert rail(page, "Auto Apply").get_attribute("aria-current") == "page"
+        rail(page, "Tracker").click()
+        until(lambda: ["show_site", "/applications"] in calls)
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Tracker')", timeout=5000)
+        has_site[0] = False  # a window with no web view: the window's own Tracker, and the browser for the rest
+        rail(page, "Auto Apply").click()
+        page.wait_for_function("!document.documentElement.hasAttribute('data-site')", timeout=5000)
+        rail(page, "Tracker").click()
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Tracker')", timeout=5000)
+        assert not page.evaluate("document.documentElement.hasAttribute('data-site')")
         rail(page, "Profile").click()
         until(lambda: calls[-1] == ["open_workit", "profile"])
         assert not page.evaluate("document.documentElement.hasAttribute('data-site')")
@@ -941,6 +961,7 @@ def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch)
         rail(page, "Auto Apply").click()
         page.get_by_text(AI_UP).wait_for(timeout=5000)
         rail(page, "Tracker").click()
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Tracker')", timeout=5000)
         assert page.get_by_text(AI_UP).count() == 0
 
         usage["used"] = 10  # it reset: the next form is AI's again, and the held one still isn't checked
