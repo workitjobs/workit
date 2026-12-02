@@ -78,6 +78,15 @@
 html,
 body {
   background: var(--color-app);
+}
+/* The website's page shows in the web view under the page area (D36): clear here, so it shows through when a menu of
+ * the window's raises this page over it. The rail and the bar keep their own white. */
+html[data-site],
+html[data-site] body {
+  background: transparent;
+}
+html,
+body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: auto;

@@ -158,9 +158,10 @@ type RowLook = "tile" | "sheet" | "docked";
 /**
  * Which row of a menu is the current section, or -1. `exact` rows match
  * only their own path (the company Home, whose path prefixes every
- * other); the rest also own the pages below them.
+ * other); the rest also own the pages below them. The window names the
+ * website's page in its bar by it.
  */
-function currentIndex(items: SidebarNavItem[], pathname: string) {
+export function currentIndex(items: SidebarNavItem[], pathname: string) {
   return items.findIndex((item) => {
     if ("action" in item) return false;
     const { href, exact, also = [] } = item;

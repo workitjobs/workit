@@ -936,6 +936,45 @@ def test_open_workit_opens_only_the_websites_own_pages(board):
                       f"{workit.LIVE.web}/profile"]
 
 
+def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatch):
+    """Fault: the page area loads another site's address (a path like "@host/" after the origin names that host), the
+    web view goes into the window twice, the bridge says shown with no web view (so the rail's row opens nothing), a
+    sign-in or Removed screen keeps the website over it, or the window takes a website that isn't local or a Student
+    build takes one at all."""
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    did, attached, real_attach = [], [], site_view.attach
+    view = SimpleNamespace(show=lambda path: did.append(("show", path)), hide=lambda: did.append(("hide",)),
+                           cover=lambda on: did.append(("cover", on)))
+    monkeypatch.setattr(site_view, "attach", lambda window, v, path, left, top: attached.append((path, left, top)))
+    bridge = Bridge(board, WorkIt(workit.LIVE), lambda url: None)
+    bridge._window = SimpleNamespace(load_html=lambda page: did.append(("load",)))
+    assert not bridge.show_site("/home")  # no web view: the page opens the row in the browser
+    bridge._site = view
+    bridge.hide_site()
+    bridge.cover_site(True)
+    assert did == []  # not in the window yet
+    for refused in ("@example.com/", "https://example.com", "//example.com", "home", "", None):
+        assert not bridge.show_site(refused)
+    assert bridge.show_site("/resumes") and attached == [("/resumes", app_window.SITE_LEFT, app_window.SITE_TOP)]
+    assert bridge.show_site("/profile") and attached == [("/resumes", 88, 64)] and did == [("show", "/profile")]
+    bridge.cover_site(1)
+    bridge._load("<p>signed out</p>")
+    assert did[1:] == [("cover", True), ("hide",), ("load",)]
+    monkeypatch.setenv(app_window.SITE_VIEW, "https://workitjobs.ai")
+    assert app_window.site_view_for(None, "darwin") is None
+    monkeypatch.setenv(app_window.SITE_VIEW, "http://localhost:3100")
+    assert app_window.site_view_for(None, "linux") is None
+    made = app_window.site_view_for(None, "darwin")
+    assert made.site == site_view.Site.of("http://localhost:3100") and made.catch == ()
+    monkeypatch.setattr(app_window.build, "STUDENT", True)
+    assert app_window.site_view_for(None, "darwin") is None
+    with pytest.raises(ValueError):  # attach checks a path itself too, as show does
+        real_attach(SimpleNamespace(), made, "@example.com/", system="darwin")
+
+
 def test_app_pages_stay_light():
     """The student page is light only, so the connect screen and first run never turn dark beside it."""
     for page in (app_window.sign_in_page(), app_window.first_run_page()):  # the student page's own screens

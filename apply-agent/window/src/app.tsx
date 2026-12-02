@@ -2,7 +2,7 @@
 import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { AppSidebar, RailFootTile, RailMark, RailSidebarProvider, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
+import { AppSidebar, RailFootTile, RailMark, RailSidebarProvider, currentIndex, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
 import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
 import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
@@ -25,14 +25,21 @@ import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, fin
 type Fail = (message: string) => void;
 // The window's pages: Jobs (find), Auto Apply (its Queue tab, `progress`, and its Application Info tab, `answers`, with
 // the to-do page, `home`, under the Queue) and Tracker (`applied`); then To-dos for a developer, and Settings from the
-// account menu.
-type Page = "home" | "progress" | "applied" | "find" | "answers" | "todos" | "settings";
+// account menu. `site`: the website's own page in the page area (D36), in a web view of its own (apply/site_view.py).
+type Page = "home" | "progress" | "applied" | "find" | "answers" | "todos" | "settings" | "site";
 // Each page as the website's address for it, which lights its row on the shared rail (KAN-944, D36). Settings lights
 // none, as the website's Settings, a dialog over the page, lights none.
-const PATH: Record<Page, string> = { find: "/jobs", progress: "/auto-apply", answers: "/auto-apply/info", home: "/auto-apply/to-do", applied: "/applications", todos: "/todos", settings: "/settings" };
+const PATH: Record<Exclude<Page, "site">, string> = { find: "/jobs", progress: "/auto-apply", answers: "/auto-apply/info", home: "/auto-apply/to-do", applied: "/applications", todos: "/todos", settings: "/settings" };
+// The website's moves that go to a page the window draws itself: its Jobs, Auto Apply and Tracker. A page under them
+// (a job's, an application's) stays the website's.
+const OWN_PAGES = ["/jobs", "/auto-apply", "/applications"];
 // The bar's title, as the website's (its (seeker)/bar-title.tsx): the section's name, the page's h1 on a section's own
 // page and a plain line over a page that has its own h1 (the to-do page, Tracker's Applied, Settings, To-dos).
-const TITLE: Record<Page, [string, boolean]> = { find: ["Jobs", true], progress: ["Auto Apply", true], answers: ["Auto Apply", true], home: ["Auto Apply", false], applied: ["Tracker", false], todos: ["To-dos", false], settings: ["Settings", false] };
+const TITLE: Record<Exclude<Page, "site">, [string, boolean]> = { find: ["Jobs", true], progress: ["Auto Apply", true], answers: ["Auto Apply", true], home: ["Auto Apply", false], applied: ["Tracker", false], todos: ["To-dos", false], settings: ["Settings", false] };
+// A menu, popover or dialog of the window's own: open, it covers part of the page area, so the window's page goes over
+// the website's till it closes (Bridge.cover_site). Not a toast: raised, the page would take every press on the
+// website for the toast's 5 seconds.
+const OVER_THE_PAGE = "[role=menu],[role=dialog],[role=alertdialog],[role=listbox]";
 
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
@@ -45,6 +52,15 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [undo, setUndo] = useState<{ line: string; act: () => void } | null>(null);
   const say = (line: string, act?: () => void) => (setUndo(act ? { line, act } : null), setToast(line));
   const [lost, setLost] = useState(false); // /state's last ask got no answer: Apply stopped, or is restarting
+  // The website's page the web view shows, by its path: it lights its rail row. The website moves on its own too
+  // (a link, Back), and the web view says where (site_view.py's on_page, through window.workitSitePage).
+  const [sitePath, setSitePath] = useState("/home");
+  const sitePage = useRef<(path: string) => void>(() => {});
+  useEffect(() => {
+    const hook = window as unknown as { workitSitePage?: (path: string) => void };
+    hook.workitSitePage = (path) => sitePage.current(path);
+    return () => void delete hook.workitSitePage;
+  }, []);
   useEffect(
     () =>
       bridge.watch(
@@ -96,6 +112,23 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (v) wasRunning.current = v.running;
   }, [v?.running, picked]);
   useEffect(() => void (page !== "home" && setOpenAt("")), [page]);
+  // The website's web view shows only on its page: any page of the window's own hides it. And while it shows, a menu,
+  // popover or dialog of the window's raises the window's page over it, and lowers it again once none is open.
+  const site = page === "site";
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-site", site);
+    if (!site) return void app.hide_site?.().catch(() => {});
+    let over = false;
+    const watch = new MutationObserver(() => {
+      const now = !!document.querySelector(OVER_THE_PAGE);
+      if (now !== over) void app.cover_site?.((over = now)).catch(() => {});
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role"] });
+    return () => {
+      watch.disconnect();
+      if (over) void app.cover_site?.(false).catch(() => {});
+    };
+  }, [site, app]);
   // Each page opens at its top, never at the last page's scroll (scroll.ts). Before paint, so it never flashes.
   const [toTop] = useState(() => topOnSwitch(window));
   useLayoutEffect(() => toTop(page), [toTop, page]);
@@ -108,8 +141,8 @@ export function App({ bridge }: { bridge: Bridge }) {
   const finds = page === "find" && findsJobs(!!app.start, !!app.matches);
   const jobs = findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : undefined;
   // Where a shared link goes (WindowLink): the window's own page for Jobs, Auto Apply and Tracker; the rest of WorkIt
-  // (Home, Experiences, Documents, Profile) opens on the website in the student's browser, until D36's web view shows
-  // the website's own pages in the window.
+  // (Home, Experiences, Documents, Profile) is the website's own page in the window's web view (D36), or, in a window
+  // with none, in the student's browser.
   const go = (href: string) => {
     const path = href.split(/[?#]/)[0];
     const under = (p: string) => path === p || path.startsWith(`${p}/`);
@@ -117,8 +150,16 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (under("/auto-apply")) return toQueue();
     if (under("/applications")) return setPage("applied");
     if (under("/todos") && todosOn) return setPage("todos");
-    void app.open_workit?.(path.split("/")[1] ?? "").catch((e: Error) => setToast(e.message));
+    void (app.show_site ? app.show_site(path) : Promise.resolve(false))
+      .then((shown) => {
+        if (!shown) return void app.open_workit?.(path.split("/")[1] ?? "");
+        setSitePath(path);
+        setPage("site");
+      })
+      .catch((e: Error) => setToast(e.message));
   };
+  // The website moved on its own: to a page the window draws itself, which it then shows, or to another of its own.
+  sitePage.current = (path) => (OWN_PAGES.includes(path) ? go(path) : setSitePath(path));
   // The website's rail and its rows (shared-ui/shell.tsx's seekerRail), with the window's count on Auto Apply: what
   // waits on the student there; and To-dos for a developer.
   const rail: SidebarNavGroup[] = seekerRail({ inbox: false, calendar: false }).map((group) => ({
@@ -128,13 +169,16 @@ export function App({ bridge }: { bridge: Bridge }) {
       ...(todosOn ? [{ href: "/todos", label: "To-dos", Icon: CheckSquareIcon }] : []),
     ],
   }));
-  const [title, isPageTitle] = TITLE[page];
+  // On the website's page, the bar names its section, as the website's bar does: the rail row its path is under.
+  const rows = rail.flatMap((group) => group.items);
+  const row = site ? rows[currentIndex(rows, sitePath)] : undefined;
+  const [title, isPageTitle] = site ? [row?.label ?? "WorkIt", false] : TITLE[page];
   const Title = isPageTitle ? "h1" : "p";
   return (
     <Go.Provider value={go}>
       {/* The website's frame (shared-ui/shell.tsx): the rail the window's full height, and beside it the bar over the
           page. Not the window's height: the window scrolls its document (scroll.ts), so the bar sticks to the top. */}
-      <RailSidebarProvider className="bg-panel" style={SHELL_FRAME_STYLE}>
+      <RailSidebarProvider className={site ? undefined : "bg-panel"} style={SHELL_FRAME_STYLE}>
         {/* Skip to Content comes first and shows only once focused, so a keyboard user steps past the rail and the bar
             to the page. It moves the focus itself: the window's page has no address of its own for a #content to go to. */}
         {!looked && (
@@ -154,7 +198,7 @@ export function App({ bridge }: { bridge: Bridge }) {
             groups={rail}
             label="WorkIt Auto Apply"
             variant="rail"
-            pathname={PATH[page]}
+            pathname={site ? sitePath : PATH[page]}
             linkAs={WindowLink}
             brand={<RailMark href="/home" LinkAs={WindowLink} className="[html[data-lights]_&]:hidden" />}
             foot={
@@ -177,7 +221,11 @@ export function App({ bridge }: { bridge: Bridge }) {
               }
             />
           </div>
-          {/* Every page fills the window, at one width. */}
+          {/* Every page fills the window, at one width. The website's page is the web view's, over this one: the page area
+              here stays clear, so the website shows through where a menu of the window's raises this page over it. */}
+          {site ? (
+            <main id="content" tabIndex={-1} className="flex-1 outline-none!" />
+          ) : (
           <main id="content" tabIndex={-1} inert={!!looked} className={cx("@container/main flex min-w-0 flex-1 flex-col bg-app px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>
             <Paused usage={usage} run={state?.run} />
             {lost && (
@@ -205,6 +253,7 @@ export function App({ bridge }: { bridge: Bridge }) {
               <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => setPage("applied")} />
             )}
           </main>
+          )}
         </div>
       </RailSidebarProvider>
       {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}

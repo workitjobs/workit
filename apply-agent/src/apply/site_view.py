@@ -132,6 +132,8 @@ def _path(value) -> bool:
             and not value.startswith("//") and "\\" not in value and not re.search(r"[\x00-\x1f\x7f]", value))
 
 
+is_path = _path  # what `show` and `attach` load: a path on the website's own origin, never another address
+
 KINDS: dict[str, Callable[[object], bool]] = {"path": _path}
 
 
@@ -280,6 +282,8 @@ def attach(window, view: SiteView, path: str = "/", left: float = 88, top: float
     load), on any thread. The Mac's only today: Windows' would be a second WebView2 with its own handler (F4)."""
     if system != "darwin":
         raise NotImplementedError("the website's web view is built for the Mac only (WKWebView); Windows is F4")
+    if not _path(path):  # as `show`: "@host/" after the origin would name another site
+        raise ValueError(f"not a path: {path!r}")
     done = threading.Event()
 
     def build():

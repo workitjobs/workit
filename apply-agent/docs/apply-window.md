@@ -364,9 +364,10 @@ docstring first.
     `account.tsx`'s `WindowLink` where the website renders next/link's,
     and it hands the website's path to `app.tsx`'s `go`: Jobs, Auto Apply
     and Tracker are the window's own pages (`PATH` lights their rows);
-    Home, Experiences, Documents and Profile open on WorkIt in the
-    student's browser (`Bridge.open_workit`) until D36's web view shows
-    them in the window.
+    Home, Experiences, Documents and Profile are the website's own pages
+    in the window's web view where it has one (`Bridge.show_site`, below),
+    and open on WorkIt in the student's browser where it has none
+    (`Bridge.open_workit`).
   - **The bar's title is the website's** (`BAR_TITLE`, `app.tsx`'s
     `TITLE`): the section's name, the h1 on a section's own page (Jobs,
     Auto Apply, whose page draws no heading of its own now) and a plain
@@ -490,9 +491,44 @@ docstring first.
 
 `src/apply/site_view.py`, the gate of W14 (2026-12-02): the website's own
 pages in WorkIt Auto Apply's window, in a web view that can't reach the
-app's bridge. Read the module's docstring first. Not wired into
-`apply app` yet: `tools/site_view_try.py` shows it in a window with a
-stand-in rail and bar, and the rest of W14 builds on it.
+app's bridge. Read the module's docstring first. `tools/site_view_try.py`
+shows it in a window with a stand-in rail and bar.
+
+- **In `apply app`, a Developer checkout's try-out only** (2026-12-02):
+  set `APPLY_SITE_VIEW` to the local website (`http://localhost:3100`,
+  the `frontend-live-api` server, whose pages read the live API), and the
+  shared rail's website rows (Home, Experiences, Documents, Profile, the
+  mark in full screen) show the website's page beside the rail and under
+  the bar (`Bridge.show_site`, at `SITE_LEFT` and `SITE_TOP`). The web view
+  goes in at the first press (`attach`), and every load of the window's
+  own page hides it first (`Bridge._load`: sign-in, first run, Removed).
+  Unset, in the Student build, off the Mac, or with an address that isn't
+  local, the rows open in the browser as before (`site_view_for`). **It
+  signs in through the website's own `/login`** (`catch=()`), with the
+  shared test account: the real hand-over (`WorkIt.web_view_link`) needs
+  the API's web view routes and their tables (the migration
+  `a16dd9dcd8ee`), on the shared database and the live API, which neither
+  has yet. So the web view shows the test account's pages beside the
+  window's own pages of the student's account. Once the hand-over ships,
+  the app loads `web_view_link` instead and catches `/login` again.
+  - **The window's page** (`app.tsx`): the page `site`, with
+    `data-site` on `<html>`, an empty page area and no white of the
+    window's under it, so the website shows through where the window's
+    page is raised. The rail lights the website's path and the bar names
+    its row (`currentIndex`, the rail's own rule). The website's own
+    moves come back through `window.workitSitePage` (`on_page`): to its
+    Jobs, Auto Apply or Tracker root the window shows its own page and
+    hides the web view; any other page lights its row.
+  - **A menu, popover or dialog of the window's raises its page over the
+    website** (`Bridge.cover_site`) while one is open (`OVER_THE_PAGE`: a
+    menu, dialog, alert dialog or list box), since the bell, the account
+    menu, Mode and Usage open into the page area. A toast does not: raised
+    for its 5 seconds, the window's page would take every press meant for
+    the website, so a toast over the website is hidden under it. Still
+    open.
+  - **Still open:** Jobs and Tracker are still the window's own pages, not
+    the website's (D36 moves them); the hand-over above; the website's
+    `queue-changed` only logs; a toast over the website.
 
 - **A second WKWebView of its own** (`SiteView`, `attach`): its own
   configuration and user content controller, no user script, and one

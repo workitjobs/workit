@@ -102,8 +102,14 @@ PID_NOTE = HOME / "app.pid"
 LINK = re.compile(r"^https?://\S+$")
 # The website's pages the window opens in the default browser (Bridge.open_workit), by their path.
 # The website's pages the window opens in the student's browser: the account menu's Open WorkIt, Find jobs' empty bank,
-# and the shared rail's rows the window has no page for yet (D36: they move into the window's web view once it ships).
+# and the shared rail's rows the window has no page for, where it has no web view (SITE_VIEW, below).
 WORKIT_PAGES = ("home", "resumes", "experiences", "profile")
+# A Developer checkout's local website for the window's web view (D36, W14; apply.site_view): its address, such as
+# http://localhost:3100. Unset, or in the Student build, the rail's website rows open in the browser as before. Only a
+# local address, until the web view's own sign-in ships (WorkIt.web_view_link needs the API's web view routes and
+# their tables): the web view's traffic is not pinned (D28), and the live website has no in-the-app mode yet.
+SITE_VIEW = "APPLY_SITE_VIEW"
+SITE_LEFT, SITE_TOP = 88, 64  # the web view's place: right of the rail (5.5rem) and under the bar (h-16)
 
 
 def _light(style: str) -> str:
@@ -276,6 +282,8 @@ class Bridge:
         self._takes_link = True  # the last sign-in's link can reach this window (takes_link)
         self._report: dict | None = None  # the report the window showed, till Send Report sends it
         self._window = None  # the pywebview window, once run() made it
+        self._site = None  # the website's web view (site_view.SiteView), when run() made one (SITE_VIEW)
+        self._site_in = False  # it is in the window: attached at the first show_site
         self._waiting: list[str] = []  # links that wait for the next run: one list, which the board holds too (later)
         self._todo_scanning = threading.Lock()  # held while a to-do scan reads mail: one at a time
         self._todo_scan: dict | None = None  # what the last to-do scan did (todo_scan.Scan.shown), and when
@@ -367,7 +375,7 @@ class Bridge:
         self._verifier = None
         self._find_kept = {}  # another student's, maybe
         if self._window is not None:
-            self._window.load_html(self._html())
+            self._load(self._html())
         return {"email": account.email}
 
     def take_link(self) -> dict:
@@ -412,7 +420,7 @@ class Bridge:
         """First run done: the Apply window."""
         state = self._first.state()
         if state["step"] == READY and self._window is not None:
-            self._window.load_html(self._page())
+            self._load(self._page())
         return state
 
     # A run (W5 step 4).
@@ -700,7 +708,7 @@ class Bridge:
         board.later(self._waiting)
         self._dashboard = board
         if self._window is not None:
-            self._window.load_html(self._page())
+            self._load(self._page())
 
     def _unpick(self, links: list[str]) -> None:
         """These are a run's now: no page shows them picked in Find jobs still."""
@@ -791,6 +799,38 @@ class Bridge:
             return False
         return True
 
+    def _load(self, page: str) -> None:
+        """Load the window's own `page`, the website's web view hidden first: a sign-in, first run or Removed screen
+        fills the window, and the Apply window shows the website again only on the student's next rail press."""
+        self.hide_site()
+        self._window.load_html(page)
+
+    def show_site(self, path: str) -> bool:
+        """The website's page `path` (a path on its own origin) in the page area, beside the rail and under the bar
+        (D36). False: the window has no web view (SITE_VIEW), or `path` is no path; the page then opens it in the
+        browser. The web view goes in at the first call, when the window's own page has long loaded."""
+        from apply import site_view
+
+        if self._site is None or self._window is None or not isinstance(path, str) or not site_view.is_path(path):
+            return False
+        if self._site_in:
+            self._site.show(path)
+        else:
+            site_view.attach(self._window, self._site, path, left=SITE_LEFT, top=SITE_TOP)
+            self._site_in = True
+        return True
+
+    def hide_site(self) -> None:
+        """The page area shows the window's own page again (Jobs, Auto Apply, Tracker, Settings)."""
+        if self._site is not None and self._site_in:
+            self._site.hide()
+
+    def cover_site(self, on: bool) -> None:
+        """The window's own page over the website's while one of its menus, popovers or dialogs is open, which open
+        into the page area (the bell, the account menu, Mode and Usage), or under it again."""
+        if self._site is not None and self._site_in:
+            self._site.cover(bool(on))
+
     def open_workit(self, page: str) -> bool:
         """A page of WorkIt's website in the default browser: its home (the account menu's Open WorkIt), or where an
         empty experience bank fills (Find jobs' Upload a Resume and Add What You Did). Any other page opens nothing."""
@@ -807,7 +847,7 @@ class Bridge:
         except workit.WorkItError as error:
             return {"error": f"WorkIt Auto Apply couldn't sign out ({error})."}
         if self._window is not None:
-            self._window.load_html(sign_in_page())
+            self._load(sign_in_page())
         return {}
 
     # Application to-dos (developer only, apply.todos): off, each refuses and the page shows no To-dos.
@@ -883,7 +923,7 @@ class Bridge:
         if not said.startswith("Removed") or self._window is None:
             return {"said": said}
         if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
-            self._window.load_html(REMOVED.replace("{said}", html.escape(said)))
+            self._load(REMOVED.replace("{said}", html.escape(said)))
         else:
             threading.Timer(2.0, self._window.destroy).start()
         return {"said": said}
@@ -1149,6 +1189,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
                                    min_size=(900, 600))
     bridge._window = window
+    bridge._site = site_view_for(window)
     title_bar.join(window)
     late_replies(window)
     closing(window)
@@ -1171,6 +1212,24 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
         webview.start()  # no http_server: the page is a string, so pywebview opens no port either
     finally:
         PID_NOTE.unlink(missing_ok=True)
+
+
+def site_view_for(window, system: str = sys.platform):
+    """The website's web view for `window` (site_view.SiteView), or None: only a Developer checkout on a Mac whose
+    SITE_VIEW names a local website. It moves the rail with the website's own moves (`workitSitePage` in the page),
+    and lets the website's /login show: a test shortcut until the web view's own sign-in ships (W14)."""
+    address = os.environ.get(SITE_VIEW, "").strip()
+    if build.STUDENT or system != "darwin" or not address:
+        return None
+    from apply import site_view
+
+    site = site_view.Site.of(address)
+    if site.host not in ("localhost", "127.0.0.1"):
+        print(f"{SITE_VIEW}: the window's web view shows the local website only for now, not {site.host}.", flush=True)
+        return None
+    return site_view.SiteView(
+        site, catch=(),
+        on_page=lambda path: window.evaluate_js(f"window.workitSitePage && window.workitSitePage({json.dumps(path)})"))
 
 
 class SteadyWindows(dict):

@@ -484,6 +484,73 @@ def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkey
     assert first_run.safety_level() == "careful" and errors == []
 
 
+def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypatch):
+    """Fault: a website row (Documents) opens the browser while the window has a web view, or shows the website with
+    the rail and bar naming another page; the window's own page stays drawn under it (the website can't show through
+    where a menu raises the window's page); a menu of the window's opens under the website (no cover) or leaves it
+    covered once shut; the rail doesn't follow the website's own moves, or keeps the website over the window's own
+    Auto Apply; or a window with no web view opens nothing."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    calls, errors = [], []
+    has_site = [True]
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+
+        def call(name, args):
+            if name in ("show_site", "hide_site", "cover_site", "open_workit"):
+                calls.append([name, *args])
+                return has_site[0] if name == "show_site" else True
+            if name in ("request", "settings_state"):
+                return getattr(bridge, name)(*args)
+            return {"name": "Test Ada Person", "email": "test.person@example.com"} if name == "account" else NOTHING.get(name, {})
+
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", call)
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        def until(check):  # the bridge's calls come in as the page makes them
+            page.wait_for_function("new Promise(done => setTimeout(() => done(true), 20))")
+            for _ in range(100):
+                if check():
+                    return
+                page.wait_for_timeout(20)
+            assert check()
+
+        def covers():
+            return [c for c in calls if c[0] == "cover_site"]
+
+        rail(page, "Documents").click(timeout=5000)
+        page.wait_for_function("document.documentElement.hasAttribute('data-site')", timeout=5000)
+        assert ["show_site", "/resumes"] in calls and not [c for c in calls if c[0] == "open_workit"]
+        assert rail(page, "Documents").get_attribute("aria-current") == "page"
+        assert page.locator("header").inner_text().startswith("Documents")
+        assert page.locator("main").inner_text() == ""  # nothing of the window's own under the website
+        assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgba(0, 0, 0, 0)"
+        page.get_by_role("button", name=re.compile("account menu")).click()
+        page.get_by_role("menu").wait_for(timeout=5000)
+        until(lambda: covers() == [["cover_site", True]])
+        page.keyboard.press("Escape")
+        page.get_by_role("menu").wait_for(state="detached", timeout=5000)
+        until(lambda: covers() == [["cover_site", True], ["cover_site", False]])
+        page.evaluate("window.workitSitePage('/experiences/12')")  # a link on the website's page
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Experiences')", timeout=5000)
+        assert rail(page, "Experiences").get_attribute("aria-current") == "page"
+        page.evaluate("window.workitSitePage('/auto-apply')")  # the website's Auto Apply: the window's own
+        page.wait_for_function("!document.documentElement.hasAttribute('data-site')", timeout=5000)
+        assert page.locator("header").inner_text().startswith("Auto Apply") and calls[-1] == ["hide_site"]
+        has_site[0] = False  # a window with no web view: the row opens in the browser
+        rail(page, "Profile").click()
+        until(lambda: calls[-1] == ["open_workit", "profile"])
+        assert not page.evaluate("document.documentElement.hasAttribute('data-site')")
+        browser.close()
+    assert errors == []
+
+
 def test_report_a_problem_on_an_applications_row_reviews_and_sends_with_its_id(monkeypatch):
     """Fault: the card's report reviewed without its Application's id, sent with no Review Report or under another
     id, or a changed answer sent without being shown again."""
