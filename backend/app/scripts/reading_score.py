@@ -222,7 +222,9 @@ async def read_three(raw_text: str | None, llm: CachedLLM, identity: Identity, l
     if llm.last is not None and raw_text:
         reading = llm.last
         text = unicodedata.normalize("NFKC", bank_import.fix_symbols(raw_text))
-        drafts = bank_import.model_drafts(bank_import.with_own_wording(reading, rules_entries), text)
+        # The resume's words for a field the seam put "[name]" in, on code that does it
+        named = getattr(bank_import, "with_text_names", lambda r, _: r)(reading, text)
+        drafts = bank_import.model_drafts(bank_import.with_own_wording(named, rules_entries), text)
         drafts, tools = bank_import.with_tools_split(drafts)
         ai_entries = bank_import.tidy_drafts(drafts)
         found = bank_import.model_skills(reading, text) + [(t, None) for t in tools]

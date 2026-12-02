@@ -889,7 +889,7 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
         # running out, or anything else: the parser's reading still stands.
         logger.warning("The model could not read a resume, so the parser's reading is saved: %r", exc)
         return Reading(entries, skills, reason=_failure(exc), **_replied(answered))
-    drafts, dropped = checked_drafts(with_own_wording(reading, entries), text)
+    drafts, dropped = checked_drafts(with_own_wording(with_text_names(reading, text), entries), text)
     dropped += unbacked_skills(reading, text)
     if not drafts:
         return Reading(entries, skills, reason="nothing_backed", fields_dropped=dropped, **_replied(answered))
@@ -1140,6 +1140,49 @@ def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
         return
     for field in fill:
         setattr(twin, field, getattr(filled, field))
+
+
+_NAME_MARK = "[name]"
+
+
+def _from_text(value: str, text: str) -> str | None:
+    """The resume's own words for a field the seam put "[name]" in: the one
+    line part of `text` that `value` matches with each "[name]" as a word
+    ("[name] Teacher (Third Grade)" finds "Student Teacher (Third Grade)").
+    None when no part or more than one reading matches, or the field is
+    only the name: the student's name is never put back where the resume
+    has none."""
+    tokens = value.split()
+    if not any(_NAME_MARK not in t for t in tokens):
+        return None
+    word = r"[^\s\[\]]+"
+    pattern = r"\s+".join(re.escape(t).replace(re.escape(_NAME_MARK), word) for t in tokens)
+    found = {" ".join(m.group().split()) for m in re.finditer(rf"(?<![\w\[]){pattern}(?![\w\]])", text, re.IGNORECASE)}
+    return found.pop() if len(found) == 1 else None
+
+
+def with_text_names(reading: ModelReading, text: str) -> ModelReading:
+    """The model's fields that hold "[name]", each in the resume's words where
+    the text shows them (`_from_text`), 2026-12-01. The seam removes every
+    part of the student's name, even a common word, so "Student Teacher"
+    came back as "[name] Teacher" for a student whose name holds
+    "Student", and a title with a placeholder is dropped, entry and all: on
+    the 75 real resumes, whose stand-in names are such words ("Ima
+    Student", "First Last"), 183 titles came back so. A Hall at Seton Hall
+    University or a Park at College Park meets it too. A field the text
+    does not show keeps its placeholder, and is dropped as before."""
+    for entry in reading.entries:
+        for field in _TEXT_FIELDS:
+            value = getattr(entry, field)
+            if isinstance(value, str) and _NAME_MARK in value and (own := _from_text(value, text)):
+                setattr(entry, field, own)
+        for field in ("bullets", "coursework"):
+            items = getattr(entry, field) or []
+            setattr(entry, field, [
+                (_from_text(item, text) or item) if isinstance(item, str) and _NAME_MARK in item else item
+                for item in items
+            ])
+    return reading
 
 
 def with_own_wording(reading: ModelReading, parsed: list[DraftEntry]) -> ModelReading:

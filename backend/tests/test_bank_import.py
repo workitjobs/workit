@@ -2175,3 +2175,27 @@ def test_a_role_still_going_keeps_present_when_its_start_year_is_hidden():
     assert (lab.start_month, lab.end_kind.value) == (None, "present")
     assert (clerk.start_month, clerk.end_kind.value) == (None, "present")
     assert intern.end_kind is None
+
+
+def test_a_field_the_seam_put_the_name_in_takes_the_resumes_own_words():
+    # The seam removes every part of the name, even a common word: a
+    # student named "Ima Student" got "[name] Teacher" back, and a title
+    # holding a placeholder dropped the whole job
+    from app.schemas.bank import ModelReading
+    from app.services.bank_import import with_text_names
+
+    text = (
+        "Student Teacher (Third Grade), Jefferson Elementary School  Fall 2025\n"
+        "Seton Hall University  South Orange, NJ\n• Wrote user stories for the user flow\n"
+    )
+    reading = with_text_names(ModelReading.model_validate({"entries": [
+        {"section": "experience", "title": "[name] Teacher (Third Grade)", "organization": "Jefferson Elementary School",
+         "bullets": ["Wrote [name] stories for the [name] flow"]},
+        {"section": "education", "title": "Seton [name] University"},
+        # Only the name: never put back
+        {"section": "awards", "title": "[name]"},
+    ]}), text)
+    job, school, award = reading.entries
+    assert (job.title, job.bullets) == ("Student Teacher (Third Grade)", ["Wrote user stories for the user flow"])
+    assert school.title == "Seton Hall University"
+    assert award.title == "[name]"

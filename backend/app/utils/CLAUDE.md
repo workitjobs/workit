@@ -587,6 +587,19 @@ Rules:
   parser's reading it matches (three in four of its other words): a line
   of the resume, never a value put back for the placeholder. One with no
   match is dropped (`model_drafts`), never saved with "[name]".
+- **A field the seam put "[name]" in takes the resume's own words**
+  (`with_text_names`, 2026-12-01), before `with_own_wording`: the field is
+  matched against the resume's text with each "[name]" as one word, and the
+  one part of the text it fits is used ("[name] Teacher (Third Grade)" for a
+  student named "Ima Student" finds "Student Teacher (Third Grade)"; "Seton
+  [name] University" for a Hall finds "Seton Hall University"). A field
+  that is only the name, or fits no part or two different parts, keeps its
+  placeholder and is dropped as before, so the name is never put back where
+  the resume has none. Before, a title holding "[name]" dropped the whole
+  entry: 183 titles in the saved replies for the 75 real resumes, whose
+  stand-in names are common words ("Ima Student", "First Last"), so the
+  set overstates how often a real student meets it; a Hall, a Park or a
+  Hill still does. Combined reading on the real set: 82.5% to 85.2%.
 - **What the model loses, the parser's reading puts back** (found 2026-11-08,
   reading this folder's fixtures with Gemini 3.5 Flash-Lite; the replies are
   tests in `tests/test_bank_import.py`):
