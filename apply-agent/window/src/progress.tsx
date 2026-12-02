@@ -11,34 +11,49 @@
 // jobs with no form yet (Queued, Posting Closed) are the table's rows under the cards. The view picked is kept on this
 // computer and never changes by itself; Grid View comes first, since watching and fixing forms is what the app does
 // that the website can't.
-import { LinkSimpleIcon, ListBulletsIcon, MagnifyingGlassIcon, SquaresFourIcon, TrashIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
+import { LinkSimpleIcon, ListBulletsIcon, MagnifyingGlassIcon, SquaresFourIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
+import { Button } from "../../../frontend/src/shared-ui/button.tsx";
+import { cn } from "../../../frontend/src/shared-ui/cn.ts";
+import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
+import { EmptyState } from "../../../frontend/src/shared-ui/empty-state.tsx";
+import { TrashIcon } from "../../../frontend/src/shared-ui/icons.tsx";
+import { Input } from "../../../frontend/src/shared-ui/input.tsx";
+import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
+import { PAGE_SEARCH, SearchField } from "../../../frontend/src/shared-ui/search-field.tsx";
+import { SegmentedToggle } from "../../../frontend/src/shared-ui/segmented-control.tsx";
+import { SelectionAction, SelectionBar } from "../../../frontend/src/shared-ui/selection-bar.tsx";
+import { TabButtons } from "../../../frontend/src/shared-ui/tabs.tsx";
 import type { App, UpNext } from "./bridge.ts";
 import { useScreens } from "./live.tsx";
-import { type Acts, FilterRow, JobName, KINDS, More, nameOf, NO_FILTERS, type Row, rowsOf, SelectionAction, SelectionBar, sortRows, startable, Status, StopAsk, Table, filterRows, linkOf, type Sort, useEnding, useGroupBy } from "./queue-table.tsx";
-import { Button, ChromeNotice, cx, EmptyState, GLYPH, Notice, Tabs, useNow, ViewToggle } from "./ui.tsx";
+import { type Acts, FilterRow, JobName, KINDS, More, nameOf, NO_FILTERS, QueueTable, type Row, rowsOf, sortRows, startable, Status, StopAsk, filterRows, linkOf, type Sort, useEnding, useGroupBy } from "./queue-table.tsx";
+import { ChromeNotice, GLYPH, useNow } from "./ui.tsx";
 import { AI_UP, chromeMissing, fixes, HOW_IT_WORKS, joinedWords, LIVE_OPENING, NO_FORM_OPEN, notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
 export type Tab = "queue" | "info";
 
-// The section's frame, as the website's layout.tsx: the h1, then the tabs, then the open tab. The tabs stay put from
-// tab to tab. A page under a tab (the to-do page) draws neither, as the website's Written Answers doesn't.
+// The section's frame, as the website's layout.tsx and auto-apply-tabs.tsx: the h1 (the website's is in its bar),
+// then its ruled tabs (the shared TabButtons: the window has no URL for TabLinks), then the open tab. The tabs stay
+// put from tab to tab. A page under a tab (the to-do page) draws neither, as the website's Written Answers doesn't.
 export function AutoApply({ tab, setTab, children }: { tab: Tab; setTab: (tab: Tab) => void; children: ReactNode }) {
   return (
     <>
       <h1 className="text-heading">Auto Apply</h1>
-      <Tabs
-        label="Auto Apply"
-        className="mt-4 mb-4"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: "queue", label: "Queue" },
-          { value: "info", label: "Application Info" },
-        ]}
-      />
+      <div className="-mx-1 mt-3 mb-4 overflow-x-auto px-1 pt-1 [scrollbar-width:none]">
+        <TabButtons
+          ruled
+          label="Auto Apply"
+          value={tab}
+          onChange={setTab}
+          className="min-w-max"
+          options={[
+            { value: "queue", label: "Queue" },
+            { value: "info", label: "Application Info" },
+          ]}
+        />
+      </div>
       {children}
     </>
   );
@@ -201,19 +216,13 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
       {/* The notices over the queue, in the website's amber band: what stops a run, or waits on the student. */}
       <div className="mb-4 flex flex-col gap-3 empty:hidden">
         {warn && <Notice Icon={WarningIcon}>{AI_UP}</Notice>}
-        {stopped &&
-          (chromeMissing(stopped) ? (
-            <ChromeNotice line={stopped} />
-          ) : (
-            <Notice alert Icon={WarningIcon}>
-              {stopped}
-            </Notice>
-          ))}
+        {stopped && (chromeMissing(stopped) ? <ChromeNotice line={stopped} /> : <Notice Icon={WarningIcon}>{stopped}</Notice>)}
         {v.stopped.length > 0 && (
           <Notice
             Icon={WarningIcon}
             actions={
-              <Button tone="link" size="sm" onClick={() => acts.open("")}>
+              // The website's notice rule: a bordered button for one that goes somewhere new.
+              <Button variant="secondary" size="sm" onClick={() => acts.open("")}>
                 See Why
               </Button>
             }
@@ -225,45 +234,37 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
         {!v.running && <HowItWorks />}
       </div>
 
-      {/* Up Next's first row: the search, then the view switch and the page's main action, Paste a Link, in Add Jobs'
-          place (the window can't read saved jobs). */}
-      <div className="flex items-center gap-3">
-        {rows.length > 0 && (
-          <label className="flex h-10 w-full max-w-80 items-center gap-2 rounded-full border border-border-control bg-panel px-4 text-ink-meta focus-within:border-brand">
-            <MagnifyingGlassIcon className="size-4 shrink-0" />
-            <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} maxLength={200} placeholder="Search job or company" aria-label="Search the queue" className="min-w-0 flex-1 bg-transparent text-ink outline-none!" />
-          </label>
-        )}
-        <span className="ml-auto" />
-        <ViewToggle
-          label="View"
-          value={look}
-          onChange={setLook}
-          options={[
-            { value: "grid", label: "Grid View", Icon: SquaresFourIcon },
-            { value: "list", label: "List View", Icon: ListBulletsIcon },
-          ]}
-        />
-        {app.start && (
-          <Button tone="primary" aria-expanded={pasting} onClick={() => setPasting(!pasting)}>
-            <LinkSimpleIcon className="size-4" /> Paste a Link
-          </Button>
-        )}
+      {/* Up Next's first row (queue-filters.tsx): the search, then the view switch (the website's segmented toggle
+          with its view glyphs, components/views.tsx) and the page's main action, Paste a Link, filled, in Add Jobs'
+          place: the window can't read saved jobs. */}
+      <div className="flex flex-wrap items-center gap-3">
+        {rows.length > 0 && <SearchField id="queue-search" label="Search the queue" placeholder="Search job or company" value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} enterKeyHint="search" className={PAGE_SEARCH} />}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <SegmentedToggle
+            label="View"
+            value={look}
+            onValueChange={(next) => setLook(next as Look)}
+            options={[
+              { value: "grid", label: "Grid View", icon: <SquaresFourIcon aria-hidden className="size-4" /> },
+              { value: "list", label: "List View", icon: <ListBulletsIcon aria-hidden className="size-4" /> },
+            ]}
+          />
+          {app.start && (
+            <Button size="sm" aria-expanded={pasting} onClick={() => setPasting(!pasting)}>
+              <LinkSimpleIcon aria-hidden className="size-4" />
+              Paste a Link
+            </Button>
+          )}
+        </div>
       </div>
       {pasting && (
-        <form className="mt-3 flex items-center gap-2 rounded-card border border-border-surface bg-panel p-2" onSubmit={(e) => (e.preventDefault(), pasted && start([pasted]))}>
-          <input
-            autoFocus
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            placeholder="Paste a job posting's link"
-            aria-label="A job posting's link"
-            className="h-9 min-w-0 flex-1 rounded-control border border-border-control bg-panel px-3 outline-none focus:border-brand"
-          />
-          <Button tone="primary" type="submit" disabled={!pasted || !!started}>
-            <LightningRoundedIcon className="size-4" /> {started ? "Starting…" : "Auto Apply"}
+        <form className="mt-3 flex items-center gap-2 rounded-card border border-border-surface bg-panel p-2 shadow-panel" onSubmit={(e) => (e.preventDefault(), pasted && start([pasted]))}>
+          <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste a job posting's link" aria-label="A job posting's link" className="h-9 flex-1" />
+          <Button size="sm" type="submit" disabled={!pasted || !!started}>
+            <LightningRoundedIcon aria-hidden className="size-4" />
+            {started ? "Starting…" : "Auto Apply"}
           </Button>
-          <Button tone="quiet" type="button" onClick={() => (setPasting(false), setLink(""))}>
+          <Button variant="ghost" size="sm" type="button" onClick={() => (setPasting(false), setLink(""))}>
             Cancel
           </Button>
         </form>
@@ -280,10 +281,10 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
           setGroupBy={look === "list" ? setGroupBy : undefined}
           selection={
             chosen.length > 0 && (
-              <SelectionBar count={chosen.length} clear={clear}>
-                <SelectionAction label={started ? "Starting…" : "Auto Apply"} icon={<LightningRoundedIcon />} disabled={!startPicks.length || !!started || !app.start} onClick={() => start(startPicks.map(linkOf))} />
+              <SelectionBar count={chosen.length} onClear={clear} className="absolute top-1/2 left-0 -translate-y-1/2">
+                {/* Auto Apply is what a pick is for, so it leads; Remove goes last as a glyph, as on the website. */}
+                <SelectionAction label={started ? "Starting…" : "Auto Apply"} icon={<LightningRoundedIcon aria-hidden />} disabled={!startPicks.length || !!started || !app.start} onClick={() => start(startPicks.map(linkOf))} />
                 <SelectionAction danger iconOnly label="Remove" icon={<TrashIcon />} onClick={() => void remove(chosen)} />
-                <SelectionAction iconOnly label="Clear the picks" icon={<XIcon />} onClick={clear} />
               </SelectionBar>
             )
           }
@@ -291,15 +292,14 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
       )}
       {asking && (
         <Notice
-          alert
           Icon={WarningIcon}
           className="mt-3"
           actions={
             <>
-              <Button tone="primary" size="sm" onClick={() => void remove(asking, true)}>
+              <Button variant="section" className="hover:text-danger" onClick={() => void remove(asking, true)}>
                 Stop and Remove
               </Button>
-              <Button tone="quiet" size="sm" onClick={() => setAsking(null)}>
+              <Button variant="section" onClick={() => setAsking(null)}>
                 Keep Going
               </Button>
             </>
@@ -324,8 +324,9 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
             title="Nothing Queued Yet"
             action={
               find && (
-                <Button onClick={find}>
-                  <MagnifyingGlassIcon className="size-4" /> Find Jobs
+                <Button variant="secondary" size="sm" onClick={find}>
+                  <MagnifyingGlassIcon aria-hidden className="size-4" />
+                  Find Jobs
                 </Button>
               )
             }
@@ -333,11 +334,19 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
             Paste a job's link, or pick jobs on the Jobs page. Forms being filled and the ones that need you show here.
           </EmptyState>
         ) : rows.length > 0 && shown.length === 0 ? (
-          <EmptyState Icon={MagnifyingGlassIcon} title="No Matching Jobs" action={<Button onClick={() => setFilters(NO_FILTERS)}>Clear Filters</Button>}>
+          <EmptyState
+            Icon={MagnifyingGlassIcon}
+            title="No Matching Jobs"
+            action={
+              <Button variant="secondary" size="sm" onClick={() => setFilters(NO_FILTERS)}>
+                Clear Filters
+              </Button>
+            }
+          >
             Nothing in your queue matches these filters.
           </EmptyState>
         ) : look === "list" ? (
-          <Table rows={shown} groupBy={groupBy} picked={picked} setPicked={setPicked} acts={all} loading={up === null} />
+          <QueueTable rows={shown} groupBy={groupBy} picked={picked} setPicked={setPicked} acts={all} loading={up === null} />
         ) : (
           <div className="flex flex-col gap-8">
             {KINDS.filter((k) => STARTED.has(k.kind)).map((k) => {
@@ -346,7 +355,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
                 group.length > 0 && (
                   <section key={k.kind} aria-label={k.label}>
                     <h2 className="mb-2.5 flex items-center gap-2 text-subtitle">
-                      <k.Icon aria-hidden className={cx("size-4.5", k.ink)} />
+                      <k.Icon aria-hidden className={cn("size-4.5", k.ink)} />
                       {k.label}
                       <span className="text-body font-medium text-ink-meta tabular-nums">{group.length}</span>
                     </h2>
@@ -359,7 +368,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
                 )
               );
             })}
-            {(shown.length > cards.length || up === null) && <Table rows={shown.filter((r) => !STARTED.has(r.kind))} groupBy="status" picked={picked} setPicked={setPicked} acts={all} loading={up === null} />}
+            {(shown.length > cards.length || up === null) && <QueueTable rows={shown.filter((r) => !STARTED.has(r.kind))} groupBy="status" picked={picked} setPicked={setPicked} acts={all} loading={up === null} />}
           </div>
         )}
       </div>
@@ -390,10 +399,10 @@ function Tile({ row, screen, ...acts }: Acts & { row: Row; screen?: string }) {
         {screen ? (
           <img src={screen} alt="" draggable={false} className="size-full object-contain object-top" />
         ) : (
-          <span className={cx("grid size-full place-items-center px-4 text-center text-ink-meta", form && "animate-pulse")}>{form ? LIVE_OPENING : NO_FORM_OPEN}</span>
+          <span className={cn("grid size-full place-items-center px-4 text-center text-ink-meta", form && "animate-pulse")}>{form ? LIVE_OPENING : NO_FORM_OPEN}</span>
         )}
         {form && acts.look && (
-          <span className={cx("absolute right-2 bottom-2 rounded-control px-3 py-1.5 text-label font-semibold shadow-lift", yours ? "bg-brand text-on-brand" : "bg-panel text-ink opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100")}>
+          <span className={cn("absolute right-2 bottom-2 rounded-control px-3 py-1.5 text-label font-semibold shadow-lift", yours ? "bg-brand text-on-brand" : "bg-panel text-ink opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100")}>
             {yours ? act : "Watch"}
           </span>
         )}
@@ -408,7 +417,7 @@ function Tile({ row, screen, ...acts }: Acts & { row: Row; screen?: string }) {
       <div className="flex flex-col gap-2.5 px-3 pt-1.5 pb-3">
         <Status row={row} acts={acts} step={ending.step} plain />
         {row.opens && ending.step === "idle" && (
-          <Button size="sm" className="w-full" onClick={() => acts.open(row.key)} aria-label={`${row.opens}: ${named}`}>
+          <Button variant="secondary" size="sm" className="w-full" onClick={() => acts.open(row.key)} aria-label={`${row.opens}: ${named}`}>
             {row.opens}
           </Button>
         )}
@@ -447,17 +456,5 @@ function HowItWorks() {
         <XIcon className="size-4" />
       </button>
     </div>
-  );
-}
-
-// Auto Apply's mark on the website (custom-icons.tsx's LightningRoundedIcon): Phosphor's Lightning has sharp tips, and
-// this bolt rounds them. Its path on a 24 grid. Copied: change it with the website's.
-const BOLT =
-  "M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z";
-export function LightningRoundedIcon(props: { className?: string; "aria-hidden"?: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" aria-hidden {...props}>
-      <path d={BOLT} />
-    </svg>
   );
 }

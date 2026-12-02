@@ -690,8 +690,8 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
                                "!document.body.innerText.includes('Removing')", timeout=5000)
         # A WorkIt queue's job isn't the run's to remove: it leaves the queue on WorkIt.
         page.get_by_role("button", name="More actions for Beta, Intern").click()
+        page.get_by_role("menuitem", name="Remove From Queue").wait_for(timeout=5000)  # the menu opens as it animates
         assert page.get_by_role("menuitem", name="Remove: Beta, Intern").count() == 0
-        assert page.get_by_role("menuitem", name="Remove From Queue").count() == 1
         page.keyboard.press("Escape")
         assert page.locator("header >> text=Stop").count() == 0
         # The rail keeps the website's order (seeker-sidebar.tsx), whatever is going.

@@ -1,7 +1,16 @@
 @import "tailwindcss";
+/* The website's other two (frontend/src/app/globals.css, in its order): the enter and leave animations and the
+ * open/closed variants the shared shadcn parts draw with. CSS only, from this folder's devDependencies. */
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 /* WorkIt's design tokens, the website's own file (KAN-944, frontend/src/shared-ui/CLAUDE.md): every colour, radius,
- * shadow and text size reads the same here as on the website, from one line. The window held a hand copy of them. */
+ * shadow and text size reads the same here as on the website, from one line. The window held a hand copy of them.
+ * Then shadcn's role names on them (`bg-primary`, `border-input`), which the shared shadcn parts draw with. */
 @import "../../../frontend/src/shared-ui/tokens.css";
+@import "../../../frontend/src/shared-ui/shadcn-roles.css";
+/* The website's base rules: every border's colour, the Phosphor glyphs' outline, the pointer on what a student presses,
+ * the hit area, the `dark` variant bound to a class nothing sets (not the Mac's dark mode), the vendored controls. */
+@import "../../../frontend/src/shared-ui/base.css";
 /* The shared parts' classes: Tailwind looks for classes only under this folder unless told. */
 @source "../../../frontend/src/shared-ui/*.{ts,tsx}";
 
@@ -84,9 +93,13 @@ textarea {
   user-select: text;
   -webkit-user-select: text;
 }
-:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
+/* The fallback focus ring, in the base layer: a part's own ring and `outline-none` win over it (the shared parts set
+ * theirs). Unlayered, it beat them and drew a second frame round every field. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
 }
 /* A card's rise moves it only, never fades it in: WKWebView pauses animations while the window is in the background,
  * and a fade paused at its start left the to-do card at opacity 0, blank but for its accessibility text (KAN-887). */
@@ -118,17 +131,5 @@ textarea {
   .sweep {
     animation: none;
     opacity: 0.5;
-  }
-}
-
-/* Phosphor's glyphs, a touch heavier, as on the website (frontend/src/app/globals.css, KAN-365): Phosphor's regular
- * line is 16 on its 256 grid, 1px at size-4, and read thin; each glyph gets a 5-unit outline in its own colour. Phosphor
- * draws on a 256 grid and nothing else here does, which is what the selector reads. In base, so a utility on one icon
- * (the rail's lighter line) still wins. Without it every icon in the window was thinner than the website's (2026-12-01). */
-@layer base {
-  svg[viewBox="0 0 256 256"] {
-    stroke: currentColor;
-    stroke-width: 5;
-    stroke-linejoin: round;
   }
 }

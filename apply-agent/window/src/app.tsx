@@ -9,7 +9,7 @@ import type { App as AppMethods, Bridge, Usage } from "./bridge.ts";
 import { TodoCard, FocusFollows } from "./cards.tsx";
 import { Find } from "./find.tsx";
 import { LiveForm } from "./live.tsx";
-import { AutoApply, LightningRoundedIcon, Queue } from "./progress.tsx";
+import { AutoApply, Queue } from "./progress.tsx";
 import { Report } from "./report.tsx";
 import { topOnSwitch } from "./scroll.ts";
 import { Mode, Settings, useSettings } from "./settings.tsx";
@@ -153,7 +153,7 @@ export function App({ bridge }: { bridge: Bridge }) {
           </nav>
         </aside>
       {/* Every page fills the window, at one width. */}
-      <main id="content" tabIndex={-1} inert={!!looked} className={cx("flex min-w-0 flex-1 flex-col px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>
+      <main id="content" tabIndex={-1} inert={!!looked} className={cx("@container/main flex min-w-0 flex-1 flex-col px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>
         <Paused usage={usage} run={state?.run} />
         {lost && (
           <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
@@ -202,6 +202,19 @@ export function App({ bridge }: { bridge: Bridge }) {
 // never a filled glyph, and a hover the lighter one.
 const RAIL_TILE =
   "flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-control px-1 text-center text-note leading-3.5 font-medium transition-colors [&_svg]:size-6 [&_svg[viewBox='0_0_256_256']]:[stroke:currentColor] [&_svg[viewBox='0_0_256_256']]:[stroke-width:2] [&_svg[viewBox='0_0_256_256']]:[stroke-linejoin:round]";
+
+// The rail's Auto Apply mark: the website's bolt (shared-ui/custom-icons.tsx's LightningRoundedIcon) drawn as the
+// rail's outline at 1.7, as the rail's other glyphs are (RAIL_TILE). The rail is the shell's; it moves onto the shared
+// icon with the shell.
+const BOLT =
+  "M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z";
+function LightningRoundedIcon(props: { className?: string; "aria-hidden"?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" aria-hidden {...props}>
+      <path d={BOLT} />
+    </svg>
+  );
+}
 
 // The rail's tiles, as the website's (app-sidebar.tsx's RAIL_BUTTON): a 64px tile, a 24px glyph over its 12px name, the
 // current one on the brand's tint in brand ink. A count sits on the glyph's corner (the website's queue badge): the

@@ -82,9 +82,22 @@ and its build fails on a shipped package with no license text
 (`window/licenses.json`, tied to the notices by a test). No window page
 uses a Base UI part yet, so the app ships none of it.
 
-**Next.** Icons (step 3), then the screens rebuilt from the shared parts:
-the Auto Apply page first (its behaviour on branch
-`claude/desktop-auto-apply-80cac4`), with its look from these parts. The
+**Built too (2026-12-01, fourth round, on `claude/desktop-auto-apply-80cac4`
+with this branch merged in).** Step 3's icons, the filter controls and
+their shadcn parts, and the CSS both apps need beside the tokens
+(`shadcn-roles.css`, `base.css`). The window's Auto Apply page is the
+first screen built from shared parts: its Queue tab's toolbar, filters,
+All Filters, table, row menu, picks' bar, tabs, notices and empty states
+are the website's own (`apply-agent/window/src/queue-table.tsx` ports only
+the composite's layout), and every measured size matches the website's.
+The window ships Base UI now, with its license texts. The website's CSS
+has the same rules and the same 250 theme values; only their order in
+one block moved.
+
+**Next.** The other window screens onto the shared parts (the Tracker,
+the Jobs page, Application Info, the to-do page, Settings), then the
+composites as shared parts that take their data as props (Up Next's
+table first, which the window now ports). The
 `redesign/*` branches (2026-11-24: the window on the kit's Button,
 `tailwind-merge` and Base UI) never merged, and the window on `main`
 diverged since: take what they settled (the 16px root, the kit's Button

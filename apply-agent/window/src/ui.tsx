@@ -1,8 +1,10 @@
 // The window's small parts, styled as WorkIt's (frontend/src/components/ui).
-import { ArrowSquareOutIcon, CaretDownIcon, DotsThreeIcon, GoogleChromeLogoIcon, type Icon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject, type SelectHTMLAttributes } from "react";
+import { ArrowSquareOutIcon, CaretDownIcon, GoogleChromeLogoIcon } from "@phosphor-icons/react";
+import { useEffect, useState, type ButtonHTMLAttributes, type RefObject, type SelectHTMLAttributes } from "react";
 
+import { buttonClasses } from "../../../frontend/src/shared-ui/button.tsx";
 import { cn } from "../../../frontend/src/shared-ui/cn.ts";
+import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import { logoSources, type LogoFields } from "./logo.ts";
 import { CHROME_DOWNLOAD, shortcut } from "./view.ts";
 
@@ -33,30 +35,16 @@ export function buttonLook({ tone = "secondary", size = "md" }: Look, className?
   );
 }
 
-// The website's notice (components/ui/notice.tsx): something waits on the student, in one amber band, a glyph, one
-// sentence and the actions that settle it. Every warning line on Auto Apply is one, so they never come in two looks.
-// `alert` for news that interrupts (a run that didn't start), else a status. Copied: change it with the website's.
-export function Notice({ Icon, children, actions, alert, className }: { Icon: Icon; children: ReactNode; actions?: ReactNode; alert?: boolean; className?: string }) {
-  return (
-    <div role={alert ? "alert" : "status"} className={cx("flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-warning/25 bg-warning-tint/60 px-4 py-2.5", className)}>
-      <Icon aria-hidden className="size-4 shrink-0 text-warning" />
-      <p className="min-w-0 flex-1 basis-60 text-ink">{children}</p>
-      {actions && <div className="flex shrink-0 items-center gap-4">{actions}</div>}
-    </div>
-  );
-}
-
-// Google Chrome is missing (view.chromeMissing): the one thing a run can't go without, so the page asks for it in a
-// notice with where to get it. Download Chrome opens Google's page in the student's own browser (pywebview opens a
-// target=_blank there).
+// Google Chrome is missing (view.chromeMissing): the one thing a run can't go without, so the page asks for it in the
+// website's notice (frontend/src/shared-ui/notice.tsx) with where to get it, a bordered button since it goes somewhere
+// new. Download Chrome opens Google's page in the student's own browser (pywebview opens a target=_blank there).
 export function ChromeNotice({ line, className }: { line: string; className?: string }) {
   return (
     <Notice
-      alert
       Icon={GoogleChromeLogoIcon}
       className={className}
       actions={
-        <a href={CHROME_DOWNLOAD} target="_blank" rel="noreferrer noopener" className={buttonLook({ size: "sm" })}>
+        <a href={CHROME_DOWNLOAD} target="_blank" rel="noreferrer noopener" className={buttonClasses({ variant: "secondary", size: "sm" })}>
           Download Chrome
           <ArrowSquareOutIcon aria-hidden className="size-3.5" />
         </a>
@@ -66,132 +54,6 @@ export function ChromeNotice({ line, className }: { line: string; className?: st
     </Notice>
   );
 }
-
-// The website's empty state (components/ui/empty-state.tsx): what a page shows in place of content it doesn't have,
-// with what fills it and the one way on. A card, a glyph on the brand's tint, a Title Case title, one line.
-export function EmptyState({ Icon, title, children, action, className }: { Icon: Icon | ComponentType<{ className?: string }>; title: string; children?: ReactNode; action?: ReactNode; className?: string }) {
-  return (
-    <div role="status" className={cx("flex flex-col items-center rounded-card border border-border-surface bg-panel px-6 py-10 text-center", className)}>
-      <span className="grid size-10 place-items-center rounded-control bg-brand-tint text-brand">
-        <Icon aria-hidden className="size-5" />
-      </span>
-      <h2 className="mt-3 max-w-full text-subtitle break-words text-ink">{title}</h2>
-      {children && <p className="mt-1 max-w-md text-ink-meta">{children}</p>}
-      {action && <div className="mt-4">{action}</div>}
-    </div>
-  );
-}
-
-// The website's tabs (components/ui/tabs.tsx, `TabButtons`, ruled): text over a rule, the open one semibold in brand
-// on a 3px brand underline, the rest grey with a grey underline under the pointer. Each label keeps its semibold
-// width in an invisible copy, so a tab never shifts the row as it opens. The arrows move between them.
-export function Tabs<V extends string>({ label, options, value, onChange, className }: { label: string; options: { value: V; label: string }[]; value: V; onChange: (value: V) => void; className?: string }) {
-  return (
-    <div
-      role="tablist"
-      aria-label={label}
-      className={cx("flex items-center gap-7 border-b border-border-subtle", className)}
-      onKeyDown={(e) => {
-        const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-        if (!step) return;
-        e.preventDefault();
-        const at = options.findIndex((o) => o.value === value);
-        const next = options[(at + step + options.length) % options.length];
-        onChange(next.value);
-        const row = e.currentTarget;
-        requestAnimationFrame(() => row.querySelector<HTMLElement>(`[data-tab="${next.value}"]`)?.focus());
-      }}
-    >
-      {options.map((o) => {
-        const open = o.value === value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="tab"
-            data-tab={o.value}
-            aria-selected={open}
-            tabIndex={open ? 0 : -1}
-            onClick={() => onChange(o.value)}
-            className={cx(
-              "relative -mb-px cursor-pointer rounded-xs py-2 text-subtitle whitespace-nowrap transition-colors duration-150 before:absolute before:inset-x-0 before:bottom-0 before:h-[3px] before:rounded-full before:transition-colors before:duration-150",
-              open ? "font-semibold text-brand before:bg-brand" : "font-medium text-ink-meta before:bg-transparent hover:text-ink hover:before:bg-border-strong",
-            )}
-          >
-            <span className="grid">
-              <span aria-hidden className="invisible col-start-1 row-start-1 font-semibold">
-                {o.label}
-              </span>
-              <span className="col-start-1 row-start-1 text-center">{o.label}</span>
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// The website's view switch (components/ui/segmented-control.tsx, `SegmentedToggle` at `sm`, with views.tsx's glyphs):
-// a grey track and a white thumb that slides to the view picked. Each option is a glyph, named by its label.
-export function ViewToggle<V extends string>({ label, options, value, onChange }: { label: string; options: { value: V; label: string; Icon: Icon }[]; value: V; onChange: (value: V) => void }) {
-  const at = Math.max(0, options.findIndex((o) => o.value === value));
-  return (
-    <div role="group" aria-label={label} className="relative isolate grid w-fit shrink-0 auto-cols-fr grid-flow-col rounded-full bg-ink/5 p-0.5 inset-ring inset-ring-border-surface">
-      <span
-        aria-hidden
-        style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${at * 100}%)` }}
-        className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full bg-panel shadow-[0_1px_2px_rgb(18_26_40/0.08),0_2px_8px_rgb(18_26_40/0.08)] transition-transform duration-300 ease-glide"
-      />
-      {options.map(({ value: v, label: name, Icon: Glyph }) => (
-        <button
-          key={v}
-          type="button"
-          aria-label={name}
-          aria-pressed={v === value}
-          title={name}
-          onClick={() => onChange(v)}
-          className={cx("relative z-10 flex h-8 cursor-pointer items-center justify-center rounded-full px-2.5 transition-[color,transform] duration-200 ease-glide active:scale-[0.96]", v === value ? "text-ink" : "text-ink-meta hover:text-ink")}
-        >
-          <Glyph aria-hidden className="size-4" />
-        </button>
-      ))}
-    </div>
-  );
-}
-
-// A row's ⋯ and its menu, as the Tracker's (tracker.tsx's Menu, copied: that file is another page's): a press outside
-// or Escape closes it, the arrows move through its items, and Tab leaves it. Items take `MENU_ITEM`.
-export function RowMenu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  useDismiss(open, () => setOpen(false), [root], button);
-  const items = () => [...root.current!.querySelectorAll<HTMLElement>("[role=menuitem]")];
-  useEffect(() => void (open && items()[0]?.focus()), [open]);
-  const keys = (e: KeyEvent<HTMLDivElement>) => {
-    if (e.key === "Tab") setOpen(false);
-    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-    if (!open || !step) return;
-    e.preventDefault();
-    const all = items();
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    all[at < 0 ? (step > 0 ? 0 : all.length - 1) : (at + step + all.length) % all.length]?.focus();
-  };
-  return (
-    <div ref={root} className="relative inline-block" onKeyDown={keys}>
-      <button ref={button} type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} className={GLYPH} onClick={() => setOpen(!open)}>
-        <DotsThreeIcon weight="bold" className="size-5" />
-      </button>
-      {open && (
-        <div role="menu" aria-label={label} className="absolute top-full right-0 z-30 mt-1 w-56 rounded-card border border-border bg-panel p-1 text-left shadow-lift">
-          {children(() => setOpen(false))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export const MENU_ITEM = "flex w-full cursor-pointer items-center gap-2.5 rounded-control px-2 py-2 text-left text-body hover:bg-hover focus-visible:bg-hover focus-visible:outline-none";
 
 // A glyph to press, such as a close: a circle big enough to hit.
 export const GLYPH = "grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-ink-meta transition hover:bg-hover hover:text-ink active:scale-90";

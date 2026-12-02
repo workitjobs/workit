@@ -13,15 +13,34 @@ table's classes (`text-roles.ts`, `fill-page.ts`), and the parts that
 need only React: `Notice`, `EmptyState`, `Card`, `MatchBadge`, shadcn's
 table cells (`table.tsx`) and the group heading (`table-group.tsx`); and
 the parts on Base UI: `Button`, `Checkbox`, `Tooltip` and `Tip`, the
-dropdown menu, the selection bar, `SegmentedToggle` and `TabButtons`.
-Next: icons, then the larger parts.
+dropdown menu, the selection bar, `SegmentedToggle` and `TabButtons`; the
+icons (`icons.tsx`, `custom-icons.tsx`, `sparkle-icon.tsx`); and the
+filter controls: `SearchField`, `SortMenu`, `FieldFacet`, `SearchFacet`,
+`AllFiltersButton` and `ClearFiltersButton`, `TableSettingsMenu` with
+`GroupByOptions`, All Filters' dialog, its chips and `SearchPicker`, with
+`IconButton`, `Chip`, `check-row` and shadcn's dialog, skeleton,
+combobox, input group, input and text area.
+
+**The CSS both apps draw is here too** (2026-12-01): `tokens.css` (the
+design kit), `shadcn-roles.css` (shadcn's role names on the tokens:
+without them a ticked shared `Checkbox` had no fill in the window) and
+`base.css` (the `dark` variant bound to a class nothing sets, so the
+window doesn't follow the Mac's dark mode; the base layer, whose
+`* { border-border }` the window lacked, so every table rule drew in
+ink; the hit area; the vendored checkbox, dialog and slider). Each app
+imports the three in that order, after `tailwindcss`, `tw-animate-css`
+and `shadcn/tailwind.css`. The website's scrollbars and the marketing
+pages' `font-display` stay in `globals.css`.
 
 **A part with a Next.js link is split** (2026-12-01): the part and its
 look are here, and its link version stays in the website, built from
 what this file exports: `ButtonLink` (`components/ui/button.tsx`, from
 `buttonClasses`), `SegmentedLinks` (`components/ui/segmented-control.tsx`,
-from `TRACK`, `SIZES`, `itemClass` and `Thumb`) and `TabLinks`
-(`components/ui/tabs.tsx`, from `tabClasses` and `TabLabel`). Each of
+from `TRACK`, `SIZES`, `itemClass` and `Thumb`), `TabLinks`
+(`components/ui/tabs.tsx`, from `tabClasses` and `TabLabel`) and
+`ChipLink` (`components/ui/chip.tsx`). So is a part that reads the
+website's data: the answer bank's question glyphs (`answerIcon`) stay in
+`components/icons.tsx`, which re-exports the shared icons. Each of
 those website files re-exports the rest, so no import changed.
 
 It sits inside `frontend/`, not at the repo's top, on purpose
@@ -73,8 +92,14 @@ window reaches in here instead.
   `tests/test_third_party_notices.py` when a file there has no `Hand`
   entry. Base UI brings eight packages (`@base-ui/utils`, four
   `@floating-ui/*`, `reselect`, `use-sync-external-store`, and
-  `class-variance-authority` for Button): the first window page that
-  uses a Base UI part adds their license texts, as the build will say.
+  `class-variance-authority` for Button); the window's Auto Apply page
+  ships them, with their texts (2026-12-01). The CSS packages
+  (`tw-animate-css`, `shadcn`'s `tailwind.css`) are the window's
+  devDependencies, with `Hand` entries by hand, as Tailwind's is. Before a
+  PR, also type-check and build the window with `frontend/node_modules`
+  moved away: the page must come out the same. A `paths` entry is per
+  specifier: `@base-ui/react/*` didn't cover the combobox's bare
+  `@base-ui/react`, which only that check showed (2026-12-01).
 - **A change here rebuilds the window's page.** Run `npm run build` in
   `apply-agent/window/` and commit `apply-agent/src/apply/student_page/index.html`
   in the same PR. CI's `apply-window` job runs on a change here

@@ -1,8 +1,17 @@
 {
+  "@base-ui/react": "BaseUI-LICENSE.txt",
+  "@base-ui/utils": "BaseUI-LICENSE.txt",
+  "@floating-ui/core": "FloatingUI-LICENSE.txt",
+  "@floating-ui/dom": "FloatingUI-LICENSE.txt",
+  "@floating-ui/react-dom": "FloatingUI-LICENSE.txt",
+  "@floating-ui/utils": "FloatingUI-LICENSE.txt",
   "@phosphor-icons/react": "Phosphor-LICENSE.txt",
+  "class-variance-authority": "class-variance-authority-LICENSE.txt",
   "clsx": "clsx-LICENSE.txt",
   "react": "React-LICENSE.txt",
   "react-dom": "React-LICENSE.txt",
+  "reselect": "reselect-LICENSE.txt",
   "scheduler": "React-LICENSE.txt",
-  "tailwind-merge": "tailwind-merge-LICENSE.txt"
+  "tailwind-merge": "tailwind-merge-LICENSE.txt",
+  "use-sync-external-store": "React-LICENSE.txt"
 }

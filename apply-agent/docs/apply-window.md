@@ -566,6 +566,18 @@ for a student, not from `dashboard_page.py`.
     Filters, All Filters (the three as chips, in a panel under its round
     button rather than a dialog) and, in List View, Table Settings (Group
     By Status, Match or None, kept in `apply.queue-group-by`).
+  - **Built from the website's own parts** (KAN-944, 2026-12-01): the
+    tabs, search, view switch, Paste a Link, Sort and the three filters,
+    All Filters, Table Settings, the table's cells and group heads, its
+    select boxes, the match badge, the ⋯ menu (Base UI's), the picks'
+    bar, the notices and the empty states are `frontend/src/shared-ui`'s,
+    and `queue-table.tsx` ports only the composite's layout from the
+    website's `queue-table.tsx` and `queue-filters.tsx`. `main` is the
+    website's `@container/main`, so the table folds Match and Date Added
+    into the Job cell below its width as the website's does. The hand-made
+    copies in `ui.tsx` (Notice, EmptyState, Tabs, ViewToggle, RowMenu) are
+    gone. The rail keeps its own bolt until the shell moves onto the
+    shared icons.
   - **Copy the website's markup, never redraw it by eye** (2026-12-01).
     The window can't import the website's components (another build, no
     shadcn), so a part is ported from its source class for class: the
