@@ -19,8 +19,15 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 // Public by design, not a secret: every logo URL the website and the window load carries it.
 const BRANDFETCH_CLIENT_ID = "1idK0hJg-WV4kRi5kRE";
 
+const SHARED_PACKAGES = ["react", "react-dom", "@phosphor-icons/react", "clsx", "tailwind-merge"];
+
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwind(), viteSingleFile()],
+  // The UI the window shares with the website (frontend/src/shared-ui, KAN-944) sits outside this folder, and a package
+  // a file there imports would resolve from frontend/node_modules: a second React, and nothing at all in CI's
+  // apply-window job, which installs only this folder. These resolve from this folder's node_modules. A package a
+  // shared file imports joins this list, package.json and tsconfig.json's paths.
+  resolve: { dedupe: SHARED_PACKAGES },
   define: {
     __BRANDFETCH_CLIENT_ID__: JSON.stringify(
       loadEnv(mode, join(import.meta.dirname, "..", "..", "frontend"), "NEXT_PUBLIC_").NEXT_PUBLIC_BRANDFETCH_CLIENT_ID || BRANDFETCH_CLIENT_ID,

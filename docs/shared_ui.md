@@ -59,9 +59,22 @@ the build kept only one `rise`, the shared one, which fades. CI's
 `apply-window` job runs on a change in the folder. The folder's rules:
 `frontend/src/shared-ui/CLAUDE.md`.
 
-**Next.** Step 1's class helper (`cn.ts` with `tailwind-merge`, in place
-of the window's `cx`), then steps 2 to 5 (logic, icons, leaf
-components), then the screens rebuilt from the shared parts. The
+**Built too (2026-12-01, second round).** Step 1's class helper (`cn.ts`,
+now the window's `cx`), step 2's match tiers, and the step 4 parts that
+need only React: `Notice`, `EmptyState`, `Card` (its next/link a prop,
+`linkAs`), `MatchBadge`, shadcn's table cells and the group heading, with
+the text roles and the page table's classes. Each old place in the
+website re-exports, so no import changed; the website's CSS stayed byte
+for byte the same, its 234 tests and lint pass, and the window's pages
+drew pixel for pixel the same. The window resolves every package a
+shared file imports from its own `node_modules` (`resolve.dedupe`,
+`tsconfig.json` paths) and built the same page with `frontend/node_modules`
+moved away, as CI's job installs it.
+
+**Next.** The parts on Base UI (Button, Checkbox, the segmented control,
+tooltips and menus, the selection bar), which bring `@base-ui/react`,
+`class-variance-authority` and their license texts into the app; then
+icons; then the screens rebuilt from the shared parts. The
 `redesign/*` branches (2026-11-24: the window on the kit's Button,
 `tailwind-merge` and Base UI) never merged, and the window on `main`
 diverged since: take what they settled (the 16px root, the kit's Button

@@ -2,6 +2,8 @@
 /* WorkIt's design tokens, the website's own file (KAN-944, frontend/src/shared-ui/CLAUDE.md): every colour, radius,
  * shadow and text size reads the same here as on the website, from one line. The window held a hand copy of them. */
 @import "../../../frontend/src/shared-ui/tokens.css";
+/* The shared parts' classes: Tailwind looks for classes only under this folder unless told. */
+@source "../../../frontend/src/shared-ui/*.{ts,tsx}";
 
 /* Inter, WorkIt's face, latin only: the window ships it inside its one HTML file. */
 @font-face {

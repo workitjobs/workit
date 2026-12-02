@@ -1,9 +1,10 @@
 // The Apply tab: every form that waits on the student, then every one being filled, all live at once, then every job in
 // the queue. Each job's title is its posting's link. A form's picture opens it large, to watch it filled or to fix it there, and, while it can still be
 // stopped, it has its own Stop; a job in the queue its Remove.
-import { StopCircleIcon, XIcon } from "@phosphor-icons/react";
+import { StopCircleIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 
+import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import type { App, Bridge, Queued } from "./bridge.ts";
 import { useScreens } from "./live.tsx";
 import { Button, cx, Logo, useNow } from "./ui.tsx";
@@ -43,10 +44,11 @@ export function Progress({ v, app, add, looking, warn, ...acts }: Acts & { v: Vi
   const top = (
     <>
       <h1 className="text-heading">Apply</h1>
+      {/* The website's notice, its own part (frontend/src/shared-ui, KAN-944). */}
       {warn && (
-        <p role="status" className="mt-4 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">
+        <Notice Icon={WarningIcon} className="mt-4">
           {AI_UP}
-        </p>
+        </Notice>
       )}
       {ended && !v.running && (
         <p role="alert" className="mt-4 rounded-card bg-warning-tint px-4 py-3 text-warning-deep">

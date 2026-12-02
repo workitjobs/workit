@@ -2515,7 +2515,8 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   page's 700 headings and their purple glyphs drifted apart. Page spacing
   is one rule too: `py-6` under the bar, `gap-6` between groups, `gap-4`
   between cards, and a `loading.tsx` at its page's width.
-- **Build class strings with `cn()` from `@/lib/cn`.** Plain interpolation
+- **Build class strings with `cn()` from `@/lib/cn`** (a re-export of
+  `src/shared-ui/cn.ts`, which WorkIt Auto Apply's window uses too). Plain interpolation
   leaves both conflicting utilities in the attribute and the stylesheet's
   emit order picks the winner. `cn()` cannot merge across groups (`border` and
   `border-t-*` both survive), which is why `ui/card.tsx` sets its accent edge
