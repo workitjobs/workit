@@ -2151,3 +2151,27 @@ def test_a_parser_entry_the_models_reading_already_holds_is_not_added_again():
         DraftEntry(section="awards", title="Dean's List", organization="Riverside State University"),
     ])
     assert [d.title for d in merged] == ["Riverside State University", "President", "Dean's List"]
+
+
+def test_a_role_still_going_keeps_present_when_its_start_year_is_hidden():
+    # Career-center samples print "May 20XX – Present": the model writes the
+    # start as "20xx-05", no date, or guesses a year the resume lacks
+    from app.schemas.bank import ModelReading
+    from app.services.bank_import import model_drafts
+
+    text = (
+        "EXPERIENCE\nStudent Lab Research Assistant  June 20xx – Present\n• Ran assays\n"
+        "Accounting Clerk  December  2023-Pr esent\n• Filed invoices\n"
+        "Intern-Fifth Grade, Country Day School  Spring 20xx\n• Taught math\n"
+    )
+    reading = ModelReading.model_validate({"entries": [
+        {"section": "experience", "title": "Student Lab Research Assistant", "start_month": "20xx-06",
+         "end_kind": "present"},
+        {"section": "experience", "title": "Accounting Clerk", "start_month": "2019-12", "end_kind": "present"},
+        # The model wrote "Present" where the resume does not
+        {"section": "experience", "title": "Intern-Fifth Grade", "start_month": "20xx-01", "end_kind": "present"},
+    ]})
+    lab, clerk, intern = model_drafts(reading, text)
+    assert (lab.start_month, lab.end_kind.value) == (None, "present")
+    assert (clerk.start_month, clerk.end_kind.value) == (None, "present")
+    assert intern.end_kind is None

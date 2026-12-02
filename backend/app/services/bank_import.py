@@ -163,6 +163,26 @@ def _says_expected(text: str, month: str) -> bool:
                      text, re.IGNORECASE) is not None
 
 
+# Spaces aside: the PDF's spacing printed "2023-Pr esent"
+_PRESENT_RE = re.compile(r"present|current|ongoing", re.IGNORECASE)
+_NOW_RE = re.compile(r"\bnow\b", re.IGNORECASE)
+
+
+def _says_present(text: str, title: str) -> bool:
+    """Whether the resume writes "Present" (or "Current", "Now") near the
+    entry's title, where its dates sit: the line before, the title's own
+    and the two after it, blank lines aside (a Word table put "09/2024 -
+    Current" two lines under the title). True when the title is not found,
+    so a title the model wrote differently keeps it."""
+    key = " ".join(_words(title)[:3])
+    lines = [line for line in text.splitlines() if line.strip()]
+    places = [i for i, line in enumerate(lines) if key and key in " ".join(_words(line))]
+    return not places or any(
+        _PRESENT_RE.search(line.replace(" ", "")) or _NOW_RE.search(line)
+        for i in places for line in lines[max(0, i - 1) : i + 3]
+    )
+
+
 def _raw_drafts(parsed: ParsedResume, today: datetime.date) -> list[dict]:
     drafts: list[dict] = []
     for school in parsed.education:
@@ -243,7 +263,11 @@ def _valid(raw: dict) -> DraftEntry | None:
         # Dates that do not fit together (an end before the start) are the
         # likely cause; the student can add them back in the editor. An
         # award's date goes too: kept, a bad one dropped the whole award.
-        undated = {**raw, "start_month": None, "end_month": None, "end_kind": None, "award_date": None}
+        # "Present" stays: the model writes "May 20XX – Present" as
+        # "20xx-05", no date, and the role lost its "still going" too.
+        going = str(raw.get("end_kind") or "").endswith("present") and not raw.get("end_month")
+        undated = {**raw, "start_month": None, "end_month": None, "end_kind": "present" if going else None,
+                   "award_date": None}
         try:
             return DraftEntry.model_validate(undated)
         except ValidationError:
@@ -693,6 +717,10 @@ def checked_drafts(reading: ModelReading, text: str | None = None) -> tuple[list
         elif raw["end_kind"] == entry_end_kind.expected and not (
                 text and raw["end_month"] and _says_expected(text, raw["end_month"])):
             raw["end_kind"] = entry_end_kind.month
+        # "Present" only where the resume says it: the model wrote it for
+        # internships dated "Spring 20xx" (2026-12-01)
+        if raw["end_kind"] == entry_end_kind.present and text and not _says_present(text, raw["title"] or ""):
+            raw["end_kind"] = None
         if words is not None:
             raw, unbacked = _backed_fields(raw, words)
             dropped += unbacked
@@ -1188,7 +1216,11 @@ def _backed_fields(raw: dict, words: set[str]) -> tuple[dict, int]:
         raw[field] = kept
     dates = [raw[f] for f in ("start_month", "end_month", "award_date") if raw[f]]
     if any(date[:4] not in words for date in dates):
-        raw.update(start_month=None, end_month=None, end_kind=None, award_date=None)
+        # "Present" names no year, so it stays: for "May 20XX – Present" the
+        # model guessed a start year and the role lost its "still going"
+        # (76 fields on the real resumes, 2026-12-01)
+        going = str(raw.get("end_kind") or "").endswith("present") and not raw["end_month"]
+        raw.update(start_month=None, end_month=None, end_kind="present" if going else None, award_date=None)
         dropped += len(dates)
     if raw["gpa"] is not None and not _number_backed(raw["gpa"], words):
         raw.update(gpa=None, gpa_scale=None)

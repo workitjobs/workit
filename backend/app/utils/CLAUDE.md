@@ -555,7 +555,17 @@ Rules:
   read "with a, minor in". **"Expected" is a school's word**: any other
   entry keeps it only where the resume writes Expected before that date
   (`_says_expected`), since "Expected Aug 2025" printed on a finished
-  internship. A degree's honors the model put in `honors` ("magna cum
+  internship. **"Present" is checked the same way and kept when the other
+  dates go** (2026-12-01): career-center samples print "May 20XX –
+  Present", and the model wrote the start as "20xx-05" (no date, so the
+  entry schema refused it and the fallback dropped every date) or guessed a
+  year the resume lacks (so the check dropped them all); "Present" names no
+  year, so both now keep it (`_valid`, `_backed_fields`), 76 fields on the
+  real resumes. But the model also wrote "Present" for internships dated
+  "Spring 20xx", which the bad start had hidden, so it stays only where the
+  resume says Present, Current or Now near the title (`_says_present`: the
+  line before, the title's own and the two after, blank lines aside, and
+  spaces inside the word aside, "2023-Pr esent"). A degree's honors the model put in `honors` ("magna cum
   laude") go after the major, and a GPA the text shows only as a major's
   is dropped so the parser's cumulative one fills it (KAN-813). An organization that only repeats
   the title is left out, as this parser leaves it out: the model sometimes
