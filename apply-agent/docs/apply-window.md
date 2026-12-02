@@ -337,7 +337,11 @@ docstring first.
   - **The rail runs the window's height**, and its top cell, where the
     website shows WorkIt's mark, holds the Mac's three buttons (`brand`,
     empty). The bar starts at the rail's edge. The lockup (the app's icon,
-    Auto Apply, "by WorkIt") went with the old bar.
+    Auto Apply, "by WorkIt") went with the old bar. **No WorkIt logo for
+    now** (2026-12-02, the user's call): the one way back weighed was the
+    logo just under the buttons, above Home, as Slack's and Linear's Mac
+    apps put their mark, with the rows about 36px lower than the website's.
+    Never move the buttons themselves: macOS places them.
   - **A row is a link, as on the website.** The shared parts render
     `account.tsx`'s `WindowLink` where the website renders next/link's,
     and it hands the website's path to `app.tsx`'s `go`: Jobs, Auto Apply
