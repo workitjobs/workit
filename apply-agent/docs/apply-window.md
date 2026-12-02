@@ -354,7 +354,7 @@ docstring first.
     Auto Apply, whose page draws no heading of its own now) and a plain
     line over a page with its own h1 (the to-do page, Tracker's Applied,
     Settings, To-dos).
-  - **Its end**: the AI meter and Mode (the app's own, before the website's
+  - **Its end**: the AI ring and Mode (the app's own, before the website's
     parts), the website's bell (`NotificationsBell`, through
     `Bridge.notifications` and `read_notifications`, with the website's
     rows by `notificationItems`) and its account menu (`AccountMenu` with
@@ -1075,18 +1075,25 @@ for a student, not from `dashboard_page.py`.
   finish it yourself" while its page is held, and "Apply on the company's
   site", which calls `Bridge.open_posting` (opens only a posting this run
   lists, in the student's own browser).
-- **Today's AI Usage (KAN-837).** In the top bar beside Mode, on every
-  page (`app.tsx`'s `UsageMeter`, 2026-12-01, the user's call: it matters
-  on every page, and at each page's foot, where it was, it was seldom seen),
-  "AI", a 40px bar of the share of today's Usage cap used and the share
-  ("65%"), never a token count, which means nothing to a student. A hover
-  or the focus opens what it means: "66% used · resets at 7:00 PM" and,
-  from 80%, "You're close to today's limit.". The window reads `usage` (`GET /apply-app/usage`) each minute,
-  and again each time a form leaves "Still working on", so the bar moves on
+- **Today's AI (KAN-837).** In the top bar beside Mode, on every page
+  (`app.tsx`'s `UsageMeter`, 2026-12-01, the user's call: it matters on
+  every page, and at each page's foot, where it was, it was seldom seen).
+  Since 2026-12-02 (the user's pick) it is a ring the bell's size round
+  Auto Apply's bolt, since Auto Apply is what spends it: the ring fills as
+  the day's AI is used, with no word or number in the bar ("AI" and "65%"
+  read as a quota), and its name says what is left ("Today's AI: most of
+  it left", `view.leftWords`). A press opens the bell's own popover
+  (`shared-ui/popover.tsx`): a bar, what is left in words and when it
+  starts again in the student's time ("Most of it left. It starts again at
+  7:00 PM.", `view.usageWords`), from 80% "You're close to today's
+  limit.", and what the limit means: forms still fill, but AI doesn't
+  write or check their answers. Never a token count, which means nothing
+  to a student. The window reads `usage` (`GET /apply-app/usage`) each minute,
+  and again each time a form leaves "Still working on", so the ring moves on
   by what that form used. A failed reading keeps the last one, and an older
-  reading that arrives late never moves the bar back. The share is rounded
+  reading that arrives late never moves the ring back. The share is rounded
   down: rounded, 79,700 of 80,000 read "100% used" while forms still
-  filled. From 80% the meter turns amber. At the cap forms fill on without AI
+  filled. From 80% the ring turns amber and the words say "a little left". At the cap forms fill on without AI
   (`ask-model.md`), and the Queue tab alone says so, in a notice over its jobs
   (`view.aiUp`): "Your AI usage is up. Form answers are not checked or
   filled by AI, you should review them for accuracy." It stays, the usage

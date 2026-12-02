@@ -134,9 +134,12 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         assert not queue.get_by_role("button", name="Paste a Link").count()
         assert not queue.get_by_text("We fill each form").count()
         # The Usage cap in words, never in tokens.
-        queue.get_by_role("progressbar", name="Today's AI Usage").hover(timeout=5000)  # the top bar's meter
+        # The top bar's ring: what is left in words, never the tokens, and the limit's warning from 80%.
+        queue.get_by_role("button", name="Today's AI: a little left").click(timeout=5000)
+        queue.get_by_role("progressbar", name="Today's AI use").wait_for(timeout=5000)
         queue.wait_for_selector("text=You're close to today's limit.", timeout=5000)
-        assert "72" not in queue.inner_text("main")
+        assert "72" not in queue.get_by_role("dialog").inner_text() and "72" not in queue.inner_text("main")
+        queue.keyboard.press("Escape")
         assert queue.get_by_role("button", name="Account menu").is_visible()
         # An edit from the page, with the token it was served, gets past the route's check to the route itself.
         sent = """token => fetch('/fill-again', {method: 'POST', headers: {'X-Apply-Token': token},
@@ -851,7 +854,7 @@ def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch)
                                   "applied": [], "usage": usage, "status": {"running": False, "said": ""}}.get(name, NOTHING.get(name, {})))
             page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
             page.evaluate(PYWEBVIEW)
-            page.get_by_role("progressbar", name="Today's AI Usage").wait_for(timeout=5000)
+            page.get_by_role("button", name=re.compile(r"^Today's AI")).wait_for(timeout=5000)
             return page
         page = opened()  # nothing going, at the cap: it opens on Find jobs
         assert page.get_by_text(AI_UP).count() == page.get_by_text("today's limit").count() == 0

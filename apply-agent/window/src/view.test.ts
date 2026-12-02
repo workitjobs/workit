@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing } from "./view.ts";
+import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -196,7 +196,10 @@ test("the usage bar shows the share of today's limit used, never as tokens and n
   const shares = [0, 20_000, 52_400, 63_700, 79_700, 80_000, 86_000].map((used) => usedShare(usage(used)));
   assert.deepEqual(shares, [0, 25, 65, 79, 99, 100, 100]);
   assert.equal(usedShare(usage(0, 0)), 100);
-  assert.equal(usageLine(usage(52_400), at), "65% used · resets at 05:00");
+  // The ring's words: what is left, never a number, and when it starts again.
+  assert.deepEqual([0, 20_000, 40_000, 52_400, 64_100, 79_700, 80_000].map((used) => leftWords(usage(used))),
+    ["nearly all of it left", "most of it left", "about half left", "less than half left", "a little left", "a little left", "none left today"]);
+  assert.equal(usageWords(usage(52_400), at), "Less than half left. It starts again at 05:00.");
 });
 
 test("the daily limit is said in words only from 80%, never as tokens", () => {

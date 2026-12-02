@@ -3,7 +3,10 @@ import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, Check
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { AppSidebar, RailSidebarProvider, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
-import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
+import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
+import { IconButton } from "../../../frontend/src/shared-ui/icon-button.tsx";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
+import { BAR_ICON, BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
 import { Account, Bell, Go, WindowLink } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
@@ -18,7 +21,7 @@ import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
 import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
-import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
+import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, leftWords, usageWords, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 
 type Fail = (message: string) => void;
 // The window's pages: Jobs (find), Auto Apply (its Queue tab, `progress`, and its Application Info tab, `answers`, with
@@ -249,30 +252,44 @@ function Paused({ usage, run }: { usage: Usage | null; run?: Run }) {
   return run?.paused && line ? <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p> : null;
 }
 
-// Today's AI Usage in the top bar (2026-12-01, the user's call: it matters on every page, and at a page's foot it was
-// seldom seen): "AI", a short bar of the share of the Usage cap used, never a token count, and the share. A hover or
-// the focus opens what it means: when it starts again from nothing, and from 80% that the limit is close. Amber from
-// 80%, as the bar was.
+// Today's AI in the top bar (2026-12-02, the user's pick): a ring the bell's size round Auto Apply's bolt, since Auto
+// Apply is what spends it. The ring fills as the day's AI is used, amber from 80%; never a word or a number in the bar,
+// which read as a quota. A press opens the bell's own popover (shared-ui/popover.tsx, as notifications-menu.tsx draws
+// it): what is left in words, when it starts again, and what the limit means.
+const RING = 2 * Math.PI * 17; // the ring's length: r 17 in a 40px box
 function UsageMeter({ usage, run }: { usage: Usage | null; run?: Run }) {
   if (!usage) return null;
   const share = usedShare(usage);
-  const line = run?.paused ? "" : limit(usage, undefined, run);
+  const close = run?.paused ? "" : limit(usage, undefined, run);
   const high = share >= 80;
   return (
-    <div className="group relative">
-      <div tabIndex={0} aria-describedby="usage-more" className={cx("flex h-8.5 cursor-default items-center gap-2 rounded-control px-2 text-detail outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand", high ? "text-warning" : "text-ink-meta")}>
-        <span className="font-medium">AI</span>
-        <span role="progressbar" aria-label="Today's AI Usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="block h-1.5 w-10 overflow-hidden rounded-full bg-border">
-          <span className={cx("block h-full rounded-full transition-[width] duration-700", high ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
-        </span>
-        <span className={cx("font-medium tabular-nums", high ? "text-warning" : "text-ink")}>{share}%</span>
-      </div>
-      <div id="usage-more" role="tooltip" className="invisible absolute top-full right-0 z-30 mt-1.5 w-64 rounded-card border border-border bg-panel px-3.5 py-3 text-detail text-ink-meta opacity-0 shadow-lift transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-        <p className="font-semibold text-ink">Today's AI Usage</p>
-        <p className="mt-0.5">{usageLine(usage)}</p>
-        {line && <p className="mt-1.5 font-medium text-warning">{line}</p>}
-      </div>
-    </div>
+    <Popover>
+      <PopoverTrigger
+        render={
+          <IconButton tooltip={false} label={`Today's AI: ${leftWords(usage)}`} className={cx(BAR_ICON, "relative")}>
+            <svg aria-hidden viewBox="0 0 40 40" className="pointer-events-none absolute inset-0 size-full -rotate-90">
+              <circle cx="20" cy="20" r="17" fill="none" strokeWidth="2.5" className="stroke-border" />
+              {/* None at 0%: a round end of no length still draws a dot at the top. */}
+              {share > 0 && <circle cx="20" cy="20" r="17" fill="none" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${(share / 100) * RING} ${RING}`} className={cx("transition-[stroke-dasharray] duration-700", high ? "stroke-warning-fill" : "stroke-brand")} />}
+            </svg>
+            <LightningRoundedIcon className="size-5" />
+          </IconButton>
+        }
+      />
+      <PopoverContent align="end" sideOffset={8} className="w-72 gap-0 p-0">
+        <div className="flex items-baseline justify-between gap-4 border-b border-border-subtle px-3 py-2.5">
+          <PopoverTitle className="text-subtitle text-ink">Today's AI</PopoverTitle>
+        </div>
+        <div className="px-3 py-2.5">
+          <div role="progressbar" aria-label="Today's AI use" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="h-1.5 overflow-hidden rounded-full bg-border">
+            <div className={cx("h-full rounded-full", high ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
+          </div>
+          <p className="mt-2 text-label text-ink">{usageWords(usage)}</p>
+          {close && <p className="mt-1 text-label font-medium text-warning">{close}</p>}
+        </div>
+        <p className="border-t border-border-subtle px-3 py-2.5 text-note text-ink-meta">At the limit, forms still fill, but AI doesn't write or check their answers.</p>
+      </PopoverContent>
+    </Popover>
   );
 }
 

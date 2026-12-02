@@ -604,9 +604,22 @@ const pausedAt = (resets: Date, at: (resets: Date) => string) => `You've reached
 // of 80,000 read "100% used" while forms still filled. A cap of 0 is a cap reached.
 export const usedShare = (usage: Usage) => (usage.cap > 0 ? Math.min(100, Math.floor((usage.used / usage.cap) * 100)) : 100);
 
-// The bar's own line: how much of today's limit is used, and when it starts again from nothing.
-export const usageLine = (usage: Usage, at: (resets: Date) => string = clock) =>
-  `${usedShare(usage)}% used · resets at ${at(new Date(usage.resets_at))}`;
+// What is left of today's AI, in words, never a number (2026-12-02, the user's call: a percentage read as a quota):
+// the usage ring's name and its popover's first line (app.tsx's UsageMeter), then when it starts again, in the
+// student's own time.
+export function leftWords(usage: Usage): string {
+  const left = 100 - usedShare(usage);
+  if (left <= 0) return "none left today";
+  if (left <= 20) return "a little left"; // from 80% used, where the ring turns amber and `limit` speaks
+  if (left < 40) return "less than half left";
+  if (left < 60) return "about half left";
+  if (left < 90) return "most of it left";
+  return "nearly all of it left";
+}
+export const usageWords = (usage: Usage, at: (resets: Date) => string = clock) => {
+  const left = leftWords(usage);
+  return `${left[0].toUpperCase()}${left.slice(1)}. It starts again at ${at(new Date(usage.resets_at))}.`;
+};
 
 // Today's model use against the Usage cap, in words beside the bar: from 80% of it, and nothing at the cap, where forms
 // fill on without AI (`aiUp`). A developer's run paused at Claude's own limit says so, and when it goes on.
