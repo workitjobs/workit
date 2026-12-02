@@ -854,6 +854,19 @@ prompt, and before a model joins the chain.
   **Real resumes go in `backend/reading_set_private/`** (git-ignored) with
   keys written by hand, scored with `--set reading_set_private`. Never
   commit one; the made-up set's layouts are ours, and real ones are harder.
+- **The hard made-up set** (KAN-1007, `data/reading_set_hard/`,
+  `app.scripts.make_hard_reading_set`, needs a Chrome; its output is
+  committed): 10 of the same made-up people printed with what the real
+  resumes did and the clean set never does: three pages, "Acme Robotics,
+  Boston, MA" on one line, "Treasurer, Robotics Club" on one line, a
+  project's "| subtitle", spoken languages (a Skills line or a heading of
+  their own), and an invisible second copy of the page. Score it with
+  `--set data/reading_set_hard`. **It was built after the fixes it
+  measures** (2026-12-01), from the same faults: it guards them, and finds
+  no new fault; the real set does that. Faults from how a PDF stores text
+  (Word's kerned words and glyph codes) are not in it, since no tool the
+  script runs makes them. Combined reading: `main` 73.2% (three of the
+  four long resumes timed out), the KAN-1014 branch 99.4%.
 
 **First scores** (2026-11-17, `main` at `8dc611af`, the 19 resumes every
 model read; fields right):
