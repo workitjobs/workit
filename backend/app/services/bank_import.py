@@ -501,6 +501,8 @@ _PLACE_TAIL_RE = re.compile(
 )
 # "Acme, Inc, CA": a company's ending is no city
 _COMPANY_END_RE = re.compile(r"(?:Inc|LLC|Ltd|Corp|Co|LLP|PC)\b\.?", re.IGNORECASE)
+# A space before a closing mark or after an opening one
+_MARK_SPACE_RE = re.compile(r"\s+(?=[,;:)\]])|(?<=[(\[])\s+")
 # A sentence's full stop, not an abbreviation's: "Local part-time youth pastor."
 _TITLE_STOP_RE = re.compile(r"(?<=[a-z]{4})\.$")
 
@@ -517,6 +519,12 @@ def _place_off(name: str) -> tuple[str, str | None]:
     ):
         return name, None
     return name[: m.start()].strip(), m.group(1).strip()
+
+
+def _repeats(group: str, organization: str) -> bool:
+    """Whether a title's group holds every word of the organization."""
+    words = set(_words(organization)) - _COMMON
+    return bool(words) and words <= set(_words(group))
 
 
 def _split_fields(draft: DraftEntry) -> None:
@@ -536,20 +544,36 @@ def _split_fields(draft: DraftEntry) -> None:
     """
     section = draft.section.value
     role = section in ("experience", "leadership")
+    # "Member , SIUE Accounting Club", "(OMBUS )": a PDF's gap before a mark,
+    # which the model copied as a space (2026-12-01)
+    for field in ("title", "organization"):
+        if value := getattr(draft, field):
+            setattr(draft, field, _MARK_SPACE_RE.sub("", value))
     if role and draft.organization:
         draft.organization, place = _place_off(draft.organization)
         draft.location = draft.location or place
     if section == "education" or (role and not draft.organization):
         draft.title, place = _place_off(draft.title)
         draft.location = draft.location or place
-    if role and not draft.organization and ", " in draft.title:
-        parts = draft.title.split(", ")
+    if role and ", " in draft.title:
+        parts = [p.strip() for p in draft.title.split(", ")]
         # A role's word ends it: "SIUE Student Chapter" is a group
         roles = [bool(_ROLE_RE.search(_BRACKET_TAIL_RE.sub("", p))) for p in parts]
+        split = None
         if roles[0] and not any(roles[1:]):
-            draft.title, draft.organization = parts[0], ", ".join(parts[1:])
+            split = parts[0], ", ".join(parts[1:])
         elif len(parts) == 2 and roles == [False, True]:
-            draft.title, draft.organization = parts[1], parts[0]
+            split = parts[1], parts[0]
+        # With an organization already there, only where the title's group
+        # repeats it ("Member, SIUE Accounting Club" at "SIUE"): "Software
+        # Engineer, Backend" at Google stays
+        if split and (not draft.organization or _repeats(split[1], draft.organization)):
+            draft.title, draft.organization = split
+    # "Bachelor of Science in Accountancy" with the major "Accountancy"
+    if section == "education" and draft.degree and draft.field_of_study:
+        tail = f" in {draft.field_of_study}"
+        if draft.degree.casefold().endswith(tail.casefold()) and len(draft.degree) > len(tail):
+            draft.degree = draft.degree[: -len(tail)].strip()
     if section == "projects" and not draft.organization and draft.title.count(" | ") == 1:
         draft.title, draft.organization = (p.strip() for p in draft.title.split(" | "))
     if role:

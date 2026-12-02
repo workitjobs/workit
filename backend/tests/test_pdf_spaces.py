@@ -170,3 +170,23 @@ def test_a_lone_letter_is_never_split_off_as_a_word():
 
     assert pdf_spaces._LONE_LETTER_RE.fullmatch("g")
     assert not any(pdf_spaces._LONE_LETTER_RE.fullmatch(w) for w in ("a", "A", "I", "X", "of"))
+
+
+def test_layout_modes_letter_spacing_numbers_and_hyphens_are_joined():
+    from app.services.pdf_spaces import join_split_words
+
+    assert join_split_words("service p ro j e c t s .", "service projects.") == "service projects."
+    assert join_split_words("a mi d-si z ed firm", "a mid-sized firm") == "a mid-sized firm"
+    assert join_split_words("SWIC Dea n’s List", "SWIC Dean’s List") == "SWIC Dean’s List"
+    assert join_split_words("a 3,000- person unit", "a 3,000-person unit") == "a 3,000-person unit"
+    assert join_split_words("designed 2 0 0 emails", "designed 200 emails") == "designed 200 emails"
+    # Two numbers the other mode also reads apart stay apart
+    assert join_split_words("in 2021 2022", "in 2021 2022") == "in 2021 2022"
+
+
+def test_no_split_at_an_attached_hyphen_or_inside_a_number():
+    from app.services import pdf_spaces
+
+    assert pdf_spaces._HYPHEN_EDGE_RE.search("-athletes") and pdf_spaces._HYPHEN_END_RE.search("aero-")
+    assert not pdf_spaces._HYPHEN_EDGE_RE.search("-") and not pdf_spaces._HYPHEN_END_RE.search("-")
+    assert all(pdf_spaces._NUMBER_RE.fullmatch(w) for w in ("20", "21"))

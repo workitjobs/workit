@@ -2199,3 +2199,23 @@ def test_a_field_the_seam_put_the_name_in_takes_the_resumes_own_words():
     assert (job.title, job.bullets) == ("Student Teacher (Third Grade)", ["Wrote user stories for the user flow"])
     assert school.title == "Seton Hall University"
     assert award.title == "[name]"
+
+
+def test_a_role_splits_from_a_group_that_repeats_its_organization():
+    from app.services.bank_import import tidy_drafts
+
+    club, job = tidy_drafts([
+        _draft("leadership", "Member , SIUE Accounting Club", "SIUE"),
+        _draft("experience", "Software Engineer, Backend", "Google"),
+    ])
+    assert (club.title, club.organization) == ("Member", "SIUE Accounting Club")
+    assert (job.title, job.organization) == ("Software Engineer, Backend", "Google")
+
+
+def test_a_degree_that_repeats_the_major_loses_the_repeat():
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import tidy_drafts
+
+    school = DraftEntry(section="education", title="SIUE", degree="Bachelor of Science in Accountancy",
+                        field_of_study="Accountancy")
+    assert tidy_drafts([school])[0].degree == "Bachelor of Science"

@@ -465,16 +465,18 @@ would read "Marketing - May 2026" as a range.
     location: "Department of Psychology, College Park, MD", "Study Abroad,
     Valencia, Spain". "University of Maryland, College Park" has no state
     and stays, and a company's ending is no city ("Acme, Inc, CA").
-  - A role and its group on one title with no organization split at the
-    comma, the side whose last word is a role being the title: "Member,
+  - A role and its group on one title split at the comma (with no
+    organization, or one the group repeats: "Member, SIUE Accounting
+    Club" at "SIUE"; a space the model copied before the comma, "Member ,",
+    comes off first), the side whose last word is a role being the title: "Member,
     SIUE Accounting Club", "Beta Alpha Psi, Member", "Counselor
     (Pre-doctoral Practicum), Disability Support Services, Seton Hall
     University". The role's word must end its side (a note in brackets
     aside), or "SIUE Student Chapter" read as a role; the list is the
     parser's `ROLE_KEYWORDS` and the club roles it leaves out (Member,
-    Participant, Leader and the like, `_ROLE_RE`). With an organization
-    already there it changes nothing: "Software Engineer, Backend" at
-    Google must not become "Backend, Google".
+    Participant, Leader and the like, `_ROLE_RE`). With an organization the group does not repeat it changes
+    nothing: "Software Engineer, Backend" at Google must not become
+    "Backend, Google".
   - **A project's subtitle is its Context**: "workitjobs.ai | AI Job Search
     Platform" with no organization is the name and the organization, which
     the Experiences form calls Context and the PDF prints after the name
@@ -482,6 +484,8 @@ would read "Marketing - May 2026" as a range.
     Tailor, the keyword match and the skills read it as the name.
   - A role's title or organization loses a sentence's full stop ("Local
     part-time youth pastor.").
+  - A degree that repeats the major loses the repeat ("Bachelor of
+    Science in Accountancy" with the major "Accountancy").
   On the real resumes the combined reading went from 78.8% to 79.5% (45
   fields fixed); the made-up set stayed at 96.5% and its rule-based reading
   rose from 71.8% to 73.1%. Left alone: a note in brackets that describes an
@@ -728,7 +732,11 @@ of the router so the router stays the HTTP layer. Two extractors:
     "durin g", "f rom", "Marketplac e" and "Peer T utor". 83 of the 1,483
     two-piece splits on the real resumes left a lone letter, nearly all
     wrong; "a", "A", "I" and "X" (a sample's stand-in for a name) still
-    split. Four resumes read better (02: 87.7% to 94.7%).
+    split. Four resumes read better (02: 87.7% to 94.7%). **Nor is a split
+    made at a hyphen attached to a word** ("scholar -athletes", "door
+    -to-door": the hyphen is often a glyph run of its own, so `_hugs`
+    cannot see it, and the finished split is checked instead), **nor
+    between two numbers** ("April 20 21").
   - **Ceilings:** text inside a Form XObject is not walked, and a glued
     token is split everywhere it appears on that page. A re-upload of a
     resume this fixes has a new `text_hash`, so the duplicate check lets it
@@ -744,8 +752,14 @@ of the router so the router stays the HTTP layer. Two extractors:
   ("scanning2,000+"). On the 75 real resumes, key bullets found only with
   the spaces taken out fell from 145 to 50, bullets read right from 61% to
   66%, and the combined reading from 75.4% to 78.0%; every one of the 406
-  words it joined was a real word. What it leaves: "618-650 -33 33" (digits)
-  and lines plain mode splits differently.
+  words it joined was a real word. **It also joins** (2026-12-01, a second
+  pass on the bullets still missed) up to 12 pieces with a closing mark
+  alone at the end ("p ro j e c t s ."), pieces holding a hyphen or an
+  apostrophe ("mi d-si z ed", "Dea n’s"), a number at a hyphen ("3,000-
+  person"), and a number layout mode spaced out ("2 0 0"), each only where
+  plain mode reads the whole word. Key bullets found only without spaces
+  fell to 34. What it leaves: "aero- medical" (the PDF holds the space),
+  "618-650 -33 33", and lines plain mode splits differently.
 - **Characters a Word PDF stores under the wrong code are put back**
   (2026-12-01, `text_extraction.repair_codes`), on a PDF's text only. Two
   faults, each a fixed table: Calibri through Word's export stores glyph
