@@ -1,7 +1,7 @@
 "use client";
 
 import { formatDistanceToNowStrict } from "date-fns";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useState, type ReactNode } from "react";
 
 import { BellIcon } from "@/components/icons";

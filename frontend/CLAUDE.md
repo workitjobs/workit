@@ -2772,15 +2772,33 @@ selling line that says what the product does** and "See how", a
 - **The sidebar's current fill never slides** (`components/app-sidebar.tsx`,
   2026-11-02): it lands on the row at once, because the slide read as
   confusing. Only the hover fill glides.
-- **A list of job links prefetches on hover only**
-  (`components/hover-prefetch-link.tsx`, KAN-916): the large card's and the
-  compact card's title links. A job page has a `loading.tsx`, so a link in
-  view prefetches down to it, and that prefetch runs the page's
-  `generateMetadata`, which reads `GET /jobs/{id}`: about 100 API calls for
-  a Jobs page of 50 cards once production stopped keeping that read (the
-  data cache is off, Deployment). A hover leads a click by a quarter of a
-  second, enough for the skeleton; a touch prefetches on touch start. A new
-  list of links to a page with a loading boundary uses it.
+- **Every signed-in link prefetches on intent only, never in view**
+  (`components/intent-link.tsx`, 2026-12-02). Seeker pages and the shared
+  components import `Link` from `@/components/intent-link`, never from
+  `next/link`: it sets Next's `prefetch={false}` and calls `router.prefetch`
+  once the pointer moves over the link, the focus reaches it or a finger
+  touches it, at most once in 30 seconds per link. **Why:** on the live site
+  an idle Applications or Home tab re-prefetched every link in view, the
+  sidebar's and each row's, about 20 requests a second without end. On
+  2026-12-01 two such tabs sent 134,217 requests in an hour, 42,108 of them
+  API reads, and the database (then Nano) ran out of memory and stalled for
+  16 hours. A link that is not set to prefetch never enters Next's queue of
+  links in view, so it cannot loop. Only the live site showed it: `next dev`
+  never prefetches, and `next build` with `next start` on a laptop did not
+  loop, so the trigger on Cloudflare is still open. **Check a link change on
+  the live site or a production build**: an idle page sends 0 `?_rsc=`
+  requests in 5 seconds (DevTools' Network, or
+  `performance.getEntriesByType('resource')`). KAN-916 started this for the
+  job cards (`HoverPrefetchLink`, now `IntentLink`): a job page has a
+  `loading.tsx`, so a link in view prefetches down to it, and that prefetch
+  runs the page's `generateMetadata`, which reads `GET /jobs/{id}`, about 100
+  API calls for a Jobs page of 50 cards (the data cache is off, Deployment).
+  A hover leads a click by a quarter of a second, enough for the skeleton; a
+  touch prefetches on touch start. A pointer that has not moved does not
+  count: a list redrawn under a resting pointer sent four prefetches per
+  filter change. An explicit `prefetch` is passed through: `false` for a link
+  that only moves the current page's query. The marketing pages
+  (`app/(landing)/`) and the admin pages still use `next/link`.
 - **A slow seeker page gets a `loading.tsx` drawn in its own frame**
   (KAN-368). Every seeker route is dynamic, and Next prefetches a dynamic
   route only down to a loading boundary, so a click changed nothing on screen

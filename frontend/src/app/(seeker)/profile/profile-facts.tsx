@@ -1,7 +1,7 @@
 import "server-only";
 
 import { GraduationCapIcon } from "@phosphor-icons/react/ssr";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 
 import { getRoleOptions } from "@/app/onboarding/applicant/role-options";
 import { Skeleton } from "@/components/shadcn/skeleton";

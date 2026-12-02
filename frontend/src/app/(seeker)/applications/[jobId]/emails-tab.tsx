@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 
 import { Card } from "@/components/ui/card";
 import { LoadFailed } from "@/components/ui/load-failed";

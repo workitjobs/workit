@@ -7,7 +7,7 @@ import {
   ProhibitIcon,
   WarningIcon,
 } from "@phosphor-icons/react/ssr";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useCallback, useState, type ReactNode } from "react";
 
 import { ClickableRow } from "@/components/clickable-row";

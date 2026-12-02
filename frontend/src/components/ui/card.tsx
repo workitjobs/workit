@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import type { ElementType, HTMLAttributes, Ref } from "react";
 
 import { cn } from "@/lib/cn";

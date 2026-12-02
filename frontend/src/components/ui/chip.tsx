@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import type { ComponentProps, ReactNode } from "react";
 
 import { CloseIcon } from "@/components/icons";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useEffect, useRef, type ComponentType, type MouseEvent } from "react";
 
 import { cn } from "@/lib/cn";
