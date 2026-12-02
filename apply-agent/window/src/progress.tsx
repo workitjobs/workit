@@ -34,14 +34,14 @@ import { said } from "./words.ts";
 
 export type Tab = "queue" | "info";
 
-// The section's frame, as the website's layout.tsx and auto-apply-tabs.tsx: the h1 (the website's is in its bar),
-// then its ruled tabs (the shared TabButtons: the window has no URL for TabLinks), then the open tab. The tabs stay
-// put from tab to tab. A page under a tab (the to-do page) draws neither, as the website's Written Answers doesn't.
+// The section's frame, as the website's layout.tsx and auto-apply-tabs.tsx: its ruled tabs (the shared TabButtons: the
+// window has no URL for TabLinks), then the open tab; its h1, "Auto Apply", is the shared top bar's title (app.tsx), as
+// the website's is. The tabs stay put from tab to tab. A page under a tab (the to-do page) draws neither, as the
+// website's Written Answers doesn't.
 export function AutoApply({ tab, setTab, children }: { tab: Tab; setTab: (tab: Tab) => void; children: ReactNode }) {
   return (
     <>
-      <h1 className="text-heading">Auto Apply</h1>
-      <div className="-mx-1 mt-3 mb-4 overflow-x-auto px-1 pt-1 [scrollbar-width:none]">
+      <div className="-mx-1 mb-4 overflow-x-auto px-1 pt-1 [scrollbar-width:none]">
         <TabButtons
           ruled
           label="Auto Apply"

@@ -1,1 +1,1 @@
-["react", "react-dom", "@phosphor-icons/react", "clsx", "tailwind-merge", "@base-ui/react", "class-variance-authority"]
+["react", "react-dom", "@phosphor-icons/react", "clsx", "tailwind-merge", "@base-ui/react", "class-variance-authority", "date-fns"]

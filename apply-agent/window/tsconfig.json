@@ -23,7 +23,8 @@
       "@base-ui/react/*": ["./node_modules/@base-ui/react/*"],
       "class-variance-authority": ["./node_modules/class-variance-authority"],
       "clsx": ["./node_modules/clsx"],
-      "tailwind-merge": ["./node_modules/tailwind-merge"]
+      "tailwind-merge": ["./node_modules/tailwind-merge"],
+      "date-fns": ["./node_modules/date-fns"]
     }
   },
   "include": ["src", "vite.config.ts", "../../frontend/src/shared-ui"]

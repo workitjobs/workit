@@ -1,8 +1,10 @@
 // The window: one screen that answers "what do I do now?".
-import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, BriefcaseIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, type Icon, ListChecksIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { AccountMenu } from "./account.tsx";
+import { AppSidebar, RailSidebarProvider, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
+import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
+import { Account, Bell, Go, WindowLink } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
 import type { App as AppMethods, Bridge, Usage } from "./bridge.ts";
@@ -17,13 +19,18 @@ import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
 import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
 import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
-import { WorkItLogo, WorkItMark } from "./workit-logo.tsx";
 
 type Fail = (message: string) => void;
-// The rail's three places, as the website's: Jobs (find), Auto Apply (its Queue tab, `progress`, and its Application
-// Info tab, `answers`, with the to-do page, `home`, under the Queue) and Tracker (`applied`); then To-dos for a
-// developer, and Settings from the account menu.
+// The window's pages: Jobs (find), Auto Apply (its Queue tab, `progress`, and its Application Info tab, `answers`, with
+// the to-do page, `home`, under the Queue) and Tracker (`applied`); then To-dos for a developer, and Settings from the
+// account menu.
 type Page = "home" | "progress" | "applied" | "find" | "answers" | "todos" | "settings";
+// Each page as the website's address for it, which lights its row on the shared rail (KAN-944, D36). Settings lights
+// none, as the website's Settings, a dialog over the page, lights none.
+const PATH: Record<Page, string> = { find: "/jobs", progress: "/auto-apply", answers: "/auto-apply/info", home: "/auto-apply/to-do", applied: "/applications", todos: "/todos", settings: "/settings" };
+// The bar's title, as the website's (its (seeker)/bar-title.tsx): the section's name, the page's h1 on a section's own
+// page and a plain line over a page that has its own h1 (the to-do page, Tracker's Applied, Settings, To-dos).
+const TITLE: Record<Page, [string, boolean]> = { find: ["Jobs", true], progress: ["Auto Apply", true], answers: ["Auto Apply", true], home: ["Auto Apply", false], applied: ["Tracker", false], todos: ["To-dos", false], settings: ["Settings", false] };
 
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
@@ -98,89 +105,94 @@ export function App({ bridge }: { bridge: Bridge }) {
   // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches.
   const finds = page === "find" && findsJobs(!!app.start, !!app.matches);
   const jobs = findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : undefined;
+  // Where a shared link goes (WindowLink): the window's own page for Jobs, Auto Apply and Tracker; the rest of WorkIt
+  // (Home, Experiences, Documents, Profile) opens on the website in the student's browser, until D36's web view shows
+  // the website's own pages in the window.
+  const go = (href: string) => {
+    const path = href.split(/[?#]/)[0];
+    const under = (p: string) => path === p || path.startsWith(`${p}/`);
+    if (under("/jobs") || under("/search")) return (jobs ?? toQueue)();
+    if (under("/auto-apply")) return toQueue();
+    if (under("/applications")) return setPage("applied");
+    if (under("/todos") && todosOn) return setPage("todos");
+    void app.open_workit?.(path.split("/")[1] ?? "").catch((e: Error) => setToast(e.message));
+  };
+  // The website's rail and its rows (shared-ui/shell.tsx's seekerRail), with the window's count on Auto Apply: what
+  // waits on the student there; and To-dos for a developer.
+  const rail: SidebarNavGroup[] = seekerRail({ inbox: false, calendar: false }).map((group) => ({
+    ...group,
+    items: [
+      ...group.items.map((item) => ("href" in item && item.href === "/auto-apply" && v.todo.length ? { ...item, badge: <RailCount count={v.todo.length}>waiting on you</RailCount> } : item)),
+      ...(todosOn ? [{ href: "/todos", label: "To-dos", Icon: CheckSquareIcon }] : []),
+    ],
+  }));
+  const [title, isPageTitle] = TITLE[page];
+  const Title = isPageTitle ? "h1" : "p";
   return (
-    <div className="min-h-dvh">
-      {/* Skip to Content comes first and shows only once focused, so a keyboard user steps past the top bar to the page.
-          It moves the focus itself: the window's page has no address of its own for a #content to go to. */}
-      {!looked && (
-        <a
-          href="#content"
-          onClick={(e) => (e.preventDefault(), document.getElementById("content")?.focus())}
-          className="sr-only rounded-control bg-panel text-label text-ink shadow-lift focus:not-sr-only focus:fixed focus:top-2 focus:left-(--lights) focus:z-50 focus:px-3 focus:py-2"
-        >
-          Skip to Content
-        </a>
-      )}
-      {/* A form open over the page has every press and key: Tab never reaches a button behind it. */}
-      {/* The window's one bar (title_bar.py): the Mac's buttons, then WorkIt's logo, and at its end the Safety level
-          and the account. The pages are on the rail under it (2026-11-30, the user's call: the website's rail and its
-          names, not tabs in the bar). The bar runs the window's whole width, since the Mac's buttons are on its line. */}
-      <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 bg-app/90 pr-5 pl-(--lights) inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
-        {/* The lockup, as a Mac app shows itself (the user's pick of seven, 2026-12-01): the app's icon (WorkIt's figure in
-            white on violet, as the Dock's icon), "Auto Apply" in Figtree, the face WorkIt's wordmark is drawn in, and
-            under it "by" and WorkIt's logo. The product leads and the brand signs it: with the logo first and "Auto Apply"
-            after it, beside it or past a hairline, it read as WorkIt's app on its Auto Apply page. */}
-        <button aria-label="WorkIt Auto Apply: Home" className="flex cursor-pointer items-center gap-2.5 rounded-control" onClick={() => setPage(main)}>
-          <span aria-hidden className="grid size-[30px] shrink-0 place-items-center rounded-[8px] bg-brand text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_1px_2px_rgb(40_20_90/0.3)]">
-            <WorkItMark className="h-[15px]" />
-          </span>
-          <span className="flex flex-col items-start gap-1">
-            <span className="font-brand text-[16px] leading-none font-bold tracking-[-0.01em] whitespace-nowrap text-ink">Auto Apply</span>
-            <span className="flex items-center gap-1 text-[10.5px] leading-none text-ink-meta">
-              by <WorkItLogo className="!h-[10px]" />
-            </span>
-          </span>
-        </button>
-        <div className="ml-auto flex items-center gap-3">
-          <UsageMeter usage={usage} run={state?.run} />
-          <Mode app={app} settings={settings} />
-          <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} running={v.running} fail={setToast} />
+    <Go.Provider value={go}>
+      {/* The website's frame (shared-ui/shell.tsx): the rail the window's full height, and beside it the bar over the
+          page. Not the window's height: the window scrolls its document (scroll.ts), so the bar sticks to the top. */}
+      <RailSidebarProvider className="bg-panel" style={SHELL_FRAME_STYLE}>
+        {/* Skip to Content comes first and shows only once focused, so a keyboard user steps past the rail and the bar
+            to the page. It moves the focus itself: the window's page has no address of its own for a #content to go to. */}
+        {!looked && (
+          <a
+            href="#content"
+            onClick={(e) => (e.preventDefault(), document.getElementById("content")?.focus())}
+            className="sr-only rounded-control bg-panel text-label text-ink shadow-lift focus:not-sr-only focus:fixed focus:top-2 focus:left-(--lights) focus:z-50 focus:px-3 focus:py-2"
+          >
+            Skip to Content
+          </a>
+        )}
+        {/* A form open over the page has every press and key: Tab never reaches the rail or the bar behind it. The rail's
+            top cell holds the Mac's three window buttons (title_bar.py), where the website's rail shows WorkIt's mark. */}
+        <div inert={!!looked} className="contents">
+          <AppSidebar groups={rail} label="WorkIt Auto Apply" variant="rail" pathname={PATH[page]} linkAs={WindowLink} brand={<span aria-hidden className="size-full" />} />
         </div>
-      </header>
-      <div className="flex">
-        {/* The website's rail (frontend/src/components/app-sidebar.tsx, variant "rail"; seeker-sidebar.tsx's names):
-            88px, the width of the Mac's buttons above it, so the bar's logo and the rail start on one line. */}
-        <aside inert={!!looked} className="sticky top-(--bar) h-[calc(100dvh-var(--bar))] w-22 shrink-0 overflow-y-auto border-r border-border bg-panel [scrollbar-width:none]">
-          <nav aria-label="WorkIt Auto Apply">
-            <Rail
-              rows={[
-                ...(jobs ? [{ key: "jobs", label: "Jobs", icon: BriefcaseIcon, on: finds, press: jobs }] : []),
-                { key: "auto", label: "Auto Apply", icon: LightningRoundedIcon, on: page === "progress" || page === "answers" || page === "home", press: toQueue, badge: v.todo.length },
-                { key: "tracker", label: "Tracker", icon: ListChecksIcon, on: page === "applied", press: () => setPage("applied") },
-                ...(todosOn ? [{ key: "todos", label: "To-dos", icon: CheckSquareIcon, on: page === "todos", press: () => setPage("todos") }] : []),
-              ]}
+        <div className={SHELL_COLUMN}>
+          <div inert={!!looked} className="sticky top-0 z-10">
+            <TopBar
+              title={<Title className={BAR_TITLE}>{title}</Title>}
+              end={
+                <>
+                  <UsageMeter usage={usage} run={state?.run} />
+                  <Mode app={app} settings={settings} />
+                  <Bell app={app} />
+                  <Account app={app} running={v.running} onSettings={() => setPage("settings")} fail={setToast} />
+                </>
+              }
             />
-          </nav>
-        </aside>
-      {/* Every page fills the window, at one width. */}
-      <main id="content" tabIndex={-1} inert={!!looked} className={cx("@container/main flex min-w-0 flex-1 flex-col px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>
-        <Paused usage={usage} run={state?.run} />
-        {lost && (
-          <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
-            {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
-          </p>
-        )}
-        {page === "answers" || page === "progress" || (page === "find" && !finds) ? (
-          <AutoApply tab={page === "answers" ? "info" : "queue"} setTab={(tab) => setPage(tab === "info" ? "answers" : "progress")}>
-            {page === "answers" ? (
-              <AnswersPage bridge={bridge} />
-            ) : (
-              <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={say} find={jobs} />
+          </div>
+          {/* Every page fills the window, at one width. */}
+          <main id="content" tabIndex={-1} inert={!!looked} className={cx("@container/main flex min-w-0 flex-1 flex-col bg-app px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>
+            <Paused usage={usage} run={state?.run} />
+            {lost && (
+              <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
+                {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
+              </p>
             )}
-          </AutoApply>
-        ) : page === "todos" && todosOn ? (
-          <Todos app={app} fail={setToast} />
-        ) : page === "settings" ? (
-          <Settings app={app} settings={settings} fail={setToast} />
-        ) : page === "applied" ? (
-          <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={jobs} />
-        ) : finds ? (
-          <Find app={app} v={v} open={open} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
-        ) : (
-          <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => setPage("applied")} />
-        )}
-      </main>
-      </div>
+            {page === "answers" || page === "progress" || (page === "find" && !finds) ? (
+              <AutoApply tab={page === "answers" ? "info" : "queue"} setTab={(tab) => setPage(tab === "info" ? "answers" : "progress")}>
+                {page === "answers" ? (
+                  <AnswersPage bridge={bridge} />
+                ) : (
+                  <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={say} find={jobs} />
+                )}
+              </AutoApply>
+            ) : page === "todos" && todosOn ? (
+              <Todos app={app} fail={setToast} />
+            ) : page === "settings" ? (
+              <Settings app={app} settings={settings} fail={setToast} />
+            ) : page === "applied" ? (
+              <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={jobs} />
+            ) : finds ? (
+              <Find app={app} v={v} open={open} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
+            ) : (
+              <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => setPage("applied")} />
+            )}
+          </main>
+        </div>
+      </RailSidebarProvider>
       {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
       {toast && (
         <div role="alert" className="rise fixed right-4 bottom-4 z-40 flex items-center gap-4 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">
@@ -192,65 +204,7 @@ export function App({ bridge }: { bridge: Bridge }) {
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-// The website's rail tile (app-sidebar.tsx's RAIL_BUTTON) with its icon line: the website draws each Phosphor glyph
-// with a thin outline of its own colour (globals.css, KAN-365), lighter on the rail, about 1.7px at 24px; the window
-// draws none elsewhere, so the rail sets it. The current tile is the rail's deeper lavender with a brand-ink name,
-// never a filled glyph, and a hover the lighter one.
-const RAIL_TILE =
-  "flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-control px-1 text-center text-note leading-3.5 font-medium transition-colors [&_svg]:size-6 [&_svg[viewBox='0_0_256_256']]:[stroke:currentColor] [&_svg[viewBox='0_0_256_256']]:[stroke-width:2] [&_svg[viewBox='0_0_256_256']]:[stroke-linejoin:round]";
-
-// The rail's Auto Apply mark: the website's bolt (shared-ui/custom-icons.tsx's LightningRoundedIcon) drawn as the
-// rail's outline at 1.7, as the rail's other glyphs are (RAIL_TILE). The rail is the shell's; it moves onto the shared
-// icon with the shell.
-const BOLT =
-  "M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z";
-function LightningRoundedIcon(props: { className?: string; "aria-hidden"?: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" aria-hidden {...props}>
-      <path d={BOLT} />
-    </svg>
-  );
-}
-
-// The rail's tiles, as the website's (app-sidebar.tsx's RAIL_BUTTON): a 64px tile, a 24px glyph over its 12px name, the
-// current one on the brand's tint in brand ink. A count sits on the glyph's corner (the website's queue badge): the
-// to-dos waiting on Auto Apply. None at 0.
-type RailRow = { key: string; label: string; icon: Icon | typeof LightningRoundedIcon; on?: boolean; press: () => void; badge?: number };
-function Rail({ rows }: { rows: RailRow[] }) {
-  return (
-    <ul className="flex flex-col gap-1 px-2 py-2">
-      {rows.map(({ key, label, icon: Glyph, on, press, badge }) => (
-        <li key={key}>
-          <button
-            type="button"
-            onClick={press}
-            aria-current={on ? "page" : undefined}
-            aria-describedby={badge ? `rail-${key}-count` : undefined}
-            className={cx(RAIL_TILE, on ? "bg-rail-selected text-brand-ink" : "text-ink hover:bg-rail-hover")}
-          >
-            <span className="relative inline-flex">
-              <Glyph aria-hidden />
-              {!!badge && (
-                <span aria-hidden className="absolute -top-2 -right-3 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none font-semibold text-on-brand tabular-nums">
-                  {badge > 99 ? "99+" : badge}
-                </span>
-              )}
-            </span>
-            {label}
-          </button>
-          {/* The count is the tile's description, not its name, so the tile is "Auto Apply" whatever waits. */}
-          {!!badge && (
-            <span id={`rail-${key}-count`} className="sr-only">
-              {badge} waiting on you
-            </span>
-          )}
-        </li>
-      ))}
-    </ul>
+    </Go.Provider>
   );
 }
 

@@ -1,6 +1,6 @@
 # Shared UI: one copy of WorkIt's UI for the website and the app (KAN-944)
 
-**Status (2026-12-01): being built, in this repo.** Step 1's tokens are
+**Status (2026-12-02): being built, in this repo.** Step 1's tokens are
 built: `frontend/src/shared-ui/tokens.css`, which the website and the
 window both import. KAN-944 "Share one copy of WorkIt's UI between the
 website and the Auto Apply app" tracks it, under the Epic KAN-553
@@ -93,6 +93,24 @@ the composite's layout), and every measured size matches the website's.
 The window ships Base UI now, with its license texts. The website's CSS
 has the same rules and the same 250 theme values; only their order in
 one block moved.
+
+**Built too (2026-12-02, fifth round: the shell).** D36 decided the app
+draws the website's rail and top bar, so the seeker shell is shared:
+the rail (`app-sidebar.tsx`, with shadcn's `sidebar.tsx`, `sheet.tsx`,
+`separator.tsx`, `use-mobile.ts` and `hover-sidebar.tsx`), its rows and
+the bar (`shell.tsx`: `seekerRail`, `TopBar`, `AccountChip`, `RailCount`
+and the frame's classes), the bell (`notifications-menu.tsx`,
+`notifications-bell.tsx`, `notification-items.ts`, `notification-groups.ts`,
+with `popover.tsx` and `badge.tsx`) and the account menu
+(`account-menu.tsx`, `avatar.tsx`, `logo.tsx`). What is Next's comes in as
+props: `linkAs` (next/link's `Link`), the rail's `pathname` and
+`PendingMark` (`useLinkStatus`), kept in the website's
+`components/app-sidebar.tsx`, `account-menu.tsx` and
+`notifications-menu.tsx`. The website did not change: its rail, bar, bell
+and account menu were the same markup and the same 28 to 30 measures on
+Home, Documents and Auto Apply before and after. The window draws them
+(`apply-agent/docs/apply-window.md`, "The window's frame is the
+website's own") and ships `date-fns` for the bell's times.
 
 **Next.** The other window screens onto the shared parts (the Tracker,
 the Jobs page, Application Info, the to-do page, Settings), then the

@@ -99,7 +99,9 @@ CLOSE_GUARD_EVERY = 1.0  # how often the quit question's count of held forms is 
 PID_NOTE = HOME / "app.pid"
 LINK = re.compile(r"^https?://\S+$")
 # The website's pages the window opens in the default browser (Bridge.open_workit), by their path.
-WORKIT_PAGES = ("home", "resumes", "experiences")
+# The website's pages the window opens in the student's browser: the account menu's Open WorkIt, Find jobs' empty bank,
+# and the shared rail's rows the window has no page for yet (D36: they move into the window's web view once it ships).
+WORKIT_PAGES = ("home", "resumes", "experiences", "profile")
 
 
 def _light(style: str) -> str:
@@ -467,6 +469,28 @@ class Bridge:
                 return {}
             return {"error": "WorkIt couldn't put that job back in your queue. Try again in a moment." if queued else
                     "WorkIt couldn't take that job out of your queue. Try again in a moment."}
+        return {}
+
+    def notifications(self) -> dict:
+        """The top bar's bell, as the website's reads it (GET .../notifications?limit=20): WorkIt's answer as it
+        comes, {notifications, unread_count}, which the page turns into rows with the shared `notificationItems`; or
+        {error}, which the bell shows as its empty state, as the website's does."""
+        try:
+            return self._client.call("GET", f"/applicants/{self._client.applicant_id()}/notifications?limit=20")
+        except workit.WorkItError as error:
+            return {"error": str(error)}
+
+    def read_notifications(self, ids: list | None = None) -> dict:
+        """The bell's rows read: those `ids` (a row opened, its repeats with it), or every one (Mark All Read), as
+        the website's `markNotificationsRead`. {} or {error}."""
+        if ids is not None and (not isinstance(ids, list) or not ids or len(ids) > 100
+                                or not all(re.fullmatch(r"[\w-]{1,64}", str(i)) for i in ids)):
+            return {"error": "Those notifications can't be marked read."}
+        try:
+            self._client.call("POST", f"/applicants/{self._client.applicant_id()}/notifications/read",
+                              {"ids": [str(i) for i in ids]} if ids else None)
+        except workit.WorkItError as error:
+            return {"error": str(error)}
         return {}
 
     def applied(self) -> list[dict] | dict:

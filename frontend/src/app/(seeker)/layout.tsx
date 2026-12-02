@@ -11,7 +11,6 @@ import { ShallowRouting } from "@/components/shallow-routing";
 import { getCurrentAccount, getSessionUser } from "@/lib/session";
 
 import { SeekerAccount } from "./account-status";
-import { BAR_ICON, BAR_TITLE } from "./bar";
 import { BarTitle } from "./bar-title";
 import { Greeting } from "./greeting";
 import { ProfileCacheProvider } from "./profile-cache";
@@ -20,6 +19,15 @@ import { QueueBadge } from "./queue-badge";
 import { ScrollMemory } from "./scroll-memory";
 import { SeekerNotificationsBell } from "./seeker-notifications-bell";
 import { SeekerSidebar } from "./seeker-sidebar";
+import {
+  BAR_ICON,
+  BAR_TITLE,
+  SHELL_COLUMN,
+  SHELL_FRAME,
+  SHELL_FRAME_STYLE,
+  SHELL_PAGE,
+  TopBar,
+} from "../../shared-ui/shell.tsx";
 
 /**
  * Chrome shared by every signed-in seeker screen, ruled into regions by the
@@ -83,6 +91,10 @@ import { SeekerSidebar } from "./seeker-sidebar";
  * panel stay put and a scrollbar runs only beside the page. SidebarInset
  * renders the <main>, so pages render a <div>; it is the skip link's target.
  *
+ * THE FRAME IS SHARED (KAN-944, D36): the bar, the frame's classes and the
+ * rail's rows are ../../shared-ui/shell.tsx, which WorkIt Auto Apply's
+ * window draws too, so the two can never drift.
+ *
  * PAGES BREAK ON @container/main, the width they actually get, never the
  * window's: Scout's panel takes room beside the page when open, and the page
  * fits itself to what is left.
@@ -121,15 +133,11 @@ export default async function AppLayout({
        the page panel: a min-height would hand the scroll back to the
        document, and the bar and the panel would scroll away with it. */
     <RailSidebarProvider
-      className="bg-panel h-svh"
+      className={SHELL_FRAME}
       /* Read by the canvas rule in globals.css, which paints the overscroll
          strip the page's grey to match. */
       data-shell="seeker"
-      style={
-        {
-          "--sidebar-width": "5.5rem",
-        } as React.CSSProperties
-      }
+      style={SHELL_FRAME_STYLE}
     >
       {/* The first stop on every page, shown only once focused, so a keyboard
           user can step past the panel and the bar to the page itself. The
@@ -151,22 +159,23 @@ export default async function AppLayout({
       />
 
       {/* The bar and the page. */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={SHELL_COLUMN}>
         {/* 64px with its rule, the rail's logo header's height. The rule stops
             at the rail's edge, which runs the window's full height: the
             logo header has no rule, since one there crossed that edge in a
             "+" (2026-11-03). */}
-        <header className="bg-panel border-border-surface flex h-16 shrink-0 items-center gap-3 border-b px-3 sm:gap-4 sm:px-4">
-          {/* The rail is always open from md, so the toggle only opens the
-              phone's sheet. Named here, since shadcn's own name is "Toggle
-              Sidebar". No logo beside it: the sheet's header shows the logo,
-              and the bar's room on a phone goes to the bell (KAN-570). */}
-          <SidebarTrigger
-            aria-label="Open Menu"
-            className="text-ink hover:bg-well size-10 shrink-0 rounded-full md:hidden [&_svg]:size-4"
-          />
-
-          <div className="min-w-0 flex-1 md:pl-2 lg:pl-4">
+        <TopBar
+          /* The rail is always open from md, so the toggle only opens the
+             phone's sheet. Named here, since shadcn's own name is "Toggle
+             Sidebar". No logo beside it: the sheet's header shows the logo,
+             and the bar's room on a phone goes to the bell (KAN-570). */
+          start={
+            <SidebarTrigger
+              aria-label="Open Menu"
+              className="text-ink hover:bg-well size-10 shrink-0 rounded-full md:hidden [&_svg]:size-4"
+            />
+          }
+          title={
             <BarTitle
               home={
                 <Suspense
@@ -176,22 +185,23 @@ export default async function AppLayout({
                 </Suspense>
               }
             />
-          </div>
+          }
+          end={
+            <>
+              {SCOUT_LAUNCHER_LIVE && <ScoutLauncher className={BAR_ICON} />}
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {SCOUT_LAUNCHER_LIVE && <ScoutLauncher className={BAR_ICON} />}
+              <SeekerNotificationsBell className={BAR_ICON} />
 
-            <SeekerNotificationsBell className={BAR_ICON} />
-
-            {/* Streamed: it waits on the API, and nothing else in the bar or
-                the page should wait with it. The fallback holds the photo's
-                40px and, from lg, the name and email's two lines, so the bar
-                doesn't shift when they land. */}
-            <Suspense fallback={<AccountSkeleton />}>
-              <SeekerAccount />
-            </Suspense>
-          </div>
-        </header>
+              {/* Streamed: it waits on the API, and nothing else in the bar or
+                  the page should wait with it. The fallback holds the photo's
+                  40px and, from lg, the name and email's two lines, so the bar
+                  doesn't shift when they land. */}
+              <Suspense fallback={<AccountSkeleton />}>
+                <SeekerAccount />
+              </Suspense>
+            </>
+          }
+        />
 
         {/* min-h-0 because a flex item will not shrink below its content by
             default, which would push the column past h-svh and hand the
@@ -206,11 +216,7 @@ export default async function AppLayout({
             (scout-page-in and -out in globals.css), and the row clips the
             panel where it slides in and out past the window's edge. */}
         <div data-scout-row className="flex min-h-0 flex-1 overflow-x-clip">
-          <SidebarInset
-            id="content"
-            tabIndex={-1}
-            className="bg-app min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] overflow-x-clip overflow-y-auto overscroll-y-none focus:outline-none"
-          >
+          <SidebarInset id="content" tabIndex={-1} className={SHELL_PAGE}>
             {/* The page, and the container it breaks on. */}
             <div data-scout-page className="@container/main flex w-full flex-1 flex-col">
               {/* Outlives a single page so My Profile renders at once on a

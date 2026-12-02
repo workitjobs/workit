@@ -2,6 +2,7 @@
 /frames stream and its file links reach the real Bridge (KAN-858). The app runs it in WKWebView. Opens Chromium: run
 on a Mac, not in CI."""
 
+import re
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -25,8 +26,10 @@ def up_next(queue):
 
 
 def rail(page, name):
-    """A page's tile on the window's left rail (app.tsx's Rail): Jobs, Auto Apply, Tracker, To-dos."""
-    return page.get_by_role("navigation", name="WorkIt Auto Apply").get_by_role("button", name=name, exact=True)
+    """A page's tile on the window's left rail, the website's own (shared-ui/app-sidebar.tsx, KAN-944): a link, named
+    by its label after any count on its icon ("2 waiting on you Auto Apply"), as the website's queue count is."""
+    return page.get_by_role("navigation", name="WorkIt Auto Apply").get_by_role(
+        "link", name=re.compile(rf"(^|\s){re.escape(name)}$"))
 
 
 def application_info(page):
@@ -145,7 +148,8 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
 
 
 def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_window(monkeypatch):
-    """Fault: the header starts under the Mac's close, minimize and zoom buttons or runs past the smallest window, a
+    """Fault: the header (the website's top bar, shared-ui/shell.tsx) starts under the Mac's close, minimize and zoom
+    buttons, which sit in the rail's top cell where the website shows its logo, or runs past the smallest window, a
     press on a tab or the Mode list moves the window, or one on an empty part of the bar doesn't (on every page: the
     window has no title bar of its own)."""
     from apply import dashboard, title_bar
@@ -182,8 +186,7 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         page.wait_for_selector("nav >> text=To-dos", timeout=5000)
         page.wait_for_selector("#mode", timeout=5000)
         box = page.locator("header").bounding_box()
-        assert (box["y"], box["height"]) == (0, 52)
-        assert page.locator("header button").first.bounding_box()["x"] == 88
+        assert (box["x"], box["y"], box["height"]) == (88, 0, 64)  # beside the rail, the website's 64px
         last = page.locator("header button").last.bounding_box()
         assert last["x"] + last["width"] <= 900
         page.mouse.click(40, 26)  # beside the Mac's buttons
@@ -192,7 +195,7 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         assert moved(page) == [[False], [False], [True]]
         page.get_by_role("button", name="account menu").click()
         page.locator("header").dispatch_event("mousedown", {"button": 0, "clientX": 40, "clientY": 26, "bubbles": True})
-        assert not page.get_by_role("menu").count()  # macOS takes the mouse from there: no click follows
+        page.get_by_role("menu").wait_for(state="detached", timeout=5000)  # macOS takes the mouse from there: no click follows
         assert moved(page).pop() == [False]
         # The scroll bar runs the window's whole height, through the bar.
         page.locator("header").dispatch_event("mousedown", {"button": 0, "clientX": 900, "clientY": 20, "bubbles": True})
@@ -252,38 +255,43 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
         page = opened()
         profile = page.get_by_role("button", name="Test Ada Person, account menu")
         profile.wait_for(timeout=5000)
-        assert profile.inner_text() == "TA" and not page.is_visible("text=test.person@example.com")
+        # The website's chip (shared-ui/shell.tsx): the photo, and below lg the name and email for a screen reader.
+        assert profile.inner_text().startswith("TA") and not page.locator("[role=menu]").count()
         assert not page.locator("nav").get_by_text("Settings").count()  # the menu's alone
         profile.click()
         assert page.is_visible("text=Test Ada Person") and page.is_visible("text=test.person@example.com")
+        page.get_by_role("menuitem", name="Sign Out").wait_for(timeout=5000)  # the menu opens as it animates
         assert page.get_by_role("menuitem").all_inner_texts() == ["Open WorkIt", "Settings", "Sign Out"]
         page.keyboard.press("Escape")
-        assert not page.get_by_role("menu").count()
-        # By keyboard: the arrows reach each row, around the end too.
-        page.keyboard.press("Enter")
-        for row in ("Open WorkIt", "Settings", "Sign Out", "Open WorkIt"):
+        page.get_by_role("menu").wait_for(state="detached", timeout=5000)  # the menu shuts as it animates
+        # By keyboard: the arrows reach each row.
+        page.keyboard.press("Enter")  # opens on its first row, as the website's (Base UI's menu)
+        page.get_by_role("menuitem", name="Open WorkIt").wait_for(timeout=5000)
+        page.wait_for_function("document.activeElement.innerText === 'Open WorkIt'", timeout=5000)
+        for row in ("Settings", "Sign Out", "Sign Out"):  # it stops at the last row, as the website's menu does
             page.keyboard.press("ArrowDown")
             assert page.evaluate("document.activeElement.innerText") == row
         page.mouse.click(300, 700)  # a press outside
-        assert not page.get_by_role("menu").count()
+        page.get_by_role("menu").wait_for(state="detached", timeout=5000)  # the menu shuts as it animates
         profile.click()
-        # Below the bar, where a press moves the window; and a link that stops its click closes it too.
+        # Below the bar, where a press moves the window. Open, the menu holds the page behind it, as the website's
+        # does (Base UI's modal menu): a press anywhere else shuts it and reaches nothing behind.
         assert page.get_by_role("menu").locator("xpath=..").bounding_box()["y"] >= page.locator("header").bounding_box()["height"]
-        page.evaluate("""() => { const link = document.createElement('a'); link.id = 'stops'; link.textContent = 'x';
-                                 link.onclick = e => e.stopPropagation(); document.querySelector('main').append(link); }""")
-        page.click("#stops")
-        assert not page.get_by_role("menu").count()
+        page.mouse.click(300, 300)
+        page.get_by_role("menu").wait_for(state="detached", timeout=5000)  # the menu shuts as it animates
         profile.click()
         page.get_by_role("menuitem", name="Sign Out").click()
         page.wait_for_selector("text=WorkIt is already applying.", timeout=5000)
-        assert calls.count("sign_out") == 1 and not page.get_by_role("menu").count()
+        page.get_by_role("menu").wait_for(state="detached", timeout=5000)
+        assert calls.count("sign_out") == 1
         profile.click()
         page.get_by_role("menuitem", name="Open WorkIt").click()
-        assert browsed == [["home"]] and not page.get_by_role("menu").count()
+        page.get_by_role("menu").wait_for(state="detached", timeout=5000)
+        assert browsed == [["home"]]
         # A run going, which Apply knows of before its board: Sign Out is off, and says why.
         answers["status"] = {"running": True, "said": ""}
         profile.click()
-        page.wait_for_selector("#sign-out-why", timeout=5000)
+        page.get_by_role("menu").get_by_text("WorkIt is applying.", exact=False).wait_for(timeout=5000)
         assert page.get_by_role("menuitem", name="Sign Out").is_disabled()
         page.keyboard.press("Escape")
         answers["status"] = {"running": False, "said": ""}
@@ -296,6 +304,7 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
         who["error"] = "WorkIt Auto Apply couldn't read your account."
         page = opened()
         page.get_by_role("button", name="Account menu").click(timeout=5000)
+        page.get_by_role("menuitem", name="Sign Out").wait_for(timeout=5000)  # the menu opens as it animates
         assert page.get_by_role("menuitem").all_inner_texts() == ["Open WorkIt", "Settings", "Sign Out"]
         browser.close()
     assert errors == []
@@ -441,9 +450,9 @@ def test_the_top_bar_shows_and_changes_the_safety_level_settings_shows(monkeypat
         page.wait_for_selector("nav >> text=To-dos", timeout=5000)
         assert page.input_value("#mode") == first_run.safety_level() == "balanced"
         assert page.evaluate("[...document.querySelectorAll('header button')].at(-1).getBoundingClientRect().right <= innerWidth")
-        # The lockup fits the bar, and its "Auto Apply" never wraps at the smallest window.
-        lockup = page.get_by_role("button", name="WorkIt Auto Apply: Home")
-        assert lockup.bounding_box()["height"] <= 40 and lockup.get_by_text("Auto Apply", exact=True).bounding_box()["height"] < 20
+        # The bar's title (the website's, shared-ui/shell.tsx) stays on one line in the bar at the smallest window.
+        title = page.locator("header h1, header p").first
+        assert title.bounding_box()["height"] <= 40
         info = page.locator("header").get_by_role("button", name="What each level does")
         info.click()
         assert page.locator("thead th").all_inner_texts()[1:] == ["Careful", "Balanced", "Full auto"]
@@ -695,8 +704,9 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         page.keyboard.press("Escape")
         assert page.locator("header >> text=Stop").count() == 0
         # The rail keeps the website's order (seeker-sidebar.tsx), whatever is going.
-        rows = page.get_by_role("navigation", name="WorkIt Auto Apply").get_by_role("button").all_inner_texts()
-        assert [r.strip() for r in rows][:2] == ["Jobs", "Auto Apply"]
+        rows = page.get_by_role("navigation", name="WorkIt Auto Apply").get_by_role("link").all_inner_texts()
+        assert [r.split("\n")[-1].strip() for r in rows][:7] == ["Home", "Jobs", "Auto Apply", "Tracker", "Experiences",
+                                                                   "Documents", "Profile"]
         browser.close()
     assert errors == []
 
@@ -746,7 +756,7 @@ def test_the_apply_tab_with_nothing_going_says_so_and_a_job_just_added_shows_the
 
 
 def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_click_away(monkeypatch):
-    """Fault: it opens on another page than Find jobs, also by its logo or the rail's Jobs, or a run that starts
+    """Fault: it opens on another page than Find jobs, also by the rail's Jobs, or a run that starts
     isn't shown; a question or a form ready to submit has no way from Apply to its card; or a job that didn't go through,
     or a run that didn't start, is nowhere."""
     from apply import dashboard
@@ -784,7 +794,7 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
         page.get_by_text("Google Chrome isn't installed.").wait_for(timeout=5000)  # why the run before didn't start
         press(page, "Auto Apply")  # a press on the page it shows stays there
         applies(page)
-        page.get_by_role("button", name="WorkIt Auto Apply: Home").click()
+        press(page, "Jobs")  # the rail's Jobs: the window's main page
         finds(page)
         waits = opened()
         finds(waits)
@@ -805,7 +815,7 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
         assert page.get_by_text("Google Chrome isn't installed.").count() == 0
         press(page, "Answer: Acme, Intern")
         page.wait_for_selector("h2:has-text('Notice period')", timeout=5000)  # its card, on home
-        page.get_by_role("button", name="WorkIt Auto Apply: Home").click()
+        press(page, "Jobs")
         finds(page)
         press(page, "Auto Apply")
         press(page, "Review and submit: Beta, Intern")

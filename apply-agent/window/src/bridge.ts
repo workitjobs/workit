@@ -7,6 +7,7 @@
 //   A Developer checkout's window has none, so the page shows the run as it is.
 // There is no pretend Apply: the page runs only in Apply's window, and is tested there (`uv run apply app`). A mock
 // gave a second way to test that never met the real Apply, and its fixtures shipped in every app's page (2026-11-28).
+import type { NotificationList } from "../../../frontend/src/shared-ui/notification-items.ts";
 import type { ApplyState, QueuedJob } from "./apply.ts";
 import type { BankView } from "./bank.ts";
 import { said } from "./words.ts";
@@ -130,6 +131,10 @@ export type App = Partial<{
   status(): Promise<{ running: boolean; said: string }>;
   usage(): Promise<Usage>;
   account(): Promise<Who>;
+  // The top bar's bell, as the website's: WorkIt's notifications as they come (rows by the shared notificationItems),
+  // and those rows read (`ids`), or every one.
+  notifications(): Promise<NotificationList>;
+  read_notifications(ids?: string[]): Promise<unknown>;
   photo(): Promise<string | null>; // their photo as a data: URI, or null for initials
   // Settings (settings.tsx): what it shows, each change as it is made, and what its buttons do.
   settings_state(): Promise<SettingsState>;
@@ -140,7 +145,9 @@ export type App = Partial<{
   open_legal(page: "terms" | "privacy" | "notices"): Promise<boolean>;
   // A page of WorkIt's website in the student's own browser: its home (Open WorkIt), or where an empty experience bank
   // fills (Find jobs). False: it opened nothing.
-  open_workit(page: "home" | "resumes" | "experiences"): Promise<boolean>;
+  // A page of WorkIt's website in the browser: one the window has no page for (app_window.WORKIT_PAGES); any other opens
+  // nothing (false).
+  open_workit(page: string): Promise<boolean>;
   sign_out(): Promise<{ said?: string }>; // the window then shows the sign-in page
   remove_data(): Promise<{ said?: string }>;
   // A job's posting in the student's own browser: only a link a tile or item of this run lists. False: it opened nothing.
@@ -200,7 +207,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

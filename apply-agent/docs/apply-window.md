@@ -271,8 +271,9 @@ docstring first.
   the buttons stay in the corner, with no error. A window in full screen
   has no such toolbar, which macOS would keep on screen over the header.
   `title_bar` tells each page where things are before it draws: `--bar`
-  (the header's height, `h-(--bar)`, and what sticks under it) and
-  `--lights` (where the header starts). Never write either as a number:
+  (the strip a press moves the window from) and `--lights` (where the
+  Mac's buttons end). The header is the website's 64px top bar since
+  2026-12-02 (below), beside the rail whose top cell holds the buttons. Never write either as a number:
   they are measured from the window, since macOS lays its buttons out
   differently from one version to the next. WKWebView takes every press in the bar, so each page, sign-in
   and first run too, sends a press on an empty part of it to
@@ -282,7 +283,8 @@ docstring first.
   the bar, is left alone. A control in the
   bar that isn't a button, link or field joins `title_bar.TAKES_PRESSES`,
   or a press on it moves the window.
-- **The profile menu** (`window/src/account.tsx`, 2026-11-29) is the last
+- **The profile menu** (`window/src/account.tsx`, 2026-11-29; the
+  website's own `AccountMenu` since 2026-12-02, below) is the last
   thing in the header, as on the website (`account-menu.tsx`): the
   student's photo or initials, which opens on their name and email,
   Open WorkIt, Settings and Sign Out. Settings has no tab in the header.
@@ -324,30 +326,43 @@ docstring first.
   page (`main#content`). It moves the focus itself: the window's page has
   no address for `#content` to go to. While a form is open over the page,
   it is gone, as the rest is (`inert`).
-- **The pages are on a left rail, as on the website** (2026-11-30, the
-  user's call: tabs in the bar read as another app). `app.tsx`'s `Rail`
-  copies the website's (`app-sidebar.tsx`, variant `rail`, and
-  `seeker-sidebar.tsx`'s names and order): **Jobs, Auto Apply, Tracker**,
-  and To-dos for a developer, each a 64px tile with a 24px icon
-  over its 12px name. The current tile is `--color-rail-selected` with a
-  brand-ink name, a hover `--color-rail-hover`; the icon is never filled.
-  The rail's Phosphor icons get the website's thin outline (about 1.7px,
-  its globals.css rule from KAN-365, which the window has nowhere else),
-  and Auto Apply's is the website's rounded bolt (`LightningRoundedIcon`).
-  Auto Apply's count (to-dos waiting) is the tile's description, never
-  its name, so the tile is "Auto Apply" whatever waits. A tile pressed
-  again stays on its page, as on the website; it went back to Find jobs
-  as a tab. The rail is 88px, the width of the Mac's buttons, and sits
-  under the bar, which stays the window's whole width (the one bar
-  above). The bar holds the lockup, as a Mac app shows itself (the
-  user's pick of seven, 2026-12-01): the app's icon (WorkIt's figure in
-  white on violet), **Auto Apply** in Figtree, the face WorkIt's
-  wordmark is drawn in, and under it "by" and WorkIt's logo. The product
-  leads and the brand signs it: with the logo first and Auto Apply after
-  it, beside it or past a hairline, it read as WorkIt's app on its Auto
-  Apply page. Then Mode and the account. The
-  bar's rule is an inset shadow: a border takes a pixel off the bar, and
-  its content sat half a pixel above the Mac's buttons.
+- **The window's frame is the website's own** (2026-12-02, D36's choice
+  that the app draws the rail and the bar, KAN-944): `app.tsx` builds it
+  from `frontend/src/shared-ui/` as the website's `(seeker)/layout.tsx`
+  does, the rail (`app-sidebar.tsx`, `RailSidebarProvider`), its rows
+  (`shell.tsx`'s `seekerRail`: **Home, Jobs, Auto Apply, Tracker,
+  Experiences, Documents, Profile**, and To-dos for a developer) and the
+  top bar (`TopBar`). Measured against the website: every tile, the bar's
+  64px, the title, the bell and the photo stand where the website's do.
+  - **The rail runs the window's height**, and its top cell, where the
+    website shows WorkIt's mark, holds the Mac's three buttons (`brand`,
+    empty). The bar starts at the rail's edge. The lockup (the app's icon,
+    Auto Apply, "by WorkIt") went with the old bar.
+  - **A row is a link, as on the website.** The shared parts render
+    `account.tsx`'s `WindowLink` where the website renders next/link's,
+    and it hands the website's path to `app.tsx`'s `go`: Jobs, Auto Apply
+    and Tracker are the window's own pages (`PATH` lights their rows);
+    Home, Experiences, Documents and Profile open on WorkIt in the
+    student's browser (`Bridge.open_workit`) until D36's web view shows
+    them in the window.
+  - **The bar's title is the website's** (`BAR_TITLE`, `app.tsx`'s
+    `TITLE`): the section's name, the h1 on a section's own page (Jobs,
+    Auto Apply, whose page draws no heading of its own now) and a plain
+    line over a page with its own h1 (the to-do page, Tracker's Applied,
+    Settings, To-dos).
+  - **Its end**: the AI meter and Mode (the app's own, before the website's
+    parts), the website's bell (`NotificationsBell`, through
+    `Bridge.notifications` and `read_notifications`, with the website's
+    rows by `notificationItems`) and its account menu (`AccountMenu` with
+    `AccountChip`: the photo, the name and email from lg), whose rows are
+    the app's: Open WorkIt, Settings, and Sign Out, off with the reason
+    under it while a run goes (the menu asks `Bridge.status` as it opens).
+    It is the website's modal menu: open, it holds the page, and the arrows
+    stop at its last row.
+  - Auto Apply's count on the rail is the window's (`RailCount`): what
+    waits on the student. The website's counts the queue.
+  - The window still scrolls its document (`scroll.ts`), so the bar sticks
+    to the top; the website scrolls only its page.
 - `app.json` is written whole or not at all (`first_run._keep`, the one
   place that writes it): a level that can't be read is Balanced, so a file
   a full disk emptied put a Careful student on Balanced, which ticks

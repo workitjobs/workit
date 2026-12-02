@@ -931,7 +931,9 @@ def test_open_workit_opens_only_the_websites_own_pages(board):
     bridge = Bridge(board, WorkIt(workit.LIVE), opened.append)
     assert not bridge.open_workit("https://example.com") and not bridge.open_workit("/home") and opened == []
     assert bridge.open_workit("home") and bridge.open_workit("resumes") and bridge.open_workit("experiences")
-    assert opened == [f"{workit.LIVE.web}/home", f"{workit.LIVE.web}/resumes", f"{workit.LIVE.web}/experiences"]
+    assert bridge.open_workit("profile")  # the shared rail's rows the window has no page for yet (D36)
+    assert opened == [f"{workit.LIVE.web}/home", f"{workit.LIVE.web}/resumes", f"{workit.LIVE.web}/experiences",
+                      f"{workit.LIVE.web}/profile"]
 
 
 def test_app_pages_stay_light():
@@ -1314,6 +1316,35 @@ def test_up_next_reads_the_queue_as_the_websites_up_next_and_remove_takes_a_job_
     assert "error" in bridge.dequeue("../jobs") and len(calls) == 3  # never sent
     refused = bridge.dequeue("refused")
     assert "500" not in refused["error"] and "Try again" in refused["error"]
+
+
+def test_the_bell_reads_and_marks_notifications_as_the_websites_bell(board, monkeypatch):
+    """The top bar's bell (shared-ui/notifications-bell.tsx, KAN-944). Fault: it reads another route than the
+    website's (GET .../notifications?limit=20), marks rows read anywhere but its POST .../notifications/read, sends
+    ids that aren't ids, or a Mark All Read with ids; or a failed read breaks the bar instead of leaving the bell
+    empty."""
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "applicant_id", lambda: "a-1")
+    listed = {"notifications": [], "unread_count": 0}
+    calls = []
+
+    def call(method, path, body=None, timeout=None):
+        calls.append((method, path, body))
+        return listed
+
+    monkeypatch.setattr(client, "call", call)
+    bridge = Bridge(board, client)
+    assert bridge.notifications() is listed
+    assert bridge.read_notifications(["n-1", "n-2"]) == {} and bridge.read_notifications() == {}
+    assert calls == [("GET", "/applicants/a-1/notifications?limit=20", None),
+                     ("POST", "/applicants/a-1/notifications/read", {"ids": ["n-1", "n-2"]}),
+                     ("POST", "/applicants/a-1/notifications/read", None)]
+    for bad in (["../x"], [], "n-1", ["n"] * 101):
+        assert "error" in bridge.read_notifications(bad)
+    assert len(calls) == 3  # never sent
+    monkeypatch.setattr(client, "applicant_id", lambda: "refused")
+    monkeypatch.setattr(client, "call", lambda *a, **k: (_ for _ in ()).throw(workit.WorkItError("down", 500)))
+    assert "error" in bridge.notifications()
 
 
 def test_save_job_saves_and_unsaves_on_workit_and_says_a_refusal_in_plain_words(board, monkeypatch):

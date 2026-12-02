@@ -2,10 +2,10 @@ import { GearIcon, QuestionIcon } from "@phosphor-icons/react/ssr";
 
 import { signOut } from "@/app/actions";
 import { AccountMenu, type AccountMenuItem } from "@/components/account-menu";
-import { Avatar } from "@/components/avatar";
-import { UserIcon } from "@/components/icons";
 import { getAvatar } from "@/lib/avatar-actions";
 import { getCurrentAccount, getSessionUser } from "@/lib/session";
+
+import { AccountChip } from "../../shared-ui/shell.tsx";
 
 /**
  * The seeker bar's account, at its right-hand end. It streams in behind its
@@ -72,20 +72,7 @@ export async function SeekerAccount() {
     const user = await getSessionUser();
     return (
       <AccountMenu items={MENU_ITEMS} onSignOut={signOut} label="Signed In, account menu">
-        <span
-          aria-hidden="true"
-          className="bg-brand-tint text-brand flex size-10 shrink-0 items-center justify-center rounded-full"
-        >
-          <UserIcon className="size-4" />
-        </span>
-        <span className="sr-only min-w-0 lg:not-sr-only">
-          <span className="text-label text-ink block max-w-48 truncate font-semibold">
-            Signed In
-          </span>
-          {user?.email && (
-            <span className="text-note text-ink-meta block max-w-48 truncate">{user.email}</span>
-          )}
-        </span>
+        <AccountChip email={user?.email} />
       </AccountMenu>
     );
   }
@@ -98,13 +85,7 @@ export async function SeekerAccount() {
       items={MENU_ITEMS}
       onSignOut={signOut}
     >
-      <Avatar name={account.full_name} src={avatar.url} className="text-label size-10" />
-      <span className="sr-only min-w-0 lg:not-sr-only">
-        <span className="text-label text-ink block max-w-48 truncate font-semibold">
-          {account.full_name}
-        </span>
-        <span className="text-note text-ink-meta block max-w-48 truncate">{account.email}</span>
-      </span>
+      <AccountChip name={account.full_name} email={account.email} src={avatar.url} />
     </AccountMenu>
   );
 }

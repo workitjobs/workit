@@ -21,6 +21,17 @@ filter controls: `SearchField`, `SortMenu`, `FieldFacet`, `SearchFacet`,
 `IconButton`, `Chip`, `check-row` and shadcn's dialog, skeleton,
 combobox, input group, input and text area.
 
+**The seeker shell is here too** (2026-12-02, D36: the app draws the
+website's rail and top bar): the rail (`app-sidebar.tsx` on shadcn's
+`sidebar.tsx`, with `sheet.tsx`, `separator.tsx`, `use-mobile.ts` and
+`hover-sidebar.tsx`), `shell.tsx` (the rail's rows, `seekerRail`; the bar,
+`TopBar`, `BAR_TITLE` and `BAR_ICON`; the account chip; `RailCount`; the
+frame's classes), the bell (`notifications-menu.tsx`,
+`notifications-bell.tsx`, `notification-items.ts`, `notification-groups.ts`,
+on `popover.tsx` and `badge.tsx`) and the account menu (`account-menu.tsx`,
+with `avatar.tsx` and `logo.tsx`). The website's `(seeker)/layout.tsx`
+and the window's `app.tsx` build the same frame from them.
+
 **The CSS both apps draw is here too** (2026-12-01): `tokens.css` (the
 design kit), `shadcn-roles.css` (shadcn's role names on the tokens:
 without them a ticked shared `Checkbox` had no fill in the window) and
@@ -58,6 +69,18 @@ window reaches in here instead.
   these files and has no Next. **What is Next's comes in as a prop**:
   `Card` takes `linkAs`, and the website's `components/ui/card.tsx`
   passes next/link's `Link`; the window passes none, for a plain `<a>`.
+- **A link is `linkAs`, never next/link** (2026-12-02): the rail, the
+  bell and the account menu render whatever `linkAs` is (an `<a>` by
+  default), and the rail takes its `pathname` and a `PendingMark` (Next's
+  `useLinkStatus`) as props. The website passes next/link's `Link` from
+  its wrappers at the old paths (`components/app-sidebar.tsx`,
+  `account-menu.tsx`, `notifications-menu.tsx`); the window passes an
+  anchor that changes its own page. A new part with a link does the same.
+- **shadcn's files moved here are still vendored**: `sidebar.tsx`,
+  `sheet.tsx`, `popover.tsx` and `separator.tsx` (and `use-mobile.ts`)
+  keep shadcn's code, and the lint's vendored rules cover them
+  (`eslint.config.mjs`). Never `npx shadcn add` one of them: it writes
+  shadcn's copy over the one-line re-export at its old path.
 - **Imports here are relative, with the file's extension** (`./cn.ts`),
   never `@/`: the window has no `@/`, and Node's test runner resolves no
   extension (`frontend/CLAUDE.md`, Commands).
@@ -90,7 +113,8 @@ window reaches in here instead.
   job has no `frontend/node_modules`). The window's build fails when the
   page ships a package `licenses.json` doesn't name, and
   `tests/test_third_party_notices.py` when a file there has no `Hand`
-  entry. Base UI brings eight packages (`@base-ui/utils`, four
+  entry. `date-fns` (the bell's "5 minutes ago") came with the shell
+  (2026-12-02), at the website's 4.4.0. Base UI brings eight packages (`@base-ui/utils`, four
   `@floating-ui/*`, `reselect`, `use-sync-external-store`, and
   `class-variance-authority` for Button); the window's Auto Apply page
   ships them, with their texts (2026-12-01). The CSS packages

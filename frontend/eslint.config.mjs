@@ -144,8 +144,14 @@ const eslintConfig = defineConfig([
   // that touches the sidebar puts the effect back. A rule that cannot be
   // satisfied without a fork is noise on code we do not own. It stays on
   // everywhere we write hooks ourselves.
+  // The shadcn files the shared UI holds (KAN-944: the seeker rail's
+  // sidebar and what it brings) are the same vendored source, moved.
   {
-    files: ["src/components/shadcn/**/*.{ts,tsx}"],
+    files: [
+      "src/components/shadcn/**/*.{ts,tsx}",
+      "src/shared-ui/{sidebar,sheet,popover,separator}.tsx",
+      "src/shared-ui/use-mobile.ts",
+    ],
     rules: {
       // The icon rules stay on: a later `shadcn add` imports Phosphor's main
       // entry, which must be moved to /ssr by hand (docs/shadcn.md, e).

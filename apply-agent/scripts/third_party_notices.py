@@ -106,6 +106,10 @@ BY_HAND = (
     Hand("class-variance-authority", "Apache-2.0 (c) Joe Bell", "https://github.com/joe-bell/cva",
          "class-variance-authority-LICENSE.txt",
          "The shared UI's Button and chip variants. Copy LICENSE from window/node_modules/class-variance-authority."),
+    Hand("date-fns", "MIT (c) 2021 Sasha Koss and Lesha Koss", "https://github.com/date-fns/date-fns",
+         "date-fns-LICENSE.txt",
+         "The shared top bar's bell: each notification's age (\"5 minutes ago\"). Copy LICENSE.md from "
+         "window/node_modules/date-fns."),
     Hand("tw-animate-css", "MIT (c) 2025 Wombosvideo", "https://github.com/Wombosvideo/tw-animate-css",
          "tw-animate-css-LICENSE.txt",
          "The shared UI's enter and leave animations, in the page's styles. Copy LICENSE from "
