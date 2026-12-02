@@ -1,4 +1,4 @@
-import { SocialSignUpButton } from "@/app/(home-new)/social-sign-up";
+import { SocialSignUpButton } from "@/app/(landing)/social-sign-up";
 import { Badge } from "@/components/ui/badge";
 
 /**

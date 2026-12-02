@@ -488,8 +488,8 @@
   --color-updates-ink: #a01f81;
 
   /* Gold -----------------------------------------------------------------
-   * The redesigned home page's warm gold, Auto Apply's colour there
-   * (app/(home-new)/, at /new; 2026-11-23). Its four feature colours are
+   * The home page's warm gold, Auto Apply's colour there (app/(landing)/,
+   * KAN-933). Its four feature colours are
    * blue (Resume Builder), green (Job Matching), gold (Auto Apply) and pink
    * (Application Tracker). A deep gold, since a pale yellow vanishes on a
    * white page. --color-gold-ink is the step deep enough for a white glyph

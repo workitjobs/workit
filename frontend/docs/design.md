@@ -889,11 +889,11 @@ file's:
   and an ink square marks each crossing (`auth-frame.css`). From lg up the
   frame is two halves: the form in the left one (the grid's cell is its
   card), and in the right one the home hero's four cells two by two
-  (`PipelineQuad` in `(home-new)/hero-pipeline.tsx`), each at its width on
+  (`PipelineQuad` in `(landing)/hero-pipeline.tsx`), each at its width on
   the home page, playing the hero's loop. Below lg there are no lines and
   no scene. The top row sits above the scene (`z-10` on `GridFrame`'s
   bar): its hairline hangs 1px below the bar, on the scene's top edge, and
-  the scene's `.home-new` white painted over it across the two right-hand
+  the scene's `.landing` white painted over it across the two right-hand
   cells (2026-11-22). It replaced a grey card with a border and a shadow over a
   violet skyline, deleted with the Connect page's move (KAN-934,
   2026-11-30).
@@ -939,13 +939,11 @@ file's:
   from Sign In to Forgot Password the frame and the scene stay and only
   the new rows rise. /login and /signup have a layout each, so going
   between those two plays it again.
-- **It loads the redesigned home page's stylesheet**
-  (`app/(home-new)/landing.css`, the page at `/new`, for the button, the
-  pair's face, the pipeline and the entrance's keyframes), and takes its
-  scene, button shape and sign-in pair from that folder too: the current
-  home page's `(landing)` has none of them (2026-11-30). The scene's
-  wrapper is `.home-new`, the class that stylesheet's page rules are
-  scoped to. **Still open:**
+- **It loads the home page's stylesheet** (`app/(landing)/landing.css`,
+  for the button, the pair's face, the pipeline and the entrance's
+  keyframes), and takes its scene, button shape and sign-in pair from that
+  folder too. The scene's wrapper is `.landing`, the class that
+  stylesheet's page rules are scoped to. **Still open:**
   move those shared rules to a file of their own, so an auth screen does
   not load the whole marketing sheet.
 - **Still open:** Title Case ("Welcome Back", the app's rule) or sentence
@@ -1261,7 +1259,9 @@ which is about three times the size.
 
 **The match score pill takes the button edge** (`border-surface`,
 2026-11-09): it opens a modal that explains the score, so `MatchBadge` is
-edged as a button is.
+edged as a button is. Its ring is `MatchGlyph` (same file), which the
+marketing home page also draws on its lit glass tiles, in the same
+colours.
 
 **Rules meet in a T, never a "+"** (2026-11-03). Where a column's edge meets a
 row's rule, one of them stops at the other. The rail's logo header has no
