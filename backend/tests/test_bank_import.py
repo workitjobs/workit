@@ -2133,3 +2133,21 @@ def test_a_reading_saves_no_spoken_language_as_a_skill():
     assert not {"English", "Bengali", "English (fluent)"} & {name for name, _ in skills}
     languages = [e for e in entries if e.section_name == "Languages"]
     assert [e.bullets for e in languages] == [["English (fluent)", "Bengali (fluent)"]]
+
+
+def test_a_parser_entry_the_models_reading_already_holds_is_not_added_again():
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_parsers_reading
+
+    school = DraftEntry(section="education", title="Riverside State University", degree="Bachelor of Arts",
+                        field_of_study="Economics")
+    club = DraftEntry(section="leadership", title="President", organization="Drexel Animation Club")
+    merged = with_parsers_reading([school, club], [
+        # The degree line the parser read as a second school, and the club
+        # role it read as an award: both already in the model's entries
+        DraftEntry(section="education", title="Bachelor of Arts in Economics May 2026"),
+        DraftEntry(section="awards", title="President of Drexel Animation Club"),
+        # An entry the model left out has words of its own
+        DraftEntry(section="awards", title="Dean's List", organization="Riverside State University"),
+    ])
+    assert [d.title for d in merged] == ["Riverside State University", "President", "Dean's List"]

@@ -944,9 +944,12 @@ def with_parsers_reading(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> 
     # University" under a project) as a bullet.
     held = [_bullet_words(b) for d in drafts for b in d.bullets] + [_name_words(d) for d in drafts]
     headers = [_header_words(d) for d in drafts]
+    said = set().union(*(_said_words(d) for d in drafts))
     for entry in parsed:
         twin = _twin(entry, drafts)
         if twin is None:
+            if _already_said(entry, said):
+                continue
             out.append(entry)
             held += [_bullet_words(b) for b in entry.bullets]
             continue
@@ -962,6 +965,29 @@ def with_parsers_reading(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> 
             twin.bullets.append(bullet)
             held.append(words)
     return out
+
+
+def _said_words(entry: DraftEntry) -> set[str]:
+    """Every word an entry holds, in any field."""
+    text = " ".join(
+        str(x) for x in (entry.title, entry.organization, entry.location, entry.degree, entry.field_of_study,
+                         entry.issuer, *entry.bullets, *entry.coursework) if x
+    )
+    return set(_words(_BROKEN_RE.sub("", text))) - _COMMON
+
+
+def _already_said(entry: DraftEntry, said: set[str]) -> bool:
+    """Whether a parser entry with no twin only repeats what the model's
+    reading already holds elsewhere (2026-12-01): three in four of its
+    words, dates and numbers aside, are in the model's entries. On the 75
+    real resumes the merge added such entries whole: a school's degree line
+    as a second school, a club role the model filed under its club, course
+    lists as certifications. An entry the model left out has words of its
+    own and is still added."""
+    words = {w for w in _said_words(entry) if w not in _DATE_WORDS and not w.isdigit()}
+    if entry.section is bank_section.custom or len(words) < 2:
+        return False
+    return len(words & said) * 4 >= len(words) * 3
 
 
 # "De- signed": a word the PDF broke at a line's end, read as two, so the

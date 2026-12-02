@@ -605,8 +605,16 @@ Rules:
     shared three name words with, and "Teaching Assistant" twinned the
     model's "Research Assistant" at one university, so the job was lost
     and its bullets joined the other entry.
-    - **No twin: the entry is added whole.** The model left out both papers
-      under "Publications"; the prompt names where a paper goes too.
+    - **No twin: the entry is added whole**, unless the model's reading
+      already holds it (`_already_said`, 2026-12-01: three in four of its
+      words, dates and numbers aside, in the model's entries; never a
+      custom section). The model left out both papers under
+      "Publications"; the prompt names where a paper goes too. But on the
+      75 real resumes most entries added this way were the parser's
+      misreadings of what the model had read right: a school's degree line
+      as a second school, "President of Drexel Animation Club" as an award,
+      course lists as certifications. Extra entries fell from 282 to 150
+      there (14 to 6 on the made-up set) for one field right lost.
     - **A twin: the parser fills only its empty fields** (`_fill_blanks`):
       the dates when the model gave none (a paper's year), a start the model
       left out of the same span, the award date, location, link, degree,
