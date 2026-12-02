@@ -11,7 +11,7 @@ import statistics
 import zipfile
 from io import BytesIO
 
-from app.services.pdf_spaces import gapped_words, restore_spaces
+from app.services.pdf_spaces import gapped_words, join_split_words, restore_spaces
 from app.utils.resume_parser import count_sections
 
 logger = logging.getLogger(__name__)
@@ -36,19 +36,130 @@ def extract_pdf_text(data: bytes) -> str | None:
     isn't fragmented — one word per line puts body words like "experience"
     on lines of their own, where they count as headers.
     """
-    from pypdf import PdfReader
+    from pypdf import PdfReader, PdfWriter
     try:
         pages = PdfReader(BytesIO(data)).pages
+        if any(_hidden_text(p) for p in pages):
+            # pypdf changes a page's content only on a writer's copy
+            pages = PdfWriter(clone_from=BytesIO(data)).pages
+            for page in pages:
+                _drop_hidden_text(page)
         # the same gaps fix both modes' text (KAN-303, pdf_spaces.py)
         gaps = [gapped_words(p) for p in pages]
         layout = _join_pages(pages, "layout", gaps)
         plain = _join_pages(pages, "plain", gaps)
+        # layout mode puts spaces inside kerned words, which plain reads whole
+        layout = join_split_words(layout, plain)
     except Exception:
         logger.warning("PDF text extraction failed", exc_info=True)
         return None
     use_plain = (_median_words_per_line(plain) >= MIN_MEDIAN_WORDS_PER_LINE
                  and count_sections(plain) > count_sections(layout))
-    return (plain if use_plain else layout) or None
+    return repair_codes(plain if use_plain else layout) or None
+
+
+# --- Characters a Word PDF stores under the wrong code (2026-12-01) ----------
+#
+# Some Word PDFs map a font's glyph numbers to the wrong characters, so the
+# text reads "SƵƌgeƌǇ ;Ϯ ŵŽŶƚhƐͿ" for "Surgery (2 months)" and "761-ϵϯϱϱ"
+# for "761-9355" (Calibri, through Word's own PDF export). Each code here
+# stood for one character on the real resumes (KAN-954's set: 56, 64, 66),
+# and none belongs in a US resume's text, but a real Greek letter might:
+# the table is used only on a page with three of its codes or more.
+_GLYPH_CODES = {
+    **{chr(0x03EC + n): str(n) for n in range(10)},  # Ϭ to ϵ: the digits
+    "Ǉ": "y", "Ƶ": "u", "ǁ": "w", "ǀ": "v", "ǆ": "x", "ǌ": "z", "ƌ": "r",
+    "Ž": "o", "Ŷ": "n", "Ɛ": "s", "ƚ": "t", "ŵ": "m", "Ɖ": "p",
+    "\u0355": ",", "\u0358": ".", "\u035b": "’", "\u035e": "“", "\u035f": "”",
+    "\u037e": "(", "Ϳ": ")", "\u0374": "–", "\u02b9": "–", "Λ": "@", "ͻ": "•",
+}
+_GLYPH_CODE_RE = re.compile("[" + "".join(_GLYPH_CODES) + "]")
+# Another Word export (Seton Hall's samples: 51, 52, 55, 58-62, 67-69) shifts
+# its punctuation: "Children¶s", "³Top 100´", "20xx ± Present",
+# "Association²Division". A letter, a pilcrow and a letter is no English
+# text, so it marks the fault; only then do the others change.
+_SHIFTED_MARK = re.compile(r"(?<=[A-Za-z])¶(?=[A-Za-z])")
+# C1 control characters, which some PDFs leave where a bullet was drawn
+_C1_RE = re.compile("[\x80-\x9f]")
+# Word's Wingdings bullet read as a letter: "x  Taught full-day..." (16 Seton
+# Hall samples), a line at a time; three or more on a page mark the fault
+_GLYPH_BULLET_RE = re.compile(r"(?m)^[xo](?=\s{2,}\S)")
+
+
+def repair_codes(text: str) -> str:
+    """`text` with the characters a Word PDF stored under the wrong codes put
+    back, where the text shows the fault."""
+    text = _C1_RE.sub("•", text)
+    if len(_GLYPH_BULLET_RE.findall(text)) >= 3:
+        text = _GLYPH_BULLET_RE.sub("•", text)
+    if len(set(_GLYPH_CODE_RE.findall(text))) >= 3:
+        text = _GLYPH_CODE_RE.sub(lambda m: _GLYPH_CODES[m.group()], text)
+    if _SHIFTED_MARK.search(text):
+        text = _SHIFTED_MARK.sub("’", text)
+        text = re.sub(r"³([^´\n]{1,80})´", r"“\1”", text)
+        text = text.replace(" ± ", " – ")
+        text = re.sub(r"(?<=[A-Za-z])²(?=[A-Z])", "—", text)
+    return text
+
+
+# --- Text drawn invisible beside the visible text (2026-12-01) ---------------
+#
+# An accessibility tool ("Recite Me PDF Remediator", three of Xavier's
+# samples) wrote the page's text a second time in render mode 3, invisible,
+# in another order. Both modes read it, so a one-page resume came out at
+# 15,000 to 19,000 characters with every line twice and garbled, near the
+# model's 20,000-character cap. A scanned page's OCR text is invisible too,
+# over the picture, and is all the text it has: invisible text goes only
+# from a page that also shows this much text.
+_HIDDEN_RE = re.compile(rb"\b3\s+Tr\b")
+_VISIBLE_ENOUGH = 200
+_SHOWS = {b"Tj", b"TJ", b"'", b'"'}
+
+
+def _shown_chars(operands) -> int:
+    """About how many characters one text-showing operator draws."""
+    total = 0
+    for operand in operands:
+        items = operand if isinstance(operand, list) else [operand]
+        total += sum(len(i) for i in items if isinstance(i, (bytes, str)))
+    return total
+
+
+def _hidden_text(page) -> bool:
+    """Whether a page sets text to be drawn invisible anywhere."""
+    contents = page.get_contents()
+    return contents is not None and bool(_HIDDEN_RE.search(contents.get_data()))
+
+
+def _drop_hidden_text(page) -> None:
+    """Take the text a writer's page draws invisible out of its content, in
+    memory, when the page also draws enough visible text. Text in a Form
+    XObject is left as it is."""
+    from pypdf.generic import ContentStream
+
+    if not _hidden_text(page):
+        return
+    contents = page.get_contents()
+    stream = ContentStream(contents, page.pdf)
+    mode, saved, kept, visible = 0, [], [], 0
+    for operands, op in stream.operations:
+        if op == b"q":
+            saved.append(mode)
+        elif op == b"Q":
+            mode = saved.pop() if saved else 0
+        elif op == b"Tr" and operands:
+            mode = int(operands[0])
+        elif op in _SHOWS:
+            if mode == 3:
+                # ' and " also move to the next line: keep the move
+                if op in (b"'", b'"'):
+                    kept.append(([], b"T*"))
+                continue
+            visible += _shown_chars(operands)
+        kept.append((operands, op))
+    if visible >= _VISIBLE_ENOUGH:
+        stream.operations = kept
+        page.replace_contents(stream)
 
 
 def _median_words_per_line(text: str) -> float:

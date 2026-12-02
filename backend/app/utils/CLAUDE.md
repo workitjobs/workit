@@ -65,7 +65,7 @@ Papers, Presentations and Patents are publications.
   learned "other" labels are headers, each under its own name, and
   `parse_resume` returns their text as `ParsedResume.others` (the heading as
   the resume first wrote it, in title case when it was all upper or all
-  lower case: `_display_heading`), which import saves as a Lines section of
+  lower case: `display_heading`), which import saves as a Lines section of
   that name (`../../../docs/custom_sections.md`). **References** is the one it
   drops. The lines (`_plain_lines`): with bullet markers, as `_bullets`
   reads them; without, a line continues the one above when it starts in
@@ -371,8 +371,9 @@ would read "Marketing - May 2026" as a range.
   Python") or sit in parentheses with a comma; they go to
   `Project.technologies`, which import saves as the project's own `tools`
   (KAN-738, below) and also adds, where the skills section left them out,
-  as ungrouped skills. One phrase after the bar is a subtitle and
-  stays in the name ("WorkIt | Full Stack Recruiting Platform"); with a
+  as ungrouped skills. One phrase after the bar is a subtitle, which
+  the parser keeps in the name and `tidy_drafts` then makes the project's
+  Context ("WorkIt | Full Stack Recruiting Platform", below); with a
   subtitle and a list ("Robot | Club| C++, Go") the name keeps both phrases
   and only the list is tools (`split_tools`). Before, the first bar split,
   and "Club| C++" became a skill. **Tools on their own line** under the name,
@@ -409,6 +410,27 @@ would read "Marketing - May 2026" as a range.
   skill the catalog lacks is left out as well: add its line to
   `data/skills.txt`. The clean-up script checks only skills read from an
   upload; one the student typed is never removed.
+- **Spoken languages are a Languages section, never skills** (2026-12-01,
+  `bank_import.with_languages`, on both readings; the user's rule). The
+  catalog keeps its "Spoken languages" lines, so a posting's "Spanish"
+  still spells and matches as a keyword (`skill_catalog.is_spoken_language`
+  reads that block), but a reading's skills lose them, and the resume's
+  languages become one custom Lines section (`languages_entry`): the lines
+  under a Languages heading (named as the resume names it, "Language
+  Proficiencies"), a "Languages:" or "Languages-" line that names a spoken
+  language, and, outside a role's, school's or award's section, a line with
+  no label that starts with a fluency word or a language ("Bilingual in
+  Spanish", "Fluent in Mandarin", "French: Advanced"). A list splits one
+  language a line ("English (fluent), Bengali (fluent)"); a sentence stays
+  whole ("Bilingual in Spanish, conversational in French and Italian",
+  "Fluently speak, read, and write Tagalog"); a mixed list keeps its
+  spoken items ("Python, Java, Spanish"); a wrapped line joins the one it
+  continues. The same line read into another entry (an Additional
+  Information line, or a job's bullet the heading was glued to) is taken
+  out there. Before, they saved as skills and the section was lost on 24 of
+  the 75 real resumes; the combined reading went from 79.6% to 81.1%, and
+  extra skills from 55 to 22. Seventeen languages joined the catalog's
+  block (Norwegian, Swedish, Danish, Ilocano and others the resumes name).
 - **A skills line that ends in a comma** continues on the next line, which
   keeps its group. Before this, a wrapped "Concepts:" list lost its group.
 - **A skills list splits at commas, semicolons, bars and bullets, never
@@ -431,9 +453,44 @@ would read "Marketing - May 2026" as a range.
   Symbol-font U+F0B7), and "* " opening a line. Not "■" or "❖", which also
   mark section headings.
 - **Both readings end in `bank_import.tidy_drafts`**: a "|" in a title or
-  organization spaced on both sides ("thinkwell (Pulp) |AI Platform"), and
-  an entry the reading holds twice word for word kept once (a PDF editor
-  left a resume's whole text in it twice).
+  organization spaced on both sides ("thinkwell (Pulp) |AI Platform"), each
+  field's text where it belongs (`_split_fields`, below), and an entry the
+  reading holds twice word for word kept once (a PDF editor left a resume's
+  whole text in it twice).
+- **A field another field's text was copied into gives it back**
+  (`_split_fields`, 2026-12-01), found scoring the 75 real resumes: both
+  readings copied a line whole where the resume put two fields on it.
+  - A US place or a country at the end of a role's organization, or of a
+    school's title (or a role's, with no organization), goes to the
+    location: "Department of Psychology, College Park, MD", "Study Abroad,
+    Valencia, Spain". "University of Maryland, College Park" has no state
+    and stays, and a company's ending is no city ("Acme, Inc, CA").
+  - A role and its group on one title split at the comma (with no
+    organization, or one the group repeats: "Member, SIUE Accounting
+    Club" at "SIUE"; a space the model copied before the comma, "Member ,",
+    comes off first), the side whose last word is a role being the title: "Member,
+    SIUE Accounting Club", "Beta Alpha Psi, Member", "Counselor
+    (Pre-doctoral Practicum), Disability Support Services, Seton Hall
+    University". The role's word must end its side (a note in brackets
+    aside), or "SIUE Student Chapter" read as a role; the list is the
+    parser's `ROLE_KEYWORDS` and the club roles it leaves out (Member,
+    Participant, Leader and the like, `_ROLE_RE`). With an organization the group does not repeat it changes
+    nothing: "Software Engineer, Backend" at Google must not become
+    "Backend, Google".
+  - **A project's subtitle is its Context**: "workitjobs.ai | AI Job Search
+    Platform" with no organization is the name and the organization, which
+    the Experiences form calls Context and the PDF prints after the name
+    with a bar, as the resume had it. It stayed in the title before, where
+    Tailor, the keyword match and the skills read it as the name.
+  - A role's title or organization loses a sentence's full stop ("Local
+    part-time youth pastor.").
+  - A degree that repeats the major loses the repeat ("Bachelor of
+    Science in Accountancy" with the major "Accountancy").
+  On the real resumes the combined reading went from 78.8% to 79.5% (45
+  fields fixed); the made-up set stayed at 96.5% and its rule-based reading
+  rose from 71.8% to 73.1%. Left alone: a note in brackets that describes an
+  employer ("Pulp Internet Corporation (Seed-Stage AI Startup)"), which the
+  answer keys leave out of the organization; where it should go is open.
 
 ### Known ceilings
 
@@ -457,8 +514,8 @@ Rules:
 
 - **This parser always runs, and stays free.** Its reading is saved when the
   student has no AI reading left today (cap 1, 10% of the pool), the model
-  fails, is slower than `MODEL_WAIT_SECONDS`, answers in the wrong shape, or
-  keeps no entry the text backs. **Each model in the chain gets
+  fails, is slower than its wait (`MODEL_WAIT_SECONDS`, more when long),
+  answers in the wrong shape, or keeps no entry the text backs. **Each model in the chain gets
   `MODEL_TRY_SECONDS` (10), the whole reading `MODEL_WAIT_SECONDS` (20)**
   (2026-11-19): a stalled Gemini gives way to gpt-oss-20b, not to the
   parser. KAN-900's scoring runs set the numbers: a reading took 3.9 s on
@@ -466,7 +523,16 @@ Rules:
   503 came back within 4 s; time grows with the reply, so a two-page resume
   on Gemini is near 10 s. The 45 s before it was set with no measurement,
   and covered the whole chain, so a stalled Gemini held the student for
-  45 s and then gave them the parser's reading. A resume that parses wrong still becomes a
+  45 s and then gave them the parser's reading. **A long resume gets more
+  time** (KAN-1014, 2026-12-01, `extra_seconds`): each model gets 3.5 s a
+  thousand characters it is sent, at least 10 s and at most 30 s, and the
+  whole reading the same time more (at most 40 s). Gemini writes about
+  1.8 s a thousand tokens and at most 1.3 tokens a character, so 2.3 s a
+  thousand characters at worst; 3.5 s is half again over it. On the real
+  resumes a 9,000-character CV took it 13.0 s, so the flat 10 s cut it off
+  every time and saved the parser's reading (9.6% of its fields right, 64%
+  to 76% once Gemini finished). A resume under about 2,900 characters keeps
+  10 s and 20 s. A resume that parses wrong still becomes a
   fixture here before the parser changes: the model is not a reason to stop
   fixing it, since the parser reads whenever the model does not.
 - **The model's reading is checked, never trusted.** `ModelReading` is loose so
@@ -493,7 +559,17 @@ Rules:
   read "with a, minor in". **"Expected" is a school's word**: any other
   entry keeps it only where the resume writes Expected before that date
   (`_says_expected`), since "Expected Aug 2025" printed on a finished
-  internship. A degree's honors the model put in `honors` ("magna cum
+  internship. **"Present" is checked the same way and kept when the other
+  dates go** (2026-12-01): career-center samples print "May 20XX –
+  Present", and the model wrote the start as "20xx-05" (no date, so the
+  entry schema refused it and the fallback dropped every date) or guessed a
+  year the resume lacks (so the check dropped them all); "Present" names no
+  year, so both now keep it (`_valid`, `_backed_fields`), 76 fields on the
+  real resumes. But the model also wrote "Present" for internships dated
+  "Spring 20xx", which the bad start had hidden, so it stays only where the
+  resume says Present, Current or Now near the title (`_says_present`: the
+  line before, the title's own and the two after, blank lines aside, and
+  spaces inside the word aside, "2023-Pr esent"). A degree's honors the model put in `honors` ("magna cum
   laude") go after the major, and a GPA the text shows only as a major's
   is dropped so the parser's cumulative one fills it (KAN-813). An organization that only repeats
   the title is left out, as this parser leaves it out: the model sometimes
@@ -515,6 +591,36 @@ Rules:
   parser's reading it matches (three in four of its other words): a line
   of the resume, never a value put back for the placeholder. One with no
   match is dropped (`model_drafts`), never saved with "[name]".
+- **The model reads the extra sections too** (2026-12-01): the prompt asks
+  for any section the six do not hold (an Objective, a Summary, Interests)
+  as `custom`, its heading as written and its lines, and `checked_drafts`
+  makes each a Lines section of that heading (`display_heading`) with only
+  its lines kept, a line the column wrapped joined to the one it continues
+  (`_joined`). Before, only this parser's rules saved them, and a heading
+  they missed (two columns, a heading glued to its text) lost the section.
+  **Asked for "any other section" alone, the model moved a school's
+  courses, the skills and some jobs into such sections**, and the real
+  set fell from 85.9% to 84.0%; so the prompt says jobs, clubs, projects,
+  courses and skills under any heading stay where they belong, and a
+  section whose heading names a fixed one is dropped in code whatever the
+  model does (`_fixed_heading`: `section_of` maps it, or it names courses
+  or skills; References too). A parser section of the same heading is the
+  model's (`_same_heading`) and adds nothing: its lines were the same text
+  wrapped differently more often than lines the model lacked. Real set
+  85.9% to 86.4% (students 89.1% to 89.6%), made-up 96.5% to 96.7%.
+- **A field the seam put "[name]" in takes the resume's own words**
+  (`with_text_names`, 2026-12-01), before `with_own_wording`: the field is
+  matched against the resume's text with each "[name]" as one word, and the
+  one part of the text it fits is used ("[name] Teacher (Third Grade)" for a
+  student named "Ima Student" finds "Student Teacher (Third Grade)"; "Seton
+  [name] University" for a Hall finds "Seton Hall University"). A field
+  that is only the name, or fits no part or two different parts, keeps its
+  placeholder and is dropped as before, so the name is never put back where
+  the resume has none. Before, a title holding "[name]" dropped the whole
+  entry: 183 titles in the saved replies for the 75 real resumes, whose
+  stand-in names are common words ("Ima Student", "First Last"), so the
+  set overstates how often a real student meets it; a Hall, a Park or a
+  Hill still does. Combined reading on the real set: 82.5% to 85.2%.
 - **What the model loses, the parser's reading puts back** (found 2026-11-08,
   reading this folder's fixtures with Gemini 3.5 Flash-Lite; the replies are
   tests in `tests/test_bank_import.py`):
@@ -543,8 +649,16 @@ Rules:
     shared three name words with, and "Teaching Assistant" twinned the
     model's "Research Assistant" at one university, so the job was lost
     and its bullets joined the other entry.
-    - **No twin: the entry is added whole.** The model left out both papers
-      under "Publications"; the prompt names where a paper goes too.
+    - **No twin: the entry is added whole**, unless the model's reading
+      already holds it (`_already_said`, 2026-12-01: three in four of its
+      words, dates and numbers aside, in the model's entries; never a
+      custom section). The model left out both papers under
+      "Publications"; the prompt names where a paper goes too. But on the
+      75 real resumes most entries added this way were the parser's
+      misreadings of what the model had read right: a school's degree line
+      as a second school, "President of Drexel Animation Club" as an award,
+      course lists as certifications. Extra entries fell from 282 to 150
+      there (14 to 6 on the made-up set) for one field right lost.
     - **A twin: the parser fills only its empty fields** (`_fill_blanks`):
       the dates when the model gave none (a paper's year), a start the model
       left out of the same span, the award date, location, link, degree,
@@ -630,10 +744,72 @@ of the router so the router stays the HTTP layer. Two extractors:
     gains spaces around its "|" separators; the Google Docs and Word resumes
     read the same. Overleaf's pdfTeX is where the glue comes from: Tectonic
     (XeTeX) and Chrome PDFs already kept every space.
+  - **A lone letter is never split off** (2026-12-01, `_LONE_LETTER_RE`):
+    a Word PDF kerns a word's last letter apart, and the split read
+    "durin g", "f rom", "Marketplac e" and "Peer T utor". 83 of the 1,483
+    two-piece splits on the real resumes left a lone letter, nearly all
+    wrong; "a", "A", "I" and "X" (a sample's stand-in for a name) still
+    split. Four resumes read better (02: 87.7% to 94.7%). **Nor is a split
+    made at a hyphen attached to a word** ("scholar -athletes", "door
+    -to-door": the hyphen is often a glyph run of its own, so `_hugs`
+    cannot see it, and the finished split is checked instead), **nor
+    between two numbers** ("April 20 21").
   - **Ceilings:** text inside a Form XObject is not walked, and a glued
     token is split everywhere it appears on that page. A re-upload of a
     resume this fixes has a new `text_hash`, so the duplicate check lets it
     through once.
+- **A space layout mode puts inside a word comes out** (2026-12-01,
+  `pdf_spaces.join_split_words`): the reverse fault. Layout mode rounds the
+  room before each glyph run to whole spaces, so a Word PDF whose runs are
+  kerned apart reads "i mproving deliver y" and "S oci ol ogy", while plain
+  mode reads the same page whole. So a run of up to six pieces in the
+  layout text, one or two spaces apart, is joined when the plain text holds
+  it as one word and never holds those pieces side by side. Letters only: a
+  number never joins a word, since plain mode glues those
+  ("scanning2,000+"). On the 75 real resumes, key bullets found only with
+  the spaces taken out fell from 145 to 50, bullets read right from 61% to
+  66%, and the combined reading from 75.4% to 78.0%; every one of the 406
+  words it joined was a real word. **It also joins** (2026-12-01, a second
+  pass on the bullets still missed) up to 12 pieces with a closing mark
+  alone at the end ("p ro j e c t s ."), pieces holding a hyphen or an
+  apostrophe ("mi d-si z ed", "Dea n’s"), a number at a hyphen ("3,000-
+  person"), and a number layout mode spaced out ("2 0 0"), each only where
+  plain mode reads the whole word. Key bullets found only without spaces
+  fell to 34. What it leaves: "aero- medical" (the PDF holds the space),
+  "618-650 -33 33", and lines plain mode splits differently.
+- **Characters a Word PDF stores under the wrong code are put back**
+  (2026-12-01, `text_extraction.repair_codes`), on a PDF's text only. Two
+  faults, each a fixed table: Calibri through Word's export stores glyph
+  numbers as rare letters ("SƵƌgeƌǇ ;Ϯ ŵŽŶƚhƐͿ" for "Surgery (2 months)",
+  "ϵϯϱϱ" for "9355"), changed only on a text holding three of the table's
+  codes or more, so a real Greek letter stays; and another export shifts
+  punctuation ("Children¶s", "³Top 100´", "20xx ± Present"), changed only
+  on a text with a letter, "¶" and a letter. A C1 control character where
+  a bullet was drawn is a bullet, and so is Word's Wingdings bullet read as
+  "x" or "o" before a wide gap at a line's start ("x  Taught full-day...",
+  16 Seton Hall samples), on a text with three such lines or more: the
+  model copied the "x" into bullets once asked for extra sections. Match the PDF's code point, not one that
+  looks like it: "ʹ" was typed as U+02B9 where the PDF has U+0374, and the
+  dates beside it stayed unread. On the 75 real resumes, 12 Seton Hall
+  samples read better and the combined reading went from 78.0% to 78.8%.
+  Not covered: two PDFs (51, 53) remap letters too ("AccoXnWanW" for
+  "Accountant"), with no table to go by.
+- **Text drawn invisible beside visible text is left out** (2026-12-01,
+  `text_extraction._drop_hidden_text`): an accessibility tool ("Recite Me
+  PDF Remediator", three Xavier samples) wrote each page's text again in
+  render mode 3, garbled and in another order, so a one-page resume read
+  15,000 to 19,000 characters, near the model's 20,000 cap, with every line
+  twice. A page that sets mode 3 is copied into a `PdfWriter` (pypdf
+  changes content only there) and its invisible text-showing operators
+  dropped, **only when the page also shows 200 characters or more**: a
+  scanned page's OCR text is invisible too, over the picture, and is all
+  the text it has. On the three resumes the text fell to about 3,000
+  characters; the combined reading went from 79.5% to 79.6%, since the
+  model had read through the copy, but each now sends a sixth of the
+  tokens and sits far from the cap and the time limit. Text in a Form
+  XObject is not checked. **Not fixed: section labels set sideways** (86):
+  they come out glued on one line ("EducationExperienceMembership") away
+  from their sections, and pypdf warns "Rotated text discovered".
 - **`extract_docx_text`** -- python-docx, iterating paragraphs and tables in
   document order. Restores bullet markers that Word stores as numbering
   properties. Deduplicates merged table cells.
@@ -691,6 +867,14 @@ prompt, and before a model joins the chain.
   A failed call (a 503, a 429) is tried twice more, 5 seconds apart, and
   the report counts every failure: an upload does not retry, so each one
   is an upload that saved this parser's reading.
+- **A failed AI reading names its reason** (`Reading.reason`): ran past
+  its wait, no entry the text backs, a reply in the wrong shape, no model
+  answered, or no saved reply under `--offline`. A timeout raises inside
+  `read_resume`, so the calls show no error, and the report called every
+  one "no entry the text backs" until KAN-1014. A reply that never came
+  is not saved: `--offline` has none for it. The saved replies are keyed
+  by the prompt and the call's arguments, the model's wait among them, so
+  a change to a resume's wait asks the model again for that resume.
 - **`--chain gemini`, `gpt-oss-20b` or `gpt-oss-120b`** (comma-separated
   for a chain) scores another model with the root `.env`'s keys
   (`SCOUT_API_KEY` for Gemini, `GROQ_API_KEY`); unset, it is the `SCOUT_*`
@@ -717,6 +901,19 @@ prompt, and before a model joins the chain.
   **Real resumes go in `backend/reading_set_private/`** (git-ignored) with
   keys written by hand, scored with `--set reading_set_private`. Never
   commit one; the made-up set's layouts are ours, and real ones are harder.
+- **The hard made-up set** (KAN-1007, `data/reading_set_hard/`,
+  `app.scripts.make_hard_reading_set`, needs a Chrome; its output is
+  committed): 10 of the same made-up people printed with what the real
+  resumes did and the clean set never does: three pages, "Acme Robotics,
+  Boston, MA" on one line, "Treasurer, Robotics Club" on one line, a
+  project's "| subtitle", spoken languages (a Skills line or a heading of
+  their own), and an invisible second copy of the page. Score it with
+  `--set data/reading_set_hard`. **It was built after the fixes it
+  measures** (2026-12-01), from the same faults: it guards them, and finds
+  no new fault; the real set does that. Faults from how a PDF stores text
+  (Word's kerned words and glyph codes) are not in it, since no tool the
+  script runs makes them. Combined reading: `main` 73.2% (three of the
+  four long resumes timed out), the KAN-1014 branch 99.4%.
 
 **First scores** (2026-11-17, `main` at `8dc611af`, the 19 resumes every
 model read; fields right):
