@@ -17,6 +17,32 @@ Stack: Next.js 16 (App Router, Turbopack), React 19, TypeScript strict,
 Tailwind CSS v4, ESLint 9, Prettier. Node 20.9+, targeting 22 LTS (root
 `.nvmrc`).
 
+**Browsers: Safari 16.4 is the floor** (Tailwind v4's and Next 16's own),
+and a page the signed-in app shows must hold on the WebKit that came with
+the student's Mac. WorkIt Auto Apply's window shows these pages in a web
+view (D36, `../docs/desktop_application_auto_apply.md`), and a web view
+never gets a Safari update: it runs the WebKit macOS itself brings, so a Mac
+on macOS 14 or 15 shows the engine of Safari 17 or 18, and one on macOS 26.0
+or 26.1 predates Safari 26.2 (measured on macOS 26 only). So a feature newer
+than 16.4 needs a fallback, or a reason it can stay broken:
+- **A growing text box is a `GrowTextarea`** (`components/grow-textarea.tsx`),
+  not a bare `<textarea className="field-sizing-content">`. Safari has had
+  `field-sizing` only since 26.2; before that the box stays one row and, with
+  `overflow-hidden` (the resume editor's lines), hides the rest of its text.
+  `GrowTextarea` does nothing where the CSS works, and fits the box by script
+  where it does not (`lib/field-sizing.ts`). `TextArea grow`, Experiences'
+  bullets and the editor's wrapping lines use it. An `<input>` that sizes to
+  its text carries a `size` for the same case (the resume title).
+- **pdf.js loads through `loadPdfjs`**, which picks its `legacy` build below
+  Safari 17.4 (the pdf.js bullet below).
+- A scan of the built client chunks (2026-12-01) for `Promise.withResolvers`,
+  `Promise.try`, `Object.groupBy`, `Array.fromAsync`, `AbortSignal.any`,
+  `toSorted` and `structuredClone` found `withResolvers` and `AbortSignal.any`
+  only in pdf.js. Cosmetic gaps are left: View Transitions (Safari 18.0),
+  `scrollbar-gutter` (18.2) and `text-wrap: pretty` (26.0) simply do nothing
+  before them. The marketing pages (Popover API, Navigation API) are not
+  shown in the window.
+
 ## Commands
 
 Scripts are in `package.json`; run them from `frontend/` (the root mirrors
@@ -2734,6 +2760,20 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   render. The worker comes from `new URL("pdfjs-dist/build/pdf.worker.min.mjs",
   import.meta.url)`, which Turbopack emits as a static file. After a build,
   only those routes' client manifests name the pdf.js chunk.
+  **A WebKit older than Safari 17.4 gets pdf.js's `legacy` build**
+  (`loadPdfjs` picks it when `Promise.withResolvers` is missing; its worker
+  is `pdfjs-dist/legacy/build/pdf.worker.min.mjs`). The modern build calls
+  `Promise.withResolvers` 30 times in the page and 12 in its worker with no
+  fallback, so it drew no page at all (tried with the function deleted in
+  both: "Promise.withResolvers is not a function"; the legacy build, with
+  its own core-js, drew the page). pdf.js's own FAQ lists only the legacy
+  build for Safari. The reason is a web view: WorkIt Auto Apply's window
+  runs the WebKit that came with macOS, which a Safari update never
+  changes (macOS 14.0 to 14.3, and very likely macOS 13, are below 17.4). Each build is a chunk
+  of its own, so the modern one stays the smaller download for everyone
+  else. A new use of pdf.js goes through `loadPdfjs`, never its own
+  `import("pdfjs-dist")`. Not yet seen in a build: that Turbopack emits the
+  legacy chunk and worker file (check the first `npm run build`).
   **A page draws on a hidden canvas, then copies onto the shown one**
   (`PageCanvas`, KAN-391): setting a canvas's size blanks it, and drawing
   the new PDF straight onto the shown canvas left it blank for the whole

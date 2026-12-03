@@ -3165,7 +3165,9 @@ in Docs (suggested answers in the chat, not a banner).
   stack another. It is the shared field box (`FIELD_CONTROL`) drawn dashed.
   Add Bullet used to sit under the label as bare brand text, which read as
   crowded against it. **A bullet box grows with its text**
-  (`field-sizing-content`, as the resume editor's lines do), so a long
+  (`field-sizing-content`, as the resume editor's lines do, through
+  `GrowTextarea`, which fits it by script where Safari lacks the property:
+  before 26.2 it stayed one row), so a long
   bullet wraps in view; a one-line input scrolled it sideways out of sight.
   Its mark and × stay on the first line. A bullet is one line on the
   resume, so it never holds a line break: Enter goes to the next box (from
