@@ -473,14 +473,14 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     );
 
   // Split View with room for two panes (jobs-rail.tsx): the header over one panel to the window's foot, the list down
-  // its left and the open job beside it, each scrolling on its own. The frame is held to the height under the window's
-  // bar (the page under it doesn't scroll), and each pane's height is its box's, set by `absolute inset-0`, never a
+  // its left and the open job beside it, each scrolling on its own. The frame is held to the height under the shell's
+  // top bar (--top-bar; the page under it doesn't scroll), and each pane's height is its box's, set by `absolute inset-0`, never a
   // flex basis of 0 in a column: WebKit, which draws the app, gave such a child no height at all (All Filters,
-  // 2026-12-01). -mt-3 and -mb-16 take back <main>'s own padding above and below Find, and the AI usage bar at the
-  // page's foot is hidden while it shows (`data-fills-window`, app.tsx's Limit).
+  // 2026-12-01). -mt-3 and -mb-16 take back <main>'s own padding above and below Find (`data-fills-window` marks the
+  // page that fills the window).
   if (split && twoPanes)
     return (
-      <div data-fills-window className="sticky top-(--bar) -mt-3 -mb-16 flex h-[calc(100dvh-var(--bar))] flex-col pt-3" onClickCapture={leaving}>
+      <div data-fills-window className="sticky top-(--top-bar) -mt-3 -mb-16 flex h-[calc(100dvh-var(--top-bar))] flex-col pt-3" onClickCapture={leaving}>
         <div className="shrink-0 pb-3">
           {header}
           {notices}
@@ -513,7 +513,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       {/* The search and filters stay in reach while the list scrolls under them, below the window's own header. */}
       {/* A hairline marks it once the list scrolls under it, as the website's feed header (feed-header.tsx): gone at
           rest, where the list starts below it anyway. */}
-      <div className={cx("sticky top-(--bar) z-5 -mx-6 bg-app px-6 pt-3 pb-4 transition-shadow", scrolled && "shadow-[0_1px_0_var(--color-border)]")}>{header}</div>
+      <div className={cx("sticky top-(--top-bar) z-5 -mx-6 bg-app px-6 pt-3 pb-4 transition-shadow", scrolled && "shadow-[0_1px_0_var(--color-border)]")}>{header}</div>
       {notices}
       {/* No status row: while a list is read the skeleton (or the list before it, dimmed) holds its place, and only a
           long wait adds a line over it. */}

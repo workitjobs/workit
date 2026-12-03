@@ -203,7 +203,7 @@ function ActionBar({ split, children }: { split: boolean; children: ReactNode })
       className={cx(
         "sticky z-10 flex flex-wrap items-center justify-between gap-2 pt-3 pb-3",
         "after:absolute after:inset-x-0 after:bottom-0 after:h-px after:transition-opacity after:duration-200",
-        split ? "top-0 -mx-4 mb-5 bg-panel px-4 after:bg-border-surface" : "top-(--bar) -mx-6 mb-3 bg-app px-6 after:bg-border-subtle after:opacity-0 data-stuck:after:opacity-100",
+        split ? "top-0 -mx-4 mb-5 bg-panel px-4 after:bg-border-surface" : "top-(--top-bar) -mx-6 mb-3 bg-app px-6 after:bg-border-subtle after:opacity-0 data-stuck:after:opacity-100",
       )}
     >
       {children}

@@ -61,7 +61,7 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
       {view === null && <p className="mt-4 animate-pulse text-ink-meta">Reading your answers…</p>}
       {got && (
         <div className="grid grid-cols-[14rem_minmax(0,1fr)] gap-8">
-          <nav aria-label="Your answers" className="sticky top-[calc(var(--bar,3.25rem)+1.5rem)] self-start">
+          <nav aria-label="Your answers" className="sticky top-[calc(var(--top-bar)+1.5rem)] self-start">
             <ul className="grid gap-1">
               {parts.map(({ key, label, Icon }) => (
                 <li key={key}>
