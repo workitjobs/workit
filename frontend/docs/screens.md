@@ -3627,8 +3627,9 @@ blank. **The table is quiet**
 (2026-11-10, the user found it "off"): it drew a tinted pill per row in
 three colours beside the Primary pill, open postings' titles in brand
 beside closed ones in ink, every name in semibold, and the time on every
-date ("Nov 10, 6:42 PM"). The grid card and the resume pickers keep the
-badge (`TypeBadge`). No tile leads a row
+date ("Nov 10, 6:42 PM"). The resume pickers keep the badge
+(`TypeBadge`); the grid card draws the type as this column does since
+2026-12-03 (below). No tile leads a row
 (each had one, with the logo on a tailored resume's, from earlier the same
 day): Type says what a resume is, and the logos line up in Target Job. No
 "For" and no Posting Closed badge, which the user found not needed. Every
@@ -3676,17 +3677,38 @@ headings (each card says what it is; the Type filter finds one type):
 the top of each resume's first page (4:3, `THUMBNAIL_RATIO` in
 `resumes/view.ts`: the name, contact line and first section; the whole
 page took 83% of a card and 1.5 rows filled a laptop screen, and resumes
-from one bank look alike below their first section), over lines every card
-has, so a row's cards line up: the name with ⋮, on two lines and always
-two lines tall (cut at one, Tailor's names, which open with the student's
-name, lost the role that tells two apart), then the type as a status badge, grey
-for all three with the glyph telling them apart (2026-11-10: three tints on every
-card read as statuses and made the grid loud), a tailored resume's
-company (logo and name, which never wraps and trails off when short of
-room) and, at the line's right, the Date Modified as the list says it
-("Modified" or "Created" and the day). A narrow card drops the badge's
-word and the date's, keeping the type's icon and the day.
-⋮ holds every action (no hover icons, as on Drive's grid), and the
+from one bank look alike below their first section), over three lines,
+one kind of fact each (2026-12-03, the user's pick of three directions
+shown in the page): **the name on one line** with ⋮, cut with "…" and
+whole on hover, at the card title's size and weight (`text-subtitle`, as
+the Tracker's cards and WorkIt Auto Apply's Grid View name theirs);
+**a tailored resume's job, as Target Job draws it** (`TargetJob`: the
+company's logo, then the role, a link to the posting while it is open,
+over the company), and no line for a resume made for no job; then, at the
+card's foot so a row's cards end level, **the type as the Type column
+draws it** (`TypeLabel`: grey glyph and word) and at the right "Modified"
+and the day (the day alone below a 12rem line), the table's word for the
+latest of the two events on every card. **Before**, the name took two
+lines and the type (a filled grey pill), the company and the day shared
+one: the company was the only part that could shrink, so it read "Hex
+Tech…" on a laptop and "T…" on a phone, and at 500px its name was gone
+and its logo touched the day. The pill was the loudest thing under the
+name, and on a narrow card it kept only its glyph and read as a button
+(Tailor's pencil as Edit). Tailor's names open with the student's name
+and the company, so the two lines showed what every card and the job
+line said, and cut the role; a file name broke inside a word. One row
+said "Created" beside "Modified". **The user asked for a colour per
+type; a type is a kind, not a status** (it never changes), and WorkIt's
+colours mean a stage or a match band, so the type stays grey
+(`docs/design.md`, Colour); three tints came off on 2026-11-10 for this
+reason. The other two directions: a 40px tile row on every card (the
+logo, the brand page tile or the file tile, with two lines; the cards
+grew and non-tailored ones carried a filler line), and tailored cards led
+by their job with the violet Tailored chip (two kinds of title in one row,
+and at 1024px and on a phone the title showed one word). **The cost the
+user took:** on a phone a name holds about a dozen characters, so two
+names that differ only at the end look alike there; the List shows them
+whole. ⋮ holds every action (no hover icons, as on Drive's grid), and the
 Primary badge sits on the primary's page corner, where Simplify puts its
 star (a black disc with a star until KAN-825). No card shows
 a Posting Closed badge: as one more line it made some grid cards taller
