@@ -14,7 +14,9 @@
 // list of every card, with no groups, was hard to scan). Its picks are each card's own button (Auto Apply, Remove From
 // Queue); picking several at once is List View's select boxes. The view picked is kept on this computer and never changes by itself; Grid View comes first,
 // since watching and fixing forms is what the app does that the website can't.
-import { CaretDownIcon, ChatCircleTextIcon, CheckIcon, ClockIcon, EnvelopeSimpleIcon, EyeIcon, ExclamationMarkIcon, FileDashedIcon, ListBulletsIcon, MagnifyingGlassIcon, PaperPlaneTiltIcon, ProhibitIcon, ShieldCheckIcon, SignInIcon, SquaresFourIcon, WarningIcon, WrenchIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CheckIcon, ClockIcon, EyeIcon, ExclamationMarkIcon, FileDashedIcon, ListBulletsIcon, MagnifyingGlassIcon, ProhibitIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
+
+import { ACT_LOOK, ActIcon } from "./acts.tsx";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "../../../frontend/src/shared-ui/button.tsx";
@@ -425,11 +427,11 @@ function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: strin
     <Button
       variant={row.kind === "needs" ? "default" : "positive"}
       size="sm"
-      className={cn("w-full", row.kind === "needs" && "bg-warning-fill text-ink hover:bg-warning-fill hover:brightness-95 active:bg-warning-fill active:brightness-90")}
+      className={cn("w-full", row.kind === "needs" && ACT_LOOK.needs)}
       onClick={() => acts.open(row.key)}
       aria-label={`${row.opens}: ${named}`}
     >
-      <ActIcon row={row} />
+      <ActIcon ask={row.job?.ask} ready={row.kind === "ready"} />
       {row.opens}
     </Button>
   ) : startable(row) ? (
@@ -540,21 +542,6 @@ function TileSkeleton() {
       <span className="mt-5 block h-8 w-full rounded bg-ink/6" />
     </li>
   );
-}
-
-// The glyph of a card's act (the user's picks, 2026-12-03), from the form's ask: what the student will do in it.
-const ACT_ICONS = {
-  question: ChatCircleTextIcon,
-  captcha: ShieldCheckIcon,
-  "sign-in": SignInIcon,
-  code: EnvelopeSimpleIcon,
-  check: MagnifyingGlassIcon,
-  submit: PaperPlaneTiltIcon,
-} as const;
-function ActIcon({ row }: { row: Row }) {
-  const ask = row.job?.ask;
-  const Icon = row.kind === "ready" ? PaperPlaneTiltIcon : (ask && ask in ACT_ICONS ? ACT_ICONS[ask as keyof typeof ACT_ICONS] : WrenchIcon);
-  return <Icon aria-hidden weight="bold" className="size-4" />;
 }
 
 // Where a job stands: three steps, always the same, Fill, Review and Submit (2026-12-03, the user's call), each a dot on

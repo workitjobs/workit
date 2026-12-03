@@ -1016,8 +1016,10 @@ for a student, not from `dashboard_page.py`.
     **Why the words name the act:** "Needs You" was said by the group,
     the step and its dot already, and Fix told a captcha from a field
     only once opened. The window's Jobs page
-    cards still show the grey-bordered Fix and Review and Submit
-    (`find.tsx`, `JobActions`): bring them to this. The
+    cards draw the same button for a job in the run (`JobActions`, from
+    `acts.tsx` and the stage's `opens`), so one job's button looks the
+    same on both pages; a run that didn't go through offers a bordered
+    See Why there. The
     groups come most urgent first (Needs You, Ready to Submit, Filling,
     Queued, Posting Closed). **Why, in one day of reviews:** four small
     cards across, each group on its own row, left most of the width empty
