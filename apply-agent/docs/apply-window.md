@@ -973,11 +973,12 @@ for a student, not from `dashboard_page.py`.
     waits: amber (`warning-fill`) with "!" when it waits on the student
     (a question, a captcha or a sign-in stop Fill; a field to check
     stops Review; an emailed code stops Submit), green where Review
-    waits on their Submit, grey with a clock for a job the run hasn't
-    started; done, the past tense (Filled,
+    waits on their Submit, a dashed grey circle for a job not started
+    (queued on WorkIt or waiting in the run: one look, the user's call,
+    2026-12-03, since a clock for the run's turns meant nothing to the
+    student); done, the past tense (Filled,
     Reviewed, Submitted) on WorkIt's purple with a white check, the rail
-    after it purple. A job of the WorkIt queue no run has taken has no
-    current step. **A step's name only changes tense, never to another
+    after it purple. A queued job's Fill is that dashed circle too. **A step's name only changes tense, never to another
     word** (the user's call, 2026-12-03): "Needs You" and "Ready to
     Submit" in a step's place made the same spot read three ways on
     three cards, and hid which step had stopped. A screen reader hears

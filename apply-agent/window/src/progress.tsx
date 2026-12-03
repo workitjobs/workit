@@ -14,7 +14,7 @@
 // list of every card, with no groups, was hard to scan). Its picks are each card's own button (Auto Apply, Remove From
 // Queue); picking several at once is List View's select boxes. The view picked is kept on this computer and never changes by itself; Grid View comes first,
 // since watching and fixing forms is what the app does that the website can't.
-import { CaretDownIcon, CheckIcon, ClockIcon, EyeIcon, ExclamationMarkIcon, ListBulletsIcon, MagnifyingGlassIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CheckIcon, EyeIcon, ExclamationMarkIcon, ListBulletsIcon, MagnifyingGlassIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
 
 import { ACT_LOOK, ActIcon } from "./acts.tsx";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -525,11 +525,11 @@ function TileSkeleton() {
 //   upcoming  the bare verb (Fill, Review, Submit), a hollow grey dot;
 //   current   the verb as it happens (Filling, Submitting) with a turning ring, or the bare verb where the step waits:
 //             amber with "!" when it waits on the student (a question, a captcha or a sign-in stop Fill; a field to
-//             check stops Review; an emailed code stops Submit), green where Review waits on their Submit, grey with a
-//             clock for a job the run hasn't started;
+//             check stops Review; an emailed code stops Submit), green where Review waits on their Submit, a dashed
+//             grey circle for a job not started, queued on WorkIt or in the run;
 //   done      the past tense (Filled, Reviewed, Submitted), WorkIt's purple with a white check.
-// What the student does is the card's button's to say (view.ts, opensFor). A job of the WorkIt queue that no run has
-// taken has no current step: nothing has started. A closed posting has no steps (Tile). Purple for done is WorkIt's: its
+// What the student does is the card's button's to say (view.ts, opensFor). A queued job, on WorkIt or in the run, is
+// not started: one look for both. A closed posting has no steps (Tile). Purple for done is WorkIt's: its
 // work finished, as the Tracker's Applied, where a submitted form goes, is purple. The tense, the check and the "!"
 // carry the meaning with the colour, never the colour alone, and a screen reader hears the state (`SAYS`).
 type StepLook = "upcoming" | "done" | "working" | "needs" | "ready" | "waiting" | "starting" | "sending";
@@ -537,7 +537,7 @@ type Step = { label: string; look: StepLook };
 const SAYS: Partial<Record<StepLook, string>> = {
   needs: "needs you",
   ready: "ready for your review",
-  waiting: "waiting to start",
+  waiting: "not started",
   starting: "starting",
 };
 
@@ -561,8 +561,8 @@ function stepsOf(row: Row): Step[] {
       ? { label: "Fill", look: "needs" }
       : row.kind === "filling"
         ? { label: "Filling", look: "working" }
-        : row.kind === "queued" && !row.fromQueue
-          ? { label: "Fill", look: row.words.startsWith("Starting") ? "starting" : "waiting" }
+        : row.kind === "queued"
+          ? { label: "Fill", look: !row.fromQueue && row.words.startsWith("Starting") ? "starting" : "waiting" }
           : null;
   return [first ?? up("Fill"), up("Review"), up("Submit")];
 }
@@ -586,12 +586,9 @@ function Dot({ look }: { look: StepLook }) {
       </span>
     );
   if (look === "ready") return <span aria-hidden className={cn(base, "bg-positive ring-4 ring-positive-tint")} />;
-  if (look === "waiting")
-    return (
-      <span aria-hidden className={cn(base, "border-2 border-ink-meta bg-panel text-ink-meta ring-4 ring-inert-tint")}>
-        <ClockIcon weight="bold" className="size-2.5" />
-      </span>
-    );
+  // Not started: a dashed circle (the user's call, 2026-12-03). A clock marked a job the run held for a free slot, apart
+  // from one only queued on WorkIt, but to the student both are queued, and the run's turns are not theirs to watch.
+  if (look === "waiting") return <span aria-hidden className={cn(base, "border-2 border-dashed border-ink-meta bg-panel")} />;
   // WorkIt at work: a ring that turns, as a filling row's status draws it (queue-table.tsx).
   // The ring's colour is the outer dot's own: without one, Tailwind's ring took the text colour and drew it black.
   const turning = {
