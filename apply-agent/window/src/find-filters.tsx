@@ -779,7 +779,9 @@ function Salary({ filters, set }: { filters: Filters; set: (filters: Filters) =>
 
 // The website's SegmentedToggle at its sm size (ui/segmented-control.tsx): a 36px grey track and a white thumb that
 // slides to the choice. One stop in the Tab order; Left and Right move between the options, as Base UI's group does.
-function Segmented({ label, options, value, pick }: { label: string; options: { value: string; label: string; name: string }[]; value: string; pick: (value: string) => void }) {
+// An option drawn as a glyph alone (`label` not a string) is named by `name`, which is its tooltip too, as the
+// website's glyph options are (Find jobs' Card View and Split View).
+export function Segmented({ label, options, value, pick }: { label: string; options: { value: string; label: ReactNode; name: string }[]; value: string; pick: (value: string) => void }) {
   const at = options.findIndex((o) => o.value === value);
   return (
     <div
@@ -805,10 +807,12 @@ function Segmented({ label, options, value, pick }: { label: string; options: { 
           type="button"
           aria-pressed={o.value === value}
           aria-label={o.name}
+          title={typeof o.label === "string" ? undefined : o.name}
           tabIndex={o.value === value || at < 0 ? 0 : -1}
           onClick={() => o.value !== value && pick(o.value)}
           className={cx(
-            "relative z-10 flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-note font-medium whitespace-nowrap transition-[color,transform] duration-200 ease-glide select-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none active:scale-[0.96]",
+            "relative z-10 flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full text-note font-medium whitespace-nowrap transition-[color,transform] duration-200 ease-glide select-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none active:scale-[0.96]",
+            typeof o.label === "string" ? "px-3" : "px-2",
             o.value === value ? "text-ink" : "text-ink-meta hover:text-ink",
           )}
         >

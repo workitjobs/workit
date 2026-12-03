@@ -80,9 +80,10 @@ const TINTS = [
   "bg-inert-tint text-ink-meta",
 ];
 
-// A tile's size and its initial's: a Find jobs card's, a to-do card's, a row's, a waiting job's; `xs` the small logo
-// beside a company's name on a Queue card (the website's resume cards' 20px, resume-row.tsx).
-const SIZES = { "2xl": "size-20 text-heading", lg: "size-9 text-body", md: "size-8 text-label", sm: "size-7 text-note", xs: "size-5 text-[9px]" };
+// A tile's size and its initial's: a Find jobs card's, a Split View card's and job page's, a to-do card's, a row's,
+// a waiting job's; `xs` the small logo beside a company's name on a Queue card (the website's resume cards' 20px,
+// resume-row.tsx).
+const SIZES = { "2xl": "size-20 text-heading", xl: "size-10 text-label", lg: "size-9 text-body", md: "size-8 text-label", sm: "size-7 text-note", xs: "size-5 text-[9px]" };
 
 // A logo this close to square is a mark that fills the tile; a wider one is a wordmark, fitted on white.
 const SQUARE = { min: 0.8, max: 1.25 };

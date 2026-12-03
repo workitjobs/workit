@@ -609,6 +609,31 @@ class Bridge:
                     "WorkIt couldn't take that job out of saved. Try again in a moment."}
         return {"stage": got.get("stage")} if saved and isinstance(got, dict) else {}
 
+    def job(self, job_id: str) -> dict:
+        """One job's page, for Find jobs' Split View, as the website's job page reads it: its description and minimum
+        years (GET /jobs/{id}, JOB_DETAIL), what it asks for (/requirements) and WorkIt's notes on its company
+        (/company). Requirements and notes are empty when WorkIt has none, and the page draws without them, as the
+        website's does. {error} in plain words when the job itself can't be read: its route and status go to the log."""
+        if not re.fullmatch(r"[\w-]{1,64}", str(job_id)):
+            return {"error": "That job can't be opened here."}
+        at = f"/jobs/{job_id}"
+        try:
+            job = self._client.call("GET", at)
+        except (workit.NotLoggedIn, workit.LoginExpired):
+            return {"error": "Your WorkIt sign-in ended, so this job couldn't open. Sign out, then sign in again."}
+        except workit.WorkItError as error:
+            print(f"Find jobs' job page: {error}", file=sys.stderr)
+            return {"error": "This job isn't open any more." if error.status == 404 else
+                    "WorkIt didn't answer, so this job couldn't open. Try again in a moment."}
+        detail = {key: job.get(key) for key in JOB_DETAIL} if isinstance(job, dict) else dict.fromkeys(JOB_DETAIL)
+        for part, kind, empty in (("requirements", list, []), ("company", dict, None)):
+            try:
+                got = self._client.call("GET", f"{at}/{part}")
+            except workit.WorkItError:
+                got = empty
+            detail[part] = got if isinstance(got, kind) else empty
+        return detail
+
     def saved_filters(self) -> dict:
         """The student's saved preferences on WorkIt, which Find jobs opens with as the website's Jobs page does; or
         {error}."""
@@ -1024,6 +1049,8 @@ MATCH_FILTERS = frozenset({"q", "location", "work_style", "role", "custom_role",
 MATCH_FACTS = ("id", "location", "location_label", "work_style", "job_type", "experience_level", "salary", "salary_min",
                "salary_max", "salary_currency", "salary_period", "min_years_experience", "start_term", "posted_at",
                "auto_apply", "match", "highlights")
+# What Find jobs' Split View reads of one job (Bridge.job) past its card's facts: the website's job page's text.
+JOB_DETAIL = ("description", "min_years_experience")
 
 
 # The most values those routes take of one filter (backend routers/jobs.py read_filters): one more is a 422, for the whole

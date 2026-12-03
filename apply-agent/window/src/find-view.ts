@@ -318,3 +318,24 @@ export function nextList(list: List, page: { jobs: Match[]; more: boolean }, off
   const seen = new Set(list.jobs.map((job) => job.id));
   return { ...list, jobs: [...list.jobs, ...page.jobs.filter((job) => !seen.has(job.id))], next: offset + page.jobs.length + gone, more: page.more };
 }
+
+// Find jobs' two views, as the website's Jobs page's (its view.ts): the large cards, or Split View, the list beside the
+// open job. The choice stays with this computer, as the website keeps it in a cookie of the same name. Storage can be
+// off or throw (WebKit with site data blocked); then the window opens on Card View, and still draws.
+export type JobsView = "cards" | "split";
+export const VIEW_KEY = "workit-jobs-view";
+type Store = () => Pick<Storage, "getItem" | "setItem">;
+export function readView(store: Store): JobsView {
+  try {
+    return store().getItem(VIEW_KEY) === "split" ? "split" : "cards";
+  } catch {
+    return "cards";
+  }
+}
+export function saveView(store: Store, view: JobsView) {
+  try {
+    store().setItem(VIEW_KEY, view);
+  } catch {
+    // Not kept: the next window opens on Card View.
+  }
+}
