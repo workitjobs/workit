@@ -642,8 +642,19 @@ shows it in a window with a stand-in rail and bar.
 - **Where the page may go** (`decide`): the website's own origin stays;
   `/login` and `/signup` are caught (`on_signed_out`: Google refuses its
   sign-in in an app's web view, and the app hands the web view its
-  session); another site's `http`, `https` or `mailto` opens in the default
-  browser, at most once a second; anything else (data:, blob:, file:,
+  session), as a move by the website's own router is (the address watcher:
+  a rail press moves the page without a load, so a lost session's redirect
+  never reached the load check, 2026-12-03); the hand-over
+  (`HAND_OVER_PATHS`, `/app-session`) loads only as the app's own load
+  (`load_hand_over`, once), never as a page's move or new window: a new
+  window the app loaded said `Sec-Fetch-Site: none`, which the hand-over
+  takes for the app's, and signed the web view in to an attacker's account
+  (the adversarial review, 2026-12-03); another site's `http`, `https` or
+  `mailto` opens in the default browser only on the student's press (a
+  link they pressed, a new window, which WebKit opens only on a press),
+  at most once a second: a page's own timer sent the browser anywhere;
+  a frame of another site moves the page only on a press (it switched the
+  window to the Queue, or hid the website); anything else (data:, blob:, file:,
   about:, the app's own `workit-auto-apply:`) never loads as the page. A
   frame inside the page may load the web's own schemes: it never reaches
   `workitApp`. WebKit asks the policy again on each redirect, so a
@@ -652,14 +663,25 @@ shows it in a window with a stand-in rail and bar.
   page's in flight at that moment fails ("Load failed"), as in a browser.
   No new window ever opens: `window.open` and `target="_blank"` give no
   web view (one would take this one's configuration and handler); a page
-  of the website's own loads in place, another site's goes to the browser.
+  of the website's own is moved to from inside the page (`location.assign`
+  in WebKit's client world, never the app's load), another site's goes to
+  the browser. No `alert` or `confirm` shows: each put a sheet over the
+  whole window in the app's voice, one after another, with no press.
+  **The keyboard is the page's only on the student's way in** (a click in
+  it, or Tab, while it shows: `WorkItSiteWebView.becomeFirstResponder`),
+  and `hide` hands it back to the app's page: a page's `focus()`, hidden
+  or not, took the keys typed into the app's own screens (Fix here, an
+  emailed code, a Needs you answer). **A hook that says yes but moves
+  nothing gets the address loaded** after `MOVE_WAIT`: it kept its page,
+  and any code put in it, through every rail press.
 - **What the web view does itself:** a file box opens an `NSOpenPanel`
   sheet (only for the website's own page), a download the website's page
   asks for (Download PDF's blob link with a name, a response marked as an
   attachment) goes into the Downloads folder under a name no file there
   has (`file_name`), and only the website's own files and blobs are saved
-  (`may_save`: never a data: file or another site's, which a frame of
-  another site could use to fill the folder), Cmd+R reloads it and Cmd+[ and Cmd+] go back and
+  (`may_save`, for an asked download too: never a data: file, which saved
+  "Open Me.command", or another site's, which a frame of another site
+  could use to fill the folder), Cmd+R reloads it and Cmd+[ and Cmd+] go back and
   forward while it has the focus, and a trackpad swipe does too.
   **The app's Back and Forward run the page's own `history.go`** (`_history`,
   in WebKit's client world, so the page's code can't change or block it):

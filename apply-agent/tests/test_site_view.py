@@ -214,3 +214,12 @@ def test_the_app_and_the_website_name_the_hook_alike():
     """Fault: the hook renamed on one side only: every rail press then loads the whole page again, 1 to 3 s each."""
     source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "workit-app.ts").read_text(encoding="utf-8")
     assert f'export const APP_HOOK = "{site_view.HOOK}";' in source
+
+
+def test_the_hand_over_loads_only_as_the_apps_own_load():
+    """Fault: a page's move or new window to /app-session allowed: the app loaded it, it said "Sec-Fetch-Site: none",
+    and the hand-over signed the web view in to the account an attacker's code named (the adversarial review)."""
+    for url in ("http://localhost:3000/app-session#code=x&next=/profile", "http://localhost:3000/app-session/x"):
+        assert decide(url, SITE, True) == REFUSE
+        assert decide(url, SITE, True, hand_over=True) == ALLOW
+    assert decide("http://localhost:3000/app-sessions", SITE, True) == ALLOW  # only that page and below it

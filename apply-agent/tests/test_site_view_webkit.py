@@ -345,12 +345,14 @@ def test_the_sign_in_is_caught(run):
     assert {urlsplit(u).path for u in run["signed_out"]} == {"/login", "/signup"}  # one /login from a pop-up
 
 
-def test_another_site_opens_in_the_browser(run):
-    """Fault: another site's address neither loaded nor handed to the default browser (a link the student pressed
-    would do nothing), or a redirect's target never handed over."""
+def test_another_site_opens_in_the_browser_only_on_a_press(run):
+    """Fault: another site's address not handed to the default browser on the student's press (a link they pressed
+    would do nothing), or handed over with no press: the page's own move, or its redirect, sent the student's browser
+    anywhere, on a timer, with no end (2026-12-03, the adversarial review)."""
     other = run["other"]
-    assert f"{other}/landed?how=redirect" in run["outside"]
-    assert f"{other}/landed?how=direct" in run["outside"]
+    assert f"{other}/landed?how=popup" in run["outside"]  # opened in the press
+    assert f"{other}/landed?how=direct" not in run["outside"]
+    assert f"{other}/landed?how=redirect" not in run["outside"]
 
 
 def test_no_new_window_opens(run):
