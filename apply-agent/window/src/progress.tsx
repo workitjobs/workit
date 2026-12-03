@@ -417,13 +417,13 @@ function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: strin
       <Logo company={row.company} src={row.source} size="xs" square />
     </span>
   );
-  // The card's one button: WorkIt's violet edge and words, never filled (the user's call, 2026-12-03). Grey-bordered,
-  // as the website's job cards' Auto Apply is, it was the same white as the card and as grey as the step names, and
-  // nothing marked it as the thing to press; filled purple, the grid showed up to six, where the design kit allows one
-  // filled button in sight. Its words say the act (opensFor), so it carries no glyph: the warning sign said "needs you"
-  // a fourth time beside the group, the step and its dot.
+  // The card's one button: filled WorkIt violet (the user's call, 2026-12-03), on purpose past the design kit's one
+  // filled button in sight. Grey-bordered, as the website's job cards' Auto Apply is, it was the card's own white and as
+  // grey as the step names; a violet edge with violet words was hard to read at this size. Its words say the act
+  // (opensFor), so it carries no glyph: the warning sign said "needs you" a fourth time beside the group, the step and
+  // its dot.
   const button = row.opens ? (
-    <Button variant="outline" size="sm" className="w-full" onClick={() => acts.open(row.key)} aria-label={`${row.opens}: ${named}`}>
+    <Button variant="default" size="sm" className="w-full" onClick={() => acts.open(row.key)} aria-label={`${row.opens}: ${named}`}>
       {row.opens}
     </Button>
   ) : startable(row) ? (

@@ -996,19 +996,19 @@ for a student, not from `dashboard_page.py`.
     that never comes. Greying the whole card, the first idea, was turned
     down: its text fell under 4.5:1, its one button looked disabled, a
     card already fades while it is removed, and grey alone fails WCAG
-    1.4.1; the Tracker's pill says it in words. The button is WorkIt's
-    violet edge and words on every card (`outline`), never filled: the
+    1.4.1; the Tracker's pill says it in words. The button is filled WorkIt
+    violet on every card (`default`): the
     to-do's next act in words (`opensFor`: Answer 2 Questions, Solve the
     Captcha, Sign In, Enter the Code, Check an Answer, Fix), Review and
     Submit, Auto Apply (a job of the WorkIt queue) or Remove From Queue
-    (a closed posting), with no glyph. **Why violet** (the user's call,
-    2026-12-03): grey-bordered, as the website's job cards' Auto Apply
-    is, it was the card's own white and as grey as the step names, and
-    nothing marked it as the thing to press. **Why not filled:** the kit
-    allows one filled button in sight (`frontend/docs/design.md`, "Which
-    button look"), and the grid showed up to six purple ones (the user's
-    pick, 2026-12-03); an amber tint, tried for Fix, read as the amber
-    notice. **Why words, not a glyph:** "Needs You" was said four times
+    (a closed posting), with no glyph. **Why filled** (the user's call,
+    2026-12-03, on purpose past the kit's one filled button in sight,
+    `frontend/docs/design.md`, "Which button look"): grey-bordered, as
+    the website's job cards' Auto Apply is, it was the card's own white
+    and as grey as the step names, and nothing marked it as the thing to
+    press; a violet edge with violet words, tried next, was hard to read
+    at this size. An amber tint, tried for Fix, read as the amber notice.
+    **Why words, not a glyph:** "Needs You" was said four times
     (the group, the step, its dot, the button's warning sign), and Fix
     told a captcha from a field only once opened. The window's Jobs page
     cards still show the grey-bordered Fix and Review and Submit
