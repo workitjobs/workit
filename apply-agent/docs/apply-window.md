@@ -1003,8 +1003,9 @@ for a student, not from `dashboard_page.py`.
     In with its arrow, Enter the Code with an envelope, Check an Answer
     with a magnifying glass, Fix with a wrench; ink, since white on this
     amber is 2.1:1), green (`positive`) for Review and Submit with a
-    paper plane; Auto Apply (a job of the WorkIt queue) and Remove From
-    Queue (a closed posting) keep their own looks. **Why filled and
+    paper plane; Auto Apply (a job of the WorkIt queue) in WorkIt's
+    violet with its bolt; Remove From Queue (a closed posting) stays
+    grey-bordered, since it only tidies. **Why filled and
     coloured** (on purpose past the kit's one filled button in sight,
     `frontend/docs/design.md`, "Which button look"): grey-bordered, as
     the website's job cards' Auto Apply is, it was the card's own white

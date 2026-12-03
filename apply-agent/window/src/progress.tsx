@@ -433,7 +433,8 @@ function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: strin
       {row.opens}
     </Button>
   ) : startable(row) ? (
-    <Button variant="secondary" size="sm" className="w-full" disabled={!start} onClick={start} aria-label={`Auto Apply: ${named}`}>
+    // Filled WorkIt violet, as the Queue's other acts are filled (the user's call, 2026-12-03).
+    <Button variant="default" size="sm" className="w-full" disabled={!start} onClick={start} aria-label={`Auto Apply: ${named}`}>
       <LightningRoundedIcon aria-hidden className="size-4" />
       Auto Apply
     </Button>
