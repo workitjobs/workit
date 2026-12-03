@@ -3,11 +3,38 @@
  * Apply's window (apply-agent/window/src/theme.css) import it after ./shadcn-roles.css. The `dark` variant bound to a
  * class nothing sets (without it the window followed the Mac's dark mode), the base layer (every border's colour:
  * without it the window drew each table rule in ink, the Phosphor glyphs' outline, the pointer on what a student
- * presses, the menu rows' weight), the hit area, and the vendored checkbox, dialog and slider. Moved here whole from
- * globals.css (2026-12-01), but the marketing pages' `font-display` and the scrollbars, which stay the website's.
+ * presses, the menu rows' weight), the hit area, the vendored checkbox, dialog and slider, and no scroll bounces.
+ * Moved here whole from globals.css (2026-12-01), but the marketing pages' `font-display` and the scrollbars, which
+ * stay the website's.
  */
 
 @custom-variant dark (&:is(.dark *));
+
+/* NO SCROLL BOUNCES (2026-11-02): a hard scroll stops at the end of the page.
+ * It stretched the page and carried the sticky panels with it. Moved here
+ * from globals.css on 2026-12-03: the window, which scrolls its document,
+ * had no copy, and a hard scroll bounced its rail and bar with the page. The document
+ * here, each shell's <main> with overscroll-y-none, and a scroll box inside a
+ * page with overscroll-none. Y only on the page's own scroller: on x it would
+ * take the trackpad's swipe to go back. */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
+/* And every scroll box inside a page, on both axes (2026-11-10): a table
+ * that scrolls sideways (the Tracker's, Auto Apply's) bounced at its ends,
+ * and a list in a dialog bounced at its foot. Matched by the classes that
+ * make a box scroll, so a new one needs nothing. Not the page's own
+ * scroller (<main>): on x it would take the trackpad's swipe to go back. */
+[data-slot="table-container"],
+[data-slot="scroll-area-viewport"],
+:not(main)[class*="overflow-auto"],
+:not(main)[class*="overflow-x-auto"],
+:not(main)[class*="overflow-y-auto"],
+:not(main)[class*="overflow-scroll"] {
+  overscroll-behavior: none;
+}
 /* A window under 760px tall (a 1366 x 768 laptop, less the browser's bars):
  * onboarding's one-question pages tighten there so none scrolls
  * (2026-11-17). For a page made to fit one window, never for content. */

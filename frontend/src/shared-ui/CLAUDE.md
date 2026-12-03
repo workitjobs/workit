@@ -44,7 +44,9 @@ without them a ticked shared `Checkbox` had no fill in the window) and
 `base.css` (the `dark` variant bound to a class nothing sets, so the
 window doesn't follow the Mac's dark mode; the base layer, whose
 `* { border-border }` the window lacked, so every table rule drew in
-ink; the hit area; the vendored checkbox, dialog and slider). Each app
+ink; the hit area; the vendored checkbox, dialog and slider; no scroll
+bounces, which the window lacked until 2026-12-03, so a hard scroll
+bounced its rail and bar). Each app
 imports the three in that order, after `tailwindcss`, `tw-animate-css`
 and `shadcn/tailwind.css`. The website's scrollbars and the marketing
 pages' `font-display` stay in `globals.css`.
