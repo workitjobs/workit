@@ -3,13 +3,9 @@
 import { useState } from "react";
 
 import { AllFiltersBody, AllFiltersDialog, FilterSection } from "@/components/all-filters-dialog";
-import { JobTypeIcon, CompanyIcon, workStyleIcon } from "@/components/icons";
+import { JobTypeIcon, workStyleIcon } from "@/components/icons";
 import { type FacetOption, type Glyph } from "@/components/field-facet";
-import { OptionChip as Chip, SearchPicker } from "@/components/filter-controls";
-
-// Company's dropdown is the shared UI's (KAN-944, src/shared-ui/search-facet.tsx), which WorkIt Auto Apply's window
-// draws too; re-exported so the Tracker's and Up Next's imports stay.
-export { SearchFacet } from "@/shared-ui/search-facet";
+import { OptionChip as Chip } from "@/components/filter-controls";
 
 import { STAGE_COLOR, STAGE_ICON, STAGE_LABEL, STAGE_ORDER, type StageKey } from "../stage-colors";
 import { StatusIcon } from "./icons";
@@ -35,12 +31,12 @@ import {
  * hold. Status was a row of chips until the row was rebuilt as dropdowns
  * (asked for 2026-10-19).
  *
- * COMPANY HAS A SEARCH FIELD at the top of its list, as the Jobs page's
- * Role dropdown does (both are `SearchFacet`), since its list grows with
- * every application: typing narrows it, and a pick keeps the search.
+ * NO COMPANY FILTER (2026-12-03, the user's call): the search matches the
+ * company, word by word ("stripe intern"), so a dropdown of every company
+ * said it twice. An old ?company= link becomes that search (./query.ts).
  *
  * ALL FILTERS holds Status and every field, each a section of option chips
- * under its glyph; Company there is a search picker. As on the Jobs page,
+ * under its glyph. As on the Jobs page,
  * the picks are a draft until "Show 12 Applications", which counts the
  * draft in the browser (the bar holds what each tracked application is
  * filtered on), and closing without it drops the draft.
@@ -54,7 +50,6 @@ export type Picks = { stages: StageKey[]; filters: Filters };
 /** Each field's glyph: the one its list cell draws. Workplace's is the
  *  Jobs page's Workplace glyph. */
 export const FIELD_ICON: Record<FilterKey, Glyph> = {
-  company: CompanyIcon,
   track: JobTypeIcon,
   workModel: workStyleIcon("On-Site"),
 };
@@ -120,9 +115,6 @@ function PanelBody({
   onApply: (picks: Picks) => void;
 }) {
   const [draft, setDraft] = useState(picks);
-  // Bumped by Clear All: the company picker keeps its search in its own
-  // state, so it is remounted empty.
-  const [cleared, setCleared] = useState(0);
   const count = filterApplications(apps, { ...draft, q }).length;
 
   const setField = (key: FilterKey, values: string[]) =>
@@ -146,10 +138,7 @@ function PanelBody({
 
   return (
     <AllFiltersBody
-      onClear={() => {
-        setDraft({ stages: [], filters: NO_FILTERS });
-        setCleared((n) => n + 1);
-      }}
+      onClear={() => setDraft({ stages: [], filters: NO_FILTERS })}
       onShow={() => onApply(draft)}
       showLabel={`Show ${count} ${count === 1 ? "Application" : "Applications"}`}
     >
@@ -158,24 +147,13 @@ function PanelBody({
           <Chip
             key={stage}
             Icon={STAGE_ICON[stage]}
+            iconClassName={STAGE_COLOR[stage].onTint}
             pressed={draft.stages.includes(stage)}
             onClick={() => toggleStage(stage)}
           >
             {STAGE_LABEL[stage]}
           </Chip>
         ))}
-      </FilterSection>
-
-      <FilterSection Icon={FIELD_ICON.company} label="Company">
-        <SearchPicker
-          key={`company-${cleared}`}
-          label="Companies"
-          placeholder="Search a company"
-          empty="No company by that name in your applications."
-          options={options.company.map((value) => ({ value, label: value, nested: false }))}
-          values={draft.filters.company}
-          onChange={(values) => setField("company", values)}
-        />
       </FilterSection>
 
       <div className="grid gap-x-6 sm:grid-cols-2">

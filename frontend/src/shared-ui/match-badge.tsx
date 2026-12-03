@@ -1,5 +1,7 @@
+import type { ComponentType } from "react";
+
 import { cn } from "./cn.ts";
-import { matchColor, matchTier } from "./match.ts";
+import { MATCH_TIERS, matchColor, matchTier } from "./match.ts";
 
 /**
  * A match score as a pill, on the Applications page and Auto Apply's Live
@@ -60,6 +62,49 @@ export function MatchGlyph({ score, className }: { score: number; className?: st
     </svg>
   );
 }
+
+/** Where a filter's option or a group heading names a match band rather than a
+ *  score (Group By Match, the Match filter's dropdown and All Filters' chips):
+ *  the badge's ring, filled to the middle of the band (Excellent 90, Good 72,
+ *  Fair 52, Weak 20), so the bands read by how full the ring is as well as by
+ *  its colour. Not Scored is the empty ring, with no arc. The user's call
+ *  (2026-12-03): a dot in the band's colour said less than the ring every
+ *  score already wears. */
+const BAND_SCORE: Record<string, number> = {
+  "Excellent Match": 90,
+  "Good Match": 72,
+  "Fair Match": 52,
+  "Weak Match": 20,
+};
+type BandGlyph = ComponentType<{ className?: string }>;
+function EmptyRing({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 14 14" aria-hidden="true" className={cn("size-3.5 shrink-0", className)}>
+      <circle
+        cx="7"
+        cy="7"
+        r={RADIUS}
+        fill="none"
+        strokeWidth="1.7"
+        className="stroke-border-strong"
+      />
+    </svg>
+  );
+}
+export const NOT_SCORED_BAND = "Not Scored";
+export const MATCH_BAND_GLYPH: Record<string, BandGlyph> = {
+  ...Object.fromEntries(
+    MATCH_TIERS.map((band): [string, BandGlyph] => {
+      const score = BAND_SCORE[band] ?? 50;
+      const Ring = ({ className }: { className?: string }) => (
+        <MatchGlyph score={score} className={className} />
+      );
+      Ring.displayName = `MatchBand(${band})`;
+      return [band, Ring];
+    }),
+  ),
+  [NOT_SCORED_BAND]: EmptyRing,
+};
 
 export function MatchBadge({ score }: { score: number }) {
   return (

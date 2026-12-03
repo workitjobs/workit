@@ -795,8 +795,10 @@ for a student, not from `dashboard_page.py`.
   user's call): a job with no form yet (Queued, Posting Closed) is a card
   too. Until then those jobs were a table under the cards, which made one
   view two. Its cards are grouped by status, always, under List View's
-  group headings (a fold, the name and its count, and Posting Closed's
-  Remove All): one list of every card, with no groups, was hard to scan
+  group headings (a fold, the status's glyph in its colour, the name and
+  its count, and Posting Closed's Remove All; the glyph since 2026-12-03,
+  in List View's headings too, and All Filters' chips colour theirs, as
+  `frontend/docs/design.md` asks): one list of every card, with no groups, was hard to scan
   (the user's call, the same day). Table Settings' Group By is List
   View's only. Grid View has no select boxes: each card has its own
   button (Auto Apply on a job of the WorkIt queue, Remove From Queue on a
@@ -811,13 +813,15 @@ for a student, not from `dashboard_page.py`.
     none of them; the user found the table plainly not the website's.
   - **Up Next's toolbar, both rows**: the search and the view switch,
     where the website has Add Jobs; then Sort
-    (Queue Order, Best Match, Company A to Z), Status, Company (with a
-    search) and Match (the website's four bands and Not Scored), Clear
-    Filters, All Filters (the three as chips, in a panel under its round
+    (Queue Order, Best Match, Company A to Z), Status and Match (the
+    website's four bands and Not Scored, each band the score ring filled
+    to its middle), with no Company, as on the website (2026-12-03: the
+    search matches the company, word by word), Clear
+    Filters, All Filters (the two as chips, in a panel under its round
     button rather than a dialog) and, in List View, Table Settings (Group
     By Status, Match or None, kept in `apply.queue-group-by`).
   - **Built from the website's own parts** (KAN-944, 2026-12-01): the
-    tabs, search, view switch, Sort and the three filters,
+    tabs, search, view switch, Sort and the two filters,
     All Filters, Table Settings, the table's cells and group heads, its
     select boxes, the match badge, the ⋯ menu (Base UI's), the picks'
     bar, the notices and the empty states are `frontend/src/shared-ui`'s,
@@ -878,21 +882,53 @@ for a student, not from `dashboard_page.py`.
     user's picks after a design review), two on the narrowest window and
     four on a wide screen. It is built after the website Tracker's Card
     View card (`applications/cards.tsx`): the form's live picture across
-    the top (16:10), then the job (logo, the role with the match after it,
-    the company with its glyph, ⋯), the line of steps (`FormSteps`, after
+    the top (16:10), then the job (the role with the match after it, ⋯,
+    and the company beside its small logo, as Documents' resume cards and
+    Tailor's job line draw it), the line of steps (`FormSteps`, after
     the Tracker's `stage-steps.tsx`, each name over its dot), and the
-    card's one button across its foot. The first step is named by what
-    the job is now: Queued, the run's own words for a job it hasn't
-    started ("Waiting to start", "Starting…"), Filling, Needs You in the
-    warning colour, or Posting Closed; then Ready to Submit, then
-    Submitted. The button is the to-do's next step (`row.opens`): Fix, or
-    Answer for a question, in the shared Button's amber `caution` with the
-    warning glyph, and Review and Submit in the brand fill; or a bordered
-    Auto Apply (a job of the WorkIt queue) or Remove From Queue (a closed
-    posting). The names and the amber are the user's picks (2026-12-02):
-    "See what it needs" said nothing a student could act on, and one
-    purple for both to-dos read as one kind of step. The window's Jobs
-    page cards say the same (`find.tsx`). The
+    card's one button across its foot. **The steps are always Fill,
+    Review and Submit** (`stepsOf`, the user's call, 2026-12-03), and a
+    step's name and dot say its state: upcoming, the bare verb on a
+    hollow grey dot; current, what happens now in its status's colour
+    with a ring (Filling or Checking in blue with a turning ring, Needs
+    You on the kit's fill amber, `warning-fill`, with "!" for anything
+    that stops the fill and waits on the student, Ready to Submit in
+    green, Submitting… in purple with a turning ring, and the run's own
+    words for a job it hasn't started, "Waiting to start" with a clock or
+    "Starting…" turning, in grey); done, the past tense (Filled,
+    Reviewed, Submitted) on WorkIt's purple with a white check, the rail
+    after it purple. A job of the WorkIt queue no run has taken has no
+    current step. **Why:** the first spot was "Queued" on one card and
+    "Filling" on another; a done step looked like the current one and
+    took its colour, so a form ready to submit showed Filling and Ready
+    to Submit both green. Purple is done because it is WorkIt's work
+    finished, and the Tracker's Applied, where a submitted form goes, is
+    purple. The tense, the check and the "!" carry the meaning with the
+    colour. The website Tracker's line of steps keeps its own rule
+    (every reached step in the current stage's colour, no check): the
+    two differ until the Tracker's is brought to this one. A closed
+    posting has no steps: it wears the website Tracker's solid ink
+    Posting Closed pill (`applications/closed-saved.tsx`) in their place,
+    its title in the body grey and its logo grey, and its Remove From
+    Queue stays a full button. **Why** (the user's call, 2026-12-03): it
+    looked like a queued card, and its steps promised a Ready to Submit
+    that never comes. Greying the whole card, the first idea, was turned
+    down: its text fell under 4.5:1, its one button looked disabled, a
+    card already fades while it is removed, and grey alone fails WCAG
+    1.4.1; the Tracker's pill says it in words. The button is bordered on every card, as the website's job
+    cards' Auto Apply is: the to-do's next step (`row.opens`), Fix, or
+    Answer for a question, with the warning sign in amber, and Review and
+    Submit with a check in green; or Auto Apply (a job of the WorkIt
+    queue) or Remove From Queue (a closed posting). The names are the
+    user's picks (2026-12-02): "See what it needs" said nothing a student
+    could act on. **Why bordered** (the user's pick, 2026-12-03): the kit
+    allows one filled button in sight (`frontend/docs/design.md`, "Which
+    button look"), and the grid showed up to six purple ones; an amber
+    tint with a faint edge, tried for Fix the day before, read as the
+    amber notice, not a button, and broke the kit's rule that a control
+    has an edge, never a fill alone. Urgency shows in the group's order,
+    the step's amber dot and the button's glyph. The window's Jobs page
+    cards do the same (`find.tsx`). The
     groups come most urgent first (Needs You, Ready to Submit, Filling,
     Queued, Posting Closed). **Why, in one day of reviews:** four small
     cards across, each group on its own row, left most of the width empty
@@ -906,15 +942,22 @@ for a student, not from `dashboard_page.py`.
     button). The role was cut ("Software Engineer Intern,…"), and the
     cards had no match where the table's rows did. The picture is a
     button, never the form itself (a click on a small picture must not
-    land on its Submit). It opens the live view. Only a form being filled,
+    land on its Submit). It opens the live view. A job with no form yet
+    has a short strip, 48px, in the picture's place, never the picture's
+    room left empty: that cost a queued card some 220px, so many queued
+    jobs made rows of nothing (2026-12-03). Only a form being filled,
     which has no button, names that on the picture: an eye and View (the
-    user's pick, over a blue dot and Watch). A job with no form yet shows
-    a dashed place for one, with a dashed page (the user's pick, over a
-    clock; a no-entry sign for a closed posting), and nothing to click. The role is
+    user's pick, over a blue dot and Watch). The strip of a job with no
+    form yet is dashed, with a dashed page (the user's pick, over a
+    clock), for a job that will start, and solid grey, with a no-entry
+    sign, for a closed posting, which never will; neither is clickable. The role is
     one line, cut off, with the match beside it (the user's call: a role
     that wrapped pushed the match onto a line of its own and the steps out
     of line with the cards beside it); its whole name is the link's
-    title. Every card
+    title. A logo tile beside the role and a building glyph before the
+    company, the website Tracker card's pair, named the company twice and
+    took the role's room (the user's call, 2026-12-03; the Tracker's card
+    still has both). Every card
     has the website's `border-surface` edge. While the queue is read, two
     card skeletons hold the place. The grid asks for screens only in Grid
     View, while any card has a form open, and for none while a form is

@@ -463,10 +463,10 @@ const Card = memo(function Card({ job, picked, stage, mark, saved, save, toggle,
             )}
             {stage ? (
               stage.key !== undefined && (
-                // A held form's Fix is amber with the warning glyph, apart from Review and Submit (the Queue's cards'
-                // own, progress.tsx).
-                <Button tone={stage.tone === "stopped" ? "secondary" : stage.tone === "needs" ? "caution" : "primary"} onClick={() => open(stage.key!)}>
-                  {stage.tone === "needs" && <WarningIcon aria-hidden className="size-4" />}
+                // Bordered, with the glyph in its colour, as the Queue's cards' buttons (progress.tsx).
+                <Button tone="secondary" onClick={() => open(stage.key!)}>
+                  {stage.tone === "needs" && <WarningIcon aria-hidden className="size-4 text-warning" />}
+                  {stage.tone === "ready" && <CheckIcon aria-hidden className="size-4 text-positive-ink" />}
                   {stage.tone === "ready" ? "Review and Submit" : stage.tone === "stopped" ? "See why" : "Fix"}
                 </Button>
               )

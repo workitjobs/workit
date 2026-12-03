@@ -173,10 +173,7 @@ open choices (Settled choices, near the end).
     `secondary` for the others beside it, `outline` for an action inside a
     recessed area, `ghost` for an inline text action, `section` for a
     section heading's action, `positive` and `decline` for an accept and
-    decline pair, `caution` (amber tint, with the warning glyph) for a
-    step that waits on the student to set something right beside a brand
-    next step (WorkIt Auto Apply's Fix beside Review and Submit,
-    2026-12-02), `destructive` for a permanent delete (drawn by
+    decline pair, `destructive` for a permanent delete (drawn by
     `ConfirmButtons` where it answers a question). A link in running
     text is `TextLink`. Sizes: "Pick a button's size by where it sits",
     below.
@@ -1048,7 +1045,17 @@ application page (and the archived board), and the Calendar alike. A stage
 in the Status filter (its dropdown and All Filters, KAN-282; chips until
 then) leads with its stage's glyph in the stage's text colour, not a
 coloured dot, so the stage reads by shape too (KAN-256); on the board the stage tints the
-column panel, never the cards inside it. A dated entry wears one stage by its kind (`KIND_STAGE` there): an
+column panel, never the cards inside it. **The same holds wherever a status
+or a match band is offered or named** (2026-12-03): a dropdown's option
+(`FacetOption.iconClassName`), an All Filters chip (`OptionChip`'s
+`iconClassName`, `shared-ui/filter-controls.tsx`; until then it took no
+colour, so All Filters drew every stage's glyph in ink beside a coloured
+dropdown) and a group heading (`GroupHeadingRow`'s `Icon`), on the
+Tracker, the website's Auto Apply and WorkIt Auto Apply alike. The glyph
+carries the colour and the label stays ink: amber or green words at 13px
+fail 4.5:1, and colour is never the only cue. A picked chip takes the
+brand's tint as every chip does; its glyph keeps its colour. Auto Apply's
+Posting Closed is ink, never red: red is Rejected and Fill Failed. A dated entry wears one stage by its kind (`KIND_STAGE` there): an
 interview is Interviewing's amber, an offer Offer's green, a deadline Saved's
 grey, the applied date and a follow-up Applied's violet. The three views also
 say the same thing about an application (the grid and list, and the board
@@ -1066,7 +1073,14 @@ drawn twice. The four `--color-match-*` tokens in `globals.css` are read only
 through `matchColor()` in `lib/match.ts`: the Applications match badge, the
 job page's match rail, Tailor's ring and the company Dashboard's match bar.
 They paint strokes and bars, never text; the tier words stay ink-muted, with
-no dot before them, since the ring beside them already carries the colour. A
+no dot before them, since the ring beside them already carries the colour.
+**Where a filter or a heading names a band rather than a score** (the Match
+filter's dropdown, All Filters' Match chips, Group By Match's headings), its
+glyph is the badge's ring filled to the band's middle, Excellent 90, Good
+72, Fair 52, Weak 20, and Not Scored the empty ring (`MATCH_BAND_GLYPH`,
+`shared-ui/match-badge.tsx`; the user's call, 2026-12-03): a dot in the
+band's colour said less than the ring every score already wears, which reads
+by how full it is as well as by its colour. A
 magenta ramp held these tokens until KAN-518, so a score would share no hue
 with a stage. A pink ring said nothing about the fit, so the score now shares
 green and red with the Offer and Rejected stages, and its shape, a ring or a

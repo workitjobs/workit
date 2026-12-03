@@ -796,10 +796,11 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
                             row.querySelector('a').target])"""
         link = "https://jobs.lever.co/{}/1".format
         # Grid View is cards only, in List View's groups, what waits on the student first, in sight as the window opens
-        # here; each card says where its job stands: a job the run hasn't started in the run's own words, one of the
-        # WorkIt queue as Queued.
+        # here; each card says where its job stands: a job the run hasn't started in the run's own words, and one of
+        # the WorkIt queue no run has taken at no step at all.
         steps = "[...document.querySelectorAll('section[data-group] [aria-current=step]')].map(s => s.textContent)"
-        assert page.evaluate(steps) == ["Needs You", "Filling", "Waiting to start", "Queued"]
+        assert page.evaluate(steps) == ["Needs You", "Filling", "Waiting to start"]
+        assert page.locator("ol[aria-label='Step: Not started']").count() == 1  # Gamma's
         assert page.locator("main h2").all_inner_texts() == ["Needs You\n1", "Filling\n1", "Queued\n2"]
         assert not page.locator("main table").count()
         assert page.evaluate(rows, "Needs You") == [["Delta", link("delta"), "_blank"]]
@@ -816,7 +817,7 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         assert not any(tile.get("let_go") for tile in board.state()["tiles"])
         in_menu(page, "Delta, Analyst", "Stop applying: Delta, Analyst")
         page.click("text=Stop applying >> nth=-1")
-        page.wait_for_function(f"({steps}).join() === 'Filling,Waiting to start,Queued'", timeout=5000)  # Delta's card gone
+        page.wait_for_function(f"({steps}).join() === 'Filling,Waiting to start'", timeout=5000)  # Delta's card gone
         assert [bool(tile.get("let_go")) for tile in board.state()["tiles"]] == [False, True]
         in_menu(page, "Beta, Intern", "Remove: Beta, Intern")
         page.wait_for_timeout(300)

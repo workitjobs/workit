@@ -13,7 +13,7 @@ import { CHROME_DOWNLOAD, shortcut } from "./view.ts";
 // 2026-12-01, so a caller's class beside a part's own both stayed, and the stylesheet's order picked the winner.
 const cx = cn;
 
-type Look = { tone?: "primary" | "secondary" | "quiet" | "link" | "danger" | "caution"; size?: "sm" | "md" | "lg" };
+type Look = { tone?: "primary" | "secondary" | "quiet" | "link" | "danger"; size?: "sm" | "md" | "lg" };
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & Look;
 
 // `sm` is a row's own button. `link` reads as a link, with a button's room to press.
@@ -31,8 +31,6 @@ export function buttonLook({ tone = "secondary", size = "md" }: Look, className?
     tone === "quiet" && "text-ink-meta hover:bg-hover hover:text-ink",
     tone === "link" && "text-brand-ink hover:bg-brand-tint",
     tone === "danger" && "bg-danger font-semibold text-on-brand hover:bg-danger/90",
-    // The shared Button's `caution` (frontend/src/shared-ui/button.tsx): a held form's Fix, with the warning glyph.
-    tone === "caution" && "border border-warning/25 bg-warning-tint font-semibold text-warning hover:bg-warning-fill/25",
     className,
   );
 }
@@ -82,8 +80,9 @@ const TINTS = [
   "bg-inert-tint text-ink-meta",
 ];
 
-// A tile's size and its initial's: a Find jobs card's, a to-do card's, a row's, a waiting job's.
-const SIZES = { "2xl": "size-20 text-heading", lg: "size-9 text-body", md: "size-8 text-label", sm: "size-7 text-note" };
+// A tile's size and its initial's: a Find jobs card's, a to-do card's, a row's, a waiting job's; `xs` the small logo
+// beside a company's name on a Queue card (the website's resume cards' 20px, resume-row.tsx).
+const SIZES = { "2xl": "size-20 text-heading", lg: "size-9 text-body", md: "size-8 text-label", sm: "size-7 text-note", xs: "size-5 text-[9px]" };
 
 // A logo this close to square is a mark that fills the tile; a wider one is a wordmark, fitted on white.
 const SQUARE = { min: 0.8, max: 1.25 };

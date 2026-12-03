@@ -1195,15 +1195,16 @@ filtered.
   on the Jobs page and every page table: Date Applied, Best Match,
   Status, Highest Salary, Company (A to Z), the headings' own orders in
   the same `?sort=`), then a dropdown for Status
-  and one per field (Company, Job Type, Workplace), each the Jobs
+  and one per field (Job Type, Workplace), each the Jobs
   page facet's look (glyph, label, chevron, brand tint while it holds a
   pick) over checkbox rows. Status lists the four stages, each with its
   stage's glyph in its colour; the fields list every value the tracked
-  applications hold. **Company has a search field** at the top of its
-  list, as the Jobs page's Role dropdown does, since the list grows with
-  every application; a pick keeps the search. The dropdowns step out one
+  applications hold. **No Company filter** (2026-12-03, the user's call): the search
+  matches the company, word by word (`shared-ui/search-words.ts`), so
+  "stripe intern" finds Stripe's intern roles, and an old `?company=`
+  link becomes that search (`parseQuery`). The dropdowns step out one
   at a time from the right as the row narrows (Status from 488px of row,
-  Company 640, Job Type 792, Workplace 944: Sort holds the first place,
+  Job Type 640, Workplace 792: Sort holds the first place,
   up to 180px with Company (A to Z)); at
   the right end, Clear (a text button with a cross, shown while anything
   is picked or searched; it hands focus to All Filters), All Filters, and
@@ -1215,14 +1216,13 @@ filtered.
   chips' counts went with them, as the Jobs page's options carry none.
 - **All Filters** is a panel with every field, in the frame every page
   table's panel shares (`components/all-filters-dialog.tsx`): Status
-  (with the stages' glyphs), Company (a search
-  picker, since the list grows), then Job Type and Workplace as
+  (with the stages' glyphs, each in its colour), then Job Type and Workplace as
   option chips. Its picks are a draft until "Show 3 Applications", which
   counts the draft in the browser (the page hands the bar what each
   tracked application is filtered on); closing it drops the draft.
 - **Picks**: in one field, any of them; across fields, all. Each is a
-  repeated URL parameter (`?company=`, `?track=`, `?work=`),
-  not a comma list, since a company's name can hold a comma. A pick
+  repeated URL parameter (`?track=`, `?work=`),
+  not a comma list, since a value can hold a comma. A pick
   replaces the URL (ten ticks are not ten steps of Back) and shows at once
   while the server filters, as the Jobs page's facets do.
 - **Sort**: five headings sort, each one way, the way it is read: Role by
@@ -1804,13 +1804,14 @@ page with one action.
   order the extension takes the jobs; Best Match; Company (A to Z); the
   page's own, as the filters are, and kept by Clear), sorting the rows
   under each heading for the table alone, so Auto Apply still opens the
-  picked jobs in the queue's order; then **Status** (In Progress, Queued, Posting Closed), **Company**
-  (with a search, as the Tracker's) and **Match** (Excellent to Weak in
-  their colours, then Not Scored), then Clear, All Filters (the shared
+  picked jobs in the queue's order; then **Status** (In Progress, Queued, Posting Closed) and
+  **Match** (Excellent to Weak, each the score ring filled to its band's
+  middle, then Not Scored's empty ring), with no Company, as the Tracker
+  (the search matches the company, word by word), then Clear, All Filters (the shared
   panel) and **Table Settings** with Group By: Status (the default, the
   groups above), Match, or None (a preference of this browser,
   `auto-apply/queue-layout.ts`). The dropdowns step out from the right at
-  the Tracker's widths (Status from 488px of row, Company 640, Match 792).
+  the Tracker's widths (Status from 488px of row, Match 640).
   The notices sit under the filters and over the table, as the Tracker's
   closed notice does. Auto Apply has no view switch yet, the one page table
   without one: its second view is still open. The filtering is the
@@ -3551,17 +3552,17 @@ Applications Tracker is, with the toolbar every page table has
 with **Generate Resume** and the List / Grid switch at its right, then the
 filter row: the **Type** filter (Uploaded, Generated,
 Tailored, each with its glyph, `RESUME_TYPE_ICON`; the Applications
-list's dropdown, `FieldFacet`), **Company** (the companies the tailored
-resumes were made for, with a search; `?company=`, repeated) and the
-**Sort** dropdown, then at the right Clear (while anything is searched or
-picked), **All Filters** (the shared panel: Type chips and a Company
-picker, `resumes/resume-filters.tsx`) and, in the List, **Table
+list's dropdown, `FieldFacet`) and the **Sort** dropdown (no Company,
+2026-12-03, the user's call: the search matches a tailored resume's
+company, word by word, and an old `?company=` link starts the search with
+it), then at the right Clear (while anything is searched or
+picked), **All Filters** (the shared panel: Type chips,
+`resumes/resume-filters.tsx`) and, in the List, **Table
 Settings** with Group By: Type or None. None is the default, since the
 user found the old type headings ugly beside the grid (2026-11-10); a
 student who groups gets the shared quiet heading row
-(`components/table-group.tsx`), and the grid stays flat. Type and Company
-step out of a narrow row from the right (Type from 488px of row, Company
-640); Sort stays. Upload and Generate sat at the right of the filter row
+(`components/table-group.tsx`), and the grid stays flat. Type steps out
+of a narrow row (from 488px of row); Sort stays. Upload and Generate sat at the right of the filter row
 until 2026-11-11, where the Tracker and Up Next end theirs with the table's
 controls. Then the list (below).
 **Generate Resume opens the ways to start a resume**, the **New Resume**
@@ -3605,7 +3606,7 @@ upload, a built resume from its last edit. It is drawn as the Type filter is, bu
 never takes the filter's brand tint, since an order is always in force;
 it is a dropdown because the header already holds the Resumes or Experiences
 pills, the shared `SortMenu`, which the Jobs page's filter row uses too.
-It sits first in the filter row, before Type and Company (KAN-827), as on
+It sits first in the filter row, before Type (KAN-827), as on
 every page toolbar; it sat after them until then.
 **The List is a table after the Tracker's** (2026-11-10, `ResumeList` in
 `resumes/resume-list.tsx`, rows by `ResumeCard` in

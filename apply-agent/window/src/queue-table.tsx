@@ -27,12 +27,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { type FacetOption, FieldFacet } from "../../../frontend/src/shared-ui/field-facet.tsx";
 import { STICKY_HEAD, STICKY_TH, frozenFill } from "../../../frontend/src/shared-ui/fill-page.ts";
 import { AllFiltersButton, ClearFiltersButton } from "../../../frontend/src/shared-ui/filter-actions.tsx";
-import { OptionChip as Chip, SearchPicker } from "../../../frontend/src/shared-ui/filter-controls.tsx";
+import { OptionChip as Chip } from "../../../frontend/src/shared-ui/filter-controls.tsx";
 import { IconButton } from "../../../frontend/src/shared-ui/icon-button.tsx";
-import { CompanyIcon, EllipsisIcon, MatchIcon } from "../../../frontend/src/shared-ui/icons.tsx";
-import { MatchBadge } from "../../../frontend/src/shared-ui/match-badge.tsx";
+import { EllipsisIcon, MatchIcon } from "../../../frontend/src/shared-ui/icons.tsx";
+import { MATCH_BAND_GLYPH, MatchBadge } from "../../../frontend/src/shared-ui/match-badge.tsx";
 import { MATCH_TIERS, matchTier } from "../../../frontend/src/shared-ui/match.ts";
-import { SearchFacet } from "../../../frontend/src/shared-ui/search-facet.tsx";
+import { matches, searchWords } from "../../../frontend/src/shared-ui/search-words.ts";
 import { PickBox, SELECTION_ROW } from "../../../frontend/src/shared-ui/selection-bar.tsx";
 import { SortMenu } from "../../../frontend/src/shared-ui/sort-menu.tsx";
 import { GroupHeadingRow } from "../../../frontend/src/shared-ui/table-group.tsx";
@@ -83,34 +83,23 @@ export const linkOf = (row: Row) => row.link ?? row.key.replace(/^(queue|closed)
 const NOT_SCORED = "Not Scored";
 const MATCH_KEYS = [...MATCH_TIERS, NOT_SCORED];
 const bandOf = (score: number | null) => (score == null ? NOT_SCORED : matchTier(score));
-const MATCH_INK: Record<string, string> = {
-  "Excellent Match": "text-match-excellent",
-  "Good Match": "text-match-good",
-  "Fair Match": "text-match-fair",
-  "Weak Match": "text-match-weak",
-};
-function BandDot({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" className={className}>
-      <circle cx="8" cy="8" r="4" fill="currentColor" />
-    </svg>
-  );
-}
-const MATCH_OPTIONS: FacetOption[] = MATCH_KEYS.map((key) => ({ value: key, label: key, Icon: BandDot, iconClassName: MATCH_INK[key] ?? "text-ink-faint" }));
+// Each band with the score ring filled to its middle, as the website's (shared-ui/match-badge.tsx's MATCH_BAND_GLYPH).
+const MATCH_OPTIONS: FacetOption[] = MATCH_KEYS.map((key) => ({ value: key, label: key, Icon: MATCH_BAND_GLYPH[key] }));
 const STATUS_OPTIONS: FacetOption[] = KINDS.map((k) => ({ value: k.kind, label: k.label, Icon: k.Icon, iconClassName: k.ink }));
 
-export type Filters = { q: string; kinds: Kind[]; companies: string[]; match: string[] };
-export const NO_FILTERS: Filters = { q: "", kinds: [], companies: [], match: [] };
-const pickCount = (f: Filters) => f.kinds.length + f.companies.length + f.match.length;
+// No Company filter (2026-12-03, the user's call, as on the website): the search matches the company, word by word
+// (shared-ui/search-words.ts), so "stripe intern" finds Stripe's intern roles.
+export type Filters = { q: string; kinds: Kind[]; match: string[] };
+export const NO_FILTERS: Filters = { q: "", kinds: [], match: [] };
+const pickCount = (f: Filters) => f.kinds.length + f.match.length;
 export const isFiltered = (f: Filters) => f.q !== "" || pickCount(f) > 0;
 
 export function filterRows(rows: Row[], f: Filters): Row[] {
-  const q = f.q.trim().toLowerCase();
+  const words = searchWords(f.q);
   return rows.filter(
     (r) =>
-      (q === "" || r.role.toLowerCase().includes(q) || r.company.toLowerCase().includes(q)) &&
+      matches(`${r.role} ${r.company}`, words) &&
       (!f.kinds.length || f.kinds.includes(r.kind)) &&
-      (!f.companies.length || f.companies.includes(r.company)) &&
       (!f.match.length || f.match.includes(bandOf(r.match))),
   );
 }
@@ -165,9 +154,8 @@ export function sectionsOf(rows: Row[], by: GroupBy): Section[] {
   return all.filter((s) => s.rows.length);
 }
 
-// Up Next's second row (queue-filters.tsx's QueueToolbar): Sort, Status, Company and Match, Clear Filters, All
-// Filters, and in List View Table Settings; the picks' bar over it while any row is picked (`selection`, laid over
-// by SELECTION_ROW). Company's options are the companies in the queue.
+// Up Next's second row (queue-filters.tsx's QueueToolbar): Sort, Status and Match, Clear Filters, All Filters, and in
+// List View Table Settings; the picks' bar over it while any row is picked (`selection`, laid over by SELECTION_ROW).
 export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroupBy, selection }: {
   rows: Row[];
   filters: Filters;
@@ -180,7 +168,6 @@ export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroup
 }) {
   const [allOpen, setAllOpen] = useState(false);
   const allButton = useRef<HTMLButtonElement>(null);
-  const companies = [...new Set(rows.map((r) => r.company).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const filtered = isFiltered(filters);
   return (
     <>
@@ -188,8 +175,7 @@ export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroup
         {selection}
         <SortMenu value={sort} options={SORTS} onChange={setSort} />
         <FieldFacet label="Status" Icon={RadioButtonIcon} options={STATUS_OPTIONS} values={filters.kinds} onChange={(kinds) => set({ ...filters, kinds: kinds as Kind[] })} className="hidden min-w-36 @min-[30.5rem]:flex" />
-        <SearchFacet label="Company" Icon={CompanyIcon} searchLabel="Search companies" empty="No company by that name." options={companies} values={filters.companies} onChange={(companies) => set({ ...filters, companies })} className="hidden min-w-36 @min-[40rem]:flex" />
-        <FieldFacet label="Match" Icon={MatchIcon} options={MATCH_OPTIONS} values={filters.match} onChange={(match) => set({ ...filters, match })} className="hidden min-w-36 @min-[49.5rem]:flex" />
+        <FieldFacet label="Match" Icon={MatchIcon} options={MATCH_OPTIONS} values={filters.match} onChange={(match) => set({ ...filters, match })} className="hidden min-w-36 @min-[40rem]:flex" />
         {filtered && (
           <ClearFiltersButton
             className="animate-fade ml-auto shrink-0"
@@ -207,17 +193,16 @@ export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroup
         )}
       </div>
       <AllFiltersDialog open={allOpen} onOpenChange={setAllOpen}>
-        <PanelBody rows={rows} companies={companies} filters={filters} onApply={(next) => (set(next), setAllOpen(false))} />
+        <PanelBody rows={rows} filters={filters} onApply={(next) => (set(next), setAllOpen(false))} />
       </AllFiltersDialog>
     </>
   );
 }
 
-// All Filters (queue-filters.tsx's QueueAllFilters): Status and Match as option chips, Company as a search picker, on
-// a draft that "Show N Jobs" applies.
-function PanelBody({ rows, companies, filters, onApply }: { rows: Row[]; companies: string[]; filters: Filters; onApply: (filters: Filters) => void }) {
+// All Filters (queue-filters.tsx's QueueAllFilters): Status and Match as option chips, on a draft that "Show N Jobs"
+// applies.
+function PanelBody({ rows, filters, onApply }: { rows: Row[]; filters: Filters; onApply: (filters: Filters) => void }) {
   const [draft, setDraft] = useState(filters);
-  const [cleared, setCleared] = useState(0);
   const count = filterRows(rows, draft).length;
   function toggle<K extends "kinds" | "match">(key: K, value: string, order: readonly string[]) {
     setDraft((d) => {
@@ -228,34 +213,20 @@ function PanelBody({ rows, companies, filters, onApply }: { rows: Row[]; compani
   }
   return (
     <AllFiltersBody
-      onClear={() => {
-        setDraft({ ...NO_FILTERS, q: draft.q });
-        setCleared((n) => n + 1);
-      }}
+      onClear={() => setDraft({ ...NO_FILTERS, q: draft.q })}
       onShow={() => onApply(draft)}
       showLabel={`Show ${count} ${count === 1 ? "Job" : "Jobs"}`}
     >
       <FilterSection Icon={RadioButtonIcon} label="Status" first>
         {STATUS_OPTIONS.map((option) => (
-          <Chip key={option.value} Icon={option.Icon} pressed={draft.kinds.includes(option.value as Kind)} onClick={() => toggle("kinds", option.value, STATUS_OPTIONS.map((o) => o.value))}>
+          <Chip key={option.value} Icon={option.Icon} iconClassName={option.iconClassName} pressed={draft.kinds.includes(option.value as Kind)} onClick={() => toggle("kinds", option.value, STATUS_OPTIONS.map((o) => o.value))}>
             {option.label}
           </Chip>
         ))}
       </FilterSection>
-      <FilterSection Icon={CompanyIcon} label="Company">
-        <SearchPicker
-          key={`company-${cleared}`}
-          label="Companies"
-          placeholder="Search a company"
-          empty="No company by that name in your queue."
-          options={companies.map((value) => ({ value, label: value, nested: false }))}
-          values={draft.companies}
-          onChange={(values) => setDraft((d) => ({ ...d, companies: values }))}
-        />
-      </FilterSection>
       <FilterSection Icon={MatchIcon} label="Match">
         {MATCH_KEYS.map((key) => (
-          <Chip key={key} pressed={draft.match.includes(key)} onClick={() => toggle("match", key, MATCH_KEYS)}>
+          <Chip key={key} Icon={MATCH_BAND_GLYPH[key]} pressed={draft.match.includes(key)} onClick={() => toggle("match", key, MATCH_KEYS)}>
             {key}
           </Chip>
         ))}
@@ -372,6 +343,9 @@ export function QueueTable({ rows, groupBy, picked, setPicked, acts, loading }: 
                 <GroupHeadingRow
                   colSpan={COLUMNS.length}
                   label={label}
+                  // A status's glyph in its colour, as the Status filter draws it (2026-12-03).
+                  Icon={groupBy === "status" ? KIND[key as Kind]?.Icon : MATCH_BAND_GLYPH[key]}
+                  iconClassName={groupBy === "status" ? KIND[key as Kind]?.ink : undefined}
                   count={members.length}
                   open={open}
                   onToggle={() => fold(key)}

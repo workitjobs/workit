@@ -36,23 +36,33 @@ export type ControlSize = "default" | "lg";
 /** One option: a choice Chip (ui/chip.tsx), pressed or not. Pressed is the
  *  brand's tint, as a picked facet button is in the row. `lg` is the Chip's
  *  own large size. It drew its own pill until KAN-251, and showed its job
- *  count after the label until KAN-252. */
+ *  count after the label until KAN-252.
+ *
+ *  `iconClassName` is the glyph's own colour, as a dropdown's option takes it
+ *  (field-facet.tsx's `FacetOption`): a status's or a match band's
+ *  (2026-12-03). Without it All Filters drew every stage's glyph in ink while
+ *  the Status dropdown beside it drew them in colour. The label stays ink:
+ *  amber or green words at 13px fail 4.5:1, and colour is never the only cue,
+ *  the glyph's shape and the word carry it too (WCAG 1.4.1). Picked, the chip
+ *  takes the brand's tint as every chip does, and the glyph keeps its colour. */
 export function OptionChip({
   pressed,
   Icon,
+  iconClassName,
   onClick,
   size = "default",
   children,
 }: {
   pressed: boolean;
   Icon?: Glyph;
+  iconClassName?: string;
   onClick: () => void;
   size?: ControlSize;
   children: ReactNode;
 }) {
   return (
     <Chip pressed={pressed} size={size} onClick={onClick}>
-      {Icon && <Icon aria-hidden className="size-3.5" />}
+      {Icon && <Icon aria-hidden className={cn("size-3.5", iconClassName)} />}
       {children}
     </Chip>
   );
