@@ -1,0 +1,769 @@
+"""The website's own pages in WorkIt Auto Apply's window (D36, W14 of docs/desktop_application_auto_apply.md): a second
+web view, cut off from the app's bridge. docs/apply-window.md, "The website's pages (Option B)", has the why.
+
+The app's page talks to Python through pywebview's bridge (`jsBridge`, app_window.Bridge), which can start runs, drive
+Chrome and press through the submit guards. pywebview registers that handler for every frame of its web view, from any
+origin, and injects `window.pywebview` after every navigation, so a website page loaded into that web view, or framed by
+it, could call any Bridge method, `_private` ones too (pywebview's js_bridge_call skips no underscore). So the website
+never loads there. It loads here, in a WKWebView of its own:
+
+- its own WKWebViewConfiguration and WKUserContentController, with one message handler, HANDLER, and no user script;
+- its own data store, kept in memory only (`nonPersistentDataStore`): nothing of its session is written to disk, and
+  its storage is never shared with the app's page;
+- HANDLER takes only what `read` accepts: a JSON object of MESSAGES' shape, from the main frame, from the website's
+  own origin (WKFrameInfo's securityOrigin, never the web view's URL). Today it only logs (`on_message`);
+- `decide` is its navigation policy: the website's own pages stay, /login and /signup are caught (the app hands the
+  web view a new session; Google refuses its sign-in inside an app's web view), any other site's link opens in the
+  default browser, and anything else (data:, blob:, file:, the app's own scheme, about:) never loads as the page;
+- it opens no window: window.open and target="_blank" give no new web view (a new one would take the same handler);
+- a resume's file picker (NSOpenPanel), downloads (to the Downloads folder), Cmd+R, Cmd+[ and Cmd+] are its own.
+
+Where it sits (option (a), docs/apply-window.md): the app draws the rail and the bar, and this web view fills only the
+page area under the bar and right of the rail. The window's content view becomes a Frame holding the app's web view
+and this one, so the app can raise its own page over this one while a menu or dialog of its own is open (`cover`).
+
+Everything above `_classes` is plain Python, tested with no window (tests/test_site_view.py, in CI). The native part
+is tested in WebKit on a Mac (tests/test_site_view_webkit.py), with hostile pages that try every way to the bridge.
+"""
+
+import json
+import queue
+import re
+import sys
+import threading
+import time
+import webbrowser
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+HANDLER = "workitApp"  # the one message handler the website's pages see (window.webkit.messageHandlers.workitApp)
+VERSION = 1  # every message carries {"v": VERSION}; a new shape is a new version, never a changed one
+MAX_MESSAGE = 4096  # a message's JSON, in characters
+MAX_PATH = 2048
+# What the website may say, and each field's kind. Each one only tells the app something; none asks it to act on a job,
+# a form or this Mac, and none ever will: the website's origin runs code the app doesn't vet.
+MESSAGES: dict[str, dict[str, str]] = {
+    "ready": {"path": "path"},  # the website's in-the-app mode has drawn a page
+    "page": {"path": "path"},  # the website moved to another page on its own (the rail follows)
+    "signed-out": {},  # the website lost its session: the app hands it a new one
+    # The student's queue changed on WorkIt (queued, removed, Undo). The app reads the queue from WorkIt itself and its
+    # own rule decides what to start: the message carries nothing to act on.
+    "queue-changed": {},
+}
+# The website's own pages the web view never shows: the app signs in, in the default browser (D12).
+SIGN_IN_PATHS = ("/login", "/signup")
+# The website's hand-over (workit.WEB_VIEW_PAGE): it signs the web view in to the account a one-time code names, for a
+# load no page started. Only the app's own load of it may go (SiteView.load_hand_over): a page's new window to it was
+# loaded by the app, said "Sec-Fetch-Site: none", and signed the web view in to an attacker's account (2026-12-03,
+# the adversarial review).
+HAND_OVER_PATHS = ("/app-session",)
+MOVE_WAIT = 5.0  # how long a rail press's move through the website's hook may take before the address is loaded
+
+# decide's answers.
+ALLOW = "allow"  # load it here
+BROWSER = "browser"  # open it in the default browser, and stay
+SIGNED_OUT = "signed-out"  # the website's sign-in: stay, and tell the app (on_signed_out)
+REFUSE = "refuse"  # load nothing
+OUTSIDE = ("http", "https", "mailto")  # what the default browser may be handed
+IN_FRAMES = ("http", "https", "about", "blob", "data")  # what a frame inside the page may load: it never reaches HANDLER
+DEFAULT_PORTS = {"http": 80, "https": 443}
+OUTSIDE_EVERY = 1.0  # at most one page opened in the default browser a second, so a page can't flood it
+
+
+class NotTaken(ValueError):
+    """A message HANDLER refused, with the reason (logged, never shown to the page)."""
+
+
+@dataclass(frozen=True)
+class Site:
+    """The website's origin: scheme, host and port, the default port spelled out."""
+
+    scheme: str
+    host: str
+    port: int
+
+    @classmethod
+    def of(cls, url: str) -> "Site":
+        parts = urlsplit(url)
+        scheme = parts.scheme.lower()
+        if scheme not in DEFAULT_PORTS or not parts.hostname:
+            raise ValueError(f"not a website's address: {url!r}")
+        return cls(scheme, parts.hostname.lower(), parts.port or DEFAULT_PORTS[scheme])
+
+    def url(self, path: str = "/") -> str:
+        port = "" if self.port == DEFAULT_PORTS[self.scheme] else f":{self.port}"
+        return f"{self.scheme}://{self.host}{port}{path}"
+
+    def owns(self, url: str) -> bool:
+        """`url` is on this origin exactly (scheme, host and port)."""
+        try:
+            parts = urlsplit(url)
+            port = parts.port
+        except ValueError:
+            return False
+        scheme = parts.scheme.lower()
+        return (scheme == self.scheme and (parts.hostname or "").lower() == self.host
+                and (port or DEFAULT_PORTS.get(scheme)) == self.port)
+
+    def is_origin(self, scheme: str, host: str, port: int) -> bool:
+        """An origin as WebKit reports it (WKSecurityOrigin: port 0 for the scheme's default) is this one."""
+        scheme = (scheme or "").lower()
+        return (scheme == self.scheme and (host or "").lower() == self.host
+                and (port or DEFAULT_PORTS.get(scheme)) == self.port)
+
+
+def decide(url: str, site: Site, main_frame: bool, catch: tuple[str, ...] = SIGN_IN_PATHS,
+           hand_over: bool = False) -> str:
+    """What the web view does with a navigation to `url`: ALLOW, BROWSER, SIGNED_OUT or REFUSE. A frame inside the page
+    may load the web's own schemes (IN_FRAMES): it can't reach HANDLER, which takes the main frame only. The page itself
+    is only ever the website's own origin."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return REFUSE
+    scheme = parts.scheme.lower()
+    if not main_frame:
+        return ALLOW if scheme in IN_FRAMES else REFUSE
+    if site.owns(url):
+        path = "/" + unquote(parts.path).lstrip("/")
+        if not hand_over and any(path == p or path.startswith(p + "/") for p in HAND_OVER_PATHS):
+            return REFUSE
+        return SIGNED_OUT if any(path == p or path.startswith(p + "/") for p in catch) else ALLOW
+    if scheme in OUTSIDE and (scheme == "mailto" or parts.hostname):
+        return BROWSER
+    return REFUSE
+
+
+def _path(value) -> bool:
+    return (isinstance(value, str) and 0 < len(value) <= MAX_PATH and value.startswith("/")
+            and not value.startswith("//") and "\\" not in value and not re.search(r"[\x00-\x1f\x7f]", value))
+
+
+is_path = _path  # what `show` and `attach` load: a path on the website's own origin, never another address
+
+# The website's way in for the app (frontend's lib/workit-app.ts, APP_HOOK and AppNavigation; 2026-12-03): in the app's
+# mode its page holds window.__workitApp, whose go(path) moves the page with Next's router, as a link does, and whose
+# prefetch(path) fetches a page ahead of a click. `show` loaded the page's address for every rail press, so the whole
+# page drew again each time, its scripts and shell too, with a skeleton on every press (0.8 to 3.2 s, measured that
+# day); through the router a page seen in the last minutes draws at once. The app asks; the page only answers whether
+# it took the path. Nothing here reads more than that one yes or no from the page.
+HOOK = "__workitApp"
+HOOK_CALLS = ("go", "prefetch")
+
+
+# WebKit runs its public evaluate as the student's gesture, so the page's hook, called on a hover over a rail row, could
+# open a window or send the browser anywhere inside the app's own call (2026-12-03, the adversarial review). The hook
+# runs through WebKit's no-gesture evaluate; a WebKit without it gets no hook call: a press then loads the address.
+NO_PRESS = "_evaluateJavaScriptWithoutUserGesture:completionHandler:"
+
+
+def _in_page(web, script: str, done) -> None:
+    """`script` in the website's page, never as a press; `done(value, error)` on the main thread."""
+    import objc
+
+    if not web.respondsToSelector_(NO_PRESS):
+        done(None, "no no-gesture evaluate")
+        return
+    objc.registerMetaDataForSelector(b"WKWebView", NO_PRESS.encode(), {
+        "arguments": {3: {"callable": {"retval": {"type": b"v"},
+                                       "arguments": {0: {"type": b"^v"}, 1: {"type": b"@"}, 2: {"type": b"@"}}}}}})
+    web._evaluateJavaScriptWithoutUserGesture_completionHandler_(script, done)
+
+
+def hook_call(name: str, path: str) -> str:
+    """The script that asks the website's page to `name` (go, prefetch) `path`: `true` only when the page has the hook
+    and took the path. The path goes in as JSON, never as pasted text, and is checked first."""
+    if name not in HOOK_CALLS:
+        raise ValueError(f"not a hook call: {name!r}")
+    if not _path(path):
+        raise ValueError(f"not a path: {path!r}")
+    return (f"(() => {{ const hook = window.{HOOK}; return !!hook && typeof hook.{name} === 'function'"
+            f" && hook.{name}({json.dumps(path)}) === true; }})()")
+
+KINDS: dict[str, Callable[[object], bool]] = {"path": _path}
+
+
+def read(text: str, site: Site, origin: tuple[str, str, int], main_frame: bool) -> dict:
+    """The message a page posted to HANDLER (`text`: its body as JSON), or NotTaken. `origin` is the posting frame's
+    (WKFrameInfo.securityOrigin: scheme, host, port), never the web view's address: a frame of another site inside the
+    website's page has the website's address and its own origin."""
+    if not main_frame:
+        raise NotTaken("not the main frame")
+    if not site.is_origin(*origin):
+        raise NotTaken("not the website's origin")
+    if not isinstance(text, str) or len(text) > MAX_MESSAGE:
+        raise NotTaken("too long")
+    try:
+        body = json.loads(text, parse_constant=_no_constant)
+    except (ValueError, RecursionError) as error:
+        raise NotTaken("not JSON") from error
+    if not isinstance(body, dict):
+        raise NotTaken("not an object")
+    if type(body.get("v")) is not int or body["v"] != VERSION:
+        raise NotTaken("not version 1")
+    kind = body.get("type")
+    if not isinstance(kind, str) or kind not in MESSAGES:
+        raise NotTaken("no such type")
+    fields = MESSAGES[kind]
+    if set(body) != {"v", "type", *fields}:
+        raise NotTaken("not that type's fields")
+    for name, of in fields.items():
+        if not KINDS[of](body[name]):
+            raise NotTaken(f"{name} is not a {of}")
+    return body
+
+
+def _no_constant(name: str):
+    raise ValueError(name)
+
+
+def may_save(url: str, site: Site) -> bool:
+    """A file the web view may save into Downloads: one from the website's own origin, or a blob the website made.
+    Never a data: file, nor another site's: a frame of another site inside the page could fill Downloads."""
+    return site.owns(url) or (url.lower().startswith("blob:") and site.owns(url[5:]))
+
+
+def file_name(suggested: str | None, folder: Path) -> Path:
+    """Where a download goes: its suggested name, made safe (no folder, no hidden file), never over a file there."""
+    name = Path(str(suggested or "")).name.strip().lstrip(".")
+    name = re.sub(r"[\x00-\x1f\x7f/:]", "_", name)[:200] or "download"
+    stem, dot, ext = name.rpartition(".")
+    stem, ext = (stem, dot + ext) if stem else (name, "")
+    target, n = folder / name, 1
+    while target.exists():
+        target, n = folder / f"{stem} ({n}){ext}", n + 1
+    return target
+
+
+class SiteView:
+    """The website's web view in a pywebview window (Mac only), made by `attach`. Its methods may be called from any
+    thread: each runs on the main thread. Its callbacks (on_message, on_signed_out, on_page, on_event) run in order on
+    a thread of their own, never the main thread: a callback that waited on the window (pywebview's evaluate_js)
+    held the main thread waiting for itself, and the window never drew (found in the try-out, 2026-12-02)."""
+
+    def __init__(self, site: Site, *, on_message: Callable[[dict], None] | None = None,
+                 on_signed_out: Callable[[str], None] | None = None, on_page: Callable[[str], None] | None = None,
+                 on_event: Callable[[str, str], None] | None = None, open_outside: Callable[[str], object] | None = None,
+                 downloads: Path | None = None, catch: tuple[str, ...] = SIGN_IN_PATHS):
+        self.site = site
+        self.on_message = on_message or (lambda message: self._say("message", json.dumps(message)))
+        self.on_signed_out = on_signed_out or (lambda url: self._say("signed-out", url))
+        self.on_page = on_page or (lambda path: None)
+        self.on_event = on_event
+        self.open_outside = open_outside or webbrowser.open
+        self.downloads = downloads or Path.home() / "Downloads"
+        self.catch = catch
+        self.web = self.frame = self.app = self._delegate = self.panel = None
+        self._outside_at = 0.0
+        self._hand_over: str | None = None  # the hand-over address the app itself is loading (load_hand_over)
+        self._shown: str | None = None  # the address the newest show asked for
+        self._calls: queue.Queue = queue.Queue()
+        threading.Thread(target=self._call_back, daemon=True, name="site-view").start()
+
+    def _call_back(self) -> None:
+        while True:
+            call, args = self._calls.get()
+            try:
+                call(*args)
+            except Exception:  # one callback's failure never stops the next
+                _broke("a callback")
+
+    def _later(self, call: Callable, *args) -> None:
+        self._calls.put((call, args))
+
+    def _say(self, kind: str, detail: str) -> None:
+        if self.on_event:
+            self._later(self.on_event, kind, detail)
+        else:
+            print(f"site view: {kind}: {detail[:300]}", flush=True)
+
+    # Called by the delegate, on the main thread.
+    def _outside(self, url: str) -> None:
+        now = time.monotonic()
+        if now - self._outside_at < OUTSIDE_EVERY:
+            self._say("refused", f"too soon for the browser: {url}")
+            return
+        self._outside_at = now
+        self._say("browser", url)
+        self._later(self.open_outside, url)
+
+    def _message(self, text: str, origin: tuple[str, str, int], main_frame: bool) -> None:
+        try:
+            message = read(text, self.site, origin, main_frame)
+        except NotTaken as refused:
+            self._say("refused message", f"{refused} from {origin[0]}://{origin[1]}:{origin[2]}")
+            return
+        self._later(self.on_message, message)
+
+    # The app's calls.
+    def show(self, path: str = "/") -> None:
+        """Show the website's `path` in the web view: moved by the page's own router when the website's page is in
+        (HOOK), as a link moves it, else loaded."""
+        if not _path(path):
+            raise ValueError(f"not a path: {path!r}")
+        url = self.site.url(path)
+
+        def go() -> None:
+            self._shown = url
+            self.web.setHidden_(False)
+            if not self._on_site():
+                _load(self.web, url)
+                return
+            before = urlsplit(self.url()).path
+
+            def moved() -> None:  # on the main thread, MOVE_WAIT after a yes
+                if self._shown == url and before != urlsplit(url).path and urlsplit(self.url()).path == before:
+                    self._say("refused", f"the hook said yes and moved nothing: loading {url}")
+                    _load(self.web, url)
+
+            def answered(value, error) -> None:  # the page's yes or no, on the main thread
+                if error is not None or value is not True:
+                    _load(self.web, url)
+                    return
+                # A yes that moves nothing kept the page and any code put in it (2026-12-03, the adversarial review).
+                threading.Timer(MOVE_WAIT, lambda: _main(moved)).start()
+
+            _in_page(self.web, hook_call("go", path), answered)
+
+        _main(go)
+
+    def load_hand_over(self, url: str) -> None:
+        """Load the website's hand-over (`HAND_OVER_PATHS`, WorkIt.web_view_link's address): the one load of it that
+        decide lets through, used once. A page's own move or new window to it is refused."""
+        if not self.site.owns(url) or not any(urlsplit(url).path == p for p in HAND_OVER_PATHS):
+            raise ValueError(f"not the website's hand-over: {url!r}")
+        self._hand_over = url
+        _main(lambda: _load(self.web, url))
+
+    def prefetch(self, path: str) -> None:
+        """Have the website's page fetch `path` ahead of a press (the pointer rests on its rail row). Nothing loads or
+        shows; with no page of the website in, nothing happens."""
+        if not _path(path):
+            raise ValueError(f"not a path: {path!r}")
+        _main(lambda: self._on_site() and _in_page(self.web, hook_call("prefetch", path), lambda _v, _e: None))
+
+    def _on_site(self) -> bool:
+        """The web view holds a page of the website (on the main thread): the hook can only be the website's own."""
+        return self.web is not None and self.web.URL() is not None and self.site.owns(self.url())
+
+    def hide(self) -> None:
+        """The app shows a screen of its own in the page area, and the keyboard goes back to the app's page: a hidden
+        page that held it took every key typed into the app's own screens (2026-12-03, the adversarial review)."""
+        def go() -> None:
+            window = self.web.window()  # who holds the keyboard is read first: hiding hands it to the window
+            held = window.firstResponder() if window is not None else None
+            mine = held is not None and hasattr(held, "isDescendantOf_") and held.isDescendantOf_(self.web)
+            self.web.setHidden_(True)
+            if mine and self.app is not None:
+                window.makeFirstResponder_(self.app)
+
+        _main(go)
+
+    def cover(self, on: bool) -> None:
+        """The app's page over the website (a menu or dialog of the app's is open), or under it again."""
+        _main(lambda: _raise(self.frame, self.app if on else self.web))
+
+    def back(self) -> None:
+        _main(lambda: _history(self.web, -1))
+
+    def forward(self) -> None:
+        _main(lambda: _history(self.web, 1))
+
+    def reload(self) -> None:
+        _main(lambda: self.web.reload_(None))
+
+    def url(self) -> str:
+        return str(self.web.URL().absoluteString()) if self.web is not None and self.web.URL() else ""
+
+
+def attach(window, view: SiteView, path: str = "/", left: float = 88, top: float = 52,
+           system: str = sys.platform) -> SiteView:
+    """Put `view`'s web view in pywebview `window`'s page area (`left` past the rail, `top` under the bar) and load the
+    website's `path`. Call it once the window's own page has loaded (pywebview sets its content view on that first
+    load), on any thread. The Mac's only today: Windows' would be a second WebView2 with its own handler (F4)."""
+    if system != "darwin":
+        raise NotImplementedError("the website's web view is built for the Mac only (WKWebView); Windows is F4")
+    if not _path(path):  # as `show`: "@host/" after the origin would name another site
+        raise ValueError(f"not a path: {path!r}")
+    done = threading.Event()
+
+    def build():
+        try:
+            _build(window, view, left, top)
+            _load(view.web, view.site.url(path))
+        finally:
+            done.set()
+
+    _main(build)
+    done.wait(10)
+    return view
+
+
+def _main(call: Callable[[], object]) -> None:
+    import Foundation
+    from PyObjCTools import AppHelper
+
+    if Foundation.NSThread.isMainThread():
+        call()
+    else:
+        AppHelper.callAfter(call)
+
+
+def _load(web, url: str) -> None:
+    import Foundation
+
+    web.loadRequest_(Foundation.NSURLRequest.requestWithURL_(Foundation.NSURL.URLWithString_(url)))
+
+
+# The app's Back and Forward run the page's own history.go in WebKit's client world, through its private evaluate with
+# no gesture: the public one ran it as the student's press, which WebKit carried into the page's popstate handler, and
+# the page opened the browser from it (2026-12-03, the adversarial review).
+NO_PRESS_IN_WORLD = ("_evaluateJavaScript:asAsyncFunction:withSourceURL:withArguments:forceUserGesture:inFrame:inWorld:"
+                     "completionHandler:")
+
+
+def _history(web, step: int) -> None:
+    """Back (-1) or Forward (1) as the website's own Back link goes: history.go in the page, run in WebKit's client
+    world with no press, so the page's code can't change or block it, nor take a press from it. WebKit's own goBack:
+    skips each page the website added by its own links (a client-side move, pushState after the click's fetch): three
+    such moves, then Cmd+[ went back past all three to the last full load (2026-12-02, signed in). It is the fallback
+    when there is no page to run in, or no such evaluate."""
+    import objc
+    import WebKit
+
+    def fallback(_value, error):
+        if error is not None:
+            (web.goBack_ if step < 0 else web.goForward_)(None)
+
+    if web.URL() is None or not web.respondsToSelector_(NO_PRESS_IN_WORLD):
+        fallback(None, True)
+        return
+    objc.registerMetaDataForSelector(b"WKWebView", NO_PRESS_IN_WORLD.encode(), {
+        "arguments": {9: {"callable": {"retval": {"type": b"v"},
+                                       "arguments": {0: {"type": b"^v"}, 1: {"type": b"@"}, 2: {"type": b"@"}}}}}})
+    web._evaluateJavaScript_asAsyncFunction_withSourceURL_withArguments_forceUserGesture_inFrame_inWorld_completionHandler_(
+        f"history.go({int(step)}); return true;", True, None, {}, False, None, WebKit.WKContentWorld.defaultClientWorld(),
+        fallback)
+
+
+def _raise(frame, top) -> None:
+    import AppKit
+
+    others = [v for v in frame.subviews() if v is not top]
+    if others and frame.subviews()[-1] is not top:
+        frame.addSubview_positioned_relativeTo_(top, AppKit.NSWindowAbove, others[-1])
+
+
+def _build(window, view: SiteView, left: float, top: float) -> None:
+    import AppKit
+    import WebKit
+    from webview.platforms.cocoa import BrowserView
+
+    native = window.native
+    app = BrowserView.instances[window.uid].webview
+    Frame, Web, Delegate = _classes()
+
+    frame = Frame.alloc().initWithFrame_(native.contentView().frame())
+    frame.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
+    native.setContentView_(frame)
+    app.setFrame_(frame.bounds())
+    app.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
+    frame.addSubview_(app)
+    app.setValue_forKey_(False, "drawsBackground")  # where the app's page is clear, the website shows under a cover
+
+    config = WebKit.WKWebViewConfiguration.alloc().init()
+    config.setWebsiteDataStore_(WebKit.WKWebsiteDataStore.nonPersistentDataStore())
+    config.setApplicationNameForUserAgent_("WorkItAutoApply/1")
+    prefs = config.preferences()
+    prefs.setJavaScriptCanOpenWindowsAutomatically_(False)
+    try:
+        prefs.setValue_forKey_(False, "backspaceKeyNavigationEnabled")
+    except KeyError:
+        pass
+    delegate = Delegate.alloc().init()
+    delegate.view = view
+    config.userContentController().addScriptMessageHandler_name_(delegate, HANDLER)
+
+    bounds = frame.bounds()
+    rect = AppKit.NSMakeRect(left, top, max(bounds.size.width - left, 0), max(bounds.size.height - top, 0))
+    web = Web.alloc().initWithFrame_configuration_(rect, config)
+    web.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
+    web.setNavigationDelegate_(delegate)
+    web.setUIDelegate_(delegate)
+    web.setAllowsBackForwardNavigationGestures_(True)
+    web.addObserver_forKeyPath_options_context_(delegate, "URL", AppKit.NSKeyValueObservingOptionNew, None)
+    frame.addSubview_positioned_relativeTo_(web, AppKit.NSWindowAbove, app)
+    native.makeFirstResponder_(app)
+    view.web, view.frame, view.app, view._delegate = web, frame, app, delegate
+    web.app_view = app
+
+
+_CLASSES: tuple | None = None
+
+
+def _classes() -> tuple:
+    """The Objective-C classes, made once a process (a class name is the process's)."""
+    global _CLASSES
+    if _CLASSES is not None:
+        return _CLASSES
+
+    import AppKit
+    import Foundation
+    import objc
+    import WebKit
+    from objc import super as objc_super
+    from PyObjCTools import AppHelper
+
+    allow, cancel, download = 1, 0, 2  # WKNavigationActionPolicy, WKNavigationResponsePolicy: Allow, Cancel, Download
+
+    class WorkItSiteFrame(AppKit.NSView):
+        def isFlipped(self):
+            return True
+
+    class WorkItSiteWebView(WebKit.WKWebView):
+        app_view = objc.ivar()  # the app's own page, which gets the keyboard back from a refused focus()
+
+        def becomeFirstResponder(self):
+            # The keyboard only on the student's own way in (a click in the page, or Tab into it) while it shows: a
+            # page's focus(), hidden or shown, took the keys typed into the app's own screens (2026-12-03, the
+            # adversarial review).
+            if self.isHiddenOrHasHiddenAncestor() or not _pressed_into(self):
+                # AppKit let go of the app's view before it asked here, so the window holds the keyboard: it goes back
+                # to the app's page, or a refused focus() made Fix here and the code box drop keys (the review).
+                window, back = self.window(), getattr(self, "app_view", None)
+                if window is not None and back is not None:
+                    AppHelper.callAfter(lambda: window.firstResponder() == window and window.makeFirstResponder_(back))
+                return False
+            return objc_super(WorkItSiteWebView, self).becomeFirstResponder()
+
+        def performKeyEquivalent_(self, event):
+            mine = self.window() is not None and isinstance(self.window().firstResponder(), AppKit.NSView) \
+                and self.window().firstResponder().isDescendantOf_(self)
+            if mine and event.modifierFlags() & AppKit.NSEventModifierFlagCommand:
+                key = event.charactersIgnoringModifiers()
+                does = {"r": self.reload_, "[": lambda _: _history(self, -1), "]": lambda _: _history(self, 1)}.get(key)
+                if does and not event.modifierFlags() & (AppKit.NSEventModifierFlagShift | AppKit.NSEventModifierFlagOption):
+                    does(None)
+                    return True
+            return objc_super(WorkItSiteWebView, self).performKeyEquivalent_(event)
+
+    class WorkItSiteDelegate(AppKit.NSObject):
+        # WKScriptMessageHandler: HANDLER's messages. The origin and frame come from WebKit, never from the message.
+        def userContentController_didReceiveScriptMessage_(self, controller, message):
+            try:
+                info = message.frameInfo()
+                text = _json(message.body())
+                if text is None:
+                    self.view._say("refused message", "not a JSON object")
+                    return
+                self.view._message(text, _origin(info), bool(info.isMainFrame()))
+            except Exception:  # a message that broke the reader is a refused one
+                _broke("message")
+
+        # WKNavigationDelegate.
+        def webView_decidePolicyForNavigationAction_decisionHandler_(self, web, action, handler):
+            try:
+                verdict, url = self._verdict(action)
+            except Exception:  # fail closed: a navigation the policy couldn't read loads nothing
+                _broke("navigation policy")
+                handler(cancel)
+                return
+            handler({ALLOW: allow, "download": download}.get(verdict, cancel))
+            if verdict == BROWSER:
+                self.view._outside(url)
+            elif verdict == SIGNED_OUT:
+                self.view._later(self.view.on_signed_out, url)
+
+        @objc.python_method
+        def _verdict(self, action):
+            url = str(action.request().URL().absoluteString() or "")
+            target = action.targetFrame()
+            main = target is None or bool(target.isMainFrame())
+            if action.shouldPerformDownload() and self._may_download(url, action):
+                self.view._say("download asked", url)
+                return "download", url
+            pressed = _pressed(action)
+            source = action.sourceFrame()
+            if main and source is not None and not bool(source.isMainFrame()) \
+                    and not self.view.site.is_origin(*_origin(source)) and not pressed:
+                # Another site's frame moved the page with no press: to the sign-in it hid the website, to /auto-apply
+                # it switched the window to the Queue (2026-12-03, the adversarial review).
+                self.view._say("refused", f"a move by a frame of another site, with no press: {url}")
+                return REFUSE, url
+            hand_over = self.view._hand_over is not None and url == self.view._hand_over
+            if hand_over:
+                self.view._hand_over = None  # once
+            verdict = decide(url, self.view.site, main, self.view.catch, hand_over)
+            if verdict == BROWSER and not pressed:
+                # A page sent the student's browser anywhere, on a timer, with no press (the adversarial review).
+                self.view._say("refused", f"the browser, with no press: {url}")
+                return REFUSE, url
+            if verdict != ALLOW or not main:
+                self.view._say(verdict if verdict != ALLOW else "frame", url)
+            return verdict, url
+
+        @objc.python_method
+        def _may_download(self, url, action):
+            """A download the website's own page asked for (a link with `download`, a blob it made): never a data:
+            file, which saved "Open Me.command" (the adversarial review), nor another site's."""
+            source = action.sourceFrame()
+            return source is not None and self.view.site.is_origin(*_origin(source)) and may_save(url, self.view.site)
+
+        def webView_decidePolicyForNavigationResponse_decisionHandler_(self, web, response, handler):
+            """A backstop: a page from another origin never shows as the page. WebKit asks the action policy again on
+            each redirect, so no test reaches it; tests/test_site_view_webkit.py's redirect is caught there first."""
+            try:
+                url = str(response.response().URL().absoluteString() or "")
+                if response.isForMainFrame() and not self.view.site.owns(url):
+                    self.view._say("refused", f"a page from {url}")
+                    policy = cancel
+                elif not response.canShowMIMEType() or _attachment(response.response()):
+                    policy = download if may_save(url, self.view.site) else cancel
+                else:
+                    policy = allow
+            except Exception:  # fail closed
+                _broke("response policy")
+                policy = cancel
+            handler(policy)
+
+        def webView_navigationAction_didBecomeDownload_(self, web, action, item):
+            item.setDelegate_(self)
+
+        def webView_navigationResponse_didBecomeDownload_(self, web, response, item):
+            item.setDelegate_(self)
+
+        def webViewWebContentProcessDidTerminate_(self, web):
+            self.view._say("crashed", "the page's process ended: loading it again")
+            web.reload_(None)
+
+        def observeValueForKeyPath_ofObject_change_context_(self, path, web, change, context):
+            url = str(web.URL().absoluteString()) if web.URL() else ""
+            if not self.view.site.owns(url):
+                return
+            if decide(url, self.view.site, True, self.view.catch) == SIGNED_OUT:
+                # A move by the website's router (a rail press, a redirect) never reaches the load check above: the
+                # sign-in drew inside the window (2026-12-03, the adversarial review). It is signed out, as a load is.
+                self.view._later(self.view.on_signed_out, url)
+                return
+            parts = urlsplit(url)
+            self.view._later(self.view.on_page, parts.path + (f"?{parts.query}" if parts.query else ""))
+
+        # WKDownloadDelegate: into the Downloads folder, under a name no file there has.
+        def download_decideDestinationUsingResponse_suggestedFilename_completionHandler_(self, item, response,
+                                                                                         name, handler):
+            target = file_name(name, self.view.downloads)
+            self.view._say("download", target.name)
+            handler(Foundation.NSURL.fileURLWithPath_(str(target)))
+
+        def downloadDidFinish_(self, item):
+            self.view._say("downloaded", "done")
+
+        def download_didFailWithError_resumeData_(self, item, error, data):
+            self.view._say("download failed", str(error.localizedDescription()))
+
+        # WKUIDelegate: no new windows; a page of the website's own stays here, another site's goes to the browser.
+        def webView_createWebViewWithConfiguration_forNavigationAction_windowFeatures_(self, web, config, action,
+                                                                                         features):
+            url = str(action.request().URL().absoluteString() or "")
+            verdict = decide(url, self.view.site, True, self.view.catch)
+            self.view._say(f"new window: {verdict}", url)
+            if verdict == ALLOW:
+                # Moved by the page itself, in WebKit's client world, never loaded by the app: the app's load says
+                # "Sec-Fetch-Site: none", which the hand-over takes for the app's own (the adversarial review).
+                web.evaluateJavaScript_inFrame_inContentWorld_completionHandler_(
+                    f"location.assign({json.dumps(url)}), true", None, WebKit.WKContentWorld.defaultClientWorld(), None)
+            elif verdict == BROWSER:
+                self.view._outside(url)
+            elif verdict == SIGNED_OUT:
+                self.view._later(self.view.on_signed_out, url)
+            # No return: WebKit gets nil, so no new web view (it would take this one's configuration and HANDLER).
+
+        def webView_runOpenPanelWithParameters_initiatedByFrame_completionHandler_(self, web, params, frame, handler):
+            if not self._own(frame):  # only the website's own page may ask for the student's files
+                self.view._say("refused", "a file picker from a frame of another site")
+                handler(None)
+                return
+            self.view._say("file picker", "open")
+            panel = AppKit.NSOpenPanel.openPanel()
+            self.view.panel = panel
+            panel.setAllowsMultipleSelection_(bool(params.allowsMultipleSelection()))
+            panel.setCanChooseDirectories_(bool(params.allowsDirectories()))
+            panel.setCanChooseFiles_(True)
+            panel.beginSheetModalForWindow_completionHandler_(
+                web.window(), lambda answer: handler(panel.URLs() if answer == AppKit.NSModalResponseOK else None))
+
+        # No alert or confirm: each put a sheet over the whole window, in the app's voice, with the page's words, and
+        # one followed another with no press (the adversarial review). No page the window shows uses them.
+        def webView_runJavaScriptAlertPanelWithMessage_initiatedByFrame_completionHandler_(self, web, text, frame,
+                                                                                            handler):
+            self.view._say("refused", "an alert")
+            handler()
+
+        def webView_runJavaScriptConfirmPanelWithMessage_initiatedByFrame_completionHandler_(self, web, text, frame,
+                                                                                              handler):
+            self.view._say("refused", "a confirm")
+            handler(False)
+
+        @objc.python_method
+        def _own(self, frame):
+            """A dialog only from the website's own page: never a frame of another site's, which could fill the
+            window with dialogs."""
+            return bool(frame.isMainFrame()) and self.view.site.is_origin(*_origin(frame))
+
+    _CLASSES = (WorkItSiteFrame, WorkItSiteWebView, WorkItSiteDelegate)
+    return _CLASSES
+
+
+def _broke(where: str) -> None:
+    import traceback
+
+    print(f"site view: {where} failed, refused:\n{traceback.format_exc()}", flush=True)
+
+
+def _origin(frame_info) -> tuple[str, str, int]:
+    """A frame's origin as WebKit has it (WKFrameInfo.securityOrigin): scheme, host, port (0 for the default)."""
+    origin = frame_info.securityOrigin()
+    return str(origin.protocol() or ""), str(origin.host() or ""), int(origin.port())
+
+
+def _json(body) -> str | None:
+    """A message's body as JSON, or None when it is no object or array WebKit can write as JSON (a string, a number,
+    a Date, NaN)."""
+    import Foundation
+
+    if not Foundation.NSJSONSerialization.isValidJSONObject_(body):
+        return None
+    data, _ = Foundation.NSJSONSerialization.dataWithJSONObject_options_error_(body, 0, None)
+    return bytes(data).decode("utf-8") if data is not None else None
+
+
+def _attachment(response) -> bool:
+    headers = response.allHeaderFields() if hasattr(response, "allHeaderFields") else {}
+    value = next((str(v) for k, v in dict(headers or {}).items() if str(k).lower() == "content-disposition"), "")
+    return value.lower().startswith("attachment")
+
+
+def _pressed(action) -> bool:
+    """A navigation the student started, as WebKit marks it (`_isUserInitiated`). Never the link type alone: a page's
+    own `a.click()` is a link activation too, and opened another site in the browser with no press (2026-12-03, the
+    adversarial review). A WebKit without the mark has no press: nothing leaves for the browser, which fails safe."""
+    user = getattr(action, "_isUserInitiated", None)
+    try:
+        return bool(user()) if user is not None else False
+    except Exception:  # an answer this WebKit can't give is no press
+        return False
+
+
+def _pressed_into(view) -> bool:
+    """The event now being handled is the student's way into `view`: a mouse press inside it, or Tab."""
+    import AppKit
+
+    event = AppKit.NSApp.currentEvent()
+    if event is None or event.window() != view.window():
+        return False
+    kind = event.type()
+    if kind in (AppKit.NSEventTypeLeftMouseDown, AppKit.NSEventTypeRightMouseDown, AppKit.NSEventTypeOtherMouseDown):
+        return AppKit.NSPointInRect(view.convertPoint_fromView_(event.locationInWindow(), None), view.bounds())
+    return kind == AppKit.NSEventTypeKeyDown and event.keyCode() == 48  # Tab

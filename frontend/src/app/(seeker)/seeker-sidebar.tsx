@@ -1,19 +1,10 @@
 "use client";
 
-import {
-  BriefcaseIcon,
-  CalendarDotsIcon,
-  FileTextIcon,
-  ListChecksIcon,
-  HouseIcon,
-  StackIcon,
-  TrayIcon,
-  UserCircleIcon,
-} from "@phosphor-icons/react/ssr";
-import { LightningRoundedIcon } from "@/components/custom-icons";
 import type { ReactNode } from "react";
 
 import { AppSidebar, type SidebarNavGroup } from "@/components/app-sidebar";
+
+import { seekerRail } from "../../shared-ui/shell.tsx";
 
 import { CALENDAR_LIVE } from "./calendar/live";
 import { INBOX_LIVE } from "./inbox/live";
@@ -76,6 +67,9 @@ import { INBOX_LIVE } from "./inbox/live";
  * switcher (Resumes & Experiences) until KAN-766, and two rows again since,
  * with cover letters joining the resumes.
  *
+ * The rows themselves are `seekerRail` in ../../shared-ui/shell.tsx, so
+ * WorkIt Auto Apply's window draws the same rail (KAN-944, D36).
+ *
  * One set of names (2026-11-05): Tracker, Experiences, Documents and
  * Profile on the rail and on the phone's sheet alike. They were the rail's
  * short names, beside "Applications Tracker", "Resumes & Experiences" and
@@ -83,35 +77,7 @@ import { INBOX_LIVE } from "./inbox/live";
  * confusing. The bar's title, page titles, Back links and breadcrumbs use
  * the same names.
  */
-const GROUPS: SidebarNavGroup[] = [
-  {
-    // No caption: with one group there is nothing to tell it apart from.
-    items: [
-      { href: "/home", label: "Home", Icon: HouseIcon },
-      // /search is the Jobs page's search, in its frame (KAN-917): a search
-      // left no row lit, and the row lit again on the first result opened.
-      { href: "/jobs", also: ["/search"], label: "Jobs", Icon: BriefcaseIcon },
-      { href: "/auto-apply", label: "Auto Apply", Icon: LightningRoundedIcon },
-      { href: "/applications", label: "Tracker", Icon: ListChecksIcon },
-      // KAN-766: Experiences is the source every resume, match and answer
-      // reads, so it has its own row, before the documents made from it.
-      // Documents holds the resumes and cover letters, as tabs. The two
-      // shared one row (Resumes & Experiences) from KAN-249 until then.
-      { href: "/experiences", label: "Experiences", Icon: StackIcon },
-      { href: "/resumes", also: ["/cover-letters"], label: "Documents", Icon: FileTextIcon },
-      // KAN-413: replies to applications, after the tools that send them.
-      // No count badge: one was built and taken out as out of place.
-      // Archived with the Inbox until WorkIt has a source of emails
-      // (KAN-428, ./inbox/live.ts).
-      ...(INBOX_LIVE ? [{ href: "/inbox", label: "Inbox", Icon: TrayIcon }] : []),
-      // Back since KAN-413: interviews, assessments and offers are stored.
-      // Greyed out (2026-11-02) while it does not work, then taken off the
-      // rail (2026-11-09, CALENDAR_LIVE) until it does.
-      ...(CALENDAR_LIVE ? [{ href: "/calendar", label: "Calendar", Icon: CalendarDotsIcon }] : []),
-      { href: "/profile", label: "Profile", Icon: UserCircleIcon },
-    ],
-  },
-];
+const GROUPS: SidebarNavGroup[] = seekerRail({ inbox: INBOX_LIVE, calendar: CALENDAR_LIVE });
 
 /**
  * The seeker's rail. It had a Setup ring at its foot (the profile strength

@@ -48,6 +48,13 @@ RETENTION: tuple[Rule, ...] = (
     # The desktop app's one-time sign-in codes (KAN-723) live 5 minutes, and
     # each new sign-in deletes those over an hour old; this catches the rest.
     Rule("app_sign_ins", "created_at", 1),
+    # Its web view's hand-over codes (D36) live 60 seconds, and each new one
+    # deletes those over an hour old; this catches the rest.
+    Rule("web_view_codes", "created_at", 1),
+    # app_sessions has no rule on purpose: a row names a Supabase session
+    # WorkIt made (an id, its account and who holds it, no content) and
+    # lives as long as that session, which has no end date; deleting it
+    # would make the app sign in again. It goes with the account.
     # Uninstall survey answers (KAN-471), which name no account: 1 year.
     Rule("uninstall_answers", "created_at", 365),
     # The notice send log (KAN-483), an address per campaign with no account

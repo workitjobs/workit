@@ -8,12 +8,12 @@ import {
   WarningIcon,
 } from "@phosphor-icons/react/ssr";
 import Link from "@/components/intent-link";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState, type ComponentType, type ReactNode } from "react";
 
 import { ClickableRow } from "@/components/clickable-row";
 import { CompanyLogo } from "@/components/company-logo";
 import { PlusIcon } from "@/components/icons";
-import { MatchBadge } from "@/components/match-badge";
+import { MATCH_BAND_GLYPH, MatchBadge } from "@/components/match-badge";
 import { Reflow } from "@/components/reflow";
 import { GroupHeadingRow, useFolds } from "@/components/table-group";
 import { PickBox } from "@/components/selection-bar";
@@ -81,14 +81,20 @@ export function canOpen(row: QueueRow): boolean {
   return row.tab == null && !row.closed;
 }
 
-/** The groups in the order the table shows them. A line beside each name
- *  ("Filling now, or waiting for your Submit") was cut as noise (2026-10-29):
- *  the name, the count and the rows' statuses say it. */
-const GROUP_ORDER: { id: QueueGroup; label: string }[] = [
-  { id: "progress", label: "In Progress" },
-  { id: "queued", label: "Queued" },
-  { id: "closed", label: "Posting Closed" },
-];
+/** The groups in the order the table shows them, each with its glyph in its
+ *  colour, which its heading and the Status filter's options draw
+ *  (./queue-filters.tsx; 2026-12-03: the headings drew none, though the
+ *  filter's dropdown did). Posting Closed is ink, never red: red is Rejected
+ *  and Fill Failed, and the Tracker marks a closed posting in ink
+ *  (../applications/closed-saved.tsx). A line beside each name ("Filling
+ *  now, or waiting for your Submit") was cut as noise (2026-10-29): the
+ *  name, the count and the rows' statuses say it. */
+export const GROUP_ORDER: { id: QueueGroup; label: string; Icon: typeof ClockIcon; ink: string }[] =
+  [
+    { id: "progress", label: "In Progress", Icon: PencilLineIcon, ink: "text-advanced" },
+    { id: "queued", label: "Queued", Icon: ClockIcon, ink: "text-ink-meta" },
+    { id: "closed", label: "Posting Closed", Icon: ProhibitIcon, ink: "text-ink" },
+  ];
 
 /** A row's match band, as Group By Match and the Match filter read it
  *  (./queue-filters.tsx): its tier's name (lib/match.ts), or Not Scored. */
@@ -98,8 +104,15 @@ export function matchKey(score: number | null) {
   return score == null ? NOT_SCORED : matchTier(score);
 }
 
-/** One heading's rows; a null label draws no heading (Group By None). */
-type Section = { id: string; label: string | null; rows: QueueRow[] };
+/** One heading's rows; a null label draws no heading (Group By None). A
+ *  status's heading has its glyph and colour. */
+type Section = {
+  id: string;
+  label: string | null;
+  rows: QueueRow[];
+  Icon?: ComponentType<{ className?: string }>;
+  ink?: string;
+};
 
 /** The table's headings and the rows under each, by Group By (Table
  *  Settings, ./queue-layout.ts), each in the queue's order. A group with no
@@ -108,14 +121,17 @@ function sectionsOf(rows: QueueRow[], by: QueueGroupBy): Section[] {
   if (by === "none") return [{ id: "all", label: null, rows }];
   const sections =
     by === "status"
-      ? GROUP_ORDER.map(({ id, label }) => ({
+      ? GROUP_ORDER.map(({ id, label, Icon, ink }) => ({
           id,
           label,
+          Icon,
+          ink,
           rows: rows.filter((row) => row.group === id),
         }))
       : MATCH_KEYS.map((key) => ({
           id: key,
           label: key,
+          Icon: MATCH_BAND_GLYPH[key],
           rows: rows.filter((row) => matchKey(row.match) === key),
         }));
   return sections.filter((section) => section.rows.length > 0);
@@ -319,7 +335,7 @@ export function QueueTable({
         </TableHeader>
 
         <TableBody>
-          {sectionsOf(rows, groupBy).map(({ id, label, rows: members }) => {
+          {sectionsOf(rows, groupBy).map(({ id, label, rows: members, Icon, ink }) => {
             const open = label == null || !folded.has(id);
             return [
               // The shared heading (components/table-group.tsx); Posting
@@ -329,6 +345,8 @@ export function QueueTable({
                   key={id}
                   colSpan={COLUMNS.length}
                   label={label}
+                  Icon={Icon}
+                  iconClassName={ink}
                   count={members.length}
                   open={open}
                   onToggle={() => fold(id)}

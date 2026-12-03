@@ -1,30 +1,17 @@
-// Find jobs: the website's Jobs page (frontend/src/app/(seeker)/jobs) in the window: its search, filters, orders, cards
-// with the match rail, and Load More through every job, to pick from and start applying in one go.
+// Find jobs: the website's Jobs page (frontend/src/app/(seeker)/jobs) in the window: its search, filters, orders, its
+// two views (Card View's cards with the match rail, and Split View's list beside the open job, job-view.tsx), and Load
+// More through every job, to pick from and start applying in one go.
 // app_window.Bridge.matches reads each page; a pick starts a run of its link, as a ticked queued job does.
-import {
-  ArrowSquareOutIcon,
-  BuildingOfficeIcon,
-  CalendarBlankIcon,
-  CheckIcon,
-  CircleNotchIcon,
-  ClockIcon,
-  ClockUserIcon,
-  LightningIcon,
-  MagnifyingGlassIcon,
-  MapPinIcon,
-  MoneyIcon,
-  PlusIcon,
-  StepsIcon,
-  WarningCircleIcon,
-  XIcon,
-} from "@phosphor-icons/react";
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowSquareOutIcon, FileArrowUpIcon, LightningIcon, ListBulletsIcon, MagnifyingGlassIcon, PlusIcon, RowsIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
+import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 
-import type { App, Filters, Match, MatchPage, Sort } from "./bridge.ts";
-import { FilterRow, STYLE_ICON } from "./find-filters.tsx";
-import { ago, facts, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, stageMark, STEPS, tier, topPicks, type List, type RunStage } from "./find-view.ts";
-import { Button, GLYPH, Logo, cx } from "./ui.tsx";
-import { jobKey, notStarted, STARTING_WAIT, type View } from "./view.ts";
+import type { App, Filters, JobDetail, Match, MatchPage, Sort } from "./bridge.ts";
+import { FilterRow, Segmented } from "./find-filters.tsx";
+import { ago, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, readView, saveView, stageMark, topPicks, type JobsView, type List, type RunStage } from "./find-view.ts";
+import { CompactCard, JobPage, JobPageSkeleton, RailSkeleton, type Tab } from "./job-view.tsx";
+import { Badge, Bone, FactGrid, JobActions, JobGlyphs, MatchTile, PageLink, STARTING, StillLoading } from "./jobs-ui.tsx";
+import { Button, ChromeNotice, cx, Logo } from "./ui.tsx";
+import { jobKey, notStarted, STARTING_WAIT, type View, chromeMissing } from "./view.ts";
 import { said } from "./words.ts";
 
 // What Find jobs last showed: coming back finds the same list, every page of it until it is FRESH_FOR old, with the
@@ -41,17 +28,49 @@ const kept = {
 };
 const firstPage = (page: MatchPage): List => ({ jobs: page.jobs, next: page.jobs.length, more: page.more, emptyBank: page.empty_bank, at: Date.now() });
 
-// How long "Finding jobs that fit you…" shows before the page says the first search is slow.
-const SLOW_MATCHES = 6_000;
+// "Paste a Link or Use Your Queue" and "Add My Top 5" (2026-12-01): hidden till they are drawn to match the website's
+// Jobs page. The queue screen and topPicks stay; true brings both buttons back, at the search row's end, before the
+// view switch (`top` below), since the status row they shared took a 36px gap over the cards on its own.
+const PICK_SHORTCUTS = false;
+
+// The website's Split View has room for the list beside the open job from @4xl of its main column (56rem, 896px, its
+// gutters inside it). The window's column is the window less the 88px rail: 984px of window. Narrower, Split View is the
+// list alone, and a job opens by itself with Back. Asked of the window's width, not a container: a container query's
+// containment made the column the containing block of the pick bar, which is fixed to the window.
+const TWO_PANES = "(min-width: 984px)";
+function useTwoPanes() {
+  const [wide, setWide] = useState(() => matchMedia(TWO_PANES).matches);
+  useEffect(() => {
+    const query = matchMedia(TWO_PANES);
+    const change = () => setWide(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  return wide;
+}
+
+// Each job's page as last read, or why it couldn't be, so a job opened again shows at once while the window's page is
+// loaded. Try Again drops one and reads it again.
+const pages = new Map<string, JobDetail | Error>();
 
 // During a run (`joined`), Start applying adds the picks to it, and the queue's link is gone: the queue starts runs.
 // `open` goes to a job's to-do on home, by its key.
 export function Find({ app, v, open, queue, joined }: { app: App; v: View; open: (key: string) => void; queue?: () => void; joined?: (got: { added?: number; later?: number }) => void }) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const look = () => setScrolled(window.scrollY > 0);
+    look();
+    addEventListener("scroll", look, { passive: true });
+    return () => removeEventListener("scroll", look);
+  }, []);
   // Null until the student's saved preferences are read: the list opens under them, as the website's does.
   const [filters, setFilters] = useState<Filters | null>(kept.filters);
   const [sort, setSort] = useState<Sort>(kept.sort);
   const [q, setQ] = useState(kept.filters?.q?.[0] ?? "");
   const [list, setList] = useState<List | null>(null);
+  // A filter, the order or the search changed and its list is being read: the list drawn stays, dimmed, till it comes
+  // (the website's PendingFeed), rather than jumping to a skeleton or a line of words.
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [tries, setTries] = useState(0);
   const [loading, setLoading] = useState(false); // Load More's page is being read
@@ -60,6 +79,14 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
   const [picked, setPicked] = useState(kept.picked);
   // The stage of each application the student has on WorkIt, by its job's id.
   const [stages, setStages] = useState(kept.stages);
+  // Card View or Split View, kept on this computer as the website keeps it (find-view.ts's readView); the job open in
+  // Split View (none: the list's first beside it, or the list alone on a narrow window), and its tab.
+  const [view, setViewState] = useState<JobsView>(() => readView(() => localStorage));
+  const twoPanes = useTwoPanes();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("overview");
+  const [, setRead] = useState(0); // a job's page read draws again
+  const [pageTries, setPageTries] = useState(0); // Try Again on a job's page
   useEffect(() => void Object.assign(kept, { hidden, picked, stages }), [hidden, picked, stages]);
   useEffect(() => {
     if (filters) app.keep_find?.({ filters, sort, picked: [...picked.values()], hidden: [...hidden] }).catch(() => {});
@@ -118,6 +145,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     if (kept.key !== of) return;
     kept.list = next;
     setList(next);
+    setPending(false);
   };
   useEffect(() => {
     if (!key || !filters) return;
@@ -127,32 +155,26 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     setError("");
     setMoreError(false);
     setLoading(false);
-    setList(had);
+    // A list already drawn stays, dimmed, till this one comes; none yet draws the skeleton.
+    setList((was) => had ?? was);
+    setPending(!had);
     if (had) return;
     app.matches!(filters, sort, 0, PAGE).then(
       (page) => keep(key, firstPage(page)),
-      (e: Error) => live && setError(e.message),
+      (e: Error) => live && (setError(e.message), setPending(false)),
     );
     return () => void (live = false);
   }, [app, key, tries]); // filters and sort are read through key
-  // Scoring the first time takes WorkIt up to a minute (app_window.MATCHES_WAIT): past a few seconds, say so.
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    setSlow(false);
-    if (list || error) return;
-    const t = setTimeout(() => setSlow(true), SLOW_MATCHES);
-    return () => clearTimeout(t);
-  }, [list, error]);
   const run = inRun(v);
   // A job with nothing left to do: over in this run, or saved or applied to anywhere. WorkIt lists it no more.
   const gone = (j: Match) => j.applied || run.over.has(jobKey(j.url)) || leaves(stages[j.id]);
   const shown = (list?.jobs ?? []).filter((j) => !hidden.has(j.id) && !gone(j));
   const ready = [...picked.values()].filter((j) => !run.stages.has(jobKey(j.url)) && !gone(j));
-  // After a page loads, the keyboard goes on from its first job, where the button was.
+  // After a page loads, the keyboard goes on from its first job's title, where the button was.
   const cards = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState("");
   useEffect(() => {
-    if (focus) cards.current?.querySelector<HTMLElement>(`[data-job="${CSS.escape(focus)}"] a`)?.focus();
+    if (focus) cards.current?.querySelector<HTMLElement>(`[data-job="${CSS.escape(focus)}"] h3 :is(a, button)`)?.focus();
   }, [focus]);
   const more = () => {
     if (!list || !filters || !key) return;
@@ -181,6 +203,22 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
         return next;
       }),
     [],
+  );
+  // Saved on WorkIt from this page (the website's bookmark): shown at once, sent through Bridge.save_job, and put back
+  // with a line that says so when WorkIt refuses.
+  const [saved, setSaved] = useState<Set<string>>(() => new Set());
+  const [saveNote, setSaveNote] = useState("");
+  const save = useCallback(
+    (job: Match, on: boolean) => {
+      const flip = (to: boolean) => setSaved((was) => { const next = new Set(was); to ? next.add(job.id) : next.delete(job.id); return next; });
+      flip(on);
+      setSaveNote("");
+      app.save_job?.(job.id, on).then(
+        (got) => got.error && (flip(!on), setSaveNote(got.error)),
+        () => (flip(!on), setSaveNote(on ? "WorkIt couldn't save that job. Try again in a moment." : "WorkIt couldn't take that job out of saved. Try again in a moment.")),
+      );
+    },
+    [app],
   );
   const hide = useCallback((job: Match) => {
     setHidden((was) => new Set(was).add(job.id));
@@ -220,140 +258,345 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       (e: Error) => (setStarting(false), setSent(new Set()), setWhy(e.message)),
     );
   };
+
+  // Split View: the job open beside the list, or alone on a narrow window. A job that left the list since (hidden,
+  // saved, sent) stays open while it is in the list read; with two panes and none picked, the list's first is open.
+  const split = view === "split";
+  const openJob = split ? ((list?.jobs ?? []).find((j) => j.id === openId) ?? (twoPanes ? shown[0] : undefined)) : undefined;
+  const alone = split && !twoPanes && !!openJob;
+  const listScroll = useRef(0); // where a narrow list was, for Back
+  const setView = (next: JobsView) => {
+    setViewState(next);
+    saveView(() => localStorage, next);
+    setOpenId(null);
+  };
+  // Read through a ref, so the memoized cards' handler never goes stale as the window is resized.
+  const panes = useRef(twoPanes);
+  panes.current = twoPanes;
+  const openIt = useCallback((job: Match) => {
+    if (!panes.current) (listScroll.current = window.scrollY), window.scrollTo(0, 0);
+    setOpenId(job.id);
+    setTab("overview");
+  }, []);
+  // Back to the narrow list, where it was, with the keyboard on the job it opened.
+  const back = () => {
+    const from = openId ?? "";
+    setOpenId(null);
+    requestAnimationFrame(() => {
+      window.scrollTo(0, listScroll.current);
+      document.querySelector<HTMLElement>(`[data-job="${CSS.escape(from)}"] h3 button`)?.focus({ preventScroll: true });
+    });
+  };
+  // The open job's page is read once it opens.
+  const openKey = openJob?.id;
+  useEffect(() => {
+    if (!openKey || pages.has(openKey) || !app.job) return;
+    let live = true;
+    const got = (detail: JobDetail | Error) => (pages.set(openKey, detail), live && setRead((n) => n + 1));
+    app.job(openKey).then(got, got);
+    return () => void (live = false);
+  }, [app, openKey, pageTries]);
+  // Each job opens at its top; in the rail, the open job is brought into view by the rail's own scroll (scrollIntoView
+  // would move the window too), only as the job changes or the list lands, not on each Load More.
+  const pane = useRef<HTMLDivElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    pane.current?.scrollTo(0, 0);
+    const box = rail.current;
+    const row = box?.querySelector<HTMLElement>("[data-open]");
+    if (!box || !row) return;
+    const at = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    if (at < box.scrollTop || at + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = at - box.clientHeight / 3;
+  }, [openKey, !!list]);
+  const stageOf = (job: Match) => run.stages.get(jobKey(job.url)) ?? (sent.has(job.url) ? STARTING : undefined);
+  const jobProps = (job: Match) => ({
+    job,
+    picked: picked.has(job.url),
+    stage: stageOf(job),
+    mark: stageMark(stages[job.id]),
+    saved: saved.has(job.id) || stages[job.id] === "saved",
+    save: app.save_job ? save : undefined,
+    hide,
+    toggle,
+    open,
+  });
+
   const showHidden = (
     <Button tone="link" size="sm" onClick={() => setHidden(new Set())}>
       {hid === 1 ? "Show the job you hid" : `Show the ${hid} jobs you hid`}
     </Button>
   );
-  return (
-    <div className="pb-24" onClickCapture={(e) => (e.target as Element).closest("a[target=_blank]") && (away.current = true)}>
-      {/* The search and filters stay in reach while the list scrolls under them, below the window's own header. */}
-      <div className="sticky top-(--bar) z-5 -mx-6 bg-app px-6 pt-3 pb-2">
-        <div className="flex items-center gap-2.5">
-          <label className="flex h-10 flex-1 items-center gap-2 rounded-full border border-border-surface bg-panel px-4 text-ink-meta focus-within:border-brand">
-            <MagnifyingGlassIcon className="size-4" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} placeholder="Search jobs or companies" aria-label="Search jobs" className="flex-1 bg-transparent text-ink outline-none!" />
-          </label>
-          {queue && (
-            <Button tone="quiet" className="h-10 px-3" onClick={queue}>
-              Your queue · paste a link
+  const busy = (className?: string) => cx("transition-opacity duration-150", pending && "pointer-events-none opacity-50", className);
+  // A long wait says it is still working (the website's StillLoading), over the skeleton or the dimmed list.
+  const late = (className?: string) => (!list || pending) && !error && <StillLoading key={`${key}:${tries}`} match={sort === "match"} className={className} />;
+  const failed = error && (
+    <div role="alert" className="flex flex-col items-center gap-3 rounded-card border border-border bg-panel px-4 py-6 text-center text-ink-meta">
+      {error}
+      <Button onClick={() => setTries(tries + 1)}>Try Again</Button>
+    </div>
+  );
+  const nothing = list && !shown.length && !list.more && (
+    <div className={busy("flex flex-col items-center gap-3 rounded-card border border-border bg-panel px-4 py-8 text-center text-ink-meta")}>
+      {list.jobs.length ? "That's every job here: the rest are hidden, saved or applied to." : picksOn(filters!) || filters!.q?.length ? "No jobs match these filters. Loosen one, or clear them all." : "No jobs yet. New jobs land here as companies post them."}
+      {(picksOn(filters!) > 0 || !!filters!.q?.length) && <Button onClick={() => (setQ(""), setFilters(NO_FILTERS))}>Clear Filters</Button>}
+      {hid > 0 && showHidden}
+    </div>
+  );
+  // What the list is: a search's results, the student's best matches, or the newest jobs (jobs-rail.tsx's listTitle).
+  const title = filters?.q?.length ? "Search Results" : sort === "match" && !list?.emptyBank ? "Best Matches" : "Newest Jobs";
+
+  // The website's JobsTopRow and filter row (feed-header.tsx): the search at the left, the view at the right end.
+  const header = (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <label className="flex h-10 max-w-80 min-w-48 flex-1 items-center gap-2 rounded-full border border-border-surface bg-panel px-4 text-ink-meta focus-within:border-brand">
+          <MagnifyingGlassIcon className="size-4" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} placeholder="Search jobs or companies" aria-label="Search jobs" className="min-w-0 flex-1 bg-transparent text-ink outline-none!" />
+        </label>
+        <div className="flex items-center gap-2">
+          {/* The window's own ways to pick, which the website's page has no need of: the queue and a pasted link (the
+              queue screen), and the five best jobs at once. Off for now (PICK_SHORTCUTS); turned back on, they sit
+              here, before the view switch. */}
+          {PICK_SHORTCUTS && queue && (
+            <Button size="sm" onClick={queue}>
+              <PlusIcon className="size-4" /> Paste a Link or Use Your Queue
             </Button>
           )}
+          {PICK_SHORTCUTS && top.length > 0 && (
+            <Button size="sm" onClick={() => setPicked(new Map([...picked, ...top.map((j): [string, Match] => [j.url, j])]))}>
+              <LightningIcon className="size-4" /> Add My Top 5
+            </Button>
+          )}
+          <ViewSwitch view={view} twoPanes={twoPanes} set={setView} />
         </div>
-        <FilterRow app={app} filters={filters ?? NO_FILTERS} set={setFilters} sort={sort} setSort={setSort} />
       </div>
-      {why && (
-        <p role="alert" className="mb-3 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
-          {why}
+      <FilterRow app={app} filters={filters ?? NO_FILTERS} set={setFilters} sort={sort} setSort={setSort} />
+    </>
+  );
+  const notices = (
+    <>
+      {why &&
+        (chromeMissing(why) ? (
+          <ChromeNotice line={why} className="mb-3" />
+        ) : (
+          <p role="alert" className="mb-3 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
+            {why}
+          </p>
+        ))}
+      {list?.emptyBank && <BankPrompt app={app} />}
+      {saveNote && (
+        <p role="alert" className="mb-2 text-ink-meta">
+          {saveNote}
         </p>
       )}
-      {list?.emptyBank && (
-        <p className="mb-3 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
-          You have no experiences on WorkIt yet, so WorkIt can't match jobs to you. Add them on WorkIt first. Until then, these are the newest jobs.
-        </p>
-      )}
-      {(!list || shown.length > 0) && !error && (
-        <div className="mb-2 flex min-h-8 items-center justify-between text-ink-meta">
-          <span role="status">{!list && (!slow ? "Finding jobs that fit you…" : sort === "match" ? "Still scoring jobs against your experience. The first search can take up to a minute." : "Still reading the newest jobs.")}</span>
-          {top.length > 0 && (
-            <Button tone="link" size="sm" className="-mr-3" onClick={() => setPicked(new Map([...picked, ...top.map((j): [string, Match] => [j.url, j])]))}>
-              <LightningIcon className="size-4" /> Add my top 5
-            </Button>
-          )}
-        </div>
-      )}
-      {error ? (
-        <div role="alert" className="flex flex-col items-center gap-3 rounded-card border border-border bg-panel px-4 py-6 text-center text-ink-meta">
-          {error}
-          <Button onClick={() => setTries(tries + 1)}>Try Again</Button>
-        </div>
-      ) : !list ? (
-        [0, 1, 2].map((i) => <div key={i} className="mb-3 h-52 animate-pulse rounded-card border border-border bg-panel" />)
-      ) : !shown.length && !list.more ? (
-        <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-panel px-4 py-8 text-center text-ink-meta">
-          {list.jobs.length ? "That's every job here: the rest are hidden, saved or applied to." : picksOn(filters!) || filters!.q?.length ? "No jobs match these filters. Loosen one, or clear them all." : "No jobs yet. New jobs land here as companies post them."}
-          {(picksOn(filters!) > 0 || !!filters!.q?.length) && <Button onClick={() => (setQ(""), setFilters(NO_FILTERS))}>Clear Filters</Button>}
-          {hid > 0 && showHidden}
-        </div>
-      ) : (
+    </>
+  );
+  const pickBar = ready.length > 0 && (
+    <div className="rise fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[min(46rem,calc(100%-2rem))] items-center gap-3 rounded-shell bg-ink py-2.5 pr-2.5 pl-4 text-on-brand shadow-lift">
+      <span className="flex">
+        {ready.slice(0, 4).map((j, i) => (
+          <span key={j.url} className={cx("rounded-control bg-panel ring-2 ring-panel", i > 0 && "-ml-1.5")}>
+            <Logo company={j.company ?? ""} src={j} size="sm" />
+          </span>
+        ))}
+      </span>
+      <span className="min-w-0 text-detail text-ink-faint">
+        <b className="block text-body text-on-brand">{ready.length === 1 ? "1 job ready" : `${ready.length} jobs ready`}</b>
+        We fill them out. You check each one and press Submit.
+      </span>
+      <button className="ml-auto h-11 cursor-pointer rounded-control px-4 font-medium text-on-brand/80 hover:bg-on-brand/12 hover:text-on-brand" onClick={() => setPicked(new Map())}>
+        Clear
+      </button>
+      <Button tone="primary" size="lg" disabled={starting} onClick={start}>
+        <LightningIcon className="size-4" />
+        {starting ? (joined ? "Adding…" : "Starting…") : joined ? "Add to this run" : "Start applying"}
+      </Button>
+    </div>
+  );
+  const leaving = (e: MouseEvent) => (e.target as Element).closest("a[target=_blank]") && (away.current = true);
+  // The Split View's list: each job a compact card that opens it. Beside the job, each card is edged on its own; alone,
+  // the rows share one white card (KAN-558).
+  const railList = (framed: boolean) => (
+    <>
+      <div ref={cards} role="list" aria-label="Jobs" className={framed ? "flex flex-col gap-2 px-3 pt-3" : "divide-y divide-border-subtle overflow-hidden rounded-card border border-border-surface bg-panel"}>
+        {shown.map((job) => {
+          const { toggle: _, open: __, ...card } = jobProps(job);
+          return (
+            <div role="listitem" key={job.id}>
+              <CompactCard {...card} current={!!openJob && job.id === openJob.id} framed={framed} openJob={openIt} />
+            </div>
+          );
+        })}
+      </div>
+      <div className={cx("mt-3 flex flex-col items-stretch gap-2 text-center text-ink-meta", framed && "px-3")}>
+        {list?.more && (
+          <Button size="sm" disabled={loading} onClick={more}>
+            {loading ? "Loading…" : moreError ? "Try Again" : "Load More Jobs"}
+          </Button>
+        )}
+        {moreError && <p role="alert">Couldn't load more jobs. Try again in a moment.</p>}
+        {hid > 0 && showHidden}
+      </div>
+    </>
+  );
+  const listHead = (className: string) => (
+    <div className={className}>
+      {list ? (
         <>
-          <div ref={cards} role="list" aria-label="Jobs" className="flex flex-col gap-3">
-            {shown.map((job) => (
-              <Card
-                key={job.id}
-                job={job}
-                picked={picked.has(job.url)}
-                stage={run.stages.get(jobKey(job.url)) ?? (sent.has(job.url) ? STARTING : undefined)}
-                mark={stageMark(stages[job.id])}
-                toggle={toggle}
-                hide={hide}
-                open={open}
-              />
-            ))}
-          </div>
-          <div className="mt-6 flex flex-col items-center gap-2 text-ink-meta">
-            {list.more ? (
-              <Button disabled={loading} onClick={more}>
-                {loading ? "Loading…" : moreError ? "Try Again" : "Load More Jobs"}
-              </Button>
-            ) : sort === "match" && !list.emptyBank ? (
-              // Best Match scores the jobs nearest the student's experience (the API's CANDIDATES), not every one.
-              <>
-                <p>Those are your best matches.</p>
-                <Button onClick={() => setSort("newest")}>See Every Job, Newest First</Button>
-              </>
-            ) : (
-              <p>That's every job that matches.</p>
-            )}
-            {moreError && <p role="alert">Couldn't load more jobs. Try again in a moment.</p>}
-            {hid > 0 && showHidden}
+          <h2 className="text-body font-semibold text-ink">{title}</h2>
+          <div className="mt-0.5 text-meta text-ink-meta">
+            {shown.length} {shown.length === 1 ? "job" : "jobs"}
+            {list.more ? " loaded" : ""}
           </div>
         </>
-      )}
-      {ready.length > 0 && (
-        <div className="rise fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[min(46rem,calc(100%-2rem))] items-center gap-3 rounded-shell bg-ink py-2.5 pr-2.5 pl-4 text-on-brand shadow-lift">
-          <span className="flex">
-            {ready.slice(0, 4).map((j, i) => (
-              <span key={j.url} className={cx("rounded-control bg-panel ring-2 ring-panel", i > 0 && "-ml-1.5")}>
-                <Logo company={j.company ?? ""} src={j} size="sm" />
-              </span>
-            ))}
-          </span>
-          <span className="min-w-0 text-detail text-ink-faint">
-            <b className="block text-body text-on-brand">{ready.length === 1 ? "1 job ready" : `${ready.length} jobs ready`}</b>
-            We fill them out. You check each one and press Submit.
-          </span>
-          <button className="ml-auto h-11 cursor-pointer rounded-control px-4 font-medium text-on-brand/80 hover:bg-on-brand/12 hover:text-on-brand" onClick={() => setPicked(new Map())}>
-            Clear
-          </button>
-          <Button tone="primary" size="lg" disabled={starting} onClick={start}>
-            <LightningIcon className="size-4" />
-            {starting ? (joined ? "Adding…" : "Starting…") : joined ? "Add to this run" : "Start applying"}
-          </Button>
+      ) : (
+        // The title's and the count's lines, as bars over the list's own.
+        <div aria-hidden>
+          <div className="flex h-5 items-center">
+            <Bone className="h-3.5 w-24" />
+          </div>
+          <div className="mt-0.5 flex h-3.75 items-center">
+            <Bone className="h-2.5 w-14" />
+          </div>
         </div>
       )}
     </div>
+  );
+
+  // A narrow window's Split View, a job open: the job alone, with Back to the list.
+  if (alone && openJob)
+    return (
+      <div className="pb-24" onClickCapture={leaving}>
+        <JobPage {...jobProps(openJob)} detail={pages.get(openJob.id)} tab={tab} setTab={setTab} back={back} split={false} retry={() => (pages.delete(openJob.id), setPageTries((n) => n + 1))} />
+        {pickBar}
+      </div>
+    );
+
+  // Split View with room for two panes (jobs-rail.tsx): the header over one panel to the window's foot, the list down
+  // its left and the open job beside it, each scrolling on its own. The frame is held to the height under the shell's
+  // top bar (--top-bar; the page under it doesn't scroll), and each pane's height is its box's, set by `absolute inset-0`, never a
+  // flex basis of 0 in a column: WebKit, which draws the app, gave such a child no height at all (All Filters,
+  // 2026-12-01). -mt-3 and -mb-16 take back <main>'s own padding above and below Find (`data-fills-window` marks the
+  // page that fills the window).
+  if (split && twoPanes)
+    return (
+      <div data-fills-window className="sticky top-(--top-bar) -mt-3 -mb-16 flex h-[calc(100dvh-var(--top-bar))] flex-col pt-3" onClickCapture={leaving}>
+        <div className="shrink-0 pb-3">
+          {header}
+          {notices}
+        </div>
+        {failed || nothing || (
+          <div className="relative min-h-0 flex-auto">
+            <div aria-busy={pending} className={busy("absolute inset-0 flex overflow-hidden rounded-t-card border border-b-0 border-border-surface bg-panel")}>
+              <aside aria-label="Jobs list" className="flex w-[clamp(20rem,calc(100%-48rem),34rem)] shrink-0 flex-col border-r border-border-surface">
+                {/* The job's action bar's height, so the heading lines up with the bar beside it. */}
+                {listHead("flex h-15 shrink-0 flex-col justify-center px-4")}
+                <div className="relative min-h-0 flex-auto">
+                  <div ref={rail} className={cx("absolute inset-0 overflow-y-auto overscroll-none [scrollbar-width:none]", ready.length ? "pb-24" : "pb-4")}>
+                    {late("px-4 pt-3")}
+                    {list ? railList(true) : <RailSkeleton framed />}
+                  </div>
+                </div>
+              </aside>
+              <div ref={pane} className={cx("relative min-w-0 flex-1 overflow-y-auto overscroll-none px-4", ready.length ? "pb-24" : "pb-6")}>
+                {openJob ? <JobPage {...jobProps(openJob)} detail={pages.get(openJob.id)} tab={tab} setTab={setTab} split retry={() => (pages.delete(openJob.id), setPageTries((n) => n + 1))} /> : <JobPageSkeleton />}
+              </div>
+            </div>
+          </div>
+        )}
+        {pickBar}
+      </div>
+    );
+
+  return (
+    <div className="pb-24" onClickCapture={leaving}>
+      {/* The search and filters stay in reach while the list scrolls under them, below the window's own header. */}
+      {/* A hairline marks it once the list scrolls under it, as the website's feed header (feed-header.tsx): gone at
+          rest, where the list starts below it anyway. */}
+      <div className={cx("sticky top-(--top-bar) z-5 -mx-6 bg-app px-6 pt-3 pb-4 transition-shadow", scrolled && "shadow-[0_1px_0_var(--color-border)]")}>{header}</div>
+      {notices}
+      {/* No status row: while a list is read the skeleton (or the list before it, dimmed) holds its place, and only a
+          long wait adds a line over it. */}
+      {late("mb-3")}
+      {failed ||
+        (!list ? (
+          split ? (
+            <RailSkeleton framed={false} />
+          ) : (
+            <CardsSkeleton />
+          )
+        ) : (
+          nothing ||
+          (split ? (
+            // A narrow window's Split View: the list alone (jobs-rail.tsx below @4xl/main); a job opens by itself.
+            <div aria-busy={pending} className={busy()}>
+              {listHead("pt-1 pb-3")}
+              {railList(false)}
+            </div>
+          ) : (
+            <div aria-busy={pending} className={busy()}>
+              <div ref={cards} role="list" aria-label="Jobs" className="flex flex-col gap-3">
+                {shown.map((job) => (
+                  <Card key={job.id} {...jobProps(job)} />
+                ))}
+              </div>
+              <div className="mt-6 flex flex-col items-center gap-2 text-ink-meta">
+                {list.more ? (
+                  <Button disabled={loading} onClick={more}>
+                    {loading ? "Loading…" : moreError ? "Try Again" : "Load More Jobs"}
+                  </Button>
+                ) : sort === "match" && !list.emptyBank ? (
+                  // Best Match scores the jobs nearest the student's experience (the API's CANDIDATES), not every one.
+                  <>
+                    <p>Those are your best matches.</p>
+                    <Button onClick={() => setSort("newest")}>See Every Job, Newest First</Button>
+                  </>
+                ) : (
+                  <p>That's every job that matches.</p>
+                )}
+                {moreError && <p role="alert">Couldn't load more jobs. Try again in a moment.</p>}
+                {hid > 0 && showHidden}
+              </div>
+            </div>
+          ))
+        ))}
+      {pickBar}
+    </div>
+  );
+}
+
+// The website's view switch (view-switch.tsx) at the search row's right end: two glyphs named by their tooltips, Card
+// View (rows) and Split View (a sidebar), on the website's segmented track. Where there is no room for two panes, Split
+// View is the list alone, drawn as a list's glyph under the same name, as the website's is.
+function ViewSwitch({ view, twoPanes, set }: { view: JobsView; twoPanes: boolean; set: (view: JobsView) => void }) {
+  return (
+    <Segmented
+      label="View"
+      value={view}
+      pick={(next) => set(next as JobsView)}
+      options={[
+        { value: "cards", name: "Card View", label: <RowsIcon aria-hidden className="size-4" /> },
+        { value: "split", name: "Split View", label: twoPanes ? <SidebarSimpleIcon aria-hidden className="size-4" /> : <ListBulletsIcon aria-hidden className="size-4" /> },
+      ]}
+    />
   );
 }
 
 // `stage`: where this run is with it, when it has it. `mark`: else what WorkIt has of it already ("In your queue", "Needs
 // you", "Skipped"), or "".
-type CardProps = { job: Match; picked: boolean; stage?: RunStage; mark: string; toggle: (job: Match) => void; hide: (job: Match) => void; open: (key: string) => void };
+type CardProps = { job: Match; picked: boolean; stage?: RunStage; mark: string; saved: boolean; save?: (job: Match, on: boolean) => void; toggle: (job: Match) => void; hide: (job: Match) => void; open: (key: string) => void };
 
-// Handed to a run that hasn't shown its stage yet, and how long after its answer that may take (the state comes each
-// second).
-const STARTING: RunStage = { words: "Starting", step: 1, tone: "working" };
+// How long after a run's answer it may take to show a job's stage (the state comes each second).
 const STAGE_COMES = 3_000;
 
 // Drawn again only when what it shows changes. The state comes each second with a new stage of the same words, and
 // what its buttons do never changes.
 const same = (a: CardProps, b: CardProps) =>
-  a.job === b.job && a.picked === b.picked && a.mark === b.mark && JSON.stringify(a.stage) === JSON.stringify(b.stage);
+  a.job === b.job && a.picked === b.picked && a.mark === b.mark && a.saved === b.saved && JSON.stringify(a.stage) === JSON.stringify(b.stage);
 
 // One job, as the website's card. A press anywhere on one Auto Apply fills picks it; one it can't fill, or one this
 // run has, is not picked.
-const Card = memo(function Card({ job, picked, stage, mark, toggle, hide, open }: CardProps) {
-  const f = facts(job);
+const Card = memo(function Card({ job, picked, stage, mark, saved, save, toggle, hide, open }: CardProps) {
   const picks = job.auto_apply && !stage;
   return (
     <article
@@ -382,142 +625,91 @@ const Card = memo(function Card({ job, picked, stage, mark, toggle, hide, open }
             </h3>
             <div className="truncate text-body">{job.company}</div>
           </div>
-          <button title="Not interested" aria-label={`Not interested: ${job.title}`} className={cx(GLYPH, "-mt-1 -mr-1")} onClick={(e) => (e.stopPropagation(), hide(job))}>
-            <XIcon className="size-4" />
-          </button>
+          {/* The card's top right, as the website's (listing-card.tsx): Not Interested and Save as bare glyphs, then ⋯. */}
+          <JobGlyphs job={job} saved={saved} save={save} hide={hide} className="-mt-1 -mr-1" />
         </div>
-        <div className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2 border-t border-border pt-3">
-          <Fact icon={<MapPinIcon />} title={f.places.join("\n")}>
-            {f.places.length > 1 ? `${f.places[0]} +${f.places.length - 1} more` : f.places[0]}
-          </Fact>
-          <Fact icon={<ClockUserIcon />}>{f.type}</Fact>
-          <Fact icon={<MoneyIcon />}>{f.pay}</Fact>
-          <Fact icon={<StyleIcon style={job.work_style} />}>{f.style}</Fact>
-          <Fact icon={<StepsIcon />}>{f.level}</Fact>
-          <Fact icon={<CalendarBlankIcon />}>{f.start}</Fact>
-        </div>
+        <FactGrid job={job} className="mt-3 border-t border-border pt-3" />
         <div className="mt-auto pt-3">
           <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
-            {stage && <Stage stage={stage} />}
-            <PageLink job={job} className={LINK}>
-              View Job <ArrowSquareOutIcon className="size-4" />
-            </PageLink>
-            {stage ? (
-              stage.key !== undefined && (
-                <Button tone={stage.tone === "stopped" ? "secondary" : "primary"} onClick={() => open(stage.key!)}>
-                  {stage.tone === "ready" ? "Review and submit" : stage.tone === "stopped" ? "See why" : "See what it needs"}
-                </Button>
-              )
-            ) : job.auto_apply ? (
-              <Button tone={picked ? "secondary" : "primary"} aria-pressed={picked} className={cx(picked && "border-positive/40 bg-positive-tint text-positive-ink hover:bg-positive-tint")}>
-                {picked ? <CheckIcon className="size-4" /> : <PlusIcon className="size-4" />}
-                {picked ? "Added" : "Add to Auto Apply"}
-              </Button>
-            ) : (
-              <a href={job.url} target="_blank" rel="noreferrer noopener" className={LINK}>
-                Apply Now <ArrowSquareOutIcon className="size-4" />
-              </a>
-            )}
+            <JobActions job={job} picked={picked} stage={stage} toggle={toggle} open={open} />
           </div>
         </div>
       </div>
-      <aside aria-label="Why this matches" className="flex w-60 shrink-0 p-2">
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-card bg-well px-4 py-3">
-          <Ring score={job.match ?? null} />
-          {job.match == null ? (
-            <p className="text-note font-semibold text-ink-meta">No score yet</p>
-          ) : (
-            <>
-              <p className="font-semibold">{tier(job.match).label}</p>
-              <ul className="mt-1 flex w-fit max-w-full flex-col gap-1.5">
-                {job.highlights?.map((h) => (
-                  <li key={h.text} className="flex items-start gap-1.5">
-                    <span className="sr-only">{h.met ? "In your favour:" : "Worth weighing:"}</span>
-                    <span aria-hidden className="mt-0.5 grid size-4 shrink-0 place-items-center">
-                      {h.met ? <CheckIcon className="size-4 text-positive-ink" /> : <span className="size-1.5 rounded-full bg-ink-faint" />}
-                    </span>
-                    <span title={h.detail ?? h.text} className={cx("line-clamp-2 text-label", h.met ? "text-ink" : "text-ink-muted")}>
-                      {h.text}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      </aside>
+      <MatchTile job={job} className="w-60 p-2" />
     </article>
   );
 }, same);
 
-const STAGE_TEXT = { waiting: "text-ink-meta", working: "text-brand-ink", needs: "text-warning-deep", ready: "text-positive-ink", stopped: "text-warning-deep" };
-const STAGE_BAR = { waiting: "bg-ink-faint", working: "bg-brand", needs: "bg-warning-fill", ready: "bg-positive", stopped: "bg-ink-faint" };
-
-// Where Apply is with the job: in words, over a bar with a part for each of STEPS.
-function Stage({ stage }: { stage: RunStage }) {
-  const Icon = { waiting: ClockIcon, working: CircleNotchIcon, needs: WarningCircleIcon, ready: CheckIcon, stopped: WarningCircleIcon }[stage.tone];
+// An empty experience bank: WorkIt has nothing to score jobs against, so the list is the newest jobs. Its two ways to
+// fill the bank open on WorkIt, in the student's own browser; back in the window, the list is read again.
+function BankPrompt({ app }: { app: App }) {
+  const go = (page: "resumes" | "experiences") => void app.open_workit?.(page).catch(() => {});
   return (
-    <span role="status" title={stage.why} className="mr-auto min-w-0">
-      <span className={cx("flex items-center gap-1.5 text-label font-semibold", STAGE_TEXT[stage.tone])}>
-        <Icon aria-hidden className={cx("size-4 shrink-0", stage.tone === "working" && "animate-spin motion-reduce:animate-none")} />
-        <span className="truncate">{stage.words}</span>
-      </span>
-      <span aria-hidden className="mt-1.5 flex gap-1">
-        {STEPS.map((name, i) => (
-          <span key={name} title={name} className={cx("h-1 w-9 rounded-full", i < stage.step ? STAGE_BAR[stage.tone] : "bg-border")} />
-        ))}
-      </span>
-    </span>
-  );
-}
-
-const LINK = "inline-flex h-9 items-center gap-2 rounded-control border border-border-surface bg-panel px-4 font-medium whitespace-nowrap hover:bg-hover";
-
-// The job's own page on WorkIt (its description, Tailor, Save), in the student's browser: pywebview opens a
-// target=_blank there, as on the To-dos page. It never picks the card it is on.
-const PageLink = ({ job, className, children }: { job: Match; className: string; children: ReactNode }) => (
-  <a href={job.page} target="_blank" rel="noreferrer noopener" aria-label={`${job.title} at ${job.company}, on WorkIt`} className={className} onClick={(e) => e.stopPropagation()}>
-    {children}
-  </a>
-);
-
-const Badge = ({ tone, children }: { tone: string; children: ReactNode }) => <span className={cx("flex h-6 items-center gap-1 rounded-full px-2 text-note", tone)}>{children}</span>;
-
-const StyleIcon = ({ style }: { style: Match["work_style"] }) => {
-  const Icon = STYLE_ICON[style ?? ""] ?? BuildingOfficeIcon;
-  return <Icon />;
-};
-
-// A fact the posting doesn't state keeps its place, so each sits in the same column on every card.
-const Fact = ({ icon, title, children }: { icon: ReactNode; title?: string; children?: ReactNode }) =>
-  children ? (
-    <span title={title ?? String(children)} className="flex min-w-0 items-center gap-2 text-body [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-ink-muted">
-      {icon}
-      <span className="truncate">{children}</span>
-    </span>
-  ) : (
-    <span className="h-5" />
-  );
-
-function Ring({ score }: { score: number | null }) {
-  const r = (64 - 5) / 2;
-  const round = 2 * Math.PI * r;
-  return (
-    <span className="relative grid size-22 place-items-center">
-      <svg viewBox="0 0 64 64" aria-hidden className="absolute inset-0 -rotate-90">
-        <circle cx="32" cy="32" r={r} fill="none" stroke="var(--color-border-strong)" strokeWidth="5" />
-        {score != null && <circle cx="32" cy="32" r={r} fill="none" stroke={tier(score).color} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(round * score) / 100} ${round}`} />}
-      </svg>
-      {score == null ? (
-        <span aria-hidden className="text-heading text-ink-faint">
-          –
-        </span>
-      ) : (
-        <span className="text-heading">
-          {score}
-          <small className="text-note font-normal text-ink-meta">%</small>
-        </span>
+    <section aria-labelledby="find-bank" className="mb-3 rounded-card border border-border-surface bg-panel p-4">
+      <h2 id="find-bank" className="text-subtitle">
+        Add Your Experiences
+      </h2>
+      <p className="mt-1 text-ink-meta">You have no experiences on WorkIt yet, so WorkIt can't match jobs to you. Upload a resume to fill them in, or tell WorkIt about one thing you did. Until then, these are the newest jobs.</p>
+      {app.open_workit && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button tone="primary" size="sm" onClick={() => go("resumes")}>
+            <FileArrowUpIcon aria-hidden className="size-4" />
+            Upload a Resume
+            <ArrowSquareOutIcon aria-hidden className="size-3.5" />
+          </Button>
+          <Button size="sm" onClick={() => go("experiences")}>
+            <PlusIcon aria-hidden className="size-4" />
+            Add What You Did
+            <ArrowSquareOutIcon aria-hidden className="size-3.5" />
+          </Button>
+        </div>
       )}
-    </span>
+    </section>
   );
 }
+
+// Four cards in the job card's own shape while the first page is read: the logo tile; the badge, title and company;
+// the ruled facts in their 20px rows; the ruled buttons; and the match tile with its ring. The status line above says
+// what is happening, so these are hidden from screen readers.
+function CardsSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col gap-3">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="flex rounded-card border border-border-surface bg-panel">
+          <div className="flex min-w-0 flex-1 flex-col p-4">
+            <div className="flex items-start gap-3">
+              <Bone className="size-20 shrink-0" />
+              <div className="flex-1 space-y-2">
+                <Bone className="h-6 w-32 rounded-full" />
+                <Bone className="h-6 w-2/3" />
+                <Bone className="h-4 w-1/3" />
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2 border-t border-border pt-3">
+              {[0, 1, 2, 3, 4, 5].map((f) => (
+                <span key={f} className="flex h-5 items-center">
+                  <Bone className="h-3.5 w-4/5" />
+                </span>
+              ))}
+            </div>
+            <div className="mt-auto pt-3">
+              <div className="flex justify-end gap-2 border-t border-border pt-3">
+                <Bone className="h-9 w-28" />
+                <Bone className="h-9 w-40" />
+              </div>
+            </div>
+          </div>
+          <div className="flex w-60 shrink-0 p-2">
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-card bg-well px-4 py-3">
+              <Bone className="size-22 rounded-full" />
+              <Bone className="h-4 w-24" />
+              <Bone className="h-3 w-36" />
+              <Bone className="h-3 w-32" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+

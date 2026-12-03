@@ -5,6 +5,7 @@ import {
   LaptopIcon,
 } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import type { ComponentType, ReactNode } from "react";
 
 import { Logo } from "@/components/logo";
@@ -12,7 +13,9 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { TextLink } from "@/components/ui/text-link";
 import { EXTENSION_INSTALL_URL } from "@/lib/autofill-extension";
+import { getAppMode } from "@/lib/workit-app-server";
 
+import { partHref } from "../info/sections";
 import { AppWindowScene, EssayScene, FillingScene, QuestionScene, SubmitScene } from "./graphics";
 
 export const metadata: Metadata = {
@@ -99,8 +102,13 @@ const MOMENTS: { title: string; body: string; scene: ReactNode }[] = [
  *
  * The bar's title is "Auto Apply", the h1 (../../bar-title.tsx); the
  * hero's headline is an h2 and each tile's title an h3.
+ *
+ * IN WORKIT AUTO APPLY'S WINDOW (D36) there is nothing to download: the
+ * tab is gone (../auto-apply-tabs.tsx), and an old link lands on
+ * Application Info, the section's other website tab.
  */
-export default function AutoApplyDesktopPage() {
+export default async function AutoApplyDesktopPage() {
+  if (await getAppMode()) redirect(partHref("work-authorization"));
   return (
     <div className="flex flex-col gap-4">
       <Card

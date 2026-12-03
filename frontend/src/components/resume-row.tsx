@@ -197,7 +197,9 @@ function CardActionIcons({
  * (`rename`, `RenamingRow`, the shared `RenameField`).
  *
  * **In the grid** (`layout="grid"`, KAN-766) the card is the resume's first
- * page over its name, its type and its Date Modified (`ResumeGridCard`).
+ * page over its name, a tailored resume's job as Target Job draws it, then
+ * its type as the Type column draws it and its Date Modified
+ * (`ResumeGridCard`).
  */
 export function ResumeCard({
   name,
@@ -220,7 +222,7 @@ export function ResumeCard({
   /** The row's select box and its actions for the bar (the list only). */
   pick?: RowPick;
   /** A tailored resume's posting title, a link to it while it is open:
-   *  the Target Job column's first line. */
+   *  the Target Job column's first line, and a grid card's job line. */
   role?: ReactNode;
   /** The posting in one line ("<role> at <company>"), under the name where
    *  the table is too narrow for the Target Job column. */
@@ -236,10 +238,10 @@ export function ResumeCard({
   layout?: "list" | "grid";
   /** The grid card's picture: the resume's first page. */
   thumbnail?: ReactNode;
-  /** The type's badge: Uploaded, Generated or Tailored. */
+  /** The type: Uploaded, Generated or Tailored. */
   type?: ResumeType;
   /** A tailored resume's company: its logo and name in Target Job, and
-   *  beside the badge on a grid card. */
+   *  under the role on a grid card. */
   company?: GridCompany;
 }) {
   if (layout === "grid") {
@@ -250,8 +252,8 @@ export function ResumeCard({
         thumbnail={thumbnail}
         type={type}
         company={company}
+        role={role}
         modified={edited ?? created}
-        edited={edited !== null}
         actions={actions}
         rename={rename}
       />
@@ -416,10 +418,12 @@ function GeneratedIcon({ className }: { className?: string }) {
   return <FileTextIcon aria-hidden className={className} />;
 }
 
-/** A resume's type in the table's Type column: its glyph in grey and its
- *  word, with no pill (2026-11-10). A tinted pill on every row, in three
- *  colours beside the Primary pill, was the loudest thing in the table and
- *  read as statuses; the glyph alone tells the three apart. */
+/** A resume's type, as the table's Type column and the grid card's foot
+ *  draw it: its glyph in grey and its word, with no pill (2026-11-10). A
+ *  tinted pill on every row, in three colours beside the Primary pill, was
+ *  the loudest thing in the table and read as statuses; the glyph alone
+ *  tells the three apart. A type is a kind, never a status: it never
+ *  changes, so it takes no colour (2026-12-03, `docs/design.md`, Colour). */
 function TypeLabel({ type }: { type: ResumeType }) {
   const Icon = RESUME_TYPE_ICON[type];
   return (
@@ -430,12 +434,12 @@ function TypeLabel({ type }: { type: ResumeType }) {
   );
 }
 
-/** A resume's type as its badge, on a grid card and in a resume picker: its
- *  colour and its icon, each the glyph of the button that makes that kind
- *  (2026-11-10, so the three tell apart at a glance and not by colour
- *  alone): Upload Resume's arrow, Generate Resume's page, and Tailor's
- *  pencil, which the Tracker's Tailored chip wears too. The table draws the
- *  quieter `TypeLabel`. */
+/** A resume's type as its badge, in a resume picker: its colour and its
+ *  icon, each the glyph of the button that makes that kind (2026-11-10, so
+ *  the three tell apart at a glance and not by colour alone): Upload
+ *  Resume's arrow, Generate Resume's page, and Tailor's pencil, which the
+ *  Tracker's Tailored chip wears too. The table and the grid card draw the
+ *  quieter `TypeLabel` (the grid card wore this badge until 2026-12-03). */
 export function TypeBadge({
   type,
   narrow = false,
@@ -452,9 +456,8 @@ export function TypeBadge({
     <Badge tone={TYPE_TONE[type]}>
       <span className="flex items-center gap-1">
         <Icon className="size-3.5 shrink-0" />
-        {/* `narrow`: the icon alone below a 12rem line (a grid card two or
-            four to a row on a phone or tablet), where the word left the
-            date no room; a screen reader still hears it. */}
+        {/* `narrow`: the icon alone below a 12rem line, where the word left
+            no room; a screen reader still hears it. */}
         <span className={wordClassName ?? cn(narrow && "sr-only @min-[12rem]:not-sr-only")}>
           {RESUME_TYPES.find((t) => t.value === type)?.label}
         </span>
@@ -463,8 +466,8 @@ export function TypeBadge({
   );
 }
 
-/** A tailored resume's company, for its grid card: the name and the job
- *  card's logo sources (`jobLogo`). */
+/** A tailored resume's company, for Target Job and its grid card: the name
+ *  and the job card's logo sources (`jobLogo`). */
 export type GridCompany = { name: string; logoUrl: string | null; domain: string | null };
 
 /** Each type's badge colour: grey for all three (2026-11-10), the glyph
@@ -479,26 +482,42 @@ const TYPE_TONE: Record<ResumeType, BadgeTone> = {
 
 /**
  * One resume in the Resumes tab's grid (KAN-766, after Google Drive's and
- * Simplify's): its first page (`thumbnail`, `ResumeThumbnail`), then two
- * lines every card has, so the cards of a row line up: its name with ⋮,
- * then its type as a badge, a tailored resume's company (its logo and
- * name) and, at the right, its Date Modified as the list's column says
- * it: "Modified" or "Created" and the day. One line to save room, the
- * user's call (2026-11-10): the company's name never wraps and trails off
- * when the line is short of room, with the whole name on hover. ⋮ holds
- * every action (Open, Rename, Download, Make Primary, Delete): the grid
- * has no room for hover icons, as Drive's has none. The primary resume
+ * Simplify's): its first page (`thumbnail`, `ResumeThumbnail`), then three
+ * lines, one kind of fact each (2026-12-03, the user's pick of three
+ * directions):
+ *
+ * 1. **The name on one line**, cut with "…" and whole on hover, with ⋮.
+ *    It is the card's title, so it is `text-subtitle` at 600, as the
+ *    Tracker's cards and WorkIt Auto Apply's Grid View name theirs.
+ * 2. **A tailored resume's job, as the table's Target Job draws it**
+ *    (`TargetJob`: the company's logo, then the role over the company). A
+ *    resume made for no job has no line here.
+ * 3. **The type as the Type column draws it** (`TypeLabel`) and, at the
+ *    right, the Date Modified, at the card's foot, so a row's cards end
+ *    level whether or not they have a job.
+ *
+ * Until then the name took two lines and the type, the company and the day
+ * shared one: the company was the one part that could shrink, so it read
+ * "Hex Tech…" on a laptop and "T…" on a phone, and at 500px its name was
+ * gone and its logo touched the day. The type was a filled grey pill, the
+ * loudest thing under the name; on a narrow card it kept only its glyph and
+ * read as a button. Tailor's names open with the student's name and the
+ * company, so the two lines showed what every card and the job line said,
+ * and cut the role. The name broke inside a word ("…Resume.p / df"). One
+ * row said "Created" beside "Modified"; every card now says "Modified", the
+ * table's word, for the latest of the two events. The cost the user took:
+ * on a phone the name holds about a dozen characters, so two names that
+ * differ only at the end look alike there; the table shows them whole.
+ *
+ * ⋮ holds every action (Open, Rename, Download, Make Primary, Delete): the
+ * grid has no room for hover icons, as Drive's has none. The primary resume
  * wears the Primary badge on its page's corner, where Simplify puts its
  * star (a black disc with a star until KAN-825). The whole card opens the
- * resume. Rename puts `RenameField` under the page.
- *
- * A narrow card (two to a row on a phone, four on a tablet) shows the
- * type's icon without its word and the day without its own ("Modified",
- * "Created"), which come back where the line has room for them.
- *
- * No card shows a Posting Closed badge (2026-11-10): as one more line it
- * made some grid cards taller than the rest of their row, and the user
- * found it not needed in either view.
+ * resume; the role is a link to its posting above that, as in the table.
+ * Rename puts `RenameField` under the page. Below a 12rem line the day
+ * drops its word. No card shows a Posting Closed badge (2026-11-10): as one
+ * more line it made some grid cards taller than the rest of their row, and
+ * the user found it not needed in either view.
  */
 function ResumeGridCard({
   name,
@@ -506,8 +525,8 @@ function ResumeGridCard({
   thumbnail,
   type,
   company,
+  role,
   modified,
-  edited,
   actions,
   rename,
 }: {
@@ -516,8 +535,8 @@ function ResumeGridCard({
   thumbnail: ReactNode;
   type?: ResumeType;
   company?: GridCompany;
+  role?: ReactNode;
   modified: string | null;
-  edited: boolean;
   actions: CardActions;
   rename?: Rename;
 }) {
@@ -540,22 +559,16 @@ function ResumeGridCard({
           <RenameField name={name} rename={rename} />
         </div>
       ) : (
-        // ⋮ shares the name's line only, so the line under it has the
-        // card's whole width.
-        <div className="@container p-3">
-          <div className="flex items-start gap-1">
-            {/* Two lines, always two lines tall (`min-h-9`, the label's
-                18px line twice), so a row's cards keep their lines level.
-                Cut at one line, Tailor's names lost what tells them apart:
-                they open with the student's name and end with the role. */}
+        <div className="@container flex flex-1 flex-col p-3">
+          <div className="flex min-w-0 items-center gap-1">
             <Link
               href={href}
               title={name}
-              className="text-label text-ink after:rounded-card focus-visible:after:ring-brand-ring line-clamp-2 min-h-9 min-w-0 flex-1 font-medium break-words after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2"
+              className="text-subtitle text-ink after:rounded-card focus-visible:after:ring-brand-ring min-w-0 flex-1 truncate leading-5 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2"
             >
               {name}
             </Link>
-            <div className="relative z-10 -mt-1.5 -mr-1">
+            <div className="relative z-10 -my-1.5 -mr-1 shrink-0">
               <RowMoreMenu
                 always
                 name={name}
@@ -567,26 +580,16 @@ function ResumeGridCard({
               />
             </div>
           </div>
-          <div className="mt-2 flex h-6 min-w-0 items-center gap-2">
-            {type && <TypeBadge type={type} narrow />}
-            {company && (
-              <span
-                title={company.name}
-                className="text-note text-ink-muted flex min-w-0 items-center gap-1.5"
-              >
-                <CompanyLogo
-                  name={company.name}
-                  src={jobLogo({ logo_url: company.logoUrl, company_domain: company.domain })}
-                  className="size-5 rounded-[5px] text-[9px]"
-                />
-                <span className="truncate">{company.name}</span>
+          {role && <TargetJob role={role} company={company} className="text-note text-ink mt-3" />}
+          <div className="mt-auto flex items-center gap-2 pt-3">
+            {type && (
+              <span className="text-note min-w-0">
+                <TypeLabel type={type} />
               </span>
             )}
             {modified && (
               <span className="text-note text-ink-meta ml-auto shrink-0 whitespace-nowrap">
-                <span className="sr-only @min-[12rem]:not-sr-only">
-                  {edited ? "Modified" : "Created"}{" "}
-                </span>
+                <span className="sr-only @min-[12rem]:not-sr-only">Modified </span>
                 <LocalDate at={modified} />
               </span>
             )}
@@ -744,15 +747,15 @@ export function PendingResumeCard({
 }) {
   if (layout === "grid") {
     return (
-      <Card padding="none" className="h-full overflow-hidden">
+      <Card padding="none" className="flex h-full flex-col overflow-hidden">
         <div className="border-border-subtle border-b">
           <div className="bg-well w-full animate-pulse" style={{ aspectRatio: THUMBNAIL_RATIO }} />
         </div>
-        <div className="p-3">
-          <div className="text-label text-ink line-clamp-2 min-h-9 font-medium break-words">
-            {name}
-          </div>
-          <div className="text-note text-ink-meta mt-2">{note}</div>
+        {/* The grid card's lines (`ResumeGridCard`): the name, then the
+            note where the type and the day will be. */}
+        <div className="flex flex-1 flex-col p-3">
+          <div className="text-subtitle text-ink truncate leading-5">{name}</div>
+          <div className="text-note text-ink-meta mt-auto pt-3">{note}</div>
         </div>
       </Card>
     );

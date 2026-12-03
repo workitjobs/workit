@@ -1209,3 +1209,27 @@ def test_a_date_given_as_a_year_alone_prints_as_the_year():
     award = ViewEntry(uuid.uuid4(), "awards", "Dean's List", award_date=datetime.date(2024, 1, 1),
                       year_only=("award_date",))
     assert dates(award) == "2024"
+
+
+def test_a_source_compiled_before_is_answered_without_compiling(monkeypatch) -> None:
+    # Fault: every render compiles again (Documents' cards took more than 9 s a visit, 2026-12-03), or a kept compile
+    # answers for a different page, which would show one resume's page as another's.
+    from app.services import resume_render
+
+    compiled: list[str] = []
+
+    def compile_document(tex: str, *, bookmarks: bool = True) -> resume_render.Rendered:
+        compiled.append(tex)
+        return resume_render.Rendered(pdf=f"pdf {len(compiled)}".encode(), page_count=1)
+
+    monkeypatch.setattr(resume_render, "compile_document", compile_document)
+    resume_render.forget_compiles()
+    try:
+        first = render(VIEW, IDENTITY, "jakes")
+        assert render(VIEW, IDENTITY, "jakes").pdf == first.pdf  # the same page: no second compile
+        assert len(compiled) == 1
+        other = render(VIEW, IDENTITY, "jakes", bookmarks=False)  # one TeX pass: its own compile
+        bigger = render(VIEW, IDENTITY, "jakes", PageSettings(body_size=11))  # another page: its own compile
+        assert len(compiled) == 3 and len({first.pdf, other.pdf, bigger.pdf}) == 3
+    finally:
+        resume_render.forget_compiles()

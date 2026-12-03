@@ -16,7 +16,7 @@ import { FieldFacet, type FacetOption } from "@/components/field-facet";
 import { AllFiltersButton, ClearFiltersButton } from "@/components/filter-actions";
 import { matches, RESUME_TYPES, searchWords, type ResumeType } from "@/components/resume-list";
 import { RESUME_TYPE_ICON, type CardActions, type RowPick } from "@/components/resume-row";
-import { CompanyIcon, PencilIcon, SearchIcon, TrashIcon, UploadIcon } from "@/components/icons";
+import { PencilIcon, SearchIcon, TrashIcon, UploadIcon } from "@/components/icons";
 import { SELECTION_ROW, SelectionAction, SelectionBar } from "@/components/selection-bar";
 import { GroupHeadingRow, useFolds } from "@/components/table-group";
 import { GroupByOptions, TableSettingsMenu } from "@/components/table-settings";
@@ -44,7 +44,6 @@ import { BuiltResumeRow } from "./built-resume-row";
 import { DeleteDialog } from "./delete-confirm";
 import { DuplicateResumeDialog, type Duplicate } from "./duplicate-resume-dialog";
 import { GenerateRunning, type GenerateStep } from "./generate-running";
-import { SearchFacet } from "../applications/field-filters";
 import { RESUMES_SEARCH, ResumesHeader } from "./header";
 import {
   RESUME_GROUP_BY,
@@ -103,8 +102,6 @@ type Row =
       created: string;
       text: string;
       primary: boolean;
-      /** The job posting's company, a tailored resume's only. */
-      company: null;
       upload: ResumeItem;
     }
   | {
@@ -115,7 +112,6 @@ type Row =
       created: string;
       text: string;
       primary: boolean;
-      company: string | null;
       built: BuiltResume;
     };
 
@@ -146,11 +142,13 @@ type Lists = Awaited<ReturnType<typeof readLists>>;
  * and filter-bar.tsx), with the toolbar every page table has
  * (frontend/docs/design.md), so the pages read as one app: a search over
  * the names and the postings, with Upload Resume (./upload-resume.tsx),
- * Generate Resume and the layout at its right; then the Type and Company
- * filters (`FieldFacet`, `SearchFacet`, the Tracker's dropdowns) and Sort,
- * with Clear, All Filters and, in the list, Table Settings at the right;
- * then the list, or an `EmptyState` in its place. The type, the companies
- * and the order are the URL's (`?type=`, `?company=`, `?sort=`), moved in
+ * Generate Resume and the layout at its right; then the Type filter
+ * (`FieldFacet`, the Tracker's dropdown) and Sort, with Clear, All Filters
+ * and, in the list, Table Settings at the right; then the list, or an
+ * `EmptyState` in its place. No Company filter (2026-12-03, the user's
+ * call): the search matches a tailored resume's company, word by word, and
+ * an old `?company=` link starts the search with it. The type and the
+ * order are the URL's (`?type=`, `?sort=`), moved in
  * place and replacing the entry
  * (`useShallowPush`), so a reload or a shared link keeps them and a tick
  * is not a step of Back. The
@@ -211,17 +209,16 @@ export function BuiltResumes({
   const [creating, setCreating] = useState(false);
   // The resume a Generate or an upload would copy, while its modal is open.
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
-  const [query, setQuery] = useState("");
+  const params = useShallowParams();
+  // An old link's ?company= (the Company filter went on 2026-12-03) starts the search with it.
+  const [query, setQuery] = useState(() => params.get("company") ?? "");
   // The picked rows, by key (2026-11-11, as Up Next's), and each row's
   // current actions, which the rows keep here for the bar to run.
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const rowActions = useRef(new Map<string, CardActions>());
   const [deleting, setDeleting] = useState(false);
-  const params = useShallowParams();
   const push = useShallowPush();
   const types = parseTypes(params.get("type"));
-  // `?company=A&company=B`: a name may hold a comma.
-  const companies = params.getAll("company");
   const sort = parseSort(params.get("sort"));
   const groupBy = useResumeGroupBy();
   const [folded, fold] = useFolds();
@@ -231,12 +228,11 @@ export function BuiltResumes({
 
   // The type and the sort ride in the URL together, each left out at its
   // default, replacing the entry so a tick is not a step of Back.
-  function move(next: { types?: ResumeType[]; companies?: string[]; sort?: Sort }) {
+  function move(next: { types?: ResumeType[]; sort?: Sort }) {
     const search = new URLSearchParams();
     const t = next.types ?? types;
     const o = next.sort ?? sort;
     if (t.length > 0) search.set("type", t.join(","));
-    for (const company of next.companies ?? companies) search.append("company", company);
     if (o !== "edited") search.set("sort", o);
     const qs = search.toString();
     push(qs ? `/resumes?${qs}` : "/resumes", undefined, { replace: true });
@@ -370,7 +366,6 @@ export function BuiltResumes({
       created: r.created_at ?? "",
       text: r.original_filename ?? "Resume",
       primary: r.is_default,
-      company: null,
       upload: r,
     })),
     ...resumes.map((r) => ({
@@ -381,7 +376,6 @@ export function BuiltResumes({
       created: r.created_at,
       text: `${r.name} ${r.posting_title ?? ""} ${r.posting_company ?? ""}`,
       primary: r.is_default,
-      company: r.job_posting_id ? r.posting_company : null,
       built: r,
     })),
   ].filter((row) => !gone.includes(row.key));
@@ -390,17 +384,8 @@ export function BuiltResumes({
   const pass = (picks: ResumePicks) =>
     rows
       .filter((row) => picks.types.length === 0 || picks.types.includes(row.type))
-      .filter(
-        (row) =>
-          picks.companies.length === 0 ||
-          (row.company != null && picks.companies.includes(row.company)),
-      )
       .filter((row) => matches(row.text, words));
-  // Company's options: the companies the tailored resumes were made for.
-  const companyOptions = [
-    ...new Set(rows.flatMap((row) => (row.company ? [row.company] : []))),
-  ].sort((a, b) => a.localeCompare(b));
-  const shown = pass({ types, companies }).sort(
+  const shown = pass({ types }).sort(
     (a, b) =>
       // The starred resume leads the list, whatever the order.
       Number(b.primary) - Number(a.primary) ||
@@ -411,10 +396,10 @@ export function BuiltResumes({
           : (Date.parse(b.at || "0") - Date.parse(a.at || "0")) * (sort === "oldest" ? -1 : 1)),
   );
 
-  const filtered = types.length > 0 || companies.length > 0 || words.length > 0;
+  const filtered = types.length > 0 || words.length > 0;
   function clearAll() {
     setQuery("");
-    move({ types: [], companies: [] });
+    move({ types: [] });
   }
 
   /** The list's rows under Type headings (Table Settings' Group By,
@@ -589,16 +574,6 @@ export function BuiltResumes({
             onChange={(values) => setTypes(values as ResumeType[])}
             className="hidden min-w-36 @min-[30.5rem]:flex"
           />
-          <SearchFacet
-            label="Company"
-            Icon={CompanyIcon}
-            searchLabel="Search companies"
-            empty="No company by that name."
-            options={companyOptions}
-            values={companies}
-            onChange={(values) => move({ companies: values })}
-            className="hidden min-w-36 @min-[40rem]:flex"
-          />
           {filtered && (
             <ClearFiltersButton
               className="animate-fade ml-auto shrink-0"
@@ -610,7 +585,7 @@ export function BuiltResumes({
           )}
           <AllFiltersButton
             ref={allButton}
-            count={types.length + companies.length}
+            count={types.length}
             onClick={() => setAllOpen(true)}
             className={cn("shrink-0", !filtered && "ml-auto")}
           />
@@ -756,8 +731,7 @@ export function BuiltResumes({
       <ResumeAllFilters
         open={allOpen}
         onOpenChange={setAllOpen}
-        picks={{ types, companies }}
-        companies={companyOptions}
+        picks={{ types }}
         count={(picks) => pass(picks).length}
         onApply={(picks) => move(picks)}
       />

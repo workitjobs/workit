@@ -24,7 +24,10 @@ you work there. Python tooling stays inside its package; the repo root holds
 none.
 
 - `frontend/` — the Next.js app and the whole JS build. `npm install` runs
-  here, never at the root (`frontend/CLAUDE.md`, Commands).
+  here, never at the root (`frontend/CLAUDE.md`, Commands). Its
+  `src/shared-ui/` is the one folder another half reads: WorkIt Auto
+  Apply's window imports the UI both draw from it (KAN-944,
+  `docs/shared_ui.md`).
 - `backend/` — the Python API (FastAPI, SQLAlchemy, Alembic). Owns the
   database. Driven by `uv run ...` from inside `backend/`.
 - `scout/` — Scout, the job assistant's brain (KAN-138): a plain package the
@@ -249,7 +252,8 @@ with the failure it prevents.
 - `docs/desktop_application_auto_apply.md` — KAN-723's design for WorkIt
   Auto Apply, decided 2026-11-13, being built (its section 6 says where
   each workstream stands): Apply as a downloadable Mac
-  app beside the extension. Its 34 decisions (every model call through
+  app beside the extension. Its 36 decisions (the website's own pages
+  in the app's window, D36, 2026-12-02; every model call through
   WorkIt's Model route with a daily Usage cap and personal data
   replaced; no research in the app; the Fill engine downloaded encrypted;
   the Worker extension on the Chrome Web Store through the Debugger API;
@@ -269,6 +273,14 @@ with the failure it prevents.
   where): what stops Apply on Windows, one problem per section with its
   fix and test, and why Workers copy a WorkIt-only seed. Read it before
   porting any part of Apply to Windows.
+- `docs/shared_ui.md` — KAN-944, being built: one copy of the UI that the
+  website and WorkIt Auto Apply's window both draw, in
+  `frontend/src/shared-ui/` (decided 2026-12-01, in place of a new repo;
+  its rules are that folder's `CLAUDE.md`). The design tokens are built
+  there; the class helper, logic, icons, leaf components and composites
+  follow. The window stops copying website code by hand: a part both apps
+  draw moves into the folder. Read it before copying website code into
+  `apply-agent/window/` or moving a `ui/` component.
 - `docs/developer_apply_agent_testing_framework.md` — partly built:
   how developers test Apply and WorkIt Auto Apply (from source, the built
   app, a rehearsal), what only a Developer checkout has, and how
@@ -371,7 +383,11 @@ with the failure it prevents.
   presses through one (the keep-alive's stay press, `keepalive.press`). A second reviewer tries to make the change send an
   application, and the PR merges only once each way they find is fixed. A
   new click path, or a new way a page can trick the guard, joins
-  `apply-agent/tests/test_submit_guard_hostile.py` in the same PR.
+  `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
+  holds for the website's web view in WorkIt Auto Apply's window
+  (`apply-agent/src/apply/site_view.py`, D36): the reviewer tries to make a
+  page reach the app's bridge, and a new way joins
+  `apply-agent/tests/test_site_view_webkit.py`.
 
 ## Agent skills
 

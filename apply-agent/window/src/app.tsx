@@ -1,25 +1,47 @@
 // The window: one screen that answers "what do I do now?".
-import { ArrowClockwiseIcon, ArrowSquareOutIcon, CheckCircleIcon, CheckIcon, CursorClickIcon, type Icon, LightningIcon, ListChecksIcon, MagnifyingGlassIcon, NotebookIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, PlusIcon, SignInIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { AccountMenu } from "./account.tsx";
+import { AppSidebar, RailFootTile, RailMark, RailSidebarProvider, currentIndex, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
+import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
+import { EmptyState } from "../../../frontend/src/shared-ui/empty-state.tsx";
+import { Greeting } from "../../../frontend/src/shared-ui/greeting.tsx";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
+import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
+import { Account, Bell, Go, Warm, WindowLink } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
-import type { AppliedJob, App as AppMethods, Bridge, Queued, Usage } from "./bridge.ts";
-import { TodoCard } from "./cards.tsx";
+import type { App as AppMethods, Bridge, Usage } from "./bridge.ts";
+import { TodoCard, FocusFollows } from "./cards.tsx";
 import { Find } from "./find.tsx";
 import { LiveForm } from "./live.tsx";
-import { Progress } from "./progress.tsx";
+import { AutoApply, Queue } from "./progress.tsx";
 import { Report } from "./report.tsx";
 import { topOnSwitch } from "./scroll.ts";
 import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
-import { Button, GLYPH, Logo, cx, pressed, useNow } from "./ui.tsx";
-import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, appliedJobs, bar, chosen, headline, limit, notStarted, queueNote, STARTING_WAIT, HOW_IT_WORKS, startWords, stopActions, submittedLine, usageLine, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
-import { said } from "./words.ts";
+import { Applied } from "./tracker.tsx";
+import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
+import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, leftWords, usageWords, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 
 type Fail = (message: string) => void;
-type Page = "home" | "progress" | "applied" | "add" | "find" | "answers" | "todos" | "settings";
+// The window's pages: Jobs (find), Auto Apply (its Queue tab, `progress`, and its Application Info tab, `answers`, with
+// the to-do page, `home`, under the Queue) and Tracker (`applied`); then To-dos for a developer, and Settings from the
+// account menu. `site`: the website's own page in the page area (D36), in a web view of its own (apply/site_view.py).
+type Page = "home" | "progress" | "applied" | "find" | "answers" | "todos" | "settings" | "site";
+// Each page as the website's address for it, which lights its row on the shared rail (KAN-944, D36). Settings lights
+// none, as the website's Settings, a dialog over the page, lights none.
+const PATH: Record<Exclude<Page, "site">, string> = { find: "/jobs", progress: "/auto-apply", answers: "/auto-apply/info", home: "/auto-apply/to-do", applied: "/applications", todos: "/todos", settings: "/settings" };
+// The website's moves that go to a page the window draws itself: Auto Apply's Queue, which acts on this Mac (D36). Every
+// other page of the website's, Application Info under it too, stays the website's.
+const OWN_PAGES = ["/auto-apply"];
+// The bar's title, as the website's (its (seeker)/bar-title.tsx): the section's name, the page's h1 on a section's own
+// page and a plain line over a page that has its own h1 (the to-do page, Tracker's Applied, Settings, To-dos).
+const TITLE: Record<Exclude<Page, "site">, [string, boolean]> = { find: ["Jobs", true], progress: ["Auto Apply", true], answers: ["Auto Apply", true], home: ["Auto Apply", false], applied: ["Tracker", false], todos: ["To-dos", false], settings: ["Settings", false] };
+// A menu, popover or dialog of the window's own: open, it covers part of the page area, so the window's page goes over
+// the website's till it closes (Bridge.cover_site). Not a toast: raised, the page would take every press on the
+// website for the toast's 5 seconds.
+const OVER_THE_PAGE = "[role=menu],[role=dialog],[role=alertdialog],[role=listbox]";
 
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
@@ -28,7 +50,31 @@ export function App({ bridge }: { bridge: Bridge }) {
   const [openAt, setOpenAt] = useState(""); // the to-do Find jobs opened home at, by its key
   const [todosOn, setTodosOn] = useState(false); // the developer to-do tracker's flag is on (apply.todos)
   const [toast, setToast] = useState("");
+  // The toast's Undo, kept with the line it belongs to, so a later line never shows it (the website's toast action).
+  const [undo, setUndo] = useState<{ line: string; act: () => void } | null>(null);
+  const say = (line: string, act?: () => void) => (setUndo(act ? { line, act } : null), setToast(line));
   const [lost, setLost] = useState(false); // /state's last ask got no answer: Apply stopped, or is restarting
+  // The website's page the web view shows, by its path: it lights its rail row. The website moves on its own too
+  // (a link, Back), and the web view says where (site_view.py's on_page, through window.workitSitePage).
+  const [sitePath, setSitePath] = useState("/home");
+  const sitePage = useRef<(path: string) => void>(() => {});
+  // Each press of a page (`go`) and the window's first show count here: an answer from the website's web view applies
+  // only while its press is the newest (2026-12-03, the review): each bridge call runs on a thread of its own, so a
+  // slow show_site answered after a later press, put the website back over the Queue, and the press was lost.
+  const pressSeq = useRef(0);
+  const showsNow = useRef(false); // the website's page shows now: a stale show_site leaves it shown only then
+  // The website's pages went to its sign-in, which never shows in the window (Bridge's site_view_for): the web view
+  // stays hidden, and the page area says so, till a page of the website's loads again.
+  const [siteOut, setSiteOut] = useState(false);
+  // The first name the website greets with on Home (its bar's title), from the window's own sign-in.
+  const [firstName, setFirstName] = useState("");
+  useEffect(() => void app.account?.().then((who) => setFirstName(who.name?.trim().split(/\s+/)[0] ?? ""), () => {}), [app]);
+  useEffect(() => {
+    const hook = window as unknown as { workitSitePage?: (path: string) => void; workitSiteSignedOut?: () => void };
+    hook.workitSitePage = (path) => sitePage.current(path);
+    hook.workitSiteSignedOut = () => setSiteOut(true);
+    return () => void (delete hook.workitSitePage, delete hook.workitSiteSignedOut);
+  }, []);
   useEffect(
     () =>
       bridge.watch(
@@ -42,7 +88,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   useEffect(() => void app.todos?.().then((t) => setTodosOn(t.enabled), () => setTodosOn(false)), [app]);
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(""), 5000);
+    const t = setTimeout(() => setToast(""), undo?.line === toast ? 8000 : 5000); // with an action, as the website's
     return () => clearTimeout(t);
   }, [toast]);
   const settings = useSettings(app, setToast, picked === "settings");
@@ -73,121 +119,220 @@ export function App({ bridge }: { bridge: Bridge }) {
   // the window's page is loaded again as a run starts and ends.
   const main: Page = findsJobs(!!app.start, !!app.matches) ? "find" : "progress";
   const page = picked ?? (v?.running ? "progress" : main);
-  // A run started from Find jobs or the queue: it shows on Apply now. Only as it starts: Find jobs stays open beside
-  // a run going.
+  // A run started from Find jobs: it shows on Auto Apply now. Only as it starts: Find jobs stays open beside a run going.
   const wasRunning = useRef(false);
   useEffect(() => {
-    if (v?.running && !wasRunning.current && (picked === "add" || picked === "find")) setPage("progress");
+    if (v?.running && !wasRunning.current && picked === "find") setPage("progress");
     if (v) wasRunning.current = v.running;
   }, [v?.running, picked]);
   useEffect(() => void (page !== "home" && setOpenAt("")), [page]);
+  // A window with a web view opens on the website's own Jobs page, where the window's own would open (`main`).
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !v || !app.show_site) return;
+    opened.current = true;
+    if (picked || v.running || main !== "find") return;
+    const mine = pressSeq.current;
+    void app.show_site("/jobs").then((shown) => {
+      if (mine !== pressSeq.current) return void (showsNow.current || app.hide_site?.().catch(() => {}));
+      if (shown === true) (setSitePath("/jobs"), setPage("site"));
+    }, () => {});
+  }, [v, app]);
+  // The website's web view shows only on its page: any page of the window's own hides it. And while it shows, a menu,
+  // popover or dialog of the window's raises the window's page over it, and lowers it again once none is open.
+  const site = page === "site";
+  const shows = site && !siteOut; // the website's page, over the page area
+  useEffect(() => {
+    showsNow.current = shows;
+    document.documentElement.toggleAttribute("data-site", shows);
+    if (!shows) return void app.hide_site?.().catch(() => {});
+    let over = false;
+    const watch = new MutationObserver(() => {
+      const now = !!document.querySelector(OVER_THE_PAGE);
+      if (now !== over) void app.cover_site?.((over = now)).catch(() => {});
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role"] });
+    return () => {
+      watch.disconnect();
+      if (over) void app.cover_site?.(false).catch(() => {});
+    };
+  }, [shows, app]);
   // Each page opens at its top, never at the last page's scroll (scroll.ts). Before paint, so it never flashes.
   const [toTop] = useState(() => topOnSwitch(window));
   useLayoutEffect(() => toTop(page), [toTop, page]);
   if (!v) return <Connecting lost={lost} />;
-  // No run going: the queue, when the window has one to show (app_window.Bridge's app methods).
-  // Add jobs brings it back once there is something else to show.
-  const first =
-    !!app.queue &&
-    page !== "progress" &&
-    page !== "applied" &&
-    page !== "answers" &&
-    page !== "todos" &&
-    page !== "settings" &&
-    (page === "add" || page === "find" || (!v.todo.length && !v.working.length && !v.queued && !v.applied.length && !v.stopped.length));
-  const add = () => setPage("add");
-  // A job's to-do, on home: from its tile on Apply, or its card in Find jobs.
+  // The Queue tab, where the student's queue is (progress.tsx).
+  const toQueue = () => setPage("progress");
+  // A job's to-do, on its page under the Queue: from its row or card there, or its card in Find jobs.
   const open = (key: string) => (setOpenAt(key), setPage("home"));
-  // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches; the queue and a
-  // pasted link stay a click away from it.
-  const finds = !!app.matches && page !== "add";
+  // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches.
+  const finds = page === "find" && findsJobs(!!app.start, !!app.matches);
+  const jobs = findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : undefined;
+  // Where a shared link goes (WindowLink): the window's own Auto Apply Queue, which acts on this Mac; every other page is
+  // the website's own, in the window's web view (D36). A window with none shows its own copy of Jobs, Tracker and
+  // Application Info, and opens the rest of WorkIt in the student's browser.
+  const go = (href: string) => {
+    const mine = ++pressSeq.current;
+    const path = href.split(/[?#]/)[0];
+    const under = (p: string) => path === p || path.startsWith(`${p}/`);
+    if (under("/todos") && todosOn) return setPage("todos");
+    if (under("/auto-apply") && !under("/auto-apply/info")) return toQueue();
+    const own = under("/jobs") || under("/search") ? jobs ?? toQueue
+      : under("/applications") ? () => setPage("applied")
+      : under("/auto-apply/info") ? () => setPage("answers")
+      : () => void app.open_workit?.(path.split("/")[1] ?? "");
+    void (app.show_site ? app.show_site(href) : Promise.resolve(false))
+      .then((shown) => {
+        if (mine !== pressSeq.current) return void (showsNow.current || app.hide_site?.().catch(() => {}));
+        if (shown !== true) return own();
+        setSiteOut(false); // it shows again; going to the sign-in, it says so again
+        setSitePath(path);
+        setPage("site");
+      })
+      .catch((e: Error) => setToast(e.message));
+  };
+  // Warms a page of the website ahead of a press of its row (WindowLink, 2026-12-03): the website's page in the web view
+  // fetches it through its own router, so the press draws it at once. Never the window's own pages (the queue, To-dos),
+  // nor the page that shows.
+  const warm = (href: string) => {
+    const path = href.split(/[?#]/)[0];
+    const under = (p: string) => path === p || path.startsWith(`${p}/`);
+    if (!app.prefetch_site || under("/todos") || (under("/auto-apply") && !under("/auto-apply/info"))) return;
+    if (site && path === sitePath) return;
+    void app.prefetch_site(href).catch(() => {});
+  };
+  // The website moved on its own: to a page the window draws itself, which it then shows, or to another of its own. The
+  // web view says the path with its query (the Jobs page writes its filters into it), which names no row: the bar
+  // read "WorkIt" and no row lit (2026-12-02).
+  sitePage.current = (moved) => {
+    const path = moved.split(/[?#]/)[0];
+    if (OWN_PAGES.includes(path)) return go(moved);
+    setSitePath(path);
+    // A rail press moves the page with the website's router (site_view's hook), so a lost session's redirect to the
+    // sign-in arrives as a move, which WebKit's check of a load never sees: the window says it is signed out, as it
+    // does for a load (2026-12-03, the review). /login itself and below it, as site_view.decide matches.
+    const signIn = ["/login", "/signup"].some((p) => path === p || path.startsWith(`${p}/`));
+    setSiteOut(signIn);
+  };
+  // The website's rail and its rows (shared-ui/shell.tsx's seekerRail), with the window's count on Auto Apply: what
+  // waits on the student there; and To-dos for a developer.
+  const rail: SidebarNavGroup[] = seekerRail({ inbox: false, calendar: false }).map((group) => ({
+    ...group,
+    items: [
+      ...group.items.map((item) => ("href" in item && item.href === "/auto-apply" && v.todo.length ? { ...item, badge: <RailCount count={v.todo.length}>waiting on you</RailCount> } : item)),
+      ...(todosOn ? [{ href: "/todos", label: "To-dos", Icon: CheckSquareIcon }] : []),
+    ],
+  }));
+  // On the website's page, the bar names its section, as the website's bar does: the rail row its path is under.
+  const rows = rail.flatMap((group) => group.items);
+  const row = site ? rows[currentIndex(rows, sitePath)] : undefined;
+  const [title, isPageTitle] = site ? [row?.label ?? "WorkIt", false] : TITLE[page];
+  const Title = isPageTitle ? "h1" : "p";
   return (
-    <div className="min-h-dvh">
-      {/* A form open over the page has every press and key: Tab never reaches a button behind it. */}
-      <header inert={!!looked} className="sticky top-0 z-10 flex h-(--bar) items-center gap-3 max-lg:gap-2 bg-app/90 pr-5 pl-(--lights) inset-shadow-[0_-1px_0_var(--color-border)] backdrop-blur">
-        <button className="flex cursor-pointer items-center gap-2.5 text-subtitle whitespace-nowrap" onClick={() => setPage(main)}>
-          <span className="grid size-6.5 place-items-center rounded-control bg-brand text-body text-on-brand">W</span>
-          WorkIt Auto Apply
-        </button>
-        <Mode app={app} settings={settings} />
-        {/* With the developer's To-dos, a window below the default width has no room for the icons too. */}
-        <nav className={cx("ml-auto flex items-center gap-1 max-lg:gap-0", todosOn && "max-xl:[&_svg]:hidden")}>
-          <Tab icon={LightningIcon} on={page === "progress"} press={() => setPage("progress")}>
-            Apply
-          </Tab>
-          {findsJobs(!!app.start, !!app.matches) && (
-            <Tab icon={MagnifyingGlassIcon} on={first && finds} press={() => setPage("find")}>
-              Find jobs
-            </Tab>
+    <Go.Provider value={go}>
+      <Warm.Provider value={warm}>
+        {/* The website's frame (shared-ui/shell.tsx): the rail the window's full height, and beside it the bar over the
+            page. Not the window's height: the window scrolls its document (scroll.ts), so the bar sticks to the top. */}
+        <RailSidebarProvider className={site ? undefined : "bg-panel"} style={SHELL_FRAME_STYLE}>
+          {/* Skip to Content comes first and shows only once focused, so a keyboard user steps past the rail and the bar
+              to the page. It moves the focus itself: the window's page has no address of its own for a #content to go to. */}
+          {!looked && (
+            <a
+              href="#content"
+              onClick={(e) => (e.preventDefault(), document.getElementById("content")?.focus())}
+              className="sr-only rounded-control bg-panel text-label text-ink shadow-lift focus:not-sr-only focus:fixed focus:top-2 focus:left-(--lights) focus:z-50 focus:px-3 focus:py-2"
+            >
+              Skip to Content
+            </a>
           )}
-          {addsJobs(v, !!app.start) && !app.matches && !first && (
-            <Tab icon={PlusIcon} press={add}>
-              Add jobs
-            </Tab>
-          )}
-          {(!first || app.applied) && (
-            <Tab icon={CheckCircleIcon} on={page === "applied"} press={() => setPage(page === "applied" ? main : "applied")}>
-              Applied
-            </Tab>
-          )}
-          <Tab icon={NotebookIcon} on={page === "answers"} press={() => setPage(page === "answers" ? main : "answers")}>
-            Answers
-          </Tab>
-          {todosOn && (
-            <Tab icon={ListChecksIcon} on={page === "todos"} press={() => setPage(page === "todos" ? main : "todos")}>
-              To-dos
-            </Tab>
-          )}
-        </nav>
-        <AccountMenu app={app} settings={page === "settings"} onSettings={() => setPage("settings")} fail={setToast} />
-      </header>
-      {/* Every page fills the window, at one width. */}
-      <main inert={!!looked} className={cx("flex flex-col px-6 pb-16", first && finds ? "pt-3" : "pt-10")}>
-        <Limit usage={usage} run={state?.run} />
-        {lost && (
-          <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
-            {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
-          </p>
+          {/* A form open over the page has every press and key: Tab never reaches the rail or the bar behind it. The rail's
+              top cell holds the Mac's three window buttons (title_bar.py marks <html> data-lights while they are there),
+              and the website's mark where they are not: in full screen, and off the Mac. */}
+          <div inert={!!looked} className="contents">
+            <AppSidebar
+              groups={rail}
+              label="WorkIt Auto Apply"
+              variant="rail"
+              pathname={site ? sitePath : PATH[page]}
+              linkAs={WindowLink}
+              brand={<RailMark href="/home" LinkAs={WindowLink} className="[html[data-lights]_&]:hidden" />}
+              foot={
+                <>
+                  <Mode app={app} settings={settings} />
+                  <UsageMeter usage={usage} run={state?.run} />
+                </>
+              }
+            />
+          </div>
+          <div className={SHELL_COLUMN}>
+            <div inert={!!looked} className="sticky top-0 z-10">
+              <TopBar
+                title={
+                  // On the website's Home, the bar greets, as the website's does: its title is the greeting.
+                  site && sitePath === "/home" && firstName ? <Greeting firstName={firstName} className={BAR_TITLE} /> : <Title className={BAR_TITLE}>{title}</Title>
+                }
+                end={
+                  <>
+                    <Bell app={app} />
+                    <Account app={app} running={v.running} onSettings={() => setPage("settings")} fail={setToast} />
+                  </>
+                }
+              />
+            </div>
+            {/* Every page fills the window, at one width. The website's page is the web view's, over this one: the page area
+                here stays clear, so the website shows through where a menu of the window's raises this page over it. */}
+            {site && siteOut ? (
+              <main id="content" tabIndex={-1} className="flex flex-1 items-center justify-center bg-app px-6 outline-none!">
+                <EmptyState Icon={SignInIcon} title="WorkIt's pages aren't signed in" titleAs="h2">
+                  The website's pages in this window need a sign-in of their own, which isn't built yet. For this try-out, sign them in from a terminal: <code>uv run apply window site-sign-in</code>.
+                </EmptyState>
+              </main>
+            ) : site ? (
+              <main id="content" tabIndex={-1} className="flex-1 outline-none!" />
+            ) : (
+            <main id="content" tabIndex={-1} inert={!!looked} className={cx("@container/main flex min-w-0 flex-1 flex-col bg-app px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>
+              <Paused usage={usage} run={state?.run} />
+              {lost && (
+                <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
+                  {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
+                </p>
+              )}
+              {page === "answers" || page === "progress" || (page === "find" && !finds) ? (
+                <AutoApply tab={page === "answers" ? "info" : "queue"} setTab={(tab) => (tab === "info" ? go("/auto-apply/info") : setPage("progress"))}>
+                  {page === "answers" ? (
+                    <AnswersPage bridge={bridge} />
+                  ) : (
+                    <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
+                  )}
+                </AutoApply>
+              ) : page === "todos" && todosOn ? (
+                <Todos app={app} fail={setToast} />
+              ) : page === "settings" ? (
+                <Settings app={app} settings={settings} fail={setToast} />
+              ) : page === "applied" ? (
+                <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={jobs && (() => go("/jobs"))} />
+              ) : finds ? (
+                <Find app={app} v={v} open={open} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
+              ) : (
+                <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => go("/applications")} />
+              )}
+            </main>
+            )}
+          </div>
+        </RailSidebarProvider>
+        {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
+        {toast && (
+          <div role="alert" className="rise fixed right-4 bottom-4 z-40 flex items-center gap-4 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">
+            {toast}
+            {undo?.line === toast && (
+              <button type="button" className="-my-1 cursor-pointer rounded-control px-2 py-1 font-semibold text-brand-pale hover:bg-white/10" onClick={() => (undo.act(), setUndo(null), setToast(""))}>
+                Undo
+              </button>
+            )}
+          </div>
         )}
-        {page === "answers" ? (
-          <AnswersPage bridge={bridge} />
-        ) : page === "todos" && todosOn ? (
-          <Todos app={app} fail={setToast} />
-        ) : page === "settings" ? (
-          <Settings app={app} settings={settings} fail={setToast} />
-        ) : page === "progress" ? (
-          <Progress v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} add={findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : app.queue && addsJobs(v, !!app.start) ? add : undefined} />
-        ) : page === "applied" ? (
-          <Applied jobs={v.applied} app={app} />
-        ) : first && finds ? (
-          <Find app={app} v={v} open={open} queue={v.running ? undefined : add} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
-        ) : first ? (
-          <Start app={app} back={page === "add" ? () => setPage("progress") : undefined} />
-        ) : (
-          <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} add={app.queue && addsJobs(v, !!app.start) ? add : undefined} applied={() => setPage("applied")} />
-        )}
-      </main>
-      {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
-      {toast && <div role="alert" className="rise fixed right-4 bottom-4 z-40 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">{toast}</div>}
-    </div>
-  );
-}
-
-// A page's tab in the top bar, drawn as the website's menu items (frontend/src/components/side-nav.tsx). One weight, so
-// opening a page never moves the other tabs.
-function Tab({ icon: Glyph, on, press, children }: { icon: Icon; on?: boolean; press: () => void; children: string }) {
-  return (
-    <button
-      aria-current={on ? "page" : undefined}
-      onClick={press}
-      className={cx(
-        "inline-flex h-9 cursor-pointer items-center gap-2 rounded-control px-3 font-medium whitespace-nowrap transition active:scale-98 max-lg:gap-1 max-lg:px-2",
-        on ? "bg-brand-tint text-brand" : "text-ink-muted hover:bg-hover hover:text-ink",
-      )}
-    >
-      <Glyph aria-hidden className="size-4.5 shrink-0" />
-      {children}
-    </button>
+      </Warm.Provider>
+    </Go.Provider>
   );
 }
 
@@ -205,11 +350,11 @@ function Connecting({ lost }: { lost: boolean }) {
   );
 }
 
-// Today's AI Usage: a bar of the share of the Usage cap used, never a token count. It is read each minute, and again
+// Usage: the share of the day's Usage cap used, never a token count. It is read each minute, and again
 // whenever a form leaves "Still working on" (`filling` changes), so the bar moves on by what that form used. A failed
 // reading keeps the last one, so a WorkIt hiccup doesn't make the bar vanish; a reading from before a newer one
 // started is dropped (`live`), so a slow one can't move the bar back. At the cap forms fill on without AI, and the
-// Apply tab says so (view.aiUp).
+// Queue tab says so (view.aiUp).
 function useUsage(app: AppMethods, filling: string): Usage | null {
   const [usage, setUsage] = useState<Usage | null>(null);
   useEffect(() => {
@@ -226,29 +371,53 @@ function useUsage(app: AppMethods, filling: string): Usage | null {
   return usage;
 }
 
-// The bar sits at the foot of the page (`order-last`): it is worth a glance, never the first thing to read. From 80%
-// the words say so. A run paused (a developer's, at Claude's own limit) has a banner on top, so no "We're on it" below
-// reads as if applying goes on.
-function Limit({ usage, run }: { usage: Usage | null; run?: Run }) {
+// A run paused (a developer's, at Claude's own limit) has a banner on top of every page, since applying stops.
+function Paused({ usage, run }: { usage: Usage | null; run?: Run }) {
   const line = limit(usage, undefined, run);
-  if (!usage && !line) return null;
-  const share = usage ? usedShare(usage) : 0;
+  return run?.paused && line ? <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p> : null;
+}
+
+// Usage, today's AI, at the rail's foot (2026-12-02, the user's picks, and its name, "Usage": a ring round Auto Apply's bolt, since Auto Apply is what
+// spends it, then the rail's foot, where there is room, with Mode above it). The ring fills as the day's AI is used,
+// amber from 80%; never a number on the rail, which read as a quota. A press opens the bell's own popover
+// (shared-ui/popover.tsx) beside the rail: what is left in words, when it starts again, and what the limit means.
+const RING = 2 * Math.PI * 12; // the ring's length: r 12 in a 28px box
+function UsageMeter({ usage, run }: { usage: Usage | null; run?: Run }) {
+  if (!usage) return null;
+  const share = usedShare(usage);
+  const close = run?.paused ? "" : limit(usage, undefined, run);
+  const high = share >= 80;
   return (
-    <>
-      {run?.paused && line && <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p>}
-      {usage && (
-        <section className="order-last mt-12 border-t border-border pt-4">
-          <div className="flex items-baseline justify-between gap-4 text-detail text-ink-meta">
-            <span>Today's AI Usage</span>
-            <span>{usageLine(usage)}</span>
+    <Popover>
+      <PopoverTrigger
+        render={
+          <RailFootTile aria-label={`Usage: ${leftWords(usage)}`}>
+            <span aria-hidden className="relative grid size-6 place-items-center">
+              <svg viewBox="0 0 28 28" className="absolute -inset-0.5 size-7! -rotate-90">
+                <circle cx="14" cy="14" r="12" fill="none" strokeWidth="2" className="stroke-border" />
+                {/* None at 0%: a round end of no length still draws a dot at the top. */}
+                {share > 0 && <circle cx="14" cy="14" r="12" fill="none" strokeWidth="2" strokeLinecap="round" strokeDasharray={`${(share / 100) * RING} ${RING}`} className={cx("transition-[stroke-dasharray] duration-700", high ? "stroke-warning-fill" : "stroke-brand")} />}
+              </svg>
+              <LightningRoundedIcon className="size-3.5!" />
+            </span>
+            <span>Usage</span>
+          </RailFootTile>
+        }
+      />
+      <PopoverContent side="right" align="end" sideOffset={8} className="w-72 gap-0 p-0">
+        <div className="flex items-baseline justify-between gap-4 border-b border-border-subtle px-3 py-2.5">
+          <PopoverTitle className="text-subtitle text-ink">Usage</PopoverTitle>
+        </div>
+        <div className="px-3 py-2.5">
+          <div role="progressbar" aria-label="Today's usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="h-1.5 overflow-hidden rounded-full bg-border">
+            <div className={cx("h-full rounded-full", high ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
           </div>
-          <div role="progressbar" aria-label="Today's AI Usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border">
-            <span className={cx("block h-full rounded-full transition-[width] duration-700", share >= 80 ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
-          </div>
-          {!run?.paused && line && <p role="status" className="mt-1.5 text-detail text-ink-meta">{line}</p>}
-        </section>
-      )}
-    </>
+          <p className="mt-2 text-label text-ink">{usageWords(usage)}</p>
+          {close && <p className="mt-1 text-label font-medium text-warning">{close}</p>}
+        </div>
+        <p className="border-t border-border-subtle px-3 py-2.5 text-note text-ink-meta">At the limit, forms still fill, but AI doesn't write or check their answers.</p>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -291,7 +460,9 @@ function Needs({ v, at, go, now }: { v: View; at: number; go: (at: number) => vo
 // counts among its own kind, so a lone question is never "1 of 4".
 const kin = (todo: Job[], i: number) => todo.flatMap((j, k) => ((j.ask === "submit") === (todo[i]?.ask === "submit") ? [k] : []));
 
-function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; openAt: string; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail; add?: () => void; applied: () => void }) {
+// The to-do page: a page under the Queue tab, with its own Back and no tabs, as the website's Written Answers is a page
+// under its Queue. `back` goes to the Queue.
+function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: View; openAt: string; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail; add?: () => void; applied: () => void; back: () => void }) {
   const submitted = !v.todo.length && !v.working.length && !v.queued ? submittedLine(v) : "";
   // Which to-do is on top. Skip moves it to the next one; a done one leaves the pile by itself.
   const [top, setTop] = useState<Place>({ key: openAt, at: 0 });
@@ -309,15 +480,29 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied }: { v: View; o
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
   }, [more, i, v]);
+  // Whether the focus is in the to-do card, so the next step's title takes it once a step ends (cards.tsx's Title).
+  // Read from where the focus lands, never from a blur: a button removed with its step fires none in WKWebView.
+  const card = useRef<HTMLDivElement>(null);
+  const follows = useRef(false);
+  useEffect(() => {
+    const landed = (e: FocusEvent) => void (follows.current = !!card.current?.contains(e.target as Node));
+    document.addEventListener("focusin", landed);
+    return () => document.removeEventListener("focusin", landed);
+  }, []);
   return (
     <>
+      <Button tone="quiet" size="sm" className="-mt-4 mb-3 -ml-3 self-start" onClick={back}>
+        <ArrowLeftIcon className="size-4" /> Back to Queue
+      </Button>
       <h1 className="text-heading">{headline(v)}</h1>
       {runLine(v) && <p className="mt-1 text-body text-ink-meta">{runLine(v)}</p>}
       {v.todo.length ? (
         <>
-          <div className="mt-5">
-            <TodoCard job={v.todo[i]} bridge={bridge} app={app} look={look} at={kin(v.todo, i).indexOf(i)} of={kin(v.todo, i).length} skip={() => go(i + 1)} fail={fail} />
-          </div>
+          <FocusFollows value={follows}>
+            <div ref={card} className="mt-5">
+              <TodoCard job={v.todo[i]} bridge={bridge} app={app} look={look} at={kin(v.todo, i).indexOf(i)} of={kin(v.todo, i).length} skip={() => go(i + 1)} fail={fail} />
+            </div>
+          </FocusFollows>
           {more && <Needs v={v} at={i} go={go} now={now} />}
         </>
       ) : (
@@ -461,10 +646,8 @@ function Waiting({ job, bridge, fail }: { job: Waits; bridge: Bridge; fail: Fail
   );
 }
 
-// `app` on the Applied page, where a submitted Application has Report a problem; none for a job still being filled.
-// `look`, on a job still being filled: Watch opens its form's live view.
-function Row({ job, app, look, now = Date.now() }: { job: Job; app?: AppMethods; look?: (job: Job) => void; now?: number }) {
-  const submitted = job.status === "submitted";
+// A job still being filled. `look`: Watch opens its form's live view. (Applied's rows are tracker.tsx's.)
+function Row({ job, look, now = Date.now() }: { job: Job; look?: (job: Job) => void; now?: number }) {
   return (
     <div className="py-2.5">
       <div className="flex items-center gap-3">
@@ -473,11 +656,6 @@ function Row({ job, app, look, now = Date.now() }: { job: Job; app?: AppMethods;
           <div className="font-semibold">{job.company}</div>
           <div className="truncate text-detail text-ink-meta">{job.role}</div>
         </div>
-        {submitted ? (
-          <span className="flex items-center gap-1.5 text-label font-semibold text-positive-ink">
-            <CheckIcon weight="bold" className="size-3.5" /> Submitted
-          </span>
-        ) : (
           <span className="w-40 shrink-0 text-right">
             {look && job.worker !== undefined && (
               <Button tone="link" size="sm" className="-mr-3" onClick={() => look(job)}>
@@ -494,9 +672,7 @@ function Row({ job, app, look, now = Date.now() }: { job: Job; app?: AppMethods;
               )}
             </span>
           </span>
-        )}
       </div>
-      {app && <Under job={job} app={app} />}
     </div>
   );
 }
@@ -507,158 +683,3 @@ const Under = ({ job, app }: { job: Job; app: AppMethods }) => (
     <Report job={job} app={app} />
   </div>
 );
-
-// A one-time strip on Start: how it works, until the student dismisses it. Remembered in this browser only, as a
-// convenience: where storage fails (a private window), it shows again.
-const SEEN = "apply.how-it-works.seen";
-function HowItWorks() {
-  const [seen, setSeen] = useState(() => {
-    try {
-      return localStorage.getItem(SEEN) === "1";
-    } catch {
-      return false;
-    }
-  });
-  if (seen) return null;
-  const dismiss = () => {
-    setSeen(true);
-    try {
-      localStorage.setItem(SEEN, "1");
-    } catch {}
-  };
-  return (
-    <div role="note" className="mt-5 flex items-start gap-3 rounded-card border border-border bg-panel py-2.5 pr-2.5 pl-4 text-ink-muted">
-      <p className="flex-1 py-1.5">{HOW_IT_WORKS}</p>
-      <button onClick={dismiss} aria-label="Dismiss how it works" className={GLYPH}>
-        <XIcon className="size-4" />
-      </button>
-    </div>
-  );
-}
-
-// The student's Auto Apply queue on WorkIt, every job ticked, and one pasted link: Start runs them. Once it is
-// pressed the queue leaves the view; app_window.Bridge swaps in the run's board, and this screen again when the run ends.
-function Start({ app, back }: { app: AppMethods; back?: () => void }) {
-  const [queue, setQueue] = useState<Queued[] | Error | null>(null);
-  const [ticked, setTicked] = useState<boolean[]>([]);
-  const [link, setLink] = useState("");
-  const [started, setStarted] = useState(false);
-  const [why, setWhy] = useState(""); // why the last run couldn't start or stopped
-  useEffect(() => {
-    app.queue!().then(
-      (jobs) => (setQueue(jobs), setTicked(jobs.map(() => true))),
-      (e: Error) => setQueue(e),
-    );
-    app.status?.().then(
-      (s) => s.said && setWhy(said(s.said)),
-      () => {},
-    );
-  }, [app]);
-  const jobs = Array.isArray(queue) ? queue : [];
-  const links = chosen(jobs, ticked, link);
-  const note = queueNote(queue);
-  // A run whose board never shows: once STARTING_WAIT has passed, and each 5 s after, ask whether it still goes.
-  useEffect(() => {
-    if (!started || !app.status) return;
-    let live = true;
-    let timer = setTimeout(function look() {
-      app.status!().then(notStarted, (e: Error) => notStarted(e)).then((line) => {
-        if (!live) return;
-        if (line) setStarted(false), setWhy(line);
-        else timer = setTimeout(look, 5_000);
-      });
-    }, STARTING_WAIT);
-    return () => ((live = false), clearTimeout(timer));
-  }, [started, app]);
-  const start = () => {
-    setStarted(true);
-    setWhy("");
-    app.start!(links).catch((e: Error) => (setStarted(false), setWhy(e.message)));
-  };
-  return (
-    <div className="pt-4">
-      <h1 className="text-center text-heading">What should we apply to?</h1>
-      <p className="mt-1.5 text-center text-body text-ink-meta">We fill out the applications. You check each one and press Submit.</p>
-      <HowItWorks />
-      {started ? (
-        <p role="status" className="mt-8 text-center text-ink-meta">
-          Starting {links.length === 1 ? "your application" : `${links.length} applications`}…
-        </p>
-      ) : (
-        <>
-          {jobs.length > 0 && (
-            <div className="mt-8 rounded-card border border-border bg-panel px-4 py-1.5">
-              {jobs.map((q, i) => (
-                <label key={q.url} className="flex cursor-pointer items-center gap-3 border-b border-border py-2.5 last:border-0">
-                  <input
-                    type="checkbox"
-                    checked={!!ticked[i]}
-                    onChange={() => setTicked(ticked.map((t, j) => (j === i ? !t : t)))}
-                    className="size-4.5 accent-brand"
-                  />
-                  <Logo company={q.company ?? ""} src={q} size="md" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{q.title || "A job"}</span>
-                    <span className="block text-detail text-ink-meta">{q.company}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          )}
-          {note && <p className="mt-8 rounded-card border border-border bg-panel px-4 py-3.5 text-center text-ink-meta">{note}</p>}
-          <input
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && links.length > 0 && start()}
-            placeholder={jobs.length ? "Or paste a job link" : "Paste a job link"}
-            aria-label="A job posting's link"
-            className={cx("h-10 w-full rounded-control border border-border-surface bg-panel px-3.5 outline-none focus:border-brand", queue ? "mt-3" : "mt-8")}
-          />
-        </>
-      )}
-      <div className="mt-6 flex justify-center">
-        <Button tone="primary" size="lg" className="min-w-80" disabled={started || !links.length} onClick={start}>
-          {startWords(links.length)}
-        </Button>
-      </div>
-      {why && (
-        <p role="alert" className="mt-3 text-center text-ink-meta">
-          {why}
-        </p>
-      )}
-      <p className="mt-4 text-center text-detail text-ink-meta">WorkIt submits a form only after you approve it.</p>
-      {back && !started && (
-        <div className="mt-6 text-center">
-          <Button tone="quiet" onClick={back}>
-            Back to your applications
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// What the student submitted: this run's, then what WorkIt has from before (app_window.Bridge.applied), each once.
-function Applied({ jobs, app }: { jobs: Job[]; app: AppMethods }) {
-  // undefined while WorkIt's list is still coming, so a slow read never says "Nothing submitted yet."
-  const [earlier, setEarlier] = useState<AppliedJob[] | null | undefined>(app.applied ? undefined : null);
-  useEffect(() => {
-    app.applied?.().then(setEarlier, () => setEarlier(null));
-  }, [app]);
-  const all = appliedJobs(jobs, earlier ?? null);
-  return (
-    <>
-      <h1 className="text-heading">Applied</h1>
-      <p className="mt-1 text-body text-ink-meta">Everything you submitted, today and before. It's in your Tracker on WorkIt too.</p>
-      <div className="mt-6">{all.length ? (
-          <Rows>
-            {all.map((job) => (
-              <Row key={job.key} job={job} app={app} />
-            ))}
-          </Rows>
-        ) : (
-          <p className={cx("text-ink-meta", earlier === undefined && "animate-pulse")}>{earlier === undefined ? "Finding what you applied to…" : "Nothing submitted yet."}</p>
-        )}</div>
-    </>
-  );
-}

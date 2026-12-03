@@ -1,25 +1,25 @@
 "use client";
 
 import { SELECTION_ROW } from "@/components/selection-bar";
-import { ClockIcon, PencilLineIcon, ProhibitIcon } from "@phosphor-icons/react/ssr";
 import { useRef, useState, type ReactNode } from "react";
 
 import { AllFiltersBody, AllFiltersDialog, FilterSection } from "@/components/all-filters-dialog";
 import { FieldFacet, type FacetOption } from "@/components/field-facet";
 import { AllFiltersButton, ClearFiltersButton } from "@/components/filter-actions";
-import { OptionChip as Chip, SearchPicker } from "@/components/filter-controls";
+import { OptionChip as Chip } from "@/components/filter-controls";
 import { MatchIcon } from "@/components/icons";
+import { MATCH_BAND_GLYPH } from "@/components/match-badge";
 import { GroupByOptions, TableSettingsMenu } from "@/components/table-settings";
 import { SortMenu } from "@/components/sort-menu";
 import { PAGE_SEARCH, SearchField } from "@/components/ui/search-field";
 import { cn } from "@/lib/cn";
+import { matches, searchWords } from "@/shared-ui/search-words";
 
-import { FIELD_ICON, SearchFacet } from "../applications/field-filters";
 import { StatusIcon } from "../applications/icons";
 import { sortItems } from "./activity-list";
 import type { Sort } from "./query";
 import { QUEUE_GROUP_BY, setQueueGroupBy, useQueueGroupBy } from "./queue-layout";
-import { MATCH_KEYS, matchKey, type QueueGroup, type QueueRow } from "./queue-table";
+import { GROUP_ORDER, MATCH_KEYS, matchKey, type QueueGroup, type QueueRow } from "./queue-table";
 
 /**
  * Up Next's toolbar (2026-11-10): the Tracker's, row for row, so the page
@@ -29,7 +29,8 @@ import { MATCH_KEYS, matchKey, type QueueGroup, type QueueRow } from "./queue-ta
  *      right (`actions`: Add Jobs, or what to do to the picked rows), where
  *      the Tracker has its view switch and Documents Upload and Generate.
  *   2. Sort first (`QUEUE_SORTS`, KAN-827), as on every page table, then a
- *      dropdown each for Status, Company and Match, then, at the right,
+ *      dropdown each for Status and Match (no Company: the search matches
+ *      the company, word by word, 2026-12-03), then, at the right,
  *      Clear (while anything is searched or picked), All Filters (a panel
  *      with every one of them, `QueueAllFilters`) and Table Settings, which
  *      holds Group By (components/table-settings.tsx, ./queue-layout.ts).
@@ -48,12 +49,11 @@ import { MATCH_KEYS, matchKey, type QueueGroup, type QueueRow } from "./queue-ta
 export type QueueFilters = {
   q: string;
   groups: QueueGroup[];
-  companies: string[];
   /** Match bands by name (`matchKey`). */
   match: string[];
 };
 
-export const NO_QUEUE_FILTERS: QueueFilters = { q: "", groups: [], companies: [], match: [] };
+export const NO_QUEUE_FILTERS: QueueFilters = { q: "", groups: [], match: [] };
 
 /** Up Next's orders (KAN-827), Live Activity's sorts that fit a queue
  *  (./activity-list.tsx): the queue's own, the default (the job the
@@ -74,50 +74,30 @@ export function sortQueue(rows: QueueRow[], sort: QueueSort) {
 
 /** Status's options: Up Next's groups, in its order, with the glyph each
  *  row's status draws when no heading names it. */
-const STATUS_OPTIONS: (FacetOption & { value: QueueGroup })[] = [
-  { value: "progress", label: "In Progress", Icon: PencilLineIcon, iconClassName: "text-advanced" },
-  { value: "queued", label: "Queued", Icon: ClockIcon, iconClassName: "text-ink-meta" },
-  { value: "closed", label: "Posting Closed", Icon: ProhibitIcon, iconClassName: "text-ink" },
-];
+const STATUS_OPTIONS: (FacetOption & { value: QueueGroup })[] = GROUP_ORDER.map(
+  ({ id, label, Icon, ink }) => ({ value: id, label, Icon, iconClassName: ink }),
+);
 
-/** A band's colour, as the match ring draws it (lib/match.ts). */
-const MATCH_INK: Record<string, string> = {
-  "Excellent Match": "text-match-excellent",
-  "Good Match": "text-match-good",
-  "Fair Match": "text-match-fair",
-  "Weak Match": "text-match-weak",
-};
-
-/** A dot in the band's colour, where an option's glyph goes. */
-function BandDot({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" className={className}>
-      <circle cx="8" cy="8" r="4" fill="currentColor" />
-    </svg>
-  );
-}
-
+/** Each band with the score ring filled to its middle (MATCH_BAND_GLYPH), as
+ *  Group By Match's headings draw it; Not Scored's ring is empty. */
 const MATCH_OPTIONS: FacetOption[] = MATCH_KEYS.map((key) => ({
   value: key,
   label: key,
-  Icon: BandDot,
-  // Not Scored's dot is faint, so the labels line up.
-  iconClassName: MATCH_INK[key] ?? "text-ink-faint",
+  Icon: MATCH_BAND_GLYPH[key],
 }));
 
 /** How many values are picked, for All Filters' badge. */
 function pickCount(filters: QueueFilters) {
-  return filters.groups.length + filters.companies.length + filters.match.length;
+  return filters.groups.length + filters.match.length;
 }
 
 /** The rows `filters` let through, in their order. */
 export function filterQueue(rows: QueueRow[], filters: QueueFilters) {
-  const q = filters.q.trim().toLowerCase();
+  const words = searchWords(filters.q);
   return rows.filter(
     (row) =>
-      (q === "" || row.role.toLowerCase().includes(q) || row.company.toLowerCase().includes(q)) &&
+      matches(`${row.role} ${row.company}`, words) &&
       (filters.groups.length === 0 || filters.groups.includes(row.group)) &&
-      (filters.companies.length === 0 || filters.companies.includes(row.company)) &&
       (filters.match.length === 0 || filters.match.includes(matchKey(row.match))),
   );
 }
@@ -152,7 +132,6 @@ export function QueueToolbar({
   const [allOpen, setAllOpen] = useState(false);
   // Clear leaves with the last pick, so its press hands focus here.
   const allButton = useRef<HTMLButtonElement>(null);
-  const companies = [...new Set(rows.map((row) => row.company))].sort((a, b) => a.localeCompare(b));
   const filtered = isFiltered(filters);
 
   return (
@@ -189,23 +168,13 @@ export function QueueToolbar({
             onChange={(groups) => onChange({ ...filters, groups: groups as QueueGroup[] })}
             className="hidden min-w-36 @min-[30.5rem]:flex"
           />
-          <SearchFacet
-            label="Company"
-            Icon={FIELD_ICON.company}
-            searchLabel="Search companies"
-            empty="No company by that name."
-            options={companies}
-            values={filters.companies}
-            onChange={(values) => onChange({ ...filters, companies: values })}
-            className="hidden min-w-36 @min-[40rem]:flex"
-          />
           <FieldFacet
             label="Match"
             Icon={MatchIcon}
             options={MATCH_OPTIONS}
             values={filters.match}
             onChange={(match) => onChange({ ...filters, match })}
-            className="hidden min-w-36 @min-[49.5rem]:flex"
+            className="hidden min-w-36 @min-[40rem]:flex"
           />
 
           {filtered && (
@@ -233,7 +202,6 @@ export function QueueToolbar({
         open={allOpen}
         onOpenChange={setAllOpen}
         rows={rows}
-        companies={companies}
         filters={filters}
         onApply={onChange}
       />
@@ -243,21 +211,19 @@ export function QueueToolbar({
 
 /**
  * All Filters for Up Next, in the shared panel
- * (components/all-filters-dialog.tsx): Status and Match as option chips,
- * Company as a search picker. "Show 4 Jobs" counts the draft.
+ * (components/all-filters-dialog.tsx): Status and Match as option chips.
+ * "Show 4 Jobs" counts the draft.
  */
 function QueueAllFilters({
   open,
   onOpenChange,
   rows,
-  companies,
   filters,
   onApply,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   rows: QueueRow[];
-  companies: string[];
   filters: QueueFilters;
   onApply: (filters: QueueFilters) => void;
 }) {
@@ -265,7 +231,6 @@ function QueueAllFilters({
     <AllFiltersDialog open={open} onOpenChange={onOpenChange}>
       <PanelBody
         rows={rows}
-        companies={companies}
         filters={filters}
         onApply={(next) => {
           onApply(next);
@@ -278,19 +243,14 @@ function QueueAllFilters({
 
 function PanelBody({
   rows,
-  companies,
   filters,
   onApply,
 }: {
   rows: QueueRow[];
-  companies: string[];
   filters: QueueFilters;
   onApply: (filters: QueueFilters) => void;
 }) {
   const [draft, setDraft] = useState(filters);
-  // Bumped by Clear All: the company picker keeps its search in its own
-  // state, so it is remounted empty.
-  const [cleared, setCleared] = useState(0);
   const count = filterQueue(rows, draft).length;
 
   /** `value` ticked or unticked, the list kept in the options' order. */
@@ -304,10 +264,7 @@ function PanelBody({
 
   return (
     <AllFiltersBody
-      onClear={() => {
-        setDraft({ ...NO_QUEUE_FILTERS, q: draft.q });
-        setCleared((n) => n + 1);
-      }}
+      onClear={() => setDraft({ ...NO_QUEUE_FILTERS, q: draft.q })}
       onShow={() => onApply(draft)}
       showLabel={`Show ${count} ${count === 1 ? "Job" : "Jobs"}`}
     >
@@ -316,6 +273,7 @@ function PanelBody({
           <Chip
             key={option.value}
             Icon={option.Icon}
+            iconClassName={option.iconClassName}
             pressed={draft.groups.includes(option.value)}
             onClick={() =>
               toggle(
@@ -330,22 +288,11 @@ function PanelBody({
         ))}
       </FilterSection>
 
-      <FilterSection Icon={FIELD_ICON.company} label="Company">
-        <SearchPicker
-          key={`company-${cleared}`}
-          label="Companies"
-          placeholder="Search a company"
-          empty="No company by that name in Up Next."
-          options={companies.map((value) => ({ value, label: value, nested: false }))}
-          values={draft.companies}
-          onChange={(values) => setDraft((d) => ({ ...d, companies: values }))}
-        />
-      </FilterSection>
-
       <FilterSection Icon={MatchIcon} label="Match">
         {MATCH_KEYS.map((key) => (
           <Chip
             key={key}
+            Icon={MATCH_BAND_GLYPH[key]}
             pressed={draft.match.includes(key)}
             onClick={() => toggle("match", key, MATCH_KEYS)}
           >

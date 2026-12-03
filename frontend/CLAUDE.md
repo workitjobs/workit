@@ -17,6 +17,32 @@ Stack: Next.js 16 (App Router, Turbopack), React 19, TypeScript strict,
 Tailwind CSS v4, ESLint 9, Prettier. Node 20.9+, targeting 22 LTS (root
 `.nvmrc`).
 
+**Browsers: Safari 16.4 is the floor** (Tailwind v4's and Next 16's own),
+and a page the signed-in app shows must hold on the WebKit that came with
+the student's Mac. WorkIt Auto Apply's window shows these pages in a web
+view (D36, `../docs/desktop_application_auto_apply.md`), and a web view
+never gets a Safari update: it runs the WebKit macOS itself brings, so a Mac
+on macOS 14 or 15 shows the engine of Safari 17 or 18, and one on macOS 26.0
+or 26.1 predates Safari 26.2 (measured on macOS 26 only). So a feature newer
+than 16.4 needs a fallback, or a reason it can stay broken:
+- **A growing text box is a `GrowTextarea`** (`components/grow-textarea.tsx`),
+  not a bare `<textarea className="field-sizing-content">`. Safari has had
+  `field-sizing` only since 26.2; before that the box stays one row and, with
+  `overflow-hidden` (the resume editor's lines), hides the rest of its text.
+  `GrowTextarea` does nothing where the CSS works, and fits the box by script
+  where it does not (`lib/field-sizing.ts`). `TextArea grow`, Experiences'
+  bullets and the editor's wrapping lines use it. An `<input>` that sizes to
+  its text carries a `size` for the same case (the resume title).
+- **pdf.js loads through `loadPdfjs`**, which picks its `legacy` build below
+  Safari 17.4 (the pdf.js bullet below).
+- A scan of the built client chunks (2026-12-01) for `Promise.withResolvers`,
+  `Promise.try`, `Object.groupBy`, `Array.fromAsync`, `AbortSignal.any`,
+  `toSorted` and `structuredClone` found `withResolvers` and `AbortSignal.any`
+  only in pdf.js. Cosmetic gaps are left: View Transitions (Safari 18.0),
+  `scrollbar-gutter` (18.2) and `text-wrap: pretty` (26.0) simply do nothing
+  before them. The marketing pages (Popover API, Navigation API) are not
+  shown in the window.
+
 ## Commands
 
 Scripts are in `package.json`; run them from `frontend/` (the root mirrors
@@ -2672,6 +2698,64 @@ selling line that says what the product does** and "See how", a
   row eases its current fill to the clicked row the moment its link starts
   navigating (`useLinkStatus`), while `aria-current` stays on the committed
   row.
+- **WorkIt Auto Apply's window shows the seeker pages in an "in the app"
+  mode** (D36, W14 of `../docs/desktop_application_auto_apply.md`;
+  `lib/workit-app.ts`, tested). The app's web view adds
+  `WorkItAutoApply/<version>` to its user agent (`WorkItAutoApply/1`,
+  `apply-agent/src/apply/site_view.py`). The app draws the rail and the bar,
+  so the seeker shell then draws the page alone, keeping the bar's title
+  for screen readers; `WorkItFrame/full` beside the token brings back the
+  website's own. The shell reads it per request (`getAppMode`,
+  `lib/workit-app-server.ts`) and hands it to the rail, the page and the
+  modal (`AppModeProvider`, `useAppMode` in `components/workit-app.tsx`).
+  **The mode only hides and reroutes; it never grants anything.** A user
+  agent can be faked, so no read, write or access check may depend on it;
+  the API authorizes as everywhere. In the mode: the Desktop App tab goes,
+  and its page sends an old link to Application Info; the Chrome
+  extension's parts go (Add to Chrome, the Written Answers and Workday
+  Sign-Up cards, through `OutsideApp`); `/auto-apply` reads nothing, since
+  the app draws its own queue over it; and an Auto Apply button, Top
+  Matches' Add to Queue and a removal or an Undo change the queue through
+  the API as ever, then tell the app (`queue-changed`) where they would ask
+  the extension to open tabs. **The messages only tell the app what
+  happened; none asks it to act** (the user's call, 2026-12-02): the
+  website's code comes from the network, which the app does not vet, so no
+  message may start a fill, open a screen or touch the Mac. The app decides
+  what to do: it shows its queue when the page is `/auto-apply`, and starts
+  jobs by its own rule. `AppPageReport` in the shell sends `ready` with the
+  pathname on a full load and `page` on each later move (never the query,
+  which can hold a search's words). **Every message goes through
+  `sendToApp`**: `{ v: 1, type, ...fields }` with exactly that type's
+  fields, at most 4,096 characters as JSON, checked by `checkAppMessage`
+  before it leaves, posted as a plain object to
+  `window.webkit.messageHandlers.workitApp` and never waited on. The app's
+  handler (`read` in `site_view.py`) takes only the main frame on WorkIt's
+  origin and checks the same shapes in the same words, so a new type or
+  field changes both sides and their tests together, and a changed meaning
+  raises `v`. With no handler (a faked user agent) a caller does what it
+  does outside the app. A new part that makes no sense in the app goes in
+  `OutsideApp`. Pages outside the seeker shell never read the mode: the
+  app does not show `/login`, `/signup`, onboarding or the marketing pages.
+  **To try it**, open `/dev/app-host` under `npm run dev` (a 404 in any
+  build): a fake app that frames the site, stands in for the token with
+  the `workit-dev-app` cookie, logs each message with the check's verdict,
+  covers the page with a stand-in queue on `/auto-apply`, and switches the
+  frame. While the cookie is set the shell writes a stand-in handler before
+  the page's scripts (`getFakeAppShim`), as WebKit adds the real one before
+  any script runs: one added on the frame's load missed `ready`. Both read
+  the cookie in development only. While it is open, every tab of the site
+  on that port is in the mode. **The app moves the page as a link does,
+  through `window.__workitApp`** (`AppNavigation` in
+  `components/workit-app.tsx`, `APP_HOOK` and `AppHook` in
+  `lib/workit-app.ts`, 2026-12-03): in the mode, `go(path)` is
+  `router.push` and `prefetch(path)` Next's own `router.prefetch` (never a
+  full one: "No copy of a page", below), each for a path `isAppPath`
+  takes, answering whether it took it. The app's rail calls them
+  (`site_view.py`'s `HOOK`, the same name, which a test of the app's
+  holds), so a press no longer loads the whole page: before, each press
+  drew the shell and its scripts again with a skeleton, 0.8 to 3.2 s. It
+  is the app's way in and never out: nothing in it tells the app
+  anything, and the website's messages stay `sendToApp`'s.
 - **The company sidebar is pinned or opens on hover** (KAN-300,
   `components/hover-sidebar.tsx`). A hover opens shadcn's provider over the
   page, so anything sized by the panel's width reads `useSidebarPin().pinned`,
@@ -2783,9 +2867,11 @@ selling line that says what the product does** and "See how", a
   2026-12-01 two such tabs sent 134,217 requests in an hour, 42,108 of them
   API reads, and the database (then Nano) ran out of memory and stalled for
   16 hours. A link that is not set to prefetch never enters Next's queue of
-  links in view, so it cannot loop. Only the live site showed it: `next dev`
-  never prefetches, and `next build` with `next start` on a laptop did not
-  loop, so the trigger on Cloudflare is still open. **Check a link change on
+  links in view, so it cannot loop. Only the live site showed it at first:
+  `next dev` never prefetches, and `next build` with `next start` of main
+  did not loop. A `next start` of a branch without this fix did (2026-12-03:
+  210 requests in 4 s from an idle Home), so a production build on a laptop
+  can check it; what starts the loop is still open. **Check a link change on
   the live site or a production build**: an idle page sends 0 `?_rsc=`
   requests in 5 seconds (DevTools' Network, or
   `performance.getEntriesByType('resource')`). KAN-916 started this for the
@@ -2799,6 +2885,18 @@ selling line that says what the product does** and "See how", a
   filter change. An explicit `prefetch` is passed through: `false` for a link
   that only moves the current page's query. The marketing pages
   (`app/(landing)/`) and the admin pages still use `next/link`.
+- **No copy of a page: a signed-in page is never drawn again from the
+  browser's copy** (no `staleTimes` in `next.config.ts`, Next's `dynamic`
+  0). A 30 s copy was tried on 2026-12-03 and taken out the same day: most
+  saves clear no page cache (Experiences' bank, the profile, the queue; only
+  the resume actions call `revalidatePath`), so a return within 30 s drew the
+  page from before the save, and the next save there sent its old fields back
+  over the edit, with no error (a review traced it through Next 16.3.3's
+  router). Never put a copy back before every save clears it. Nor a full
+  `router.prefetch`: it keeps the whole page 5 minutes (`staleTimes.static`)
+  and serves it the same way; prefetch Next's own kind, as `IntentLink` does.
+  Nor a background `router.refresh()` on a return: it empties Next's whole
+  prefetch cache.
 - **A slow seeker page gets a `loading.tsx` drawn in its own frame**
   (KAN-368). Every seeker route is dynamic, and Next prefetches a dynamic
   route only down to a loading boundary, so a click changed nothing on screen
@@ -3631,13 +3729,17 @@ selling line that says what the product does** and "See how", a
   page's 700 headings and their purple glyphs drifted apart. Page spacing
   is one rule too: `py-6` under the bar, `gap-6` between groups, `gap-4`
   between cards, and a `loading.tsx` at its page's width.
-- **Build class strings with `cn()` from `@/lib/cn`.** Plain interpolation
+- **Build class strings with `cn()` from `@/lib/cn`** (a re-export of
+  `src/shared-ui/cn.ts`, which WorkIt Auto Apply's window uses too). Plain interpolation
   leaves both conflicting utilities in the attribute and the stylesheet's
   emit order picks the winner. `cn()` cannot merge across groups (`border` and
   `border-t-*` both survive), which is why `ui/card.tsx` sets its accent edge
   one side at a time.
 - **Tailwind v4 is configured in `src/app/globals.css` via `@theme static`**;
-  there is no `tailwind.config.js`. Write the token names (`text-body`), never
+  there is no `tailwind.config.js`. The design kit's tokens are in
+  `src/shared-ui/tokens.css`, which `globals.css` imports and WorkIt Auto
+  Apply's window imports too (KAN-944, `src/shared-ui/CLAUDE.md`): add or
+  change a token there, and rebuild the window's page in the same change. Write the token names (`text-body`), never
   stock sizes like `text-sm`. A new token or shared component gets its row in
   `/design-kit` (titles in `design-kit/data.ts`) in the same change, and a
   control its States row (`docs/design.md`, Components). **A States row forces
@@ -3799,6 +3901,20 @@ selling line that says what the product does** and "See how", a
   render. The worker comes from `new URL("pdfjs-dist/build/pdf.worker.min.mjs",
   import.meta.url)`, which Turbopack emits as a static file. After a build,
   only those routes' client manifests name the pdf.js chunk.
+  **A WebKit older than Safari 17.4 gets pdf.js's `legacy` build**
+  (`loadPdfjs` picks it when `Promise.withResolvers` is missing; its worker
+  is `pdfjs-dist/legacy/build/pdf.worker.min.mjs`). The modern build calls
+  `Promise.withResolvers` 30 times in the page and 12 in its worker with no
+  fallback, so it drew no page at all (tried with the function deleted in
+  both: "Promise.withResolvers is not a function"; the legacy build, with
+  its own core-js, drew the page). pdf.js's own FAQ lists only the legacy
+  build for Safari. The reason is a web view: WorkIt Auto Apply's window
+  runs the WebKit that came with macOS, which a Safari update never
+  changes (macOS 14.0 to 14.3, and very likely macOS 13, are below 17.4). Each build is a chunk
+  of its own, so the modern one stays the smaller download for everyone
+  else. A new use of pdf.js goes through `loadPdfjs`, never its own
+  `import("pdfjs-dist")`. Not yet seen in a build: that Turbopack emits the
+  legacy chunk and worker file (check the first `npm run build`).
   **A page draws on a hidden canvas, then copies onto the shown one**
   (`PageCanvas`, KAN-391): setting a canvas's size blanks it, and drawing
   the new PDF straight onto the shown canvas left it blank for the whole

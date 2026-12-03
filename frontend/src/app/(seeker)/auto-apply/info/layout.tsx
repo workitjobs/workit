@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/shadcn/skeleton";
 import { Card } from "@/components/ui/card";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { SectionHeadingSkeleton } from "@/components/ui/section-heading";
+import { OutsideApp } from "@/components/workit-app";
 import { getAutofillAnswers } from "@/lib/autofill-answers-actions";
 import { getBank } from "@/lib/bank-actions";
 
@@ -58,6 +59,10 @@ export const metadata: Metadata = {
  * "Not Answered" that would pass for the student's real answers.
  *
  * On a phone the menu is a row above the part.
+ *
+ * In WorkIt Auto Apply's window (D36) the two Chrome extension cards go
+ * (`OutsideApp`): Written Answers, the extension's essays, and Workday
+ * Sign-Up, which opens the extension's own page.
  */
 export default function ApplicationInfoLayout({ children }: { children: ReactNode }) {
   return (
@@ -74,12 +79,16 @@ export default function ApplicationInfoLayout({ children }: { children: ReactNod
           <InfoPart name="answer-bank">
             <AnswerBank />
             <AppAnswers />
-            <WrittenAnswersLink />
+            <OutsideApp>
+              <WrittenAnswersLink />
+            </OutsideApp>
           </InfoPart>
           <InfoPart name="files">
             <Transcript />
             <WritingSamples />
-            <WorkdaySignup />
+            <OutsideApp>
+              <WorkdaySignup />
+            </OutsideApp>
           </InfoPart>
           {/* The part's page: nothing, or the 404 of an unknown part. */}
           {children}

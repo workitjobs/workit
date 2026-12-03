@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedJobs, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, HOW_IT_WORKS, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, usageLine, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working } from "./view.ts";
+import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -196,7 +196,10 @@ test("the usage bar shows the share of today's limit used, never as tokens and n
   const shares = [0, 20_000, 52_400, 63_700, 79_700, 80_000, 86_000].map((used) => usedShare(usage(used)));
   assert.deepEqual(shares, [0, 25, 65, 79, 99, 100, 100]);
   assert.equal(usedShare(usage(0, 0)), 100);
-  assert.equal(usageLine(usage(52_400), at), "65% used · resets at 05:00");
+  // The ring's words: what is left, never a number, and when it starts again.
+  assert.deepEqual([0, 20_000, 40_000, 52_400, 64_100, 79_700, 80_000].map((used) => leftWords(usage(used))),
+    ["nearly all of it left", "most of it left", "about half left", "less than half left", "a little left", "a little left", "none left today"]);
+  assert.equal(usageWords(usage(52_400), at), "Less than half left. It starts again at 05:00.");
 });
 
 test("the daily limit is said in words only from 80%, never as tokens", () => {
@@ -204,7 +207,7 @@ test("the daily limit is said in words only from 80%, never as tokens", () => {
   const usage = (used: number) => ({ used, cap: 1000, resets_at: "2026-11-16T05:00:00Z" });
   assert.equal(limit(usage(799), at), "");
   assert.equal(limit(usage(800), at), "You're close to today's limit.");
-  // At the cap forms fill on without AI, which the Apply tab says: so long as it is, or one filled so still waits.
+  // At the cap forms fill on without AI, which the Queue tab says: so long as it is, or one filled so still waits.
   assert.equal(limit(usage(1000), at), "");
   const filled = (no_ai?: boolean) => view({ tiles: [job({ tone: "ready", posting_url: "https://j/1", again: true, no_ai })], items: [] });
   assert.deepEqual([usage(999), usage(1000), usage(1200), null].map((u) => aiUp(u, filled())), [false, true, true, false]);
@@ -415,8 +418,8 @@ test("Find jobs stays reachable during a run, whose picks join it", () => {
 test("Find jobs says which picks joined the run and which wait for it to end", () => {
   // Fault: it said "Added" of jobs the run couldn't take, which waited unseen and started by themselves after it.
   assert.equal(joinedWords({ added: 1, later: 0 }), "Added 1 job to this run.");
-  assert.equal(joinedWords({ added: 0, later: 1 }), "1 job starts when this run ends. See the Apply tab.");
-  assert.equal(joinedWords({ added: 3, later: 2 }), "Added 3 jobs to this run. 2 jobs start when this run ends. See the Apply tab.");
+  assert.equal(joinedWords({ added: 0, later: 1 }), "1 job starts when this run ends. See Auto Apply's Queue.");
+  assert.equal(joinedWords({ added: 3, later: 2 }), "Added 3 jobs to this run. 2 jobs start when this run ends. See Auto Apply's Queue.");
 });
 
 test("Applied lists this run's submitted jobs, then what WorkIt has from before, each once", () => {
@@ -452,6 +455,20 @@ test("Applied lists the latest applied first, and a job of this run takes WorkIt
   assert.deepEqual(all.map((j) => j.company), ["Figma", "Stripe", "New", "Old"]);
   assert.equal(all[0].source.company_domain, "figma.com");
   assert.equal(all[1].source.company_domain, undefined);
+  assert.equal(all[2].since, Date.parse("2026-11-20T10:00:00Z")); // WorkIt's applied_at is its Date Applied
+});
+
+test("the Applied page's search finds a role or a company, and its sorts order by date or by company", () => {
+  const row = (company: string, role: string, since?: number): Job => ({ key: company + role, company, role, status: "submitted", since, source: job({ company, role }) });
+  const jobs = [row("Stripe", "SWE Intern", 300), row("acme", "Designer"), row("Figma", "Intern", 500), row("Acme", "Analyst", 100)];
+  assert.deepEqual(appliedRows(jobs, "", "applied").map((j) => j.company + j.role), ["FigmaIntern", "StripeSWE Intern", "AcmeAnalyst", "acmeDesigner"]); // no date last
+  assert.deepEqual(appliedRows(jobs, "", "company").map((j) => j.role), ["Analyst", "Designer", "Intern", "SWE Intern"]);
+  assert.deepEqual(appliedRows(jobs, "  INTERN ", "applied").map((j) => j.company), ["Figma", "Stripe"]);
+  assert.deepEqual(appliedRows(jobs, "acme", "company").map((j) => j.role), ["Analyst", "Designer"]);
+  const now = Date.parse("2026-11-30T12:00:00");
+  assert.equal(appliedDay(Date.parse("2026-11-15T12:00:00"), now), "Nov 15");
+  assert.equal(appliedDay(Date.parse("2025-03-02T12:00:00"), now), "Mar 2, 2025");
+  assert.equal(appliedDay(undefined, now), "");
 });
 
 test("the Submit card lists only what Apply says it did: checked against the profile, a resume attached", () => {
@@ -484,6 +501,13 @@ test("a run whose board never showed brings the queue back, saying why it didn't
   );
   assert.equal(notStarted({ running: false, said: "The run stopped: KeyError: 'x'" }), "Applying stopped because something went wrong. Press Start to try again.");
   assert.equal(notStarted(new Error("Apply didn't take that.")), "Your applications didn't start. Press Start to try again."); // status() itself failed
+});
+
+test("only a run stopped for want of Google Chrome brings the Download Chrome notice", () => {
+  // Fault: Chrome missing shows as a plain line with no way to get it, or another refusal gets the Chrome notice.
+  assert.ok(chromeMissing(notStarted({ running: false, said: "Google Chrome isn't installed. Install it." })));
+  assert.ok(!chromeMissing(notStarted({ running: false, said: "The run stopped: KeyError: 'x'" })));
+  assert.ok(!chromeMissing(""));
 });
 
 test("an Essay fact's card never says its answer is used on every application", () => {
@@ -603,8 +627,7 @@ test("the done line counts this run's submitted jobs, not the student's earlier 
   assert.equal(submittedLine(view({ tiles: [], items: [job({ tone: "submitted", from: "tracker", id: 9 })] })), "");
 });
 
-test("the how-it-works strip and the live wait say what happens next", () => {
-  assert.match(HOW_IT_WORKS, /you press Submit\. Filled forms wait for you as long as you need\./);
+test("the live wait says what happens next", () => {
   assert.match(WAITING_FOR_SCREEN, /It can take a minute the first time\./);
 });
 
@@ -700,7 +723,7 @@ test("a held form's flag on its cover letter opens the very file the form was gi
   assert.equal(openLabel({ label: "Portfolio", name: "work.pdf", link: "/file/0/0" }), "Open work.pdf");
 });
 
-test("the Apply tab lists the forms filling, needing the student and ready to submit apart, each with its posting's link", () => {
+test("the Queue tab lists the forms filling, needing the student and ready to submit apart, each with its posting's link", () => {
   const now = Date.parse("2026-11-29T12:00:00Z");
   const since = now / 1000 - 360;
   const v = view({

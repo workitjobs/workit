@@ -129,6 +129,8 @@ jobs:
             apply_window:
               - apply-agent/window/**
               - apply-agent/src/apply/student_page/**
+              # The design tokens and parts the page shares with the website (KAN-944)
+              - frontend/src/shared-ui/**
               - .nvmrc
               - .github/workflows/ci.yml
             # What the hostile pages' control reads (KAN-780): the pages, the fake site, Chromium (uv.lock pins
@@ -256,6 +258,7 @@ jobs:
             tests/test_applicant_name.py \
             tests/test_app_control.py \
             tests/test_app_window.py \
+            tests/test_site_view.py \
             tests/test_first_run.py \
             tests/test_ask.py \
             tests/test_apply_home.py \
@@ -455,7 +458,7 @@ jobs:
     needs: [changes, engine]
     if: needs.changes.outputs.apply_mac == 'true' && needs.engine.outputs.set == 'true'
     runs-on: macos-latest
-    timeout-minutes: 29
+    timeout-minutes: 32
     defaults:
       run:
         working-directory: apply-agent
@@ -476,6 +479,11 @@ jobs:
       - name: Submit guard hostile pages
         timeout-minutes: 12
         run: uv run pytest -q -n auto --dist loadgroup --durations=15 -m "not nightly" tests/test_submit_guard_hostile.py
+      # The website's web view in WebKit (D36): hostile pages in a pywebview window of its own, about 11 s.
+      - name: Website view hostile pages
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: uv run pytest -q tests/test_site_view_webkit.py
       # Every page's control, on a PR that changes what the control reads (the hostile_pages filter); the others
       # run three on PRs and the rest nightly. Runs even after a red step above, so neither hides the other.
       - name: Every hostile page's control

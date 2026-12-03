@@ -11,8 +11,8 @@ import { Button } from "@/components/ui/button";
 import { CheckRowBox, checkRowClasses } from "@/components/ui/check-row";
 import { AllFiltersButton, ClearFiltersButton } from "@/components/filter-actions";
 import { cn } from "@/lib/cn";
+import { SearchFacet } from "@/shared-ui/search-facet";
 
-import { SearchFacet } from "../applications/field-filters";
 import {
   facetsOn,
   FILTER_KEYS,

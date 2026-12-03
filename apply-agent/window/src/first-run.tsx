@@ -12,6 +12,9 @@ import {
   SealCheckIcon,
   CheckIcon,
   CircleNotchIcon,
+  CopyIcon,
+  FolderOpenIcon,
+  HandGrabbingIcon,
   GoogleChromeLogoIcon,
   ToggleRightIcon,
   MonitorIcon,
@@ -214,15 +217,13 @@ function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boole
         : state.stage === "developer"
           ? { title: "Turn on Developer mode", line: "Use the switch at the top right of the Extensions page, in the Chrome that opened." }
           : state.stage === "extension"
-            ? { title: "Add the extension's folder", line: "Drag the folder from Finder onto the Extensions page. Or click Load unpacked and pick it: its path is on your clipboard." }
+            ? { title: "Add the extension's folder", line: "Add it to the Extensions page in the Chrome that opened. Either way works." }
             : { title: "Checking the extension…", line: "Auto Apply closes that window to save your setup, then checks that the extension answers." };
   return (
     <>
       <h1 className={H1}>{now.title}</h1>
       <p className={SUB}>{now.line}</p>
-      {state.running && state.stage === "extension" && folder && (
-        <p className="mt-[16px] rounded-[8px] bg-surface px-[12px] py-[8px] font-mono text-[12px] leading-[18px] break-all text-ink-muted select-text">{folder}</p>
-      )}
+      {state.running && !state.failed && !state.waiting && state.stage === "extension" && <FolderOptions folder={folder} />}
       {alert}
       {!state.running || state.failed ? (
         <div className="mt-[24px]">
@@ -251,5 +252,89 @@ function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boole
         </details>
       )}
     </>
+  );
+}
+
+// The extension step's two ways to add the folder (2026-11-30, the user's review): two alternatives, not steps, so
+// no numbers, an "or" between them. Each is one row in the app's icon-row pattern (a violet tile, a bold verb
+// phrase, the rest muted), with no box round it: the column is the frame. The path is shortened to ~ for the home
+// folder and breaks only after a slash, never mid-name (cut at its start, it lost where it was), with an icon-only
+// Copy at its end. The
+// setup puts the path on the clipboard already; Copy is for a student who copied something else since.
+function FolderOptions({ folder }: { folder: string }) {
+  return (
+    <div className="mt-[28px]">
+      <Way icon={<HandGrabbingIcon />} lead="Drag the folder" rest="from the Finder window that opened onto the Extensions page." />
+      <div aria-hidden className="my-[14px] flex items-center gap-[12px] pl-[44px] text-[12px] leading-[16px] text-ink-meta">
+        <span className="h-px flex-1 bg-border" />
+        or
+        <span className="h-px flex-1 bg-border" />
+      </div>
+      <Way icon={<FolderOpenIcon />} lead="Click Load unpacked" rest="on the Extensions page, then paste the path.">
+        {folder && <CopyPath path={folder} />}
+      </Way>
+    </div>
+  );
+}
+
+function Way({ icon, lead, rest, children }: { icon: ReactNode; lead: string; rest: string; children?: ReactNode }) {
+  return (
+    <div className="flex gap-[12px]">
+      <span aria-hidden className="grid size-[32px] shrink-0 place-items-center rounded-[8px] bg-brand-tint text-brand [&_svg]:size-[18px]">
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1 pt-[6px]">
+        <p className="text-[14px] leading-[20px] text-ink-muted">
+          <span className="font-semibold text-ink">{lead}</span> {rest}
+        </p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// The folder's path on one line and a Copy icon. The window is no secure page, so it has no navigator.clipboard: the
+// copy goes through a text box and execCommand, as live.tsx's does. The full path is what is copied.
+function CopyPath({ path }: { path: string }) {
+  const [said, setSaid] = useState<"" | "copied" | "failed">("");
+  const shown = path.replace(/^\/Users\/[^/]+/, "~");
+  const copy = () => {
+    const box = document.createElement("textarea");
+    box.value = path;
+    box.setAttribute("readonly", "");
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.body.append(box);
+    box.select();
+    const done = document.execCommand("copy");
+    box.remove();
+    setSaid(done ? "copied" : "failed");
+    window.setTimeout(() => setSaid(""), 1600);
+  };
+  const label = said === "copied" ? "Copied" : said === "failed" ? "Couldn't copy: select the path instead" : "Copy path";
+  return (
+    <div className="mt-[10px] flex items-start gap-[4px] rounded-[8px] border border-border bg-white py-[4px] pr-[4px] pl-[12px]">
+      <p title={path} className="min-w-0 flex-1 py-[5px] font-mono text-[12px] leading-[18px] text-ink select-all">
+        {shown.split("/").map((part, i) => (
+          <span key={i}>
+            <span className="whitespace-nowrap">
+              {i > 0 && "/"}
+              {part}
+            </span>
+            <wbr />
+          </span>
+        ))}
+      </p>
+      <button
+        type="button"
+        onClick={copy}
+        aria-label={label}
+        title={label}
+        className="grid size-[28px] shrink-0 cursor-pointer place-items-center rounded-[6px] text-ink-meta transition-colors hover:bg-hover hover:text-ink"
+      >
+        {said === "copied" ? <CheckIcon weight="bold" aria-hidden className="size-[15px] text-positive-ink" /> : <CopyIcon aria-hidden className="size-[15px]" />}
+      </button>
+      <span role="status" className="sr-only">{said === "copied" ? "Path copied" : ""}</span>
+    </div>
   );
 }

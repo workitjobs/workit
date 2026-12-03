@@ -248,6 +248,15 @@ def test_off_the_mac_the_window_keeps_its_own_title_bar(system):
     assert window.events.before_show == []
 
 
+@pytest.mark.parametrize("system", ["win32", "linux"])
+def test_off_the_mac_the_websites_view_says_it_is_the_macs_only(system):
+    """Fault: a Mac's WebKit asked for on another OS (apply.site_view, D36), where the import fails with no reason."""
+    from apply import site_view
+
+    with pytest.raises(NotImplementedError, match="Mac only"):
+        site_view.attach(None, site_view.SiteView(site_view.Site.of("https://workitjobs.ai")), system=system)
+
+
 def test_the_bars_page_code_ships_no_comment():
     """Fault: a comment in it ships in the app: its placeholders keep the build's strip_js_comments.py from parsing it."""
     assert "//" not in title_bar.PAGE and "/*" not in title_bar.PAGE
@@ -333,9 +342,11 @@ def test_on_this_mac_the_buttons_are_on_the_headers_line_and_the_toolbar_goes_in
     assert native.frame().size.height == 700 and line > 20  # the taller bar's, not the corner's
     assert toolbar_hidden()
     assert f"'--bar', '{2 * line:g}px'" in told() and f"'--lights', '{end + title_bar.GAP:g}px'" in told()
+    assert "'data-lights', true" in told()  # the buttons hold the rail's top cell: WorkIt's mark stays out of it
     post = AppKit.NSNotificationCenter.defaultCenter().postNotificationName_object_
     post(AppKit.NSWindowWillEnterFullScreenNotification, native)
     assert native.toolbar() is None and f"'--lights', '{title_bar.NO_LIGHTS}'" in told()
+    assert "'data-lights', false" in told()  # full screen shows no buttons, and the mark takes their cell
     post(AppKit.NSWindowDidExitFullScreenNotification, native)
     native.layoutIfNeeded()
     assert buttons() == (end, lines) and toolbar_hidden() and f"'--lights', '{end + title_bar.GAP:g}px'" in told()

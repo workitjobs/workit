@@ -1,30 +1,57 @@
 // The window's small parts, styled as WorkIt's (frontend/src/components/ui).
-import { CaretDownIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, GoogleChromeLogoIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ButtonHTMLAttributes, type RefObject, type SelectHTMLAttributes } from "react";
 
+import { buttonClasses } from "../../../frontend/src/shared-ui/button.tsx";
+import { cn } from "../../../frontend/src/shared-ui/cn.ts";
+import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import { logoSources, type LogoFields } from "./logo.ts";
-import { shortcut } from "./view.ts";
+import { CHROME_DOWNLOAD, shortcut } from "./view.ts";
 
-const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
+// The website's class helper (frontend/src/shared-ui/cn.ts, KAN-944): it joins classes and lets a later one win over
+// an earlier one of the same kind, with WorkIt's own type, radius and shadow names known. It only joined them until
+// 2026-12-01, so a caller's class beside a part's own both stayed, and the stylesheet's order picked the winner.
+const cx = cn;
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "secondary" | "quiet" | "link" | "danger"; size?: "sm" | "md" | "lg" };
+type Look = { tone?: "primary" | "secondary" | "quiet" | "link" | "danger"; size?: "sm" | "md" | "lg" };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & Look;
 
 // `sm` is a row's own button. `link` reads as a link, with a button's room to press.
-export function Button({ tone = "secondary", size = "md", className, ...props }: ButtonProps) {
+export function Button({ tone, size, className, ...props }: ButtonProps) {
+  return <button {...props} className={buttonLook({ tone, size }, className)} />;
+}
+
+// A button's look, for a link that leaves the window drawn as a button.
+export function buttonLook({ tone = "secondary", size = "md" }: Look, className?: string) {
+  return cx(
+    "inline-flex cursor-pointer items-center justify-center gap-2 rounded-control font-medium whitespace-nowrap transition active:scale-98 disabled:cursor-default disabled:opacity-50",
+    size === "lg" ? "h-11 px-5 text-body" : size === "sm" ? "h-8 px-3 text-label" : "h-9 px-4",
+    tone === "primary" && "bg-brand font-semibold text-on-brand hover:bg-brand-hover active:bg-brand-active",
+    tone === "secondary" && "border border-border-surface bg-panel text-ink hover:bg-hover",
+    tone === "quiet" && "text-ink-meta hover:bg-hover hover:text-ink",
+    tone === "link" && "text-brand-ink hover:bg-brand-tint",
+    tone === "danger" && "bg-danger font-semibold text-on-brand hover:bg-danger/90",
+    className,
+  );
+}
+
+// Google Chrome is missing (view.chromeMissing): the one thing a run can't go without, so the page asks for it in the
+// website's notice (frontend/src/shared-ui/notice.tsx) with where to get it, a bordered button since it goes somewhere
+// new. Download Chrome opens Google's page in the student's own browser (pywebview opens a target=_blank there).
+export function ChromeNotice({ line, className }: { line: string; className?: string }) {
   return (
-    <button
-      {...props}
-      className={cx(
-        "inline-flex cursor-pointer items-center justify-center gap-2 rounded-control font-medium whitespace-nowrap transition active:scale-98 disabled:cursor-default disabled:opacity-50",
-        size === "lg" ? "h-11 px-5 text-body" : size === "sm" ? "h-8 px-3 text-label" : "h-9 px-4",
-        tone === "primary" && "bg-brand font-semibold text-on-brand hover:bg-brand-hover active:bg-brand-active",
-        tone === "secondary" && "border border-border-surface bg-panel text-ink hover:bg-hover",
-        tone === "quiet" && "text-ink-meta hover:bg-hover hover:text-ink",
-        tone === "link" && "text-brand-ink hover:bg-brand-tint",
-        tone === "danger" && "bg-danger font-semibold text-on-brand hover:bg-danger/90",
-        className,
-      )}
-    />
+    <Notice
+      Icon={GoogleChromeLogoIcon}
+      className={className}
+      actions={
+        <a href={CHROME_DOWNLOAD} target="_blank" rel="noreferrer noopener" className={buttonClasses({ variant: "secondary", size: "sm" })}>
+          Download Chrome
+          <ArrowSquareOutIcon aria-hidden className="size-3.5" />
+        </a>
+      }
+    >
+      {line}
+    </Notice>
   );
 }
 
@@ -53,8 +80,10 @@ const TINTS = [
   "bg-inert-tint text-ink-meta",
 ];
 
-// A tile's size and its initial's: a Find jobs card's, a to-do card's, a row's, a waiting job's.
-const SIZES = { "2xl": "size-20 text-heading", lg: "size-9 text-body", md: "size-8 text-label", sm: "size-7 text-note" };
+// A tile's size and its initial's: a Find jobs card's, a Split View card's and job page's, a to-do card's, a row's,
+// a waiting job's; `xs` the small logo beside a company's name on a Queue card (the website's resume cards' 20px,
+// resume-row.tsx).
+const SIZES = { "2xl": "size-20 text-heading", xl: "size-10 text-label", lg: "size-9 text-body", md: "size-8 text-label", sm: "size-7 text-note", xs: "size-5 text-[9px]" };
 
 // A logo this close to square is a mark that fills the tile; a wider one is a wordmark, fitted on white.
 const SQUARE = { min: 0.8, max: 1.25 };
@@ -62,7 +91,8 @@ const SQUARE = { min: 0.8, max: 1.25 };
 // The company's real logo, as the website's CompanyLogo draws it: the first source that loads (logo.ts), with the
 // initials under it until it shows. A source that fails moves on to the next, then to the initials alone, so a
 // broken image never shows. Brandfetch's client id is put in at build time (vite.config.ts).
-export function Logo({ company, src = {}, size = "lg" }: { company: string; src?: LogoFields; size?: keyof typeof SIZES }) {
+// `square`: a table row's, which the website draws with 4px corners (CompanyLogo's `rounded`).
+export function Logo({ company, src = {}, size = "lg", square: corner = false }: { company: string; src?: LogoFields; size?: keyof typeof SIZES; square?: boolean }) {
   const sources = logoSources(src, __BRANDFETCH_CLIENT_ID__);
   const key = sources.join(" ");
   // Kept against the list they were for, so a tile reused for another company starts again.
@@ -75,7 +105,8 @@ export function Logo({ company, src = {}, size = "lg" }: { company: string; src?
     <span
       aria-hidden
       className={cx(
-        "relative grid shrink-0 place-items-center overflow-hidden rounded-control font-semibold",
+        "relative grid shrink-0 place-items-center overflow-hidden font-semibold",
+        corner ? "rounded" : "rounded-control",
         SIZES[size],
         square == null ? TINTS[sum % TINTS.length] : "bg-panel",
       )}
@@ -87,7 +118,8 @@ export function Logo({ company, src = {}, size = "lg" }: { company: string; src?
           src={url}
           alt=""
           className={cx(
-            "absolute inset-0 size-full rounded-control",
+            "absolute inset-0 size-full",
+            corner ? "rounded" : "rounded-control",
             square ? "object-cover" : "border border-border object-contain p-[10%]",
             square == null && "opacity-0",
           )}
