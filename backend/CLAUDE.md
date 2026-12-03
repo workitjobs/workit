@@ -1192,8 +1192,13 @@ Find files with a directory listing; these are the rules for where code goes.
   its three lists in one `score_job_sets` pass and keeps the result per
   applicant (`queries/jobs/home.py`, KAN-425). `GET /jobs/recommended`
   keeps each applicant's scored list per filters too, so Load More and
-  Back read it (`queries/jobs/kept.py`, KAN-915); auto apply's callers
-  score fresh. Each pass picks its 500 candidates from the HNSW index over
+  Back read it (`queries/jobs/kept.py`, KAN-915), and the Tracker's and
+  the queue's scored reads keep each job's score (`kept.SCORES`,
+  2026-12-03: the desktop app's queue read took 2 s, every time) while the
+  bank and the postings stay as they were, so a read scores only the jobs
+  it has none for; a job's score is its own, so scoring a few gives each
+  the number a longer list does. Auto apply's matches score fresh. Each
+  pass picks its 500 candidates from the HNSW index over
   the job vectors and reads only those rows (`app/services/matching/CLAUDE.md`,
   Candidates). One scoring path, one number per job.
 - **A feed page picks its rows before it reads them** (KAN-916,

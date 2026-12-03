@@ -8,7 +8,7 @@ import { RailSidebarProvider } from "@/components/app-sidebar";
 import { SidebarInset, SidebarTrigger } from "@/components/shadcn/sidebar";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { ShallowRouting } from "@/components/shallow-routing";
-import { AppModeProvider, AppPageReport } from "@/components/workit-app";
+import { AppModeProvider, AppNavigation, AppPageReport } from "@/components/workit-app";
 import { getCurrentAccount, getSessionUser } from "@/lib/session";
 import { getAppMode, getFakeAppShim } from "@/lib/workit-app-server";
 
@@ -288,6 +288,7 @@ export default async function AppLayout({
                     <div className="contents">
                       <AppModeProvider mode={mode}>
                         <AppPageReport />
+                        <AppNavigation />
                         {children}
                       </AppModeProvider>
                     </div>

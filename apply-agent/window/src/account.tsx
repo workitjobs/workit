@@ -3,7 +3,7 @@
 // photo with the name and email beside it (shell.tsx's AccountChip). The app's own rows: Open WorkIt and Settings; while
 // a run goes, Sign Out is off with the reason under it, since Apply refuses it until the run ends (Bridge.sign_out).
 import { BrowserIcon, GearIcon } from "@phosphor-icons/react";
-import { createContext, useCallback, useContext, useEffect, useState, type ComponentProps } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentProps } from "react";
 
 import { AccountMenu, type AccountMenuItem } from "../../../frontend/src/shared-ui/account-menu.tsx";
 import { notificationItems } from "../../../frontend/src/shared-ui/notification-items.ts";
@@ -15,14 +15,48 @@ import type { App, Who } from "./bridge.ts";
 // place of the website's next/link. The window has no address of its own, so it never follows the link: it hands the
 // website's path to the window's `go` (app.tsx), which shows its own page for it or opens the page on WorkIt.
 export const Go = createContext<(href: string) => void>(() => {});
-export function WindowLink({ href, onClick, ...props }: ComponentProps<"a"> & { href: string }) {
+// Warms the page a link goes to before its press (2026-12-03): the window's `warm` (app.tsx) has the website's page in
+// the web view fetch it, so the press often draws at once, as the website's own rail does (app-sidebar.tsx, RailLink).
+// The pointer must rest on the link for INTENT_MS first, so a sweep across the rail fetches nothing; focus and touch
+// warm at once, since a press follows them.
+export const Warm = createContext<(href: string) => void>(() => {});
+const INTENT_MS = 80;
+export function WindowLink({ href, onClick, onPointerEnter, onPointerLeave, onFocus, onTouchStart, ...props }: ComponentProps<"a"> & { href: string }) {
   const go = useContext(Go);
+  const warm = useContext(Warm);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stop = () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => stop, []);
   return (
     <a
       href={href}
       {...props}
+      onPointerEnter={(e) => {
+        onPointerEnter?.(e);
+        stop();
+        timer.current = setTimeout(() => {
+          timer.current = null;
+          warm(href);
+        }, INTENT_MS);
+      }}
+      onPointerLeave={(e) => {
+        onPointerLeave?.(e);
+        stop();
+      }}
+      onFocus={(e) => {
+        onFocus?.(e);
+        warm(href);
+      }}
+      onTouchStart={(e) => {
+        onTouchStart?.(e);
+        warm(href);
+      }}
       onClick={(e) => {
         onClick?.(e);
+        stop();
         e.preventDefault();
         go(href);
       }}

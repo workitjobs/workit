@@ -1,11 +1,18 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+// PrefetchKind is Next's own enum for router.prefetch's `kind` (its public
+// PrefetchOptions type names it); `FULL` fetches the whole page, as a
+// Link with prefetch={true} does.
+import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 
 import {
+  APP_HOOK,
   appMessages,
+  isAppPath,
   sendToAppVia,
+  type AppHook,
   type AppMessage,
   type AppMode,
   type SendResult,
@@ -57,5 +64,48 @@ export function AppPageReport() {
     told.current = pathname;
     sendToApp(first ? appMessages.ready(pathname) : appMessages.page(pathname));
   }, [mode, pathname]);
+  return null;
+}
+
+/**
+ * Lets the app move this page the way a link does (2026-12-03): in its
+ * window, `window.__workitApp` (`APP_HOOK`) holds `go(path)`, which moves
+ * the page with Next's router, and `prefetch(path)`, which fetches a page
+ * ahead of a click, for the app's rail. The app called a full load of the
+ * page's address for every row it pressed (apply-agent's site_view.py): the
+ * whole page drew again each time, its scripts and shell included, and every
+ * press showed a skeleton (0.8 to 3.2 s, measured that day). With the
+ * router, a page seen in the last minutes draws at once (next.config.ts's
+ * staleTimes) and the shell stays.
+ *
+ * Only the app's way into the page, never out of it: the app calls these;
+ * nothing here tells the app anything (the website's messages to the app
+ * stay `sendToApp`'s, which ask it nothing). Each takes only a path of this
+ * site (`isAppPath`) and answers whether it took it, so the app loads the
+ * address itself when it did not. Present only in the app's mode, gone with
+ * the shell.
+ */
+export function AppNavigation() {
+  const mode = useAppMode();
+  const router = useRouter();
+  useEffect(() => {
+    if (!mode) return;
+    const hook: AppHook = Object.freeze({
+      go(path: unknown) {
+        if (!isAppPath(path)) return false;
+        router.push(path);
+        return true;
+      },
+      prefetch(path: unknown) {
+        if (!isAppPath(path)) return false;
+        router.prefetch(path, { kind: PrefetchKind.FULL });
+        return true;
+      },
+    });
+    Object.defineProperty(window, APP_HOOK, { value: hook, configurable: true });
+    return () => {
+      delete (window as unknown as Record<string, unknown>)[APP_HOOK];
+    };
+  }, [mode, router]);
   return null;
 }

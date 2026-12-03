@@ -820,6 +820,17 @@ class Bridge:
             self._site_in = True
         return True
 
+    def prefetch_site(self, path: str) -> bool:
+        """Have the website's page fetch `path` ahead of a press of its rail row, once the pointer rests on the row
+        (2026-12-03): the press then often draws at once. False when the web view isn't in yet or `path` is no path;
+        nothing loads or shows either way."""
+        from apply import site_view
+
+        if self._site is None or not self._site_in or not isinstance(path, str) or not site_view.is_path(path):
+            return False
+        self._site.prefetch(path)
+        return True
+
     def hide_site(self) -> None:
         """The page area shows the window's own page again (Jobs, Auto Apply, Tracker, Settings)."""
         if self._site is not None and self._site_in:

@@ -106,6 +106,18 @@ export const appMessages = {
   queueChanged: (): AppMessage => ({ v: 1, type: "queue-changed" }),
 };
 
+/** Where the website puts the app's way into the page
+ *  (components/workit-app.tsx's `AppNavigation`, 2026-12-03): the window's
+ *  `__workitApp`, which apply-agent's `site_view.py` calls by this name. */
+export const APP_HOOK = "__workitApp";
+
+/** What the app may ask of the page: move to a path of this site, or fetch
+ *  one ahead of a click. Each answers whether it took the path. */
+export type AppHook = Readonly<{
+  go(path: unknown): boolean;
+  prefetch(path: unknown): boolean;
+}>;
+
 /** A page's path as the app takes it: from the site's root, not another
  *  site's (`//`), no backslash, no control character, at most MAX_PATH. */
 export function isAppPath(value: unknown): value is string {

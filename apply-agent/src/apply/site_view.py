@@ -134,6 +134,26 @@ def _path(value) -> bool:
 
 is_path = _path  # what `show` and `attach` load: a path on the website's own origin, never another address
 
+# The website's way in for the app (frontend's lib/workit-app.ts, APP_HOOK and AppNavigation; 2026-12-03): in the app's
+# mode its page holds window.__workitApp, whose go(path) moves the page with Next's router, as a link does, and whose
+# prefetch(path) fetches a page ahead of a click. `show` loaded the page's address for every rail press, so the whole
+# page drew again each time, its scripts and shell too, with a skeleton on every press (0.8 to 3.2 s, measured that
+# day); through the router a page seen in the last minutes draws at once. The app asks; the page only answers whether
+# it took the path. Nothing here reads more than that one yes or no from the page.
+HOOK = "__workitApp"
+HOOK_CALLS = ("go", "prefetch")
+
+
+def hook_call(name: str, path: str) -> str:
+    """The script that asks the website's page to `name` (go, prefetch) `path`: `true` only when the page has the hook
+    and took the path. The path goes in as JSON, never as pasted text, and is checked first."""
+    if name not in HOOK_CALLS:
+        raise ValueError(f"not a hook call: {name!r}")
+    if not _path(path):
+        raise ValueError(f"not a path: {path!r}")
+    return (f"(() => {{ const hook = window.{HOOK}; return !!hook && typeof hook.{name} === 'function'"
+            f" && hook.{name}({json.dumps(path)}) === true; }})()")
+
 KINDS: dict[str, Callable[[object], bool]] = {"path": _path}
 
 
@@ -249,10 +269,37 @@ class SiteView:
 
     # The app's calls.
     def show(self, path: str = "/") -> None:
-        """Load the website's `path` and show the web view."""
+        """Show the website's `path` in the web view: moved by the page's own router when the website's page is in
+        (HOOK), as a link moves it, else loaded."""
         if not _path(path):
             raise ValueError(f"not a path: {path!r}")
-        _main(lambda: (_load(self.web, self.site.url(path)), self.web.setHidden_(False)))
+        url = self.site.url(path)
+
+        def go() -> None:
+            self.web.setHidden_(False)
+            if not self._on_site():
+                _load(self.web, url)
+                return
+
+            def answered(value, error) -> None:  # the page's yes or no, on the main thread
+                if error is not None or value is not True:
+                    _load(self.web, url)
+
+            self.web.evaluateJavaScript_completionHandler_(hook_call("go", path), answered)
+
+        _main(go)
+
+    def prefetch(self, path: str) -> None:
+        """Have the website's page fetch `path` ahead of a press (the pointer rests on its rail row). Nothing loads or
+        shows; with no page of the website in, nothing happens."""
+        if not _path(path):
+            raise ValueError(f"not a path: {path!r}")
+        _main(lambda: self._on_site() and self.web.evaluateJavaScript_completionHandler_(
+            hook_call("prefetch", path), None))
+
+    def _on_site(self) -> bool:
+        """The web view holds a page of the website (on the main thread): the hook can only be the website's own."""
+        return self.web is not None and self.web.URL() is not None and self.site.owns(self.url())
 
     def hide(self) -> None:
         """The app shows a screen of its own in the page area."""

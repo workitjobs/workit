@@ -4,7 +4,20 @@ const nextConfig: NextConfig = {
   // Resumes and profile photos are both capped at 5 MB (resumes.py,
   // services/avatar.py, src/lib/avatar-rules.ts); this must stay above that
   // plus multipart overhead, or Next rejects the upload before the action runs.
-  experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  experimental: {
+    serverActions: { bodySizeLimit: "6mb" },
+    // A page visited in the last 30 seconds draws again from the browser's
+    // copy, with no skeleton and no wait for the server (2026-12-03): Next
+    // 15 made `dynamic` 0, so every return waited for the page again, 1 to
+    // 2 s each that day. 30 s, Next 14's own default, and no longer: a page
+    // here can change behind the student's back (the desktop app or the
+    // extension applies, a run fills), so an older copy would show a stale
+    // Tracker or queue. The student's own changes clear it at once (a server
+    // action's revalidatePath, router.refresh). Never refresh a returned page
+    // in the background to stretch this: Next's refresh empties the whole
+    // prefetch cache, and the next return waited again (measured that day).
+    staleTimes: { dynamic: 30 },
+  },
   // The Experiences page was /bank until KAN-440: old links and bookmarks land.
   async redirects() {
     return [

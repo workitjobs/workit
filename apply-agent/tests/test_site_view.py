@@ -193,3 +193,24 @@ def test_the_try_out_never_runs_against_the_live_website(tmp_path):
                           text=True, timeout=60)
     assert done.returncode != 0 and "local website only" in done.stderr
 
+
+
+def test_the_app_asks_the_page_only_its_two_calls_and_only_for_a_path_of_the_site():
+    """Fault: the app's call into the website's page (`hook_call`, HOOK, 2026-12-03) built from a name or a path the
+    app didn't check: a quote in either would run as the page's code, and `//host` would move the page to another
+    site."""
+    script = site_view.hook_call("go", "/jobs?q=\"a'b\"")
+    assert 'hook.go("/jobs?q=\\"a\'b\\"") === true' in script  # the path as one JSON string, its quotes escaped
+    assert "hook.prefetch(\"/home\")" in site_view.hook_call("prefetch", "/home")
+    for name in ("submit", "go(1);alert", ""):
+        with pytest.raises(ValueError):
+            site_view.hook_call(name, "/home")
+    for path in ("//other.test/x", "https://other.test/", "jobs", "/a\\b", "/a\nb", ""):
+        with pytest.raises(ValueError):
+            site_view.hook_call("go", path)
+
+
+def test_the_app_and_the_website_name_the_hook_alike():
+    """Fault: the hook renamed on one side only: every rail press then loads the whole page again, 1 to 3 s each."""
+    source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "workit-app.ts").read_text(encoding="utf-8")
+    assert f'export const APP_HOOK = "{site_view.HOOK}";' in source

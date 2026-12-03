@@ -8,7 +8,7 @@ import { EmptyState } from "../../../frontend/src/shared-ui/empty-state.tsx";
 import { Greeting } from "../../../frontend/src/shared-ui/greeting.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
 import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
-import { Account, Bell, Go, WindowLink } from "./account.tsx";
+import { Account, Bell, Go, Warm, WindowLink } from "./account.tsx";
 import type { ApplyState, Run } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
 import type { App as AppMethods, Bridge, Usage } from "./bridge.ts";
@@ -179,6 +179,16 @@ export function App({ bridge }: { bridge: Bridge }) {
       })
       .catch((e: Error) => setToast(e.message));
   };
+  // Warms a page of the website ahead of a press of its row (WindowLink, 2026-12-03): the website's page in the web view
+  // fetches it through its own router, so the press draws it at once. Never the window's own pages (the queue, To-dos),
+  // nor the page that shows.
+  const warm = (href: string) => {
+    const path = href.split(/[?#]/)[0];
+    const under = (p: string) => path === p || path.startsWith(`${p}/`);
+    if (!app.prefetch_site || under("/todos") || (under("/auto-apply") && !under("/auto-apply/info"))) return;
+    if (site && path === sitePath) return;
+    void app.prefetch_site(href).catch(() => {});
+  };
   // The website moved on its own: to a page the window draws itself, which it then shows, or to another of its own. The
   // web view says the path with its query (the Jobs page writes its filters into it), which names no row: the bar
   // read "WorkIt" and no row lit (2026-12-02).
@@ -204,106 +214,108 @@ export function App({ bridge }: { bridge: Bridge }) {
   const Title = isPageTitle ? "h1" : "p";
   return (
     <Go.Provider value={go}>
-      {/* The website's frame (shared-ui/shell.tsx): the rail the window's full height, and beside it the bar over the
-          page. Not the window's height: the window scrolls its document (scroll.ts), so the bar sticks to the top. */}
-      <RailSidebarProvider className={site ? undefined : "bg-panel"} style={SHELL_FRAME_STYLE}>
-        {/* Skip to Content comes first and shows only once focused, so a keyboard user steps past the rail and the bar
-            to the page. It moves the focus itself: the window's page has no address of its own for a #content to go to. */}
-        {!looked && (
-          <a
-            href="#content"
-            onClick={(e) => (e.preventDefault(), document.getElementById("content")?.focus())}
-            className="sr-only rounded-control bg-panel text-label text-ink shadow-lift focus:not-sr-only focus:fixed focus:top-2 focus:left-(--lights) focus:z-50 focus:px-3 focus:py-2"
-          >
-            Skip to Content
-          </a>
-        )}
-        {/* A form open over the page has every press and key: Tab never reaches the rail or the bar behind it. The rail's
-            top cell holds the Mac's three window buttons (title_bar.py marks <html> data-lights while they are there),
-            and the website's mark where they are not: in full screen, and off the Mac. */}
-        <div inert={!!looked} className="contents">
-          <AppSidebar
-            groups={rail}
-            label="WorkIt Auto Apply"
-            variant="rail"
-            pathname={site ? sitePath : PATH[page]}
-            linkAs={WindowLink}
-            brand={<RailMark href="/home" LinkAs={WindowLink} className="[html[data-lights]_&]:hidden" />}
-            foot={
-              <>
-                <Mode app={app} settings={settings} />
-                <UsageMeter usage={usage} run={state?.run} />
-              </>
-            }
-          />
-        </div>
-        <div className={SHELL_COLUMN}>
-          <div inert={!!looked} className="sticky top-0 z-10">
-            <TopBar
-              title={
-                // On the website's Home, the bar greets, as the website's does: its title is the greeting.
-                site && sitePath === "/home" && firstName ? <Greeting firstName={firstName} className={BAR_TITLE} /> : <Title className={BAR_TITLE}>{title}</Title>
-              }
-              end={
+      <Warm.Provider value={warm}>
+        {/* The website's frame (shared-ui/shell.tsx): the rail the window's full height, and beside it the bar over the
+            page. Not the window's height: the window scrolls its document (scroll.ts), so the bar sticks to the top. */}
+        <RailSidebarProvider className={site ? undefined : "bg-panel"} style={SHELL_FRAME_STYLE}>
+          {/* Skip to Content comes first and shows only once focused, so a keyboard user steps past the rail and the bar
+              to the page. It moves the focus itself: the window's page has no address of its own for a #content to go to. */}
+          {!looked && (
+            <a
+              href="#content"
+              onClick={(e) => (e.preventDefault(), document.getElementById("content")?.focus())}
+              className="sr-only rounded-control bg-panel text-label text-ink shadow-lift focus:not-sr-only focus:fixed focus:top-2 focus:left-(--lights) focus:z-50 focus:px-3 focus:py-2"
+            >
+              Skip to Content
+            </a>
+          )}
+          {/* A form open over the page has every press and key: Tab never reaches the rail or the bar behind it. The rail's
+              top cell holds the Mac's three window buttons (title_bar.py marks <html> data-lights while they are there),
+              and the website's mark where they are not: in full screen, and off the Mac. */}
+          <div inert={!!looked} className="contents">
+            <AppSidebar
+              groups={rail}
+              label="WorkIt Auto Apply"
+              variant="rail"
+              pathname={site ? sitePath : PATH[page]}
+              linkAs={WindowLink}
+              brand={<RailMark href="/home" LinkAs={WindowLink} className="[html[data-lights]_&]:hidden" />}
+              foot={
                 <>
-                  <Bell app={app} />
-                  <Account app={app} running={v.running} onSettings={() => setPage("settings")} fail={setToast} />
+                  <Mode app={app} settings={settings} />
+                  <UsageMeter usage={usage} run={state?.run} />
                 </>
               }
             />
           </div>
-          {/* Every page fills the window, at one width. The website's page is the web view's, over this one: the page area
-              here stays clear, so the website shows through where a menu of the window's raises this page over it. */}
-          {site && siteOut ? (
-            <main id="content" tabIndex={-1} className="flex flex-1 items-center justify-center bg-app px-6 outline-none!">
-              <EmptyState Icon={SignInIcon} title="WorkIt's pages aren't signed in" titleAs="h2">
-                The website's pages in this window need a sign-in of their own, which isn't built yet. For this try-out, sign them in from a terminal: <code>uv run apply window site-sign-in</code>.
-              </EmptyState>
-            </main>
-          ) : site ? (
-            <main id="content" tabIndex={-1} className="flex-1 outline-none!" />
-          ) : (
-          <main id="content" tabIndex={-1} inert={!!looked} className={cx("@container/main flex min-w-0 flex-1 flex-col bg-app px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>
-            <Paused usage={usage} run={state?.run} />
-            {lost && (
-              <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
-                {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
-              </p>
-            )}
-            {page === "answers" || page === "progress" || (page === "find" && !finds) ? (
-              <AutoApply tab={page === "answers" ? "info" : "queue"} setTab={(tab) => (tab === "info" ? go("/auto-apply/info") : setPage("progress"))}>
-                {page === "answers" ? (
-                  <AnswersPage bridge={bridge} />
-                ) : (
-                  <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
-                )}
-              </AutoApply>
-            ) : page === "todos" && todosOn ? (
-              <Todos app={app} fail={setToast} />
-            ) : page === "settings" ? (
-              <Settings app={app} settings={settings} fail={setToast} />
-            ) : page === "applied" ? (
-              <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={jobs && (() => go("/jobs"))} />
-            ) : finds ? (
-              <Find app={app} v={v} open={open} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
+          <div className={SHELL_COLUMN}>
+            <div inert={!!looked} className="sticky top-0 z-10">
+              <TopBar
+                title={
+                  // On the website's Home, the bar greets, as the website's does: its title is the greeting.
+                  site && sitePath === "/home" && firstName ? <Greeting firstName={firstName} className={BAR_TITLE} /> : <Title className={BAR_TITLE}>{title}</Title>
+                }
+                end={
+                  <>
+                    <Bell app={app} />
+                    <Account app={app} running={v.running} onSettings={() => setPage("settings")} fail={setToast} />
+                  </>
+                }
+              />
+            </div>
+            {/* Every page fills the window, at one width. The website's page is the web view's, over this one: the page area
+                here stays clear, so the website shows through where a menu of the window's raises this page over it. */}
+            {site && siteOut ? (
+              <main id="content" tabIndex={-1} className="flex flex-1 items-center justify-center bg-app px-6 outline-none!">
+                <EmptyState Icon={SignInIcon} title="WorkIt's pages aren't signed in" titleAs="h2">
+                  The website's pages in this window need a sign-in of their own, which isn't built yet. For this try-out, sign them in from a terminal: <code>uv run apply window site-sign-in</code>.
+                </EmptyState>
+              </main>
+            ) : site ? (
+              <main id="content" tabIndex={-1} className="flex-1 outline-none!" />
             ) : (
-              <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => go("/applications")} />
+            <main id="content" tabIndex={-1} inert={!!looked} className={cx("@container/main flex min-w-0 flex-1 flex-col bg-app px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>
+              <Paused usage={usage} run={state?.run} />
+              {lost && (
+                <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
+                  {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
+                </p>
+              )}
+              {page === "answers" || page === "progress" || (page === "find" && !finds) ? (
+                <AutoApply tab={page === "answers" ? "info" : "queue"} setTab={(tab) => (tab === "info" ? go("/auto-apply/info") : setPage("progress"))}>
+                  {page === "answers" ? (
+                    <AnswersPage bridge={bridge} />
+                  ) : (
+                    <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
+                  )}
+                </AutoApply>
+              ) : page === "todos" && todosOn ? (
+                <Todos app={app} fail={setToast} />
+              ) : page === "settings" ? (
+                <Settings app={app} settings={settings} fail={setToast} />
+              ) : page === "applied" ? (
+                <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={jobs && (() => go("/jobs"))} />
+              ) : finds ? (
+                <Find app={app} v={v} open={open} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
+              ) : (
+                <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => go("/applications")} />
+              )}
+            </main>
             )}
-          </main>
-          )}
-        </div>
-      </RailSidebarProvider>
-      {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
-      {toast && (
-        <div role="alert" className="rise fixed right-4 bottom-4 z-40 flex items-center gap-4 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">
-          {toast}
-          {undo?.line === toast && (
-            <button type="button" className="-my-1 cursor-pointer rounded-control px-2 py-1 font-semibold text-brand-pale hover:bg-white/10" onClick={() => (undo.act(), setUndo(null), setToast(""))}>
-              Undo
-            </button>
-          )}
-        </div>
-      )}
+          </div>
+        </RailSidebarProvider>
+        {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
+        {toast && (
+          <div role="alert" className="rise fixed right-4 bottom-4 z-40 flex items-center gap-4 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">
+            {toast}
+            {undo?.line === toast && (
+              <button type="button" className="-my-1 cursor-pointer rounded-control px-2 py-1 font-semibold text-brand-pale hover:bg-white/10" onClick={() => (undo.act(), setUndo(null), setToast(""))}>
+                Undo
+              </button>
+            )}
+          </div>
+        )}
+      </Warm.Provider>
     </Go.Provider>
   );
 }

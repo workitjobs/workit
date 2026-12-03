@@ -152,6 +152,9 @@ export type App = Partial<{
   // The website's own page at `path` in the page area, in a web view of its own that can't reach this bridge (D36,
   // apply/site_view.py). False: the window has none (a Developer checkout's APPLY_SITE_VIEW), so open it in the browser.
   show_site(path: string): Promise<boolean>;
+  // Fetch the website's page at `path` ahead of a press of its rail row (the pointer rests on it), through the page's own
+  // router (site_view.py's HOOK). False: no website page is in the web view yet, or `path` is no path. Nothing shows.
+  prefetch_site(path: string): Promise<boolean>;
   hide_site(): Promise<unknown>; // the page area shows the window's own page again
   cover_site(on: boolean): Promise<unknown>; // the window's page over the website's while a menu or popover of its is open
   sign_out(): Promise<{ said?: string }>; // the window then shows the sign-in page
@@ -213,7 +216,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "show_site", "hide_site", "cover_site", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

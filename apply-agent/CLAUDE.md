@@ -196,7 +196,10 @@ has neither.
   of its web view, from any origin, `_private` names too, and it can start
   runs and press through the submit guards. The website's web view has one
   handler, `workitApp`, which takes only typed facts from the website's own
-  page. A change to `site_view.py`, or anything that lets a page reach the
+  page. The app's one way into the page is `hook_call` (2026-12-03): it
+  asks the website's `window.__workitApp` to `go` or `prefetch` a path it
+  checked, reads back one yes or no, and loads the address itself on any
+  other answer. A change to `site_view.py`, or anything that lets a page reach the
   bridge, joins `tests/test_site_view_webkit.py`'s hostile pages and gets an
   adversarial review before it merges, as the guards do (KAN-666;
   `docs/apply-window.md`, "The website's pages").

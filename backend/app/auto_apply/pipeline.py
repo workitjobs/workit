@@ -81,6 +81,7 @@ from app.auto_apply.written import (  # noqa: F401 (re-exported: callers name th
     written_answers,
 )
 from app.models.dto import application_stage
+from app.queries.jobs import kept
 from app.queries.jobs.filters import JobFilters
 from app.routers.jobs import EmptyBank, fetch_recommended
 from app.schemas.applications import Application
@@ -245,22 +246,36 @@ async def list_applications(
     so a card's score never differs from the feed's (KAN-256). A closed job
     posting has none, and none has one while the experience bank is empty.
     Only on request: it can embed the bank, which the queue's reads never
-    need.
+    need. Each job's score is kept (kept.SCORES) while the bank and the
+    postings stay as they were, so a read scores only the jobs it has no
+    score for: none, on most reads.
     """
     applications = await fetch_applications(db, applicant_id, stages)
-    open_ids = [uuid.UUID(a.job.id) for a in applications if a.open]
+    open_ids = [a.job.id for a in applications if a.open]
     if score_for is None or not open_ids:
         return applications
-    try:
-        scored = await fetch_recommended(
-            db, score_for, filters=JobFilters(job_ids=open_ids), limit=sys.maxsize
-        )
-    except EmptyBank:
-        return applications
-    by_id = {job.id: job for job in scored}
+    bank_at, postings_at, _tracked = await kept.made_from(db, score_for.id)
+    key = (score_for.id, bank_at, postings_at)
+    scores = kept.SCORES.get(key)
+    if scores is None:
+        scores = {}
+        kept.SCORES.put(key, scores)
+    missing = [job_id for job_id in open_ids if job_id not in scores]
+    if missing:
+        try:
+            scored = await fetch_recommended(
+                db,
+                score_for,
+                filters=JobFilters(job_ids=[uuid.UUID(job_id) for job_id in missing]),
+                limit=sys.maxsize,
+            )
+        except EmptyBank:
+            return applications
+        scores.update(dict.fromkeys(missing))
+        scores.update({job.id: job for job in scored})
     return [
         a.model_copy(update={"match": job.match, "highlights": job.highlights})
-        if (job := by_id.get(a.job.id))
+        if (job := scores.get(a.job.id))
         else a
         for a in applications
     ]

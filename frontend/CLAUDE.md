@@ -1646,7 +1646,17 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   the page's scripts (`getFakeAppShim`), as WebKit adds the real one before
   any script runs: one added on the frame's load missed `ready`. Both read
   the cookie in development only. While it is open, every tab of the site
-  on that port is in the mode.
+  on that port is in the mode. **The app moves the page as a link does,
+  through `window.__workitApp`** (`AppNavigation` in
+  `components/workit-app.tsx`, `APP_HOOK` and `AppHook` in
+  `lib/workit-app.ts`, 2026-12-03): in the mode, `go(path)` is
+  `router.push` and `prefetch(path)` a full `router.prefetch`, each for a
+  path `isAppPath` takes, answering whether it took it. The app's rail
+  calls them (`site_view.py`'s `HOOK`, the same name, which a test of the
+  app's holds), so a press no longer loads the whole page: before, each
+  press drew the shell and its scripts again with a skeleton, 0.8 to
+  3.2 s. It is the app's way in and never out: nothing in it tells the
+  app anything, and the website's messages stay `sendToApp`'s.
 - **The company sidebar is pinned or opens on hover** (KAN-300,
   `components/hover-sidebar.tsx`). A hover opens shadcn's provider over the
   page, so anything sized by the panel's width reads `useSidebarPin().pinned`,
@@ -1756,6 +1766,17 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   data cache is off, Deployment). A hover leads a click by a quarter of a
   second, enough for the skeleton; a touch prefetches on touch start. A new
   list of links to a page with a loading boundary uses it.
+- **A page seen in the last 30 seconds draws from the browser's copy**
+  (`staleTimes.dynamic` in `next.config.ts`, 2026-12-03): no skeleton and
+  no wait for the server on a quick return. Next 15 made it 0, and every
+  return waited 1 to 2 s that day. Never longer than 30 s: the desktop app,
+  the extension and a run change these pages behind the student's back, so
+  an older copy showed a stale Tracker or queue. Never refresh a returned
+  page in the background to stretch it either: `router.refresh()` empties
+  Next's whole prefetch cache, and the next return waited again (measured).
+  **The rail's rows prefetch on intent** (`IntentLink`, KAN-1015, as the
+  sidebar's `linkAs`), never because they are in view: a link left to
+  Next's viewport prefetching joined the idle prefetch loop KAN-1015 found.
 - **A slow seeker page gets a `loading.tsx` drawn in its own frame**
   (KAN-368). Every seeker route is dynamic, and Next prefetches a dynamic
   route only down to a loading boundary, so a click changed nothing on screen

@@ -87,8 +87,13 @@ function useLook(): [Look, (look: Look) => void] {
 // The student's queue on WorkIt as the Queue tab reads it (Bridge.up_next), each time the page opens and after a
 // Remove or its Undo: null while it is read. A window with only `queue` reads that, with no WorkIt facts. The run's own
 // jobs come with each state, so a queued job that starts moves up by itself.
+// The queue as it last read, kept while the window's page stays loaded (2026-12-03): a return to the Queue shows it at
+// once and reads again behind it, so the skeleton shows only on the first visit. A failed read still shows its error.
+// Signing out loads the sign-in page, a new document, so the next account never sees this one's queue.
+let lastUpNext: UpNext[] | null = null;
+
 function useUpNext(app: App): [UpNext[] | Error | null, () => void] {
-  const [up, setUp] = useState<UpNext[] | Error | null>(app.up_next || app.queue ? null : []);
+  const [up, setUp] = useState<UpNext[] | Error | null>(app.up_next || app.queue ? lastUpNext : []);
   const live = useRef(true);
   const read = useCallback(() => {
     const asked = app.up_next
@@ -97,7 +102,10 @@ function useUpNext(app: App): [UpNext[] | Error | null, () => void] {
         ? app.queue().then((jobs) => (Array.isArray(jobs) ? jobs.map((q) => ({ ...q, id: "", match: null, added_at: null, open: true, resume: null })) : jobs))
         : Promise.resolve([]);
     asked.then(
-      (got) => live.current && setUp(Array.isArray(got) ? got : new Error("WorkIt didn't send your queue.")),
+      (got) => {
+        if (Array.isArray(got)) lastUpNext = got;
+        if (live.current) setUp(Array.isArray(got) ? got : new Error("WorkIt didn't send your queue."));
+      },
       (e: Error) => live.current && setUp(e),
     );
   }, [app]);

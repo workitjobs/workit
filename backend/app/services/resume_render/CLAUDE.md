@@ -29,6 +29,17 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   new caller whose PDF leaves the editor keeps it too. A template that
   reads the `.aux` for its page (a `\pageref`, "page 1 of 2") would need
   the second pass back: the test catches it.
+- **A source compiled before is answered from memory** (`_compiled`,
+  2026-12-03): `render` keeps the newest `COMPILED_SIZE` compiles, each by
+  the sha256 of its whole TeX source and `bookmarks`, since the same source
+  always compiles to the same pages, and a `Rendered` is frozen, so a kept
+  one is shared as it is. Documents' grid compiled every card's first page
+  on each visit, two at a time, more than 9 s on production that day; a
+  page drawn before now comes back in about 1 ms against 400 on a Mac.
+  Per process; a test that stands in for the compile clears it
+  (`forget_compiles`). A field that changes the page must change the
+  source: anything printed that `_document` does not write (a font file
+  swapped under the same name) would be served from an old compile.
 - **A template is a function from the view and identity to a LaTeX body**
   (`jakes.py`), registered by its stable id in `_document()`. The id is stored
   on `built_resumes.template`, so never rename one.
