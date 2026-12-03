@@ -34,6 +34,9 @@ export function inAppNext(next: unknown): string {
     return HOME;
   }
   if (url.origin !== BASE) return HOME;
+  // Dot segments fold away as the URL is read: "/.//evil.com" and "/%2e//evil.com" became the path "//evil.com", which
+  // the route's redirect read as another host (2026-12-03, the review). So the path is checked once it is read too.
+  if (url.pathname.startsWith("//")) return HOME;
   const path = url.pathname.toLowerCase();
   if (NEVER.some((page) => path === page || path.startsWith(`${page}/`))) return HOME;
   return `${url.pathname}${url.search}${url.hash}`;

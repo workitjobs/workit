@@ -207,7 +207,7 @@ def site(bridge, action: str, env: Path, path: str = "") -> dict:
     if action == "site":
         if not bridge._site_in:
             return {"status": 200, "in_window": False}
-        return {"status": 200, "in_window": True, "url": view.url(), "shows": not _on_main(view.web.isHidden)}
+        return {"status": 200, "in_window": True, "url": _on_main(view.url), "shows": not _on_main(view.web.isHidden)}
     try:
         values = dict(line.split("=", 1) for line in env.read_text(encoding="utf-8").splitlines()
                       if "=" in line and not line.lstrip().startswith("#"))
@@ -231,6 +231,8 @@ def _site_sign_in(bridge, view, email: str, password: str) -> dict:
         bridge._window.evaluate_js("document.querySelector('nav a[href=\"/home\"]')?.click()")
         while not bridge._site_in and time.monotonic() < end:
             time.sleep(0.2)
+        if not bridge._site_in:  # no rail to press: the window shows its sign-in or first run (the review)
+            return {"status": 409, "error": "The window shows no page with the rail: open its own page, then sign in."}
     # Out of sight while it signs in (2026-12-03, the user's report): the website's /login showed in the page area,
     # between the app's rail and bar, a sign-in screen no student sees (the app signs in with its own window-wide
     # screen, and the web view never shows /login). A hidden web view still loads and runs the page.
@@ -239,21 +241,24 @@ def _site_sign_in(bridge, view, email: str, password: str) -> dict:
         # Signed out, every page goes on to /login. Wait for the page that ends there, then for React to take its form:
         # a submit before that, or a load that lands after it, sends nothing (2026-12-02: the rail's press landed after
         # the form was sent, and the page went on to /home and back to /login).
-        while not (view.url().split("?")[0].endswith("/login") and _in_page(view, READY) == "ready"):
+        while not (_on_main(view.url).split("?")[0].endswith("/login") and _in_page(view, READY) == "ready"):
             if time.monotonic() > end:
-                return {"status": 504, "error": "The website's /login never showed its form.", "url": view.url()}
-            if "/login" not in view.url() and not _on_main(view.web.isLoading):
+                return {"status": 504, "error": "The website's /login never showed its form.", "url": _on_main(view.url)}
+            if "/login" not in _on_main(view.url) and not _on_main(view.web.isLoading):
                 login = view.site.url("/login")
                 _on_main(lambda: site_view._load(view.web, login))
             time.sleep(0.5)
         sent = _in_page(view, SIGN_IN % (json.dumps(email), json.dumps(password)))
         away = 0.0  # how long the page has stayed off /login: sent back there, no session took
         while time.monotonic() < end and away < 3:
-            away = away + 0.5 if "/login" not in view.url() else 0.0
+            away = away + 0.5 if "/login" not in _on_main(view.url) else 0.0
             time.sleep(0.5)
-        return {"status": 200 if sent == "sent" and away >= 3 else 502, "url": view.url()}
+        return {"status": 200 if sent == "sent" and away >= 3 else 502, "url": _on_main(view.url)}
     finally:
-        _on_main(lambda: view.web.setHidden_(False))
+        # Shown again only where the window's page shows the website (`data-site`, app.tsx): on the window's own Queue
+        # it stayed over the Queue, with nothing to hide it again (2026-12-03, the review).
+        if bridge._window.evaluate_js("document.documentElement.hasAttribute('data-site')") is True:
+            _on_main(lambda: view.web.setHidden_(False))
 
 
 def _in_sight(view) -> None:

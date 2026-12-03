@@ -58,6 +58,11 @@ export function App({ bridge }: { bridge: Bridge }) {
   // (a link, Back), and the web view says where (site_view.py's on_page, through window.workitSitePage).
   const [sitePath, setSitePath] = useState("/home");
   const sitePage = useRef<(path: string) => void>(() => {});
+  // Each press of a page (`go`) and the window's first show count here: an answer from the website's web view applies
+  // only while its press is the newest (2026-12-03, the review): each bridge call runs on a thread of its own, so a
+  // slow show_site answered after a later press, put the website back over the Queue, and the press was lost.
+  const pressSeq = useRef(0);
+  const showsNow = useRef(false); // the website's page shows now: a stale show_site leaves it shown only then
   // The website's pages went to its sign-in, which never shows in the window (Bridge's site_view_for): the web view
   // stays hidden, and the page area says so, till a page of the website's loads again.
   const [siteOut, setSiteOut] = useState(false);
@@ -127,13 +132,18 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (opened.current || !v || !app.show_site) return;
     opened.current = true;
     if (picked || v.running || main !== "find") return;
-    void app.show_site("/jobs").then((shown) => shown === true && (setSitePath("/jobs"), setPage("site")), () => {});
+    const mine = pressSeq.current;
+    void app.show_site("/jobs").then((shown) => {
+      if (mine !== pressSeq.current) return void (showsNow.current || app.hide_site?.().catch(() => {}));
+      if (shown === true) (setSitePath("/jobs"), setPage("site"));
+    }, () => {});
   }, [v, app]);
   // The website's web view shows only on its page: any page of the window's own hides it. And while it shows, a menu,
   // popover or dialog of the window's raises the window's page over it, and lowers it again once none is open.
   const site = page === "site";
   const shows = site && !siteOut; // the website's page, over the page area
   useEffect(() => {
+    showsNow.current = shows;
     document.documentElement.toggleAttribute("data-site", shows);
     if (!shows) return void app.hide_site?.().catch(() => {});
     let over = false;
@@ -162,6 +172,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   // the website's own, in the window's web view (D36). A window with none shows its own copy of Jobs, Tracker and
   // Application Info, and opens the rest of WorkIt in the student's browser.
   const go = (href: string) => {
+    const mine = ++pressSeq.current;
     const path = href.split(/[?#]/)[0];
     const under = (p: string) => path === p || path.startsWith(`${p}/`);
     if (under("/todos") && todosOn) return setPage("todos");
@@ -172,6 +183,7 @@ export function App({ bridge }: { bridge: Bridge }) {
       : () => void app.open_workit?.(path.split("/")[1] ?? "");
     void (app.show_site ? app.show_site(href) : Promise.resolve(false))
       .then((shown) => {
+        if (mine !== pressSeq.current) return void (showsNow.current || app.hide_site?.().catch(() => {}));
         if (shown !== true) return own();
         setSiteOut(false); // it shows again; going to the sign-in, it says so again
         setSitePath(path);
@@ -196,7 +208,11 @@ export function App({ bridge }: { bridge: Bridge }) {
     const path = moved.split(/[?#]/)[0];
     if (OWN_PAGES.includes(path)) return go(moved);
     setSitePath(path);
-    if (!path.startsWith("/login") && !path.startsWith("/signup")) setSiteOut(false); // signed in again
+    // A rail press moves the page with the website's router (site_view's hook), so a lost session's redirect to the
+    // sign-in arrives as a move, which WebKit's check of a load never sees: the window says it is signed out, as it
+    // does for a load (2026-12-03, the review). /login itself and below it, as site_view.decide matches.
+    const signIn = ["/login", "/signup"].some((p) => path === p || path.startsWith(`${p}/`));
+    setSiteOut(signIn);
   };
   // The website's rail and its rows (shared-ui/shell.tsx's seekerRail), with the window's count on Auto Apply: what
   // waits on the student there; and To-dos for a developer.

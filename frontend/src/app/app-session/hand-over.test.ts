@@ -29,6 +29,10 @@ test("a next that would leave the site goes home", () => {
     "/\t/evil.example",
     "/%0a/evil.example",
     "javascript:alert(1)",
+    "/.//evil.example",
+    "/..//evil.example",
+    "/%2e//evil.example",
+    "/%2E%2E//evil.example",
     "home",
     "/" + "a".repeat(2048),
   ]) {
@@ -38,6 +42,7 @@ test("a next that would leave the site goes home", () => {
   }
   assert.equal(inAppNext("//evil.example/home"), HOME);
   assert.equal(inAppNext("/\\evil.example/home"), HOME);
+  assert.equal(inAppNext("/.//evil.example"), HOME); // dot segments that fold to "//host"
 });
 
 test("a hand-over never lands on a page that signs in or out", () => {

@@ -603,9 +603,19 @@ shows it in a window with a stand-in rail and bar.
 - **The window's Queue keeps its last read** (`lastUpNext` in
   `window/src/progress.tsx`, 2026-12-03): a return to Auto Apply shows the
   rows it read last at once and reads again behind them, so the skeleton
-  shows only on the first visit. A failed read still shows its error. A
-  sign-out loads the sign-in page, a new document, so the next account
-  never sees the last one's queue.
+  shows only on the first visit. Only the newest read sets the rows: an
+  older read that answers after a Remove's own put the job back. A failed
+  read still shows its error. A sign-out loads the sign-in page, a new
+  document, so the next account never sees the last one's queue.
+- **Only the newest press shows its page** (`pressSeq` in `app.tsx`): each
+  bridge call runs on a thread of its own, so a slow `show_site` could
+  answer after a later press (Auto Apply) and put the website back over
+  the Queue; a stale answer is dropped, and hides the web view again
+  unless the website's page shows. **A move to `/login` or `/signup` is
+  signed out** (`sitePage`): a press moves the page with the website's
+  router, so a lost session's redirect arrives as a move, which WebKit's
+  check of a load (`decide`) never sees; the window hides the web view and
+  says so, as it does for a load.
 - **A second WKWebView of its own** (`SiteView`, `attach`): its own
   configuration and user content controller, no user script, and one
   message handler, `workitApp`. Its data store is in memory only
