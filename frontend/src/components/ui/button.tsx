@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import type { ComponentProps } from "react";
 
 import { buttonClasses, type ButtonStyleProps } from "../../shared-ui/button.tsx";

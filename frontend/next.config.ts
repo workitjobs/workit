@@ -25,6 +25,10 @@ const nextConfig: NextConfig = {
       // The desktop app's page was a rail row of its own (KAN-835) until it
       // became Auto Apply's Desktop App tab (2026-11-23).
       { source: "/auto-apply-desktop", destination: "/auto-apply/desktop", permanent: true },
+      // The redesigned home page was at /new beside the old one until it
+      // became the home page (KAN-933, 2026-12-02); links to it were shared.
+      { source: "/new", destination: "/", permanent: true },
+      { source: "/new/download", destination: "/download", permanent: true },
     ];
   },
   // Company logos on the Jobs feed, as the scraper found them on each job board's

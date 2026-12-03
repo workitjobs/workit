@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import type { CSSProperties, ReactNode } from "react";
 
 import "./grid-frame.css";
@@ -53,7 +53,7 @@ export function GridFrame({
       {/* The top row's foot line, the rails through it and their two
           squares are its own, so they move with it when it drops in. */}
       {/* z-10: the bar's foot line hangs 1px below it (`.grid-bar-line`, inset
-          100%), on the scene half's top edge. The scene's `.home-new` white comes
+          100%), on the scene half's top edge. The scene's `.landing` white comes
           after the bar and painted over that line across the two right-hand cells
           (2026-11-22) until the bar sat above it. */}
       <header className="grid-bar relative z-10 shrink-0">
@@ -85,11 +85,11 @@ export function GridFrame({
           {children}
         </main>
 
-        {/* `.home-new` gives a scene the marketing tokens it is drawn with
-            (the frame that passes one loads the redesign's landing.css,
-            app/(home-new)/, where every page rule is scoped to it). */}
+        {/* `.landing` gives a scene the marketing tokens it is drawn with
+            (the frame that passes one loads the home page's landing.css,
+            app/(landing)/, where every page rule is scoped to it). */}
         {scene && (
-          <div aria-hidden="true" className="home-new relative hidden lg:col-span-2 lg:block">
+          <div aria-hidden="true" className="landing relative hidden lg:col-span-2 lg:block">
             {scene}
           </div>
         )}

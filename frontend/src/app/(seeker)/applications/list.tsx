@@ -16,7 +16,7 @@ import {
   type ColumnSizingState,
   type Header,
 } from "@tanstack/react-table";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import {
   useEffect,
   useRef,

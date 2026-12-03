@@ -146,6 +146,7 @@ uv run python -m app.scripts.import_jobs       feed.json → job_postings, job_r
 uv run python -m app.scripts.intake_test_set   intake's fixed test set against the SCOUT_* model (by hand, never CI)
 uv run python -m app.scripts.reading_score     score the resume reading against data/reading_set's answer keys, KAN-900 (by hand, never CI; app/utils/CLAUDE.md, The reading score)
 uv run python -m app.scripts.make_reading_set  make the made-up scoring set again (needs Tectonic and a Chrome; commit its output)
+uv run python -m app.scripts.make_hard_reading_set  make the hard made-up set, data/reading_set_hard, KAN-1007 (needs a Chrome; commit its output; score it with --set data/reading_set_hard)
 uv run python -m app.scripts.ship_check ...   the connector's blind read, KAN-386 (by hand, never CI; data outside the repo)
 uv run python -m app.scripts.clean_bank_entries  one-off: split "| C++, Go" off older bank titles, drop read skills the catalog lacks; --typed also drops Tailor-added degrees/"AI tools" (dry run unless --apply; local DB only)
 uv run python -m app.scripts.fill_report <id>   a fill report's fix brief + form fixture into fill-reports/ (--latest; reads DATABASE_URL, writes nothing)
@@ -1252,9 +1253,10 @@ Find files with a directory listing; these are the rules for where code goes.
   that show one of its entries). The view groups them by name
   (`resume_view.custom_key`), the page prints them by
   `resume_render.printed_order`, Fit cuts them first, and import makes a
-  Lines section for each heading the parser keeps (`ParsedResume.others`),
-  for an AI reading too, since the combined reading adds every parser
-  entry the AI's lacks (`bank_import.with_parsers_reading`). An import stamps
+  Lines section for each heading the parser keeps (`ParsedResume.others`)
+  and each extra section the AI reading returns as `custom` (2026-12-01;
+  a parser section of the same heading adds nothing,
+  `bank_import._same_heading`), at most five. An import stamps
   each section it makes with `clock_timestamp()`: under `now()`, the
   transaction's start, one import's sections tied and the bank listed them
   in a random order. Intake refuses `custom` (422). Tests:
@@ -1352,7 +1354,9 @@ Find files with a directory listing; these are the rules for where code goes.
   from the parser, and the model's value wins where both have one); the merge rules are
   in `app/utils/CLAUDE.md`, "The model reads first". It saves the parser's reading when no use is
   left, the model fails or runs past `MODEL_WAIT_SECONDS` (20; each model
-  in the chain gets `MODEL_TRY_SECONDS`, 10, then the next is asked), its reply
+  in the chain gets `MODEL_TRY_SECONDS`, 10, then the next is asked; a long
+  resume gets 3.5 s a thousand characters, up to 30 s a model,
+  `extra_seconds`), its reply
   fails the schema, or the text backs none of its entries. Only a model
   reading counts a use, committed with the bank writes (the preview
   commits it alone). No 429 and no 503: the limit and a failure both mean
@@ -2191,10 +2195,21 @@ go then. A change needs to work on Cloudflare only.
   $env:UV_PYTHON_INSTALL_DIR = 'C:\workit-bank-job\.python'; uv sync --managed-python
   ```
 
-  then, in an admin PowerShell,
-  `Stop-ScheduledTask 'WorkIt bank job'; Start-ScheduledTask 'WorkIt bank job'`,
-  and `Get-Content C:\workit-bank-job\bank-job.log -Tail 20` must show
-  "Listening on bank_dirty" and a "Sweep (start)" line. Until then the old
+  then, in an admin PowerShell, stop the task, wait until it has stopped,
+  and start it:
+
+  ```powershell
+  Stop-ScheduledTask 'WorkIt bank job'; while ((Get-ScheduledTask 'WorkIt bank job').State -eq 'Running') { Start-Sleep 1 }; Start-ScheduledTask 'WorkIt bank job'
+  ```
+
+  **Never stop and start it with nothing between.** On 2026-12-01
+  `Stop-ScheduledTask ...; Start-ScheduledTask ...` on one line stopped the
+  job and never started it: no `python.exe` ran and the log stayed silent
+  until a second `Start-ScheduledTask`. A log read right after the start
+  shows only the old lines, so wait a few seconds, then
+  `Get-Content C:\workit-bank-job\bank-job.log -Tail 20` must show
+  "Listening on bank_dirty" and a "Sweep (start)" line stamped after the
+  restart, and `tasklist /FI "IMAGENAME eq python.exe"` two processes. Until then the old
   code keeps running against the new schema and API. A change that needs a
   migration first follows that migration's order; a change to the
   embedding model or its prefix clears both vector columns first

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 
 import { getNotifications, markNotificationsRead } from "@/lib/notification-actions";
 
@@ -21,7 +21,7 @@ import { NotificationsBell } from "../../shared-ui/notifications-bell.tsx";
  */
 export function SeekerNotificationsBell({ className }: { className?: string }) {
   // Its rows and their marking are the shared bell's (../../shared-ui/notifications-bell.tsx), which WorkIt Auto
-  // Apply's window draws too; here it reads through the server actions and links with next/link.
+  // Apply's window draws too; here it reads through the server actions and links with IntentLink (KAN-1015).
   return (
     <NotificationsBell
       load={getNotifications}

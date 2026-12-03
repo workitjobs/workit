@@ -1,14 +1,13 @@
 import type { CSSProperties, ReactNode } from "react";
 
-// The redesigned home page's styles (app/(home-new)/, at /new since KAN-933
-// put it beside the current home page), for the parts this frame shares
+// The home page's styles (app/(landing)/), for the parts this frame shares
 // with it: the primary button, the sign-in pair's face, the entrance's
-// keyframes and the home hero's pipeline. Every rule there is scoped to
-// `.home-new` or to a class only those parts use.
-import "@/app/(home-new)/landing.css";
+// keyframes and the pipeline of "That's why WorkIt exists". Every rule
+// there is scoped to `.landing` or to a class only those parts use.
+import "@/app/(landing)/landing.css";
 import "./auth-frame.css";
 
-import { PipelineQuad } from "@/app/(home-new)/hero-pipeline";
+import { PipelineQuad } from "@/app/(landing)/hero-pipeline";
 import { googleSans, jakartaSans } from "@/app/fonts";
 import { GridFrame } from "@/components/grid-frame";
 import { cn } from "@/lib/cn";

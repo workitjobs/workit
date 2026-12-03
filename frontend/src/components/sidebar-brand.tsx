@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 
 import { Logo } from "@/components/logo";
 import { SidebarPinToggle, useSidebarPin } from "@/components/hover-sidebar";
