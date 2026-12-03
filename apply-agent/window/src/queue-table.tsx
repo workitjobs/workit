@@ -160,9 +160,7 @@ export function sectionsOf(rows: Row[], by: GroupBy): Section[] {
 
 // Up Next's second row (queue-filters.tsx's QueueToolbar): Sort, Status and Match, Clear Filters, All Filters, and
 // Table Settings (Group By, in both views); the picks' bar over it while any row is picked (`selection`, laid over by SELECTION_ROW).
-// `status`: false where the page shows the status chips instead (progress.tsx).
-export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroupBy, selection, status = true }: {
-  status?: boolean;
+export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroupBy, selection }: {
   rows: Row[];
   filters: Filters;
   set: (f: Filters) => void;
@@ -180,7 +178,7 @@ export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroup
       <div className={cn("@container mt-3 flex items-center gap-2", SELECTION_ROW)}>
         {selection}
         <SortMenu value={sort} options={SORTS} onChange={setSort} />
-        {status && <FieldFacet label="Status" Icon={RadioButtonIcon} options={STATUS_OPTIONS} values={filters.kinds} onChange={(kinds) => set({ ...filters, kinds: kinds as Kind[] })} className="hidden min-w-36 @min-[30.5rem]:flex" />}
+        <FieldFacet label="Status" Icon={RadioButtonIcon} options={STATUS_OPTIONS} values={filters.kinds} onChange={(kinds) => set({ ...filters, kinds: kinds as Kind[] })} className="hidden min-w-36 @min-[30.5rem]:flex" />
         <FieldFacet label="Match" Icon={MatchIcon} options={MATCH_OPTIONS} values={filters.match} onChange={(match) => set({ ...filters, match })} className="hidden min-w-36 @min-[40rem]:flex" />
         {filtered && (
           <ClearFiltersButton

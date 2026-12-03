@@ -871,11 +871,10 @@ for a student, not from `dashboard_page.py`.
   never changes by itself. **Both views come from one list** (`rowsOf`)
   under the same filters. **Card View is rows only** (2026-12-02, the
   user's call; rows since 2026-12-03): a job with no form yet (Queued,
-  Posting Closed) is a row too. **Its status chips** (All, then each
-  status with its count: All 18 · Needs You 3 · Ready to Submit 3...)
-  narrow it to one group, and take the Status filter's place there
-  (`FilterRow`'s `status`): the filter and the group headings said the
-  same thing twice (the user's pick, 2026-12-03). Until then those jobs were a table under the cards, which made one
+  Posting Closed) is a row too. Its filters are the website's
+  drop-downs, Status among them, as in List View: status chips with
+  counts were tried for a day and went (the user's call, 2026-12-03),
+  since the website filters by drop-down. Until then those jobs were a table under the cards, which made one
   view two. Its rows are grouped by status, always, under List View's
   group headings (a fold, the status's glyph in its colour, the name and
   its count, and Posting Closed's Remove All; the glyph since 2026-12-03,

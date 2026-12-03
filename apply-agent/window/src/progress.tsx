@@ -8,8 +8,8 @@
 //
 // TWO VIEWS OF THE SAME JOBS (the website's view rule, components/views.tsx): Card View, the work list, one job a row
 // with its steps and its one button, and List View, Up Next's table (queue-table.tsx). Both come from one list of rows
-// (`rowsOf`) under the same filters, and both group by Table Settings' Group By (status, match or none). Card View's
-// status chips narrow it to one group. Its picks are each row's own button (Auto Apply, Remove From Queue); picking
+// (`rowsOf`) under the same filters, the website's drop-downs, and both group by Table Settings' Group By (status,
+// match or none). Its picks are each row's own button (Auto Apply, Remove From Queue); picking
 // several at once is List View's select boxes. The view picked is kept on this computer and never changes by itself;
 // Card View comes first, since watching and fixing forms is what the app does that the website can't.
 import { CaretDownIcon, CheckIcon, EyeIcon, ExclamationMarkIcon, ListBulletsIcon, MagnifyingGlassIcon, RowsIcon, WarningIcon } from "@phosphor-icons/react";
@@ -22,7 +22,6 @@ import { cn } from "../../../frontend/src/shared-ui/cn.ts";
 import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
 import { EmptyState } from "../../../frontend/src/shared-ui/empty-state.tsx";
 import { TrashIcon } from "../../../frontend/src/shared-ui/icons.tsx";
-import { Chip } from "../../../frontend/src/shared-ui/chip.tsx";
 import { MatchBadge } from "../../../frontend/src/shared-ui/match-badge.tsx";
 import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import { PAGE_SEARCH, SearchField } from "../../../frontend/src/shared-ui/search-field.tsx";
@@ -260,30 +259,9 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
           />
         </div>
       </div>
-      {/* The work list's groups as chips with their counts (the user's pick, 2026-12-03): one control that says what
-          waits where and narrows to it, where the Status filter and the group headings said it twice. */}
-      {rows.length > 0 && look === "grid" && (
-        <div role="group" aria-label="Show" className="mt-3 flex flex-wrap gap-2">
-          <Chip pressed={filters.kinds.length === 0} onClick={() => setFilters({ ...filters, kinds: [] })}>
-            All <span className="tabular-nums opacity-70">{rows.length}</span>
-          </Chip>
-          {KINDS.map(({ kind, label, Icon, ink }) => {
-            const n = rows.filter((r) => r.kind === kind).length;
-            if (!n) return null;
-            const on = filters.kinds.length === 1 && filters.kinds[0] === kind;
-            return (
-              <Chip key={kind} pressed={on} onClick={() => setFilters({ ...filters, kinds: on ? [] : [kind] })}>
-                <Icon aria-hidden className={cn("size-4", !on && ink)} />
-                {label} <span className="tabular-nums opacity-70">{n}</span>
-              </Chip>
-            );
-          })}
-        </div>
-      )}
       {/* Up Next's second row, and the picks' bar over it. */}
       {rows.length > 0 && (
         <FilterRow
-          status={look === "list"}
           rows={rows}
           filters={filters}
           set={setFilters}
