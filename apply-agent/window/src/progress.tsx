@@ -418,7 +418,7 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
   const title = row.role || row.company;
   const closed = row.kind === "closed";
   // The card's one button, filled, its colour and glyph by what the student does (the user's call, 2026-12-03): amber
-  // in the kit's soft amber for anything held for them (acts.tsx), filled green for Review and Submit.
+  // in the kit's solid amber for anything held for them (acts.tsx), filled green for Review and Submit.
   // Grey-bordered it was the card's own white; violet on every card told a captcha from a field only by its words.
   // On purpose past the design kit's one filled button in sight.
   const button = row.opens ? (

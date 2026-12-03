@@ -1000,9 +1000,9 @@ for a student, not from `dashboard_page.py`.
     card already fades while it is removed, and grey alone fails WCAG
     1.4.1; the Tracker's pill says it in words. The button's colour says what kind of act it
     is, and every one has a glyph (the user's picks, 2026-12-03, from
-    `acts.tsx`): **the kit's soft amber** for anything held for the
-    student (the warning tint, a warning-fill edge and warning ink words,
-    5.26:1; `opensFor`: Answer 2 Questions with a chat bubble, Solve the
+    `acts.tsx`): **the kit's solid amber button** for anything held for
+    the student (`warning-button`, made for it, with ink words, 10.5:1;
+    `opensFor`: Answer 2 Questions with a chat bubble, Solve the
     Captcha with a shield, Sign In with its arrow, Enter the Code with an
     envelope, Check an Answer with a magnifying glass, Fix with a
     wrench); **filled green** (`positive`) for Review and Submit with a
@@ -1015,7 +1015,8 @@ for a student, not from `dashboard_page.py`.
     Auto Apply; and of the ambers tried in the page, ink on the kit's
     bright amber read as odd, white on the deeper amber read as brown, and
     a true yellow (#facc15) was outside the kit and the loudest thing in
-    the window. The filled ones go past the kit's one filled button in
+    the window, and the kit's soft amber was the one button in a row of
+    filled ones that wasn't. The filled ones go past the kit's one filled button in
     sight (`frontend/docs/design.md`, "Which button look") on purpose.
     **Why the words name the act:** "Needs You" was said by the group,
     the step and its dot already, and Fix told a captcha from a field
