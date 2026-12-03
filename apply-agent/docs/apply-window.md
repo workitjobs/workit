@@ -544,7 +544,11 @@ shows it in a window with a stand-in rail and bar.
   the page has settled on `/login` and React has taken the form (`READY`):
   sent sooner, a late load cut the sign-in off and the page went back to
   `/login`. The web view keeps no session past a quit, so sign it in
-  again after each launch.
+  again after each launch. **The web view is hidden while it signs in**
+  (2026-12-03, the user's report): the website's `/login` flashed inside
+  the rail and the bar, a sign-in screen no student sees. A hidden web
+  view still loads and runs its page; it shows again when the sign-in
+  ends, whatever its result.
   - **The window's page** (`app.tsx`): the page `site`, with
     `data-site` on `<html>`, an empty page area and no white of the
     window's under it, so the website shows through where the window's
