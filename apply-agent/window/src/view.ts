@@ -629,9 +629,8 @@ const pausedAt = (resets: Date, at: (resets: Date) => string) => `You've reached
 // of 80,000 read "100% used" while forms still filled. A cap of 0 is a cap reached.
 export const usedShare = (usage: Usage) => (usage.cap > 0 ? Math.min(100, Math.floor((usage.used / usage.cap) * 100)) : 100);
 
-// What is left of today's AI, in words, never a number (2026-12-02, the user's call: a percentage read as a quota):
-// the usage ring's name and its popover's first line (app.tsx's UsageMeter), then when it starts again, in the
-// student's own time.
+// What is left of today's AI, in words (2026-12-02). The Usage popover shows the share used as a number since
+// 2026-12-03 (the user's call); these words stay for the places that say it in a sentence.
 export function leftWords(usage: Usage): string {
   const left = 100 - usedShare(usage);
   if (left <= 0) return "none left today";
@@ -641,6 +640,13 @@ export function leftWords(usage: Usage): string {
   if (left < 90) return "most of it left";
   return "nearly all of it left";
 }
+// When today's usage starts again, for the Usage popover's top right (app.tsx's UsageMeter), in the student's own time.
+export const resetWords = (usage: Usage, at: (resets: Date) => string = clock) => `Resets at ${at(new Date(usage.resets_at))}`;
+
+// What the Usage popover says happens at the limit (the user's words, 2026-12-03: "forms still fill" meant little; the
+// point is that WorkIt still autofills).
+export const AT_THE_LIMIT = "At the limit, WorkIt still autofills your forms, but AI stops writing and checking your answers.";
+
 export const usageWords = (usage: Usage, at: (resets: Date) => string = clock) => {
   const left = leftWords(usage);
   return `${left[0].toUpperCase()}${left.slice(1)}. It starts again at ${at(new Date(usage.resets_at))}.`;

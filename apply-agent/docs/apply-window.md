@@ -1530,14 +1530,18 @@ for a student, not from `dashboard_page.py`.
   seldom seen; at the rail's foot from 2026-12-02, beside Mode). It is a
   ring round Auto Apply's bolt, since Auto Apply is what spends it, over
   the word Usage ("Today's AI" was turned down): the ring fills as the
-  day's AI is used, with no number on the tile ("65%" read as a quota), and
-  its name says what is left ("Usage: most of it left", `view.leftWords`).
+  day's AI is used, with no number on the tile, and its name says the
+  share ("Usage: 42% used today").
   A press opens the bell's own popover (`shared-ui/popover.tsx`) beside the
-  rail: a bar, what is left in words and when it
-  starts again in the student's time ("Most of it left. It starts again at
-  7:00 PM.", `view.usageWords`), from 80% "You're close to today's
-  limit.", and what the limit means: forms still fill, but AI doesn't
-  write or check their answers. Never a token count, which means nothing
+  rail, laid out as Claude's own usage reads (the user's call,
+  2026-12-03): the title with when it resets in grey at its right, in the
+  student's time ("Resets at 12:00 AM", `view.resetWords`), a bar, the
+  share used as a number ("42% used today"), from 80% "You're close to
+  today's limit.", and what the limit means (`view.AT_THE_LIMIT`: WorkIt
+  still autofills the forms, but AI stops writing and checking the
+  answers; "forms still fill" said little). Until then it said what was
+  left in words only ("Less than half left", 2026-12-02, since "65%" read
+  as a quota), which told the student too little. Never a token count, which means nothing
   to a student. The window reads `usage` (`GET /apply-app/usage`) each minute,
   and again each time a form leaves "Still working on", so the ring moves on
   by what that form used. A failed reading keeps the last one, and an older
