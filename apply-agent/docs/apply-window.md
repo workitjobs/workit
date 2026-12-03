@@ -996,21 +996,25 @@ for a student, not from `dashboard_page.py`.
     that never comes. Greying the whole card, the first idea, was turned
     down: its text fell under 4.5:1, its one button looked disabled, a
     card already fades while it is removed, and grey alone fails WCAG
-    1.4.1; the Tracker's pill says it in words. The button is filled WorkIt
-    violet on every card (`default`): the
-    to-do's next act in words (`opensFor`: Answer 2 Questions, Solve the
-    Captcha, Sign In, Enter the Code, Check an Answer, Fix), Review and
-    Submit, Auto Apply (a job of the WorkIt queue) or Remove From Queue
-    (a closed posting), with no glyph. **Why filled** (the user's call,
-    2026-12-03, on purpose past the kit's one filled button in sight,
+    1.4.1; the Tracker's pill says it in words. The button is filled, its colour and
+    glyph by what the student does (the user's picks, 2026-12-03): amber
+    with ink words for anything held for them (`opensFor`: Answer 2
+    Questions with a chat bubble, Solve the Captcha with a shield, Sign
+    In with its arrow, Enter the Code with an envelope, Check an Answer
+    with a magnifying glass, Fix with a wrench; ink, since white on this
+    amber is 2.1:1), green (`positive`) for Review and Submit with a
+    paper plane; Auto Apply (a job of the WorkIt queue) and Remove From
+    Queue (a closed posting) keep their own looks. **Why filled and
+    coloured** (on purpose past the kit's one filled button in sight,
     `frontend/docs/design.md`, "Which button look"): grey-bordered, as
     the website's job cards' Auto Apply is, it was the card's own white
-    and as grey as the step names, and nothing marked it as the thing to
-    press; a violet edge with violet words, tried next, was hard to read
-    at this size. An amber tint, tried for Fix, read as the amber notice.
-    **Why words, not a glyph:** "Needs You" was said four times
-    (the group, the step, its dot, the button's warning sign), and Fix
-    told a captcha from a field only once opened. The window's Jobs page
+    and as grey as the step names; a violet edge with violet words was
+    hard to read at this size; violet on every card told a captcha from
+    a field only by its words. An amber tint with a faint edge, tried for
+    Fix the day before, read as the amber notice, not a button.
+    **Why the words name the act:** "Needs You" was said by the group,
+    the step and its dot already, and Fix told a captcha from a field
+    only once opened. The window's Jobs page
     cards still show the grey-bordered Fix and Review and Submit
     (`find.tsx`, `JobActions`): bring them to this. The
     groups come most urgent first (Needs You, Ready to Submit, Filling,

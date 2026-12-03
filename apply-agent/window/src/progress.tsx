@@ -14,7 +14,7 @@
 // list of every card, with no groups, was hard to scan). Its picks are each card's own button (Auto Apply, Remove From
 // Queue); picking several at once is List View's select boxes. The view picked is kept on this computer and never changes by itself; Grid View comes first,
 // since watching and fixing forms is what the app does that the website can't.
-import { CaretDownIcon, CheckIcon, ClockIcon, EyeIcon, ExclamationMarkIcon, FileDashedIcon, ListBulletsIcon, MagnifyingGlassIcon, ProhibitIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, ChatCircleTextIcon, CheckIcon, ClockIcon, EnvelopeSimpleIcon, EyeIcon, ExclamationMarkIcon, FileDashedIcon, ListBulletsIcon, MagnifyingGlassIcon, PaperPlaneTiltIcon, ProhibitIcon, ShieldCheckIcon, SignInIcon, SquaresFourIcon, WarningIcon, WrenchIcon } from "@phosphor-icons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "../../../frontend/src/shared-ui/button.tsx";
@@ -417,13 +417,19 @@ function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: strin
       <Logo company={row.company} src={row.source} size="xs" square />
     </span>
   );
-  // The card's one button: filled WorkIt violet (the user's call, 2026-12-03), on purpose past the design kit's one
-  // filled button in sight. Grey-bordered, as the website's job cards' Auto Apply is, it was the card's own white and as
-  // grey as the step names; a violet edge with violet words was hard to read at this size. Its words say the act
-  // (opensFor), so it carries no glyph: the warning sign said "needs you" a fourth time beside the group, the step and
-  // its dot.
+  // The card's one button, filled, its colour and glyph by what the student does (the user's call, 2026-12-03): amber
+  // with ink words for anything held for them (ink, since white on this amber is 2.1:1), green for Review and Submit.
+  // Grey-bordered it was the card's own white; violet on every card told a captcha from a field only by its words.
+  // On purpose past the design kit's one filled button in sight.
   const button = row.opens ? (
-    <Button variant="default" size="sm" className="w-full" onClick={() => acts.open(row.key)} aria-label={`${row.opens}: ${named}`}>
+    <Button
+      variant={row.kind === "needs" ? "default" : "positive"}
+      size="sm"
+      className={cn("w-full", row.kind === "needs" && "bg-warning-fill text-ink hover:bg-warning-fill hover:brightness-95 active:bg-warning-fill active:brightness-90")}
+      onClick={() => acts.open(row.key)}
+      aria-label={`${row.opens}: ${named}`}
+    >
+      <ActIcon row={row} />
       {row.opens}
     </Button>
   ) : startable(row) ? (
@@ -533,6 +539,21 @@ function TileSkeleton() {
       <span className="mt-5 block h-8 w-full rounded bg-ink/6" />
     </li>
   );
+}
+
+// The glyph of a card's act (the user's picks, 2026-12-03), from the form's ask: what the student will do in it.
+const ACT_ICONS = {
+  question: ChatCircleTextIcon,
+  captcha: ShieldCheckIcon,
+  "sign-in": SignInIcon,
+  code: EnvelopeSimpleIcon,
+  check: MagnifyingGlassIcon,
+  submit: PaperPlaneTiltIcon,
+} as const;
+function ActIcon({ row }: { row: Row }) {
+  const ask = row.job?.ask;
+  const Icon = row.kind === "ready" ? PaperPlaneTiltIcon : (ask && ask in ACT_ICONS ? ACT_ICONS[ask as keyof typeof ACT_ICONS] : WrenchIcon);
+  return <Icon aria-hidden weight="bold" className="size-4" />;
 }
 
 // Where a job stands: three steps, always the same, Fill, Review and Submit (2026-12-03, the user's call), each a dot on
