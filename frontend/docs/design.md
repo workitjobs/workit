@@ -1055,6 +1055,22 @@ say the same thing about an application (the grid and list, and the board
 when it returns): its role, company, date and match
 score (KAN-256). There is no progress bar; it only restated the stage.
 
+**A kind is not a status, so it takes no colour** (2026-12-03). A status
+names where something stands and changes (a stage); a kind names what
+something is and never changes (a resume's type: Uploaded, Generated,
+Tailored). A kind is its grey glyph and its word, as Documents' Type
+column and grid card draw it (`TypeLabel` in `components/resume-row.tsx`).
+Coloured, it borrows a stage's or a match band's hue and says something
+that did not happen: amber reads as Interviewing, green as an offer. The
+resume types wore three tints until 2026-11-10, which read as statuses
+and made the grid loud; the user asked for them back on 2026-12-03, and
+the grid card's review settled it. On a resume, the honest coloured status
+is its job's stage, as Cover Letters shows a letter's; the Resumes tab
+does not read it yet. **On a card, the part that can shrink is the least
+useful one**: Documents' grid card put its type, its company and its day
+on one line, the company shrank first, and at 500px it was gone; each now
+has its own line.
+
 A match score is red, orange, yellow or green (KAN-518), in four bands
 (2026-11-10): Weak (under 40) red, Fair (40 to 64) orange, Good (65 to 79)
 yellow and Excellent (80 up) green, so it says good or bad with no legend.

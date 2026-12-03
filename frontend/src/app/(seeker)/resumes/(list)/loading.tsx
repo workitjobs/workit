@@ -45,8 +45,8 @@ export default async function ResumesLoading() {
           {!grid && <Skeleton className="size-9 rounded-full" />}
         </div>
         {grid ? (
-          // The grid's cards: the page's top, then the name's two lines,
-          // then the badge and the date (components/resume-row.tsx).
+          // The grid's cards: the page's top, then the name's one line,
+          // then the type and the date (components/resume-row.tsx).
           <div className="@container mt-4">
             <div aria-hidden="true" className={RESUME_GRID}>
               {Array.from({ length: 8 }, (_, i) => (
@@ -56,10 +56,11 @@ export default async function ResumesLoading() {
                     style={{ aspectRatio: THUMBNAIL_RATIO }}
                   />
                   <div className="p-3">
-                    <Skeleton className="h-3.5 w-4/5" />
-                    <Skeleton className="mt-2 h-3.5 w-2/5" />
-                    <div className="mt-4 flex items-center justify-between">
-                      <Skeleton className="h-6 w-20 rounded-full" />
+                    <div className="flex h-5 items-center">
+                      <Skeleton className="h-4 w-4/5" />
+                    </div>
+                    <div className="mt-3 flex h-4 items-center justify-between">
+                      <Skeleton className="h-3 w-20" />
                       <Skeleton className="h-3 w-16" />
                     </div>
                   </div>
