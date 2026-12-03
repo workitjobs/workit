@@ -966,19 +966,18 @@ for a student, not from `dashboard_page.py`.
     steps and the buttons make two columns down the list; then ⋯. About
     ten fit on a screen: the Jobs page's card took six screens for 18
     jobs, most of it facts the student weighed when they chose the job. **The steps are always Fill,
-    Review and Submit** (`stepsOf`, the user's call, 2026-12-03), and a
+    Review and Submit** (`stepsOf`, the user's calls, 2026-12-03), and a
     step's name and dot say its state: upcoming, the bare verb on a
-    hollow grey dot; current, the verb as it happens (Filling,
-    Submitting, with a turning ring) or the bare verb where the step
-    waits: amber (`warning-fill`) with "!" when it waits on the student
-    (a question, a captcha or a sign-in stop Fill; a field to check
-    stops Review; an emailed code stops Submit), green where Review
-    waits on their Submit, a dashed grey circle for a job not started
-    (queued on WorkIt or waiting in the run: one look, the user's call,
-    2026-12-03, since a clock for the run's turns meant nothing to the
-    student); done, the past tense (Filled,
-    Reviewed, Submitted) on WorkIt's purple with a white check, the rail
-    after it purple. A queued job's Fill is that dashed circle too. **A step's name only changes tense, never to another
+    hollow grey dot, and a queued job (on WorkIt or in the run) is all
+    three, since a clock for the run's turns and a starting spinner meant
+    nothing to the student; **a hold is always on Fill**, amber
+    (`warning-strong`) with a white "!", whatever holds the form (a
+    question, a captcha, a sign-in, a field to check, a code), since it
+    is the student's to do before the form goes on; Filling and
+    Submitting have a turning ring; a Ready to Submit job's Review is a
+    dashed green circle, the student's review not started (a solid green
+    dot read as done); done, the past tense (Filled, Reviewed, Submitted)
+    on WorkIt's purple with a white check, the rail after it purple. **A step's name only changes tense, never to another
     word** (the user's call, 2026-12-03): "Needs You" and "Ready to
     Submit" in a step's place made the same spot read three ways on
     three cards, and hid which step had stopped. A screen reader hears

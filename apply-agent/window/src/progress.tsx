@@ -521,50 +521,39 @@ function TileSkeleton() {
 // Where a job stands: three steps, always the same, Fill, Review and Submit (2026-12-03, the user's call), each a dot on
 // one rail with its name over it, after the website Tracker's line of steps (applications/stage-steps.tsx). The names
 // never move and never change to another word: only their tense says the state (the user's call, 2026-12-03, since a
-// "Needs You" or "Ready to Submit" in a step's place made the same spot mean three things on three cards):
-//   upcoming  the bare verb (Fill, Review, Submit), a hollow grey dot;
-//   current   the verb as it happens (Filling, Submitting) with a turning ring, or the bare verb where the step waits:
-//             amber with "!" when it waits on the student (a question, a captcha or a sign-in stop Fill; a field to
-//             check stops Review; an emailed code stops Submit), green where Review waits on their Submit, a dashed
-//             grey circle for a job not started, queued on WorkIt or in the run;
+// "Needs You" or "Ready to Submit" in a step's place made the same spot mean three things on three cards). The rules,
+// the user's calls of 2026-12-03:
+//   upcoming  the bare verb (Fill, Review, Submit), a hollow grey dot. A queued job, on WorkIt or in the run, is all
+//             three: nothing has started, and the run's turns (a clock, a starting spinner) were not the student's.
+//   needs     Fill with amber "!", always on Fill: whatever holds a form for the student (a question, a captcha, a
+//             sign-in, a field to check, a code) is theirs to do before the form goes on. Fill, then Review, the
+//             student's own look, then Submit.
+//   working   Filling with a turning ring while WorkIt fills; Submitting while it sends.
+//   ready     Review as a dashed green circle: the form is filled, and the student's review has not started.
 //   done      the past tense (Filled, Reviewed, Submitted), WorkIt's purple with a white check.
-// What the student does is the card's button's to say (view.ts, opensFor). A queued job, on WorkIt or in the run, is
-// not started: one look for both. A closed posting has no steps (Tile). Purple for done is WorkIt's: its
-// work finished, as the Tracker's Applied, where a submitted form goes, is purple. The tense, the check and the "!"
-// carry the meaning with the colour, never the colour alone, and a screen reader hears the state (`SAYS`).
-type StepLook = "upcoming" | "done" | "working" | "needs" | "ready" | "waiting" | "starting" | "sending";
+// What the student does is the card's button's to say (view.ts, opensFor). A closed posting has no steps (Tile).
+// Purple for done is WorkIt's: its work finished, as the Tracker's Applied, where a submitted form goes, is purple. The
+// tense, the check and the "!" carry the meaning with the colour, never the colour alone, and a screen reader hears the
+// state (`SAYS`).
+type StepLook = "upcoming" | "done" | "working" | "needs" | "ready" | "sending";
 type Step = { label: string; look: StepLook };
 const SAYS: Partial<Record<StepLook, string>> = {
   needs: "needs you",
   ready: "ready for your review",
-  waiting: "not started",
-  starting: "starting",
 };
 
 function stepsOf(row: Row): Step[] {
   const up = (label: string): Step => ({ label, look: "upcoming" });
   const done = (label: string): Step => ({ label, look: "done" });
   const source = row.job?.source;
-  const ask = row.job?.ask;
   // Sending, or Apply typing the emailed code after the student's own Submit, is past Review whatever the row's kind:
   // read first, or a form whose code was being typed showed the student's "!" on Fill (2026-12-03, the review).
   if (source?.submitting || source?.sending || source?.coding)
     return [done("Filled"), done("Reviewed"), { label: "Submitting", look: "sending" }];
   if (row.kind === "ready") return [done("Filled"), { label: "Review", look: "ready" }, up("Submit")];
-  // A held form that waits on an answer to check or the student's OK is filled; one that waits on an emailed code was
-  // submitted by the student: as Find's stage words say (find-view.ts, FILLED).
-  if (row.kind === "needs" && (ask === "check" || ask === "approve"))
-    return [done("Filled"), { label: "Review", look: "needs" }, up("Submit")];
-  if (row.kind === "needs" && ask === "code") return [done("Filled"), done("Reviewed"), { label: "Submit", look: "needs" }];
-  const first: Step | null =
-    row.kind === "needs"
-      ? { label: "Fill", look: "needs" }
-      : row.kind === "filling"
-        ? { label: "Filling", look: "working" }
-        : row.kind === "queued"
-          ? { label: "Fill", look: !row.fromQueue && row.words.startsWith("Starting") ? "starting" : "waiting" }
-          : null;
-  return [first ?? up("Fill"), up("Review"), up("Submit")];
+  if (row.kind === "needs") return [{ label: "Fill", look: "needs" }, up("Review"), up("Submit")];
+  if (row.kind === "filling") return [{ label: "Filling", look: "working" }, up("Review"), up("Submit")];
+  return [up("Fill"), up("Review"), up("Submit")];
 }
 
 // Each look's dot: its fill, its ring, and the glyph in it.
@@ -585,15 +574,13 @@ function Dot({ look }: { look: StepLook }) {
         <ExclamationMarkIcon weight="bold" className="size-3" />
       </span>
     );
-  if (look === "ready") return <span aria-hidden className={cn(base, "bg-positive ring-4 ring-positive-tint")} />;
-  // Not started: a dashed circle (the user's call, 2026-12-03). A clock marked a job the run held for a free slot, apart
-  // from one only queued on WorkIt, but to the student both are queued, and the run's turns are not theirs to watch.
-  if (look === "waiting") return <span aria-hidden className={cn(base, "border-2 border-dashed border-ink-meta bg-panel")} />;
+  // The student's review, not started: a dashed circle in Ready to Submit's green (the user's call, 2026-12-03; a solid
+  // green dot read as done).
+  if (look === "ready") return <span aria-hidden className={cn(base, "border-2 border-dashed border-positive-ink bg-panel ring-4 ring-positive-tint")} />;
   // WorkIt at work: a ring that turns, as a filling row's status draws it (queue-table.tsx).
   // The ring's colour is the outer dot's own: without one, Tailwind's ring took the text colour and drew it black.
   const turning = {
     working: { arc: "border-advanced/25 border-t-advanced", ring: "ring-advanced-tint" },
-    starting: { arc: "border-ink-meta/25 border-t-ink-meta", ring: "ring-inert-tint" },
     sending: { arc: "border-brand/25 border-t-brand", ring: "ring-brand-tint" },
   } as const;
   if (look in turning) {
