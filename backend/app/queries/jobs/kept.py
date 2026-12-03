@@ -32,7 +32,7 @@ from app.models.applications import Job_Application
 from app.models.bank import Experience_Bank
 from app.models.jobs import Job_Post
 from app.queries.jobs.filters import JobFilters
-from app.schemas.jobs import ScoredJob
+from app.schemas.jobs import Highlight, ScoredJob
 
 
 class Kept[T]:
@@ -80,9 +80,13 @@ BEST_MATCH: Kept[list[ScoredJob]] = Kept(BEST_MATCH_SECONDS, BEST_MATCH_SIZE)
 # few others gets the number a longer list gives it. A job the scoring left
 # out (closed since) is kept as None, so it is not asked again. A key's scores
 # go together SCORES_SECONDS after its first, as the Best Match lists do.
+# Only a job's match and its highlights are kept, never the whole ScoredJob
+# (about 5 KB each): a key changes with every posting change, so old keys
+# fill the Kept (the review, 2026-12-03).
 SCORES_SECONDS = 600
 SCORES_SIZE = 256
-SCORES: Kept[dict[str, ScoredJob | None]] = Kept(SCORES_SECONDS, SCORES_SIZE)
+Score = tuple[int, list[Highlight]]
+SCORES: Kept[dict[str, Score | None]] = Kept(SCORES_SECONDS, SCORES_SIZE)
 
 async def made_from(db: AsyncSession, applicant_id: uuid.UUID) -> tuple:
     """What a kept result was made from, read in one query: the bank's

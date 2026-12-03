@@ -6,17 +6,12 @@ const nextConfig: NextConfig = {
   // plus multipart overhead, or Next rejects the upload before the action runs.
   experimental: {
     serverActions: { bodySizeLimit: "6mb" },
-    // A page visited in the last 30 seconds draws again from the browser's
-    // copy, with no skeleton and no wait for the server (2026-12-03): Next
-    // 15 made `dynamic` 0, so every return waited for the page again, 1 to
-    // 2 s each that day. 30 s, Next 14's own default, and no longer: a page
-    // here can change behind the student's back (the desktop app or the
-    // extension applies, a run fills), so an older copy would show a stale
-    // Tracker or queue. The student's own changes clear it at once (a server
-    // action's revalidatePath, router.refresh). Never refresh a returned page
-    // in the background to stretch this: Next's refresh empties the whole
-    // prefetch cache, and the next return waited again (measured that day).
-    staleTimes: { dynamic: 30 },
+    // No `staleTimes`: a signed-in page is never drawn again from the
+    // browser's copy (Next's `dynamic` 0). A 30 s copy was tried on
+    // 2026-12-03 and taken out the same day: most saves (Experiences, the
+    // profile, the queue) clear no page cache, so a return within 30 s drew
+    // the page from before the save, and the next save there sent its old
+    // fields back over the edit (frontend/CLAUDE.md, "No copy of a page").
   },
   // The Experiences page was /bank until KAN-440: old links and bookmarks land.
   async redirects() {

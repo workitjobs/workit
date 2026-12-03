@@ -583,13 +583,13 @@ shows it in a window with a stand-in rail and bar.
   `components/workit-app.tsx`; `APP_HOOK` in `lib/workit-app.ts`, the
   same name as `site_view.HOOK`, which a test holds). `show` calls its
   `go(path)` (`hook_call`), which moves the page with the website's own
-  router, so the rail, the shell and their scripts stay, and a page seen
-  in the last minutes draws from the router's cache. Before, each press
-  loaded the whole address (`loadRequest`) and showed a skeleton every
-  time: 0.8 to 3.2 s a press, return visits too. Measured that day on the
-  dev server, a return visit draws in 0.27 to 0.54 s with no skeleton
-  (the measuring script's own polling included), and the page's load
-  clock never restarts. **Only the app asks, and it reads one yes or no**:
+  router, so the rail, the shell and their scripts stay and only the
+  page's own data loads; the page's load clock never restarts. Before,
+  each press loaded the whole address (`loadRequest`): the shell, its
+  scripts and the page again, 0.8 to 3.2 s a press. The website keeps no
+  copy of a page to draw on a return (frontend/CLAUDE.md, "No copy of a
+  page": a copy lost a student's edit), so a press still waits for the
+  page's data. **Only the app asks, and it reads one yes or no**:
   the script is built from one of two names (`HOOK_CALLS`) and a path
   `is_path` takes, the path as JSON; anything but `true` (no hook, a
   throw, a page off the website, an answer of another type) loads the
@@ -597,8 +597,9 @@ shows it in a window with a stand-in rail and bar.
   **A rail row warms its page on hover** (`WindowLink` in
   `window/src/account.tsx`, `warm` in `app.tsx`, `Bridge.prefetch_site`):
   after the pointer rests 80 ms on a website row (focus and touch at once),
-  the page fetches that page ahead through `__workitApp.prefetch`, so the
-  press often draws at once. Never for the window's own pages (the Queue,
+  the page fetches that page's shell and skeleton ahead through
+  `__workitApp.prefetch` (Next's own kind, never its data), so the press
+  shows the page's frame at once. Never for the window's own pages (the Queue,
   To-dos) or the page that shows.
 - **The window's Queue keeps its last read** (`lastUpNext` in
   `window/src/progress.tsx`, 2026-12-03): a return to Auto Apply shows the

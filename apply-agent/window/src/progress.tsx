@@ -95,7 +95,11 @@ let lastUpNext: UpNext[] | null = null;
 function useUpNext(app: App): [UpNext[] | Error | null, () => void] {
   const [up, setUp] = useState<UpNext[] | Error | null>(app.up_next || app.queue ? lastUpNext : []);
   const live = useRef(true);
+  // Only the newest read sets the rows (2026-12-03, the review): with the kept rows a student can press Remove while
+  // the first read still scores, and that older read, answering after the remove's own, put the job back.
+  const newest = useRef(0);
   const read = useCallback(() => {
+    const mine = ++newest.current;
     const asked = app.up_next
       ? app.up_next()
       : app.queue
@@ -103,10 +107,11 @@ function useUpNext(app: App): [UpNext[] | Error | null, () => void] {
         : Promise.resolve([]);
     asked.then(
       (got) => {
+        if (mine !== newest.current) return;
         if (Array.isArray(got)) lastUpNext = got;
         if (live.current) setUp(Array.isArray(got) ? got : new Error("WorkIt didn't send your queue."));
       },
-      (e: Error) => live.current && setUp(e),
+      (e: Error) => mine === newest.current && live.current && setUp(e),
     );
   }, [app]);
   useEffect(() => {

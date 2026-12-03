@@ -272,10 +272,13 @@ async def list_applications(
         except EmptyBank:
             return applications
         scores.update(dict.fromkeys(missing))
-        scores.update({job.id: job for job in scored})
+        scores.update({job.id: (job.match, job.highlights) for job in scored})
+    # Open postings only: a close moves no key when it lands under the newest
+    # change time (an import's long transaction), so a kept score could
+    # outlive its posting (the review, 2026-12-03).
     return [
-        a.model_copy(update={"match": job.match, "highlights": job.highlights})
-        if (job := scores.get(a.job.id))
+        a.model_copy(update={"match": kept_score[0], "highlights": kept_score[1]})
+        if a.open and (kept_score := scores.get(a.job.id))
         else a
         for a in applications
     ]

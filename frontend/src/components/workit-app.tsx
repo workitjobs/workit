@@ -1,9 +1,5 @@
 "use client";
 
-// PrefetchKind is Next's own enum for router.prefetch's `kind` (its public
-// PrefetchOptions type names it); `FULL` fetches the whole page, as a
-// Link with prefetch={true} does.
-import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 
@@ -75,8 +71,7 @@ export function AppPageReport() {
  * page's address for every row it pressed (apply-agent's site_view.py): the
  * whole page drew again each time, its scripts and shell included, and every
  * press showed a skeleton (0.8 to 3.2 s, measured that day). With the
- * router, a page seen in the last minutes draws at once (next.config.ts's
- * staleTimes) and the shell stays.
+ * router the shell and its scripts stay, and only the page's own data loads.
  *
  * Only the app's way into the page, never out of it: the app calls these;
  * nothing here tells the app anything (the website's messages to the app
@@ -98,7 +93,9 @@ export function AppNavigation() {
       },
       prefetch(path: unknown) {
         if (!isAppPath(path)) return false;
-        router.prefetch(path, { kind: PrefetchKind.FULL });
+        // Next's own kind, as IntentLink's: the page's shell and skeleton, never its data. A full prefetch was kept
+        // 5 minutes and drew a page from before the student's own save (2026-12-03, the review).
+        router.prefetch(path);
         return true;
       },
     });
