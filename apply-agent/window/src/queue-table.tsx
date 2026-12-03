@@ -158,8 +158,8 @@ export function sectionsOf(rows: Row[], by: GroupBy): Section[] {
   return all.filter((s) => s.rows.length);
 }
 
-// Up Next's second row (queue-filters.tsx's QueueToolbar): Sort, Status and Match, Clear Filters, All Filters, and in
-// List View Table Settings; the picks' bar over it while any row is picked (`selection`, laid over by SELECTION_ROW).
+// Up Next's second row (queue-filters.tsx's QueueToolbar): Sort, Status and Match, Clear Filters, All Filters, and
+// Table Settings (Group By, in both views); the picks' bar over it while any row is picked (`selection`, laid over by SELECTION_ROW).
 // `status`: false where the page shows the status chips instead (progress.tsx).
 export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroupBy, selection, status = true }: {
   status?: boolean;
@@ -465,7 +465,7 @@ function Resume({ row }: { row: Row }) {
   return row.id ? <span className="text-ink-meta">Picked at Start</span> : <None label="None" />;
 }
 
-// The job, as a card names it (Grid View): its logo, its title over its company. The title is the posting's link,
+// The job, as a card names it (Card View): its logo, its title over its company. The title is the posting's link,
 // opened in the student's own browser (pywebview opens a target=_blank there).
 export function JobName({ row }: { row: Listed }) {
   const title = row.role || row.company;

@@ -6,15 +6,13 @@
 // Paste a Link and no how-it-works strip (2026-12-01, the user's call): the website's page has neither, and a link
 // pasted in belongs on the Jobs page, for a job it doesn't list, once that is designed.
 //
-// TWO VIEWS OF THE SAME JOBS (the website's view rule, components/views.tsx): Grid View, the live forms as cards with
-// their pictures (KAN-957's board, every feature kept), and List View, Up Next's table (queue-table.tsx). Both come
-// from one list of rows (`rowsOf`) under the same filters. Grid View is cards only (2026-12-02, the user's call): a job
-// with no form yet (Queued, Posting Closed) is a card too, with no picture; a table of them under the cards made one
-// view of two. Its cards are grouped by status under List View's group headings (the user's call, the same day: one
-// list of every card, with no groups, was hard to scan). Its picks are each card's own button (Auto Apply, Remove From
-// Queue); picking several at once is List View's select boxes. The view picked is kept on this computer and never changes by itself; Grid View comes first,
-// since watching and fixing forms is what the app does that the website can't.
-import { CaretDownIcon, CheckIcon, EyeIcon, ExclamationMarkIcon, ListBulletsIcon, MagnifyingGlassIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
+// TWO VIEWS OF THE SAME JOBS (the website's view rule, components/views.tsx): Card View, the work list, one job a row
+// with its steps and its one button, and List View, Up Next's table (queue-table.tsx). Both come from one list of rows
+// (`rowsOf`) under the same filters, and both group by Table Settings' Group By (status, match or none). Card View's
+// status chips narrow it to one group. Its picks are each row's own button (Auto Apply, Remove From Queue); picking
+// several at once is List View's select boxes. The view picked is kept on this computer and never changes by itself;
+// Card View comes first, since watching and fixing forms is what the app does that the website can't.
+import { CaretDownIcon, CheckIcon, EyeIcon, ExclamationMarkIcon, ListBulletsIcon, MagnifyingGlassIcon, RowsIcon, WarningIcon } from "@phosphor-icons/react";
 
 import { ACT_LOOK, ActIcon } from "./acts.tsx";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -67,7 +65,7 @@ export function AutoApply({ tab, setTab, children }: { tab: Tab; setTab: (tab: T
 
 type Look = "grid" | "list";
 
-// The view picked, kept in this browser only, as a convenience (the Jobs page's own): where storage fails, Grid View.
+// The view picked, kept in this browser only, as a convenience (the Jobs page's own): where storage fails, Card View.
 const LOOK = "apply.queue-view";
 function useLook(): [Look, (look: Look) => void] {
   const [look, setLook] = useState<Look>(() => {
@@ -254,7 +252,9 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
             value={look}
             onValueChange={(next) => setLook(next as Look)}
             options={[
-              { value: "grid", label: "Grid View", icon: <SquaresFourIcon aria-hidden className="size-4" /> },
+              // Card View, as the website names a view of one card a row (components/views.tsx: RowsIcon): the rows are
+              // no grid (the user's catch, 2026-12-03). The kept value stays "grid", so a saved pick still reads.
+              { value: "grid", label: "Card View", icon: <RowsIcon aria-hidden className="size-4" /> },
               { value: "list", label: "List View", icon: <ListBulletsIcon aria-hidden className="size-4" /> },
             ]}
           />
@@ -289,8 +289,8 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
           set={setFilters}
           sort={sort}
           setSort={setSort}
-          groupBy={look === "list" ? groupBy : undefined}
-          setGroupBy={look === "list" ? setGroupBy : undefined}
+          groupBy={groupBy}
+          setGroupBy={setGroupBy}
           selection={
             chosen.length > 0 && (
               <SelectionBar count={chosen.length} onClear={clear} className="absolute top-1/2 left-0 -translate-y-1/2">
@@ -363,11 +363,13 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
           // The groups by status, the most urgent first (KINDS' order: Needs You, Ready to Submit, Filling, Queued, Posting
           // Closed), each under List View's heading: its fold, its name and count, and Posting Closed's Remove All.
           <div className="flex flex-col gap-6">
-            {sectionsOf(shown, "status").map(({ key, label, rows: members }) => {
+            {/* Table Settings' Group By, as in List View (the user's call, 2026-12-03): by status, by match, or one list. */}
+            {sectionsOf(shown, groupBy).map(({ key, label, rows: members }) => {
               const open = !folded.has(key);
               const kind = KINDS.find((k) => k.kind === key);
               return (
-                <section key={key} data-group={key} aria-label={label!}>
+                <section key={key} data-group={key} aria-label={label ?? "Your queue"}>
+                  {label && (
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <h2>
                       <button type="button" onClick={() => fold(key)} aria-expanded={open} className="group/fold flex items-center gap-2 rounded-xs focus-visible:ring-2 focus-visible:ring-brand-ring focus-visible:outline-none">
@@ -383,8 +385,9 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
                       </Button>
                     )}
                   </div>
-                  {open && (
-                    <ul aria-label={label!} className="@container flex flex-col gap-2">
+                  )}
+                  {(open || !label) && (
+                    <ul aria-label={label ?? "Your queue"} className="@container flex flex-col gap-2">
                       {members.map((row) => (
                         <Tile key={row.key} row={row} start={app.start && !started ? () => start([linkOf(row)]) : undefined} {...all} />
                       ))}

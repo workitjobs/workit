@@ -861,14 +861,15 @@ for a student, not from `dashboard_page.py`.
   (the user's call, after weighing the website's table against KAN-957's
   live board: the app does more than the website, so neither replaced the
   other). The views follow the website's view rule
-  (`components/views.tsx`): **Grid View** (`SquaresFourIcon`) is the
-  work list, **List View** (`ListBulletsIcon`) Up Next's table
+  (`components/views.tsx`): **Card View** (`RowsIcon`, the website's
+  name and glyph for one card a row; Grid View's squares until
+  2026-12-03, the user's catch) is the work list, **List View** (`ListBulletsIcon`) Up Next's table
   (`src/queue-table.tsx`), switched by the website's segmented toggle
-  (`ui.ViewToggle`) beside the toolbar's main button. Grid View comes
+  (`ui.ViewToggle`) beside the toolbar's main button. Card View comes
   first, since watching and fixing forms is what the app does that the
   website can't; the pick is kept in this browser (`apply.queue-view`) and
   never changes by itself. **Both views come from one list** (`rowsOf`)
-  under the same filters. **Grid View is rows only** (2026-12-02, the
+  under the same filters. **Card View is rows only** (2026-12-02, the
   user's call; rows since 2026-12-03): a job with no form yet (Queued,
   Posting Closed) is a row too. **Its status chips** (All, then each
   status with its count: All 18 · Needs You 3 · Ready to Submit 3...)
@@ -880,8 +881,9 @@ for a student, not from `dashboard_page.py`.
   its count, and Posting Closed's Remove All; the glyph since 2026-12-03,
   in List View's headings too, and All Filters' chips colour theirs, as
   `frontend/docs/design.md` asks): one list of every job, with no groups, was hard to scan
-  (the user's call, the same day). Table Settings' Group By is List
-  View's only. Grid View has no select boxes: each row has its own
+  (the user's call, the same day). Table Settings' Group By works in
+  both views (2026-12-03, the user's call): by status, by match, or
+  None, one list with no headings. Card View has no select boxes: each row has its own
   button (Auto Apply on a job of the WorkIt queue, Remove From Queue on a
   closed posting), and picking several jobs at once is List View's.
   - **The data is the website's Up Next read** (`Bridge.up_next`, GET
@@ -958,7 +960,7 @@ for a student, not from `dashboard_page.py`.
     "Waiting to start" in grey. The ⋯ menu (`ui.RowMenu`): Fix Here or
     Watch on a to-do's form, Open the Posting, Stop Applying (asks first),
     Remove From This Run, Remove From Queue.
-  - **A row** (Grid View) is one job (`Tile`, the user's pick,
+  - **A row** (Card View) is one job (`Tile`, the user's pick,
     2026-12-03, of a work list over the Jobs page's card): its logo, the
     role on one line with the company and the match under it, the line of
     steps (`FormSteps`, after the Tracker's `stage-steps.tsx`, each name
