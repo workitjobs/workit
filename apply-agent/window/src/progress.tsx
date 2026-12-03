@@ -14,7 +14,7 @@
 // list of every card, with no groups, was hard to scan). Its picks are each card's own button (Auto Apply, Remove From
 // Queue); picking several at once is List View's select boxes. The view picked is kept on this computer and never changes by itself; Grid View comes first,
 // since watching and fixing forms is what the app does that the website can't.
-import { CaretDownIcon, CheckIcon, ClockIcon, EyeIcon, ExclamationMarkIcon, FileDashedIcon, ListBulletsIcon, MagnifyingGlassIcon, ProhibitIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CheckIcon, ClockIcon, EyeIcon, ExclamationMarkIcon, ListBulletsIcon, MagnifyingGlassIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
 
 import { ACT_LOOK, ActIcon } from "./acts.tsx";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -24,6 +24,7 @@ import { cn } from "../../../frontend/src/shared-ui/cn.ts";
 import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
 import { EmptyState } from "../../../frontend/src/shared-ui/empty-state.tsx";
 import { TrashIcon } from "../../../frontend/src/shared-ui/icons.tsx";
+import { Chip } from "../../../frontend/src/shared-ui/chip.tsx";
 import { MatchBadge } from "../../../frontend/src/shared-ui/match-badge.tsx";
 import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import { PAGE_SEARCH, SearchField } from "../../../frontend/src/shared-ui/search-field.tsx";
@@ -32,10 +33,9 @@ import { SelectionAction, SelectionBar } from "../../../frontend/src/shared-ui/s
 import { useFolds } from "../../../frontend/src/shared-ui/table-group.tsx";
 import { TabButtons } from "../../../frontend/src/shared-ui/tabs.tsx";
 import type { App, UpNext } from "./bridge.ts";
-import { useScreens } from "./live.tsx";
 import { type Acts, FilterRow, KINDS, More, nameOf, NO_FILTERS, QueueTable, type Row, rowsOf, sectionsOf, sortRows, startable, StopAsk, filterRows, linkOf, type Sort, useEnding, useGroupBy } from "./queue-table.tsx";
 import { ChromeNotice, Logo, useNow } from "./ui.tsx";
-import { AI_UP, chromeMissing, fixes, joinedWords, LIVE_OPENING, NO_FORM_OPEN, notStarted, STARTING_WAIT, type View } from "./view.ts";
+import { AI_UP, chromeMissing, joinedWords, notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
 export type Tab = "queue" | "info";
@@ -105,7 +105,7 @@ function useUpNext(app: App): [UpNext[] | Error | null, () => void] {
     const asked = app.up_next
       ? app.up_next()
       : app.queue
-        ? app.queue().then((jobs) => (Array.isArray(jobs) ? jobs.map((q) => ({ ...q, id: "", match: null, added_at: null, open: true, resume: null })) : jobs))
+        ? app.queue().then((jobs) => (Array.isArray(jobs) ? jobs.map((q): UpNext => ({ ...q, id: "", page: "", auto_apply: true, match: null, added_at: null, open: true, resume: null })) : jobs))
         : Promise.resolve([]);
     asked.then(
       (got) => {
@@ -139,7 +139,6 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   const [sort, setSort] = useState<Sort>("queue");
   const rows = rowsOf(v, Array.isArray(up) ? up : [], now);
   const shown = sortRows(filterRows(rows, filters), sort);
-  const screens = useScreens(app.frames, look === "grid" && !looking && shown.some((r) => r.job));
 
   // The picked rows, by key; a pick counts only while its row shows, so nothing hidden is started or removed.
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -261,9 +260,30 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
           />
         </div>
       </div>
+      {/* The work list's groups as chips with their counts (the user's pick, 2026-12-03): one control that says what
+          waits where and narrows to it, where the Status filter and the group headings said it twice. */}
+      {rows.length > 0 && look === "grid" && (
+        <div role="group" aria-label="Show" className="mt-3 flex flex-wrap gap-2">
+          <Chip pressed={filters.kinds.length === 0} onClick={() => setFilters({ ...filters, kinds: [] })}>
+            All <span className="tabular-nums opacity-70">{rows.length}</span>
+          </Chip>
+          {KINDS.map(({ kind, label, Icon, ink }) => {
+            const n = rows.filter((r) => r.kind === kind).length;
+            if (!n) return null;
+            const on = filters.kinds.length === 1 && filters.kinds[0] === kind;
+            return (
+              <Chip key={kind} pressed={on} onClick={() => setFilters({ ...filters, kinds: on ? [] : [kind] })}>
+                <Icon aria-hidden className={cn("size-4", !on && ink)} />
+                {label} <span className="tabular-nums opacity-70">{n}</span>
+              </Chip>
+            );
+          })}
+        </div>
+      )}
       {/* Up Next's second row, and the picks' bar over it. */}
       {rows.length > 0 && (
         <FilterRow
+          status={look === "list"}
           rows={rows}
           filters={filters}
           set={setFilters}
@@ -364,9 +384,9 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
                     )}
                   </div>
                   {open && (
-                    <ul aria-label={label!} className="grid gap-3" style={{ gridTemplateColumns: CARDS }}>
+                    <ul aria-label={label!} className="@container flex flex-col gap-2">
                       {members.map((row) => (
-                        <Tile key={row.key} row={row} screen={row.job && screens[row.job.worker!]} start={app.start && !started ? () => start([linkOf(row)]) : undefined} {...all} />
+                        <Tile key={row.key} row={row} start={app.start && !started ? () => start([linkOf(row)]) : undefined} {...all} />
                       ))}
                     </ul>
                   )}
@@ -374,7 +394,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
               );
             })}
             {up === null && (
-              <ul aria-hidden className="grid gap-3" style={{ gridTemplateColumns: CARDS }}>
+              <ul aria-hidden className="@container flex flex-col gap-2">
                 {[0, 1].map((i) => (
                   <TileSkeleton key={i} />
                 ))}
@@ -387,40 +407,18 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   );
 }
 
-// Boxy cards: three a row on the app's usual window (1280px), two on its narrowest (900px), four on a wide screen.
-const CARDS = "repeat(auto-fill, minmax(min(100%, 20rem), 1fr))";
-
-// One job as a card (2026-12-02, the user's picks after a review of Grid View), its parts stacked, after the website
-// Tracker's Card View card (frontend/src/app/(seeker)/applications/cards.tsx): the form's live picture across the top,
-// then the job (the role with the match after it, ⋯, and the company beside its small logo), the line of steps, and
-// its one next step as a button across the card's foot.
-// Before, in one day: four small cards across, each group on its own row, the picture too small to read; then one wide
-// card a row, "abnormally large" (the user's words); then two a row, picture beside the text, which the user found too
-// rectangular. Each said its status twice (a group heading or a grey line under the steps), and a held form's had two
-// buttons to two places (Fix here on its picture and the to-do's button).
-// The picture is a button, never the form itself (a click on a small picture must not land on its Submit): it opens the
-// live view, and only a form being filled, which has no button, names it, as View with an eye. A job with no form yet
-// shows a short strip in the picture's place: dashed with a dashed page for one that will start, solid grey with a
-// no-entry sign for a closed posting, whose card also wears the Tracker's Posting Closed pill in place of its steps.
-// Nothing shows on hover alone. The role is one line, cut off.
-function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: string; start?: () => void }) {
+// One job as a row of Grid View's work list (2026-12-03, the user's pick; the row's own comment says what it holds).
+// Before, in two days: picture cards, three a row, after the website Tracker's Card View card; then the Jobs page's
+// card, its facts and the form beside it, which took six screens for 18 jobs. A closed posting wears the Tracker's
+// Posting Closed pill in place of its steps. Nothing shows on hover alone.
+function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) {
   const ending = useEnding(acts.fail);
   const named = nameOf(row);
   const form = row.job;
-  const yours = !!form && fixes(form);
-  const act = form?.source.verified ? "Review" : "Fix here"; // checked, nothing left to fix: the student looks it over
   const title = row.role || row.company;
   const closed = row.kind === "closed";
-  // The company's small logo beside its name, as Documents' resume cards and Tailor's job line draw it (the user's
-  // call, 2026-12-03): a logo tile beside the role and a building glyph before the company named it twice, and the
-  // tile took the role's room. Greyed for a closed posting, as the website's Tracker greys one.
-  const mark = (
-    <span className={cn("shrink-0", closed && "opacity-50 grayscale")}>
-      <Logo company={row.company} src={row.source} size="xs" square />
-    </span>
-  );
   // The card's one button, filled, its colour and glyph by what the student does (the user's call, 2026-12-03): amber
-  // with ink words for anything held for them (ink, since white on this amber is 2.1:1), green for Review and Submit.
+  // in the kit's soft amber for anything held for them (acts.tsx), filled green for Review and Submit.
   // Grey-bordered it was the card's own white; violet on every card told a captcha from a field only by its words.
   // On purpose past the design kit's one filled button in sight.
   const button = row.opens ? (
@@ -442,84 +440,62 @@ function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: strin
     </Button>
   ) : closed && row.id ? (
     <Button variant="secondary" size="sm" className="w-full" onClick={() => acts.remove([row])} aria-label={`Remove From Queue: ${named}`}>
+      {/* The website's Remove glyph (the selection bar's), so every act in the list carries one. */}
+      <TrashIcon aria-hidden className="size-4" />
       Remove From Queue
     </Button>
   ) : null;
-  // A dashed page for a form not opened yet (the user's pick, 2026-12-02, over a clock), the no-entry sign for a closed
-  // posting.
-  const Glyph = closed ? ProhibitIcon : FileDashedIcon;
   return (
-    <li aria-busy={ending.step === "ending" || undefined} className={cn("flex flex-col rounded-card border border-border-surface bg-panel p-3 transition-opacity", ending.step === "ending" && "opacity-60")}>
-      <button
-        disabled={!acts.look || !form}
-        onClick={() => acts.look!(form!)}
-        aria-label={form ? `${yours ? act : "View"}: ${named}` : named}
-        className={cn(
-          "relative block w-full cursor-pointer overflow-hidden rounded-control border transition-colors enabled:hover:border-ink-meta focus-visible:ring-2 focus-visible:ring-brand-ring focus-visible:outline-none disabled:cursor-default",
-          // A form's live picture; with no form yet, a short strip in its place (the user's pick, 2026-12-03: a
-          // picture's room left empty cost a queued card some 220px, rows of nothing with many queued), dashed for a
-          // job that will start, solid grey for a closed posting, which never will.
-          form ? "aspect-16/10 border-border-subtle bg-surface" : closed ? "h-12 border-transparent bg-well" : "h-12 border-dashed border-border-control bg-panel",
-        )}
-      >
-        {screen ? (
-          <img src={screen} alt="" draggable={false} className="size-full object-contain object-top" />
-        ) : form ? (
-          <span className="grid size-full animate-pulse place-items-center px-2 text-center text-note text-ink-meta">{LIVE_OPENING}</span>
-        ) : row.kind === "queued" || closed ? (
-          <span className="grid size-full place-items-center">
-            <Glyph aria-hidden className="size-5 text-ink-meta/70" />
-          </span>
-        ) : (
-          <span className="grid size-full place-items-center px-2 text-center text-note text-ink-meta">{NO_FORM_OPEN}</span>
-        )}
-        {form && acts.look && !row.opens && (
-          <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-panel/95 px-2 py-0.5 text-meta font-medium text-ink shadow-sm ring-1 ring-border-subtle">
-            <EyeIcon aria-hidden className="size-3.5" />
-            View
-          </span>
-        )}
-      </button>
-      <div className="mt-3 flex min-w-0 items-start gap-2">
+    // One job as a row of the work list (the user's pick, 2026-12-03, direction A of the review): what the student
+    // does comes first and the job's facts stay on the Jobs page, where they chose it. 18 Jobs-page cards took six
+    // screens; these rows put about ten on one. The logo, the role and company, the steps at one width so every
+    // row's line up, and the act at one width, so the buttons make a column.
+    <li aria-busy={ending.step === "ending" || undefined} className={cn("rounded-card border border-border-surface bg-panel transition-opacity", ending.step === "ending" && "opacity-60")}>
+      <div className="flex items-center gap-4 px-4 py-3">
+        <span className={cn("shrink-0", closed && "opacity-50 grayscale")}>
+          <Logo company={row.company} src={row.source} size="xl" />
+        </span>
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            {!row.role && mark}
-            {/* One line, cut off (the user's call, 2026-12-02): a role that wrapped pushed the match onto a line of its
-                own and the card's steps out of line with its neighbours'. The whole role is its title, and the
-                posting's. */}
+          {/* One line, cut off. The whole role is its title, and the posting's. */}
+          <p title={title} className={cn("truncate text-subtitle", closed ? "text-ink-muted" : "text-ink")}>
             {row.link ? (
-              <a href={row.link} target="_blank" rel="noreferrer noopener" title={title} className={cn("min-w-0 truncate text-subtitle leading-5 transition-colors duration-150 hover:text-brand", closed ? "text-ink-muted" : "text-ink")}>
+              <a href={row.link} target="_blank" rel="noreferrer noopener" className="transition-colors duration-150 hover:text-brand">
                 {title}
               </a>
             ) : (
-              <p title={title} className={cn("min-w-0 truncate text-subtitle leading-5", closed ? "text-ink-muted" : "text-ink")}>
-                {title}
-              </p>
+              title
             )}
+          </p>
+          <div className="mt-0.5 flex min-w-0 items-center gap-2 text-note text-ink-muted">
+            {row.role && <span className="truncate">{row.company}</span>}
             {row.match != null && <MatchBadge score={row.match} />}
           </div>
-          {row.role && (
-            <div className="mt-1 flex min-w-0 items-center gap-1.5">
-              {mark}
-              <p title={row.company} className="truncate text-note text-ink-muted">
-                {row.company}
-              </p>
-            </div>
+        </div>
+        <div className="hidden w-64 shrink-0 @min-[44rem]:block">
+          {closed ? (
+            // The end of the road, as the website Tracker marks a closed posting (applications/closed-saved.tsx).
+            <span className="rounded-full bg-ink px-2.5 py-1 text-label font-medium whitespace-nowrap text-on-inverse">Posting Closed</span>
+          ) : (
+            <FormSteps row={row} />
           )}
+        </div>
+        {/* The act at one width, so a column of rows reads as a column of buttons. A form being filled has no act: its
+            live view is the student's one press there, as the picture's View was. */}
+        <div className="flex w-52 shrink-0 justify-end">
+          {ending.step === "idle" &&
+            (button ??
+              (form && acts.look ? (
+                // A form WorkIt is filling or sending: the student watches; Fix Here waits in its ⋯ for a held one.
+                <Button variant="secondary" size="sm" className="w-full" onClick={() => acts.look!(form)} aria-label={`Watch: ${named}`}>
+                  <EyeIcon aria-hidden className="size-4" />
+                  Watch
+                </Button>
+              ) : null))}
         </div>
         <More row={row} acts={acts} ending={ending} />
       </div>
-      {closed ? (
-        // The end of the road, as the website Tracker marks a closed posting (applications/closed-saved.tsx): its
-        // solid ink pill, in place of steps that promised a Ready to Submit that never comes. The words carry it, not
-        // the grey (WCAG 1.4.1), so the card's text keeps its contrast and its Remove stays a working button.
-        <span className="mt-4 self-start rounded-full bg-ink px-2.5 py-1 text-label font-medium whitespace-nowrap text-on-inverse">Posting Closed</span>
-      ) : (
-        <FormSteps row={row} className="mt-4" />
-      )}
-      {button && ending.step === "idle" && <div className="mt-auto pt-4">{button}</div>}
       {ending.step === "asking" && (
-        <div className="-mx-3 mt-3 border-t border-border px-3 pt-3">
+        <div className="border-t border-border px-4 py-3">
           <StopAsk row={row} acts={acts} ending={ending} />
         </div>
       )}
@@ -530,16 +506,14 @@ function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: strin
 // A card's place while the queue is read, in its shape: no words the card replaces.
 function TileSkeleton() {
   return (
-    <li className="flex flex-col rounded-card border border-border-surface bg-panel p-3">
-      <span className="block aspect-16/10 w-full rounded-control bg-ink/6" />
-      <span className="mt-3 flex items-start gap-3">
-        <span className="size-8 shrink-0 rounded-control bg-ink/6" />
-        <span className="flex-1">
-          <span className="block h-4 w-3/4 rounded bg-ink/6" />
-          <span className="mt-2 block h-3 w-1/3 rounded bg-ink/6" />
-        </span>
+    <li className="flex items-center gap-4 rounded-card border border-border-surface bg-panel px-4 py-3">
+      <span className="size-10 shrink-0 rounded-control bg-ink/6" />
+      <span className="flex-1">
+        <span className="block h-4 w-1/2 rounded bg-ink/6" />
+        <span className="mt-2 block h-3 w-1/4 rounded bg-ink/6" />
       </span>
-      <span className="mt-5 block h-8 w-full rounded bg-ink/6" />
+      <span className="hidden h-8 w-64 rounded bg-ink/6 @min-[44rem]:block" />
+      <span className="h-9 w-52 rounded bg-ink/6" />
     </li>
   );
 }
@@ -605,7 +579,9 @@ function Dot({ look }: { look: StepLook }) {
     );
   if (look === "needs")
     return (
-      <span aria-hidden className={cn(base, "bg-warning-fill text-ink ring-4 ring-warning-tint")}>
+      // The website's stage fills carry a white glyph (stage-colors.ts): amber is warning-strong, since white on the
+      // bright warning-fill is 2.1:1 and drew the "!" in black, the one dot unlike the rest (the user's catch, 2026-12-03).
+      <span aria-hidden className={cn(base, "bg-warning-strong text-white ring-4 ring-warning-tint")}>
         <ExclamationMarkIcon weight="bold" className="size-3" />
       </span>
     );

@@ -58,7 +58,8 @@ const KIND = Object.fromEntries(KINDS.map((k) => [k.kind, k])) as Record<Kind, (
 
 // One job: what the board lists, and its WorkIt facts. `id` is its WorkIt job, for Remove From Queue; `fromQueue` a job
 // of the student's WorkIt queue not started yet, the one kind Auto Apply starts.
-export type Row = Listed & { kind: Kind; id?: string; match: number | null; added: string | null; resume: string | null; fromQueue: boolean };
+// `up`: the job as the queue on WorkIt lists it, with the Jobs page card's details, when the queue has it.
+export type Row = Listed & { kind: Kind; id?: string; match: number | null; added: string | null; resume: string | null; fromQueue: boolean; up?: UpNext };
 
 export function rowsOf(v: View, up: UpNext[], now: number): Row[] {
   const byKey = new Map(up.map((u) => [jobKey(u.url), u]));
@@ -67,14 +68,14 @@ export function rowsOf(v: View, up: UpNext[], now: number): Row[] {
     const fromQueue = r.key.startsWith("queue ");
     const links = fromQueue ? [r.key.slice(6)] : [r.link, r.job?.source.link, r.job?.source.posting_url, r.remove];
     const u = links.map((l) => (l ? byKey.get(jobKey(l)) : undefined)).find((found): found is UpNext => !!found);
-    return { ...r, kind, id: u?.id, match: u?.match ?? null, added: u?.added_at ?? null, resume: u?.resume ?? null, fromQueue };
+    return { ...r, kind, id: u?.id, match: u?.match ?? null, added: u?.added_at ?? null, resume: u?.resume ?? null, fromQueue, up: u };
   };
   const rows = [...needs.map(of("needs")), ...ready.map(of("ready")), ...filling.map(of("filling")), ...queued.map(of("queued"))];
   // A job a run holds whose posting WorkIt has since closed is the run's row, not a second, closed one (the review).
   const had = new Set(rows.flatMap((r) => (r.id ? [r.id] : [])));
   const closed = up
     .filter((u) => !u.open && !(u.id && had.has(u.id)))
-    .map((u): Row => ({ key: `closed ${u.url}`, company: u.company || "", role: u.title ?? "", words: "", source: u, kind: "closed", id: u.id, match: u.match, added: u.added_at, resume: u.resume, fromQueue: true }));
+    .map((u): Row => ({ key: `closed ${u.url}`, company: u.company || "", role: u.title ?? "", words: "", source: u, kind: "closed", id: u.id, match: u.match, added: u.added_at, resume: u.resume, fromQueue: true, up: u }));
   return [...rows, ...closed];
 }
 
@@ -159,7 +160,9 @@ export function sectionsOf(rows: Row[], by: GroupBy): Section[] {
 
 // Up Next's second row (queue-filters.tsx's QueueToolbar): Sort, Status and Match, Clear Filters, All Filters, and in
 // List View Table Settings; the picks' bar over it while any row is picked (`selection`, laid over by SELECTION_ROW).
-export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroupBy, selection }: {
+// `status`: false where the page shows the status chips instead (progress.tsx).
+export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroupBy, selection, status = true }: {
+  status?: boolean;
   rows: Row[];
   filters: Filters;
   set: (f: Filters) => void;
@@ -177,7 +180,7 @@ export function FilterRow({ rows, filters, set, sort, setSort, groupBy, setGroup
       <div className={cn("@container mt-3 flex items-center gap-2", SELECTION_ROW)}>
         {selection}
         <SortMenu value={sort} options={SORTS} onChange={setSort} />
-        <FieldFacet label="Status" Icon={RadioButtonIcon} options={STATUS_OPTIONS} values={filters.kinds} onChange={(kinds) => set({ ...filters, kinds: kinds as Kind[] })} className="hidden min-w-36 @min-[30.5rem]:flex" />
+        {status && <FieldFacet label="Status" Icon={RadioButtonIcon} options={STATUS_OPTIONS} values={filters.kinds} onChange={(kinds) => set({ ...filters, kinds: kinds as Kind[] })} className="hidden min-w-36 @min-[30.5rem]:flex" />}
         <FieldFacet label="Match" Icon={MatchIcon} options={MATCH_OPTIONS} values={filters.match} onChange={(match) => set({ ...filters, match })} className="hidden min-w-36 @min-[40rem]:flex" />
         {filtered && (
           <ClearFiltersButton

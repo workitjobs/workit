@@ -861,23 +861,27 @@ for a student, not from `dashboard_page.py`.
   (the user's call, after weighing the website's table against KAN-957's
   live board: the app does more than the website, so neither replaced the
   other). The views follow the website's view rule
-  (`components/views.tsx`): **Grid View** (`SquaresFourIcon`) is the live
-  cards, **List View** (`ListBulletsIcon`) Up Next's table
+  (`components/views.tsx`): **Grid View** (`SquaresFourIcon`) is the
+  work list, **List View** (`ListBulletsIcon`) Up Next's table
   (`src/queue-table.tsx`), switched by the website's segmented toggle
   (`ui.ViewToggle`) beside the toolbar's main button. Grid View comes
   first, since watching and fixing forms is what the app does that the
   website can't; the pick is kept in this browser (`apply.queue-view`) and
   never changes by itself. **Both views come from one list** (`rowsOf`)
-  under the same filters. **Grid View is cards only** (2026-12-02, the
-  user's call): a job with no form yet (Queued, Posting Closed) is a card
-  too. Until then those jobs were a table under the cards, which made one
-  view two. Its cards are grouped by status, always, under List View's
+  under the same filters. **Grid View is rows only** (2026-12-02, the
+  user's call; rows since 2026-12-03): a job with no form yet (Queued,
+  Posting Closed) is a row too. **Its status chips** (All, then each
+  status with its count: All 18 · Needs You 3 · Ready to Submit 3...)
+  narrow it to one group, and take the Status filter's place there
+  (`FilterRow`'s `status`): the filter and the group headings said the
+  same thing twice (the user's pick, 2026-12-03). Until then those jobs were a table under the cards, which made one
+  view two. Its rows are grouped by status, always, under List View's
   group headings (a fold, the status's glyph in its colour, the name and
   its count, and Posting Closed's Remove All; the glyph since 2026-12-03,
   in List View's headings too, and All Filters' chips colour theirs, as
-  `frontend/docs/design.md` asks): one list of every card, with no groups, was hard to scan
+  `frontend/docs/design.md` asks): one list of every job, with no groups, was hard to scan
   (the user's call, the same day). Table Settings' Group By is List
-  View's only. Grid View has no select boxes: each card has its own
+  View's only. Grid View has no select boxes: each row has its own
   button (Auto Apply on a job of the WorkIt queue, Remove From Queue on a
   closed posting), and picking several jobs at once is List View's.
   - **The data is the website's Up Next read** (`Bridge.up_next`, GET
@@ -954,16 +958,14 @@ for a student, not from `dashboard_page.py`.
     "Waiting to start" in grey. The ⋯ menu (`ui.RowMenu`): Fix Here or
     Watch on a to-do's form, Open the Posting, Stop Applying (asks first),
     Remove From This Run, Remove From Queue.
-  - **A card** (Grid View) is one job, its parts stacked: **three cards a
-    row** on the app's usual window (`Tile`, `CARDS`, 2026-12-02, the
-    user's picks after a design review), two on the narrowest window and
-    four on a wide screen. It is built after the website Tracker's Card
-    View card (`applications/cards.tsx`): the form's live picture across
-    the top (16:10), then the job (the role with the match after it, ⋯,
-    and the company beside its small logo, as Documents' resume cards and
-    Tailor's job line draw it), the line of steps (`FormSteps`, after
-    the Tracker's `stage-steps.tsx`, each name over its dot), and the
-    card's one button across its foot. **The steps are always Fill,
+  - **A row** (Grid View) is one job (`Tile`, the user's pick,
+    2026-12-03, of a work list over the Jobs page's card): its logo, the
+    role on one line with the company and the match under it, the line of
+    steps (`FormSteps`, after the Tracker's `stage-steps.tsx`, each name
+    over its dot) at one width, and its one button at one width, so the
+    steps and the buttons make two columns down the list; then ⋯. About
+    ten fit on a screen: the Jobs page's card took six screens for 18
+    jobs, most of it facts the student weighed when they chose the job. **The steps are always Fill,
     Review and Submit** (`stepsOf`, the user's call, 2026-12-03), and a
     step's name and dot say its state: upcoming, the bare verb on a
     hollow grey dot; current, the verb as it happens (Filling,
@@ -996,23 +998,25 @@ for a student, not from `dashboard_page.py`.
     that never comes. Greying the whole card, the first idea, was turned
     down: its text fell under 4.5:1, its one button looked disabled, a
     card already fades while it is removed, and grey alone fails WCAG
-    1.4.1; the Tracker's pill says it in words. The button is filled, its colour and
-    glyph by what the student does (the user's picks, 2026-12-03): amber
-    with ink words for anything held for them (`opensFor`: Answer 2
-    Questions with a chat bubble, Solve the Captcha with a shield, Sign
-    In with its arrow, Enter the Code with an envelope, Check an Answer
-    with a magnifying glass, Fix with a wrench; ink, since white on this
-    amber is 2.1:1), green (`positive`) for Review and Submit with a
-    paper plane; Auto Apply (a job of the WorkIt queue) in WorkIt's
-    violet with its bolt; Remove From Queue (a closed posting) stays
-    grey-bordered, since it only tidies. **Why filled and
-    coloured** (on purpose past the kit's one filled button in sight,
-    `frontend/docs/design.md`, "Which button look"): grey-bordered, as
-    the website's job cards' Auto Apply is, it was the card's own white
-    and as grey as the step names; a violet edge with violet words was
-    hard to read at this size; violet on every card told a captcha from
-    a field only by its words. An amber tint with a faint edge, tried for
-    Fix the day before, read as the amber notice, not a button.
+    1.4.1; the Tracker's pill says it in words. The button's colour says what kind of act it
+    is, and every one has a glyph (the user's picks, 2026-12-03, from
+    `acts.tsx`): **the kit's soft amber** for anything held for the
+    student (the warning tint, a warning-fill edge and warning ink words,
+    5.26:1; `opensFor`: Answer 2 Questions with a chat bubble, Solve the
+    Captcha with a shield, Sign In with its arrow, Enter the Code with an
+    envelope, Check an Answer with a magnifying glass, Fix with a
+    wrench); **filled green** (`positive`) for Review and Submit with a
+    paper plane; **filled violet** for Auto Apply (a job of the WorkIt
+    queue) with its bolt; **grey-bordered** for Watch (a form being
+    filled or sent) with an eye and for Remove From Queue (a closed
+    posting) with the website's trash can, since both only look or tidy.
+    **Why these:** grey-bordered, the first look, was the row's own white
+    and as grey as the step names; violet on every act made Fix look like
+    Auto Apply; and of the ambers tried in the page, ink on the kit's
+    bright amber read as odd, white on the deeper amber read as brown, and
+    a true yellow (#facc15) was outside the kit and the loudest thing in
+    the window. The filled ones go past the kit's one filled button in
+    sight (`frontend/docs/design.md`, "Which button look") on purpose.
     **Why the words name the act:** "Needs You" was said by the group,
     the step and its dot already, and Fix told a captcha from a field
     only once opened. The window's Jobs page
@@ -1031,28 +1035,14 @@ for a student, not from `dashboard_page.py`.
     as List View's headings. A held form's card had
     two buttons to two places (Fix here on its picture and the to-do's
     button). The role was cut ("Software Engineer Intern,…"), and the
-    cards had no match where the table's rows did. The picture is a
-    button, never the form itself (a click on a small picture must not
-    land on its Submit). It opens the live view. A job with no form yet
-    has a short strip, 48px, in the picture's place, never the picture's
-    room left empty: that cost a queued card some 220px, so many queued
-    jobs made rows of nothing (2026-12-03). Only a form being filled,
-    which has no button, names that on the picture: an eye and View (the
-    user's pick, over a blue dot and Watch). The strip of a job with no
-    form yet is dashed, with a dashed page (the user's pick, over a
-    clock), for a job that will start, and solid grey, with a no-entry
-    sign, for a closed posting, which never will; neither is clickable. The role is
-    one line, cut off, with the match beside it (the user's call: a role
-    that wrapped pushed the match onto a line of its own and the steps out
-    of line with the cards beside it); its whole name is the link's
-    title. A logo tile beside the role and a building glyph before the
-    company, the website Tracker card's pair, named the company twice and
-    took the role's room (the user's call, 2026-12-03; the Tracker's card
-    still has both). Every card
-    has the website's `border-surface` edge. While the queue is read, two
-    card skeletons hold the place. The grid asks for screens only in Grid
-    View, while any card has a form open, and for none while a form is
-    open large or the window is hidden (`live.useScreens`).
+    cards had no match where the table's rows did. Then the Jobs page's card, with the form's
+    picture on its right, then its six facts: six screens for 18 jobs, so
+    the rows came (2026-12-03). **No picture in the list:** a form being
+    filled or sent has Watch, which opens its live view, and a held
+    one's Fix Here is in its ⋯; the list asks for no screens. The role is
+    one line, cut off; its whole name is the link's title. Every row has
+    the website's `border-surface` edge. While the queue is read, two row
+    skeletons hold the place.
   - **Notices** over the toolbar are the website's amber notice
     (`ui.Notice`): forms filled without AI (`AI_UP`), why a run couldn't
     start (`status.said`; Chrome missing is `ChromeNotice`, the same look
