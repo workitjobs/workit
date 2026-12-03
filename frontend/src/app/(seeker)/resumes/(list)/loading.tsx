@@ -34,13 +34,13 @@ export default async function ResumesLoading() {
       />
       <div role="status">
         <span className="sr-only">Loading your resumes</span>
-        {/* The real filter row (../built-resumes.tsx): Sort, Type and
-            Company, then All Filters and Table Settings at the right. Type
-            and Company step out of a narrow row, as the real ones do. */}
+        {/* The real filter row (../built-resumes.tsx): Sort and Type, then
+            All Filters and Table Settings at the right. Type steps out
+            of a narrow row, as the real one does. No Company: the search
+            finds a company, so no page filters by one (2026-12-03). */}
         <div aria-hidden="true" className="@container mt-3 flex items-center gap-2">
           <Skeleton className="h-9 w-36 rounded-full" />
           <Skeleton className="hidden h-9 w-36 rounded-full @min-[30.5rem]:block" />
-          <Skeleton className="hidden h-9 w-36 rounded-full @min-[40rem]:block" />
           <Skeleton className="ml-auto size-9 rounded-full" />
           {!grid && <Skeleton className="size-9 rounded-full" />}
         </div>
