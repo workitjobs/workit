@@ -550,14 +550,25 @@ shows it in a window with a stand-in rail and bar.
   which fills the whole window): a page that goes there stays put, and the
   page area says the website's pages aren't signed in
   (`workitSiteSignedOut`, an `EmptyState`) until a page of the website's
-  loads again. **The try-out signs the web view in with the shared test
-  account from a terminal** (`site-sign-in`, below), the one time `/login`
-  shows: the real hand-over (`WorkIt.web_view_link`) needs
-  the API's web view routes and their tables (the migration
-  `a16dd9dcd8ee`), on the shared database and the live API, which neither
-  has yet. So the web view shows the test account's pages beside the
-  window's own pages of the student's account. Once the hand-over ships,
-  the app loads `web_view_link` instead.
+  loads again. **The window signs the web view in as its own student** (the hand-over,
+  2026-12-03): at the first rail press, and at the next one after any
+  sign-out (the website's move to its sign-in, or the window's own sign-in,
+  first run or Removed screen), `Bridge.show_site` asks WorkIt for a
+  one-time code (`WorkIt.web_view_link`, `POST /apply-app/web-view-code`)
+  and loads the website's `/app-session` with it, which signs the web view
+  in and opens the page pressed. `site_view` lets that load through once,
+  and then its page's own post of the code to `/app-session`, once, from
+  the hand-over page the app loaded: the post was refused as a page's move
+  to `/app-session` until then, so the hand-over could never finish. When
+  WorkIt gives no code (an API without the web view routes, WorkIt down, a
+  login from before WorkIt kept Apply's sessions, which answers 401: sign in
+  to the window again), the press loads the page as it is, says "site view:
+  no hand-over", and asks again only 30 seconds later (`HAND_OVER_AGAIN`),
+  so the rail is never slowed by a round trip each press. The routes need
+  the migration `a16dd9dcd8ee` (applied to the shared database
+  2026-12-03) and an API with KAN-944's routes. **`site-sign-in`, the shared
+  test account from a terminal, stays as the fallback** for an API without
+  them: the one time `/login` shows.
   From a terminal: `uv run apply window site` says where the web view is,
   `uv run apply window site-go /jobs` presses that rail row, `site-eval
   <script>` runs a check in the website's page and prints its answer (a
@@ -598,7 +609,8 @@ shows it in a window with a stand-in rail and bar.
     for its 5 seconds, the window's page would take every press meant for
     the website, so a toast over the website is hidden under it. Still
     open.
-  - **Still open:** the hand-over above; the website's `queue-changed`
+  - **Still open:** the hand-over tried end to end against a live API with
+    its routes; the website's `queue-changed`
     only logs, so a job queued on the website's Jobs during a run waits
     for the next Start; a toast over the website; the window's own copies
     of Jobs, Tracker and Application Info go once the Student build has

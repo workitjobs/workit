@@ -107,9 +107,10 @@ LINK = re.compile(r"^https?://\S+$")
 WORKIT_PAGES = ("home", "resumes", "experiences", "profile")
 # A Developer checkout's local website for the window's web view (D36, W14; apply.site_view): its address, such as
 # http://localhost:3100. Unset, or in the Student build, the rail's website rows open in the browser as before. Only a
-# local address, until the web view's own sign-in ships (WorkIt.web_view_link needs the API's web view routes and
-# their tables): the web view's traffic is not pinned (D28), and the live website has no in-the-app mode yet.
+# local address for now: the web view's traffic is not pinned (D28), and the live website has no in-the-app mode yet.
+# The window signs it in as its own student (Bridge.show_site, WorkIt.web_view_link).
 SITE_VIEW = "APPLY_SITE_VIEW"
+HAND_OVER_AGAIN = 30.0  # seconds after WorkIt gave the web view no sign-in code before a rail press asks again
 SITE_LEFT, SITE_TOP = 88, 64  # the web view's place: right of the rail (5.5rem) and under the bar (h-16)
 
 
@@ -290,6 +291,10 @@ class Bridge:
         self._window = None  # the pywebview window, once run() made it
         self._site = None  # the website's web view (site_view.SiteView), when run() made one (SITE_VIEW)
         self._site_in = False  # it is in the window: attached at the first show_site
+        # The web view holds a website session of the student's: its hand-over loaded (WorkIt.web_view_link), and no
+        # sign-out since, the website's or the window's own. False: the next show_site signs it in first.
+        self._site_signed = False
+        self._site_failed = 0.0  # when WorkIt last gave the web view no code (time.monotonic): asked again HAND_OVER_AGAIN later
         self._waiting: list[str] = []  # links that wait for the next run: one list, which the board holds too (later)
         self._todo_scanning = threading.Lock()  # held while a to-do scan reads mail: one at a time
         self._todo_scan: dict | None = None  # what the last to-do scan did (todo_scan.Scan.shown), and when
@@ -886,6 +891,7 @@ class Bridge:
         """Load the window's own `page`, the website's web view hidden first: a sign-in, first run or Removed screen
         fills the window, and the Apply window shows the website again only on the student's next rail press."""
         self.hide_site()
+        self._site_signed = False  # a sign-in, first run or Removed: the next account may be another one
         self._window.load_html(page)
 
     def show_site(self, path: str) -> bool:
@@ -896,12 +902,36 @@ class Bridge:
 
         if self._site is None or self._window is None or not isinstance(path, str) or not site_view.is_path(path):
             return False
-        if self._site_in:
-            self._site.show(path)
-        else:
-            site_view.attach(self._window, self._site, path, left=SITE_LEFT, top=SITE_TOP)
+        link = None if self._site_signed else self._site_link(path)
+        if not self._site_in:
+            site_view.attach(self._window, self._site, path, left=SITE_LEFT, top=SITE_TOP, hand_over=link)
             self._site_in = True
+        elif link:
+            self._site.load_hand_over(link)
+        else:
+            self._site.show(path)
+        self._site_signed = self._site_signed or link is not None
         return True
+
+    def _site_link(self, path: str) -> str | None:
+        """The address that signs the web view in as the window's own student and opens `path` (WorkIt.web_view_link,
+        D36), or None when WorkIt gives no code: the web view then loads `path` as it is, and a website with no
+        session shows the window's signed-out page (workitSiteSignedOut). Asked at each sign-in, since a code works
+        once, for a minute."""
+        if self._site_failed and time.monotonic() - self._site_failed < HAND_OVER_AGAIN:
+            return None  # an API with no hand-over route (or down) would slow every rail press by a round trip
+        try:
+            link = self._client.web_view_link(path, web=self._site.site.url(""))
+        except workit.WorkItError as error:
+            self._site_failed = time.monotonic()
+            print(f"site view: no hand-over ({type(error).__name__}): {error}", flush=True)
+            return None
+        self._site_failed = 0.0
+        return link
+
+    def _site_signed_out(self) -> None:
+        """The website's page went to its sign-in (site_view's on_signed_out): the next rail press signs it in again."""
+        self._site_signed = False
 
     def prefetch_site(self, path: str) -> bool:
         """Have the website's page fetch `path` ahead of a press of its rail row, once the pointer rests on the row
@@ -1340,6 +1370,14 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
                                    min_size=(900, 600))
     bridge._window = window
     bridge._site = site_view_for(window)
+    if bridge._site is not None:  # a move to the website's sign-in also marks the web view for a new hand-over
+        told = bridge._site.on_signed_out
+
+        def signed_out(url: str, told=told) -> None:
+            bridge._site_signed_out()
+            told(url)
+
+        bridge._site.on_signed_out = signed_out
     title_bar.join(window)
     late_replies(window)
     closing(window)
@@ -1368,8 +1406,9 @@ def site_view_for(window, system: str = sys.platform):
     """The website's web view for `window` (site_view.SiteView), or None: only a Developer checkout on a Mac whose
     SITE_VIEW names a local website. It moves the rail with the website's own moves (`workitSitePage` in the page).
     The website's /login and /signup never show in it, as in the app to come (D12): a page that goes there stays put,
-    and the page says the website's pages aren't signed in (`workitSiteSignedOut`). Until the web view's own sign-in
-    ships (W14), `apply window site-sign-in` signs it in with the test account, the one time /login shows."""
+    and the page says the website's pages aren't signed in (`workitSiteSignedOut`). The window signs it in with a
+    one-time code at a rail press (Bridge.show_site); with an API that gives none, `apply window site-sign-in` signs it
+    in with the test account, the one time /login shows."""
     address = os.environ.get(SITE_VIEW, "").strip()
     if build.STUDENT or system != "darwin" or not address:
         return None

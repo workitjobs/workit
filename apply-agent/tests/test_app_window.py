@@ -1017,8 +1017,10 @@ def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatc
     did, attached, real_attach = [], [], site_view.attach
     view = SimpleNamespace(show=lambda path: did.append(("show", path)), hide=lambda: did.append(("hide",)),
                            cover=lambda on: did.append(("cover", on)))
-    monkeypatch.setattr(site_view, "attach", lambda window, v, path, left, top: attached.append((path, left, top)))
+    monkeypatch.setattr(site_view, "attach",
+                        lambda window, v, path, left, top, hand_over=None: attached.append((path, left, top)))
     bridge = Bridge(board, WorkIt(workit.LIVE), lambda url: None)
+    monkeypatch.setattr(bridge, "_site_link", lambda path: None)  # no hand-over here: its own test, below
     bridge._window = SimpleNamespace(load_html=lambda page: did.append(("load",)))
     assert not bridge.show_site("/home")  # no web view: the page opens the row in the browser
     bridge._site = view
@@ -1042,6 +1044,48 @@ def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatc
     assert app_window.site_view_for(None, "darwin") is None
     with pytest.raises(ValueError):  # attach checks a path itself too, as show does
         real_attach(SimpleNamespace(), made, "@example.com/", system="darwin")
+
+
+def test_the_web_view_signs_in_as_the_window_s_student(board, monkeypatch):
+    """Fault: the web view never signs in (the website's pages stay signed out, or show another account's), asks for a
+    code on every rail press, keeps the last account's session after a sign-out of the window or the website, sends the
+    code to WorkIt's own website when the web view shows another (a Developer checkout's local one), or stops the rail
+    when WorkIt gives no code."""
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    did, codes = [], []
+    view = SimpleNamespace(site=site_view.Site.of("http://localhost:3100"), show=lambda path: did.append(("show", path)),
+                           load_hand_over=lambda url: did.append(("hand-over", url)), hide=lambda: None)
+    monkeypatch.setattr(site_view, "attach", lambda window, v, path, left, top, hand_over=None:
+                        did.append(("attach", path, hand_over)))
+
+    def link(page, web=None):
+        if codes and codes[-1] == "fail":
+            raise workit.WorkItError("POST /apply-app/web-view-code: 404 Not Found", 404)
+        codes.append(page)
+        return f"{web}/app-session#code=c{len(codes)}&next={page}"
+
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "web_view_link", link)
+    bridge = Bridge(board, client, lambda url: None)
+    bridge._window, bridge._site = SimpleNamespace(load_html=lambda page: None), view
+    clock = [100.0]
+    monkeypatch.setattr(app_window.time, "monotonic", lambda: clock[0])
+
+    assert bridge.show_site("/home")
+    assert did == [("attach", "/home", "http://localhost:3100/app-session#code=c1&next=/home")]
+    assert bridge.show_site("/applications") and did[-1] == ("show", "/applications") and codes == ["/home"]
+    bridge._site_signed_out()  # the website went to its sign-in
+    assert bridge.show_site("/jobs") and did[-1] == ("hand-over", "http://localhost:3100/app-session#code=c2&next=/jobs")
+    bridge._load("<p>signed out</p>")  # the window's own sign-in: the next account may be another one
+    codes.append("fail")
+    assert bridge.show_site("/resumes") and did[-1] == ("show", "/resumes")  # no code: the page as it is
+    codes.pop()
+    assert bridge.show_site("/profile") and did[-1] == ("show", "/profile")  # not asked again so soon
+    clock[0] += app_window.HAND_OVER_AGAIN
+    assert bridge.show_site("/profile") and did[-1][0] == "hand-over" and codes == ["/home", "/jobs", "/profile"]
 
 
 def test_app_pages_stay_light():

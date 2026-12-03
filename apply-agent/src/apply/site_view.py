@@ -258,6 +258,9 @@ class SiteView:
         self.web = self.frame = self.app = self._delegate = self.panel = None
         self._outside_at = 0.0
         self._hand_over: str | None = None  # the hand-over address the app itself is loading (load_hand_over)
+        # That page's own post of its code, let through once: the hand-over page moves the code from the address's
+        # fragment into a form and posts it to /app-session, a second move to the hand-over (`_posts_code`).
+        self._posting = False
         self._shown: str | None = None  # the address the newest show asked for
         self._calls: queue.Queue = queue.Queue()
         threading.Thread(target=self._call_back, daemon=True, name="site-view").start()
@@ -306,6 +309,7 @@ class SiteView:
         url = self.site.url(path)
 
         def go() -> None:
+            self._posting = False  # a hand-over not posted by now ends here
             self._shown = url
             self.web.setHidden_(False)
             if not self._on_site():
@@ -379,9 +383,10 @@ class SiteView:
 
 
 def attach(window, view: SiteView, path: str = "/", left: float = 88, top: float = 52,
-           system: str = sys.platform) -> SiteView:
+           system: str = sys.platform, hand_over: str | None = None) -> SiteView:
     """Put `view`'s web view in pywebview `window`'s page area (`left` past the rail, `top` under the bar) and load the
-    website's `path`. Call it once the window's own page has loaded (pywebview sets its content view on that first
+    website's `path`, or `hand_over` in its place: the address that signs the web view in and then opens the page
+    (WorkIt.web_view_link, load_hand_over). Call it once the window's own page has loaded (pywebview sets its content view on that first
     load), on any thread. The Mac's only today: Windows' would be a second WebView2 with its own handler (F4)."""
     if system != "darwin":
         raise NotImplementedError("the website's web view is built for the Mac only (WKWebView); Windows is F4")
@@ -392,7 +397,10 @@ def attach(window, view: SiteView, path: str = "/", left: float = 88, top: float
     def build():
         try:
             _build(window, view, left, top)
-            _load(view.web, view.site.url(path))
+            if hand_over:
+                view.load_hand_over(hand_over)
+            else:
+                _load(view.web, view.site.url(path))
         finally:
             done.set()
 
@@ -595,6 +603,10 @@ def _classes() -> tuple:
             hand_over = self.view._hand_over is not None and url == self.view._hand_over
             if hand_over:
                 self.view._hand_over = None  # once
+                self.view._posting = True  # and its page posts the code once
+            elif self._posts_code(url, action, main, source):
+                hand_over = True
+                self.view._posting = False
             verdict = decide(url, self.view.site, main, self.view.catch, hand_over)
             if verdict == BROWSER and not pressed:
                 # A page sent the student's browser anywhere, on a timer, with no press (the adversarial review).
@@ -603,6 +615,22 @@ def _classes() -> tuple:
             if verdict != ALLOW or not main:
                 self.view._say(verdict if verdict != ALLOW else "frame", url)
             return verdict, url
+
+        @objc.python_method
+        def _posts_code(self, url, action, main, source):
+            """The hand-over page's own post of its code: a POST to the hand-over path, on the website's origin, by
+            the website's main frame while that frame shows the hand-over page the app itself loaded, once. Without
+            it the hand-over stopped at its second step (its form's post was refused as a page's move to
+            /app-session), so the web view never signed in. Any other page's move to it is still refused: no page
+            but the one the app loaded stands at /app-session."""
+            if not self.view._posting or not main or source is None or not bool(source.isMainFrame()):
+                return False
+            if str(action.request().HTTPMethod() or "").upper() != "POST" or not self.view.site.is_origin(*_origin(source)):
+                return False
+            if not self.view.site.owns(url) or urlsplit(url).path not in HAND_OVER_PATHS:
+                return False
+            here = self.view.url()
+            return self.view.site.owns(here) and urlsplit(here).path in HAND_OVER_PATHS
 
         @objc.python_method
         def _may_download(self, url, action):

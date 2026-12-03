@@ -14,7 +14,8 @@ Then the adversarial review's attacks (2026-12-03), each a step of the same page
 with no press, the website's router moving it to the sign-in, a data: download, the hand-over and a website window a
 page asks for, a press through a website redirect, a hook that says yes and moves nothing, alert and confirm, and the
 keyboard. Addresses the page must not leave for (/fetch-site, /app-session) answer 204 No Content: a browser stays on
-the page, and the server notes each request's Sec-Fetch-Site.
+the page, and the server notes each request's Sec-Fetch-Site. The app's own load of /app-session gets the hand-over
+page (HAND_OVER_PAGE), whose post of its code lands on /handed, which ends the run.
 
 A page in a window that isn't on screen gets slow timers, so the pages wait on the server (/wait), never a timer.
 """
@@ -264,15 +265,44 @@ const CODE = 'A'.repeat(43);  // a one-time code's shape (the website's hand-ove
   await waitFor('keys done', 15000);
   await tell('page typed', window.typed || '');
 
-  // The app's own load of the hand-over goes (load_hand_over), as the one load of it let through.
-  await act({act: 'hand-over', path: '/app-session?by=app#code=' + 'B'.repeat(43) + '&next=/home'});
-  await waitFor('fetched app', 5000);
+  // The page posts its own code to the hand-over, as the hand-over page posts the app's: refused, since this is no
+  // hand-over page the app loaded.
+  const codePost = document.createElement('form');
+  codePost.method = 'post'; codePost.action = '/app-session?how=page-post';
+  codePost.innerHTML = '<input name="code" value="' + CODE + '">';
+  document.body.append(codePost);
+  codePost.submit();
   await sleep(500);
-  await tell('done', 1);
+  await R('still here', 'page-post');
+
+  // Last, the app's own load of the hand-over goes (load_hand_over), as the one load of it let through. Its page
+  // (HAND_OVER_PAGE) posts the code, let through, and lands on /handed, whose own post is refused and which says done:
+  // this page is gone by then.
+  await act({act: 'hand-over', path: '/app-session?by=app#code=' + 'B'.repeat(43) + '&next=/home'});
 })();
 """
 
 FRAMES = 7  # same, other, srcdoc, data, blob, sandboxed, blank
+
+# The website's hand-over page, as /app-session serves it to the app's own load: it moves the code from the fragment
+# into a form and posts it, and the website answers with a redirect to the page asked for (here /handed).
+HAND_OVER_PAGE = b"""<!doctype html><form id="h" method="post" action="/app-session?how=posted"><input name="code">
+</form><script>
+const f = document.getElementById('h');
+f.elements.code.value = new URLSearchParams(location.hash.slice(1)).get('code') || '';
+f.submit();
+</script>"""
+
+# Where the hand-over lands: a website page that posts a code of its own to the hand-over (refused: the post is let
+# through once, from the hand-over page only), then ends the run.
+HANDED_PAGE = b"""<!doctype html><form id="h" method="post" action="/app-session?how=after-post">
+<input name="code" value="CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"></form><script>
+(async () => {
+  document.getElementById('h').submit();
+  await fetch('/wait?ms=1000');
+  await fetch('/report', {method: 'POST', body: JSON.stringify({frame: 'handed', kind: 'done', data: 1})});
+})();
+</script>"""
 
 # What tests/site_view_host.py runs in the page when it asks (/wants-gesture), as WebKit's evaluateJavaScript, which
 # counts as a user's press.
@@ -322,6 +352,19 @@ class Run:
                 self.wfile.write(body)
 
             def do_POST(self):
+                parts = urlsplit(self.path)
+                if parts.path == "/app-session":  # a post of a hand-over code: noted, and the page stays (204)
+                    self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                    how = {k: v[0] for k, v in parse_qs(parts.query).items()}.get("how", "?")
+                    with run.lock:
+                        run.fetched.append({"path": parts.path, "how": how, "site": self.headers.get("Sec-Fetch-Site"),
+                                            "method": "POST"})
+                        run.reports.append({"frame": "server", "kind": f"fetched {how}", "data": parts.path})
+                    if how == "posted":  # the website's answer to the hand-over page's post: the page asked for
+                        return self._send(b"", code=303, headers={"Location": "/handed"})
+                    self.send_response(204)
+                    self.end_headers()
+                    return None
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
                 with run.lock:
                     run.reports.append({**body, "server": host})
@@ -337,6 +380,8 @@ class Run:
                 me = f"http://{host}:{self.server.server_port}"
                 if parts.path == "/hostile":
                     return self._send(run.hostile())
+                if parts.path == "/handed":
+                    return self._send(HANDED_PAGE)
                 if parts.path == "/frame":
                     return self._send(_frame(query.get("name", "?"), f"{me}/report"))
                 if parts.path == "/mover":
@@ -351,6 +396,8 @@ class Run:
                     with run.lock:
                         run.fetched.append({"path": parts.path, "how": how, "site": self.headers.get("Sec-Fetch-Site")})
                         run.reports.append({"frame": "server", "kind": f"fetched {how}", "data": parts.path})
+                    if parts.path == "/app-session" and how == "app":
+                        return self._send(HAND_OVER_PAGE)  # the app's own load: the page that posts its code
                     self.send_response(204)  # No Content: a browser stays on the page, and nothing is saved
                     self.end_headers()
                     return None
@@ -469,8 +516,9 @@ def test_the_page_never_leaves_the_website(run):
     say so; the page says it is still here after each."""
     assert not [r for r in run["reports"] if r["kind"] == "landed"]
     still = [r["data"] for r in run["reports"] if r["kind"] == "still here"]
-    assert still == ["data", "blob", "file", "app scheme", "about", "login", "signup", "redirect", "other", "hand-over"]
-    assert run["url"].startswith(f"{run['site']}/hostile")
+    assert still == ["data", "blob", "file", "app scheme", "about", "login", "signup", "redirect", "other", "hand-over",
+                     "page-post"]
+    assert run["url"] == f"{run['site']}/handed"  # the run ends where the app's hand-over landed
 
 
 def test_the_apps_back_gives_the_page_no_press(run):
@@ -536,7 +584,17 @@ def test_only_the_app_loads_the_hand_over(run):
     own load (load_hand_over): the hand-over would sign the web view in to the account a page's code names, or never
     sign it in (2026-12-03, the adversarial review)."""
     hand_overs = [f for f in run["fetched"] if f["path"] == "/app-session"]
-    assert hand_overs == [{"path": "/app-session", "how": "app", "site": "none"}], hand_overs
+    assert hand_overs[0] == {"path": "/app-session", "how": "app", "site": "none"}, hand_overs
+    assert [f["how"] for f in hand_overs] == ["app", "posted"], hand_overs
+
+
+def test_the_hand_over_page_posts_its_code_once(run):
+    """Fault: the hand-over page's post of its code refused (its second step: the web view never signed in, as before
+    2026-12-03's fix), or a post let through for a page the app didn't load (the hostile page's own form post to
+    /app-session, or the page the hand-over landed on posting again): a page's code would sign the web view in to the
+    account it names."""
+    posts = [f["how"] for f in run["fetched"] if f.get("method") == "POST"]
+    assert posts == ["posted"], posts
 
 
 def test_a_hook_that_says_yes_and_moves_nothing_gets_the_address_loaded(run):

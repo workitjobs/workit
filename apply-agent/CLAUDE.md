@@ -200,7 +200,9 @@ has neither.
   page. The app's one way into the page is `hook_call` (2026-12-03): it
   asks the website's `window.__workitApp` to `go` or `prefetch` a path it
   checked, reads back one yes or no, and loads the address itself on any
-  other answer. A change to `site_view.py`, or anything that lets a page reach the
+  other answer. Its one other load is the sign-in hand-over
+  (`load_hand_over`, a one-time code to `/app-session`), whose page's own
+  post of the code it lets through once; no page's move there goes. A change to `site_view.py`, or anything that lets a page reach the
   bridge, joins `tests/test_site_view_webkit.py`'s hostile pages and gets an
   adversarial review before it merges, as the guards do (KAN-666;
   `docs/apply-window.md`, "The website's pages").
