@@ -970,8 +970,9 @@ for a student, not from `dashboard_page.py`.
     step's name and dot say its state: upcoming, the bare verb on a
     hollow grey dot, and a queued job (on WorkIt or in the run) is all
     three, since a clock for the run's turns and a starting spinner meant
-    nothing to the student; **a hold is always on Fill**, amber
-    (`warning-strong`) with a white "!", whatever holds the form (a
+    nothing to the student; **a hold is always on Fill**, in the hold
+    button's amber (`warning-button`) with an ink "!", so the dot and the
+    button are one colour as Review's green is, whatever holds the form (a
     question, a captcha, a sign-in, a field to check, a code), since it
     is the student's to do before the form goes on; Filling and
     Submitting have a turning ring; a Ready to Submit job's Review is a

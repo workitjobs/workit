@@ -568,9 +568,10 @@ function Dot({ look }: { look: StepLook }) {
     );
   if (look === "needs")
     return (
-      // The website's stage fills carry a white glyph (stage-colors.ts): amber is warning-strong, since white on the
-      // bright warning-fill is 2.1:1 and drew the "!" in black, the one dot unlike the rest (the user's catch, 2026-12-03).
-      <span aria-hidden className={cn(base, "bg-warning-strong text-white ring-4 ring-warning-tint")}>
+      // The hold's button's amber (tokens.css's warning-button) with an ink "!", so the dot and the button beside it
+      // are one colour, as Review's green is (the user's call, 2026-12-03). The website's stage amber, warning-strong
+      // with a white "!", sat orange beside the yellower button; white on this amber would be too faint.
+      <span aria-hidden className={cn(base, "bg-warning-button text-ink ring-4 ring-warning-tint")}>
         <ExclamationMarkIcon weight="bold" className="size-3" />
       </span>
     );
