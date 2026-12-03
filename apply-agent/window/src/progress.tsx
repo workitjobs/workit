@@ -551,9 +551,17 @@ function stepsOf(row: Row): Step[] {
   const up = (label: string): Step => ({ label, look: "upcoming" });
   const done = (label: string): Step => ({ label, look: "done" });
   const source = row.job?.source;
-  if (row.kind === "ready" && (source?.submitting || source?.sending || source?.coding))
+  const ask = row.job?.ask;
+  // Sending, or Apply typing the emailed code after the student's own Submit, is past Review whatever the row's kind:
+  // read first, or a form whose code was being typed showed Needs You on Fill (2026-12-03, the review).
+  if (source?.submitting || source?.sending || source?.coding)
     return [done("Filled"), done("Reviewed"), { label: "Submitting…", look: "sending" }];
   if (row.kind === "ready") return [done("Filled"), { label: "Ready to Submit", look: "ready" }, up("Submit")];
+  // A held form that waits on an answer to check or the student's OK is filled; one that waits on an emailed code was
+  // submitted by the student: as Find's stage words say (find-view.ts, FILLED).
+  if (row.kind === "needs" && (ask === "check" || ask === "approve"))
+    return [done("Filled"), { label: "Needs You", look: "needs" }, up("Submit")];
+  if (row.kind === "needs" && ask === "code") return [done("Filled"), done("Reviewed"), { label: "Needs You", look: "needs" }];
   const first: Step | null =
     row.kind === "needs"
       ? { label: "Needs You", look: "needs" }

@@ -69,10 +69,13 @@ export function rowsOf(v: View, up: UpNext[], now: number): Row[] {
     const u = links.map((l) => (l ? byKey.get(jobKey(l)) : undefined)).find((found): found is UpNext => !!found);
     return { ...r, kind, id: u?.id, match: u?.match ?? null, added: u?.added_at ?? null, resume: u?.resume ?? null, fromQueue };
   };
+  const rows = [...needs.map(of("needs")), ...ready.map(of("ready")), ...filling.map(of("filling")), ...queued.map(of("queued"))];
+  // A job a run holds whose posting WorkIt has since closed is the run's row, not a second, closed one (the review).
+  const had = new Set(rows.flatMap((r) => (r.id ? [r.id] : [])));
   const closed = up
-    .filter((u) => !u.open)
+    .filter((u) => !u.open && !(u.id && had.has(u.id)))
     .map((u): Row => ({ key: `closed ${u.url}`, company: u.company || "", role: u.title ?? "", words: "", source: u, kind: "closed", id: u.id, match: u.match, added: u.added_at, resume: u.resume, fromQueue: true }));
-  return [...needs.map(of("needs")), ...ready.map(of("ready")), ...filling.map(of("filling")), ...queued.map(of("queued")), ...closed];
+  return [...rows, ...closed];
 }
 
 export const nameOf = (job: Listed) => [job.company, job.role].filter(Boolean).join(", ");

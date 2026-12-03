@@ -540,6 +540,8 @@ const web = (...links: (string | undefined)[]) => links.find((link) => /^https?:
 export function inProgress(v: View, queue: Queued[], now: number): { filling: Listed[]; needs: Listed[]; ready: Listed[]; queued: Listed[] } {
   const row = (j: Job, words: string): Listed => ({ key: j.key, company: j.company, role: j.role, words, link: web(j.source.posting_url, j.source.link), letGo: j.letGo, job: j.letGo || j.held ? j : undefined, source: j.source });
   const asks = (j: Job) => [ASKS_IN_WORDS[j.ask!], ago(j.since, now)].filter(Boolean).join(" · ");
+  // A form Apply is sending, or typing the emailed code into, offers no button: the next step is Apply's (the review).
+  const busy = (j: Job) => !!(j.source.submitting || j.source.sending || j.source.coding);
   const had = new Set([...[...v.working, ...v.todo, ...v.applied, ...v.stopped].flatMap((j) => [j.source.link ?? "", j.source.posting_url ?? ""]), ...v.over, ...[...v.starting, ...v.waiting, ...v.later].map((w) => w.link)].map(jobKey));
   const waiting = (w: Waits, words: string): Listed => ({ key: w.link, company: w.company, role: w.role, words, link: web(w.link), remove: w.link, source: w.source });
   return {
@@ -547,8 +549,8 @@ export function inProgress(v: View, queue: Queued[], now: number): { filling: Li
     // A question shows itself on its card, so the student sees what is asked before opening it. The button's words
     // (2026-12-02, the user's picks): Fix for anything else held for the student, Review and Submit for a form ready
     // to send; "See what it needs" said nothing a student could act on.
-    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: j.ask === "question" ? "Answer" : "Fix" })),
-    ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: "Review and Submit" })),
+    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: busy(j) ? undefined : j.ask === "question" ? "Answer" : "Fix" })),
+    ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: busy(j) ? undefined : "Review and Submit" })),
     queued: [
       ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),
       ...v.waiting.map((w) => waiting(w, "Waiting to start")),
