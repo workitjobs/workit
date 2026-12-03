@@ -67,7 +67,8 @@ under any other heading the parser found.
 
 - **Experiences view**: a card per custom section after the fixed ones
   and Skills (KAN-814), with the section mark every custom section wears.
-  Add a Section is a text button under the last card; its card takes a name (with
+  Add a Section is a text button under the side menu, and the last row of
+  Add Experience's menu; its card takes a name (with
   Summary, Volunteering, Languages, Interests and Publications offered) and
   the layout, then opens the new section's form to fill. An Entries
   section's card is a fixed card's (KAN-740): its first three entries, a +

@@ -154,7 +154,8 @@ open choices (Settled choices, near the end).
   Home's numbers, Activity's and an application's Open and Days Since;
   `on` sets only its fill, by what it stands on, KAN-828),
   `components/ui/tip.tsx` (a tooltip for any control), `components/side-nav.tsx`
-  (a page's menu of its parts: Settings, Application Info),
+  (a page's menu of its parts: Settings, Application Info, and Experiences,
+  whose items carry a count),
   `profile/section-action.tsx` (a card's own action, a bare glyph with a
   tooltip), `components/selection-bar.tsx` (a table's picked rows: the
   row's `PickBox` and the bar of actions over the filters, after
@@ -591,8 +592,6 @@ Found by the design audit of 2026-11-03. Its tickets sit under Epic
 KAN-553 (KAN-554 to KAN-582), and each one removes its line here when it
 lands. These have no ticket of their own yet:
 
-- The Experiences page's group marks are `text-brand`
-  (`experiences/bank-screen.tsx`), against the icon rule's settled choice.
 - Up Next's Resume cell is a hand-built bordered pill that acts, and the
   row's status is a hand-built text button (`auto-apply/queue-table.tsx`).
   The Resume cell becomes a `Button` (`outline`, `sm`) and the status the

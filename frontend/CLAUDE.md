@@ -3247,7 +3247,7 @@ selling line that says what the product does** and "See how", a
   uses them, never its own:
   - **One Primary mark, `PrimaryBadge`** (`components/resume-row.tsx`): the
     table row, a grid card's page corner, the resume pickers and
-    Experiences' Showing card. A resume's own page has the star instead
+    Experiences' resume filter. A resume's own page has the star instead
     (`PrimaryStar` in its title, 2026-11-19), filled on the primary and a
     Make Primary button on any other, as a Google Doc's star.
     `wordClassName` says where the word folds. There were five: the badge,
@@ -4528,8 +4528,8 @@ are in `docs/auth.md`.
   KAN-740: Save, Cancel, and Delete, which asks across the form's foot, to
   leave the entry out), the bank's
   warning badges for what an entry lacks (`warn`, KAN-740), and
-  the bank's skills (`SkillGroups`, `skill-groups.tsx`: purple chips, one
-  row per group), whose × shows only in the preview's own Skills edit mode
+  the bank's skills (`SkillGroups`, `skill-groups.tsx`: Profile's skill
+  pills, one row per group), whose × shows only in the preview's own Skills edit mode
   (Experiences' card only reads since KAN-816). **Every entry is
   open, with no chevron** (`EntryRow`'s `open`), and **every card shows all
   its entries**, with no Show All and no section's list, unlike
@@ -4670,15 +4670,20 @@ are in `docs/auth.md`.
   a new tab until then (`lib/preview-resume.ts`, now gone), so an upload
   left the app and a DOCX simply downloaded.
 - **The Experiences view opens on All Experiences, and filters to one
-  resume** (KAN-343, KAN-440, ADR 0005, `../docs/bank_by_resume.md`): a
-  Showing card names the pick, drawn as
-  the Resumes page draws a resume (KAN-363), and its Change Resume opens
-  the shared resume list (KAN-361, KAN-406, `(seeker)/experiences/resume-bar.tsx`
-  over `(seeker)/jobs/resume-picker.tsx`'s `ResumeLists`), with All
-  Experiences as a card over the list, in its radio group. The page opens on
-  `?resume=`, else All Experiences. A pick applies on Show Resume, never on a row
-  click, so the arrow keys can move it. The dropdown it replaced had no
-  search and cut long names short. The rules (which items a pick shows, the opening pick, the "Also
+  resume** (KAN-343, KAN-440, ADR 0005, `../docs/bank_by_resume.md`): the
+  toolbar's **resume filter** (`(seeker)/experiences/resume-filter.tsx`,
+  the design review of 2026-12-03) is a dropdown in the filter row, drawn
+  as the Tracker's Company dropdown with its search (`facetClasses`), that
+  names what the page shows and takes the brand tint while a resume is
+  picked; All Experiences first, then the uploads, the generated and the
+  tailored resumes (`filterChoices` in `holdings.ts`), each with its kind
+  or posting under its whole name and the shared `PrimaryBadge`. A pick
+  applies at once; Clear, at the row's end, goes back to All Experiences
+  and empties the search. It replaced the Showing card (KAN-361), a
+  full-width card that opened Choose a Resume to Show (`ChooseResume`,
+  `resume-bar.tsx`, which the resume editor's Experiences picker still
+  opens): a filter that looked like content, three presses to a pick. The
+  page opens on `?resume=`, else All Experiences. The rules (which items a pick shows, the opening pick, the "Also
   used in" line) live in `(seeker)/experiences/holdings.ts` and read only the
   API's `resume_ids`; never work out a resume's items in a component.
   Intake always gets the whole bank. Add sends the pick (`createEntry`,
@@ -4686,7 +4691,7 @@ are in `docs/auth.md`.
   built resume and stays in view. `resume_ids` names at most one upload,
   so the note in an entry's editor (KAN-363, "Saving also changes this
   entry on …") names built resumes only, each name a link that switches
-  the pick to that resume. The entry's view names none. The Showing card opens its resume as a Resumes row does (the
+  the pick to that resume. The entry's view names none. Open Resume, beside the filter while a resume is picked, opens it as a Resumes row does (the
   editor, or the upload's own page, `/resumes/uploaded/[id]`); Rename,
   Download, Make Primary and Delete stay on the Resumes view, so the page
   never shows a resume deleted from under it. All Experiences was removed
@@ -4778,7 +4783,8 @@ are in `docs/auth.md`.
   `WHAT_GOES_HERE` (`(seeker)/experiences/sections.ts`); only a search hides
   a card. Never move empty sections back to one line under the page: at
   the foot, in small grey type, students missed that the sections existed.
-  Add a Section is a text button under the last card, never a filled one.
+  Add a Section is a text button under the side menu, never a filled one,
+  and the last row of Add Experience's menu.
   The section is **"Work Experience" on every screen** (`SECTIONS`'
   label), since "Experience 14" beside the page's name read as a count for
   the whole page; a printed resume and the editor's Sections outline of it
@@ -4786,17 +4792,42 @@ are in `docs/auth.md`.
   mirroring the API's `fields.py`), and its entries stay a "Job". Its mark
   is Phosphor `Path` in `section-icons.tsx` and `intake-steps.tsx`, which
   change together.
-- **The Experiences view has a section nav** (KAN-349,
-  `(seeker)/experiences/section-nav.tsx`): one sticky row of links to every
-  section card, each with its count under the current pick (an empty
-  section's glyph and 0 muted to `ink-meta`, KAN-814), the one in
-  view lit. It is one row at every width, scrolling sideways where it does
-  not fit, so its height never changes; every section card's `scroll-mt-16`
-  is room for it, and a card added to the page needs that margin and an
-  `id` of `section-<id>` too, or a jump to it (and Scout's scroll) lands
-  under the row. A click keeps its link lit until the student scrolls on:
-  lit by the scroll alone, a click on Certifications ended with Skills lit,
-  since a short last card never reaches the top.
+- **The Experiences view has one toolbar, held, and a side menu** (the
+  design review of 2026-12-03, `(seeker)/experiences/bank-screen.tsx`). The
+  toolbar is every page table's (`../docs/design.md`): the search with Add
+  Experience at its right (`add-menu.tsx`: a menu of the sections and Add a
+  Section, each opening what that card's + opens), then the filter row
+  (the resume filter, Open Resume, Clear). It is the Jobs page's
+  `FeedHeader`, so it stays at the top while the cards scroll under it,
+  with the hairline once they do. Beside the cards, the shared side menu
+  (`components/side-nav.tsx`, Settings' and Application Info's, with each
+  section's count under the pick) stands under the toolbar, lights the
+  section in view and glides to a card on a click (`useSectionSpy` in
+  `section-nav.tsx`); only the cards move. Its column is 15rem, for
+  "Leadership & Activities" and a count. Under `@4xl/main` the toolbar
+  scrolls away (`@max-4xl/main:static`) and the section nav (KAN-349) takes
+  the menu's place: one sticky row of links, each with its count (an
+  empty section's 0 muted to `ink-meta`, KAN-814), the one in view lit,
+  one row at every width, scrolling sideways where it does not fit. On a
+  phone Add Experience moves into the filter row as "Add". The toolbar's
+  height is measured into `--bank-bar`, which places the menu and every
+  card's scroll margin (`CARD_SCROLL`: under the section nav's 64px, or the
+  toolbar's height and 16px): a card added to the page takes `CARD_SCROLL`
+  and an `id` of `section-<id>`, or a jump to it (and Scout's scroll) lands
+  under the toolbar. A click keeps its link lit until the student scrolls
+  on: lit by the scroll alone, a click on Certifications ended with Skills
+  lit, since a short last card never reaches the top.
+- **A card's heading and rows share one left edge** (the design review of
+  2026-12-03): the section's glyph, grey (`SectionGlyph`), sits in the
+  column the rows' chevrons take, so the heading's words, every title (a
+  found row's too, `EntryRow`'s `keepRoom`), the empty line and the skills
+  start where the heading's words do (`CARD_BODY`). Row rules run the
+  card's full width, as the Show All rule under them does. The marks,
+  chevrons and bullet dots are grey and the skill chips are Profile's pill
+  (`Badge` `tag` `pill`): purple on all of them read as a page of links,
+  and the settled rule (`../docs/design.md`) gives Experiences no
+  exception. `SectionMark`, the tile beside a dialog's title, is grey too,
+  in the editor's Experiences picker and onboarding's preview as well.
 - **Applicant server actions call the API through `applicantCall`**
   (`lib/applicant-call.ts`, server-only): the session, the Bearer token,
   GET/DELETE/fetch, and a `Result<T>` (`data`, `error`, `status`) that never
