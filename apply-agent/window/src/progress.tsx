@@ -417,13 +417,13 @@ function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: strin
       <Logo company={row.company} src={row.source} size="xs" square />
     </span>
   );
-  // The card's one button, bordered on every card, as the website's job cards' Auto Apply is (the user's pick,
-  // 2026-12-03): the design kit allows one filled button in sight, and the grid showed up to six purple ones; an amber
-  // tint with a faint edge, tried for Fix, read as the amber notice, not a button. The kinds differ by word and by
-  // glyph in their group's colour: Fix and Answer the warning sign, Review and Submit a check, Auto Apply its bolt.
+  // The card's one button: WorkIt's violet edge and words, never filled (the user's call, 2026-12-03). Grey-bordered,
+  // as the website's job cards' Auto Apply is, it was the same white as the card and as grey as the step names, and
+  // nothing marked it as the thing to press; filled purple, the grid showed up to six, where the design kit allows one
+  // filled button in sight. Its words say the act (opensFor), so it carries no glyph: the warning sign said "needs you"
+  // a fourth time beside the group, the step and its dot.
   const button = row.opens ? (
-    <Button variant="secondary" size="sm" className="w-full" onClick={() => acts.open(row.key)} aria-label={`${row.opens}: ${named}`}>
-      {row.kind === "needs" ? <WarningIcon aria-hidden className="size-4 text-warning" /> : <CheckIcon aria-hidden className="size-4 text-positive-ink" />}
+    <Button variant="outline" size="sm" className="w-full" onClick={() => acts.open(row.key)} aria-label={`${row.opens}: ${named}`}>
       {row.opens}
     </Button>
   ) : startable(row) ? (
@@ -536,21 +536,27 @@ function TileSkeleton() {
 }
 
 // Where a job stands: three steps, always the same, Fill, Review and Submit (2026-12-03, the user's call), each a dot on
-// one rail with its name over it, after the website Tracker's line of steps (applications/stage-steps.tsx). A step's
-// name and dot say its state:
+// one rail with its name over it, after the website Tracker's line of steps (applications/stage-steps.tsx). The names
+// never move and never change to another word: only their tense says the state (the user's call, 2026-12-03, since a
+// "Needs You" or "Ready to Submit" in a step's place made the same spot mean three things on three cards):
 //   upcoming  the bare verb (Fill, Review, Submit), a hollow grey dot;
-//   current   what happens now (Filling, Checking, Needs You, Ready to Submit, Submitting…, or the run's own words for a
-//             job it hasn't started: Waiting to start, Starting…), in its status's colour with a ring: blue for WorkIt's
-//             work, with a turning ring; amber with "!" for one that waits on the student (a field, a question, a
-//             captcha, a sign-in all stop the fill); green for one ready for their Submit; grey for one not started;
+//   current   the verb as it happens (Filling, Submitting) with a turning ring, or the bare verb where the step waits:
+//             amber with "!" when it waits on the student (a question, a captcha or a sign-in stop Fill; a field to
+//             check stops Review; an emailed code stops Submit), green where Review waits on their Submit, grey with a
+//             clock for a job the run hasn't started;
 //   done      the past tense (Filled, Reviewed, Submitted), WorkIt's purple with a white check.
-// A job of the WorkIt queue that no run has taken has no current step: nothing has started. A closed posting has no
-// steps (Tile). Before: the first spot was "Queued" on one card and "Filling" on another; a done step looked like the
-// current one, and took its colour, so a form ready to submit showed Filling and Ready to Submit both green. Purple for
-// done is WorkIt's: its work finished, as the Tracker's Applied, where a submitted form goes, is purple. The tense, the
-// check and the "!" carry the meaning with the colour, never the colour alone.
+// What the student does is the card's button's to say (view.ts, opensFor). A job of the WorkIt queue that no run has
+// taken has no current step: nothing has started. A closed posting has no steps (Tile). Purple for done is WorkIt's: its
+// work finished, as the Tracker's Applied, where a submitted form goes, is purple. The tense, the check and the "!"
+// carry the meaning with the colour, never the colour alone, and a screen reader hears the state (`SAYS`).
 type StepLook = "upcoming" | "done" | "working" | "needs" | "ready" | "waiting" | "starting" | "sending";
 type Step = { label: string; look: StepLook };
+const SAYS: Partial<Record<StepLook, string>> = {
+  needs: "needs you",
+  ready: "ready for your review",
+  waiting: "waiting to start",
+  starting: "starting",
+};
 
 function stepsOf(row: Row): Step[] {
   const up = (label: string): Step => ({ label, look: "upcoming" });
@@ -558,24 +564,22 @@ function stepsOf(row: Row): Step[] {
   const source = row.job?.source;
   const ask = row.job?.ask;
   // Sending, or Apply typing the emailed code after the student's own Submit, is past Review whatever the row's kind:
-  // read first, or a form whose code was being typed showed Needs You on Fill (2026-12-03, the review).
+  // read first, or a form whose code was being typed showed the student's "!" on Fill (2026-12-03, the review).
   if (source?.submitting || source?.sending || source?.coding)
-    return [done("Filled"), done("Reviewed"), { label: "Submitting…", look: "sending" }];
-  if (row.kind === "ready") return [done("Filled"), { label: "Ready to Submit", look: "ready" }, up("Submit")];
+    return [done("Filled"), done("Reviewed"), { label: "Submitting", look: "sending" }];
+  if (row.kind === "ready") return [done("Filled"), { label: "Review", look: "ready" }, up("Submit")];
   // A held form that waits on an answer to check or the student's OK is filled; one that waits on an emailed code was
   // submitted by the student: as Find's stage words say (find-view.ts, FILLED).
   if (row.kind === "needs" && (ask === "check" || ask === "approve"))
-    return [done("Filled"), { label: "Needs You", look: "needs" }, up("Submit")];
-  if (row.kind === "needs" && ask === "code") return [done("Filled"), done("Reviewed"), { label: "Needs You", look: "needs" }];
+    return [done("Filled"), { label: "Review", look: "needs" }, up("Submit")];
+  if (row.kind === "needs" && ask === "code") return [done("Filled"), done("Reviewed"), { label: "Submit", look: "needs" }];
   const first: Step | null =
     row.kind === "needs"
-      ? { label: "Needs You", look: "needs" }
+      ? { label: "Fill", look: "needs" }
       : row.kind === "filling"
-        ? { label: row.job?.status === "checking" ? "Checking" : "Filling", look: "working" }
+        ? { label: "Filling", look: "working" }
         : row.kind === "queued" && !row.fromQueue
-          ? row.words.startsWith("Starting")
-            ? { label: row.words, look: "starting" }
-            : { label: row.words || "Waiting to start", look: "waiting" }
+          ? { label: "Fill", look: row.words.startsWith("Starting") ? "starting" : "waiting" }
           : null;
   return [first ?? up("Fill"), up("Review"), up("Submit")];
 }
@@ -625,7 +629,7 @@ function FormSteps({ row, className }: { row: Row; className?: string }) {
   const steps = stepsOf(row);
   const at = steps.findIndex((s) => s.look !== "done" && s.look !== "upcoming");
   return (
-    <ol aria-label={`Step: ${at < 0 ? "Not started" : steps[at].label}`} className={cn("grid grid-cols-3", className)}>
+    <ol aria-label={at < 0 ? "Step: Not started" : `Step: ${steps[at].label}${SAYS[steps[at].look] ? `, ${SAYS[steps[at].look]}` : ""}`} className={cn("grid grid-cols-3", className)}>
       {steps.map((step, i) => {
         const current = i === at;
         return (

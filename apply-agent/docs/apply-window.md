@@ -966,16 +966,20 @@ for a student, not from `dashboard_page.py`.
     card's one button across its foot. **The steps are always Fill,
     Review and Submit** (`stepsOf`, the user's call, 2026-12-03), and a
     step's name and dot say its state: upcoming, the bare verb on a
-    hollow grey dot; current, what happens now in its status's colour
-    with a ring (Filling or Checking in blue with a turning ring, Needs
-    You on the kit's fill amber, `warning-fill`, with "!" for anything
-    that stops the fill and waits on the student, Ready to Submit in
-    green, Submitting… in purple with a turning ring, and the run's own
-    words for a job it hasn't started, "Waiting to start" with a clock or
-    "Starting…" turning, in grey); done, the past tense (Filled,
+    hollow grey dot; current, the verb as it happens (Filling,
+    Submitting, with a turning ring) or the bare verb where the step
+    waits: amber (`warning-fill`) with "!" when it waits on the student
+    (a question, a captcha or a sign-in stop Fill; a field to check
+    stops Review; an emailed code stops Submit), green where Review
+    waits on their Submit, grey with a clock for a job the run hasn't
+    started; done, the past tense (Filled,
     Reviewed, Submitted) on WorkIt's purple with a white check, the rail
     after it purple. A job of the WorkIt queue no run has taken has no
-    current step. **Why:** the first spot was "Queued" on one card and
+    current step. **A step's name only changes tense, never to another
+    word** (the user's call, 2026-12-03): "Needs You" and "Ready to
+    Submit" in a step's place made the same spot read three ways on
+    three cards, and hid which step had stopped. A screen reader hears
+    the state with the name (`SAYS`). **Why:** the first spot was "Queued" on one card and
     "Filling" on another; a done step looked like the current one and
     took its colour, so a form ready to submit showed Filling and Ready
     to Submit both green. Purple is done because it is WorkIt's work
@@ -992,20 +996,23 @@ for a student, not from `dashboard_page.py`.
     that never comes. Greying the whole card, the first idea, was turned
     down: its text fell under 4.5:1, its one button looked disabled, a
     card already fades while it is removed, and grey alone fails WCAG
-    1.4.1; the Tracker's pill says it in words. The button is bordered on every card, as the website's job
-    cards' Auto Apply is: the to-do's next step (`row.opens`), Fix, or
-    Answer for a question, with the warning sign in amber, and Review and
-    Submit with a check in green; or Auto Apply (a job of the WorkIt
-    queue) or Remove From Queue (a closed posting). The names are the
-    user's picks (2026-12-02): "See what it needs" said nothing a student
-    could act on. **Why bordered** (the user's pick, 2026-12-03): the kit
+    1.4.1; the Tracker's pill says it in words. The button is WorkIt's
+    violet edge and words on every card (`outline`), never filled: the
+    to-do's next act in words (`opensFor`: Answer 2 Questions, Solve the
+    Captcha, Sign In, Enter the Code, Check an Answer, Fix), Review and
+    Submit, Auto Apply (a job of the WorkIt queue) or Remove From Queue
+    (a closed posting), with no glyph. **Why violet** (the user's call,
+    2026-12-03): grey-bordered, as the website's job cards' Auto Apply
+    is, it was the card's own white and as grey as the step names, and
+    nothing marked it as the thing to press. **Why not filled:** the kit
     allows one filled button in sight (`frontend/docs/design.md`, "Which
-    button look"), and the grid showed up to six purple ones; an amber
-    tint with a faint edge, tried for Fix the day before, read as the
-    amber notice, not a button, and broke the kit's rule that a control
-    has an edge, never a fill alone. Urgency shows in the group's order,
-    the step's amber dot and the button's glyph. The window's Jobs page
-    cards do the same (`find.tsx`). The
+    button look"), and the grid showed up to six purple ones (the user's
+    pick, 2026-12-03); an amber tint, tried for Fix, read as the amber
+    notice. **Why words, not a glyph:** "Needs You" was said four times
+    (the group, the step, its dot, the button's warning sign), and Fix
+    told a captcha from a field only once opened. The window's Jobs page
+    cards still show the grey-bordered Fix and Review and Submit
+    (`find.tsx`, `JobActions`): bring them to this. The
     groups come most urgent first (Needs You, Ready to Submit, Filling,
     Queued, Posting Closed). **Why, in one day of reviews:** four small
     cards across, each group on its own row, left most of the width empty

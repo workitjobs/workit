@@ -549,7 +549,7 @@ export function inProgress(v: View, queue: Queued[], now: number): { filling: Li
     // A question shows itself on its card, so the student sees what is asked before opening it. The button's words
     // (2026-12-02, the user's picks): Fix for anything else held for the student, Review and Submit for a form ready
     // to send; "See what it needs" said nothing a student could act on.
-    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: busy(j) ? undefined : j.ask === "question" ? "Answer" : "Fix" })),
+    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: busy(j) ? undefined : opensFor(j) })),
     ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: busy(j) ? undefined : "Review and Submit" })),
     queued: [
       ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),
@@ -560,6 +560,27 @@ export function inProgress(v: View, queue: Queued[], now: number): { filling: Li
         .map((q) => ({ key: `queue ${q.url}`, company: q.company || site(q.url), role: q.title ?? "", words: "In your WorkIt queue", link: web(q.url), source: q })),
     ],
   };
+}
+
+// A held form's button says what the student does, and how much where the page knows it (2026-12-03, the user's
+// call): "Needs You" is the group's and the step's to say, never the button's, which names an act. Before, every one
+// read Fix or Answer, and a student could not tell a captcha from a field before opening it.
+export function opensFor(j: Job): string {
+  const n = Math.max(1, j.source.questions?.length ?? 0);
+  switch (j.ask) {
+    case "question":
+      return `Answer ${n} ${n === 1 ? "Question" : "Questions"}`;
+    case "captcha":
+      return "Solve the Captcha";
+    case "sign-in":
+      return "Sign In";
+    case "code":
+      return "Enter the Code";
+    case "check":
+      return "Check an Answer";
+    default:
+      return "Fix";
+  }
 }
 
 // The page's heading: what the student should do now, in a few words. Questions count one by one, since a job
