@@ -1908,10 +1908,12 @@ Find files with a directory listing; these are the rules for where code goes.
   Settings opt-in, default off. One applicant's failure (empty bank, a
   bounced email) is caught and counted, never stopping the run;
   `--dry-run` builds and reports every digest, writing and sending
-  nothing. **The email's design** (KAN-790): a purple rounded frame with a
-  small cartoon hand-and-handle SVG above it (`_BRIEFCASE_HANDLE`,
-  hand-authored, Outlook just shows the plain border since it can't render
-  inline SVG), a colored match-score badge (the same bands as the Jobs
+  nothing. **The email's design** (KAN-790): a purple rounded frame with the
+  student's own hand-and-handle photo above it (`_BRIEFCASE_HANDLE`, a
+  transparent PNG data URI, cropped to the hand and bracket and keyed to
+  alpha so it reads against the frame or a dark-mode inbox alike —
+  KAN-924, replacing the earlier hand-authored SVG placeholder once the
+  real photo was available), a colored match-score badge (the same bands as the Jobs
   page's ring), a company logo or initial, and up to three tags: work
   style, job type, and a degree level read live from the posting's own
   description text (`_degree_label`) — WorkIt stores no such field, so
