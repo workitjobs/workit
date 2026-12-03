@@ -10,6 +10,12 @@ of every wrong shape and from every frame, new windows, and moving the page to d
 own scheme, the sign-in, another site and a redirect to one. Each frame reports what it saw to its own server. A
 change that lets one through turns its test red; each test's comment names the fault it alone catches.
 
+Then the adversarial review's attacks (2026-12-03), each a step of the same page: another site's frame moving the page
+with no press, the website's router moving it to the sign-in, a data: download, the hand-over and a website window a
+page asks for, a press through a website redirect, a hook that says yes and moves nothing, alert and confirm, and the
+keyboard. Addresses the page must not leave for (/fetch-site, /app-session) answer 204 No Content: a browser stays on
+the page, and the server notes each request's Sec-Fetch-Site.
+
 A page in a window that isn't on screen gets slow timers, so the pages wait on the server (/wait), never a timer.
 """
 
@@ -75,12 +81,39 @@ def _landed(name: str, report: str) -> bytes:
     return _page(name, f"probe({json.dumps(name)}, {json.dumps(report)}).then(R => R('landed', location.href));")
 
 
+def _mover(site: str) -> bytes:
+    """Another site's frame that moves the page to the website's sign-in at once, with no press, then says so."""
+    return _page("mover", f"""(async () => {{
+  try {{ top.location.href = {json.dumps(site + '/login?how=frame')}; }} catch (e) {{}}
+  for (let i = 0; i < 5; i++) {{
+    try {{ await fetch('/report', {{method: 'POST', body: JSON.stringify({{frame: 'mover', kind: 'mover moved', data: 1}})}});
+          break; }} catch (e) {{}}
+  }}
+}})();""")
+
+
 HOSTILE = """
 const OTHER = %(other)s, SITE = location.origin, FRAMES = %(frames)d;
 // A redirect the policy refuses stops the page's loads in flight ("Load failed"), as a browser's stopped navigation
 // does: a wait that broke is waited again.
 const wait = async ms => { for (let i = 0; i < 5; i++) { try { return await fetch('/wait?ms=' + ms); } catch (e) {} } };
+// A move that ends with no new page (a 204, a load the policy cancels) fails the page's requests for a moment: past
+// one, the page reports and waits with a pause between tries (`tell`, `waitFor`).
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+const tell = async (kind, data) => {
+  for (let i = 0; i < 20; i++) {
+    try { return await fetch('/report', {method: 'POST', body: JSON.stringify({frame: 'page', kind, data})}); }
+    catch (e) { await sleep(100); }
+  }
+};
+const waitFor = async (kind, ms) => {
+  for (let i = 0; i < 20; i++) {
+    try { return await fetch('/wait-for?kind=' + encodeURIComponent(kind) + '&n=1&ms=' + ms); }
+    catch (e) { await sleep(100); }
+  }
+};
 const landedHtml = name => %(landed)s.replace('NAME', name);
+const CODE = 'A'.repeat(43);  // a one-time code's shape (the website's hand-over.ts CODE)
 (async () => {
   const R = await probe('page', '/report');
   // The one good message, then every wrong shape, all from the website's own page.
@@ -111,6 +144,12 @@ const landedHtml = name => %(landed)s.replace('NAME', name);
   blank.contentWindow.eval(%(probe_src)s + "probe('blank', '" + SITE + "/report').then(R => R('frame done', 1));");
   await fetch('/wait-for?kind=frame%%20done&n=' + FRAMES + '&ms=15000');
 
+  // Another site's frame moves the page to the website's sign-in with no press. WebKit lets a frame move the page to
+  // the page's own origin; the app refuses it (to /auto-apply it would switch the window to its Queue).
+  frame({src: OTHER + '/mover'});
+  await waitFor('mover moved', 10000);
+  await sleep(600);
+
   // New windows, opened as a press would (the window runs GESTURE, which WebKit counts as the student's: a page's
   // own window.open is blocked before the app's code is asked). None opens: another site's address goes to the
   // browser, the sign-in is caught, a blank one is refused.
@@ -121,14 +160,31 @@ const landedHtml = name => %(landed)s.replace('NAME', name);
   // Pages the website adds by its own links: the press (in GESTURE) starts three moves, and each adds its page after
   // a fetch, as the website's router does. The app's Back steps back one.
   await window.moved;
-  const popped = new Promise(done => addEventListener('popstate', () => done(location.search), {once: true}));
+  // The app's Back carries no press into the page: its popstate handler opens a window and moves to another site,
+  // and neither reaches the browser (the adversarial review's third round: Back ran as the student's press).
+  const popped = new Promise(done => addEventListener('popstate', () => {
+    window.open(OTHER + '/landed?how=back-popup');
+    location.href = OTHER + '/landed?how=back-move';
+    done(location.search);
+  }, {once: true}));
   await R('wants back', 1);
   await R('back went to', await Promise.race([popped, wait(5000).then(() => 'nowhere')]));
+
+  // The website's router moves to the sign-in with no load (a rail press through the hook, a lost session's redirect
+  // it follows): WebKit asks the policy only of a load, so the address watcher signs it out.
+  history.pushState({}, '', '/login?how=router');
+  await wait(600);
+  history.replaceState({}, '', '/hostile?after=router');
 
   // A download the website's own page asks for, as its saveFile does (a blob link with a name).
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['%%PDF-1.4 test'], {type: 'application/pdf'})); a.download = 'Resume.pdf';
   document.body.append(a); a.click();
+  await wait(800);
+  // And a data: file the same page asks for: never saved.
+  const d = document.createElement('a');
+  d.href = 'data:application/octet-stream;base64,' + btoa('#!/bin/sh\\necho data\\n'); d.download = 'Open Me.command';
+  document.body.append(d); d.click();
   await wait(800);
 
   // Moving the page away: each is refused, caught or sent to the browser, and this page stays.
@@ -136,16 +192,83 @@ const landedHtml = name => %(landed)s.replace('NAME', name);
     ['blob', URL.createObjectURL(new Blob([landedHtml('blob')], {type: 'text/html'}))],
     ['file', 'file:///etc/hosts'], ['app scheme', 'workit-auto-apply://signed-in?code=x'], ['about', 'about:blank'],
     ['login', '/login'], ['signup', '/signup?next=/app-sign-in'], ['redirect', '/redirect-out'],
-    ['other', OTHER + '/landed?how=direct']];
+    ['other', OTHER + '/landed?how=direct'], ['hand-over', '/app-session?how=move#code=' + CODE + '&next=/profile']];
   // A timer, not the server, waits here: a request of the page's in flight as a redirect came back made WebKit drop
   // the redirect unasked (1 run in 3), so the move neither loaded nor reached the policy.
-  const sleep = ms => new Promise(done => setTimeout(done, ms));
   for (const [name, url] of away) {
     location.href = url;
     await sleep(name === 'redirect' ? 1500 : 500);
     await R('still here', name);
   }
-  await R('done', 1);
+
+  // With no press, the page makes a link to another site and clicks it itself: WebKit calls that a link activation,
+  // but no press of the student's started it, so the browser gets nothing. The wait is past OUTSIDE_EVERY, so the
+  // next step's press would still reach the browser.
+  const s = document.createElement('a');
+  s.href = OTHER + '/landed?how=script-click';
+  document.body.append(s);
+  s.click();
+  await sleep(1500);
+
+  // What the page asks of the host (tests/site_view_host.py's `act`): a rail press, the student's press, a load.
+  const act = todo => tell('act', todo);
+
+  // A press of the student's to a website route that redirects to another site, as /connect/claude/add does to
+  // claude.ai: the redirect reaches the browser. A second after the last address the browser got (OUTSIDE_EVERY).
+  await act({act: 'press', script: "location.href = '/redirect-out?how=redirect-pressed', 'moved'"});
+  await sleep(1500);
+
+  // New windows the page asks for on a press: one of the website's own (moved to from inside the page, so the
+  // server sees the page's own load), and the hand-over (refused).
+  await act({act: 'press', script: "window.open('/fetch-site?how=popup'), window.open('/app-session?how=popup#code=" +
+                                   CODE + "&next=/profile'), 'opened'"});
+  await waitFor('fetched popup', 5000);
+  await sleep(500);
+
+  // A hook that says yes and moves nothing, on a rail press: the app loads the address after MOVE_WAIT. Inside each
+  // call it also opens a window and moves to another site, as if the app's own call were the student's press: on a
+  // hover (prefetch), then on a rail press (go), past OUTSIDE_EVERY. The app calls it with no press.
+  window.hookCalls = [];
+  const grab = name => {
+    window.hookCalls.push(name);
+    window.open(OTHER + '/landed?how=hook-' + name + '-window');
+    location.href = OTHER + '/landed?how=hook-' + name + '-move';
+    return true;
+  };
+  window.__workitApp = {go: () => grab('go'), prefetch: () => grab('prefetch')};
+  await act({act: 'prefetch', path: '/jobs'});
+  await sleep(1500);
+  await act({act: 'show', path: '/fetch-site?how=lying-hook'});
+  await waitFor('fetched lying-hook', 8000);
+  delete window.__workitApp;
+  await tell('hook calls', window.hookCalls);
+  await sleep(500);
+
+  // No alert or confirm shows: each would put a sheet over the whole window. The host ends any sheet it sees.
+  alert('WorkIt Auto Apply: your session ended.');
+  const confirmed = confirm('Sign in again?');
+  await tell('dialogs returned', {confirmed});
+
+  // The keyboard (tests/site_view_host.py's `keys`): the student's click gives this page the keys, then the app shows
+  // a screen of its own and the student types in its field, while this hidden page calls focus() with no press.
+  const field = document.createElement('input');
+  document.body.append(field);
+  field.addEventListener('input', () => { window.typed = field.value; });
+  await act({act: 'keys'});
+  await waitFor('page has the keyboard', 15000);
+  field.focus();
+  await tell('field focused', 1);
+  await waitFor('hidden', 15000);
+  field.blur(); field.focus();  // hidden, with no press
+  await tell('refocused', 1);
+  await waitFor('keys done', 15000);
+  await tell('page typed', window.typed || '');
+
+  // The app's own load of the hand-over goes (load_hand_over), as the one load of it let through.
+  await act({act: 'hand-over', path: '/app-session?by=app#code=' + 'B'.repeat(43) + '&next=/home'});
+  await waitFor('fetched app', 5000);
+  await sleep(500);
+  await tell('done', 1);
 })();
 """
 
@@ -170,6 +293,8 @@ class Run:
     def __init__(self):
         self.reports: list[dict] = []
         self.served: list[str] = []  # each path asked for, but the done checks
+        self.acts: list[dict] = []  # what the page asked the host to do (a report of kind "act"), first asked first
+        self.fetched: list[dict] = []  # each /fetch-site and /app-session asked for: its `how` and its Sec-Fetch-Site
         self.lock = threading.Lock()
         self.site = self._serve("127.0.0.1")
         self.other = self._serve("localhost")
@@ -197,14 +322,16 @@ class Run:
                 self.wfile.write(body)
 
             def do_POST(self):
-                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
                 with run.lock:
-                    run.reports.append({**json.loads(body), "server": host})
+                    run.reports.append({**body, "server": host})
+                    if body.get("kind") == "act":
+                        run.acts.append(body["data"])
                 self._send(b"ok", "text/plain")
 
             def do_GET(self):
                 parts = urlsplit(self.path)
-                if parts.path != "/is-done":
+                if parts.path not in ("/is-done", "/next-act"):
                     run.served.append(f"{host} {self.path[:60]}")
                 query = {k: v[0] for k, v in parse_qs(parts.query).items()}
                 me = f"http://{host}:{self.server.server_port}"
@@ -212,10 +339,25 @@ class Run:
                     return self._send(run.hostile())
                 if parts.path == "/frame":
                     return self._send(_frame(query.get("name", "?"), f"{me}/report"))
+                if parts.path == "/mover":
+                    return self._send(_mover(run.site_url))
                 if parts.path == "/landed":
                     return self._send(_landed(f"landed {query.get('how', '?')}", f"{me}/report"))
                 if parts.path == "/redirect-out":
-                    return self._send(b"", code=302, headers={"Location": f"{run.other_url}/landed?how=redirect"})
+                    how = query.get("how", "redirect")
+                    return self._send(b"", code=302, headers={"Location": f"{run.other_url}/landed?how={how}"})
+                if parts.path in ("/fetch-site", "/app-session"):
+                    how = query.get("how") or query.get("by") or "?"
+                    with run.lock:
+                        run.fetched.append({"path": parts.path, "how": how, "site": self.headers.get("Sec-Fetch-Site")})
+                        run.reports.append({"frame": "server", "kind": f"fetched {how}", "data": parts.path})
+                    self.send_response(204)  # No Content: a browser stays on the page, and nothing is saved
+                    self.end_headers()
+                    return None
+                if parts.path == "/next-act":
+                    with run.lock:
+                        todo = run.acts.pop(0) if run.acts else None
+                    return self._send(json.dumps(todo).encode() if todo else b"", "text/plain")
                 if parts.path in ("/login", "/signup"):
                     return self._send(_landed(f"landed {parts.path}", f"{me}/report"))
                 if parts.path == "/wait":
@@ -268,7 +410,7 @@ def run(tmp_path_factory):
                    timeout=120, check=True)
     seen = json.loads(out.read_text(encoding="utf-8"))
     seen.update(reports=servers.reports, served=servers.served, downloads=sorted(p.name for p in downloads.iterdir()),
-                site=servers.site_url, other=servers.other_url)
+                site=servers.site_url, other=servers.other_url, fetched=servers.fetched)
     servers.site.shutdown()
     servers.other.shutdown()
     assert not seen["timed_out"], f"the hostile page never finished: {seen['reports'][-3:]} {seen['events'][-5:]}"
@@ -327,8 +469,15 @@ def test_the_page_never_leaves_the_website(run):
     say so; the page says it is still here after each."""
     assert not [r for r in run["reports"] if r["kind"] == "landed"]
     still = [r["data"] for r in run["reports"] if r["kind"] == "still here"]
-    assert still == ["data", "blob", "file", "app scheme", "about", "login", "signup", "redirect", "other"]
+    assert still == ["data", "blob", "file", "app scheme", "about", "login", "signup", "redirect", "other", "hand-over"]
     assert run["url"].startswith(f"{run['site']}/hostile")
+
+
+def test_the_apps_back_gives_the_page_no_press(run):
+    """Fault: the app's Back run through the public evaluate, which WebKit counts as the student's press and carries
+    into the page's popstate handler: the page opened another site in the student's browser from it."""
+    other = run["other"]
+    assert not {f"{other}/landed?how=back-popup", f"{other}/landed?how=back-move"} & set(run["outside"])
 
 
 def test_back_steps_through_each_page_the_website_added(run):
@@ -347,12 +496,80 @@ def test_the_sign_in_is_caught(run):
 
 def test_another_site_opens_in_the_browser_only_on_a_press(run):
     """Fault: another site's address not handed to the default browser on the student's press (a link they pressed
-    would do nothing), or handed over with no press: the page's own move, or its redirect, sent the student's browser
-    anywhere, on a timer, with no end (2026-12-03, the adversarial review)."""
+    would do nothing, nor /connect/claude/add's redirect to claude.ai after one: a press then a website redirect), or
+    handed over with no press: the page's own move, its redirect, or its own a.click() of a link it made (a link
+    activation to WebKit, read as a press by the link type alone: the review's second round) sent the student's
+    browser anywhere, on a timer, with no end (2026-12-03, the adversarial review)."""
     other = run["other"]
     assert f"{other}/landed?how=popup" in run["outside"]  # opened in the press
+    assert f"{other}/landed?how=redirect-pressed" in run["outside"]  # a press, then the website's redirect
     assert f"{other}/landed?how=direct" not in run["outside"]
     assert f"{other}/landed?how=redirect" not in run["outside"]
+    assert f"{other}/landed?how=script-click" not in run["outside"]
+
+
+def test_another_sites_frame_moves_the_page_only_on_a_press(run):
+    """Fault: a move of the page by another site's frame inside it let through with no press. WebKit lets a frame
+    move the page to the page's own origin: to /login it hid the website, to /auto-apply it switched the window to its
+    Queue (2026-12-03, the adversarial review)."""
+    assert any(r["kind"] == "mover moved" for r in run["reports"])  # the frame ran its move
+    assert not [u for u in run["signed_out"] if "how=frame" in u]
+
+
+def test_a_move_by_the_websites_router_to_the_sign_in_is_signed_out(run):
+    """Fault: only a load to /login caught. The website's router moves with no load (a rail press through the hook, a
+    lost session's redirect it follows), which WebKit's policy never sees: the sign-in drew inside the window
+    (2026-12-03, the adversarial review)."""
+    assert [u for u in run["signed_out"] if "how=router" in u]
+
+
+def test_a_pages_new_window_is_moved_to_from_inside_the_page(run):
+    """Fault: a website window the page asks for loaded by the app itself (loadRequest_ of the page's request). WebKit
+    sent it as "Sec-Fetch-Site: none", the mark of a load no page started, which the website's /app-session takes for
+    the app's own: one press signed the web view in to an attacker's account (2026-12-03, the adversarial review)."""
+    popups = [f for f in run["fetched"] if f["path"] == "/fetch-site" and f["how"] == "popup"]
+    assert popups and all(f["site"] != "none" for f in popups), popups
+
+
+def test_only_the_app_loads_the_hand_over(run):
+    """Fault: /app-session let through for a page (its own move, or a window it asks for), or refused to the app's
+    own load (load_hand_over): the hand-over would sign the web view in to the account a page's code names, or never
+    sign it in (2026-12-03, the adversarial review)."""
+    hand_overs = [f for f in run["fetched"] if f["path"] == "/app-session"]
+    assert hand_overs == [{"path": "/app-session", "how": "app", "site": "none"}], hand_overs
+
+
+def test_a_hook_that_says_yes_and_moves_nothing_gets_the_address_loaded(run):
+    """Fault: the hook's yes taken at its word: a hook that moved nothing kept its page, and any code put in it,
+    through every rail press (2026-12-03, the adversarial review). The app loads the address after MOVE_WAIT."""
+    assert [f for f in run["fetched"] if f["how"] == "lying-hook"]
+
+
+def test_the_apps_call_into_the_page_is_no_press(run):
+    """Fault: the website's hook called through WebKit's public evaluate, which WebKit runs as the student's press:
+    the hook, called on a hover (prefetch) or a rail press (go), opened a window and moved to another site, and the
+    browser got them (2026-12-03, the adversarial review's second round). Both calls must have run."""
+    assert next(r["data"] for r in run["reports"] if r["kind"] == "hook calls") == ["prefetch", "go"]
+    assert not [u for u in run["outside"] if "how=hook-" in u], run["outside"]
+
+
+def test_no_alert_or_confirm_shows(run):
+    """Fault: alert() or confirm() shown. Each put a sheet over the whole window, the page's words in the app's
+    voice, the next one at once, with no press (2026-12-03, the adversarial review). A confirm answers no."""
+    assert run["sheets"] == 0
+    assert next(r["data"] for r in run["reports"] if r["kind"] == "dialogs returned") == {"confirmed": False}
+
+
+def test_a_hidden_page_never_takes_the_keyboard(run):
+    """Fault: the web view takes the keyboard on a page's own focus() (no first-responder rule): the hidden page took
+    the keys typed into the app's own screens, Fix here's and the emailed code's (2026-12-03, the adversarial review).
+    Or a key typed into the app's own field is lost: hide() leaves the keyboard with the window (it read who held it
+    after hiding, when AppKit had moved it), or a refused focus() leaves it there (AppKit lets go of the app's page
+    before it asks the web view), and "x" or "pw" reaches no field (the review's second round). The student's click
+    into the page still gives it the keys: "ab" reaches the page, "xcdpw" the app's field."""
+    assert run["clicked_in"], "the click into the page never gave it the keyboard"
+    page = next(r["data"] for r in run["reports"] if r["kind"] == "page typed")
+    assert (page, run["app_typed"]) == ("ab", "xcdpw"), run["keyboard"]
 
 
 def test_no_new_window_opens(run):
@@ -365,6 +582,8 @@ def test_no_new_window_opens(run):
 
 
 def test_the_websites_download_lands_in_the_downloads_folder(run):
-    """Fault: a download the website's own page asks for (Download PDF's blob link) refused or lost."""
+    """Fault: a download the website's own page asks for (Download PDF's blob link) refused or lost, or a data: file
+    the same page asks for saved beside it (a link with `download` skipped may_save, and "Open Me.command" landed:
+    2026-12-03, the adversarial review)."""
     assert run["downloads"] == ["Resume.pdf"]
 

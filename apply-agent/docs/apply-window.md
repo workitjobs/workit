@@ -671,9 +671,18 @@ shows it in a window with a stand-in rail and bar.
   it, or Tab, while it shows: `WorkItSiteWebView.becomeFirstResponder`),
   and `hide` hands it back to the app's page: a page's `focus()`, hidden
   or not, took the keys typed into the app's own screens (Fix here, an
-  emailed code, a Needs you answer). **A hook that says yes but moves
-  nothing gets the address loaded** after `MOVE_WAIT`: it kept its page,
-  and any code put in it, through every rail press.
+  emailed code, a Needs you answer); a refused `focus()` hands it back to
+  the app's page too, or the window held it and Fix here dropped keys. **The
+  press is WebKit's own mark** (`_isUserInitiated`), never the link type: a
+  page's `a.click()` is a link activation too. **The hook runs without a
+  gesture** (`_in_page`, WebKit's no-gesture evaluate): WebKit runs its
+  public evaluate as the student's press, so the page's hook, called on a
+  hover, opened the browser inside the app's own call. **A hook that says
+  yes but moves nothing gets the address loaded** after `MOVE_WAIT`: it
+  kept its page, and any code put in it, through every rail press. **Still
+  open, accepted:** a hook that writes the asked path with `pushState` and
+  says yes keeps its page; telling that from a real move would need a full
+  load now and then, which the hook is there to avoid.
 - **What the web view does itself:** a file box opens an `NSOpenPanel`
   sheet (only for the website's own page), a download the website's page
   asks for (Download PDF's blob link with a name, a response marked as an
@@ -684,7 +693,9 @@ shows it in a window with a stand-in rail and bar.
   could use to fill the folder), Cmd+R reloads it and Cmd+[ and Cmd+] go back and
   forward while it has the focus, and a trackpad swipe does too.
   **The app's Back and Forward run the page's own `history.go`** (`_history`,
-  in WebKit's client world, so the page's code can't change or block it):
+  in WebKit's client world, so the page's code can't change or block it, and
+  through its private evaluate with no gesture, so the page's popstate gets
+  no press: from the public evaluate's, a page opened the browser):
   signed in on the website (2026-12-02), WebKit's own `goBack:` skipped
   the three pages the website had added by its own links and the full load
   before them, while the page's `history.back()` stepped through each. A

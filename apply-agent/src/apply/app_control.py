@@ -288,8 +288,11 @@ def _on_main(call):
 
 
 def _in_page(view, script: str) -> object:
-    """`script`'s answer in the website's page (the web view's own evaluateJavaScript, on the main thread)."""
+    """`script`'s answer in the website's page, on the main thread, with no press (site_view._in_page): the public
+    evaluate gave the try-out's page a press with each check, twice a second while the sign-in waited (the review)."""
     from PyObjCTools import AppHelper
+
+    from apply import site_view
 
     done, out = threading.Event(), {}
 
@@ -297,7 +300,7 @@ def _in_page(view, script: str) -> object:
         out["value"] = None if error else value
         done.set()
 
-    AppHelper.callAfter(lambda: view.web.evaluateJavaScript_completionHandler_(script, answered))
+    AppHelper.callAfter(lambda: site_view._in_page(view.web, script, answered))
     done.wait(10)
     return out.get("value")
 

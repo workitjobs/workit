@@ -153,6 +153,25 @@ HOOK = "__workitApp"
 HOOK_CALLS = ("go", "prefetch")
 
 
+# WebKit runs its public evaluate as the student's gesture, so the page's hook, called on a hover over a rail row, could
+# open a window or send the browser anywhere inside the app's own call (2026-12-03, the adversarial review). The hook
+# runs through WebKit's no-gesture evaluate; a WebKit without it gets no hook call: a press then loads the address.
+NO_PRESS = "_evaluateJavaScriptWithoutUserGesture:completionHandler:"
+
+
+def _in_page(web, script: str, done) -> None:
+    """`script` in the website's page, never as a press; `done(value, error)` on the main thread."""
+    import objc
+
+    if not web.respondsToSelector_(NO_PRESS):
+        done(None, "no no-gesture evaluate")
+        return
+    objc.registerMetaDataForSelector(b"WKWebView", NO_PRESS.encode(), {
+        "arguments": {3: {"callable": {"retval": {"type": b"v"},
+                                       "arguments": {0: {"type": b"^v"}, 1: {"type": b"@"}, 2: {"type": b"@"}}}}}})
+    web._evaluateJavaScriptWithoutUserGesture_completionHandler_(script, done)
+
+
 def hook_call(name: str, path: str) -> str:
     """The script that asks the website's page to `name` (go, prefetch) `path`: `true` only when the page has the hook
     and took the path. The path goes in as JSON, never as pasted text, and is checked first."""
@@ -306,7 +325,7 @@ class SiteView:
                 # A yes that moves nothing kept the page and any code put in it (2026-12-03, the adversarial review).
                 threading.Timer(MOVE_WAIT, lambda: _main(moved)).start()
 
-            self.web.evaluateJavaScript_completionHandler_(hook_call("go", path), answered)
+            _in_page(self.web, hook_call("go", path), answered)
 
         _main(go)
 
@@ -323,8 +342,7 @@ class SiteView:
         shows; with no page of the website in, nothing happens."""
         if not _path(path):
             raise ValueError(f"not a path: {path!r}")
-        _main(lambda: self._on_site() and self.web.evaluateJavaScript_completionHandler_(
-            hook_call("prefetch", path), None))
+        _main(lambda: self._on_site() and _in_page(self.web, hook_call("prefetch", path), lambda _v, _e: None))
 
     def _on_site(self) -> bool:
         """The web view holds a page of the website (on the main thread): the hook can only be the website's own."""
@@ -334,10 +352,11 @@ class SiteView:
         """The app shows a screen of its own in the page area, and the keyboard goes back to the app's page: a hidden
         page that held it took every key typed into the app's own screens (2026-12-03, the adversarial review)."""
         def go() -> None:
-            self.web.setHidden_(True)
-            window = self.web.window()
+            window = self.web.window()  # who holds the keyboard is read first: hiding hands it to the window
             held = window.firstResponder() if window is not None else None
-            if held is not None and hasattr(held, "isDescendantOf_") and held.isDescendantOf_(self.web) and self.app:
+            mine = held is not None and hasattr(held, "isDescendantOf_") and held.isDescendantOf_(self.web)
+            self.web.setHidden_(True)
+            if mine and self.app is not None:
                 window.makeFirstResponder_(self.app)
 
         _main(go)
@@ -398,22 +417,35 @@ def _load(web, url: str) -> None:
     web.loadRequest_(Foundation.NSURLRequest.requestWithURL_(Foundation.NSURL.URLWithString_(url)))
 
 
+# The app's Back and Forward run the page's own history.go in WebKit's client world, through its private evaluate with
+# no gesture: the public one ran it as the student's press, which WebKit carried into the page's popstate handler, and
+# the page opened the browser from it (2026-12-03, the adversarial review).
+NO_PRESS_IN_WORLD = ("_evaluateJavaScript:asAsyncFunction:withSourceURL:withArguments:forceUserGesture:inFrame:inWorld:"
+                     "completionHandler:")
+
+
 def _history(web, step: int) -> None:
     """Back (-1) or Forward (1) as the website's own Back link goes: history.go in the page, run in WebKit's client
-    world, so the page's code can't change or block it. WebKit's own goBack: skips each page the website added by its
-    own links (a client-side move, pushState after the click's fetch): three such moves, then Cmd+[ went back past all
-    three to the last full load (2026-12-02, signed in). It is the fallback when there is no page to run in."""
+    world with no press, so the page's code can't change or block it, nor take a press from it. WebKit's own goBack:
+    skips each page the website added by its own links (a client-side move, pushState after the click's fetch): three
+    such moves, then Cmd+[ went back past all three to the last full load (2026-12-02, signed in). It is the fallback
+    when there is no page to run in, or no such evaluate."""
+    import objc
     import WebKit
 
     def fallback(_value, error):
         if error is not None:
             (web.goBack_ if step < 0 else web.goForward_)(None)
 
-    if web.URL() is None:
+    if web.URL() is None or not web.respondsToSelector_(NO_PRESS_IN_WORLD):
         fallback(None, True)
         return
-    web.evaluateJavaScript_inFrame_inContentWorld_completionHandler_(
-        f"history.go({int(step)}), true", None, WebKit.WKContentWorld.defaultClientWorld(), fallback)
+    objc.registerMetaDataForSelector(b"WKWebView", NO_PRESS_IN_WORLD.encode(), {
+        "arguments": {9: {"callable": {"retval": {"type": b"v"},
+                                       "arguments": {0: {"type": b"^v"}, 1: {"type": b"@"}, 2: {"type": b"@"}}}}}})
+    web._evaluateJavaScript_asAsyncFunction_withSourceURL_withArguments_forceUserGesture_inFrame_inWorld_completionHandler_(
+        f"history.go({int(step)}); return true;", True, None, {}, False, None, WebKit.WKContentWorld.defaultClientWorld(),
+        fallback)
 
 
 def _raise(frame, top) -> None:
@@ -465,6 +497,7 @@ def _build(window, view: SiteView, left: float, top: float) -> None:
     frame.addSubview_positioned_relativeTo_(web, AppKit.NSWindowAbove, app)
     native.makeFirstResponder_(app)
     view.web, view.frame, view.app, view._delegate = web, frame, app, delegate
+    web.app_view = app
 
 
 _CLASSES: tuple | None = None
@@ -481,6 +514,7 @@ def _classes() -> tuple:
     import objc
     import WebKit
     from objc import super as objc_super
+    from PyObjCTools import AppHelper
 
     allow, cancel, download = 1, 0, 2  # WKNavigationActionPolicy, WKNavigationResponsePolicy: Allow, Cancel, Download
 
@@ -489,11 +523,18 @@ def _classes() -> tuple:
             return True
 
     class WorkItSiteWebView(WebKit.WKWebView):
+        app_view = objc.ivar()  # the app's own page, which gets the keyboard back from a refused focus()
+
         def becomeFirstResponder(self):
             # The keyboard only on the student's own way in (a click in the page, or Tab into it) while it shows: a
             # page's focus(), hidden or shown, took the keys typed into the app's own screens (2026-12-03, the
             # adversarial review).
             if self.isHiddenOrHasHiddenAncestor() or not _pressed_into(self):
+                # AppKit let go of the app's view before it asked here, so the window holds the keyboard: it goes back
+                # to the app's page, or a refused focus() made Fix here and the code box drop keys (the review).
+                window, back = self.window(), getattr(self, "app_view", None)
+                if window is not None and back is not None:
+                    AppHelper.callAfter(lambda: window.firstResponder() == window and window.makeFirstResponder_(back))
                 return False
             return objc_super(WorkItSiteWebView, self).becomeFirstResponder()
 
@@ -705,10 +746,9 @@ def _attachment(response) -> bool:
 
 
 def _pressed(action) -> bool:
-    """A navigation the student started: a link they pressed (WKNavigationTypeLinkActivated), or one WebKit marks as
-    the user's (its `_isUserInitiated`, where this WebKit has it)."""
-    if int(action.navigationType()) == 0:
-        return True
+    """A navigation the student started, as WebKit marks it (`_isUserInitiated`). Never the link type alone: a page's
+    own `a.click()` is a link activation too, and opened another site in the browser with no press (2026-12-03, the
+    adversarial review). A WebKit without the mark has no press: nothing leaves for the browser, which fails safe."""
     user = getattr(action, "_isUserInitiated", None)
     try:
         return bool(user()) if user is not None else False
