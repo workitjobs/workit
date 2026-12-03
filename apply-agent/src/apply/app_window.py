@@ -294,6 +294,7 @@ class Bridge:
         # The web view holds a website session of the student's: its hand-over loaded (WorkIt.web_view_link), and no
         # sign-out since, the website's or the window's own. False: the next show_site signs it in first.
         self._site_signed = False
+        self._site_lock = threading.Lock()  # one rail press at a time: two at once attached two web views
         self._site_failed = 0.0  # when WorkIt last gave the web view no code (time.monotonic): asked again HAND_OVER_AGAIN later
         self._waiting: list[str] = []  # links that wait for the next run: one list, which the board holds too (later)
         self._todo_scanning = threading.Lock()  # held while a to-do scan reads mail: one at a time
@@ -388,6 +389,7 @@ class Bridge:
             return {"error": "WorkIt couldn't finish connecting. Press Connect in Browser to try again."}
         self._verifier = None
         self._find_kept, self._find_lists = {}, {}  # another student's, maybe
+        self._forget_site()  # and the web view's session too
         if self._window is not None:
             self._load(self._html())
         return {"email": account.email}
@@ -902,15 +904,16 @@ class Bridge:
 
         if self._site is None or self._window is None or not isinstance(path, str) or not site_view.is_path(path):
             return False
-        link = None if self._site_signed else self._site_link(path)
-        if not self._site_in:
-            site_view.attach(self._window, self._site, path, left=SITE_LEFT, top=SITE_TOP, hand_over=link)
-            self._site_in = True
-        elif link:
-            self._site.load_hand_over(link)
-        else:
-            self._site.show(path)
-        self._site_signed = self._site_signed or link is not None
+        with self._site_lock:  # the window's first page and the student's first press both attached (the review)
+            link = None if self._site_signed else self._site_link(path)
+            if not self._site_in:
+                site_view.attach(self._window, self._site, path, left=SITE_LEFT, top=SITE_TOP, hand_over=link)
+                self._site_in = True
+            elif link:
+                self._site.load_hand_over(link)
+            else:
+                self._site.show(path)
+            self._site_signed = self._site_signed or link is not None
         return True
 
     def _site_link(self, path: str) -> str | None:
@@ -922,7 +925,7 @@ class Bridge:
             return None  # an API with no hand-over route (or down) would slow every rail press by a round trip
         try:
             link = self._client.web_view_link(path, web=self._site.site.url(""))
-        except workit.WorkItError as error:
+        except Exception as error:  # a 200 with no code, a broken read: never a raw error on the rail (the review)
             self._site_failed = time.monotonic()
             print(f"site view: no hand-over ({type(error).__name__}): {error}", flush=True)
             return None
@@ -931,7 +934,16 @@ class Bridge:
 
     def _site_signed_out(self) -> None:
         """The website's page went to its sign-in (site_view's on_signed_out): the next rail press signs it in again."""
-        self._site_signed = False
+        with self._site_lock:  # after a press's own mark: a hand-over that failed fast ends signed out
+            self._site_signed = False
+
+    def _forget_site(self) -> None:
+        """The window's student signed out, or a student signed in: the web view drops the website session it held,
+        or with no code from WorkIt the next student saw the last one's pages (2026-12-03, the adversarial review)."""
+        with self._site_lock:
+            self._site_signed = False
+            if self._site is not None and self._site_in:
+                self._site.forget()
 
     def prefetch_site(self, path: str) -> bool:
         """Have the website's page fetch `path` ahead of a press of its rail row, once the pointer rests on the row
@@ -1016,6 +1028,7 @@ class Bridge:
             self._client.sign_out()
         except workit.WorkItError as error:
             return {"error": f"The app couldn't sign out ({error})."}
+        self._forget_site()
         if self._window is not None:
             self._load(sign_in_page())
         return {}

@@ -1048,22 +1048,25 @@ def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatc
 
 def test_the_web_view_signs_in_as_the_window_s_student(board, monkeypatch):
     """Fault: the web view never signs in (the website's pages stay signed out, or show another account's), asks for a
-    code on every rail press, keeps the last account's session after a sign-out of the window or the website, sends the
-    code to WorkIt's own website when the web view shows another (a Developer checkout's local one), or stops the rail
-    when WorkIt gives no code."""
+    code on every rail press, keeps the last student's session after a sign-out or a new sign-in of the window (with no
+    code, the next student saw it: the adversarial review), sends the code to WorkIt's own website when the web view
+    shows another (a Developer checkout's local one), or stops the rail when WorkIt gives no code or a broken answer."""
     from types import SimpleNamespace
 
     from apply import site_view
 
     did, codes = [], []
     view = SimpleNamespace(site=site_view.Site.of("http://localhost:3100"), show=lambda path: did.append(("show", path)),
-                           load_hand_over=lambda url: did.append(("hand-over", url)), hide=lambda: None)
+                           load_hand_over=lambda url: did.append(("hand-over", url)), hide=lambda: None,
+                           forget=lambda: did.append(("forget",)))
     monkeypatch.setattr(site_view, "attach", lambda window, v, path, left, top, hand_over=None:
                         did.append(("attach", path, hand_over)))
 
     def link(page, web=None):
         if codes and codes[-1] == "fail":
             raise workit.WorkItError("POST /apply-app/web-view-code: 404 Not Found", 404)
+        if codes and codes[-1] == "broken":
+            raise KeyError("code")  # an answer of another shape
         codes.append(page)
         return f"{web}/app-session#code=c{len(codes)}&next={page}"
 
@@ -1071,7 +1074,7 @@ def test_the_web_view_signs_in_as_the_window_s_student(board, monkeypatch):
     monkeypatch.setattr(client, "web_view_link", link)
     bridge = Bridge(board, client, lambda url: None)
     bridge._window, bridge._site = SimpleNamespace(load_html=lambda page: None), view
-    clock = [100.0]
+    clock = [100.0]  # (the broken answer, below, waits HAND_OVER_AGAIN after the failure before it)
     monkeypatch.setattr(app_window.time, "monotonic", lambda: clock[0])
 
     assert bridge.show_site("/home")
@@ -1079,13 +1082,30 @@ def test_the_web_view_signs_in_as_the_window_s_student(board, monkeypatch):
     assert bridge.show_site("/applications") and did[-1] == ("show", "/applications") and codes == ["/home"]
     bridge._site_signed_out()  # the website went to its sign-in
     assert bridge.show_site("/jobs") and did[-1] == ("hand-over", "http://localhost:3100/app-session#code=c2&next=/jobs")
-    bridge._load("<p>signed out</p>")  # the window's own sign-in: the next account may be another one
+    monkeypatch.setattr(bridge._client, "sign_out", lambda: None)
+    assert bridge.sign_out() == {} and ("forget",) in did  # the next student never gets this one's pages
     codes.append("fail")
-    assert bridge.show_site("/resumes") and did[-1] == ("show", "/resumes")  # no code: the page as it is
+    assert bridge.show_site("/resumes") and did[-1] == ("show", "/resumes")  # no code: the page, loaded fresh
+    codes[-1] = "broken"
+    clock[0] += app_window.HAND_OVER_AGAIN
+    assert bridge.show_site("/resumes") and did[-1] == ("show", "/resumes")  # not raised to the rail
     codes.pop()
     assert bridge.show_site("/profile") and did[-1] == ("show", "/profile")  # not asked again so soon
     clock[0] += app_window.HAND_OVER_AGAIN
     assert bridge.show_site("/profile") and did[-1][0] == "hand-over" and codes == ["/home", "/jobs", "/profile"]
+
+
+def test_the_web_view_link_takes_only_a_code_of_the_websites_shape(monkeypatch):
+    """Fault: an answer with no code, or a code of another shape, put into the hand-over's address unchecked: the
+    website refuses it and the press fails, or a stray character changes what the address says."""
+    client = WorkIt(workit.LIVE)
+    for answer in ({}, None, {"code": "short"}, {"code": "A" * 42 + "&"}):
+        monkeypatch.setattr(client, "call", lambda method, path, answer=answer: answer)
+        with pytest.raises(workit.WorkItError):
+            client.web_view_link("/home")
+    monkeypatch.setattr(client, "call", lambda method, path: {"code": "A" * 43})
+    assert client.web_view_link("/jobs", web="http://localhost:3100") == \
+        f"http://localhost:3100/app-session#code={'A' * 43}&next=%2Fjobs"
 
 
 def test_app_pages_stay_light():

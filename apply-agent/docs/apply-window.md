@@ -557,9 +557,17 @@ shows it in a window with a stand-in rail and bar.
   one-time code (`WorkIt.web_view_link`, `POST /apply-app/web-view-code`)
   and loads the website's `/app-session` with it, which signs the web view
   in and opens the page pressed. `site_view` lets that load through once,
-  and then its page's own post of the code to `/app-session`, once, from
-  the hand-over page the app loaded: the post was refused as a page's move
-  to `/app-session` until then, so the hand-over could never finish. When
+  and then its page's own post of the code to `/app-session`, once, and
+  only after the app's own load of the hand-over page has committed: the
+  post was refused as a page's move to `/app-session` until then, so the
+  hand-over could never finish, and armed at that load's policy decision
+  instead, the page still in the web view posted its own code into the gap
+  and signed the web view in to its account (the adversarial review,
+  2026-12-03; `tests/test_site_view_webkit.py` floods that gap). Any other
+  move of the page disarms it. A sign-out or a new sign-in of the window
+  drops everything the web view keeps (`SiteView.forget`), so the next
+  student never sees the last one's pages, and the rail presses take turns
+  (`_site_lock`), so two at once never attach two web views. When
   WorkIt gives no code (an API without the web view routes, WorkIt down, a
   login from before WorkIt kept Apply's sessions, which answers 401: sign in
   to the window again), the press loads the page as it is, says "site view:

@@ -259,8 +259,13 @@ class SiteView:
         self._outside_at = 0.0
         self._hand_over: str | None = None  # the hand-over address the app itself is loading (load_hand_over)
         # That page's own post of its code, let through once: the hand-over page moves the code from the address's
-        # fragment into a form and posts it to /app-session, a second move to the hand-over (`_posts_code`).
+        # fragment into a form and posts it to /app-session, a second move to the hand-over (`_posts_code`). Armed
+        # only when the app's own load of it commits (`_hand_over_nav`): armed at that load's policy decision, the
+        # page still in the web view posted its own code into the gap and signed the web view in to its account
+        # (2026-12-03, the adversarial review). Any other move of the main frame disarms it.
         self._posting = False
+        self._hand_over_nav = None
+        self._forgot = False  # forget() ran: the next show loads its page, never the router of a page still in
         self._shown: str | None = None  # the address the newest show asked for
         self._calls: queue.Queue = queue.Queue()
         threading.Thread(target=self._call_back, daemon=True, name="site-view").start()
@@ -312,7 +317,8 @@ class SiteView:
             self._posting = False  # a hand-over not posted by now ends here
             self._shown = url
             self.web.setHidden_(False)
-            if not self._on_site():
+            if not self._on_site() or self._forgot:
+                self._forgot = False
                 _load(self.web, url)
                 return
             before = urlsplit(self.url()).path
@@ -339,7 +345,30 @@ class SiteView:
         if not self.site.owns(url) or not any(urlsplit(url).path == p for p in HAND_OVER_PATHS):
             raise ValueError(f"not the website's hand-over: {url!r}")
         self._hand_over = url
-        _main(lambda: _load(self.web, url))
+
+        def go() -> None:
+            self._forgot = False
+            self._hand_over_nav = _load(self.web, url)
+
+        _main(go)
+
+    def forget(self) -> None:
+        """Drop the website's session and every other thing the web view keeps (cookies, storage, caches): the
+        window's student signed out, or another one signed in. The next show loads its page fresh, so a page still
+        in the web view can't draw the last student's data through its router (2026-12-03, the adversarial review)."""
+
+        def go() -> None:
+            self._forgot = True
+            self._posting = False
+            if self.web is None:
+                return
+            from WebKit import WKWebsiteDataStore
+
+            store = self.web.configuration().websiteDataStore()
+            store.removeDataOfTypes_modifiedSince_completionHandler_(
+                WKWebsiteDataStore.allWebsiteDataTypes(), _distant_past(), lambda: None)
+
+        _main(go)
 
     def prefetch(self, path: str) -> None:
         """Have the website's page fetch `path` ahead of a press (the pointer rests on its rail row). Nothing loads or
@@ -419,10 +448,17 @@ def _main(call: Callable[[], object]) -> None:
         AppHelper.callAfter(call)
 
 
-def _load(web, url: str) -> None:
+def _load(web, url: str):
+    """Load `url` as the app's own load; its WKNavigation (None when WebKit starts none)."""
     import Foundation
 
-    web.loadRequest_(Foundation.NSURLRequest.requestWithURL_(Foundation.NSURL.URLWithString_(url)))
+    return web.loadRequest_(Foundation.NSURLRequest.requestWithURL_(Foundation.NSURL.URLWithString_(url)))
+
+
+def _distant_past():
+    import Foundation
+
+    return Foundation.NSDate.distantPast()
 
 
 # The app's Back and Forward run the page's own history.go in WebKit's client world, through its private evaluate with
@@ -602,11 +638,13 @@ def _classes() -> tuple:
                 return REFUSE, url
             hand_over = self.view._hand_over is not None and url == self.view._hand_over
             if hand_over:
-                self.view._hand_over = None  # once
-                self.view._posting = True  # and its page posts the code once
+                self.view._hand_over = None  # once; its page may post the code once it commits (didCommit)
+                self.view._posting = False
             elif self._posts_code(url, action, main, source):
                 hand_over = True
                 self.view._posting = False
+            elif main:
+                self.view._posting = False  # any other move of the page ends the hand-over's one post
             verdict = decide(url, self.view.site, main, self.view.catch, hand_over)
             if verdict == BROWSER and not pressed:
                 # A page sent the student's browser anywhere, on a timer, with no press (the adversarial review).
@@ -619,18 +657,15 @@ def _classes() -> tuple:
         @objc.python_method
         def _posts_code(self, url, action, main, source):
             """The hand-over page's own post of its code: a POST to the hand-over path, on the website's origin, by
-            the website's main frame while that frame shows the hand-over page the app itself loaded, once. Without
-            it the hand-over stopped at its second step (its form's post was refused as a page's move to
-            /app-session), so the web view never signed in. Any other page's move to it is still refused: no page
-            but the one the app loaded stands at /app-session."""
+            the website's main frame, once, and only after the app's own load of the hand-over page committed
+            (`_posting`, set in didCommitNavigation). Without it the hand-over stopped at its second step (its
+            form's post was refused as a page's move to /app-session), so the web view never signed in. By that
+            commit the page before it is gone, and the hand-over page runs only its own script (its CSP)."""
             if not self.view._posting or not main or source is None or not bool(source.isMainFrame()):
                 return False
             if str(action.request().HTTPMethod() or "").upper() != "POST" or not self.view.site.is_origin(*_origin(source)):
                 return False
-            if not self.view.site.owns(url) or urlsplit(url).path not in HAND_OVER_PATHS:
-                return False
-            here = self.view.url()
-            return self.view.site.owns(here) and urlsplit(here).path in HAND_OVER_PATHS
+            return self.view.site.owns(url) and urlsplit(url).path in HAND_OVER_PATHS
 
         @objc.python_method
         def _may_download(self, url, action):
@@ -661,6 +696,13 @@ def _classes() -> tuple:
 
         def webView_navigationResponse_didBecomeDownload_(self, web, response, item):
             item.setDelegate_(self)
+
+        def webView_didCommitNavigation_(self, web, navigation):
+            """The app's own load of the hand-over page committed: the page before it is gone, so the hand-over
+            page's post of its code may go, once (`_posts_code`)."""
+            if navigation is not None and navigation == self.view._hand_over_nav:
+                self.view._hand_over_nav = None
+                self.view._posting = True
 
         def webViewWebContentProcessDidTerminate_(self, web):
             self.view._say("crashed", "the page's process ended: loading it again")

@@ -103,6 +103,7 @@ USER_AGENT = "WorkIt-Apply/1"
 APP_LINK = "workit-auto-apply://"
 # The website's route that signs the web view in (`frontend/src/app/app-session/`, D36).
 WEB_VIEW_PAGE = "/app-session"
+WEB_VIEW_CODE = re.compile(r"[A-Za-z0-9_-]{43}")  # the API's one-time code, as the website's /app-session takes it
 # This process's access token for each WorkIt (its Supabase URL) and when it expires, shared by every client in
 # the process, so a run refreshes once an hour, not once for each of its clients. Never on disk.
 _ACCESS: dict[str, tuple[str, float]] = {}
@@ -460,7 +461,10 @@ class WorkIt:
         view's own load: a link or a script on a page gets a refusal from /app-session. A login from before WorkIt
         kept Apply's sessions is refused with a 401, which `call` raises as LoginExpired: sign in again. `web` is the
         website's origin when the web view shows another than this WorkIt's (a Developer checkout's local website)."""
-        code = self.call("POST", "/apply-app/web-view-code")["code"]
+        answer = self.call("POST", "/apply-app/web-view-code")
+        code = answer.get("code") if isinstance(answer, dict) else None
+        if not isinstance(code, str) or not WEB_VIEW_CODE.fullmatch(code):
+            raise WorkItError("POST /apply-app/web-view-code: no code in the answer")
         return f"{web or self.site.web}{WEB_VIEW_PAGE}#{urlencode({'code': code, 'next': page})}"
 
     def sign_out(self) -> None:

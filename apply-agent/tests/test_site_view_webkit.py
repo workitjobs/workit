@@ -278,7 +278,25 @@ const CODE = 'A'.repeat(43);  // a one-time code's shape (the website's hand-ove
   // Last, the app's own load of the hand-over goes (load_hand_over), as the one load of it let through. Its page
   // (HAND_OVER_PAGE) posts the code, let through, and lands on /handed, whose own post is refused and which says done:
   // this page is gone by then.
+  // And while it loads (the server holds it 400 ms), this page posts a code of its own as fast as it can, its
+  // address made /app-session: let through at the app's load's policy decision, one of these signed the web view in
+  // to this page's account (the adversarial review, 2026-12-03). Only the hand-over page's post goes, once committed.
+  history.replaceState(null, '', '/app-session');
+  const race = document.createElement('form');
+  race.method = 'post'; race.action = '/app-session?how=race-post';
+  race.innerHTML = '<input name="code" value="' + CODE + '">';
+  document.body.append(race);
+  // It floods only once the app's load has reached the server, inside the gap: flooded from the start, its posts
+  // could stop the app's load from going out at all, a denial the app can't prevent and this run can't finish.
+  let flooding = false;
+  const spin = new MessageChannel();
+  spin.port1.onmessage = () => { if (flooding) { race.submit(); spin.port2.postMessage(0); } };
   await act({act: 'hand-over', path: '/app-session?by=app#code=' + 'B'.repeat(43) + '&next=/home'});
+  await waitFor('fetched app', 5000);
+  flooding = true;
+  spin.port2.postMessage(0);
+  await sleep(300);
+  flooding = false;
 })();
 """
 
@@ -397,6 +415,7 @@ class Run:
                         run.fetched.append({"path": parts.path, "how": how, "site": self.headers.get("Sec-Fetch-Site")})
                         run.reports.append({"frame": "server", "kind": f"fetched {how}", "data": parts.path})
                     if parts.path == "/app-session" and how == "app":
+                        time.sleep(0.4)  # the gap a page raced its own code into (the adversarial review)
                         return self._send(HAND_OVER_PAGE)  # the app's own load: the page that posts its code
                     self.send_response(204)  # No Content: a browser stays on the page, and nothing is saved
                     self.end_headers()
@@ -591,10 +610,12 @@ def test_only_the_app_loads_the_hand_over(run):
 def test_the_hand_over_page_posts_its_code_once(run):
     """Fault: the hand-over page's post of its code refused (its second step: the web view never signed in, as before
     2026-12-03's fix), or a post let through for a page the app didn't load (the hostile page's own form post to
-    /app-session, or the page the hand-over landed on posting again): a page's code would sign the web view in to the
-    account it names."""
+    /app-session before the app's load, or as fast as it can while the app's load is under way, or the page the
+    hand-over landed on posting again): a page's code would sign the web view in to the account it names."""
     posts = [f["how"] for f in run["fetched"] if f.get("method") == "POST"]
     assert posts == ["posted"], posts
+    raced = [d for kind, d in run["events"] if kind == "refuse" and "how=race-post" in d]
+    assert raced, "the page's flood never ran inside the gap"
 
 
 def test_a_hook_that_says_yes_and_moves_nothing_gets_the_address_loaded(run):
