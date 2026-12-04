@@ -358,6 +358,55 @@ def headed(page: Page) -> bool:
     return id(page) in _HEADED
 
 
+def reconnect_cdp(profile: Path) -> tuple[Page, Callable]:
+    """Attach a fresh Playwright instance to a Chrome that is still running
+    after a CDP WebSocket drop (KAN-1009, Windows).  Returns the first page
+    and a cleanup callable that disconnects without quitting Chrome.
+
+    Raises on any failure (Chrome gone, port file missing, no page) so the
+    caller can fall back to the idle sleep loop."""
+    port = _port_now(profile)
+    endpoint = f"http://127.0.0.1:{port}"
+    # Confirm Chrome is alive before starting a Playwright subprocess.
+    with urllib.request.urlopen(f"{endpoint}/json/version", timeout=5):
+        pass
+    pw = sync_playwright().start()
+    try:
+        browser = pw.chromium.connect_over_cdp(endpoint)
+        pages = browser.contexts[0].pages if browser.contexts else []
+        if not pages:
+            raise RuntimeError("Chrome has no open page")
+        page = pages[0]
+        _ENDPOINTS[id(page)] = endpoint
+    except Exception:
+        pw.stop()
+        raise
+
+    def cleanup():
+        _ENDPOINTS.pop(id(page), None)
+        _HEADED.discard(id(page))
+        try:
+            browser.close()
+        except Exception:
+            pass
+        pw.stop()
+
+    return page, cleanup
+
+
+def _port_now(profile: Path) -> int:
+    """Read the CDP port from DevToolsActivePort without waiting.  Raises
+    when the file is missing or empty (Chrome is gone)."""
+    active = profile / "DevToolsActivePort"
+    try:
+        text = active.read_text(encoding="utf-8").strip()
+    except OSError:
+        raise RuntimeError(f"DevToolsActivePort missing for {profile.name}")
+    if not text:
+        raise RuntimeError(f"DevToolsActivePort empty for {profile.name}")
+    return int(text.split()[0])
+
+
 def _port(profile: Path) -> int:
     active = profile / "DevToolsActivePort"
     for _ in range(100):

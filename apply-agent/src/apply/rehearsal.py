@@ -2021,6 +2021,7 @@ class _Kept:
         self._hooks: dict[str, Callable] = {}
         self.form_origin = ""  # the held form's own site, from its hand-over (KAN-855's second review)
         self._acting: weakref.ref | None = None  # the hold's driving(), while it holds the page
+        self._cdp_cleanup: Callable | None = None  # a reconnect's cleanup (KAN-1009)
 
     def fetch(self, url: str, body: bytes | None = None) -> bytes:
         return self._site.fetch(url, body)
@@ -2239,12 +2240,35 @@ class _Kept:
                     if connected:
                         return ""  # the tab was closed for real
                     # CDP connection lost; Chrome window may still be open (KAN-1009, Windows).
-                    # Playwright can't reach the page, but the student can still fill in Chrome.
-                    # Keep the tile alive until the run ends or the student lets go.
-                    # idle() marks this thread as not blocking the run's natural end (waiting_only).
-                    print("hold: CDP connection lost (page reports closed, browser disconnected) — "
-                          "form may still be open in Chrome",
+                    # Try to reconnect so the hold loop can observe the page again.
+                    print("hold: CDP connection lost — reconnecting",
                           file=sys.stderr, flush=True)
+                    profile = getattr(self._site, "profiles", None)
+                    if profile is not None:
+                        profile = profile / f"worker-{self._worker + 1}"
+                    try:
+                        if profile is None:
+                            raise RuntimeError("no profiles path")
+                        from apply import browsers
+                        new_page, cleanup = browsers.reconnect_cdp(profile)
+                        self._page = new_page
+                        # The page is already lifted (the student has it). The in-page JS guards
+                        # persist in Chrome — only the Playwright WebSocket dropped. No reload,
+                        # no re-guard: that would destroy whatever the student typed.
+                        old_cleanup, self._cdp_cleanup = self._cdp_cleanup, cleanup
+                        if old_cleanup:  # a second reconnect: clean up the previous one
+                            try:
+                                old_cleanup()
+                            except Exception:
+                                pass
+                        print("hold: reconnected to Chrome",
+                              file=sys.stderr, flush=True)
+                        continue  # resume the hold loop with the new page
+                    except Exception as reconnect_err:
+                        print(f"hold: reconnect failed ({reconnect_err}) — keeping tile alive",
+                              file=sys.stderr, flush=True)
+                    # Reconnect failed: keep the tile alive until the run ends or the student lets go.
+                    # idle() marks this thread as not blocking the run's natural end (waiting_only).
                     with idle():
                         while not release.is_set():
                             if let_go():
@@ -2521,9 +2545,15 @@ class _Kept:
 
     def close(self) -> None:
         self.form_origin, self._acting = "", None
+        cdp_cleanup, self._cdp_cleanup = self._cdp_cleanup, None
         stack, self._stack, self._page, self._lifted, self._bound = self._stack, None, None, False, False
         self._offered = False
         self._hooks = {}
+        if cdp_cleanup:
+            try:
+                cdp_cleanup()
+            except Exception:
+                pass
         if stack:
             try:
                 stack.close()
