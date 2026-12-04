@@ -17,7 +17,8 @@ export type Queued = QueuedJob & { url: string }; // a job in the student's Auto
 export type AppliedJob = Queued & { applied_at?: string | null }; // one the student applied to, on WorkIt
 // One job of the Queue tab (app_window.Bridge.up_next): its WorkIt id, its match score, when it was queued, whether its
 // posting is open, and the sent resume the student picked for it (null: the run picks).
-export type UpNext = Queued & { id: string; match: number | null; added_at: string | null; open: boolean; resume: string | null };
+// It carries the Jobs page card's details too (Match), for the Queue's card to show them.
+export type UpNext = Match & { match: number | null; added_at: string | null; open: boolean; resume: string | null };
 // One of Find jobs' jobs (app_window.Bridge.matches): a job as the queue names it, with what its card shows.
 export type Match = Queued & {
   id: string;

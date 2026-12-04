@@ -418,6 +418,14 @@
    * the user wanted yellow rather than --color-warning-strong's orange-
    * leaning amber. #b45309, a burnt amber, came first and read as orange. */
   --color-warning-deep: #a16207;
+  /* A solid amber BUTTON with ink words (Tailwind's amber-400; ink on it is
+   * about 10.5:1, ink on its hover, amber-500, about 8:1): the act a student
+   * must take to go on, WorkIt Auto Apply's Fix, Answer and Solve the Captcha
+   * (2026-12-03). Ink on --color-warning-fill read as odd, white on
+   * --color-warning-deep read as brown, a soft tint was the one button in a
+   * row of filled ones that wasn't, and #facc15 was louder than the kit. */
+  --color-warning-button: #fbbf24;
+  --color-warning-button-hover: #f59e0b;
   --color-danger: #c02a3d; /* unmeasured: rejected, ended badly */
   --color-danger-tint: #fce9eb;
 

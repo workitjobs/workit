@@ -457,8 +457,12 @@ class Bridge:
             if row.get("open"):
                 self._queued[job["url"]] = {key: job[key] for key in QUEUED_JOB}
                 self._jobs[job["url"]] = str(row["job"]["id"])
-        return [job | {"id": str(row["job"]["id"]), "match": row.get("match"), "added_at": row.get("added_at"),
-                       "open": bool(row.get("open")), "resume": (row.get("sent_resume") or {}).get("name")}
+        # Each job with what the Jobs page's card shows of it (MATCH_FACTS, its page), so the Queue's card draws the same
+        # details (the user's call, 2026-12-03): the list's job is the Jobs page's listing.
+        return [job | {key: row["job"].get(key) for key in MATCH_FACTS}
+                | {"id": str(row["job"]["id"]), "match": row.get("match"), "added_at": row.get("added_at"),
+                   "open": bool(row.get("open")), "resume": (row.get("sent_resume") or {}).get("name"),
+                   "page": f"{self._client.site.web}/jobs/{row['job']['id']}"}
                 for job, row in zip(jobs, rows, strict=True)]
 
     def dequeue(self, job_id: str, queued: bool = False) -> dict:

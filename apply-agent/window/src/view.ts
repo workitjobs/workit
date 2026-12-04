@@ -549,7 +549,7 @@ export function inProgress(v: View, queue: Queued[], now: number): { filling: Li
     // A question shows itself on its card, so the student sees what is asked before opening it. The button's words
     // (2026-12-02, the user's picks): Fix for anything else held for the student, Review and Submit for a form ready
     // to send; "See what it needs" said nothing a student could act on.
-    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: busy(j) ? undefined : j.ask === "question" ? "Answer" : "Fix" })),
+    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: busy(j) ? undefined : opensFor(j) })),
     ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: busy(j) ? undefined : "Review and Submit" })),
     queued: [
       ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),
@@ -560,6 +560,27 @@ export function inProgress(v: View, queue: Queued[], now: number): { filling: Li
         .map((q) => ({ key: `queue ${q.url}`, company: q.company || site(q.url), role: q.title ?? "", words: "In your WorkIt queue", link: web(q.url), source: q })),
     ],
   };
+}
+
+// A held form's button says what the student does, and how much where the page knows it (2026-12-03, the user's
+// call): "Needs You" is the group's and the step's to say, never the button's, which names an act. Before, every one
+// read Fix or Answer, and a student could not tell a captcha from a field before opening it.
+export function opensFor(j: Job): string {
+  const n = Math.max(1, j.source.questions?.length ?? 0);
+  switch (j.ask) {
+    case "question":
+      return `Answer ${n} ${n === 1 ? "Question" : "Questions"}`;
+    case "captcha":
+      return "Solve the Captcha";
+    case "sign-in":
+      return "Sign In";
+    case "code":
+      return "Enter the Code";
+    case "check":
+      return "Check an Answer";
+    default:
+      return "Fix";
+  }
 }
 
 // The page's heading: what the student should do now, in a few words. Questions count one by one, since a job
@@ -608,9 +629,8 @@ const pausedAt = (resets: Date, at: (resets: Date) => string) => `You've reached
 // of 80,000 read "100% used" while forms still filled. A cap of 0 is a cap reached.
 export const usedShare = (usage: Usage) => (usage.cap > 0 ? Math.min(100, Math.floor((usage.used / usage.cap) * 100)) : 100);
 
-// What is left of today's AI, in words, never a number (2026-12-02, the user's call: a percentage read as a quota):
-// the usage ring's name and its popover's first line (app.tsx's UsageMeter), then when it starts again, in the
-// student's own time.
+// What is left of today's AI, in words (2026-12-02). The Usage popover shows the share used as a number since
+// 2026-12-03 (the user's call); these words stay for the places that say it in a sentence.
 export function leftWords(usage: Usage): string {
   const left = 100 - usedShare(usage);
   if (left <= 0) return "none left today";
@@ -620,6 +640,13 @@ export function leftWords(usage: Usage): string {
   if (left < 90) return "most of it left";
   return "nearly all of it left";
 }
+// When today's usage starts again, for the Usage popover's top right (app.tsx's UsageMeter), in the student's own time.
+export const resetWords = (usage: Usage, at: (resets: Date) => string = clock) => `Resets at ${at(new Date(usage.resets_at))}`;
+
+// What the Usage popover says happens at the limit (the user's words, 2026-12-03: "forms still fill" meant little; the
+// point is that WorkIt still autofills).
+export const AT_THE_LIMIT = "At the limit, WorkIt still autofills your forms, but AI stops writing and checking your answers.";
+
 export const usageWords = (usage: Usage, at: (resets: Date) => string = clock) => {
   const left = leftWords(usage);
   return `${left[0].toUpperCase()}${left.slice(1)}. It starts again at ${at(new Date(usage.resets_at))}.`;
