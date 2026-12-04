@@ -15,6 +15,7 @@ import {
   type SectionLayout,
 } from "@/lib/bank-actions";
 
+import { CARD_SCROLL } from "./section-nav";
 import { SUGGESTED_SECTIONS } from "./sections";
 
 /**
@@ -75,7 +76,12 @@ export function AddSection({
   }
 
   return (
-    <Card as="section" aria-labelledby={`${uid}-heading`} className="scroll-mt-16">
+    <Card
+      as="section"
+      id="bank-add-section-card"
+      aria-labelledby={`${uid}-heading`}
+      className={CARD_SCROLL}
+    >
       <SectionHeading id={`${uid}-heading`}>Add a Section</SectionHeading>
       <form onSubmit={submit} className="mt-3 flex max-w-3xl flex-col gap-3">
         <TextField

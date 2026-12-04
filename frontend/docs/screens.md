@@ -2746,20 +2746,34 @@ WorkIt wait on the design's review.
 kept, once (`GLOSSARY.md`), and the only place they are edited: the
 Resumes view keeps the uploads, and its upload note links here.
 
-**Layout, top to bottom**: the shared header (above) with Fill With Scout
-while it is offered,
-the Showing card (All Experiences, where the page opens, with Filter by
-Resume; or the picked resume, drawn as the Resumes page draws one, with
-Show All and Change Resume in it, and a click on it opens the resume), the
-section
-nav, then the section cards and Skills. An entry's editor names the other
-built resumes a save changes too (KAN-363); a name in it shows that resume
+**Layout, top to bottom** (the design review of 2026-12-03, which the user
+picked from three layouts tried in the page): one toolbar, as every page
+table's (`docs/design.md`), held at the top while the cards scroll under
+it (the Jobs page's `FeedHeader`): the search with **Add Experience** at
+its right (a menu of the sections and Add a Section, each opening what
+that card's + opens; Fill With Scout beside it while it is offered), then
+the filter row: the **resume filter** (All Experiences, where the page
+opens, or one resume: a dropdown with a search, as the Tracker's Company
+dropdown, tinted while a resume is picked), Open Resume while one is, and
+Clear. Under it, the **side menu** (Settings' and Application Info's) with
+every section and its count, held beside the cards and lit on the one in
+view, with Add a Section under it; then the section cards and Skills.
+Only the cards scroll. Where the page is narrower than `@4xl/main`, the
+toolbar scrolls away and the section nav (KAN-349) takes the menu's
+place: a row of links, one per card with its count (a muted 0 for an
+empty one, KAN-814), held at the top while the cards scroll under it; on
+a phone Add Experience moves into the filter row as "Add". A click on a
+section glides to its card and the card in view is lit, so a long bank is
+one click from end to end. An entry's editor names the other built
+resumes a save changes too (KAN-363); a name in it shows that resume
 here. While the bank loads, `experiences/loading.tsx` draws this layout as
-bars, with the switcher live (KAN-561).
-The section nav (KAN-349) is a row of links, one per card with its count
-under the current pick (a muted 0 for an empty one, KAN-814), held at the top of the page while the cards scroll
-under it: a click glides to that card, and the card in view is lit, so a
-long bank is one click from end to end. The page is the filled-out bank itself.
+bars (KAN-561). The page is the filled-out bank itself.
+**It replaced three bands of tools** (the review's findings, ranked):
+the search alone on a row, a full-width Showing card that opened a dialog
+of radio cards (three presses to a pick), and a row of section links that
+hid Certifications and Skills past its fade at 1024px, 184px of tools at
+1300px before the first card, none in the toolbar shape the Tracker and
+Documents share.
 The resumes it makes moved out in KAN-249 (Resumes, below). At the foot of
 the bank, as settled on 2026-10-13, a student editing entries scrolled past
 every section to reach a resume, and the page read as two pages in one.
@@ -2768,13 +2782,17 @@ every section to reach a resume, and the page read as two pages in one.
 included, so old links and `?import=1` land. The API's route stays `/bank`.
 
 **Each experience group wears one icon** (`section-icons.tsx`, KAN-440) in
-the section nav, on its card and in the resume editor's panel, on a brand
-tint beside its heading. The bank is the one page where brand colour marks
-structure: skill chips, chevrons and bullet marks (a closed row's purple
-bullet count was dropped in KAN-740: purple read as a link). Skill group
-names stay neutral: in brand they blended with the chips under them. Text takes `brand-ink`, icons `brand`; the entry's
-title and bullets stay ink, so the words still lead. It read all white and
-grey before.
+the side menu and the section nav, on its card and in the resume editor's
+panel. **It is grey** (the design review of 2026-12-03, the settled rule
+of 2026-11-03 at last applied): on a card it is the bare glyph in the
+column the rows' chevrons take, so the heading's words and every row's
+title start on one edge (`SectionGlyph`); beside a dialog's title it sits
+on a grey tile (`SectionMark`). Brand is the lit menu item alone. Until
+then the bank was the one page where brand marked structure: lavender
+tiles, purple chevrons and bullet dots and 123 purple skill chips, about
+14 purple marks in the first screen, so purple read as a page of links
+and nothing stood out. The skill chips are Profile's Top Skills pill
+(`Badge` `tag` `pill`), so a skill looks the same on both pages.
 
 **One search box** under the card finds an entry by any word in it, a
 project's tools and the bullets included, or a skill by its name or group;
@@ -2803,10 +2821,10 @@ like the editor's Sections outline of it, keeps the heading "Experience"
 
 **Sections the student names** (KAN-498, `../../docs/custom_sections.md`)
 follow Skills (KAN-814), each with the one mark every custom section wears
-(`SECTION_ICONS.custom`) and a link in the section nav. **Add a Section**
-is a text button under the last card, never a filled one: a section of the
-student's own is rare, and a filled button there would outweigh every
-card's +. Its card (`custom-sections.tsx`)
+(`SECTION_ICONS.custom`) and a link in the side menu and the section nav.
+**Add a Section** is a text button under the side menu, never a filled
+one, and the last row of Add Experience's menu: a section of the
+student's own is rare, and a filled button would outweigh every card's +. Its card (`custom-sections.tsx`)
 takes a name, offers Summary, Volunteering, Languages, Interests and
 Publications (each setting the layout it usually takes), and asks how it
 prints: **Entries** (title, organization, dates and bullets, no location)
@@ -4592,8 +4610,9 @@ student who opened a resume from Experiences landed on another view.
   list is narrowed, so no heading prints; Undo takes it back. With none left it
   reads Add All Skills, for the skills listed, so a section cut by mistake does
   not cost a click per skill. **Two controls narrow it**: a
-  resume button that opens the shared resume dialog (`ChooseResume`, as the
-  page's Showing card does), never a dropdown, and Filters at the row's right
+  resume button that opens the shared resume dialog (`ChooseResume`, which
+  the Experiences page opened from its Showing card until its toolbar took a
+  resume filter, 2026-12-03), and Filters at the row's right
   (`FieldFacet`), groups only. A narrowed list opens its groups, since it is
   already short. A row of tabs, then a menu that also held every resume and
   a "Not on This Resume" tick, read as a settings page. The rows

@@ -190,9 +190,9 @@ with the failure it prevents.
   0005: each upload owns its own entries and skills (no merge, no
   duplicate check across resumes; an import replaces what the upload
   owned), and the Experiences view opens on All Experiences, copies shown
-  once (KAN-440), with a Showing card that filters to one resume from the
-  shared resume list (KAN-361, KAN-406), showing what the picked one owns
-  or shows. Add saves into the picked resume.
+  once (KAN-440), with a resume filter in its toolbar that shows one
+  resume's entries (KAN-361, 2026-12-03), what the picked one owns or
+  shows. Add saves into the picked resume.
   Read it before changing import, the bank's API shape or the Experiences
   view.
 - `docs/tailor_resume.md` — Tailor's redesign, built (2026-10-25): the student picks a resume and the missing keywords to

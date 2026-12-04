@@ -18,9 +18,9 @@ that is accepted.
 
 A student with three uploads and two built resumes opens on **All
 Experiences**, everything they hold with copies shown once (KAN-440), and
-can see one resume's facts at a time. The Experiences view's **Showing
-card** filters to one uploaded, base or tailored resume and shows only what
-the picked one holds. Each upload's entries are its own, so an edit on one upload's view
+can see one resume's facts at a time. The Experiences view's **resume
+filter** filters to one uploaded, base or tailored resume and shows only
+what the picked one holds. Each upload's entries are its own, so an edit on one upload's view
 never changes another's, and an import runs no duplicate check.
 
 ## The rule
@@ -108,7 +108,7 @@ never changes another's, and an import runs no duplicate check.
 ## The API
 
 `GET /applicants/{id}/bank` keeps its shape: `resume_ids` on each entry and
-skill, and `resumes` for the Showing card (kind, name, posting, primary,
+skill, and `resumes` for the resume filter (kind, name, posting, primary,
 created_at, and `edited_at` for the resume list's date, KAN-361).
 
 - **`resume_ids`** is the owning upload (at most one), then the built
@@ -120,7 +120,15 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
 
 ## The Experiences view
 
-- **The Showing card names the pick** (KAN-361, KAN-363): the resume's
+- **The resume filter names the pick** (the design review of 2026-12-03):
+  a dropdown in the toolbar's filter row, as the Tracker's Company dropdown,
+  with a search over the names and postings: All Experiences, then the
+  uploads, the generated and the tailored resumes, each with its kind or
+  posting under its whole name and the Primary badge. It is tinted while a
+  resume is picked; a pick applies at once, and Clear goes back to All
+  Experiences. It replaced the Showing card below, which looked like
+  content and took three presses to a pick.
+- **The Showing card named the pick, until 2026-12-03** (KAN-361, KAN-363): the resume's
   name, its type or the posting it was tailored for, the Primary star, and
   **Change Resume**, drawn as the Resumes page draws a resume. Change Resume opens **Choose a Resume to Show**, the resume
   list Auto Apply, Tailor and Did You Apply? share (KAN-360, grouped as
@@ -132,8 +140,8 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
   The table carries no counts; the section nav shows them for the pick.
 - **All Experiences is the opening view** (KAN-440). It was removed with
   the owner column, which left a student with a resume no view of the whole
-  bank. The card names it, with Filter by Resume; a resume's card has Show
-  All; and it is a pick of its own at the top of the dialog.
+  bank. The filter names it while nothing is picked, and it is the list's
+  first choice.
   - **Copies show once.** `GET /bank` gives each entry a `copy_group`, from
     `copy_key`, so the rule stays in the API and the browser only groups by
     it (`holdings.ts`, `rowsOf`). The row is the primary resume's copy, else
@@ -162,9 +170,10 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
   - The bar it became (KAN-361) was loose text, with Change Resume at the
     page's far edge and Not From an Upload as a link under it; it looked
     like no resume anywhere else in the app (KAN-363, 2026-10-24).
-- **The section nav** (KAN-349) sits under the Showing card: a sticky row
-  of links to every section card, each with its count under the
-  pick, the card in view lit. A click glides to that card.
+- **The side menu** (2026-12-03) stands beside the cards, under the held
+  toolbar: every section with its count under the pick, the one in view
+  lit, a click gliding to its card. Where the page is too narrow for it,
+  the section nav (KAN-349) takes its place: a sticky row of the same links.
 - **Every section shows under every pick, empty too** (KAN-814), in one
   order: Education, Work Experience, Projects, Leadership & Activities,
   Awards, Certifications, Skills, then the student's own sections. An empty
@@ -185,7 +194,7 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
 - **The page opens on the primary resume**, else the newest of any kind.
   A `?resume=` that names no listed resume (a deleted one) opens on All
   Experiences. With no
-  resume at all, there is no Showing card and the page shows the whole
+  resume at all, there is no resume filter and the page shows the whole
   bank.
 - **Unowned entries** show under All Experiences, and under any built
   resume that shows them.
@@ -209,10 +218,11 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
   under the title, then an "Also on" pill at its foot, and Generate puts
   most entries on every base resume, so nearly every entry carried it,
   long before the student edited, when it matters.
-- **The Showing card opens its resume**, as a Resumes row does: a built
-  resume in the editor, an upload on its own page (KAN-366), and the Back
-  of either returns here. The row's other actions stay on Resumes: the card says what the page shows,
-  and a delete from it would leave the page on a resume that is gone.
+- **Open Resume opens the picked resume**, beside the filter, as a
+  Resumes row does: a built resume in the editor, an upload on its own page
+  (KAN-366), and the Back of either returns here. The row's other actions
+  stay on Resumes: the filter says what the page shows, and a delete from
+  here would leave the page on a resume that is gone.
 - **The old-upload prompt** ("This resume has no entries in your bank
   yet. [Import Again]") shows for an upload that owns nothing. Import
   Again writes that upload's own entries.
