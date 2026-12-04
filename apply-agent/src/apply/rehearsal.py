@@ -732,7 +732,7 @@ def rehearse(
                 how = site.hold(release, done.posting.job_system, submitted, done.warning(), done.wrong(),
                                 answers, fill, resume=wants, sent=sent, challenged=challenged, refused=turned_down, redo=redo, tend=tend,
                                 before_press=captured.read_now,
-                                ask=asker, signing_in=done.outcome == SIGN_IN, **holds())
+                                ask=asker, signing_in=done.outcome == SIGN_IN, idle=waiting_only, **holds())
             finally:
                 asker.close()
                 unheld()
@@ -837,7 +837,7 @@ def rehearse(
                                     resume=(lambda page: adapters.board.resumed(n)) if offered else None,
                                     challenged=challenged, refused=turned_down, redo=redo, tend=tend,
                                     before_press=captured.read_now,
-                                    ask=asker, signing_in=done.outcome == SIGN_IN, **holds())
+                                    ask=asker, signing_in=done.outcome == SIGN_IN, idle=waiting_only, **holds())
                     asker.close()
                     unheld()
                     if offered and (how == RESUME or not how and site.empty() and pressed_anyway()):
@@ -2078,7 +2078,8 @@ class _Kept:
              heal: "Callable[[object, list[refused_submit.FieldError]], bool]" = lambda page, found: False,
              unsent: Callable[[str], None] = lambda why: None, code_given: Callable[[], str] = lambda: "",
              code_said: Callable[[str], None] = lambda why: None, signing_in: bool = False,
-             sending: Callable[[bool, bool], None] = lambda now, maybe: None) -> str:
+             sending: Callable[[bool, bool], None] = lambda now, maybe: None,
+             idle: Callable = nullcontext) -> str:
         """Each answer Lisul gives in the window meanwhile, of `answers()`,
         `fill(page, question, answer)` puts on the page. Keep the page open where it stopped until `release` is set or its
         window is closed. Apply is done with it, so it is Lisul's: the submit
@@ -2239,12 +2240,16 @@ class _Kept:
                         return ""  # the tab was closed for real
                     # CDP connection lost; Chrome window may still be open (KAN-1009, Windows).
                     # Playwright can't reach the page, but the student can still fill in Chrome.
-                    # Keep the tile alive until the run ends.
+                    # Keep the tile alive until the run ends or the student lets go.
+                    # idle() marks this thread as not blocking the run's natural end (waiting_only).
                     print("hold: CDP connection lost (page reports closed, browser disconnected) — "
                           "form may still be open in Chrome",
                           file=sys.stderr, flush=True)
-                    while not release.is_set():
-                        time.sleep(1)
+                    with idle():
+                        while not release.is_set():
+                            if let_go():
+                                return ""
+                            time.sleep(1)
                     return ""
                 if blocked and dismissed:  # he dismissed the note on purpose: now Submit is his
                     blocked, self._dismissed = False, True

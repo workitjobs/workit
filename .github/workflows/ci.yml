@@ -292,6 +292,7 @@ jobs:
             tests/test_ask_model.py \
             tests/test_into.py \
             tests/test_job_title.py \
+            tests/test_kan1009_fill_fallback.py \
             tests/test_not_sent.py \
             tests/test_open_slots.py \
             tests/test_stop_one.py \
