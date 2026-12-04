@@ -2374,10 +2374,10 @@ class _Kept:
                     return RESUME
                 for question, answer in answers():
                     changed()
-                    # The Student build's Fill engine acts on the held page: both guards back on meanwhile, so its
-                    # clicks, and any page script they wake, send nothing (KAN-855's review). A checkout's Rescue
-                    # arms its own drive guard around its drive.
-                    with driving() if build.STUDENT else nullcontext():
+                    # Both guards on while the answer goes in, so its clicks send nothing (KAN-855's review).
+                    # A checkout's Rescue also arms its own drive guard; the outer one is harmless beside it
+                    # and needed when the fill falls back to the engine (a checkout's NoClaude, KAN-1009).
+                    with driving():
                         fill(self._page, question, answer)
                 if dismissing:  # on the page's own thread: the binding only says he pressed it
                     dismissing.clear()
