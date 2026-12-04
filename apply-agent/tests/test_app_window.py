@@ -139,7 +139,7 @@ def test_the_apps_window_shows_the_student_page_with_the_shim_and_the_token_befo
     bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda links, show, jobs: None)
     page = bridge._page()
     assert page == app_window.student_page(board)
-    assert "What should we apply to?" in page and "const workers" not in page
+    assert "Nothing Queued Yet" in page and "const workers" not in page  # the Queue tab's empty state
     script = page.index("<script type=\"module\"")
     assert page.index(SHIM) < script
     assert page.index(f'window.APPLY_TOKEN = "{board.token}"') < script
@@ -301,7 +301,7 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
     assert "error" in bridge.start([])
     bridge._queued["https://jobs.lever.co/acme/1"] = {"company": "Acme", "title": "Intern"}
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"started": 1}
-    # On its way, in the window that has no run's board yet (the Apply tab).
+    # On its way, in the window that has no run's board yet (the Queue tab).
     assert board.state()["run"]["starting"] == [{"link": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}]
     # One run at a time: a start during it joins it as a link sent in does; this run takes none, so it waits.
     for _ in range(2):  # pressed twice: it waits once
@@ -925,6 +925,56 @@ def test_terms_and_privacy_holds_the_license_and_opens_only_its_own_pages(board,
     assert opened == [f"{workit.LIVE.web}/terms", f"{workit.LIVE.web}/privacy", app_window.NOTICES.as_uri()]
 
 
+def test_open_workit_opens_only_the_websites_own_pages(board):
+    """Fault: Open WorkIt or the empty bank's buttons opening nothing, or the page opening any address it is given."""
+    opened = []
+    bridge = Bridge(board, WorkIt(workit.LIVE), opened.append)
+    assert not bridge.open_workit("https://example.com") and not bridge.open_workit("/home") and opened == []
+    assert bridge.open_workit("home") and bridge.open_workit("resumes") and bridge.open_workit("experiences")
+    assert bridge.open_workit("profile")  # the shared rail's rows the window has no page for yet (D36)
+    assert opened == [f"{workit.LIVE.web}/home", f"{workit.LIVE.web}/resumes", f"{workit.LIVE.web}/experiences",
+                      f"{workit.LIVE.web}/profile"]
+
+
+def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatch):
+    """Fault: the page area loads another site's address (a path like "@host/" after the origin names that host), the
+    web view goes into the window twice, the bridge says shown with no web view (so the rail's row opens nothing), a
+    sign-in or Removed screen keeps the website over it, the website's own sign-in shows inside the window, or the window
+    takes a website that isn't local or a Student build takes one at all."""
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    did, attached, real_attach = [], [], site_view.attach
+    view = SimpleNamespace(show=lambda path: did.append(("show", path)), hide=lambda: did.append(("hide",)),
+                           cover=lambda on: did.append(("cover", on)))
+    monkeypatch.setattr(site_view, "attach", lambda window, v, path, left, top: attached.append((path, left, top)))
+    bridge = Bridge(board, WorkIt(workit.LIVE), lambda url: None)
+    bridge._window = SimpleNamespace(load_html=lambda page: did.append(("load",)))
+    assert not bridge.show_site("/home")  # no web view: the page opens the row in the browser
+    bridge._site = view
+    bridge.hide_site()
+    bridge.cover_site(True)
+    assert did == []  # not in the window yet
+    for refused in ("@example.com/", "https://example.com", "//example.com", "home", "", None):
+        assert not bridge.show_site(refused)
+    assert bridge.show_site("/resumes") and attached == [("/resumes", app_window.SITE_LEFT, app_window.SITE_TOP)]
+    assert bridge.show_site("/profile") and attached == [("/resumes", 88, 64)] and did == [("show", "/profile")]
+    bridge.cover_site(1)
+    bridge._load("<p>signed out</p>")
+    assert did[1:] == [("cover", True), ("hide",), ("load",)]
+    monkeypatch.setenv(app_window.SITE_VIEW, "https://workitjobs.ai")
+    assert app_window.site_view_for(None, "darwin") is None
+    monkeypatch.setenv(app_window.SITE_VIEW, "http://localhost:3100")
+    assert app_window.site_view_for(None, "linux") is None
+    made = app_window.site_view_for(None, "darwin")
+    assert made.site == site_view.Site.of("http://localhost:3100") and made.catch == site_view.SIGN_IN_PATHS
+    monkeypatch.setattr(app_window.build, "STUDENT", True)
+    assert app_window.site_view_for(None, "darwin") is None
+    with pytest.raises(ValueError):  # attach checks a path itself too, as show does
+        real_attach(SimpleNamespace(), made, "@example.com/", system="darwin")
+
+
 def test_app_pages_stay_light():
     """The student page is light only, so the connect screen and first run never turn dark beside it."""
     for page in (app_window.sign_in_page(), app_window.first_run_page()):  # the student page's own screens
@@ -1130,12 +1180,15 @@ def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(mo
 
 
 def test_settings_shows_and_changes_the_safety_level():
-    """Fault: Settings showing another level than the one read, or a level no policy knows kept."""
+    """Fault: Settings showing another level than the one read, a level no policy knows kept, or a level the rail's
+    Mode menu has no line for."""
     from apply import profile
 
     with Dashboard(1, OneFrame(), serve=False) as board:
         bridge = Bridge(board, WorkIt(workit.LIVE))
         assert bridge.settings_state()["safety"] == "balanced"
+        state = bridge.settings_state()
+        assert set(state["summaries"]) == set(state["levels"]) and all(state["summaries"].values())
         assert bridge.set_safety_level("full_auto") == {"safety": "full_auto"}
         assert bridge.settings_state()["safety"] == "full_auto"
         assert profile.load_policies()["auto_submit"] is True
@@ -1258,3 +1311,134 @@ def test_a_window_that_closes_while_a_quit_reads_the_window_list_leaves_the_read
         view.instances.pop("main")
     assert asked == ["main", "other"] and view.instances == {}  # pywebview stops the app on `instances == {}`
     assert type(view.instances) is app_window.SteadyWindows
+
+
+def test_up_next_reads_the_queue_as_the_websites_up_next_and_remove_takes_a_job_out_and_back(board, monkeypatch):
+    """The Queue tab. Fault: it reads the queue without its scores (the website's ?scored=true), drops a closed
+    posting the website shows as Posting Closed, loses a job's id, score, date or picked resume, or the job a Start of
+    it names; or Remove From Queue calls another route than the website's (DELETE, and POST for its Undo), sends a job
+    id that isn't one into the path, takes a job already gone for a failure, or hands the page WorkIt's raw error."""
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "applicant_id", lambda: "a-1")
+    rows = [
+        {"job": {"id": "j2", "apply_url": "https://boards.greenhouse.io/x/2", "company": "X", "title": "Gone"},
+         "open": False, "match": None, "added_at": "2026-11-18T10:00:00Z", "sent_resume": None},
+        {"job": {"id": "j1", "apply_url": "https://boards.greenhouse.io/y/1", "company": "Y", "title": "Analyst"},
+         "open": True, "match": 81, "added_at": "2026-11-17T10:00:00Z", "sent_resume": {"name": "Resume A"}},
+    ]
+    calls = []
+
+    def call(method, path, body=None, timeout=None):
+        calls.append((method, path, body))
+        if method == "GET":
+            return rows
+        if path.endswith("/gone"):
+            raise workit.WorkItError("404", 404)
+        if path.endswith("/refused"):
+            raise workit.WorkItError("api.workitjobs.ai: 500", 500)
+        return {}
+
+    monkeypatch.setattr(client, "call", call)
+    bridge = Bridge(board, client)
+    assert bridge.up_next() == [
+        {"url": "https://boards.greenhouse.io/y/1", "company": "Y", "title": "Analyst", "logo_url": None,
+         "company_domain": None, "id": "j1", "match": 81, "added_at": "2026-11-17T10:00:00Z", "open": True,
+         "resume": "Resume A"},
+        {"url": "https://boards.greenhouse.io/x/2", "company": "X", "title": "Gone", "logo_url": None,
+         "company_domain": None, "id": "j2", "match": None, "added_at": "2026-11-18T10:00:00Z", "open": False,
+         "resume": None},
+    ]
+    assert calls[0][:2] == ("GET", "/applicants/a-1/applications?stage=queued&scored=true")
+    assert bridge._jobs == {"https://boards.greenhouse.io/y/1": "j1"}  # an open one only, as queue() keeps them
+    calls.clear()
+    assert bridge.dequeue("j1") == {} and bridge.dequeue("j1", True) == {} and bridge.dequeue("gone") == {}
+    assert calls == [("DELETE", "/applicants/a-1/applications/j1", None),
+                     ("POST", "/applicants/a-1/applications", {"job_id": "j1"}),
+                     ("DELETE", "/applicants/a-1/applications/gone", None)]
+    assert "error" in bridge.dequeue("../jobs") and len(calls) == 3  # never sent
+    refused = bridge.dequeue("refused")
+    assert "500" not in refused["error"] and "Try again" in refused["error"]
+
+
+def test_the_bell_reads_and_marks_notifications_as_the_websites_bell(board, monkeypatch):
+    """The top bar's bell (shared-ui/notifications-bell.tsx, KAN-944). Fault: it reads another route than the
+    website's (GET .../notifications?limit=20), marks rows read anywhere but its POST .../notifications/read, sends
+    ids that aren't ids, or a Mark All Read with ids; or a failed read breaks the bar instead of leaving the bell
+    empty."""
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "applicant_id", lambda: "a-1")
+    listed = {"notifications": [], "unread_count": 0}
+    calls = []
+
+    def call(method, path, body=None, timeout=None):
+        calls.append((method, path, body))
+        return listed
+
+    monkeypatch.setattr(client, "call", call)
+    bridge = Bridge(board, client)
+    assert bridge.notifications() is listed
+    assert bridge.read_notifications(["n-1", "n-2"]) == {} and bridge.read_notifications() == {}
+    assert calls == [("GET", "/applicants/a-1/notifications?limit=20", None),
+                     ("POST", "/applicants/a-1/notifications/read", {"ids": ["n-1", "n-2"]}),
+                     ("POST", "/applicants/a-1/notifications/read", None)]
+    for bad in (["../x"], [], "n-1", ["n"] * 101):
+        assert "error" in bridge.read_notifications(bad)
+    assert len(calls) == 3  # never sent
+    monkeypatch.setattr(client, "applicant_id", lambda: "refused")
+    monkeypatch.setattr(client, "call", lambda *a, **k: (_ for _ in ()).throw(workit.WorkItError("down", 500)))
+    assert "error" in bridge.notifications()
+
+
+def test_save_job_saves_and_unsaves_on_workit_and_says_a_refusal_in_plain_words(board, monkeypatch):
+    """Fault: Find jobs' bookmark calls another route than the website's (POST and DELETE /jobs/{id}/saved), sends a
+    job id that isn't one into the path, or hands the page WorkIt's raw error."""
+    client = WorkIt(workit.LIVE)
+    calls = []
+
+    def call(method, path, body=None, timeout=None):
+        calls.append((method, path))
+        if path.startswith("/jobs/refused"):
+            raise workit.WorkItError("api.workitjobs.ai: 500")
+        return {"stage": "saved"} if method == "POST" else None
+
+    monkeypatch.setattr(client, "call", call)
+    bridge = Bridge(board, client)
+    assert bridge.save_job("j-1", True) == {"stage": "saved"}
+    assert bridge.save_job("j-1", False) == {}
+    assert calls == [("POST", "/jobs/j-1/saved"), ("DELETE", "/jobs/j-1/saved")]
+    assert "error" in bridge.save_job("../applicants", True) and len(calls) == 2  # never sent
+    refused = bridge.save_job("refused", True)
+    assert "500" not in refused["error"] and "Try again" in refused["error"]
+
+
+def test_job_reads_the_job_page_s_three_routes_and_says_a_refusal_in_plain_words(board, monkeypatch, capsys):
+    """Fault: Find jobs' Split View reads another route than the website's job page (GET /jobs/{id}, its requirements
+    and its company), sends a job id that isn't one into the path, loses the page when only the notes fail, or hands
+    the page WorkIt's raw route and status."""
+    client = WorkIt(workit.LIVE)
+    calls = []
+    answers = {"/jobs/j-1": {"id": "j-1", "description": "Overview\nBuild things.", "min_years_experience": 2,
+                             "title": "Intern"},
+               "/jobs/j-1/requirements": [{"kind": "gpa", "summary": "3.0 GPA", "evidence": "", "importance": "required"}],
+               "/jobs/j-1/company": {"company": "Acme", "website": "https://acme.com", "facts": []}}
+
+    def call(method, path, body=None, timeout=None):
+        calls.append((method, path))
+        if path.startswith("/jobs/gone"):
+            raise workit.WorkItError("api.workitjobs.ai /jobs/gone: 404", status=404)
+        if path.startswith("/jobs/down") or path == "/jobs/notes/company":
+            raise workit.WorkItError("api.workitjobs.ai: 500", status=500)
+        return answers.get(path, {"description": None, "min_years_experience": None} if path == "/jobs/notes" else [])
+
+    monkeypatch.setattr(client, "call", call)
+    bridge = Bridge(board, client)
+    assert bridge.job("j-1") == {"description": "Overview\nBuild things.", "min_years_experience": 2,
+                                 "requirements": answers["/jobs/j-1/requirements"],
+                                 "company": answers["/jobs/j-1/company"]}
+    assert calls == [("GET", "/jobs/j-1"), ("GET", "/jobs/j-1/requirements"), ("GET", "/jobs/j-1/company")]
+    assert "error" in bridge.job("../applicants") and len(calls) == 3  # never sent
+    # Notes WorkIt can't give leave the page without them.
+    assert bridge.job("notes")["company"] is None
+    gone, down = bridge.job("gone")["error"], bridge.job("down")["error"]
+    assert "open any more" in gone and "Try again" in down
+    assert not any(word in gone + down for word in ("404", "500", "/jobs", "api."))

@@ -13,8 +13,10 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { SectionLink } from "@/components/ui/section-link";
 import { Tip } from "@/components/ui/tip";
 import { useToast } from "@/components/ui/toast";
+import { sendToApp, useAppMode } from "@/components/workit-app";
 import { openNextApplication } from "@/lib/autofill-extension";
 import { cn } from "@/lib/cn";
+import { appMessages } from "@/lib/workit-app";
 
 import { hasApplied } from "../applied";
 import { queueJob, type ApplicationStage } from "../auto-apply/actions";
@@ -96,6 +98,12 @@ const NO_PICKS = "None of your matches can be auto applied to right now.";
  * seeker picks each job themself, so this keeps the rule that auto apply
  * never queues a saved job on its own (frontend/CLAUDE.md). It is off, with
  * a tooltip that says why, when no match can be picked.
+ *
+ * In WorkIt Auto Apply's window (D36, lib/workit-app.ts) the app takes the
+ * extension's part: Add N to Queue tells it the queue changed
+ * (`queue-changed`), as a job's own Auto Apply does, and the app starts the
+ * jobs by its own rule. View Queue opens /auto-apply, where the app draws
+ * its own queue.
  */
 export function TopMatchesList({
   rows,
@@ -112,6 +120,7 @@ export function TopMatchesList({
 }) {
   const router = useRouter();
   const toast = useToast();
+  const app = useAppMode();
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [all, setAll] = useState(false);
@@ -163,7 +172,8 @@ export function TopMatchesList({
         } else failed++;
       }
       leave();
-      if (queued > 0) {
+      // In the app's window the app hears of them; elsewhere the extension opens the queue.
+      if (queued > 0 && !(app && sendToApp(appMessages.queueChanged()).sent)) {
         void openNextApplication().then((result) => {
           if (!result.opened && (result.reason === "signed_out" || result.reason === "error")) {
             toast.show({ message: openedNote(result) });

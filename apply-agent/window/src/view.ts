@@ -255,7 +255,8 @@ export function fileIn(files: Sent[] | undefined, text: string): Sent | undefine
 
 // The Applied page, latest applied first: this run's submitted jobs (by when each was sent), then what the student
 // applied to on WorkIt before (Bridge.applied, by its applied_at), each once. A job is the same by its link or its
-// form's address, or by its company and role; one of this run's that has no logo takes WorkIt's for it.
+// form's address, or by its company and role; one of this run's that has no logo takes WorkIt's for it. Each one's
+// `since` is when it was applied to: this run's when it was sent, WorkIt's its applied_at.
 export function appliedJobs(thisRun: Job[], earlier: AppliedJob[] | null): Job[] {
   const before = [...(earlier ?? [])].sort((a, b) => at(b.applied_at) - at(a.applied_at));
   const keys = (j: Job) => [j.source.link, j.source.posting_url, `${j.company}|${j.role}`].filter(Boolean);
@@ -274,9 +275,35 @@ export function appliedJobs(thisRun: Job[], earlier: AppliedJob[] | null): Job[]
     if (seen.has(a.url) || (role && seen.has(`${company}|${role}`))) continue;
     seen.add(a.url).add(`${company}|${role}`);
     const source: Shown = { tone: "submitted", company, role, posting_url: a.url, logo_url: a.logo_url ?? undefined, company_domain: a.company_domain ?? undefined };
-    jobs.push({ key: a.url, company, role, status: "submitted", source });
+    jobs.push({ key: a.url, company, role, status: "submitted", source, since: at(a.applied_at) || undefined }); // its Date Applied
   }
   return jobs;
+}
+
+// The Applied page's two orders (the website Tracker's query.ts, cut to the columns the window has): the latest
+// applied first, what has no date last; or companies A to Z, a company's roles together.
+export type AppliedSort = "applied" | "company";
+export const APPLIED_SORTS: { value: AppliedSort; label: string }[] = [
+  { value: "applied", label: "Date Applied" },
+  { value: "company", label: "Company (A to Z)" },
+];
+
+// The Applied page's rows: those whose role or company has the search's words (any case), in the order picked. Ties
+// keep the order they came in.
+export function appliedRows(jobs: Job[], q: string, sort: AppliedSort): Job[] {
+  const words = q.trim().toLowerCase();
+  const found = words ? jobs.filter((j) => `${j.role} ${j.company}`.toLowerCase().includes(words)) : jobs;
+  const name = (j: Job) => `${j.company}\u0000${j.role}`.toLowerCase();
+  return [...found].sort(sort === "company" ? (a, b) => name(a).localeCompare(name(b)) : (a, b) => (b.since ?? 0) - (a.since ?? 0));
+}
+
+// A Date Applied as the website's Tracker writes it, on the student's own clock: "Nov 15", with the year only when it
+// isn't this one. Empty when it isn't known.
+export function appliedDay(since: number | undefined, now: number): string {
+  if (!since) return "";
+  const date = new Date(since);
+  const year = date.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric";
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year });
 }
 
 // An ISO instant as ms, or 0 (sorts last) when there is none.
@@ -423,9 +450,9 @@ export const addsJobs = (v: View, canStart: boolean) => canStart && !v.running;
 export const findsJobs = (canStart: boolean, canMatch: boolean) => canStart && canMatch;
 
 // What Find jobs says of its picks once a run is going: how many joined it, and how many it couldn't take, which wait
-// for it to end (they are on the Apply tab, with their Remove).
+// for it to end (they are on the Queue tab, with their Remove).
 export const joinedWords = ({ added = 0, later = 0 }: { added?: number; later?: number }) =>
-  [added > 0 && `Added ${plural(added, "job")} to this run.`, later > 0 && `${plural(later, "job starts", "jobs start")} when this run ends. See the Apply tab.`].filter(Boolean).join(" ");
+  [added > 0 && `Added ${plural(added, "job")} to this run.`, later > 0 && `${plural(later, "job starts", "jobs start")} when this run ends. See Auto Apply's Queue.`].filter(Boolean).join(" ");
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -496,7 +523,7 @@ export function needsYou(todo: Job[], now: number): Need[] {
   return [...rows.filter((r) => r.ready), ...rows.filter((r) => !r.ready)].map(({ ready: _, ...row }) => row);
 }
 
-// One job on the Apply tab: what it is doing, and its posting's address when that is a web link.
+// One job on the Queue tab: what it is doing, and its posting's address when that is a web link.
 // `letGo` and `remove` are what its Stop and its Remove name it by, when it has one; `job` is one with a form open, whose
 // live view it opens.
 // `opens` is what its button that opens its to-do on home says, for one that waits on the student.
@@ -505,21 +532,25 @@ export type Listed = { key: string; company: string; role: string; words: string
 // A link the page may show: a web address only, since a run takes whatever link it is given.
 const web = (...links: (string | undefined)[]) => links.find((link) => /^https?:\/\/\S+$/i.test(link ?? ""));
 
-// The Apply tab. Filling Now: the forms being filled or checked. Needs You: those waiting on the student for an answer
-// or a fix, as home orders them. Ready to Submit: those filled and checked, which only want a look and Submit. In the Queue: the jobs a Start just took, then the run's jobs not started yet, which start by themselves, then
+// The Queue tab's groups (progress.tsx). Filling: the forms being filled or checked. Needs You: those waiting on the student for an answer
+// or a fix, as home orders them. Ready to Submit: those filled and checked, which only want a look and Submit. Queued: the jobs a Start just took, then the run's jobs not started yet, which start by themselves, then
 // those that wait for the run to end, then the rest of the student's Auto Apply queue on WorkIt (`queue`), which they start. A queued job this
 // run has had already is told by its jobKey, so it never shows twice, whatever form of its link the run was given; one
 // that ended shows on home or Applied instead.
 export function inProgress(v: View, queue: Queued[], now: number): { filling: Listed[]; needs: Listed[]; ready: Listed[]; queued: Listed[] } {
   const row = (j: Job, words: string): Listed => ({ key: j.key, company: j.company, role: j.role, words, link: web(j.source.posting_url, j.source.link), letGo: j.letGo, job: j.letGo || j.held ? j : undefined, source: j.source });
   const asks = (j: Job) => [ASKS_IN_WORDS[j.ask!], ago(j.since, now)].filter(Boolean).join(" · ");
+  // A form Apply is sending, or typing the emailed code into, offers no button: the next step is Apply's (the review).
+  const busy = (j: Job) => !!(j.source.submitting || j.source.sending || j.source.coding);
   const had = new Set([...[...v.working, ...v.todo, ...v.applied, ...v.stopped].flatMap((j) => [j.source.link ?? "", j.source.posting_url ?? ""]), ...v.over, ...[...v.starting, ...v.waiting, ...v.later].map((w) => w.link)].map(jobKey));
   const waiting = (w: Waits, words: string): Listed => ({ key: w.link, company: w.company, role: w.role, words, link: web(w.link), remove: w.link, source: w.source });
   return {
     filling: v.working.map((j) => row(j, working(j, now))),
-    // A question shows itself on its card, so the student sees what is asked before opening it.
-    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: j.ask === "question" ? "Answer" : "See what it needs" })),
-    ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: "Review and submit" })),
+    // A question shows itself on its card, so the student sees what is asked before opening it. The button's words
+    // (2026-12-02, the user's picks): Fix for anything else held for the student, Review and Submit for a form ready
+    // to send; "See what it needs" said nothing a student could act on.
+    needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: busy(j) ? undefined : j.ask === "question" ? "Answer" : "Fix" })),
+    ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: busy(j) ? undefined : "Review and Submit" })),
     queued: [
       ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),
       ...v.waiting.map((w) => waiting(w, "Waiting to start")),
@@ -544,9 +575,6 @@ export function headline(v: View): string {
   if (v.todo.every((j) => j.ask === "submit")) return `${plural(n, "application")} ready to submit`;
   return `${plural(n, "thing")} for you to do`;
 }
-
-// Start's one-time strip: the whole flow in one line, and that a filled form waits as long as the student needs.
-export const HOW_IT_WORKS = "We fill each form → you check it → you press Submit. Filled forms wait for you as long as you need.";
 
 // The share of the run's submitted jobs worth a line once nothing is left to do: those this run submitted, not the
 // student's earlier ones from WorkIt's tracker. "" when there are none.
@@ -580,9 +608,22 @@ const pausedAt = (resets: Date, at: (resets: Date) => string) => `You've reached
 // of 80,000 read "100% used" while forms still filled. A cap of 0 is a cap reached.
 export const usedShare = (usage: Usage) => (usage.cap > 0 ? Math.min(100, Math.floor((usage.used / usage.cap) * 100)) : 100);
 
-// The bar's own line: how much of today's limit is used, and when it starts again from nothing.
-export const usageLine = (usage: Usage, at: (resets: Date) => string = clock) =>
-  `${usedShare(usage)}% used · resets at ${at(new Date(usage.resets_at))}`;
+// What is left of today's AI, in words, never a number (2026-12-02, the user's call: a percentage read as a quota):
+// the usage ring's name and its popover's first line (app.tsx's UsageMeter), then when it starts again, in the
+// student's own time.
+export function leftWords(usage: Usage): string {
+  const left = 100 - usedShare(usage);
+  if (left <= 0) return "none left today";
+  if (left <= 20) return "a little left"; // from 80% used, where the ring turns amber and `limit` speaks
+  if (left < 40) return "less than half left";
+  if (left < 60) return "about half left";
+  if (left < 90) return "most of it left";
+  return "nearly all of it left";
+}
+export const usageWords = (usage: Usage, at: (resets: Date) => string = clock) => {
+  const left = leftWords(usage);
+  return `${left[0].toUpperCase()}${left.slice(1)}. It starts again at ${at(new Date(usage.resets_at))}.`;
+};
 
 // Today's model use against the Usage cap, in words beside the bar: from 80% of it, and nothing at the cap, where forms
 // fill on without AI (`aiUp`). A developer's run paused at Claude's own limit says so, and when it goes on.
@@ -591,7 +632,7 @@ export function limit(usage: Usage | null, at: (resets: Date) => string = clock,
   return usage && usage.used < usage.cap && usage.used >= usage.cap * 0.8 ? "You're close to today's limit." : "";
 }
 
-// The Apply tab's warning: the usage is up, so forms fill without AI now, or one of these did and still waits on the
+// The Queue tab's warning: the usage is up, so forms fill without AI now, or one of these did and still waits on the
 // student (`no_ai`), the usage reset since.
 export const AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy.";
 export const aiUp = (usage: Usage | null, v: View) => (!!usage && usage.used >= usage.cap) || [...v.working, ...v.todo].some((j) => j.source.no_ai);
@@ -615,6 +656,11 @@ export function notStarted(status: { running: boolean; said: string } | Error): 
   if (status.running) return "";
   return status.said ? said(status.said) : "Your applications didn't start. Press Start to try again.";
 }
+
+// Whether a refused or stopped run's line (`said`) says Google Chrome is missing: the one thing a run can't go without,
+// so the page asks for it in a notice with Download Chrome (ui.tsx's ChromeNotice), not in a plain line.
+export const chromeMissing = (line: string) => /^Google Chrome isn't installed/.test(line);
+export const CHROME_DOWNLOAD = "https://www.google.com/chrome/";
 
 // The line over the paste box: why there is no queue to tick. Nothing while it is read, or once it lists jobs.
 export function queueNote(queue: Queued[] | Error | null): string {

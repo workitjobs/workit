@@ -42,7 +42,9 @@ port and no clicks. `send_links` writes them as one file in INBOX; the window ta
 goes, each is filled beside its forms (Dashboard.into), else it waits for the next run. Either way, Apply submits a
 form only once the student approves it (ADR 0006).
 
-pywebview gives the page every public method of Bridge, and nothing whose name starts with "_".
+pywebview gives the page every public method of Bridge, and nothing whose name starts with "_". That hides a name and
+never guards it: a page that posts to the jsBridge handler itself reaches `_private` names too, from any frame. So only
+the app's own page loads in this web view; the website's pages load in apply.site_view's (D36).
 """
 
 import atexit
@@ -98,6 +100,16 @@ INBOX_EVERY = 2.0
 CLOSE_GUARD_EVERY = 1.0  # how often the quit question's count of held forms is read again (guard_close)
 PID_NOTE = HOME / "app.pid"
 LINK = re.compile(r"^https?://\S+$")
+# The website's pages the window opens in the default browser (Bridge.open_workit), by their path.
+# The website's pages the window opens in the student's browser: the account menu's Open WorkIt, Find jobs' empty bank,
+# and the shared rail's rows the window has no page for, where it has no web view (SITE_VIEW, below).
+WORKIT_PAGES = ("home", "resumes", "experiences", "profile")
+# A Developer checkout's local website for the window's web view (D36, W14; apply.site_view): its address, such as
+# http://localhost:3100. Unset, or in the Student build, the rail's website rows open in the browser as before. Only a
+# local address, until the web view's own sign-in ships (WorkIt.web_view_link needs the API's web view routes and
+# their tables): the web view's traffic is not pinned (D28), and the live website has no in-the-app mode yet.
+SITE_VIEW = "APPLY_SITE_VIEW"
+SITE_LEFT, SITE_TOP = 88, 64  # the web view's place: right of the rail (5.5rem) and under the bar (h-16)
 
 
 def _light(style: str) -> str:
@@ -270,6 +282,8 @@ class Bridge:
         self._takes_link = True  # the last sign-in's link can reach this window (takes_link)
         self._report: dict | None = None  # the report the window showed, till Send Report sends it
         self._window = None  # the pywebview window, once run() made it
+        self._site = None  # the website's web view (site_view.SiteView), when run() made one (SITE_VIEW)
+        self._site_in = False  # it is in the window: attached at the first show_site
         self._waiting: list[str] = []  # links that wait for the next run: one list, which the board holds too (later)
         self._todo_scanning = threading.Lock()  # held while a to-do scan reads mail: one at a time
         self._todo_scan: dict | None = None  # what the last to-do scan did (todo_scan.Scan.shown), and when
@@ -361,7 +375,7 @@ class Bridge:
         self._verifier = None
         self._find_kept = {}  # another student's, maybe
         if self._window is not None:
-            self._window.load_html(self._html())
+            self._load(self._html())
         return {"email": account.email}
 
     def take_link(self) -> dict:
@@ -406,7 +420,7 @@ class Bridge:
         """First run done: the Apply window."""
         state = self._first.state()
         if state["step"] == READY and self._window is not None:
-            self._window.load_html(self._page())
+            self._load(self._page())
         return state
 
     # A run (W5 step 4).
@@ -424,6 +438,70 @@ class Bridge:
         # Only a queued job has the application on WorkIt that an Answer bank draft may name (W11); a match has none.
         self._jobs |= {job["url"]: str(row["job"]["id"]) for job, row in zip(queued, rows, strict=True)}
         return queued
+
+    def up_next(self) -> list[dict] | dict:
+        """Auto Apply's Queue tab, as the website's Up Next reads it (`getRunApplications`): every job in the
+        student's queue on WorkIt, oldest first, as queue() names one, with its WorkIt `id`, its `match` (the Jobs
+        page's score; None when it can't be scored), when it was queued (`added_at`), whether its posting is still
+        `open`, and the name of the sent resume the student picked for it (`resume`, else None: the run picks). A
+        closed posting's job stays in, for the website's Posting Closed group. Or {error}."""
+        try:
+            rows = self._client.call(
+                "GET", f"/applicants/{self._client.applicant_id()}/applications?stage=queued&scored=true",
+                timeout=MATCHES_WAIT)  # scoring takes WorkIt a while, as for Find jobs
+        except workit.WorkItError as error:
+            return {"error": f"WorkIt Auto Apply couldn't read your queue ({error}). Paste a link instead."}
+        rows = list(reversed(rows))
+        jobs = company_site.fill([_job(row["job"]) for row in rows])
+        for job, row in zip(jobs, rows, strict=True):  # as queue() keeps them, for Start and Answer bank drafts
+            if row.get("open"):
+                self._queued[job["url"]] = {key: job[key] for key in QUEUED_JOB}
+                self._jobs[job["url"]] = str(row["job"]["id"])
+        return [job | {"id": str(row["job"]["id"]), "match": row.get("match"), "added_at": row.get("added_at"),
+                       "open": bool(row.get("open")), "resume": (row.get("sent_resume") or {}).get("name")}
+                for job, row in zip(jobs, rows, strict=True)]
+
+    def dequeue(self, job_id: str, queued: bool = False) -> dict:
+        """The Queue tab's Remove From Queue: the job leaves the student's queue on WorkIt (DELETE
+        .../applications/{id}, as the website's `dequeueJob`). With `queued`, its Undo: the job joins the queue's end
+        again (POST .../applications, `queueJob`). {} once done, a job already gone counting as done, or {error} in
+        plain words."""
+        if not re.fullmatch(r"[\w-]{1,64}", str(job_id)):
+            return {"error": "That job can't be changed."}
+        base = f"/applicants/{self._client.applicant_id()}/applications"
+        try:
+            if queued:
+                self._client.call("POST", base, {"job_id": str(job_id)})
+            else:
+                self._client.call("DELETE", f"{base}/{job_id}")
+        except workit.WorkItError as error:
+            if not queued and error.status == 404:
+                return {}
+            return {"error": "WorkIt couldn't put that job back in your queue. Try again in a moment." if queued else
+                    "WorkIt couldn't take that job out of your queue. Try again in a moment."}
+        return {}
+
+    def notifications(self) -> dict:
+        """The top bar's bell, as the website's reads it (GET .../notifications?limit=20): WorkIt's answer as it
+        comes, {notifications, unread_count}, which the page turns into rows with the shared `notificationItems`; or
+        {error}, which the bell shows as its empty state, as the website's does."""
+        try:
+            return self._client.call("GET", f"/applicants/{self._client.applicant_id()}/notifications?limit=20")
+        except workit.WorkItError as error:
+            return {"error": str(error)}
+
+    def read_notifications(self, ids: list | None = None) -> dict:
+        """The bell's rows read: those `ids` (a row opened, its repeats with it), or every one (Mark All Read), as
+        the website's `markNotificationsRead`. {} or {error}."""
+        if ids is not None and (not isinstance(ids, list) or not ids or len(ids) > 100
+                                or not all(re.fullmatch(r"[\w-]{1,64}", str(i)) for i in ids)):
+            return {"error": "Those notifications can't be marked read."}
+        try:
+            self._client.call("POST", f"/applicants/{self._client.applicant_id()}/notifications/read",
+                              {"ids": [str(i) for i in ids]} if ids else None)
+        except workit.WorkItError as error:
+            return {"error": str(error)}
+        return {}
 
     def applied(self) -> list[dict] | dict:
         """What the student applied to, on WorkIt (their Tracker's Applied, from any run or by hand), newest first,
@@ -518,6 +596,43 @@ class Bridge:
         self._jobs |= {_job(row["job"])["url"]: str(row["job"]["id"]) for row in rows
                        if row["stage"] == workit.Stage.QUEUED and row.get("open")}
         return {str(row["job"]["id"]): row["stage"] for row in rows}
+
+    def save_job(self, job_id: str, saved: bool = True) -> dict:
+        """Save one job on WorkIt, or take it out of saved, as the website's Jobs page's bookmark does
+        (POST or DELETE /jobs/{id}/saved): {stage} or {} once done, or {error} in plain words."""
+        if not re.fullmatch(r"[\w-]{1,64}", str(job_id)):
+            return {"error": "That job can't be saved."}
+        try:
+            got = self._client.call("POST" if saved else "DELETE", f"/jobs/{job_id}/saved")
+        except workit.WorkItError:
+            return {"error": "WorkIt couldn't save that job. Try again in a moment." if saved else
+                    "WorkIt couldn't take that job out of saved. Try again in a moment."}
+        return {"stage": got.get("stage")} if saved and isinstance(got, dict) else {}
+
+    def job(self, job_id: str) -> dict:
+        """One job's page, for Find jobs' Split View, as the website's job page reads it: its description and minimum
+        years (GET /jobs/{id}, JOB_DETAIL), what it asks for (/requirements) and WorkIt's notes on its company
+        (/company). Requirements and notes are empty when WorkIt has none, and the page draws without them, as the
+        website's does. {error} in plain words when the job itself can't be read: its route and status go to the log."""
+        if not re.fullmatch(r"[\w-]{1,64}", str(job_id)):
+            return {"error": "That job can't be opened here."}
+        at = f"/jobs/{job_id}"
+        try:
+            job = self._client.call("GET", at)
+        except (workit.NotLoggedIn, workit.LoginExpired):
+            return {"error": "Your WorkIt sign-in ended, so this job couldn't open. Sign out, then sign in again."}
+        except workit.WorkItError as error:
+            print(f"Find jobs' job page: {error}", file=sys.stderr)
+            return {"error": "This job isn't open any more." if error.status == 404 else
+                    "WorkIt didn't answer, so this job couldn't open. Try again in a moment."}
+        detail = {key: job.get(key) for key in JOB_DETAIL} if isinstance(job, dict) else dict.fromkeys(JOB_DETAIL)
+        for part, kind, empty in (("requirements", list, []), ("company", dict, None)):
+            try:
+                got = self._client.call("GET", f"{at}/{part}")
+            except workit.WorkItError:
+                got = empty
+            detail[part] = got if isinstance(got, kind) else empty
+        return detail
 
     def saved_filters(self) -> dict:
         """The student's saved preferences on WorkIt, which Find jobs opens with as the website's Jobs page does; or
@@ -618,7 +733,7 @@ class Bridge:
         board.later(self._waiting)
         self._dashboard = board
         if self._window is not None:
-            self._window.load_html(self._page())
+            self._load(self._page())
 
     def _unpick(self, links: list[str]) -> None:
         """These are a run's now: no page shows them picked in Find jobs still."""
@@ -667,7 +782,8 @@ class Bridge:
         last paused."""
         submits = safety.SUBMITS if build.STUDENT else (*safety.SUBMITS[:-1], safety.AUTO_SUBMITS)  # a checkout's only
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
-                 "safety": first_run.safety_level(), "levels": safety.NAMES, "always": list(safety.ALWAYS),
+                 "safety": first_run.safety_level(), "levels": safety.NAMES, "summaries": safety.SUMMARIES,
+                 "always": list(safety.ALWAYS),
                  "differences": [list(row) for row in (*safety.DIFFERENCES, submits)]}
         from apply import student
 
@@ -708,6 +824,57 @@ class Bridge:
             return False
         return True
 
+    def _load(self, page: str) -> None:
+        """Load the window's own `page`, the website's web view hidden first: a sign-in, first run or Removed screen
+        fills the window, and the Apply window shows the website again only on the student's next rail press."""
+        self.hide_site()
+        self._window.load_html(page)
+
+    def show_site(self, path: str) -> bool:
+        """The website's page `path` (a path on its own origin) in the page area, beside the rail and under the bar
+        (D36). False: the window has no web view (SITE_VIEW), or `path` is no path; the page then opens it in the
+        browser. The web view goes in at the first call, when the window's own page has long loaded."""
+        from apply import site_view
+
+        if self._site is None or self._window is None or not isinstance(path, str) or not site_view.is_path(path):
+            return False
+        if self._site_in:
+            self._site.show(path)
+        else:
+            site_view.attach(self._window, self._site, path, left=SITE_LEFT, top=SITE_TOP)
+            self._site_in = True
+        return True
+
+    def prefetch_site(self, path: str) -> bool:
+        """Have the website's page fetch `path` ahead of a press of its rail row, once the pointer rests on the row
+        (2026-12-03): the press then often draws at once. False when the web view isn't in yet or `path` is no path;
+        nothing loads or shows either way."""
+        from apply import site_view
+
+        if self._site is None or not self._site_in or not isinstance(path, str) or not site_view.is_path(path):
+            return False
+        self._site.prefetch(path)
+        return True
+
+    def hide_site(self) -> None:
+        """The page area shows the window's own page again (Jobs, Auto Apply, Tracker, Settings)."""
+        if self._site is not None and self._site_in:
+            self._site.hide()
+
+    def cover_site(self, on: bool) -> None:
+        """The window's own page over the website's while one of its menus, popovers or dialogs is open, which open
+        into the page area (the bell, the account menu, Mode and Usage), or under it again."""
+        if self._site is not None and self._site_in:
+            self._site.cover(bool(on))
+
+    def open_workit(self, page: str) -> bool:
+        """A page of WorkIt's website in the default browser: its home (the account menu's Open WorkIt), or where an
+        empty experience bank fills (Find jobs' Upload a Resume and Add What You Did). Any other page opens nothing."""
+        if page not in WORKIT_PAGES:
+            return False
+        self._open_link(f"{self._client.site.web}/{page}")
+        return True
+
     def sign_out(self) -> dict:
         if self._running.is_set():
             return {"error": "A run is going: close its forms first."}
@@ -716,7 +883,7 @@ class Bridge:
         except workit.WorkItError as error:
             return {"error": f"WorkIt Auto Apply couldn't sign out ({error})."}
         if self._window is not None:
-            self._window.load_html(sign_in_page())
+            self._load(sign_in_page())
         return {}
 
     # Application to-dos (developer only, apply.todos): off, each refuses and the page shows no To-dos.
@@ -792,7 +959,7 @@ class Bridge:
         if not said.startswith("Removed") or self._window is None:
             return {"said": said}
         if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
-            self._window.load_html(REMOVED.replace("{said}", html.escape(said)))
+            self._load(REMOVED.replace("{said}", html.escape(said)))
         else:
             threading.Timer(2.0, self._window.destroy).start()
         return {"said": said}
@@ -882,6 +1049,8 @@ MATCH_FILTERS = frozenset({"q", "location", "work_style", "role", "custom_role",
 MATCH_FACTS = ("id", "location", "location_label", "work_style", "job_type", "experience_level", "salary", "salary_min",
                "salary_max", "salary_currency", "salary_period", "min_years_experience", "start_term", "posted_at",
                "auto_apply", "match", "highlights")
+# What Find jobs' Split View reads of one job (Bridge.job) past its card's facts: the website's job page's text.
+JOB_DETAIL = ("description", "min_years_experience")
 
 
 # The most values those routes take of one filter (backend routers/jobs.py read_filters): one more is a 422, for the whole
@@ -1058,6 +1227,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
                                    min_size=(900, 600))
     bridge._window = window
+    bridge._site = site_view_for(window)
     title_bar.join(window)
     late_replies(window)
     closing(window)
@@ -1080,6 +1250,27 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
         webview.start()  # no http_server: the page is a string, so pywebview opens no port either
     finally:
         PID_NOTE.unlink(missing_ok=True)
+
+
+def site_view_for(window, system: str = sys.platform):
+    """The website's web view for `window` (site_view.SiteView), or None: only a Developer checkout on a Mac whose
+    SITE_VIEW names a local website. It moves the rail with the website's own moves (`workitSitePage` in the page).
+    The website's /login and /signup never show in it, as in the app to come (D12): a page that goes there stays put,
+    and the page says the website's pages aren't signed in (`workitSiteSignedOut`). Until the web view's own sign-in
+    ships (W14), `apply window site-sign-in` signs it in with the test account, the one time /login shows."""
+    address = os.environ.get(SITE_VIEW, "").strip()
+    if build.STUDENT or system != "darwin" or not address:
+        return None
+    from apply import site_view
+
+    site = site_view.Site.of(address)
+    if site.host not in ("localhost", "127.0.0.1"):
+        print(f"{SITE_VIEW}: the window's web view shows the local website only for now, not {site.host}.", flush=True)
+        return None
+    return site_view.SiteView(
+        site,
+        on_page=lambda path: window.evaluate_js(f"window.workitSitePage && window.workitSitePage({json.dumps(path)})"),
+        on_signed_out=lambda url: window.evaluate_js("window.workitSiteSignedOut && window.workitSiteSignedOut()"))
 
 
 class SteadyWindows(dict):

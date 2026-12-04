@@ -3,7 +3,8 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-import { TabLinks } from "@/components/ui/tabs";
+import { TabLinks, type TabLink } from "@/components/ui/tabs";
+import { useAppMode } from "@/components/workit-app";
 
 import { INFO_ROOT, partHref } from "./info/sections";
 
@@ -34,9 +35,25 @@ const under = (pathname: string, path: string) =>
  * line was clipped away. The wrapper's padding leaves the focus ring room.
  * The open tab is scrolled into the row sideways only: `scrollIntoView`
  * moved the page too, on a return to a page scrolled down.
+ *
+ * IN WORKIT AUTO APPLY'S WINDOW (D36) Desktop App, the page that offers the
+ * app, is gone. Queue still opens /auto-apply, where the app draws its own
+ * queue once the page tells it where it is (`page`, lib/workit-app.ts).
  */
+function tabs(inApp: boolean): TabLink[] {
+  const queue: TabLink = { value: "queue", label: "Queue", href: "/auto-apply" };
+  const info: TabLink = {
+    value: "info",
+    label: "Application Info",
+    href: partHref("work-authorization"),
+  };
+  if (inApp) return [queue, info];
+  return [queue, info, { value: "desktop", label: "Desktop App", href: DESKTOP }];
+}
+
 export function AutoApplyTabs() {
   const pathname = usePathname();
+  const inApp = useAppMode() != null;
   const hidden = under(pathname, ANSWERS);
   const value = under(pathname, INFO_ROOT)
     ? "info"
@@ -64,11 +81,7 @@ export function AutoApplyTabs() {
         label="Auto Apply"
         value={value}
         className="min-w-max"
-        options={[
-          { value: "queue", label: "Queue", href: "/auto-apply" },
-          { value: "info", label: "Application Info", href: partHref("work-authorization") },
-          { value: "desktop", label: "Desktop App", href: DESKTOP },
-        ]}
+        options={tabs(inApp)}
       />
     </div>
   );

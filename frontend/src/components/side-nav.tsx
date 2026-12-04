@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useEffect, useRef, type ComponentType, type MouseEvent } from "react";
 
 import { cn } from "@/lib/cn";
@@ -10,6 +10,9 @@ export type SideNavItem = {
   label: string;
   href: string;
   Icon: ComponentType<{ className?: string }>;
+  /** How many things the part holds, at the item's end (Experiences'
+   *  sections). */
+  count?: number;
 };
 
 /**
@@ -70,7 +73,7 @@ export function SideNav({
         ref={row}
         className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-col sm:overflow-visible sm:px-0"
       >
-        {items.map(({ key, label: name, href, Icon }) => {
+        {items.map(({ key, label: name, href, Icon, count }) => {
           const isCurrent = key === active;
           const select = onSelect
             ? (event: MouseEvent) => {
@@ -90,6 +93,12 @@ export function SideNav({
               >
                 <Icon className="size-4.5 shrink-0" />
                 {name}
+                {count !== undefined && (
+                  <span className="text-ink-meta ml-auto pl-2 font-normal tabular-nums">
+                    {count}
+                    <span className="sr-only"> {count === 1 ? "item" : "items"}</span>
+                  </span>
+                )}
               </Link>
             </li>
           );

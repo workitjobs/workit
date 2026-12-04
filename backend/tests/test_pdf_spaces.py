@@ -135,3 +135,58 @@ def test_a_gap_before_closing_punctuation_adds_no_space():
 def test_a_raised_run_adds_no_space():
     # a superscript sits off the baseline: "1st", not "1 st"
     assert "1st" in _words(_text(_line("(1) Tj 4 Ts [-100 (st)] TJ 0 Ts")))
+
+
+# --- spaces layout mode puts inside a word (2026-12-01) -------------------------
+
+
+def test_a_word_layout_mode_split_is_joined_as_plain_mode_reads_it():
+    from app.services.pdf_spaces import join_split_words
+
+    # A Word PDF from a career center: layout mode, then plain mode
+    layout = "contribute to i mproving deliver y of service\nBachelor of Arts in S oci ol ogy  Newark, NJ"
+    plain = "contribute to improving delivery of service\nBachelor of Arts in Sociology Newark, NJ"
+    assert join_split_words(layout, plain) == (
+        "contribute to improving delivery of service\nBachelor of Arts in Sociology  Newark, NJ"
+    )
+    # Across the two-space gap _tidy_lines leaves
+    assert join_split_words("by c  hec king their", "by checking their") == "by checking their"
+
+
+def test_words_the_other_mode_also_reads_apart_stay_apart():
+    from app.services.pdf_spaces import join_split_words
+
+    # "for a" is two words somewhere on the page, so "fora" is no join
+    assert join_split_words("for a cat", "fora cat and for a dog") == "for a cat"
+    # A number never joins a word: plain mode glues those (KAN-303)
+    assert join_split_words("scanning 2,000+ files", "scanning2,000+ files") == "scanning 2,000+ files"
+    # A column gap of three spaces or more is no gap inside a word
+    assert join_split_words("Engineer   ing", "Engineering") == "Engineer   ing"
+
+
+def test_a_lone_letter_is_never_split_off_as_a_word():
+    # A Word PDF kerned "durin" and "g" apart, and the split read "durin g"
+    from app.services import pdf_spaces
+
+    assert pdf_spaces._LONE_LETTER_RE.fullmatch("g")
+    assert not any(pdf_spaces._LONE_LETTER_RE.fullmatch(w) for w in ("a", "A", "I", "X", "of"))
+
+
+def test_layout_modes_letter_spacing_numbers_and_hyphens_are_joined():
+    from app.services.pdf_spaces import join_split_words
+
+    assert join_split_words("service p ro j e c t s .", "service projects.") == "service projects."
+    assert join_split_words("a mi d-si z ed firm", "a mid-sized firm") == "a mid-sized firm"
+    assert join_split_words("SWIC Dea n’s List", "SWIC Dean’s List") == "SWIC Dean’s List"
+    assert join_split_words("a 3,000- person unit", "a 3,000-person unit") == "a 3,000-person unit"
+    assert join_split_words("designed 2 0 0 emails", "designed 200 emails") == "designed 200 emails"
+    # Two numbers the other mode also reads apart stay apart
+    assert join_split_words("in 2021 2022", "in 2021 2022") == "in 2021 2022"
+
+
+def test_no_split_at_an_attached_hyphen_or_inside_a_number():
+    from app.services import pdf_spaces
+
+    assert pdf_spaces._HYPHEN_EDGE_RE.search("-athletes") and pdf_spaces._HYPHEN_END_RE.search("aero-")
+    assert not pdf_spaces._HYPHEN_EDGE_RE.search("-") and not pdf_spaces._HYPHEN_END_RE.search("-")
+    assert all(pdf_spaces._NUMBER_RE.fullmatch(w) for w in ("20", "21"))

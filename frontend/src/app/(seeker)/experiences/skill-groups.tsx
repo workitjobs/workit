@@ -2,15 +2,21 @@
 
 import { XIcon } from "@phosphor-icons/react/ssr";
 
+import { Badge } from "@/components/ui/badge";
 import { IconButton } from "@/components/ui/icon-button";
 
 /** A skill as the list needs it: saved on Experiences, or read and not yet
  *  saved in onboarding's resume preview. */
 type ListedSkill = { name: string; group: string | null };
 
-/** A skill's purple chip: the card's and the Skills dialog's (KAN-816). */
+/** A skill's chip in the Skills dialogs (KAN-816), the ones a student drags
+ *  and removes: the look of the read-only skill pill (`Badge` `tag`, as
+ *  Profile's Top Skills and the Experiences card draw it), a lavender pill
+ *  with muted ink words, a step taller for the × it holds. Its words were
+ *  brand purple until the design review of 2026-12-03: purple says "acts" or
+ *  "is on", and a page of 123 purple chips read as 123 links. */
 export const SKILL_CHIP =
-  "rounded-control bg-brand-tint text-note text-brand-ink inline-flex items-center gap-1.5 border border-transparent px-2 py-1";
+  "rounded-full bg-brand-tint text-note text-ink-muted inline-flex items-center gap-1.5 border border-transparent px-2.5 py-1";
 
 /**
  * Skills as every surface draws them (KAN-732): one row per group, each
@@ -47,12 +53,12 @@ export function SkillGroups<T extends ListedSkill>({
     <dl className="mt-2 grid gap-x-4 gap-y-2 @md/main:grid-cols-[max-content_minmax(0,1fr)]">
       {[...groups].map(([groupName, members]) => (
         <div key={groupName} className="contents">
-          <dt className="text-label text-ink-muted @md/main:pt-1">{groupName || "Other"}</dt>
+          <dt className="text-label text-ink-muted @md/main:pt-0.5">{groupName || "Other"}</dt>
           <dd className="flex flex-wrap gap-2">
-            {members.map((skill) => (
-              <span key={keyOf(skill)} className={SKILL_CHIP}>
-                {skill.name}
-                {editable && onRemove && (
+            {members.map((skill) =>
+              editable && onRemove ? (
+                <span key={keyOf(skill)} className={SKILL_CHIP}>
+                  {skill.name}
                   <IconButton
                     label={`Remove ${skill.name}`}
                     tooltip={false}
@@ -60,9 +66,15 @@ export function SkillGroups<T extends ListedSkill>({
                   >
                     <XIcon aria-hidden className="size-3" />
                   </IconButton>
-                )}
-              </span>
-            ))}
+                </span>
+              ) : (
+                // Read only: Profile's Top Skills pill, so a skill looks
+                // the same on both pages
+                <Badge key={keyOf(skill)} variant="tag" pill>
+                  {skill.name}
+                </Badge>
+              ),
+            )}
           </dd>
         </div>
       ))}

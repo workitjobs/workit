@@ -3,10 +3,11 @@
 //   window, app_window.SHIM carries each fetch to Dashboard.respond, with no port; a window
 //   dashboard.py serves gets the same calls over its own address.
 // - app methods: app_window.Bridge's js_api methods (queue, applied, matches and its filters, start, status, usage, account, settings_state and what
-//   Settings changes, legal, review_report, send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
+//   Settings changes, legal, open_workit, review_report, send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
 //   A Developer checkout's window has none, so the page shows the run as it is.
 // There is no pretend Apply: the page runs only in Apply's window, and is tested there (`uv run apply app`). A mock
 // gave a second way to test that never met the real Apply, and its fixtures shipped in every app's page (2026-11-28).
+import type { NotificationList } from "../../../frontend/src/shared-ui/notification-items.ts";
 import type { ApplyState, QueuedJob } from "./apply.ts";
 import type { BankView } from "./bank.ts";
 import { said } from "./words.ts";
@@ -14,6 +15,9 @@ import { said } from "./words.ts";
 export type Upload = { name: string; data: string }; // a file's name and its bytes in base64
 export type Queued = QueuedJob & { url: string }; // a job in the student's Auto Apply queue on WorkIt
 export type AppliedJob = Queued & { applied_at?: string | null }; // one the student applied to, on WorkIt
+// One job of the Queue tab (app_window.Bridge.up_next): its WorkIt id, its match score, when it was queued, whether its
+// posting is open, and the sent resume the student picked for it (null: the run picks).
+export type UpNext = Queued & { id: string; match: number | null; added_at: string | null; open: boolean; resume: string | null };
 // One of Find jobs' jobs (app_window.Bridge.matches): a job as the queue names it, with what its card shows.
 export type Match = Queued & {
   id: string;
@@ -35,6 +39,15 @@ export type Match = Queued & {
   min_years_experience?: number | null;
   start_term?: string | null;
   posted_at?: string | null;
+};
+// One job's page, for Find jobs' Split View (app_window.Bridge.job): the website's job page's text, what the job asks
+// for (Key Requirements) and WorkIt's notes on its company (the Company tab), each empty when WorkIt has none.
+export type Requirement = { kind: string; summary: string | null; evidence: string; importance: "required" | "preferred" | "stated" };
+export type JobDetail = {
+  description: string | null;
+  min_years_experience: number | null;
+  requirements: Requirement[];
+  company: { website: string | null; facts: { category: string; fact: string; url: string }[] } | null;
 };
 // A page of Find jobs. `empty_bank`: nothing to score against, so Best Match is the newest first.
 export type MatchPage = { jobs: Match[]; more: boolean; empty_bank: boolean };
@@ -79,6 +92,7 @@ export type SettingsState = {
   automatic: number;
   safety: string;
   levels: Record<string, string>;
+  summaries?: Record<string, string>; // each level in one line (safety.SUMMARIES), for the rail's Mode menu
   differences: string[][];
   always: string[];
   claude?: { best: boolean; login: string; dropped?: string | null }; // `apply app --max-plan` only
@@ -108,11 +122,16 @@ export type Todos = { enabled: boolean; todos: Todo[]; scan: TodoScan | null; sc
 // app_window.Bridge's app methods. Each is there only when the window gives it.
 export type App = Partial<{
   queue(): Promise<Queued[]>;
+  up_next(): Promise<UpNext[]>; // the Queue tab's jobs, as the website's Up Next reads them
+  dequeue(jobId: string, queued?: boolean): Promise<unknown>; // Remove From Queue; `queued`: its Undo
   applied(): Promise<AppliedJob[]>;
   matches(filters: Filters, sort: Sort, offset: number, size: number): Promise<MatchPage>; // a page of Find jobs
   find_kept(): Promise<Partial<FindKept>>; // what Find jobs last kept, over a load of the window's page
   keep_find(kept: FindKept): Promise<unknown>;
   stages(): Promise<Record<string, string>>; // each of the student's applications on WorkIt: its stage, by job id
+  // Save a job on WorkIt, or take it out of saved (the website's bookmark): {stage}, {}, or {error}.
+  save_job(jobId: string, saved: boolean): Promise<{ stage?: string; error?: string }>;
+  job(jobId: string): Promise<JobDetail>; // one job's page, for Split View
   saved_filters(): Promise<SavedFilters>;
   filter_options(): Promise<FilterOptions>;
   count_matches(filters: Filters): Promise<{ jobs: number }>;
@@ -123,6 +142,10 @@ export type App = Partial<{
   status(): Promise<{ running: boolean; said: string }>;
   usage(): Promise<Usage>;
   account(): Promise<Who>;
+  // The top bar's bell, as the website's: WorkIt's notifications as they come (rows by the shared notificationItems),
+  // and those rows read (`ids`), or every one.
+  notifications(): Promise<NotificationList>;
+  read_notifications(ids?: string[]): Promise<unknown>;
   photo(): Promise<string | null>; // their photo as a data: URI, or null for initials
   // Settings (settings.tsx): what it shows, each change as it is made, and what its buttons do.
   settings_state(): Promise<SettingsState>;
@@ -131,6 +154,19 @@ export type App = Partial<{
   set_best_model(on: boolean): Promise<unknown>;
   legal(): Promise<Legal>;
   open_legal(page: "terms" | "privacy" | "notices"): Promise<boolean>;
+  // A page of WorkIt's website in the student's own browser: its home (Open WorkIt), or where an empty experience bank
+  // fills (Find jobs). False: it opened nothing.
+  // A page of WorkIt's website in the browser: one the window has no page for (app_window.WORKIT_PAGES); any other opens
+  // nothing (false).
+  open_workit(page: string): Promise<boolean>;
+  // The website's own page at `path` in the page area, in a web view of its own that can't reach this bridge (D36,
+  // apply/site_view.py). False: the window has none (a Developer checkout's APPLY_SITE_VIEW), so open it in the browser.
+  show_site(path: string): Promise<boolean>;
+  // Fetch the website's page at `path` ahead of a press of its rail row (the pointer rests on it), through the page's own
+  // router (site_view.py's HOOK). False: no website page is in the web view yet, or `path` is no path. Nothing shows.
+  prefetch_site(path: string): Promise<boolean>;
+  hide_site(): Promise<unknown>; // the page area shows the window's own page again
+  cover_site(on: boolean): Promise<unknown>; // the window's page over the website's while a menu or popover of its is open
   sign_out(): Promise<{ said?: string }>; // the window then shows the sign-in page
   remove_data(): Promise<{ said?: string }>;
   // A job's posting in the student's own browser: only a link a tile or item of this run lists. False: it opened nothing.
@@ -190,7 +226,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "applied", "matches", "find_kept", "keep_find", "stages", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

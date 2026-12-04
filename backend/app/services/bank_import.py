@@ -16,6 +16,7 @@ one.
 import asyncio
 import calendar
 import datetime
+import functools
 import logging
 import re
 import unicodedata
@@ -27,10 +28,21 @@ from workit_scout.identity import PLACEHOLDERS, Identity, placeholders_in
 from workit_scout.llm import LLM, Answered, InvalidReply
 
 from app.models.dto import Experience, ParsedResume, bank_section, entry_end_kind
-from app.schemas.bank import SECTION_FIELDS, YEAR_DATES, DraftEntry, ModelReading
+from app.schemas.bank import (
+    SECTION_FIELDS,
+    YEAR_DATES,
+    DraftEntry,
+    ModelEntry,
+    ModelReading,
+)
 from app.services import skill_catalog
 from app.utils.resume_parser import (
+    BULLET_RE,
+    COUNTRIES,
     DEGREE_HONOR_RE,
+    ROLE_KEYWORDS,
+    US_STATES,
+    display_heading,
     fix_symbols,
     gpa_matches,
     is_tools_line,
@@ -157,6 +169,26 @@ def _says_expected(text: str, month: str) -> bool:
                      text, re.IGNORECASE) is not None
 
 
+# Spaces aside: the PDF's spacing printed "2023-Pr esent"
+_PRESENT_RE = re.compile(r"present|current|ongoing", re.IGNORECASE)
+_NOW_RE = re.compile(r"\bnow\b", re.IGNORECASE)
+
+
+def _says_present(text: str, title: str) -> bool:
+    """Whether the resume writes "Present" (or "Current", "Now") near the
+    entry's title, where its dates sit: the line before, the title's own
+    and the two after it, blank lines aside (a Word table put "09/2024 -
+    Current" two lines under the title). True when the title is not found,
+    so a title the model wrote differently keeps it."""
+    key = " ".join(_words(title)[:3])
+    lines = [line for line in text.splitlines() if line.strip()]
+    places = [i for i, line in enumerate(lines) if key and key in " ".join(_words(line))]
+    return not places or any(
+        _PRESENT_RE.search(line.replace(" ", "")) or _NOW_RE.search(line)
+        for i in places for line in lines[max(0, i - 1) : i + 3]
+    )
+
+
 def _raw_drafts(parsed: ParsedResume, today: datetime.date) -> list[dict]:
     drafts: list[dict] = []
     for school in parsed.education:
@@ -237,7 +269,11 @@ def _valid(raw: dict) -> DraftEntry | None:
         # Dates that do not fit together (an end before the start) are the
         # likely cause; the student can add them back in the editor. An
         # award's date goes too: kept, a bad one dropped the whole award.
-        undated = {**raw, "start_month": None, "end_month": None, "end_kind": None, "award_date": None}
+        # "Present" stays: the model writes "May 20XX – Present" as
+        # "20xx-05", no date, and the role lost its "still going" too.
+        going = str(raw.get("end_kind") or "").endswith("present") and not raw.get("end_month")
+        undated = {**raw, "start_month": None, "end_month": None, "end_kind": "present" if going else None,
+                   "award_date": None}
         try:
             return DraftEntry.model_validate(undated)
         except ValidationError:
@@ -274,6 +310,164 @@ def skill_pairs(skills: list[tuple[str, str | None]]) -> list[tuple[str, str | N
     return out
 
 
+# --- Spoken languages are a Languages section, never skills (2026-12-01) ----
+#
+# The user's rule for the reading. Both readings filed "Languages: English
+# (fluent), Bengali (fluent)" as skills, and a Languages heading as the
+# Skills section; the catalog knows spoken languages, so they were saved as
+# skills, and on 24 of the 75 real resumes the Languages section their
+# answer keys hold was lost (88 fields).
+
+_LANGUAGE_WORDS = r"(?:foreign\s+|spoken\s+)?languages?(?:\s+(?:skills|spoken|proficienc(?:y|ies)))?"
+_LANGUAGE_HEADING_RE = re.compile(rf"{_LANGUAGE_WORDS}\s*:?", re.IGNORECASE)
+# "Languages: English", "Languages- English (Native)"
+_LANGUAGE_LABEL_RE = re.compile(rf"{_LANGUAGE_WORDS}\s*[:\-–]\s*(\S.*)", re.IGNORECASE)
+_LEVEL = r"(?:conversational|basic|fluent|native|proficient|intermediate|advanced|elementary|beginner|working)"
+# What starts a line about languages with no label: "Bilingual in Spanish",
+# "Fluent in Mandarin", "French: Advanced", "Basic Spanish language"
+_LEAD = rf"(?:{_LEVEL}|bilingual|trilingual|multilingual)\b"
+# A list's items; wide PDF gaps part them only on a line with no comma
+_ITEM_SPLIT_RE = re.compile(r"\s*[,;|•]\s*")
+_GAP_SPLIT_RE = re.compile(r"\s{2,}")
+# A Word bullet drawn as "x" or "o" ("x  Bilingual in Spanish")
+_GLYPH_BULLET_RE = re.compile(r"^[xo]\s{2,}")
+# Sections whose lines are a role's, a school's or the like: a language
+# named there is part of that line ("Fluent in Spanish when helping patients")
+_ENTRY_SECTIONS = {"experience", "education", "projects", "leadership", "awards", "certifications", "publications"}
+
+
+@functools.cache
+def _spoken_re() -> re.Pattern:
+    names = "|".join(re.escape(s) for s in skill_catalog.spoken_spellings())
+    return re.compile(rf"\b(?:{names})\b", re.IGNORECASE)
+
+
+def _starts_with_language(piece: str) -> bool:
+    """"English (fluent)", "Conversational Spanish", "French: Advanced"."""
+    spoken = _spoken_re().pattern
+    return bool(re.match(rf"(?:{_LEVEL}\s+)?{spoken}(?:\s*[:(\-–]|\s*$|\s+\(|\s+language)", piece, re.IGNORECASE))
+
+
+def _pieces(line: str) -> list[str]:
+    split = _ITEM_SPLIT_RE if _ITEM_SPLIT_RE.search(line) else _GAP_SPLIT_RE
+    return [" ".join(p.split()) for p in split.split(line) if p.strip()]
+
+
+def _language_items(line: str) -> list[str]:
+    """A labelled line's languages as the Languages section's lines: a list
+    split one a line, a sentence kept whole, nothing when it names no
+    spoken language."""
+    if not _spoken_re().search(line):
+        return []
+    whole = [" ".join(line.split())]
+    parts = _pieces(line)
+    if len(parts) < 2:
+        return whole
+    named = [bool(_spoken_re().search(p)) for p in parts]
+    if all(named):
+        # A list of languages, one a line; a sentence about them stays whole
+        # ("Bilingual in Spanish, conversational in French and Italian")
+        return parts if all(_starts_with_language(p) for p in parts) else whole
+    if named[0] and not any(named[1:]):
+        # The rest goes on about the first ("French: Advanced - reading, writing")
+        return whole
+    spoken = [p for p, n in zip(parts, named, strict=True) if n]
+    if any(p[0].islower() for p in spoken):
+        # A sentence that lists ("Fluently speak, read, and write Tagalog")
+        return whole
+    # A mixed list ("Python, Java, Spanish") keeps its spoken ones
+    return spoken
+
+
+def _unlabelled_items(line: str) -> list[str]:
+    """The pieces of a line with no label that are about spoken languages:
+    "Bilingual in Spanish, conversational in French and Italian" whole,
+    "Bilingual (Spanish/English)" out of a grid of skills."""
+    if not _spoken_re().search(line):
+        return []
+    # Wide gaps part a grid's cells, on a line with no comma to part them
+    split = r"\s*;\s*" if "," in line else r"\s*;\s*|\s{2,}"
+    pieces = [" ".join(p.split()) for p in re.split(split, line) if p.strip()]
+    found = []
+    for piece in pieces:
+        if _spoken_re().search(piece) and (re.match(_LEAD, piece, re.IGNORECASE) or _starts_with_language(piece)):
+            found += _language_items(piece)
+    return found
+
+
+def _joined(lines: list[str]) -> list[str]:
+    """Lines with each wrapped one joined to the line it continues: it starts
+    in lower case, or the line before ends in a comma or a dash ("German:
+    Proficient -" then "reading, writing, speaking, and listening")."""
+    out: list[str] = []
+    for line in lines:
+        if out and out[-1] and line and (line[0].islower() or out[-1][-1] in ",-–"):
+            out[-1] = f"{out[-1]} {line}"
+        else:
+            out.append(line)
+    return out
+
+
+def languages_entry(text: str) -> DraftEntry | None:
+    """The resume's spoken languages as one Languages section: the lines
+    under a Languages heading or after a "Languages:" label that name one,
+    and, outside a role's or school's section (an unknown heading counts as
+    outside: "SKILLS  Microsoft Excel" glued to its first line is none), a
+    line about them with no label ("Bilingual in Spanish")."""
+    lines = _joined([_GLYPH_BULLET_RE.sub("", BULLET_RE.sub("", line)).strip() for line in text.splitlines()])
+    heading, items, section, under = None, [], None, 0
+    for line in lines:
+        if under:
+            under -= 1
+            if not line:
+                continue
+            if section_of(line) is None and not _LANGUAGE_HEADING_RE.fullmatch(line):
+                items += _language_items(line)
+                continue
+            under = 0
+        if _LANGUAGE_HEADING_RE.fullmatch(line):
+            heading, under = heading or display_heading(line.rstrip(": ")), 8
+            continue
+        if found := section_of(line):
+            section = found
+            continue
+        if (label := _LANGUAGE_LABEL_RE.fullmatch(line)) and (found := _language_items(label.group(1))):
+            heading, items = heading or "Languages", items + found
+        elif section not in _ENTRY_SECTIONS and (found := _unlabelled_items(line)):
+            items += found
+    if not items:
+        return None
+    heading = heading or "Languages"
+    return _valid({
+        "section": bank_section.custom, "title": heading, "section_name": heading,
+        "bullets": list(dict.fromkeys(_clip(x, _LONG) for x in items))[:30],
+    })
+
+
+def with_languages(
+    entries: list[DraftEntry], skills: list[tuple[str, str | None]], text: str | None
+) -> tuple[list[DraftEntry], list[tuple[str, str | None]]]:
+    """A reading with its spoken languages as a Languages section, which no
+    other entry holds, and none among its skills."""
+    skills = [(name, group) for name, group in skills if not skill_catalog.is_spoken_language(name)]
+    entry = languages_entry(text) if text else None
+    if entry is None:
+        return entries, skills
+    lines = [_fold(b) for b in entry.bullets]
+    kept = [e for e in entries if not (e.section is bank_section.custom and _fold(e.title).startswith("language"))]
+    for e in kept:
+        # A line another section also kept: "Languages: English" in Skills'
+        # place, or a job's bullet the heading was glued to
+        e.bullets = [b for b in e.bullets if not any(
+            line in _fold(b) and len(_fold(b)) - len(line) <= 30 for line in lines
+        )]
+    return [*kept, entry], skills
+
+
+def _fold(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
 def read(raw_text: str | None) -> tuple[list[DraftEntry], list[tuple[str, str | None]]]:
     """The parser's entries and skills from an upload's stored text. A text
     the parser cannot read, or a parser crash, reads as nothing: an upload
@@ -285,18 +479,121 @@ def read(raw_text: str | None) -> tuple[list[DraftEntry], list[tuple[str, str | 
         parsed = None
     if parsed is None:
         return [], []
-    return tidy_drafts(draft_entries(parsed)), skill_pairs(parsed_skills(parsed))
+    return with_languages(tidy_drafts(draft_entries(parsed)), skill_pairs(parsed_skills(parsed)), raw_text)
 
 
 _BAR_RE = re.compile(r"\s*\|\s*")
 
 
+# --- What a title or organization holds that is another field's (2026-12-01) --
+#
+# Found scoring the 75 real resumes (KAN-954): both readings copied a line
+# whole where the resume put two fields on it.
+
+# A role's words: the parser's, and the roles clubs and part-time jobs give
+# that it leaves out, since there they would split a company's name.
+_ROLE_RE = re.compile(
+    r"\b" + ROLE_KEYWORDS.pattern[2:-3]
+    + r"|Member|Participant|Leader|Attendant|Student|Teacher|Counselor|Professor|"
+    r"Clerk|Nurse|Pastor|Worker|Aide|Laborer|Cashier)$",
+    re.IGNORECASE,
+)
+# A note in brackets after a role ("Student Teacher (Third Grade)")
+_BRACKET_TAIL_RE = re.compile(r"\s*\([^()]*\)\s*$")
+# ", College Park, MD", ", Spain" or ", Valencia, Spain" ending a name
+_CITY = r"(?:[A-Z][\w.'-]*\s?){1,3}"
+_PLACE_TAIL_RE = re.compile(
+    rf",\s*({_CITY},\s*(?P<st>[A-Z]{{2}})|(?:{_CITY},\s*)?(?P<country>[A-Z][A-Za-z ]+))\s*$"
+)
+# "Acme, Inc, CA": a company's ending is no city
+_COMPANY_END_RE = re.compile(r"(?:Inc|LLC|Ltd|Corp|Co|LLP|PC)\b\.?", re.IGNORECASE)
+# A space before a closing mark or after an opening one
+_MARK_SPACE_RE = re.compile(r"\s+(?=[,;:)\]])|(?<=[(\[])\s+")
+# A sentence's full stop, not an abbreviation's: "Local part-time youth pastor."
+_TITLE_STOP_RE = re.compile(r"(?<=[a-z]{4})\.$")
+
+
+def _place_off(name: str) -> tuple[str, str | None]:
+    """A name and the place written at its end ("Department of Psychology,
+    College Park, MD"), when that end is a US place or a country."""
+    m = _PLACE_TAIL_RE.search(name)
+    if (
+        not m
+        or (m["st"] and m["st"] not in US_STATES)
+        or (m["country"] and m["country"] not in COUNTRIES)
+        or _COMPANY_END_RE.match(m.group(1))
+    ):
+        return name, None
+    return name[: m.start()].strip(), m.group(1).strip()
+
+
+def _repeats(group: str, organization: str) -> bool:
+    """Whether a title's group holds every word of the organization."""
+    words = set(_words(organization)) - _COMMON
+    return bool(words) and words <= set(_words(group))
+
+
+def _split_fields(draft: DraftEntry) -> None:
+    """Each field back where it belongs, in place:
+
+    - a place at the end of a role's organization, or of a school's or a
+      role's title when no organization follows, goes to the location
+      ("Academy for Ideation & Entrepreneurship, College Park, MD"); with a
+      location already there it only comes off;
+    - a role and its group on one title, with no organization ("Member,
+      SIUE Accounting Club", "Beta Alpha Psi, Member"), split as the
+      resume's comma does: the side naming a role is the title;
+    - a project's "Name | phrase", with no organization, is its name and its
+      Context ("workitjobs.ai | AI Job Search Platform"): the PDF prints a
+      project's organization after its name the same way;
+    - a title's closing full stop comes off ("Local part-time youth pastor.").
+    """
+    section = draft.section.value
+    role = section in ("experience", "leadership")
+    # "Member , SIUE Accounting Club", "(OMBUS )": a PDF's gap before a mark,
+    # which the model copied as a space (2026-12-01)
+    for field in ("title", "organization"):
+        if value := getattr(draft, field):
+            setattr(draft, field, _MARK_SPACE_RE.sub("", value))
+    if role and draft.organization:
+        draft.organization, place = _place_off(draft.organization)
+        draft.location = draft.location or place
+    if section == "education" or (role and not draft.organization):
+        draft.title, place = _place_off(draft.title)
+        draft.location = draft.location or place
+    if role and ", " in draft.title:
+        parts = [p.strip() for p in draft.title.split(", ")]
+        # A role's word ends it: "SIUE Student Chapter" is a group
+        roles = [bool(_ROLE_RE.search(_BRACKET_TAIL_RE.sub("", p))) for p in parts]
+        split = None
+        if roles[0] and not any(roles[1:]):
+            split = parts[0], ", ".join(parts[1:])
+        elif len(parts) == 2 and roles == [False, True]:
+            split = parts[1], parts[0]
+        # With an organization already there, only where the title's group
+        # repeats it ("Member, SIUE Accounting Club" at "SIUE"): "Software
+        # Engineer, Backend" at Google stays
+        if split and (not draft.organization or _repeats(split[1], draft.organization)):
+            draft.title, draft.organization = split
+    # "Bachelor of Science in Accountancy" with the major "Accountancy"
+    if section == "education" and draft.degree and draft.field_of_study:
+        tail = f" in {draft.field_of_study}"
+        if draft.degree.casefold().endswith(tail.casefold()) and len(draft.degree) > len(tail):
+            draft.degree = draft.degree[: -len(tail)].strip()
+    if section == "projects" and not draft.organization and draft.title.count(" | ") == 1:
+        draft.title, draft.organization = (p.strip() for p in draft.title.split(" | "))
+    if role:
+        draft.title = _TITLE_STOP_RE.sub("", draft.title)
+        draft.organization = draft.organization and _TITLE_STOP_RE.sub("", draft.organization)
+
+
 def tidy_drafts(drafts: list[DraftEntry]) -> list[DraftEntry]:
     """Both readings' last step: a "|" in a title or organization spaced on
     both sides ("thinkwell (Pulp) |AI Communications Platform"), as the
-    resume beside it writes it, and an entry the reading holds twice word
-    for word kept once (a PDF editor left a resume's whole text in it
-    twice, and every entry was saved twice)."""
+    resume beside it writes it, each field's text where it belongs
+    (`_split_fields`), and an entry the reading holds twice word for word
+    kept once (a PDF editor left a resume's whole text in it twice, and
+    every entry was saved twice)."""
     kept: list[DraftEntry] = []
     seen: set[str] = set()
     for draft in drafts:
@@ -304,6 +601,7 @@ def tidy_drafts(drafts: list[DraftEntry]) -> list[DraftEntry]:
             value = getattr(draft, field)
             if value and "|" in value:
                 setattr(draft, field, _BAR_RE.sub(" | ", value).strip())
+        _split_fields(draft)
         key = draft.model_dump_json()
         if key not in seen:
             seen.add(key)
@@ -329,7 +627,14 @@ stays "B.S.", "NYC" stays "NYC".
 Entries, in the resume's order:
 - section is one of "education", "experience", "projects", "leadership" \
 (clubs, activities, volunteering), "awards", "certifications". \
-A publication or paper is "projects", with its whole citation as the title.
+A publication or paper is "projects", with its whole citation as the title. \
+Any other section the resume has (an Objective, a Summary, Interests, \
+Additional Information) is "custom": title is its heading as written, \
+bullets are its lines, one per line or item, and its other fields are \
+empty. Jobs, clubs, projects, awards and certifications under any other \
+heading ("Clinical Experience", "Additional Work Experience") are still \
+entries of their section, courses still go in the school's coursework, \
+skills in skills, and References is never a section.
 - title: the role, school, project, award or certification name. \
 organization: the company or group, and for an award the group that gives \
 it. Education: the school is the title.
@@ -374,7 +679,8 @@ async def read_with_model(
         {"role": "user", "content": raw_text[:MAX_RESUME_CHARS]},
     ]
     return await llm.complete_json(
-        prompt, ModelReading, identity=identity, wait=MODEL_TRY_SECONDS, answered=answered
+        prompt, ModelReading, identity=identity, wait=MODEL_TRY_SECONDS + extra_seconds(raw_text),
+        answered=answered,
     )
 
 
@@ -395,6 +701,21 @@ def checked_drafts(reading: ModelReading, text: str | None = None) -> tuple[list
     drafts: list[DraftEntry] = []
     for entry in reading.entries:
         raw = entry.model_dump()
+        if raw["section"] is bank_section.custom:
+            # A section the bank has no place for, by its heading (KAN-498);
+            # References is the one the parser drops too
+            heading = (raw["title"] or "").strip().rstrip(":").strip()
+            if not heading or _fixed_heading(heading):
+                continue
+            heading = display_heading(heading)
+            raw = {**{k: v for k, v in raw.items() if k in ("section", "bullets")}, "title": heading,
+                   "section_name": _clip(heading, _NAME)}
+            raw.update({k: None for k in ModelEntry.model_fields if k not in raw})
+            raw["coursework"], raw["tools"] = [], []
+            # The model copies each printed line: a sentence the column
+            # wrapped is one line ("and s upervisor, managing..." went on
+            # "...technician" above it)
+            raw["bullets"] = [b for b in _joined([b.strip() for b in raw["bullets"] if b and b.strip()]) if b]
         # A citation that ends in its URL ("... arXiv preprint, [link]") lost
         # its whole title to the placeholder, so the paper was dropped. The
         # link is the parser's (`with_links`); the title keeps the rest.
@@ -448,6 +769,10 @@ def checked_drafts(reading: ModelReading, text: str | None = None) -> tuple[list
         elif raw["end_kind"] == entry_end_kind.expected and not (
                 text and raw["end_month"] and _says_expected(text, raw["end_month"])):
             raw["end_kind"] = entry_end_kind.month
+        # "Present" only where the resume says it: the model wrote it for
+        # internships dated "Spring 20xx" (2026-12-01)
+        if raw["end_kind"] == entry_end_kind.present and text and not _says_present(text, raw["title"] or ""):
+            raw["end_kind"] = None
         if words is not None:
             raw, unbacked = _backed_fields(raw, words)
             dropped += unbacked
@@ -504,6 +829,33 @@ def unbacked_skills(reading: ModelReading, text: str) -> int:
 # time grows with its reply, so a two-page resume on Gemini is near 10 s.
 MODEL_TRY_SECONDS = 10
 MODEL_WAIT_SECONDS = 20
+# A long resume gets more time, both for each model and for the whole reading
+# (KAN-1014): the reply grows with the text. On the 75 real resumes
+# (2026-12-01) Gemini wrote about 1.8 s a thousand tokens of reply and at most
+# 1.3 tokens a character of resume, so about 2.3 s a thousand characters at
+# worst. A 9,000-character CV took it 13.0 s and a 4,600-character one
+# 10.0 s, so the flat 10 s cut the CV off every time and the parser's reading
+# was saved (9.6% right, 64-76% once Gemini finished). Each model now gets
+# MODEL_SECONDS_PER_CHAR for each character it is sent, half again over that
+# worst rate, at least MODEL_TRY_SECONDS and at most MODEL_TRY_MOST, and the
+# whole reading gets the same time more. A resume under about 2,900
+# characters keeps 10 s and 20 s, so a stalled Gemini on it still gives way
+# to the next model as fast as before.
+MODEL_SECONDS_PER_CHAR = 0.0035
+MODEL_TRY_MOST = 30
+
+
+def extra_seconds(sent: str) -> float:
+    """The time past MODEL_TRY_SECONDS and MODEL_WAIT_SECONDS that reading
+    `sent`, the text the model is sent, gets for its length."""
+    extra = min(len(sent), MAX_RESUME_CHARS) * MODEL_SECONDS_PER_CHAR - MODEL_TRY_SECONDS
+    # 0, never 0.0, for a short resume: the scoring tool keys its saved
+    # replies by the wait, so 10.0 for 10 would ask the model again for all.
+    if extra <= 0:
+        return 0
+    return min(MODEL_TRY_MOST - MODEL_TRY_SECONDS, extra)
+
+
 # The contact block sits above the first section heading. When that heading
 # is this near the top, the model gets the text from it on, so a name the
 # resume spells unlike the profile never reaches it: the seam removes only
@@ -565,7 +917,8 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
     parser's. The parser's when no
     model is given (no AI reading left today) or there is no text, and when
     the model fails, answers in the wrong shape, runs past
-    MODEL_WAIT_SECONDS or keeps no entry the text backs. Never raises: an
+    its wait (MODEL_WAIT_SECONDS, more for a long resume) or keeps no entry
+    the text backs. Never raises: an
     upload never fails because of its reading. The reading says why the
     parser's was saved (`reason`), which changes nothing it saves."""
     entries, skills = read(raw_text)
@@ -579,17 +932,16 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
     # which the parser's clean-up fixes, would be copied by the model as is.
     text = unicodedata.normalize("NFKC", fix_symbols(raw_text))
     answered = Answered()
+    sent = _from_first_heading(text)
     try:
-        async with asyncio.timeout(MODEL_WAIT_SECONDS):
-            reading = await read_with_model(
-                _from_first_heading(text), llm, identity=identity, answered=answered
-            )
+        async with asyncio.timeout(MODEL_WAIT_SECONDS + extra_seconds(sent)):
+            reading = await read_with_model(sent, llm, identity=identity, answered=answered)
     except Exception as exc:
         # ScoutUnavailable (down, out of quota, the wrong shape), the wait
         # running out, or anything else: the parser's reading still stands.
         logger.warning("The model could not read a resume, so the parser's reading is saved: %r", exc)
         return Reading(entries, skills, reason=_failure(exc), **_replied(answered))
-    drafts, dropped = checked_drafts(with_own_wording(reading, entries), text)
+    drafts, dropped = checked_drafts(with_own_wording(with_text_names(reading, text), entries), text)
     dropped += unbacked_skills(reading, text)
     if not drafts:
         return Reading(entries, skills, reason="nothing_backed", fields_dropped=dropped, **_replied(answered))
@@ -600,9 +952,9 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
     # a skill the model left out is kept.
     beside = tools + [tool for draft in drafts for tool in draft.tools] + role_tools(reading, text)
     found = model_skills(reading, text) + [(tool, None) for tool in beside] + skills
-    return Reading(
-        tidy_drafts(drafts), skill_pairs(found), "model", fields_dropped=dropped, **_replied(answered)
-    )
+    # The model files spoken languages as skills too
+    drafts, kept_skills = with_languages(tidy_drafts(drafts), skill_pairs(found), text)
+    return Reading(drafts, kept_skills, "model", fields_dropped=dropped, **_replied(answered))
 
 
 def with_tools_split(drafts: list[DraftEntry]) -> tuple[list[DraftEntry], list[str]]:
@@ -672,9 +1024,18 @@ def with_parsers_reading(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> 
     # University" under a project) as a bullet.
     held = [_bullet_words(b) for d in drafts for b in d.bullets] + [_name_words(d) for d in drafts]
     headers = [_header_words(d) for d in drafts]
+    said = set().union(*(_said_words(d) for d in drafts))
     for entry in parsed:
+        # A section of the same heading is the same section: the model reads
+        # extra sections too since 2026-12-01
+        if entry.section is bank_section.custom and _same_heading(entry, drafts):
+            # The model's lines win: the parser's are the same text wrapped
+            # differently ("and s upervisor") more often than lines it lacks
+            continue
         twin = _twin(entry, drafts)
         if twin is None:
+            if _already_said(entry, said):
+                continue
             out.append(entry)
             held += [_bullet_words(b) for b in entry.bullets]
             continue
@@ -690,6 +1051,53 @@ def with_parsers_reading(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> 
             twin.bullets.append(bullet)
             held.append(words)
     return out
+
+
+_FIXED_SECTIONS = {"education", "experience", "projects", "leadership", "awards", "certifications", "skills",
+                   "publications", "references"}
+_COURSE_OR_SKILL_RE = re.compile(r"\b(?:course|courses|coursework|skills?)\b", re.IGNORECASE)
+
+
+def _fixed_heading(heading: str) -> bool:
+    """Whether a heading the model filed as an extra section names one the
+    bank has a place for, or References: the rules read it so
+    (`section_of`: "Relevant Coursework" is education, "Technical Skills"
+    skills), or it names courses or skills ("Related Coursework", "Skills,
+    Service, & Interests"). The model moved a school's courses and the
+    skills into such sections when first asked for extra ones (2026-12-01),
+    and they read better where they belong."""
+    return section_of(heading) in _FIXED_SECTIONS or bool(_COURSE_OR_SKILL_RE.search(heading))
+
+
+def _same_heading(entry: DraftEntry, drafts: list[DraftEntry]) -> DraftEntry | None:
+    """The model's custom section of the same heading as a parser's one,
+    case and marks aside ("OBJECTIVE:" and "Objective")."""
+    key = " ".join(_words(entry.section_name or entry.title))
+    return next((d for d in drafts if d.section is bank_section.custom
+                 and " ".join(_words(d.section_name or d.title)) == key), None)
+
+
+def _said_words(entry: DraftEntry) -> set[str]:
+    """Every word an entry holds, in any field."""
+    text = " ".join(
+        str(x) for x in (entry.title, entry.organization, entry.location, entry.degree, entry.field_of_study,
+                         entry.issuer, *entry.bullets, *entry.coursework) if x
+    )
+    return set(_words(_BROKEN_RE.sub("", text))) - _COMMON
+
+
+def _already_said(entry: DraftEntry, said: set[str]) -> bool:
+    """Whether a parser entry with no twin only repeats what the model's
+    reading already holds elsewhere (2026-12-01): three in four of its
+    words, dates and numbers aside, are in the model's entries. On the 75
+    real resumes the merge added such entries whole: a school's degree line
+    as a second school, a club role the model filed under its club, course
+    lists as certifications. An entry the model left out has words of its
+    own and is still added."""
+    words = {w for w in _said_words(entry) if w not in _DATE_WORDS and not w.isdigit()}
+    if entry.section is bank_section.custom or len(words) < 2:
+        return False
+    return len(words & said) * 4 >= len(words) * 3
 
 
 # "De- signed": a word the PDF broke at a line's end, read as two, so the
@@ -816,6 +1224,49 @@ def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
         setattr(twin, field, getattr(filled, field))
 
 
+_NAME_MARK = "[name]"
+
+
+def _from_text(value: str, text: str) -> str | None:
+    """The resume's own words for a field the seam put "[name]" in: the one
+    line part of `text` that `value` matches with each "[name]" as a word
+    ("[name] Teacher (Third Grade)" finds "Student Teacher (Third Grade)").
+    None when no part or more than one reading matches, or the field is
+    only the name: the student's name is never put back where the resume
+    has none."""
+    tokens = value.split()
+    if not any(_NAME_MARK not in t for t in tokens):
+        return None
+    word = r"[^\s\[\]]+"
+    pattern = r"\s+".join(re.escape(t).replace(re.escape(_NAME_MARK), word) for t in tokens)
+    found = {" ".join(m.group().split()) for m in re.finditer(rf"(?<![\w\[]){pattern}(?![\w\]])", text, re.IGNORECASE)}
+    return found.pop() if len(found) == 1 else None
+
+
+def with_text_names(reading: ModelReading, text: str) -> ModelReading:
+    """The model's fields that hold "[name]", each in the resume's words where
+    the text shows them (`_from_text`), 2026-12-01. The seam removes every
+    part of the student's name, even a common word, so "Student Teacher"
+    came back as "[name] Teacher" for a student whose name holds
+    "Student", and a title with a placeholder is dropped, entry and all: on
+    the 75 real resumes, whose stand-in names are such words ("Ima
+    Student", "First Last"), 183 titles came back so. A Hall at Seton Hall
+    University or a Park at College Park meets it too. A field the text
+    does not show keeps its placeholder, and is dropped as before."""
+    for entry in reading.entries:
+        for field in _TEXT_FIELDS:
+            value = getattr(entry, field)
+            if isinstance(value, str) and _NAME_MARK in value and (own := _from_text(value, text)):
+                setattr(entry, field, own)
+        for field in ("bullets", "coursework"):
+            items = getattr(entry, field) or []
+            setattr(entry, field, [
+                (_from_text(item, text) or item) if isinstance(item, str) and _NAME_MARK in item else item
+                for item in items
+            ])
+    return reading
+
+
 def with_own_wording(reading: ModelReading, parsed: list[DraftEntry]) -> ModelReading:
     """The model's bullets that hold a placeholder, each in the words of the
     parser's bullet it matches (three in four of its other words). The seam
@@ -890,7 +1341,11 @@ def _backed_fields(raw: dict, words: set[str]) -> tuple[dict, int]:
         raw[field] = kept
     dates = [raw[f] for f in ("start_month", "end_month", "award_date") if raw[f]]
     if any(date[:4] not in words for date in dates):
-        raw.update(start_month=None, end_month=None, end_kind=None, award_date=None)
+        # "Present" names no year, so it stays: for "May 20XX – Present" the
+        # model guessed a start year and the role lost its "still going"
+        # (76 fields on the real resumes, 2026-12-01)
+        going = str(raw.get("end_kind") or "").endswith("present") and not raw["end_month"]
+        raw.update(start_month=None, end_month=None, end_kind="present" if going else None, award_date=None)
         dropped += len(dates)
     if raw["gpa"] is not None and not _number_backed(raw["gpa"], words):
         raw.update(gpa=None, gpa_scale=None)

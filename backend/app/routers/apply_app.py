@@ -90,13 +90,31 @@ POST /apply-app/sign-in  SignInStart {challenge} -> 201 SignInCode {code, expire
      The website's /app-sign-in page, signed in as the student: a one-time
      code bound to the app's PKCE challenge, for 5 minutes. `paste` is true
      only for WorkIt's admins, whose page may show the code to copy.
-       403  not a student's account.
+       403  not a student's account, or a token of the app's web view (a
+            stolen web view session must not become an app session).
        429  with Retry-After: 10 sign-ins this hour already.
 POST /apply-app/session  SessionTrade {code, verifier} -> AppSession
      The app, with no session yet: a new Supabase session for the code's
-     account, once. The code goes at the first try, whatever its verifier.
+     account, once, kept as the app's (app_sessions). The code goes at the
+     first try, whatever its verifier.
        400  no code to trade: traded already, expired, or the verifier is
             not the challenge's. The app starts again.
+       503  Supabase did not make the session.
+
+The app's web view (D36; docs/auth.md, "WorkIt Auto Apply's web view"):
+POST /apply-app/web-view-code  -> 201 WebViewCode {code, expires_in}
+     The app, with its own session: a one-time code, for 60 seconds, that
+     signs its web view in to the website (/app-session#code=...).
+       401  the token's session is not one WorkIt made for the app (a web
+            view's, a browser's, or an app's from before app_sessions):
+            the app asks the student to sign in again.
+       403  not a student's account.
+       429  with Retry-After: 30 this hour already.
+POST /apply-app/web-view-session  WebViewTrade {code} -> AppSession
+     The website's /app-session route, on its server: a new Supabase
+     session for the code's account, once, kept as a web view's, which it
+     writes into the web view's cookies. Never the app's own session.
+       400  no code to trade: traded already, or past its 60 seconds.
        503  Supabase did not make the session.
 
 The Fill engine's download (W7, D3, D27; app/services/engine_builds.py has
@@ -105,14 +123,18 @@ GET  /apply-app/engine?app_version=0.1.0 -> EngineDownload
      The newest published build that fits the app's version, encrypted with
      AES-GCM under a key made for this account, this Supabase session and
      this download, for KEY_TTL (2 minutes). The app checks the signature;
-     the server never does.
+     the server never does. Only for a session WorkIt made for the app
+     (D28): the web view's traffic is not pinned, so its session, and any
+     browser's, gets nothing.
+       401  the token's session is not the app's (as /web-view-code).
        403  not a student's account, or a token with no session.
        404  no build fits this version: the app asks the student to update.
        422  an app_version that is not a version.
        503  Storage did not answer, or has no builds.json yet.
 POST /apply-app/engine-key  EngineKeyAsk {key_id, expires_at} -> EngineKey {key}
      That download's key, for the same account and session only: another
-     session's token makes another key, which opens nothing.
+     session's token makes another key, which opens nothing. 401 and 403
+     as /engine.
        410  past expires_at, or an expires_at further off than KEY_TTL.
 
 Logs name the student, the call's kind and model size, and its tokens (a
@@ -164,6 +186,8 @@ from app.schemas.apply_app import (
     UploadTaken,
     Usage,
     UsageNow,
+    WebViewCode,
+    WebViewTrade,
 )
 from app.schemas.auth import AccountType, AuthenticatedAccount
 from app.scripts import import_apply_writing
@@ -419,12 +443,53 @@ def _put(tree: dict, path: tuple, value: object, over: bool = False) -> bool:
     return True
 
 
+_bearer = HTTPBearer(auto_error=False)
+
+
+async def _token_session(credentials: HTTPAuthorizationCredentials | None) -> str | None:
+    """The Supabase session the bearer token belongs to (its `session_id`), or None. get_current_account has
+    already checked the token; this reads one more claim from it."""
+    try:
+        session = (await decode_access_token(credentials.credentials)).get("session_id") if credentials else None
+    except jwt.InvalidTokenError:
+        return None
+    return session if isinstance(session, str) and session else None
+
+
+async def _session_id(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> str:
+    """The Supabase session the token belongs to, which an engine key is made for."""
+    session = await _token_session(credentials)
+    if session is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sign in from WorkIt Auto Apply.")
+    return session
+
+
+async def _app_session(
+    account: AuthenticatedAccount = Depends(_student),
+    session_id: str = Depends(_session_id),
+    db: AsyncSession = Depends(get_session),
+) -> str:
+    """The token's session, when WorkIt made it for the app itself (D28, app_sessions). The web view's session and
+    every browser's are refused: their traffic is not pinned. A 401, not a 403: the cure is a new sign-in from the
+    app (an app signed in before app_sessions existed is on no row), and the app reads a 401 as a login to redo."""
+    if await app_sign_in.kind(db, session_id, account.id) != app_sign_in.APP:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in again from WorkIt Auto Apply.",
+                            headers={"WWW-Authenticate": "Bearer"})
+    return session_id
+
+
 @router.post("/sign-in", status_code=status.HTTP_201_CREATED)
 async def sign_in(
     body: SignInStart,
     account: AuthenticatedAccount = Depends(_student),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: AsyncSession = Depends(get_session),
 ) -> SignInCode:
+    # The web view never shows /app-sign-in (the app signs in in the default browser, D12), and a web view session
+    # read off its unpinned traffic must not become an app session, which downloads the engine.
+    session = await _token_session(credentials)
+    if session is not None and await app_sign_in.kind(db, session, account.id) == app_sign_in.WEB_VIEW:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Connect WorkIt Auto Apply from your web browser.")
     try:
         code = await app_sign_in.start(db, account.id, body.challenge, _now())
     except app_sign_in.TooMany as e:
@@ -444,19 +509,29 @@ async def app_session(body: SessionTrade, db: AsyncSession = Depends(get_session
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "WorkIt could not sign the app in. Try again.") from None
 
 
-_bearer = HTTPBearer(auto_error=False)
-
-
-async def _session_id(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> str:
-    """The Supabase session the token belongs to, which an engine key is made for. get_current_account
-    has already checked the token; this reads one more claim from it."""
+@router.post("/web-view-code", status_code=status.HTTP_201_CREATED)
+async def web_view_code(
+    account: AuthenticatedAccount = Depends(_student),
+    _app: str = Depends(_app_session),
+    db: AsyncSession = Depends(get_session),
+) -> WebViewCode:
     try:
-        session = (await decode_access_token(credentials.credentials)).get("session_id") if credentials else None
-    except jwt.InvalidTokenError:
-        session = None
-    if not isinstance(session, str) or not session:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sign in from WorkIt Auto Apply.")
-    return session
+        code = await app_sign_in.start_web_view(db, account.id, _now())
+    except app_sign_in.TooMany as e:
+        raise _refused(status.HTTP_429_TOO_MANY_REQUESTS, "WorkIt Auto Apply opened WorkIt too many times this hour. "
+                       "Try again later.", e.wait) from None
+    return WebViewCode(code=code, expires_in=int(app_sign_in.WEB_VIEW_CODE_TTL.total_seconds()))
+
+
+@router.post("/web-view-session")
+async def web_view_session(body: WebViewTrade, db: AsyncSession = Depends(get_session)) -> AppSession:
+    try:
+        return AppSession(**await app_sign_in.trade_web_view(db, body.code, _now()))
+    except app_sign_in.Over:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "That link to WorkIt is over. Open WorkIt again from WorkIt Auto Apply.") from None
+    except app_sign_in.NoSession:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "WorkIt could not sign you in. Try again.") from None
 
 
 def _engine_secret() -> str:
@@ -471,7 +546,7 @@ def _engine_secret() -> str:
 async def engine(
     app_version: str = Query(pattern=engine_builds.VERSION.pattern),
     account: AuthenticatedAccount = Depends(_student),
-    session_id: str = Depends(_session_id),
+    session_id: str = Depends(_app_session),
 ) -> EngineDownload:
     try:
         build = engine_builds.newest_fit(await engine_builds.builds(get_supabase), app_version)
@@ -491,7 +566,7 @@ async def engine(
 async def engine_key(
     body: EngineKeyAsk,
     account: AuthenticatedAccount = Depends(_student),
-    session_id: str = Depends(_session_id),
+    session_id: str = Depends(_app_session),
 ) -> EngineKey:
     now = _now().timestamp()
     if not now < body.expires_at <= now + engine_builds.KEY_TTL.total_seconds():

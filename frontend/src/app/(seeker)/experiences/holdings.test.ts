@@ -5,6 +5,7 @@ import type { BankEntry, BankResume } from "@/lib/bank-actions";
 
 import {
   ALL,
+  filterChoices,
   openingPick,
   otherVersions,
   rowMatches,
@@ -154,4 +155,28 @@ test("a skill matches by its name or its group", () => {
   assert.equal(skillMatches(figma, "fig"), true);
   assert.equal(skillMatches(figma, "design"), true);
   assert.equal(skillMatches(figma, "react"), false);
+});
+
+test("the resume filter lists All Experiences, then uploads, generated and tailored resumes", () => {
+  const built = (id: string, kind: "base" | "tailored", posting: string | null = null) =>
+    ({ id, name: `Resume ${id}`, kind, primary: false, posting }) as BankResume;
+  const choices = filterChoices([
+    built("t", "tailored", "Software Engineer Intern at Stripe"),
+    built("g", "base"),
+    { ...resume("u1", true), posting: null },
+    { ...resume("u2"), posting: null },
+  ]);
+  assert.deepEqual(
+    choices.map((c) => c.id),
+    [ALL, "u1", "u2", "g", "t"],
+  );
+  assert.equal(choices[0].label, "All Experiences");
+  // Documents' names for the kinds, and the primary marked for its badge
+  assert.equal(choices[1].meta, "Uploaded resume");
+  assert.deepEqual(
+    choices.map((c) => c.primary),
+    [false, true, false, false, false],
+  );
+  assert.equal(choices[3].meta, "Generated resume");
+  assert.equal(choices[4].meta, "Tailored for Software Engineer Intern at Stripe");
 });

@@ -4,8 +4,7 @@ import { TagIcon } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 
 import { AllFiltersBody, AllFiltersDialog, FilterSection } from "@/components/all-filters-dialog";
-import { OptionChip as Chip, SearchPicker } from "@/components/filter-controls";
-import { CompanyIcon } from "@/components/icons";
+import { OptionChip as Chip } from "@/components/filter-controls";
 import { RESUME_TYPES, type ResumeType } from "@/components/resume-list";
 import { RESUME_TYPE_ICON } from "@/components/resume-row";
 import { RESUMES_GROUP_KEY } from "@/lib/local-drafts";
@@ -36,24 +35,23 @@ export const [useResumeGroupBy, setResumeGroupBy] = storedChoice<ResumeGroupBy>(
   "none",
 );
 
-export type ResumePicks = { types: ResumeType[]; companies: string[] };
+export type ResumePicks = { types: ResumeType[] };
 
 /** All Filters for the resumes, in the shared panel
- *  (components/all-filters-dialog.tsx): Type as option chips, Company (a
- *  tailored resume's job posting's) as a search picker. `count` says how
- *  many resumes a draft shows, for "Show 6 Resumes". */
+ *  (components/all-filters-dialog.tsx): Type as option chips. `count` says
+ *  how many resumes a draft shows, for "Show 6 Resumes". No Company
+ *  (2026-12-03, the user's call): the search matches a tailored resume's
+ *  company, word by word. */
 export function ResumeAllFilters({
   open,
   onOpenChange,
   picks,
-  companies,
   count,
   onApply,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   picks: ResumePicks;
-  companies: string[];
   count: (picks: ResumePicks) => number;
   onApply: (picks: ResumePicks) => void;
 }) {
@@ -61,7 +59,6 @@ export function ResumeAllFilters({
     <AllFiltersDialog open={open} onOpenChange={onOpenChange}>
       <PanelBody
         picks={picks}
-        companies={companies}
         count={count}
         onApply={(next) => {
           onApply(next);
@@ -74,27 +71,19 @@ export function ResumeAllFilters({
 
 function PanelBody({
   picks,
-  companies,
   count,
   onApply,
 }: {
   picks: ResumePicks;
-  companies: string[];
   count: (picks: ResumePicks) => number;
   onApply: (picks: ResumePicks) => void;
 }) {
   const [draft, setDraft] = useState(picks);
-  // Bumped by Clear All: the company picker keeps its search in its own
-  // state, so it is remounted empty.
-  const [cleared, setCleared] = useState(0);
   const shown = count(draft);
 
   return (
     <AllFiltersBody
-      onClear={() => {
-        setDraft({ types: [], companies: [] });
-        setCleared((n) => n + 1);
-      }}
+      onClear={() => setDraft({ types: [] })}
       onShow={() => onApply(draft)}
       showLabel={`Show ${shown} ${shown === 1 ? "Resume" : "Resumes"}`}
     >
@@ -117,24 +106,6 @@ function PanelBody({
             {label}
           </Chip>
         ))}
-      </FilterSection>
-
-      <FilterSection Icon={CompanyIcon} label="Company">
-        {companies.length === 0 ? (
-          <p className="text-note text-ink-meta">
-            No tailored resumes yet. Each one is for a job posting at a company.
-          </p>
-        ) : (
-          <SearchPicker
-            key={`company-${cleared}`}
-            label="Companies"
-            placeholder="Search a company"
-            empty="No tailored resume for a company by that name."
-            options={companies.map((value) => ({ value, label: value, nested: false }))}
-            values={draft.companies}
-            onChange={(values) => setDraft((d) => ({ ...d, companies: values }))}
-          />
-        )}
       </FilterSection>
     </AllFiltersBody>
   );

@@ -1,7 +1,8 @@
 """
 Scored lists kept in this process, so a return visit reads the list it saw
-instead of scoring every job again: Home's three lists (KAN-425) and each
-Best Match list (KAN-915), which Load More, Back and a repeat read.
+instead of scoring every job again: Home's three lists (KAN-425), each
+Best Match list (KAN-915), which Load More, Back and a repeat read, and the
+scores of the jobs on the Tracker and the queue (SCORES).
 
 KEPT UNTIL IT GOES STALE. A result is kept under what it was made from
 (made_from): the bank's updated_at (every entry, bullet or skill change
@@ -31,7 +32,7 @@ from app.models.applications import Job_Application
 from app.models.bank import Experience_Bank
 from app.models.jobs import Job_Post
 from app.queries.jobs.filters import JobFilters
-from app.schemas.jobs import ScoredJob
+from app.schemas.jobs import Highlight, ScoredJob
 
 
 class Kept[T]:
@@ -68,6 +69,24 @@ BEST_MATCH_SECONDS = 600
 BEST_MATCH_SIZE = 32
 BEST_MATCH: Kept[list[ScoredJob]] = Kept(BEST_MATCH_SECONDS, BEST_MATCH_SIZE)
 
+
+# The Tracker's and the queue's match scores (list_applications with
+# score_for, GET .../applications?scored=true; 2026-12-03): each applicant's
+# score per job, under the bank's and the postings' change times (the first
+# two parts of made_from; a Save changes no job's score). A page then scores
+# only the jobs it has no score for yet: every read scored all of them, 2 s
+# for the desktop app's queue on that day. A job's score is its own
+# (score_jobs scores each job against the bank alone), so a job scored with a
+# few others gets the number a longer list gives it. A job the scoring left
+# out (closed since) is kept as None, so it is not asked again. A key's scores
+# go together SCORES_SECONDS after its first, as the Best Match lists do.
+# Only a job's match and its highlights are kept, never the whole ScoredJob
+# (about 5 KB each): a key changes with every posting change, so old keys
+# fill the Kept (the review, 2026-12-03).
+SCORES_SECONDS = 600
+SCORES_SIZE = 256
+Score = tuple[int, list[Highlight]]
+SCORES: Kept[dict[str, Score | None]] = Kept(SCORES_SECONDS, SCORES_SIZE)
 
 async def made_from(db: AsyncSession, applicant_id: uuid.UUID) -> tuple:
     """What a kept result was made from, read in one query: the bank's

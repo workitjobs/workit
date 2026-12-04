@@ -77,12 +77,46 @@ BY_HAND = (
          "https://github.com/tokotype/PlusJakartaSans", "PlusJakartaSans-LICENSE.txt",
          "The connect screen's heading (its Latin subset, KAN-934). Copy LICENSE from "
          "window/node_modules/@fontsource-variable/plus-jakarta-sans."),
+    Hand("Figtree", "SIL Open Font License 1.1 (c) 2022 The Figtree Project Authors",
+         "https://github.com/erikdkennedy/figtree", "Figtree-LICENSE.txt",
+         "The top bar's product name, the face WorkIt's wordmark is drawn in (its Latin subset). Copy LICENSE from "
+         "window/node_modules/@fontsource-variable/figtree."),
     Hand("React", "MIT (c) Meta Platforms, Inc. and affiliates", "https://react.dev/", "React-LICENSE.txt",
-         "The student page: react, react-dom and scheduler. Copy LICENSE from window/node_modules/react."),
+         "The student page: react, react-dom, scheduler and use-sync-external-store (Base UI's). Copy LICENSE from "
+         "window/node_modules/react."),
     Hand("Phosphor Icons", "MIT (c) 2020 Phosphor Icons", "https://phosphoricons.com/", "Phosphor-LICENSE.txt",
          "The student page's icons. Copy LICENSE from window/node_modules/@phosphor-icons/react."),
     Hand("Tailwind CSS", "MIT (c) Tailwind Labs, Inc.", "https://tailwindcss.com/", "Tailwind-LICENSE.txt",
          "The student page's base styles. Copy LICENSE from window/node_modules/tailwindcss."),
+    # The UI the student page shares with the website (frontend/src/shared-ui, KAN-944) brings these with it.
+    Hand("clsx", "MIT (c) Luke Edwards", "https://github.com/lukeed/clsx", "clsx-LICENSE.txt",
+         "The shared UI's class helper (cn.ts). Copy license from window/node_modules/clsx."),
+    Hand("tailwind-merge", "MIT (c) 2021 Dany Castillo", "https://github.com/dcastil/tailwind-merge",
+         "tailwind-merge-LICENSE.txt",
+         "The shared UI's class helper (cn.ts). Copy LICENSE.md from window/node_modules/tailwind-merge."),
+    Hand("Base UI", "MIT (c) 2019 Material-UI SAS", "https://base-ui.com/", "BaseUI-LICENSE.txt",
+         "The shared UI's controls (@base-ui/react and @base-ui/utils). Copy LICENSE from "
+         "window/node_modules/@base-ui/react."),
+    Hand("Floating UI", "MIT (c) 2021-present Floating UI contributors", "https://floating-ui.com/",
+         "FloatingUI-LICENSE.txt",
+         "Base UI's placement of menus and tooltips (@floating-ui/core, dom, react-dom and utils). Copy LICENSE from "
+         "window/node_modules/@floating-ui/dom."),
+    Hand("Reselect", "MIT (c) 2015-2018 Reselect Contributors", "https://github.com/reduxjs/reselect",
+         "reselect-LICENSE.txt", "Used by Base UI. Copy LICENSE from window/node_modules/reselect."),
+    Hand("class-variance-authority", "Apache-2.0 (c) Joe Bell", "https://github.com/joe-bell/cva",
+         "class-variance-authority-LICENSE.txt",
+         "The shared UI's Button and chip variants. Copy LICENSE from window/node_modules/class-variance-authority."),
+    Hand("date-fns", "MIT (c) 2021 Sasha Koss and Lesha Koss", "https://github.com/date-fns/date-fns",
+         "date-fns-LICENSE.txt",
+         "The shared top bar's bell: each notification's age (\"5 minutes ago\"). Copy LICENSE.md from "
+         "window/node_modules/date-fns."),
+    Hand("tw-animate-css", "MIT (c) 2025 Wombosvideo", "https://github.com/Wombosvideo/tw-animate-css",
+         "tw-animate-css-LICENSE.txt",
+         "The shared UI's enter and leave animations, in the page's styles. Copy LICENSE from "
+         "window/node_modules/tw-animate-css."),
+    Hand("shadcn/ui", "MIT (c) 2023 shadcn", "https://ui.shadcn.com/", "shadcn-LICENSE.txt",
+         "The shared UI's shadcn parts and their variants (shadcn/tailwind.css), in the page. Copy LICENSE.md from "
+         "window/node_modules/shadcn."),
 )
 
 

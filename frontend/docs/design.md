@@ -154,7 +154,8 @@ open choices (Settled choices, near the end).
   Home's numbers, Activity's and an application's Open and Days Since;
   `on` sets only its fill, by what it stands on, KAN-828),
   `components/ui/tip.tsx` (a tooltip for any control), `components/side-nav.tsx`
-  (a page's menu of its parts: Settings, Application Info),
+  (a page's menu of its parts: Settings, Application Info, and Experiences,
+  whose items carry a count),
   `profile/section-action.tsx` (a card's own action, a bare glyph with a
   tooltip), `components/selection-bar.tsx` (a table's picked rows: the
   row's `PickBox` and the bar of actions over the filters, after
@@ -591,8 +592,6 @@ Found by the design audit of 2026-11-03. Its tickets sit under Epic
 KAN-553 (KAN-554 to KAN-582), and each one removes its line here when it
 lands. These have no ticket of their own yet:
 
-- The Experiences page's group marks are `text-brand`
-  (`experiences/bank-screen.tsx`), against the icon rule's settled choice.
 - Up Next's Resume cell is a hand-built bordered pill that acts, and the
   row's status is a hand-built text button (`auto-apply/queue-table.tsx`).
   The Resume cell becomes a `Button` (`outline`, `sm`) and the status the
@@ -889,11 +888,11 @@ file's:
   and an ink square marks each crossing (`auth-frame.css`). From lg up the
   frame is two halves: the form in the left one (the grid's cell is its
   card), and in the right one the home hero's four cells two by two
-  (`PipelineQuad` in `(home-new)/hero-pipeline.tsx`), each at its width on
+  (`PipelineQuad` in `(landing)/hero-pipeline.tsx`), each at its width on
   the home page, playing the hero's loop. Below lg there are no lines and
   no scene. The top row sits above the scene (`z-10` on `GridFrame`'s
   bar): its hairline hangs 1px below the bar, on the scene's top edge, and
-  the scene's `.home-new` white painted over it across the two right-hand
+  the scene's `.landing` white painted over it across the two right-hand
   cells (2026-11-22). It replaced a grey card with a border and a shadow over a
   violet skyline, deleted with the Connect page's move (KAN-934,
   2026-11-30).
@@ -939,13 +938,11 @@ file's:
   from Sign In to Forgot Password the frame and the scene stay and only
   the new rows rise. /login and /signup have a layout each, so going
   between those two plays it again.
-- **It loads the redesigned home page's stylesheet**
-  (`app/(home-new)/landing.css`, the page at `/new`, for the button, the
-  pair's face, the pipeline and the entrance's keyframes), and takes its
-  scene, button shape and sign-in pair from that folder too: the current
-  home page's `(landing)` has none of them (2026-11-30). The scene's
-  wrapper is `.home-new`, the class that stylesheet's page rules are
-  scoped to. **Still open:**
+- **It loads the home page's stylesheet** (`app/(landing)/landing.css`,
+  for the button, the pair's face, the pipeline and the entrance's
+  keyframes), and takes its scene, button shape and sign-in pair from that
+  folder too. The scene's wrapper is `.landing`, the class that
+  stylesheet's page rules are scoped to. **Still open:**
   move those shared rules to a file of their own, so an auth screen does
   not load the whole marketing sheet.
 - **Still open:** Title Case ("Welcome Back", the app's rule) or sentence
@@ -1045,12 +1042,38 @@ application page (and the archived board), and the Calendar alike. A stage
 in the Status filter (its dropdown and All Filters, KAN-282; chips until
 then) leads with its stage's glyph in the stage's text colour, not a
 coloured dot, so the stage reads by shape too (KAN-256); on the board the stage tints the
-column panel, never the cards inside it. A dated entry wears one stage by its kind (`KIND_STAGE` there): an
+column panel, never the cards inside it. **The same holds wherever a status
+or a match band is offered or named** (2026-12-03): a dropdown's option
+(`FacetOption.iconClassName`), an All Filters chip (`OptionChip`'s
+`iconClassName`, `shared-ui/filter-controls.tsx`; until then it took no
+colour, so All Filters drew every stage's glyph in ink beside a coloured
+dropdown) and a group heading (`GroupHeadingRow`'s `Icon`), on the
+Tracker, the website's Auto Apply and WorkIt Auto Apply alike. The glyph
+carries the colour and the label stays ink: amber or green words at 13px
+fail 4.5:1, and colour is never the only cue. A picked chip takes the
+brand's tint as every chip does; its glyph keeps its colour. Auto Apply's
+Posting Closed is ink, never red: red is Rejected and Fill Failed. A dated entry wears one stage by its kind (`KIND_STAGE` there): an
 interview is Interviewing's amber, an offer Offer's green, a deadline Saved's
 grey, the applied date and a follow-up Applied's violet. The three views also
 say the same thing about an application (the grid and list, and the board
 when it returns): its role, company, date and match
 score (KAN-256). There is no progress bar; it only restated the stage.
+
+**A kind is not a status, so it takes no colour** (2026-12-03). A status
+names where something stands and changes (a stage); a kind names what
+something is and never changes (a resume's type: Uploaded, Generated,
+Tailored). A kind is its grey glyph and its word, as Documents' Type
+column and grid card draw it (`TypeLabel` in `components/resume-row.tsx`).
+Coloured, it borrows a stage's or a match band's hue and says something
+that did not happen: amber reads as Interviewing, green as an offer. The
+resume types wore three tints until 2026-11-10, which read as statuses
+and made the grid loud; the user asked for them back on 2026-12-03, and
+the grid card's review settled it. On a resume, the honest coloured status
+is its job's stage, as Cover Letters shows a letter's; the Resumes tab
+does not read it yet. **On a card, the part that can shrink is the least
+useful one**: Documents' grid card put its type, its company and its day
+on one line, the company shrank first, and at 500px it was gone; each now
+has its own line.
 
 A match score is red, orange, yellow or green (KAN-518), in four bands
 (2026-11-10): Weak (under 40) red, Fair (40 to 64) orange, Good (65 to 79)
@@ -1063,7 +1086,14 @@ drawn twice. The four `--color-match-*` tokens in `globals.css` are read only
 through `matchColor()` in `lib/match.ts`: the Applications match badge, the
 job page's match rail, Tailor's ring and the company Dashboard's match bar.
 They paint strokes and bars, never text; the tier words stay ink-muted, with
-no dot before them, since the ring beside them already carries the colour. A
+no dot before them, since the ring beside them already carries the colour.
+**Where a filter or a heading names a band rather than a score** (the Match
+filter's dropdown, All Filters' Match chips, Group By Match's headings), its
+glyph is the badge's ring filled to the band's middle, Excellent 90, Good
+72, Fair 52, Weak 20, and Not Scored the empty ring (`MATCH_BAND_GLYPH`,
+`shared-ui/match-badge.tsx`; the user's call, 2026-12-03): a dot in the
+band's colour said less than the ring every score already wears, which reads
+by how full it is as well as by its colour. A
 magenta ramp held these tokens until KAN-518, so a score would share no hue
 with a stage. A pink ring said nothing about the fit, so the score now shares
 green and red with the Offer and Rejected stages, and its shape, a ring or a
@@ -1261,7 +1291,9 @@ which is about three times the size.
 
 **The match score pill takes the button edge** (`border-surface`,
 2026-11-09): it opens a modal that explains the score, so `MatchBadge` is
-edged as a button is.
+edged as a button is. Its ring is `MatchGlyph` (same file), which the
+marketing home page also draws on its lit glass tiles, in the same
+colours.
 
 **Rules meet in a T, never a "+"** (2026-11-03). Where a column's edge meets a
 row's rule, one of them stops at the other. The rail's logo header has no
@@ -1890,7 +1922,9 @@ focus, invalid and disabled instead, since it has no hover look. A change
 that adds or alters a state edits the kit row in the same change.
 
 Tailwind v4 is configured entirely in `src/app/globals.css` via `@theme static`
-— there is no `tailwind.config.js`. Add design tokens there. The file also
+— there is no `tailwind.config.js`. The design tokens are in
+`src/shared-ui/tokens.css`, which `globals.css` imports and WorkIt Auto Apply's
+window imports too (KAN-944): add design tokens there. The file also
 records two open questions for whoever owns the mockups: the login and app
 screens disagree about which hex is a page and which is a card, and the board's
 grey "Applied" chip may or may not be a second chip token.

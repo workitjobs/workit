@@ -70,7 +70,11 @@ Re-encoding also:
   Supabase's CDN cache by URL. If the commit fails, the new file is deleted.
   If deleting the old file fails, it is logged and orphaned; no data is lost.
 - **Read** (`GET`): returns a signed URL valid for one hour — the access
-  token's lifetime — or `null`, and the frontend draws initials.
+  token's lifetime — or `null`, and the frontend draws initials. The API
+  gives the same URL for a stored path for 50 minutes
+  (`SIGNED_URL_KEEP_SECONDS`, per process, 2026-12-03), so every URL it hands
+  out has 10 minutes or more left: signing on every read took up to 1.1 s,
+  and each new URL made the browser download the same photo again.
 - **Delete** (`DELETE`): clear the column, commit, then remove the file.
 - **Account deletion**: the profile row cascades from `auth.users`, but
   Storage objects do not. Nothing cleans up `Avatar/<id>/` yet — the same gap

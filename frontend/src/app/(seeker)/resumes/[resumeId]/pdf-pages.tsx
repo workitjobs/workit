@@ -110,16 +110,28 @@ let pdfjsLoading: Promise<typeof import("pdfjs-dist")> | null = null;
  * the app's Cloudflare Worker loads whole each time a new copy of it starts.
  * The bundler reads `typeof window` as a constant, so the server build drops
  * the branch and the library with it.
+ *
+ * TWO BUILDS. The modern build calls `Promise.withResolvers` (Safari 17.4)
+ * with no fallback, in the page and in its worker, so on an older WebKit it
+ * shows no page at all. A web view is such a browser: WorkIt Auto Apply's
+ * window runs the WebKit that came with macOS, which Safari's updates never
+ * change (macOS 14.0 to 14.3, and very likely macOS 13, are older than
+ * 17.4). Those get pdf.js's `legacy`
+ * build, which carries its own polyfills in both files. Every other browser
+ * keeps the modern build, which is smaller, and never downloads the legacy
+ * one: each is a chunk of its own.
  */
 export function loadPdfjs() {
   if (typeof window === "undefined") {
     return Promise.reject(new Error("pdf.js runs in the browser only"));
   }
-  pdfjsLoading ??= import("pdfjs-dist").then(
+  const modern = typeof Promise.withResolvers === "function";
+  pdfjsLoading ??= (modern ? import("pdfjs-dist") : import("pdfjs-dist/legacy/build/pdf.mjs")).then(
     (pdfjs) => {
-      pdfjs.GlobalWorkerOptions.workerSrc ||= new URL(
-        "pdfjs-dist/build/pdf.worker.min.mjs",
-        import.meta.url,
+      pdfjs.GlobalWorkerOptions.workerSrc ||= (
+        modern
+          ? new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url)
+          : new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url)
       ).toString();
       return pdfjs;
     },

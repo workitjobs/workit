@@ -1,7 +1,7 @@
 import { ArrowRightIcon } from "@phosphor-icons/react/ssr";
 import type { ReactNode } from "react";
 
-import { BUTTON_SHAPE, BUTTON_SIZES } from "@/app/(home-new)/buttons";
+import { BUTTON_SHAPE, BUTTON_SIZES } from "@/app/(landing)/buttons";
 import { cn } from "@/lib/cn";
 
 /**

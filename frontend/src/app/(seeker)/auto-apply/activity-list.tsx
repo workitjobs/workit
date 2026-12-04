@@ -7,7 +7,7 @@ import {
 } from "@phosphor-icons/react/ssr";
 import { LightningRoundedIcon } from "@/components/custom-icons";
 import { frozenFill, rowFill } from "@/components/fill-page";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import type { ComponentType, ReactNode } from "react";
 
 import { ClickableRow } from "@/components/clickable-row";

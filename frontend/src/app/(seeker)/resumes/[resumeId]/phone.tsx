@@ -10,7 +10,7 @@ import {
   StackIcon,
   XIcon,
 } from "@phosphor-icons/react/ssr";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import {
   useEffect,
   useRef,

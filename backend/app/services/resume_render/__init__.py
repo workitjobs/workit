@@ -21,11 +21,14 @@ Stdlib only: scripts/fetch_tectonic.py imports this before Vercel's build has
 installed anything. The rules are in CLAUDE.md beside this file.
 '''
 
+import hashlib
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import threading
+from collections import OrderedDict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -477,11 +480,43 @@ def render(
     student keeps or sends.
     '''
     printed: dict[str, str] = {}
-    rendered = compile_document(
-        _document(view, identity, template, page, marks=True, printed=printed), bookmarks=bookmarks
-    )
+    rendered = _compiled(_document(view, identity, template, page, marks=True, printed=printed), bookmarks)
     boxes = tuple(replace(b, text=printed.get(f"{b.item_id}.{b.kind}", "")) for b in rendered.boxes)
     return replace(rendered, boxes=boxes, wrapped_line=page.wrapped_line)
+
+
+# The newest compiles, kept by their whole TeX source and `bookmarks`
+# (2026-12-03): the same source compiles to the same pages, so a source
+# compiled before is answered from memory. Documents' grid drew every card's
+# first page with a compile on each visit, two at a time, and took more than
+# 9 s on production that day; Download, the editor's first page and an edit
+# undone ask again for what was drawn before. A `Rendered` is frozen, so a
+# kept one is shared as it is. Per process; about 100 KB a compile.
+COMPILED_SIZE = 64
+_kept_compiles: OrderedDict[str, Rendered] = OrderedDict()
+_kept_lock = threading.Lock()
+
+
+def _compiled(tex: str, bookmarks: bool) -> Rendered:
+    key = hashlib.sha256(f"{int(bookmarks)}:{tex}".encode()).hexdigest()
+    with _kept_lock:
+        kept = _kept_compiles.get(key)
+        if kept is not None:
+            _kept_compiles.move_to_end(key)
+            return kept
+    rendered = compile_document(tex, bookmarks=bookmarks)
+    with _kept_lock:
+        _kept_compiles[key] = rendered
+        _kept_compiles.move_to_end(key)
+        while len(_kept_compiles) > COMPILED_SIZE:
+            _kept_compiles.popitem(last=False)
+    return rendered
+
+
+def forget_compiles() -> None:
+    """Drop every kept compile (for tests)."""
+    with _kept_lock:
+        _kept_compiles.clear()
 
 
 def latex(view, identity: HeaderIdentity, template: str, page: PageSettings = DEFAULT_PAGE) -> str:

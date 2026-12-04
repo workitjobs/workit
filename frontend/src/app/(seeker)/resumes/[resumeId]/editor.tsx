@@ -22,6 +22,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { GrowTextarea } from "@/components/grow-textarea";
 import { CloseIcon, PencilIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { ASK_SCOUT_LIVE } from "@/components/scout/scout-buttons";
 import { closeScout, setScoutOpen, useScout } from "@/components/scout/scout-store";
@@ -344,6 +345,10 @@ const DOT_LEFT = 7.35;
 const DOT_OVER = 0.266;
 const DOT_SIZE = 0.273;
 
+/** A line's field. `field-sizing-content` grows a wrapping line's textarea,
+ *  and `overflow-hidden` hides what does not show: where the browser lacks the
+ *  property (Safari before 26.2) that textarea is `GrowTextarea`, which fits
+ *  it by script, or it would show one row of a line that wraps to three. */
 const FIELD = "resize-none overflow-hidden outline-none field-sizing-content";
 
 /** Lines that wrap: typed in a field as wide as the text column. A
@@ -2428,7 +2433,7 @@ export function Editor({
     };
     return ringed(
       look,
-      WRAPS.has(target.kind) ? <textarea {...text} rows={1} /> : <input {...text} />,
+      WRAPS.has(target.kind) ? <GrowTextarea {...text} rows={1} /> : <input {...text} />,
     );
   }
 

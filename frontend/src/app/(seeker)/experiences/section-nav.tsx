@@ -11,13 +11,21 @@ import { SECTION_ICONS, type SectionMarkId } from "./section-icons";
  *  browser with no `scrollend`, which parks it as the glide ends. */
 const GLIDE_MS = 1500;
 
+/** Where a jump lands a section's card (`scroll-margin-top`): under the
+ *  section links' 64px, or, beside the side menu, under the held toolbar
+ *  (`--bank-bar`, measured in ./bank-screen.tsx) with the 16px the cards
+ *  stand below it at rest. A card added to the page takes it, with an `id`
+ *  of `section-<id>`. */
+export const CARD_SCROLL = "scroll-mt-16 @4xl/main:scroll-mt-[calc(var(--bank-bar)+1rem)]";
+
 /**
- * The bank's sections as one row of links (KAN-349): a click glides the page
- * to that section's card, and the link of the section in view is lit, so a
- * student with a long bank can jump from Education to Skills and see where
- * they are. Each link carries how many items the section shows under the
- * current resume pick. Every section has its link, an empty one with a
- * muted 0 (KAN-814), since every section has its card.
+ * The bank's sections as one row of links (KAN-349), where the page is too
+ * narrow for the side menu (under @4xl/main, ./bank-screen.tsx): a click
+ * glides the page to that section's card, and the link of the section in
+ * view is lit (`useSectionSpy`, below, which the side menu uses too). Each
+ * link carries how many items the section shows under the current resume
+ * pick. Every section has its link, an empty one with a muted 0 (KAN-814),
+ * since every section has its card.
  *
  * It sticks to the top of the shell's <main>, the one thing that scrolls,
  * drawn as the Jobs page's FeedHeader is: the panel's white across the
@@ -30,67 +38,38 @@ const GLIDE_MS = 1500;
  * changes: where the links do not fit, the row scrolls sideways, fades at the
  * end with more links past it, and keeps the lit link in view. The links
  * look like the design kit's index (a brand tint on the current one), the
- * way the left panel marks where you are.
- *
- * The lit section is the last one whose top has reached the view's top
- * third, or the last section once the page is at its foot, since a short
- * Skills card never reaches the top. A click lights its link at once and
- * holds it through the glide and until the student scrolls on: lit by the
- * scroll, the links in between flickered, and a click on Certifications,
- * whose card cannot reach the top, ended with Skills lit.
+ * way the left panel marks where you are; their glyphs are grey but the lit
+ * one's (docs/design.md, an icon's colour says its job).
  */
 export function SectionNav({
   sections,
+  className,
 }: {
   /** `mark` is the icon, when `id` is not a fixed section's: a custom
    *  section's id is its own (KAN-498). */
   sections: readonly { id: string; label: string; count: number; mark?: SectionMarkId }[];
+  className?: string;
 }) {
   const navRef = useRef<HTMLElement>(null);
   const rowRef = useRef<HTMLUListElement>(null);
-  const [current, setCurrent] = useState<string>(sections[0]?.id);
+  const { current, jump: glide } = useSectionSpy(sections.map((s) => s.id));
   const [stuck, setStuck] = useState(false);
   // Whether links run past the row's start or end, which then fades out.
   const [more, setMore] = useState({ start: false, end: false });
-  // The clicked section, lit whatever the scroll says: `at` is null while
-  // the glide runs, then where it ended, until the page moves from there.
-  const held = useRef<{ id: string; at: number | null } | null>(null);
-  // Stops waiting for the last click's glide to end.
-  const stopWaiting = useRef(() => {});
-  const ids = sections.map((s) => s.id).join(",");
 
   useEffect(() => {
     const nav = navRef.current;
     const scroller = nav?.closest("main");
     if (!nav || !scroller) return;
-
     const check = () => {
       // Measured from inside the <main>'s border, where a sticky top counts from.
       const top = scroller.getBoundingClientRect().top + scroller.clientTop;
       setStuck(scroller.scrollTop > 0 && nav.getBoundingClientRect().top - top <= 0.5);
-      if (held.current) {
-        const { id, at } = held.current;
-        if (at === null || Math.abs(scroller.scrollTop - at) <= 2) return setCurrent(id);
-        held.current = null;
-      }
-      const list = ids.split(",");
-      const atFoot = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
-      let lit = list[0];
-      for (const id of list) {
-        const card = document.getElementById(`section-${id}`);
-        if (!card) continue;
-        // A card counts once its top is in the view's top third, or where a
-        // jump lands it (its scroll margin, with 1px of slack) if lower.
-        const landing = top + parseFloat(getComputedStyle(card).scrollMarginTop) + 1;
-        const line = Math.max(landing, top + scroller.clientHeight / 3);
-        if (card.getBoundingClientRect().top <= line) lit = id;
-      }
-      setCurrent(atFoot && scroller.scrollTop > 0 ? list[list.length - 1] : lit);
     };
     check();
     scroller.addEventListener("scroll", check, { passive: true });
     return () => scroller.removeEventListener("scroll", check);
-  }, [ids]);
+  }, []);
 
   useEffect(() => {
     const row = rowRef.current;
@@ -123,26 +102,7 @@ export function SectionNav({
   }, [current]);
 
   function jump(event: MouseEvent<HTMLAnchorElement>, id: string) {
-    const card = document.getElementById(`section-${id}`);
-    const scroller = navRef.current?.closest("main");
-    if (!card || !scroller) return;
-    event.preventDefault();
-    stopWaiting.current();
-    setCurrent(id);
-    held.current = { id, at: null };
-    const park = () => {
-      stopWaiting.current();
-      if (held.current?.id === id) held.current.at = scroller.scrollTop;
-    };
-    const timer = setTimeout(park, GLIDE_MS);
-    scroller.addEventListener("scrollend", park);
-    stopWaiting.current = () => {
-      clearTimeout(timer);
-      scroller.removeEventListener("scrollend", park);
-      stopWaiting.current = () => {};
-    };
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    card.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    if (glide(id)) event.preventDefault();
   }
 
   return (
@@ -155,6 +115,7 @@ export function SectionNav({
         "after:bg-border-subtle after:absolute after:inset-x-0 after:bottom-0 after:h-px after:opacity-0 after:transition-opacity after:duration-200 data-stuck:after:opacity-100",
         SEEKER_BLEED,
         SEEKER_GUTTER,
+        className,
       )}
     >
       <ul
@@ -183,7 +144,9 @@ export function SectionNav({
                   lit ? "bg-brand-tint text-brand" : "text-ink-meta hover:bg-hover hover:text-ink",
                 )}
               >
-                <Glyph aria-hidden className={cn("size-4", !lit && !empty && "text-brand")} />
+                {/* Grey, as the side menu's glyphs are: brand only on the lit
+                    link (docs/design.md, an icon's colour says its job) */}
+                <Glyph aria-hidden className="size-4" />
                 {label}
                 <span className={cn("font-normal tabular-nums", empty && "text-ink-meta")}>
                   {count}
@@ -204,4 +167,82 @@ function fade({ start, end }: { start: boolean; end: boolean }) {
   const from = start ? "transparent, black 32px" : "black";
   const to = end ? "black calc(100% - 32px), transparent" : "black";
   return `linear-gradient(to right, ${from}, ${to})`;
+}
+
+/**
+ * Which section the student is on, and a glide to another (KAN-349): the
+ * horizontal row above (`SectionNav`) and the side menu (bank-screen.tsx)
+ * both light the section the page is on with it.
+ *
+ * The lit section is the last one whose top has reached the view's top
+ * third, or the last section once the page is at its foot, since a short
+ * Skills card never reaches the top. A jump lights its section at once and
+ * holds it through the glide and until the student scrolls on: lit by the
+ * scroll, the sections in between flickered, and a jump to Certifications,
+ * whose card cannot reach the top, ended with Skills lit.
+ */
+export function useSectionSpy(ids: readonly string[]) {
+  const [current, setCurrent] = useState<string | undefined>(ids[0]);
+  // The jumped-to section, lit whatever the scroll says: `at` is null while
+  // the glide runs, then where it ended, until the page moves from there.
+  const held = useRef<{ id: string; at: number | null } | null>(null);
+  // Stops waiting for the last jump's glide to end.
+  const stopWaiting = useRef(() => {});
+  const key = ids.join(",");
+
+  useEffect(() => {
+    // The shell's <main>, the one thing that scrolls.
+    const scroller = document.getElementById("content");
+    if (!scroller) return;
+    const check = () => {
+      const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+      if (held.current) {
+        const { id, at } = held.current;
+        if (at === null || Math.abs(scroller.scrollTop - at) <= 2) return setCurrent(id);
+        held.current = null;
+      }
+      const list = key.split(",");
+      const atFoot = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+      let lit = list[0];
+      for (const id of list) {
+        const card = document.getElementById(`section-${id}`);
+        if (!card) continue;
+        // A card counts once its top is in the view's top third, or where a
+        // jump lands it (its scroll margin, with 1px of slack) if lower.
+        const landing = top + parseFloat(getComputedStyle(card).scrollMarginTop) + 1;
+        const line = Math.max(landing, top + scroller.clientHeight / 3);
+        if (card.getBoundingClientRect().top <= line) lit = id;
+      }
+      setCurrent(atFoot && scroller.scrollTop > 0 ? list[list.length - 1] : lit);
+    };
+    check();
+    scroller.addEventListener("scroll", check, { passive: true });
+    return () => scroller.removeEventListener("scroll", check);
+  }, [key]);
+
+  /** Glides to a section's card; false when it is not on the page. */
+  function jump(id: string): boolean {
+    const card = document.getElementById(`section-${id}`);
+    const scroller = document.getElementById("content");
+    if (!card || !scroller) return false;
+    stopWaiting.current();
+    setCurrent(id);
+    held.current = { id, at: null };
+    const park = () => {
+      stopWaiting.current();
+      if (held.current?.id === id) held.current.at = scroller.scrollTop;
+    };
+    const timer = setTimeout(park, GLIDE_MS);
+    scroller.addEventListener("scrollend", park);
+    stopWaiting.current = () => {
+      clearTimeout(timer);
+      scroller.removeEventListener("scrollend", park);
+      stopWaiting.current = () => {};
+    };
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    return true;
+  }
+
+  return { current, jump };
 }

@@ -1,6 +1,6 @@
 // The one card the student acts on: the to-do at the top of the pile.
 import { ArrowSquareOutIcon, CaretDownIcon, CheckIcon, CursorClickIcon, InfoIcon, UploadSimpleIcon, WarningIcon } from "@phosphor-icons/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, type RefObject, use, useEffect, useRef, useState } from "react";
 
 import type { App, Bridge, Upload } from "./bridge.ts";
 import { Report } from "./report.tsx";
@@ -93,7 +93,60 @@ function Body(props: Props) {
   }
 }
 
-const Title = ({ children }: { children: ReactNode }) => <h2 className="text-title">{children}</h2>;
+// True while the focus is in the to-do card (app.tsx's Home keeps it). A title that mounts while it is true, with the
+// focus fallen to the page because the button that had it went with the step, takes the focus: a keyboard user goes on
+// from the next step (the next question, the next to-do), not from the top of the page.
+export const FocusFollows = createContext<RefObject<boolean> | null>(null);
+
+function Title({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  const follows = use(FocusFollows);
+  useEffect(() => {
+    if (follows?.current && (!document.activeElement || document.activeElement === document.body)) ref.current?.focus();
+  }, [follows]);
+  return (
+    <h2 ref={ref} tabIndex={-1} className="text-title outline-none">
+      {children}
+    </h2>
+  );
+}
+
+// A card's press: which one is running (its button says so, "Saving…"), and why the last one was refused. The refusal
+// shows under the buttons that made it (`Refused`), where the eye already is; one that comes back once its card has
+// gone goes to the window's toast, so none is lost. `keep`: the press waits on Apply's next state (an answer saved, a
+// form submitting), so it stays running once it is answered, until that state takes the card or its step away.
+function usePress(fail: (message: string) => void) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  const press = async (what: string, act: () => Promise<unknown>, keep = true) => {
+    setBusy(what);
+    setError("");
+    try {
+      await act();
+      if (!keep && here.current) setBusy("");
+      return true;
+    } catch (e) {
+      const message = (e as Error).message;
+      if (here.current) (setError(message), setBusy(""));
+      else fail(message);
+      return false;
+    }
+  };
+  return { busy, error, setError, press };
+}
+
+const Refused = ({ error }: { error: string }) =>
+  error ? (
+    <p role="alert" className="mt-2 text-detail text-danger">
+      {error}
+    </p>
+  ) : null;
+
 const Note = ({ children }: { children: ReactNode }) => <p className="mt-3 text-detail text-ink-meta">{children}</p>;
 
 const IN_CHROME = "Open in Chrome";
@@ -105,7 +158,6 @@ const FixHere = ({ job, look, tone, label = "Fix here" }: Props & { tone: "prima
     <CursorClickIcon className="size-4" /> {label}
   </Button>
 );
-const show = ({ job, bridge, fail }: Props) => job.worker !== undefined && bridge.open(job.worker).catch((e) => fail(e.message));
 
 // The student's way into a form held for them: Fix here, in this window (KAN-855), or its Chrome window. A sign-in wants
 // Chrome first (its saved passwords, Google's own page), and a captcha takes no relayed click, so it is Chrome's only.
@@ -114,9 +166,15 @@ const show = ({ job, bridge, fail }: Props) => job.worker !== undefined && bridg
 type Chrome = { chrome?: "first" | "only" };
 function OpenForm({ label, chrome, ...props }: Props & Chrome & { label: string }) {
   const [opened, setOpened] = useState(false);
+  const { busy, error, press } = usePress(props.fail);
   const here = chrome !== "only" && canLook(props);
+  const { job, bridge } = props;
+  const open = () => {
+    setOpened(true);
+    if (job.worker !== undefined) press("open", () => bridge.open(job.worker!), false).then((ok) => ok || setOpened(false));
+  };
   const inChrome = (
-    <Button tone={here && !chrome ? "secondary" : "primary"} size="lg" onClick={() => (setOpened(true), show(props))}>
+    <Button tone={here && !chrome ? "secondary" : "primary"} size="lg" disabled={!!busy} onClick={open}>
       {here && !chrome ? IN_CHROME : label}
       <ArrowSquareOutIcon className="size-4" />
     </Button>
@@ -128,6 +186,7 @@ function OpenForm({ label, chrome, ...props }: Props & Chrome & { label: string 
         {here && <FixHere tone={chrome ? "secondary" : "primary"} {...props} />}
         {!chrome && inChrome}
       </div>
+      <Refused error={error} />
       {opened && (
         <p role="status" className="mt-3 animate-pulse text-ink-meta">
           {WAITING_IN_CHROME}
@@ -156,18 +215,15 @@ export const ENTERING_CODE = "Entering the code and submitting. We'll mark it ap
 function EnterCode({ job, bridge, fail }: Props) {
   const s = job.source;
   const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false);
-  if (s.coding || (sent && !s.code_said))
+  const { busy, error, press } = usePress(fail);
+  if (s.coding || (busy && !s.code_said))
     return (
       <p role="status" className="mt-5 animate-pulse font-medium text-ink-muted">
         {ENTERING_CODE}
       </p>
     );
   const given = code.replace(/\s+/g, "");
-  const send = () => {
-    setSent(true);
-    bridge.code(`tile-${job.worker}`, given).catch((e: Error) => (setSent(false), fail(e.message)));
-  };
+  const send = () => press("send", () => bridge.code(`tile-${job.worker}`, given));
   return (
     <form className="mt-5" onSubmit={(e) => (e.preventDefault(), given && send())}>
       <label htmlFor={`code-${job.key}`} className="font-medium">
@@ -185,6 +241,7 @@ function EnterCode({ job, bridge, fail }: Props) {
           Submit with this code
         </Button>
       </div>
+      <Refused error={error} />
     </form>
   );
 }
@@ -211,23 +268,17 @@ export const uploads = (files: FileList | null) => Promise.all([...(files ?? [])
 const pickClass = "hover:border-brand hover:bg-brand-tint hover:text-brand-ink";
 const picked = "border-brand bg-brand-tint text-brand-ink";
 
+// A choice is picked, then saved: a click (or 1 to 9) picks, Save (or Enter) sends. Nothing goes on one click, since an
+// answer goes into every application that asks, and a slip of the mouse would send the wrong one.
 function Ask(props: Props & { asked: Asked; answered: () => void }) {
   const { job, bridge, fail, asked, answered } = props;
   const { question, form, options } = asked;
   const [text, setText] = useState(asked.planned);
   const [picks, setPicks] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, setError, press } = usePress(fail);
   const file = useRef<HTMLInputElement>(null);
-  const send = async (answer: string | Upload) => {
-    setBusy(true);
-    try {
-      await bridge.answer(job.id!, question, answer);
-      answered();
-    } catch (e) {
-      fail((e as Error).message);
-      setBusy(false);
-    }
-  };
+  const send = (answer: string | Upload, how: "save" | "skip" | "attach" = "save") =>
+    press(how, () => bridge.answer(job.id!, question, answer)).then((ok) => ok && answered());
   const save = () => {
     if (busy) return;
     if (form === "text") return text.trim() && send(text.trim());
@@ -235,7 +286,11 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
     const answer = answerOf(asked, picks);
     if (answer) send(answer);
   };
-  const pick = (option: string) => setPicks(form === "checks" ? (picks.includes(option) ? picks.filter((p) => p !== option) : [...picks, option]) : [option]);
+  const pick = (option: string) => {
+    if (busy) return;
+    setError("");
+    setPicks(form === "checks" ? (picks.includes(option) ? picks.filter((p) => p !== option) : [...picks, option]) : [option]);
+  };
   const keys = useRef({ pick, save });
   keys.current = { pick, save };
   useEffect(() => {
@@ -248,18 +303,32 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
     return () => window.removeEventListener("keydown", down);
   }, [options]);
   const skip = asked.optional && (
-    <Button tone="quiet" size="lg" disabled={busy} onClick={() => send("")}>
-      Skip
+    <Button tone="quiet" size="lg" disabled={!!busy} onClick={() => send("", "skip")}>
+      {busy === "skip" ? "Skipping…" : "Skip"}
     </Button>
   );
+  const saveButton = (
+    <Button tone="primary" size="lg" type={form === "text" ? "submit" : "button"} disabled={!!busy || (form === "text" ? !text.trim() : !picks.length)} onClick={form === "text" ? undefined : save}>
+      {busy === "save" ? "Saving…" : "Save"}
+    </Button>
+  );
+  // The option's key (1 to 9), on each choice, so the shortcut is seen where it works. Hidden from a screen reader,
+  // which names the choice by its words.
+  const key = (i: number) =>
+    i < 9 && (
+      <kbd aria-hidden className="w-4 font-sans text-detail text-ink-meta">
+        {i + 1}
+      </kbd>
+    );
   return (
     <>
       <Title>{question}</Title>
       {asked.optional && <p className="mt-1 text-ink-meta">Optional. Skip it and the form leaves it blank.</p>}
       {form === "buttons" && (
         <div className="mt-5 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
-          {options.map((option) => (
-            <Button key={option} size="lg" disabled={busy} onClick={() => send(option)} className={cx("h-12", picks.includes(option) ? picked : pickClass)}>
+          {options.map((option, i) => (
+            <Button key={option} size="lg" aria-pressed={picks.includes(option)} disabled={!!busy} onClick={() => pick(option)} className={cx("h-12", picks.includes(option) ? picked : pickClass)}>
+              {key(i)}
               {option}
             </Button>
           ))}
@@ -268,8 +337,8 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
       {form === "list" && (
         <div className="mt-5 grid gap-1.5">
           {options.map((option, i) => (
-            <Button key={option} disabled={busy} onClick={() => send(option)} className={cx("h-10 justify-start", picks.includes(option) ? picked : pickClass)}>
-              {i < 9 && <span className="w-4 text-detail text-ink-meta">{i + 1}</span>}
+            <Button key={option} aria-pressed={picks.includes(option)} disabled={!!busy} onClick={() => pick(option)} className={cx("h-10 justify-start", picks.includes(option) ? picked : pickClass)}>
+              {key(i)}
               {option}
             </Button>
           ))}
@@ -277,27 +346,26 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
       )}
       {form === "checks" && (
         <div className="mt-5 grid gap-1.5">
-          {options.map((option) => (
+          {options.map((option, i) => (
             <label key={option} className="flex cursor-pointer items-center gap-3 rounded-control border border-border-surface px-3.5 py-2.5 hover:bg-hover">
-              <input type="checkbox" checked={picks.includes(option)} onChange={() => pick(option)} className="size-4.5 accent-brand" />
-              {option}
+              <input type="checkbox" checked={picks.includes(option)} disabled={!!busy} onChange={() => pick(option)} className="size-4.5 accent-brand" />
+              <span className="flex-1">{option}</span>
+              {key(i)}
             </label>
           ))}
         </div>
       )}
-      {form === "checks" && (
+      {(form === "buttons" || form === "list" || form === "checks") && (
         <div className="mt-4 flex gap-2">
-          <Button tone="primary" size="lg" disabled={busy || !picks.length} onClick={save}>
-            Save
-          </Button>
+          {saveButton}
           {skip}
         </div>
       )}
       {form === "file" && (
         <>
           <div className="mt-5 flex gap-2">
-            <Button tone="primary" size="lg" disabled={busy} onClick={() => file.current?.click()}>
-              <UploadSimpleIcon className="size-4" /> Choose a file
+            <Button tone="primary" size="lg" disabled={!!busy} onClick={() => file.current?.click()}>
+              <UploadSimpleIcon className="size-4" /> {busy === "attach" ? "Attaching…" : "Choose a file"}
             </Button>
             {skip}
           </div>
@@ -309,10 +377,9 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
             onChange={(e) => {
               const chosen = e.target.files?.[0];
               e.target.value = "";
-              if (chosen) upload(chosen).then(send, (err: Error) => fail(err.message));
+              if (chosen) upload(chosen).then((u) => send(u, "attach"), (err: Error) => setError(err.message));
             }}
           />
-          <Note>PDF, Word, text or RTF. We attach it to this application only.</Note>
         </>
       )}
       {form === "text" && (
@@ -326,19 +393,18 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
           <input
             autoFocus
             value={text}
+            readOnly={!!busy}
             onChange={(e) => setText(e.target.value)}
             placeholder="Type your answer"
             aria-label={question}
             className="h-11 flex-1 rounded-control border border-border-surface bg-panel px-3.5 text-body outline-none focus:border-brand focus:ring-1 focus:ring-brand"
           />
-          <Button tone="primary" size="lg" disabled={busy || !text.trim()}>
-            Save
-          </Button>
+          {saveButton}
           {skip}
         </form>
       )}
-      {(form === "buttons" || form === "list") && skip && <div className="mt-3">{skip}</div>}
-      {form !== "file" && <Note>{reuse(question, job.source.only_here)}</Note>}
+      <Refused error={error} />
+      <Note>{form === "file" ? "PDF, Word, text or RTF. We attach it to this application only." : reuse(question, job.source.only_here)}</Note>
     </>
   );
 }
@@ -348,13 +414,8 @@ function Approve(props: Props) {
   const essays = job.source.essays ?? [];
   const [texts, setTexts] = useState(essays.map((e) => e.text));
   const [editing, setEditing] = useState(false);
-  const approve = async () => {
-    try {
-      await bridge.approve(job.id!, editing ? texts : undefined);
-    } catch (e) {
-      fail((e as Error).message);
-    }
-  };
+  const { busy, error, press } = usePress(fail);
+  const approve = () => press("save", () => bridge.approve(job.id!, editing ? texts : undefined));
   return (
     <>
       <Title>Does this sound like you?</Title>
@@ -365,6 +426,7 @@ function Approve(props: Props) {
           {editing ? (
             <textarea
               autoFocus={i === 0}
+              readOnly={!!busy}
               value={texts[i]}
               onChange={(e) => setTexts(texts.map((t, j) => (j === i ? e.target.value : t)))}
               rows={5}
@@ -376,15 +438,16 @@ function Approve(props: Props) {
         </div>
       ))}
       <div className="mt-5 flex gap-2.5">
-        <Button tone="primary" size="lg" onClick={approve}>
-          {editing ? "Save and use it" : "Yes, use it"}
+        <Button tone="primary" size="lg" disabled={!!busy} onClick={approve}>
+          {busy ? "Saving…" : editing ? "Save and use it" : "Yes, use it"}
         </Button>
         {!editing && (
-          <Button size="lg" onClick={() => setEditing(true)}>
+          <Button size="lg" disabled={!!busy} onClick={() => setEditing(true)}>
             Edit
           </Button>
         )}
       </div>
+      <Refused error={error} />
     </>
   );
 }
@@ -430,21 +493,21 @@ export const WE_SUBMIT = "We press Submit for you, once. Or open the form and su
 function Decide({ fix, ...props }: Props & { fix?: boolean }) {
   const { job, bridge, fail } = props;
   const s = job.source;
-  const [pressed, setPressed] = useState(false);
   const [anyway, setAnyway] = useState(false);
+  const { busy, error, press } = usePress(fail);
   if (!job.held || job.worker === undefined) return <OpenForm label={fix ? "Open the form" : "Open form to submit"} {...props} />;
-  if (s.submitting || (pressed && !s.submit_said))
+  if (s.submitting || (busy === "submit" && !s.submit_said))
     return (
       <p role="status" className="mt-5 animate-pulse font-medium text-ink-muted">
         {SUBMITTING}
       </p>
     );
   const submit = (override?: string) => {
-    setPressed(true);
     setAnyway(false);
-    bridge.submit(`tile-${job.worker}`, override).catch((e: Error) => (setPressed(false), fail(e.message)));
+    press("submit", () => bridge.submit(`tile-${job.worker}`, override));
   };
-  if (s.auto_at) return <Countdown {...props} when={s.auto_at} submit={() => submit()} />;
+  const open = () => press("open", () => bridge.open(job.worker!), false);
+  if (s.auto_at) return <Countdown {...props} when={s.auto_at} submit={() => submit()} refused={error} />;
   // The decision stays in sight: it sticks to the window's foot while the answers above it scroll by.
   return (
     <div className="sticky bottom-0 z-[1] -mx-6 mt-1 border-t border-border bg-panel/95 px-6 pb-3 backdrop-blur">
@@ -478,11 +541,12 @@ function Decide({ fix, ...props }: Props & { fix?: boolean }) {
           {fix ? "Submit as it is" : "Approve and submit"}
         </Button>
         {canLook(props) && <FixHere {...props} tone={fix ? "primary" : "secondary"} label={fix ? undefined : REVIEW} />}
-        <Button tone={canLook(props) || !fix ? "secondary" : "primary"} size="lg" onClick={() => show(props)}>
+        <Button tone={canLook(props) || !fix ? "secondary" : "primary"} size="lg" disabled={!!busy} onClick={open}>
           {canLook(props) ? IN_CHROME : "Fix in the form"}
           <ArrowSquareOutIcon className="size-4" />
         </Button>
       </div>
+      <Refused error={error} />
       <Note>{s.auto_said ? `${said(s.auto_said)} ${WE_SUBMIT}` : WE_SUBMIT}</Note>
     </div>
   );
@@ -490,31 +554,30 @@ function Decide({ fix, ...props }: Props & { fix?: boolean }) {
 
 // Auto-submit (ADR 0006, a Developer checkout's policy): Apply presses Submit by itself when the wait is over, unless
 // the student cancels first, or submits it now.
-function Countdown({ when, submit, ...props }: Props & { when: number; submit: () => void }) {
+// `refused`: why Submit now was refused (Decide's press).
+function Countdown({ when, submit, refused, ...props }: Props & { when: number; submit: () => void; refused: string }) {
   const { job, bridge, fail } = props;
   const [now, setNow] = useState(Date.now);
-  const [cancelling, setCancelling] = useState(false);
+  const { busy, error, press } = usePress(fail);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const cancel = () => {
-    setCancelling(true);
-    bridge.cancelAuto(`tile-${job.worker}`).catch((e: Error) => (setCancelling(false), fail(e.message)));
-  };
+  const cancel = () => press("cancel", () => bridge.cancelAuto(`tile-${job.worker}`));
   return (
     <div role="group" aria-label="Auto-submit" className="sticky bottom-0 z-[1] -mx-6 mt-1 border-t border-border bg-panel/95 px-6 pb-3 backdrop-blur">
       <p role="timer" className="mt-4 font-medium">
         We'll submit this in <span className="tabular-nums">{autoLeft(when, now)}</span> unless you cancel.
       </p>
       <div className="mt-3 flex flex-wrap gap-2.5">
-        <Button tone="primary" size="lg" disabled={cancelling} onClick={cancel}>
-          {cancelling ? "Cancelling…" : "Cancel"}
+        <Button tone="primary" size="lg" disabled={!!busy} onClick={cancel}>
+          {busy ? "Cancelling…" : "Cancel"}
         </Button>
-        <Button tone="secondary" size="lg" onClick={submit}>
+        <Button tone="secondary" size="lg" disabled={!!busy} onClick={submit}>
           Submit now
         </Button>
       </div>
+      <Refused error={error || refused} />
       <Note>{AUTO_NOTE}</Note>
     </div>
   );
@@ -524,30 +587,31 @@ export const AUTO_NOTE = "It passed every check, with no Essay and nothing flagg
 
 // Not applying to this one: asked once more, then its held form closes unsubmitted and its card goes (`let_go`).
 function LetGo({ job, bridge, fail }: Props) {
-  const [step, setStep] = useState<"idle" | "asking" | "closing">("idle");
-  const close = () => {
-    setStep("closing");
-    bridge.letGo(`tile-${job.worker}`).catch((e: Error) => (setStep("idle"), fail(e.message)));
-  };
-  if (step === "idle")
+  const [asking, setAsking] = useState(false);
+  const { busy, error, press } = usePress(fail);
+  const close = () => press("close", () => bridge.letGo(`tile-${job.worker}`));
+  if (!asking)
     return (
-      <Button tone="quiet" size="sm" className="mt-4 -ml-3" onClick={() => setStep("asking")}>
+      <Button tone="quiet" size="sm" className="mt-4 -ml-3" onClick={() => setAsking(true)}>
         Not applying to this one
       </Button>
     );
   return (
-    <div role="group" aria-label="Not applying to this one" className="mt-5 flex flex-wrap items-center gap-2">
-      <span className="text-ink-meta">{step === "closing" ? "Closing…" : job.source.maybe_sent ? MAYBE_SENT : "Close this form without applying? Nothing gets submitted."}</span>
-      {step === "asking" && (
-        <>
-          <Button size="sm" onClick={close}>
-            Close it
-          </Button>
-          <Button tone="quiet" size="sm" onClick={() => setStep("idle")}>
-            Keep it
-          </Button>
-        </>
-      )}
+    <div role="group" aria-label="Not applying to this one" className="mt-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-ink-meta">{busy ? "Closing…" : job.source.maybe_sent ? MAYBE_SENT : "Close this form without applying? Nothing gets submitted."}</span>
+        {!busy && (
+          <>
+            <Button size="sm" onClick={close}>
+              Close it
+            </Button>
+            <Button tone="quiet" size="sm" onClick={() => setAsking(false)}>
+              Keep it
+            </Button>
+          </>
+        )}
+      </div>
+      <Refused error={error} />
     </div>
   );
 }

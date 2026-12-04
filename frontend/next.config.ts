@@ -4,7 +4,15 @@ const nextConfig: NextConfig = {
   // Resumes and profile photos are both capped at 5 MB (resumes.py,
   // services/avatar.py, src/lib/avatar-rules.ts); this must stay above that
   // plus multipart overhead, or Next rejects the upload before the action runs.
-  experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  experimental: {
+    serverActions: { bodySizeLimit: "6mb" },
+    // No `staleTimes`: a signed-in page is never drawn again from the
+    // browser's copy (Next's `dynamic` 0). A 30 s copy was tried on
+    // 2026-12-03 and taken out the same day: most saves (Experiences, the
+    // profile, the queue) clear no page cache, so a return within 30 s drew
+    // the page from before the save, and the next save there sent its old
+    // fields back over the edit (frontend/CLAUDE.md, "No copy of a page").
+  },
   // The Experiences page was /bank until KAN-440: old links and bookmarks land.
   async redirects() {
     return [
@@ -12,6 +20,10 @@ const nextConfig: NextConfig = {
       // The desktop app's page was a rail row of its own (KAN-835) until it
       // became Auto Apply's Desktop App tab (2026-11-23).
       { source: "/auto-apply-desktop", destination: "/auto-apply/desktop", permanent: true },
+      // The redesigned home page was at /new beside the old one until it
+      // became the home page (KAN-933, 2026-12-02); links to it were shared.
+      { source: "/new", destination: "/", permanent: true },
+      { source: "/new/download", destination: "/download", permanent: true },
     ];
   },
   // Company logos on the Jobs feed, as the scraper found them on each job board's
