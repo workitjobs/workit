@@ -1389,14 +1389,19 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
             filled = _engine_fill(page, done, question, answer, own)
             why = "the form doesn't show that field on this step, or it wouldn't take the answer"
         else:
-            from apply.rescue import Rescue
+            try:
+                from apply.rescue import Rescue
 
-            rescue = Rescue(adapters.claude, sms_opt_in=profile.policy("sms_opt_in") is True,
-                            marketing_opt_in=profile.policy("marketing_opt_in") is True)
-            blank = RuntimeError("left blank: the applicant answered it in the Apply window after the form was filled")
-            # Not on the step showing: it may be on an earlier one, which a form in steps saved without it (KAN-686).
-            filled = rescue.field(page, question, answer, blank) or rescue.field(page, question, answer, blank, elsewhere=held)
-            why = "Claude couldn't find the field on this step or an earlier one, or it wouldn't take the answer"
+                rescue = Rescue(adapters.claude, sms_opt_in=profile.policy("sms_opt_in") is True,
+                                marketing_opt_in=profile.policy("marketing_opt_in") is True)
+                blank = RuntimeError("left blank: the applicant answered it in the Apply window after the form was filled")
+                # Not on the step showing: it may be on an earlier one, which a form in steps saved without it (KAN-686).
+                filled = rescue.field(page, question, answer, blank) or rescue.field(page, question, answer, blank, elsewhere=held)
+                why = "Claude couldn't find the field on this step or an earlier one, or it wouldn't take the answer"
+            except ClaudeError:
+                # A Developer checkout running the Student path (NoClaude): the Fill engine as a fallback (KAN-1009).
+                filled = _engine_fill(page, done, question, answer, own)
+                why = "the form doesn't show that field on this step, or it wouldn't take the answer"
     except Exception as error:
         filled, why = False, f"{type(error).__name__}: {error}"
     if held and (now := _step_named(page)) != held:  # Claude went back for it and didn't come all the way again
