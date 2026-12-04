@@ -1398,7 +1398,9 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
                 # Not on the step showing: it may be on an earlier one, which a form in steps saved without it (KAN-686).
                 filled = rescue.field(page, question, answer, blank) or rescue.field(page, question, answer, blank, elsewhere=held)
                 why = "Claude couldn't find the field on this step or an earlier one, or it wouldn't take the answer"
-            except ClaudeError:
+            except ClaudeError as e:
+                if "WorkIt Auto Apply doesn't" not in str(e):
+                    raise  # a real Claude error (quota, connection): surface it
                 # A Developer checkout running the Student path (NoClaude): the Fill engine as a fallback (KAN-1009).
                 filled = _engine_fill(page, done, question, answer, own)
                 why = "the form doesn't show that field on this step, or it wouldn't take the answer"
@@ -2252,6 +2254,9 @@ class _Kept:
                         from apply import browsers
                         was_headed = browsers.headed(self._page)
                         new_page, cleanup = browsers.reconnect_cdp(profile, headed=was_headed)
+                        if self.form_origin and not new_page.url.startswith(self.form_origin):
+                            cleanup()
+                            raise RuntimeError(f"reconnected page is not the form ({new_page.url})")
                         self._page = new_page
                         # The page is already lifted (the student has it). The in-page JS guards
                         # persist in Chrome — only the Playwright WebSocket dropped. No reload,

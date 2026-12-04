@@ -14,7 +14,6 @@ from apply import build, rehearsal
 from apply.adapters import ClaudeError
 from apply.model import Question
 
-
 # -- helpers ------------------------------------------------------------------
 
 def _page():
@@ -217,6 +216,43 @@ def test_developer_with_working_claude_uses_rescue(monkeypatch):
     # The engine was NOT called — Rescue handled it.
     assert not engine_called, "Engine should not be called when Rescue succeeds"
     assert any("filled" in s for s in said)
+
+
+def test_real_claude_error_propagates_not_swallowed(monkeypatch):
+    """A real ClaudeError (quota, connection) must NOT be caught by the NoClaude fallback.
+    Only errors from NoClaude ('WorkIt Auto Apply doesn't ...') fall back to the engine."""
+    monkeypatch.setattr(build, "STUDENT", False)
+
+    page = _page()
+    done = _done()
+    said = []
+    engine_called = []
+
+    import apply.rescue as rescue_mod
+
+    class QuotaRescue:
+        def __init__(self, claude, **kwargs):
+            pass
+
+        def field(self, page, question, answer, blank, elsewhere=None):
+            raise ClaudeError("WorkIt's Model route: HTTP 429 rate limited")
+
+    monkeypatch.setattr(rescue_mod, "Rescue", QuotaRescue)
+
+    def fake_engine_fill(pg, dn, question, answer, own=""):
+        engine_called.append(True)
+        return True
+
+    monkeypatch.setattr(rehearsal, "_engine_fill", fake_engine_fill)
+
+    adapters = _adapters(claude_raises=False)
+    rehearsal._fill_answer(page, "What is your current visa status?", "US Citizen",
+                           adapters, _profile(), 1, done, said.append)
+
+    # The engine must NOT be called — a real Claude error should propagate, not silently fall back.
+    assert not engine_called, "Real ClaudeError must not silently fall back to the engine"
+    # The outer except catches it and reports the error.
+    assert any("429" in s for s in said), "The error message should surface to the user"
 
 
 def test_driving_guard_is_always_on_in_hold_loop():
