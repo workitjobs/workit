@@ -2250,7 +2250,8 @@ class _Kept:
                         if profile is None:
                             raise RuntimeError("no profiles path")
                         from apply import browsers
-                        new_page, cleanup = browsers.reconnect_cdp(profile)
+                        was_headed = browsers.headed(self._page)
+                        new_page, cleanup = browsers.reconnect_cdp(profile, headed=was_headed)
                         self._page = new_page
                         # The page is already lifted (the student has it). The in-page JS guards
                         # persist in Chrome — only the Playwright WebSocket dropped. No reload,

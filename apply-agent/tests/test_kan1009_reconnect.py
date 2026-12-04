@@ -157,3 +157,38 @@ def test_reconnect_does_not_reload_the_page():
         "guard(new_page) after reconnect reloads the student's page — must not be called"
     assert "on_open(new_page)" not in reconnect_block, \
         "submit_guard.on_open after reconnect is a no-op outside guarding_on_open — remove it"
+
+
+# -- tests: headed state preservation ----------------------------------------
+
+def test_reconnect_carries_headed_state(tmp_path):
+    """When headed=True, the new page is registered in _HEADED so Show still works."""
+    from apply.browsers import _HEADED
+
+    profile = _profile_dir(tmp_path, port=9222)
+    pw, _browser, _pages = _mock_playwright()
+
+    with patch("apply.browsers.urllib.request.urlopen"), \
+         patch("apply.browsers.sync_playwright") as mock_sp:
+        mock_sp.return_value.start.return_value = pw
+        page, cleanup = reconnect_cdp(profile, headed=True)
+
+    assert id(page) in _HEADED
+    cleanup()
+    assert id(page) not in _HEADED
+
+
+def test_reconnect_not_headed_by_default(tmp_path):
+    """By default (headed=False), the new page is not in _HEADED."""
+    from apply.browsers import _HEADED
+
+    profile = _profile_dir(tmp_path, port=9222)
+    pw, _browser, _pages = _mock_playwright()
+
+    with patch("apply.browsers.urllib.request.urlopen"), \
+         patch("apply.browsers.sync_playwright") as mock_sp:
+        mock_sp.return_value.start.return_value = pw
+        page, cleanup = reconnect_cdp(profile)
+
+    assert id(page) not in _HEADED
+    cleanup()

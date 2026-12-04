@@ -358,7 +358,7 @@ def headed(page: Page) -> bool:
     return id(page) in _HEADED
 
 
-def reconnect_cdp(profile: Path) -> tuple[Page, Callable]:
+def reconnect_cdp(profile: Path, headed: bool = False) -> tuple[Page, Callable]:
     """Attach a fresh Playwright instance to a Chrome that is still running
     after a CDP WebSocket drop (KAN-1009, Windows).  Returns the first page
     and a cleanup callable that disconnects without quitting Chrome.
@@ -378,6 +378,8 @@ def reconnect_cdp(profile: Path) -> tuple[Page, Callable]:
             raise RuntimeError("Chrome has no open page")
         page = pages[0]
         _ENDPOINTS[id(page)] = endpoint
+        if headed:
+            _HEADED.add(id(page))
     except Exception:
         pw.stop()
         raise
