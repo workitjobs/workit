@@ -2231,6 +2231,20 @@ class _Kept:
         while not release.is_set():
             try:
                 if self._page.is_closed():
+                    try:
+                        connected = self._page.context.browser.is_connected()
+                    except Exception:
+                        connected = False
+                    if connected:
+                        return ""  # the tab was closed for real
+                    # CDP connection lost; Chrome window may still be open (KAN-1009, Windows).
+                    # Playwright can't reach the page, but the student can still fill in Chrome.
+                    # Keep the tile alive until the run ends.
+                    print("hold: CDP connection lost (page reports closed, browser disconnected) — "
+                          "form may still be open in Chrome",
+                          file=sys.stderr, flush=True)
+                    while not release.is_set():
+                        time.sleep(1)
                     return ""
                 if blocked and dismissed:  # he dismissed the note on purpose: now Submit is his
                     blocked, self._dismissed = False, True
