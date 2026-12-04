@@ -2428,8 +2428,20 @@ class _Kept:
                         self._page.url == "about:blank" or _confirmed(self._page, job_system)):
                     return ""  # done: its window closes
                 self._page.wait_for_timeout(500)
-            except Exception:
-                return ""  # its browser was quit
+            except Exception as hold_error:
+                try:
+                    gone = self._page is None or self._page.is_closed()
+                except Exception:
+                    gone = True  # can't even check: it's gone
+                if gone:
+                    return ""  # its browser was quit
+                # Transient error (a flaky CDP connection on Windows, say): the page is still alive.
+                print(f"hold: transient error (page still open): {type(hold_error).__name__}: {hold_error}",
+                      file=sys.stderr, flush=True)
+                try:
+                    self._page.wait_for_timeout(500)
+                except Exception:
+                    return ""  # and now it's really gone
         return ""
 
     def rearm(self) -> None:
