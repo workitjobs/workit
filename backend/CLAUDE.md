@@ -1909,11 +1909,14 @@ Find files with a directory listing; these are the rules for where code goes.
   bounced email) is caught and counted, never stopping the run;
   `--dry-run` builds and reports every digest, writing and sending
   nothing. **The email's design** (KAN-790): a purple rounded frame with the
-  student's own hand-and-handle photo above it (`_BRIEFCASE_HANDLE`, a
-  transparent PNG data URI, cropped to the hand and bracket and keyed to
-  alpha so it reads against the frame or a dark-mode inbox alike —
-  KAN-924, replacing the earlier hand-authored SVG placeholder once the
-  real photo was available), a colored match-score badge (the same bands as the Jobs
+  student's own hand-and-handle photo above it (`_BRIEFCASE_HANDLE_PATH`,
+  cropped to the hand and bracket and keyed to alpha so it reads against
+  the frame or a dark-mode inbox alike — KAN-924, replacing the earlier
+  hand-authored SVG placeholder once the real photo was available, then
+  moved from a data URI to a hosted file the same day: Gmail strips
+  `data:` images from every mail it receives, any format, same as
+  Outlook.com and Yahoo, which is why the WorkIt mark beside it was
+  already hosted too), a colored match-score badge (the same bands as the Jobs
   page's ring), a company logo or initial, and up to three tags: work
   style, job type, and a degree level read live from the posting's own
   description text (`_degree_label`) — WorkIt stores no such field, so
