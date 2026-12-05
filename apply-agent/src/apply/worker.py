@@ -343,9 +343,15 @@ class ResumeCheck:
     `signed_in(page)`, whether the page is past its sign-in (the check its own sign-in makes, so a Fill again signs
     in no more), or None when the Filler has none. A rehearsal paused at a sign-in goes on by itself once it is."""
 
-    def __init__(self, filler):
-        self._blocked = getattr(filler, "resume_blocked", None)
+    def __init__(self, filler, from_posting: bool = False):
+        self._blocked = None if from_posting else getattr(filler, "resume_blocked", None)
         self._filler = filler
+
+    def from_posting(self) -> "ResumeCheck":
+        """The check for a pause before the form's questions were read: Resume reads them again from the
+        Posting, which opens the application wherever he left the page (a job page, an account home), so no
+        page blocks it. Any job system."""
+        return ResumeCheck(self._filler, from_posting=True)
 
     @property
     def signed_in(self):
@@ -396,7 +402,8 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                     continue  # he did the captcha: the questions are read again, from the page he left
                 if handoff is not stopped:  # a bot block: at once, to his own Chrome, never paused for a Resume that retries
                     raise handoff from stopped
-                if isinstance(handoff, Blocked) or not (rehearse and on_pause(_handed_off(handoff, named=_names(filler)), blocked)):
+                if isinstance(handoff, Blocked) or not (rehearse and on_pause(_handed_off(handoff, named=_names(filler)),
+                                                                           blocked.from_posting())):
                     raise
         # No API for it: what the Filler read off the open posting page (Claude fill), else the plain fetch.
         planned.text = read or getattr(filler, "posting_text", "") or fetched

@@ -41,7 +41,7 @@ GRADUATE = re.compile(
 # (a benefit that pays for "bachelor's degrees", "our Graduate Program").
 STUDYING = re.compile(
     r"enrol|pursu|working toward|attending|current|student|candidate|\bprogram(me)?\b|\bdegree\b|completing"
-    r"|in the process|admitted|seeking|matriculat|rising|entering"
+    r"|in the process|admitted|seeking|matriculat|rising|entering|graduating"
     r"|\bin\s+(a\s+)?(computer|cs\b|electrical|engineering|machine|math|statistic|physics|related|technical|data|ai\b|robotics)",
     re.IGNORECASE,
 )
