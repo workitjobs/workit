@@ -235,6 +235,15 @@ def test_a_request_for_a_workable_posting_is_named_as_workable_names_it(perry):
     assert board.status == "failed" and "not a link to a job posting" in board.reason.lower()
 
 
+def test_a_workable_shortlink_without_account_slug_is_accepted(perry):
+    """KAN-1013: Workable's API returns shortlinks (apply.workable.com/j/CODE) with
+    no company slug. These are valid postings and must not be rejected."""
+    posting, stop = resolve("https://apply.workable.com/j/D309E69A5B", perry)
+
+    assert stop is None
+    assert posting.job_system == "workable"
+
+
 def test_waits_for_a_slow_upload_to_be_stored_before_reading_it_back(one_pager):
     # Scout, ENFOS: the form was read back, and its screenshot taken, while the résumé still uploaded.
     with FakeWorkableServer(PERRY_FORM, storage_delay=3_000) as slow:

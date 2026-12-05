@@ -37,7 +37,7 @@ POSTING_LINK = {
     "lever": re.compile(r"jobs\.lever\.co/[^/]+/[0-9a-f-]{36}"),
     "ashby": re.compile(r"jobs\.ashbyhq\.com/[^/]+/[0-9a-f-]{36}"),
     "workday": re.compile(r"/job/"),
-    "workable": re.compile(r"apply\.workable\.com/[^/]+/j/[0-9A-Z]+"),
+    "workable": re.compile(r"apply\.workable\.com/(?:[^/]+/)?j/[0-9A-Z]+"),
 }
 
 

@@ -274,8 +274,8 @@ def apply_to(
     goes to `on_captcha` first, with its reason, its page and the company
     that the link or the page names (captcha.Waiter): True, Lisul did it, and the fill goes on on that page.
     False, the time ran out: it is a Handoff (or a rehearsal's pause).
-    With `anyway` (Lisul pressed Fill it anyway on a rehearsal that ruled him out), neither the Posting's
-    text nor a failed Screener ends it: the form is filled as in any rehearsal.
+    With `anyway` (Lisul pressed Fill it anyway on a rehearsal that ruled him out), the Posting's
+    text eligibility check is skipped: the form is filled as in any rehearsal.
     `fetched` is the Posting's page as a plain fetch read it, when the caller
     read it already (embedded.form_behind), so it is not fetched again.
     `draft` is what a reopened form held before Apply stopped (`apply reopen`, KAN-720: its Record's answers,
@@ -727,7 +727,7 @@ class _Planned:
         self._yours: set[Question] = set()
         self.no_ai = False  # AI was refused at the usage limit (without_ai): the form isn't checked, or written, by it
         self.questions: list[Question] = []
-        self.anyway = False  # Lisul pressed Fill it anyway: a failed Screener doesn't end it
+        self.anyway = False  # Lisul pressed Fill it anyway: the Posting's text eligibility check is skipped
         self._answers: dict = {}
         self.accepted: dict[str, tuple[str, ...]] = {}  # other wordings Lisul accepts for an answer, by Question name
         self.blanks: dict[str, str] = {}  # fields the engine's plan leaves blank on purpose, by name: why
@@ -861,8 +861,8 @@ class _Planned:
                 planned.drafts = [d for d in planned.drafts if d.name != q.name]
         self._other_roles(planned)
         self._reviewed(planned)
-        if planned.not_eligible and not self.anyway:
-            return Result(Status.NOT_ELIGIBLE, planned.not_eligible)
+        # KAN-1013: screener answers ("No" to a graduation question, say) no longer block the application.
+        # The form offers "No" as an option; the user chose to apply; the system fills it and continues.
         if planned.handoffs:  # a form Lisul finishes gets no Claude call: its one-off questions are his too
             yours = [q for q in self.questions if q in planned.missing + planned.drafts]
             self.handoffs = planned.handoffs + [f"Answer '{q.label.strip()}' too"
