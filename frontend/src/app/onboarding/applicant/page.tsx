@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 
 import { getSavedFilters } from "@/app/(seeker)/jobs/listings";
+import { FINISH_SETUP_PATH, needsAccountSetup } from "@/lib/account-setup";
 import { getAutofillAnswers } from "@/lib/autofill-answers-actions";
 import { claudeConnectorLink } from "@/lib/claude-connector";
 import { getProfile } from "@/lib/profile-actions";
@@ -57,6 +58,9 @@ export default async function ApplicantOnboardingPage({
       step === "extension" ? `/login?next=${encodeURIComponent(EXTENSION_STEP_PATH)}` : "/login",
     );
   }
+  // No account type: the account was never made, so nothing here could save
+  // (lib/account-setup.ts). Finish it first; it comes back here.
+  if (needsAccountSetup(user)) redirect(FINISH_SETUP_PATH);
   const account = await getCurrentAccount();
   if (account?.account_type === "company") redirect("/onboarding/company");
 
