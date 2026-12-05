@@ -199,16 +199,15 @@ def test_self_id_answers_go_into_a_lever_demographic_survey(tmp_path):
     assert sent.application[f"{survey}[field2]"] == "Male"  # What gender do you identify as?
 
 
-def test_a_masters_only_screener_ends_the_application_as_not_eligible(datacor_server, tmp_path):
+def test_a_masters_only_screener_does_not_block_the_application(datacor_server, tmp_path):
+    """KAN-1013: a screener the profile fails no longer drops the job. The form
+    offers 'No' as an option; the system fills it and continues."""
     profile = profile_with(tmp_path, **{"education.degree": "Bachelor's Degree"})
 
     tracker = run(datacor_server, profile, feed="feed-datacor.json")
 
     [row] = tracker.rows()
-    assert row.status == "not eligible"
-    assert "Master's or PhD" in row.reason
-    assert row.date_applied is None
-    assert datacor_server.submissions == []
+    assert row.status != "not eligible"
 
 
 def test_a_missing_fact_pauses_the_application_until_lisul_answers_it(arc_server, tmp_path):
