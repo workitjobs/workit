@@ -732,7 +732,7 @@ def rehearse(
                 how = site.hold(release, done.posting.job_system, submitted, done.warning(), done.wrong(),
                                 answers, fill, resume=wants, sent=sent, challenged=challenged, refused=turned_down, redo=redo, tend=tend,
                                 before_press=captured.read_now,
-                                ask=asker, signing_in=done.outcome == SIGN_IN, **holds())
+                                ask=asker, signing_in=done.outcome == SIGN_IN, idle=waiting_only, **holds())
             finally:
                 asker.close()
                 unheld()
@@ -837,7 +837,7 @@ def rehearse(
                                     resume=(lambda page: adapters.board.resumed(n)) if offered else None,
                                     challenged=challenged, refused=turned_down, redo=redo, tend=tend,
                                     before_press=captured.read_now,
-                                    ask=asker, signing_in=done.outcome == SIGN_IN, **holds())
+                                    ask=asker, signing_in=done.outcome == SIGN_IN, idle=waiting_only, **holds())
                     asker.close()
                     unheld()
                     if offered and (how == RESUME or not how and site.empty() and pressed_anyway()):
@@ -1389,14 +1389,21 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
             filled = _engine_fill(page, done, question, answer, own)
             why = "the form doesn't show that field on this step, or it wouldn't take the answer"
         else:
-            from apply.rescue import Rescue
+            try:
+                from apply.rescue import Rescue
 
-            rescue = Rescue(adapters.claude, sms_opt_in=profile.policy("sms_opt_in") is True,
-                            marketing_opt_in=profile.policy("marketing_opt_in") is True)
-            blank = RuntimeError("left blank: the applicant answered it in the Apply window after the form was filled")
-            # Not on the step showing: it may be on an earlier one, which a form in steps saved without it (KAN-686).
-            filled = rescue.field(page, question, answer, blank) or rescue.field(page, question, answer, blank, elsewhere=held)
-            why = "Claude couldn't find the field on this step or an earlier one, or it wouldn't take the answer"
+                rescue = Rescue(adapters.claude, sms_opt_in=profile.policy("sms_opt_in") is True,
+                                marketing_opt_in=profile.policy("marketing_opt_in") is True)
+                blank = RuntimeError("left blank: the applicant answered it in the Apply window after the form was filled")
+                # Not on the step showing: it may be on an earlier one, which a form in steps saved without it (KAN-686).
+                filled = rescue.field(page, question, answer, blank) or rescue.field(page, question, answer, blank, elsewhere=held)
+                why = "Claude couldn't find the field on this step or an earlier one, or it wouldn't take the answer"
+            except ClaudeError as e:
+                if "WorkIt Auto Apply doesn't" not in str(e):
+                    raise  # a real Claude error (quota, connection): surface it
+                # A Developer checkout running the Student path (NoClaude): the Fill engine as a fallback (KAN-1009).
+                filled = _engine_fill(page, done, question, answer, own)
+                why = "the form doesn't show that field on this step, or it wouldn't take the answer"
     except Exception as error:
         filled, why = False, f"{type(error).__name__}: {error}"
     if held and (now := _step_named(page)) != held:  # Claude went back for it and didn't come all the way again
@@ -2016,6 +2023,7 @@ class _Kept:
         self._hooks: dict[str, Callable] = {}
         self.form_origin = ""  # the held form's own site, from its hand-over (KAN-855's second review)
         self._acting: weakref.ref | None = None  # the hold's driving(), while it holds the page
+        self._cdp_cleanup: Callable | None = None  # a reconnect's cleanup (KAN-1009)
 
     def fetch(self, url: str, body: bytes | None = None) -> bytes:
         return self._site.fetch(url, body)
@@ -2073,7 +2081,8 @@ class _Kept:
              heal: "Callable[[object, list[refused_submit.FieldError]], bool]" = lambda page, found: False,
              unsent: Callable[[str], None] = lambda why: None, code_given: Callable[[], str] = lambda: "",
              code_said: Callable[[str], None] = lambda why: None, signing_in: bool = False,
-             sending: Callable[[bool, bool], None] = lambda now, maybe: None) -> str:
+             sending: Callable[[bool, bool], None] = lambda now, maybe: None,
+             idle: Callable = nullcontext) -> str:
         """Each answer Lisul gives in the window meanwhile, of `answers()`,
         `fill(page, question, answer)` puts on the page. Keep the page open where it stopped until `release` is set or its
         window is closed. Apply is done with it, so it is Lisul's: the submit
@@ -2226,6 +2235,51 @@ class _Kept:
         while not release.is_set():
             try:
                 if self._page.is_closed():
+                    try:
+                        connected = self._page.context.browser.is_connected()
+                    except Exception:
+                        connected = False
+                    if connected:
+                        return ""  # the tab was closed for real
+                    # CDP connection lost; Chrome window may still be open (KAN-1009, Windows).
+                    # Try to reconnect so the hold loop can observe the page again.
+                    print("hold: CDP connection lost — reconnecting",
+                          file=sys.stderr, flush=True)
+                    profile = getattr(self._site, "profiles", None)
+                    if profile is not None:
+                        profile = profile / f"worker-{self._worker + 1}"
+                    try:
+                        if profile is None:
+                            raise RuntimeError("no profiles path")
+                        from apply import browsers
+                        was_headed = browsers.headed(self._page)
+                        new_page, cleanup = browsers.reconnect_cdp(profile, headed=was_headed)
+                        if self.form_origin and not new_page.url.startswith(self.form_origin):
+                            cleanup()
+                            raise RuntimeError(f"reconnected page is not the form ({new_page.url})")
+                        self._page = new_page
+                        # The page is already lifted (the student has it). The in-page JS guards
+                        # persist in Chrome — only the Playwright WebSocket dropped. No reload,
+                        # no re-guard: that would destroy whatever the student typed.
+                        old_cleanup, self._cdp_cleanup = self._cdp_cleanup, cleanup
+                        if old_cleanup:  # a second reconnect: clean up the previous one
+                            try:
+                                old_cleanup()
+                            except Exception:
+                                pass
+                        print("hold: reconnected to Chrome",
+                              file=sys.stderr, flush=True)
+                        continue  # resume the hold loop with the new page
+                    except Exception as reconnect_err:
+                        print(f"hold: reconnect failed ({reconnect_err}) — keeping tile alive",
+                              file=sys.stderr, flush=True)
+                    # Reconnect failed: keep the tile alive until the run ends or the student lets go.
+                    # idle() marks this thread as not blocking the run's natural end (waiting_only).
+                    with idle():
+                        while not release.is_set():
+                            if let_go():
+                                return ""
+                            time.sleep(1)
                     return ""
                 if blocked and dismissed:  # he dismissed the note on purpose: now Submit is his
                     blocked, self._dismissed = False, True
@@ -2369,10 +2423,10 @@ class _Kept:
                     return RESUME
                 for question, answer in answers():
                     changed()
-                    # The Student build's Fill engine acts on the held page: both guards back on meanwhile, so its
-                    # clicks, and any page script they wake, send nothing (KAN-855's review). A checkout's Rescue
-                    # arms its own drive guard around its drive.
-                    with driving() if build.STUDENT else nullcontext():
+                    # Both guards on while the answer goes in, so its clicks send nothing (KAN-855's review).
+                    # A checkout's Rescue also arms its own drive guard; the outer one is harmless beside it
+                    # and needed when the fill falls back to the engine (a checkout's NoClaude, KAN-1009).
+                    with driving():
                         fill(self._page, question, answer)
                 if dismissing:  # on the page's own thread: the binding only says he pressed it
                     dismissing.clear()
@@ -2423,8 +2477,20 @@ class _Kept:
                         self._page.url == "about:blank" or _confirmed(self._page, job_system)):
                     return ""  # done: its window closes
                 self._page.wait_for_timeout(500)
-            except Exception:
-                return ""  # its browser was quit
+            except Exception as hold_error:
+                try:
+                    gone = self._page is None or self._page.is_closed()
+                except Exception:
+                    gone = True  # can't even check: it's gone
+                if gone:
+                    return ""  # its browser was quit
+                # Transient error (a flaky CDP connection on Windows, say): the page is still alive.
+                print(f"hold: transient error (page still open): {type(hold_error).__name__}: {hold_error}",
+                      file=sys.stderr, flush=True)
+                try:
+                    self._page.wait_for_timeout(500)
+                except Exception:
+                    return ""  # and now it's really gone
         return ""
 
     def rearm(self) -> None:
@@ -2485,9 +2551,15 @@ class _Kept:
 
     def close(self) -> None:
         self.form_origin, self._acting = "", None
+        cdp_cleanup, self._cdp_cleanup = self._cdp_cleanup, None
         stack, self._stack, self._page, self._lifted, self._bound = self._stack, None, None, False, False
         self._offered = False
         self._hooks = {}
+        if cdp_cleanup:
+            try:
+                cdp_cleanup()
+            except Exception:
+                pass
         if stack:
             try:
                 stack.close()
