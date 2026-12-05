@@ -122,7 +122,11 @@ base64-encoded besides. Then:
    switched back to it, sign-in 401s; switch it back to signing keys (Project
    Settings → JWT Keys) rather than adding the secret. `JWT_SECRET` and
    `SUPABASE_JWT_SECRET` are gone for this reason.
-2. Checks `aud == "authenticated"`, the issuer, and expiry.
+2. Checks `aud == "authenticated"`, the issuer, and expiry, allowing 60
+   seconds of clock difference between this server and Supabase for `iat`
+   and `exp` (KAN-1019): with none, a container whose clock ran behind
+   refused every brand-new sign-in token on 2026-12-04. A refused token
+   logs its cause, never the token (`backend/CLAUDE.md`, Auth).
 3. Reads `sub` (the `auth.users` id, which is the profile's primary key) and
    `app_metadata.account_type`, then loads the profile row. `company_id` and
    onboarding state come from that row, never from the token.
@@ -147,6 +151,23 @@ While the business side is hidden (KAN-239) there is no type to choose, so
 the session so the token carries the claim, and sends the new account to
 onboarding; the "Choose Account Type" page is skipped (KAN-573). A failure
 bounces to `/login?error=oauth&reason=account_type_failed`.
+
+**A failure after Supabase made the session signs that session out**
+(`frontend/src/lib/oauth-finish.ts`: `status_failed`,
+`account_type_failed`, `refresh_failed` when the refresh that adds the
+claim fails, and `status_unreachable` or `account_type_unreachable` when
+the API gives no answer at all). A call with no answer (the API down, or
+past the 10-second read limit of `lib/api-timeout.ts`) makes `fetch`
+throw; uncaught, the callback answered 500 with the session already made,
+which a local test with the API off showed on 2026-12-04. On 2026-12-04 a new student's Google sign-in got its session,
+the account step failed, and the session stayed: the seeker pages checked
+only that a session existed, so the student was let in with no account and
+no onboarding, and every API call answered 401. **The seeker pages and
+onboarding send a session with no account type to `/auth/finish`**
+(`frontend/src/lib/account-setup.ts`), which runs the same last step with
+the session's token: a new account goes to onboarding, a failure signs out
+and lands on `/login` with its reason. The check reads the token's claim,
+so it costs no API call.
 
 ## Claude's sign-in to WorkIt (the connector, KAN-377)
 

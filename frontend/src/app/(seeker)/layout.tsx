@@ -9,6 +9,7 @@ import { SidebarInset, SidebarTrigger } from "@/components/shadcn/sidebar";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { ShallowRouting } from "@/components/shallow-routing";
 import { AppModeProvider, AppNavigation, AppPageReport } from "@/components/workit-app";
+import { FINISH_SETUP_PATH, needsAccountSetup } from "@/lib/account-setup";
 import { getCurrentAccount, getSessionUser } from "@/lib/session";
 import { getAppMode, getFakeAppShim } from "@/lib/workit-app-server";
 
@@ -136,8 +137,12 @@ export default async function AppLayout({
 
   // Every seeker screen is for a signed-in seeker, so the shell never draws
   // a signed-out state: no account, no shell. Verified claims rather than
-  // /auth/me, so the check never waits on the API.
-  if (!(await getSessionUser())) redirect("/login");
+  // /auth/me, so the check never waits on the API. A session with no
+  // account type has no account behind it: every API call would answer 401,
+  // so it goes to finish its setup first (lib/account-setup.ts).
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  if (needsAccountSetup(user)) redirect(FINISH_SETUP_PATH);
 
   // Null in a browser. It only hides and reroutes (lib/workit-app.ts).
   const mode = await getAppMode();

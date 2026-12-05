@@ -2602,6 +2602,19 @@ why each rule exists.
   every protected route but one: `get_current_account` (`app/deps.py`), which reads `Authorization: Bearer` (never a cookie) and verifies against
   the project's JWKS, ES256/RS256 only. The legacy HS256 shared secret is
   unsupported on purpose: it can mint tokens.
+- **Token checks allow 60 seconds of clock difference, and every rejection
+  logs its cause** (`app/security.py`, `CLOCK_LEEWAY_S`, KAN-1019). PyJWT
+  allows none by default and refuses a token whose `iat` is later than this
+  server's clock. A sign-in sends its token here within a second of
+  Supabase making it, so from the deploy at 8:58 PM EST on 2026-12-03,
+  which changed no sign-in code, every Google sign-in on production
+  answered 401 while older tokens passed: the new containers' clocks ran
+  behind Supabase's. Every 401 says only "Not authenticated.", so
+  `decode_access_token` logs a warning with the error's class and, for a
+  token not yet valid or expired, how many seconds off its `iat` or `exp`
+  is (`Token rejected: ImmatureSignatureError (iat +4 s from this server's
+  clock)`); never the token, a claim or an account id. Never set the
+  leeway to 0. Tests: `tests/test_token_clock.py`.
 - **Access decisions read the profile row and `app_metadata`**, never
   `user_metadata`, which the user can edit. The one exception is the
   editor's render (`POST .../built-resumes/{rid}/render`, KAN-391), which

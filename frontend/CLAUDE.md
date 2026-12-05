@@ -302,7 +302,12 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   signup and choose-account-type show no Company option. A first Google or
   LinkedIn sign-in skips `/signup/choose-account-type`: `/auth/callback`
   finishes it as an applicant itself and goes to onboarding (KAN-573),
-  since the page asked a question it offered no answer to. The company code
+  since the page asked a question it offered no answer to. **A failure in
+  that step signs the new session out, and a session with no account type
+  never reaches a seeker page or onboarding** (`lib/account-setup.ts`
+  sends it to `/auth/finish`, which tries the step again): on 2026-12-04 a
+  left-over session let a new student in with no account, and every page
+  loaded and none worked (`../docs/auth.md`, OAuth). The company code
   stays in place. To bring it back, delete the proxy block and
   `app/coming-soon/`, uncomment the switcher's toggle, and have the callback
   redirect a new identity to `/signup/choose-account-type` again. The API
