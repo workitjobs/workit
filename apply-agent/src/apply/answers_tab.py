@@ -37,7 +37,7 @@ from apply.profile import ANSWERED, SECRET, ApplicantProfile
 
 STOCK = "stock_answers"
 # How long a question or an answer may be, and how many options a multi-select may tick.
-MAX_QUESTION, MAX_ANSWER, MAX_CHOICES = 1_000, 20_000, 100
+MAX_QUESTION, MAX_ANSWER, MAX_CHOICES = 5_000, 20_000, 100
 
 
 class Refused(ValueError):
