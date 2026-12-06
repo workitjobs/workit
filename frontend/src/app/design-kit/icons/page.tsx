@@ -162,7 +162,7 @@ const GROUPS: { title: string; note: string; entries: Entry[] }[] = [
         Icon: LightningRoundedIcon,
         glyph: "LightningRounded",
         meaning: "Auto Apply",
-        where: "Sidebar, the Auto Apply chip and buttons",
+        where: "Sidebar and the Auto Apply buttons",
       },
       {
         Icon: ListChecksIcon,

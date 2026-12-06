@@ -3509,14 +3509,13 @@ selling line that says what the product does** and "See how", a
   (Apply Now), two labelled ones (Auto Apply, Tailor) and quiet verdicts
   (Save in IconButton's round `soft`; Not Interested and Ask Scout are not
   drawn while `NOT_INTERESTED_LIVE` and `ASK_SCOUT_LIVE` are off, since a
-  dead button in every card's row is one more thing to look past). **A job Auto Apply can fill wears an "Auto Apply" chip** in the badge
-  row beside the post date (`components/auto-apply-chip.tsx`, brand tint,
-  the button's lightning), on exactly the cards that show the Auto Apply
-  button: the chip to scan by, the button to act. It names a fact, never a
-  stage, since the card is not drawn again after a click. It replaced a
-  grey "Auto Apply ready" at the action row's left end, which read as stray
-  text; the user asked whether the chip could replace the button, and the
-  button stayed, since a chip that acts reads as a label. **An icon button has a circle only on the grey page ground**
+  dead button in every card's row is one more thing to look past). **A card carries no "Auto Apply" chip** (removed 2026-12-05,
+  KAN-1028): the chip marked the jobs Auto Apply can fill, which was worth
+  scanning for when it filled few hiring systems (2026-11-09), but by the
+  Dec 5 scrape it filled 89% of job postings, so it sat on nearly every
+  card and said nothing the Auto Apply button doesn't. Bring a mark back
+  only for the exception (a job it can't fill), never for the common case.
+  **An icon button has a circle only on the grey page ground**
   (2026-11-09, the user's rule): there it is IconButton's `soft`, round
   with a secondary Button's white fill and `border-surface` edge (the Jobs
   page's and the Tracker's Clear Filters and All Filters). On a white card,
