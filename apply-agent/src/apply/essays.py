@@ -549,7 +549,7 @@ def _ask_plan(claude: Claude, posting: Posting, keys: Mapping[str, Question], cl
     data = {"sources": sources(profile, company, types=classified.values(), employer=posting.company),
             "posting": description.block(posting, posting_text, list(keys.values())),
             "questions": {key: _sent(q, classified[key], closest(q, profile)) for key, q in keys.items()},
-            "form_answers": dict(shown),
+            "form_answers": {k[:2000]: v for k, v in shown.items()},
             "story_map": story_map.prompt_block(list(mapped)) if mapped else "", "typical": dict(angles or {}),
             "led_before": dict(led or {}), "replan": dict(failed or {}), "redo": _redone(redo, keys)}
     given = claude.ask_kind("essays.plan", data).get("plan") or {}
