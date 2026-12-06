@@ -24,11 +24,13 @@ import os
 import re
 import shutil
 import sys
+import threading
 import time
 import urllib.request
 from collections.abc import Callable
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psutil
 from playwright.sync_api import BrowserContext, Page, sync_playwright
@@ -50,6 +52,17 @@ _HEADED: set[int] = set()
 _CUT_SHORT = re.compile(r"ERR_ABORTED|interrupted by another navigation")
 
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
+# One request at a time per host, so a batch of Workers doesn't trigger 429s.
+_host_locks: dict[str, threading.Semaphore] = {}
+_host_locks_guard = threading.Lock()
+
+
+def _host_lock(url: str) -> threading.Semaphore:
+    host = urlsplit(url).hostname or url
+    with _host_locks_guard:
+        if host not in _host_locks:
+            _host_locks[host] = threading.Semaphore(1)
+        return _host_locks[host]
 
 
 # Keeps navigator.webdriver false while Chrome listens for DevTools (Chrome 156 sets it for a port or a pipe).
@@ -214,19 +227,24 @@ class WorkerBrowsers:
         """A GET, or with `body` a JSON POST that only reads (Ashby's GraphQL query)."""
         headers = {"User-Agent": USER_AGENT} | ({"Content-Type": "application/json"} if body else {})
         request = urllib.request.Request(url, data=body, headers=headers)
-        last: Exception | None = None
-        for wait in (0, 2, 5):
-            if wait:
-                time.sleep(wait)
-            try:
-                with urllib.request.urlopen(request, timeout=30) as response:
-                    return response.read()
-            except urllib.error.HTTPError as e:
-                if e.code == 429 or e.code >= 500:
-                    last = e
-                    continue
-                raise
-        raise last  # type: ignore[misc]
+        lock = _host_lock(url)
+        lock.acquire()
+        try:
+            last: Exception | None = None
+            for wait in (0, 2, 5):
+                if wait:
+                    time.sleep(wait)
+                try:
+                    with urllib.request.urlopen(request, timeout=30) as response:
+                        return response.read()
+                except urllib.error.HTTPError as e:
+                    if e.code == 429 or e.code >= 500:
+                        last = e
+                        continue
+                    raise
+            raise last  # type: ignore[misc]
+        finally:
+            lock.release()
 
     @contextmanager
     def open(self, url: str, worker: int = 0):
