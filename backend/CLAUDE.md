@@ -293,6 +293,11 @@ module docstring has the steps.
   fail because of the host rule; they skip without the local
   container, so only CI caught it (2026-10-17). Run them with the container
   up before pushing a change to auto apply's queue.
+- **A test that counts rows by day keeps each row on its day at any hour.**
+  Count back from the start of a day, never back from "now" by hours: one
+  row seeded an hour before "yesterday, this time" landed on the day before
+  whenever CI ran between 00:00 and 01:00 UTC, and the Resume Reading test
+  failed (2026-12-06).
 - **The import's database half is barely tested.** Only its clearing of
   cached keywords (`tests/test_keyword_match.py`, which runs `import_feed`
   on `get_engine()`, the pattern for more) and its closes and their reasons
