@@ -36,6 +36,8 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   that the job API says is shown on that same host (Roblox). The board is
   guessed from the company and host, then read from the page itself where
   those miss: IXL's own form calls the job API for `ixllearning` (KAN-980),
+  and its job page names it in a script string with escaped slashes
+  (`\/v1\/boards\/`, read as plain ones since 2026-12-06),
   and the board is kept only if Greenhouse has the job. Failing that,
   `embedded.form_behind` opens a page of no known job system, reads its
   frames (after one click on its Apply button outside any form) and sends an

@@ -107,7 +107,8 @@ def _boards(posting: Posting, site: JobSite) -> Iterator[str]:
     guesses = _board_guesses(posting)
     yield from guesses
     try:
-        page = site.fetch(posting.url).decode("utf-8", "replace")
+        # A script string escapes its slashes (IXL's job page: `https:\/\/boards-api.greenhouse.io\/v1\/boards\/...`).
+        page = site.fetch(posting.url).decode("utf-8", "replace").replace("\\/", "/")
     except Exception:
         return
     yield from (b for b in dict.fromkeys(BOARD_NAMED.findall(page)) if b not in guesses)
