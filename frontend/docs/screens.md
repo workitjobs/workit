@@ -746,67 +746,63 @@ the seeker's twelve best-scoring open jobs, best first, from the Best Match
 scores (`getMatches` in `home/data.ts`, `GET /jobs/recommended/{id}/home`),
 with no score floor. A new seeker's thin experience bank can score every job a Weak
 Match, and their best weak ones are still where to start; the Excellent Matches
-number above counts only 80 and up. Each is a flat row in one tile: a well
-with the logo, the title (its link to the job posting page), the company
-and when it was posted on one line ("HP · 21 days ago", as the job cards'
-meta line; the company truncates first), the match ring, then **the job
-card's own Save and Apply** (KAN-828): Save as the card's bare bookmark
-(`SaveJobButton quiet`), and Apply as the card's, the Auto Apply split
-button on a job auto apply can fill (`jobs/apply-split-button.tsx`) and
-Apply Now on any other (the same dialog as everywhere, KAN-290). The rows
-had a bordered Save square and a bordered Apply Now on every job (Apply
-Now was made secondary on 2026-11-10, since five filled buttons stacked
-into a wall on a phone), so Home offered less than the card for the same
-job; the card's look won, filled Apply and all. From `@4xl/main` the
-ring is a column of its own against Save, so the scores line up down the
-list (KAN-423); below it, it leads the buttons' row (in picking mode,
-which has no buttons, it ends the company's line), since on the company's
-line it cut the name short. The posted date was a
-second pill column until 2026-11-10: two pills in fixed columns floated in
-the middle of the row, apart from both the title and the buttons. Tailor My Resume sat between them and was
-taken out at the user's ask: the list is for choosing what to apply to. The
-title's link (`top-match-link.tsx`) makes the job page's Back return to the
-Home. **Auto Apply**, at the heading's right before See More Matches,
-turns the list into a picker (`top-matches-list.tsx`) of the seeker's best
-matches that auto apply can fill (the same call's `auto_apply` list, each
-as `?auto_apply=true` lists it): the top list may hold none, since auto apply
-fills Greenhouse alone for now. Each row gets a checkbox in front, the whole
-row toggles it, and its buttons step aside; a row that already has a stage
-(queued, applied) is dimmed with it. "Add N to Queue" queues each pick
-through `queueJob`, the job's own Auto Apply button's call, then asks the
-extension to open the oldest queued job (`openNextApplication`), and a toast
-says how many went in, with View Queue. The seeker picks every job, so auto
-apply still never queues a saved job on its own. **Picking several jobs
-in place is an open question** (KAN-828): the rules say only the Auto Apply
-page's Add Jobs queues several jobs at once, so either Top Matches' Auto
-Apply opens Add Jobs, or the exception is recorded; until the user decides,
-it picks in place. Add N to Queue calls `rememberStage` for each job, and
-the rows lay the seeker's stage changes since `drawnAt` over their own
-(`jobs/feed-stages.ts`, as the feed does), so a row queued from its Apply
-or saved keeps that stage when picking mode draws it again. The button is
-off when no match can be picked, and says why in a tooltip ("None of your
-matches can be auto applied to right now."): it is `aria-disabled`, not
-`disabled`, so the tooltip shows, as Scout's Send does; a `title` reached
-neither touch nor a keyboard. Picking mode's Cancel is bordered
-(`secondary`), as every other Cancel is. The checkbox takes `border-ink-meta`, as
-CheckRowBox does: the vendored hairline drew the empty box at 1.19:1. See More Matches, a text link at the heading's
-right (`SectionLink`, as Up Next's and Waiting's View All; a bordered button
-until KAN-821), opens Best Match. **The list never scrolls inside the tile**
-(KAN-828): it shows five rows at every width (`SHOWN`,
-`home/top-matches-frame.ts`), and See More, a `section` button under a rule
-across the tile's foot as Experiences' Show All sits, shows the rest of the
-twelve in place, then reads See Less. From `@4xl/main` it scrolled at
-`h-scroll-box`, and with the pointer over it the mouse wheel moved the list
-and not the page; a box that scrolls inside a scrolling page traps the
-swipe too. Below `@xl/main` Save and Apply take their own full-width line,
-Apply growing to fill it, since beside the text they squeezed the title to
-two words a line. The Jobs page's own cards
-were tried here first and were too tall for a glance: three filled the
-screen. With an empty bank it asks for the bank. It streams in its own
-`<Suspense>` with a skeleton in the same frame, so the numbers never wait on
-scoring, and the page starts its reads first, before its other awaits, or
-the scoring call runs one whole call late (KAN-368). **Home makes one
-scoring call** (KAN-425): Top Matches, its picking mode and the Strong
+number above counts only 80 and up. **Each row is the compact card's
+content in a row** (KAN-1030, 2026-12-06, `home/top-matches-list.tsx`): a well with
+the logo, the title, then the company in ink with the compact card's facts
+in grey (where, "3 locations" for several; on-site, hybrid or remote; the
+job type; the pay, each only where the posting states it) and when it was
+posted ("Illumio · Sunnyvale, CA · On-Site · Internship · $37/hr · 13 days
+ago"; the facts truncate first, and below `@xl/main` they take a line of
+their own, since one 280px line showed "Sunnyvale, C…"). Before, a row
+showed only the company and the age, so two "Software Engineering Intern"
+rows read alike. **The match is the rows' ring pill with its tier beside
+it** ("81% Excellent Match", `MatchBadge`; `docs/design.md`, One score
+display per context): the pill alone said "90%" where the Jobs page says
+"Excellent Match". Below `@md/main` the pill stands alone, as the compact
+card's ring does on a narrow card: with the tier, a phone's row of match,
+Save and the split button ran 95px past the row. From `@4xl/main` the
+match is a column of its own against Save, so the scores line up down the
+list (KAN-423); below it, it leads the buttons' row. **The whole row opens
+the job**: the title is the link and its `after` layer covers the row (the
+compact card's way), and the row darkens to `hover` under the pointer; only
+the 18px title opened it, in a 64px box that looked clickable everywhere.
+Save (`SaveJobButton quiet`) and Apply sit above that layer. **Apply is the
+secondary look in these rows** (`ApplySplitButton quiet`, `ApplyButton
+variant="secondary"`): five brand-filled split buttons down the list made a
+wall of violet with no one place to look, so the titles lead; the job card
+keeps its filled Apply. Apply is the card's own (KAN-828): the Auto Apply
+split button on a job auto apply can fill, Apply Now on any other. Tailor My
+Resume sat between them and was taken out at the user's ask: the list is
+for choosing what to apply to. The title's link (`top-match-link.tsx`)
+makes the job page's Back return to the Home. **No picking mode**
+(KAN-1030, 2026-12-06): an Auto Apply button in the heading turned the list into
+checkboxes and queued the picks ("Add N to Queue"). It shared its name with
+every row's Auto Apply, which queues that one job, and it swapped the list
+for the best matches auto apply can fill without saying so; with auto
+apply filling about nine in ten scraped jobs (KAN-1028), each row's button
+is one click a job. The API's `auto_apply` list, which fed it, is unused.
+The rows lay the seeker's stage changes since `drawnAt` over their own
+(`jobs/feed-stages.ts`, as the feed does), so a row queued or saved keeps
+that stage when the list draws again. **View All**, a text link at the
+heading's right (`SectionLink`, as every Home section's way onward;
+`TOP_MATCHES_LINK` in `home/top-matches-frame.ts`), opens Best Match on the
+Jobs page; it read "See More Matches", one word from the strip's "See
+More". **The list never scrolls inside the tile** (KAN-828): it shows five
+rows at every width (`SHOWN`), and **the strip across the tile's foot is
+one button**, edge to edge and 44px tall with the well's grey on hover,
+reading "Show 7 More" and then "Show Less" ("Show" opens in place, "View"
+goes elsewhere). Only its words were the button (77 by 18px of a 1280px
+strip). From `@4xl/main` the list scrolled at `h-scroll-box`, and with the
+pointer over it the mouse wheel moved the list and not the page; a box that
+scrolls inside a scrolling page traps the swipe too. Below `@xl/main` Save
+and Apply take their own full-width line, Apply growing to fill it, since
+beside the text they squeezed the title to two words a line. The Jobs
+page's own cards were tried here first and were too tall for a glance:
+three filled the screen. With an empty bank it asks for the bank. It
+streams in its own `<Suspense>` with a skeleton in the same frame, so the
+numbers never wait on scoring, and the page starts its reads first, before
+its other awaits, or the scoring call runs one whole call late (KAN-368). **Home makes one
+scoring call** (KAN-425): Top Matches and the Strong
 Matches dates come from `GET /jobs/recommended/{id}/home`, one pass the API
 keeps until the bank, the job postings or the applied jobs change, so a
 return to Home is served from it in well under a second. It was three

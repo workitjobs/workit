@@ -1115,7 +1115,10 @@ was a slate grey for a day, which read as no score.
 **One score display per context**: a posting's tile (the ring over its
 tier and reasons on a grey tile: a feed card, a job's panel), the compact
 card's 48px tile in the split list, and a ring pill in a table row (the
-Tracker, Home's Top Matches, Auto Apply). A page shows a job's score once.
+Tracker, Home's Top Matches, Auto Apply). Home's Top Matches puts the
+tier's words beside its pill from `@md/main` ("81% Excellent Match",
+KAN-1030), since its rows are for choosing a job and a bare percentage
+said less than the Jobs page. A page shows a job's score once.
 
 Intake's step chips say what became of each section with a corner badge
 in two of those (KAN-257): a check on `--color-step-done` green, a dash on
