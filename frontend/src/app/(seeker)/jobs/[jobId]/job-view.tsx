@@ -348,22 +348,29 @@ const PANEL_RULE = "border-border-subtle mt-6 border-t pt-6";
  */
 export function JobPanel({
   header,
+  tabs,
   children,
   className,
 }: {
   /** None on the application page's Overview tab, whose header is
    *  its own panel above the pane. */
   header?: ReactNode;
+  /** The job's Overview and Company (./job-tabs), ruled: their rule takes
+   *  the place of the one between the header and the pane. */
+  tabs?: ReactNode;
   children?: ReactNode;
   className?: string;
 }) {
   return (
     <Card as="article" padding="lg" elevated={false} className={cn(JOB_CARD_IN_PANEL, className)}>
       {header}
+      {tabs && <div className={cn(header && "mt-6")}>{tabs}</div>}
       {/* A pane that opens on a titled section (the Company tab's) starts
           at the rule's padding, its own top margin dropped. */}
       {children && (
-        <div className={cn(header && PANEL_RULE, "[&>section:first-child]:mt-0")}>{children}</div>
+        <div className={cn(tabs ? "pt-6" : header && PANEL_RULE, "[&>section:first-child]:mt-0")}>
+          {children}
+        </div>
       )}
     </Card>
   );
