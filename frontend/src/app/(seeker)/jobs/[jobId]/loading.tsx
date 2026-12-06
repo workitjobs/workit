@@ -20,8 +20,8 @@ import { JOB_COLUMN, JOB_PAGE_WIDTH, JobHeaderSkeleton, JobPanel } from "./job-v
  * width, its action bar (live: Back works while it waits) with the actions
  * as bars, and the job's panel (./job-view.tsx, JobPanel): the header as
  * JobDetailHeader draws it (the company line, the title, the facts under
- * their rule, the match tile beside them), then under a rule Key
- * Requirements and About the Role as its sections. Tailor, under this route, has its own (./tailor/
+ * their rule, the match tile beside them), then the live tabs on their
+ * rule, then Key Requirements and About the Role as its sections. Tailor, under this route, has its own (./tailor/
  * loading.tsx), or a job page's skeleton would stand in for it.
  *
  * On a hard load or for an id that is no posting, the page's notFound()
@@ -31,7 +31,7 @@ import { JOB_COLUMN, JOB_PAGE_WIDTH, JobHeaderSkeleton, JobPanel } from "./job-v
 export default function JobLoading() {
   return (
     <div className={cn(JOB_PAGE_WIDTH, SEEKER_GUTTER)}>
-      <JobActionBar tabs={<JobTabs />}>
+      <JobActionBar>
         <ActionsSkeleton />
       </JobActionBar>
       <JobPageSkeleton />
@@ -56,7 +56,7 @@ function JobPageSkeleton() {
   return (
     <div role="status" className={JOB_COLUMN}>
       <span className="sr-only">Loading the job posting</span>
-      <JobPanel header={<JobHeaderSkeleton />}>
+      <JobPanel header={<JobHeaderSkeleton />} tabs={<JobTabs />}>
         <div aria-hidden="true" className="divide-border-subtle flex flex-col divide-y">
           {/* Key Requirements (./key-requirements-visibility.tsx): its 28px
               heading row, then three label-and-line groups of 24px lines. */}

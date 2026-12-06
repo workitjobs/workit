@@ -61,11 +61,11 @@ export async function JobPage({
     <div className={cn(JOB_PAGE_WIDTH, SEEKER_GUTTER)}>
       {/* Back and the job's actions, held at the top while the description
           scrolls under them (./action-bar). */}
-      <JobActionBar tabs={<JobTabs />}>
+      <JobActionBar>
         <JobViewActions view={view} job={job} />
       </JobActionBar>
-      {/* One white panel: the header, then the open tab's pane under a
-          rule (./job-view.tsx, JobPanel). */}
+      {/* One white panel: the header, then the tabs on a rule, then the
+          open tab's pane (./job-view.tsx, JobPanel). */}
       <div className={JOB_COLUMN}>
         <JobPanel
           header={
@@ -76,6 +76,7 @@ export async function JobPage({
               match={view.match}
             />
           }
+          tabs={<JobTabs />}
         >
           <JobTabPanes
             overview={<JobViewBody view={view} job={job} />}

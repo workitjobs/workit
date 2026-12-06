@@ -489,15 +489,14 @@ match tile, then Key Requirements and About the Role as bars at the height
 of what replaces them; Tailor has its own, so this one never stands in for
 it.
 The job's actions sit in one bar with Back, pinned at the top from md
-(`[jobId]/action-bar.tsx`, KAN-246), after the job's tabs (below): Auto Apply,
+(`[jobId]/action-bar.tsx`, KAN-246): Auto Apply,
 Tailor My Resume and Apply Now, on one row at a 1280px
 window. Ask Scout, Not Interested and Save are bare glyphs at the top right of
 the job's panel (`JobCardActions`, after Simplify): in the bar they wrapped Apply
 Now onto a row of its own; they end the company line at every width (on a phone
 they took a row of their own under the title until 2026-11-10). Not Interested shows on the job's own page only, and
-is "Coming Soon", as on the compact card. Below that width the tabs wrap above the
-actions. **Below md Apply Now comes first** (KAN-569): the actions take a row of their
-own under Back and the tabs, Apply Now across it, then Auto Apply and Tailor filling
+is "Coming Soon", as on the compact card. **Below md Apply Now comes first** (KAN-569): the actions take a row of their
+own under Back, Apply Now across it, then Auto Apply and Tailor filling
 the row under it; wrapped in their old order they took three rows and Apply Now came
 last.
 An Already Applied? link sat here for a day (KAN-519, after Simplify) and was
@@ -505,7 +504,10 @@ taken out for the room it took in the bar. So "Did You Apply?" comes only throug
 Apply Now. An Applied button here once marked jobs on a misclick, with no undo
 (KAN-242).
 **The job's tabs are Overview and Company** (`[jobId]/job-tabs.tsx`), in `?tab=`,
-moved in place as the application page's are. Overview is the notes, Key
+moved in place as the application page's are. They sit on the panel's rule
+under the header (`JobPanel`'s `tabs`, KAN-1029), not in the bar beside
+Back, where they read as one row with it and floated above the panel they
+change. Overview is the notes, Key
 Requirements and About the Role. Company (`[jobId]/company-tab.tsx`, `GET
 /jobs/{id}/company`) is the employer's website and the shared company brief's
 checked facts by category, each with its source, after the posting's own

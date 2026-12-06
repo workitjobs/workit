@@ -22,8 +22,10 @@ import { BackToJobs } from "./page-actions";
  *
  * `back` replaces Back to the Jobs page: the application's own page
  * (/applications/[jobId], KAN-256) draws this bar too, and goes back to
- * Applications. It puts its own tabs in `tabs`, beside Back as the job's
- * are (KAN-824), and has no actions once it is applied to.
+ * Applications. It puts its own tabs in `tabs`, beside Back (KAN-824), and
+ * has no actions once it is applied to. The job's own page no longer does:
+ * its Overview and Company sit on the job panel's rule (./job-tabs.tsx, KAN-1029,
+ * 2026-12-05), since beside Back they read as one row with it.
  *
  * BELOW md IT SCROLLS AWAY. On a phone the actions wrap to rows beside Back,
  * a lot to hold over a 812px screen; the Jobs page stopped
