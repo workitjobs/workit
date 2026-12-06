@@ -49,6 +49,7 @@ export function ApplySplitButton({
   canMarkApplied = false,
   applied = false,
   onApplied,
+  quiet = false,
   className,
 }: {
   jobId: string;
@@ -59,6 +60,10 @@ export function ApplySplitButton({
   canMarkApplied?: boolean;
   applied?: boolean;
   onApplied?: () => void;
+  /** The secondary look even while it can act: in a list of rows, where a
+   *  brand fill on every row left no one place to look (Home's Top
+   *  Matches). */
+  quiet?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -67,7 +72,7 @@ export function ApplySplitButton({
   // Acting: Auto Apply can still take the job. Otherwise it has it, or is
   // done with it, and the main part says which.
   const acting = !auto.done && !auto.queued;
-  const variant = acting ? "default" : "secondary";
+  const variant = acting && !quiet ? "default" : "secondary";
 
   function marked() {
     setAsking(false);

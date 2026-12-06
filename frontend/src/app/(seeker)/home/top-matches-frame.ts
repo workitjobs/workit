@@ -13,5 +13,15 @@
  */
 export const LIST = "mt-4 flex flex-col gap-2";
 
-/** How many rows show before See More. */
+/** How many rows show before the strip's "Show N More". */
 export const SHOWN = 5;
+
+/** The heading's way onward, to the whole Best Match list on the Jobs page:
+ *  "View All", as every Home section's is (./section-header.tsx). It read
+ *  "See More Matches", one word from the strip's "See More", which opens
+ *  the rest in place. */
+export const TOP_MATCHES_LINK = {
+  href: "/jobs?sort=match",
+  text: "View All",
+  label: "View all your matches on the Jobs page",
+};

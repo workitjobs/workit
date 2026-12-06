@@ -3253,7 +3253,7 @@ selling line that says what the product does** and "See how", a
   a page Next kept shows it gone, and an unsave on the tracker brings it back
   on the next render. **Every button that changes a stage calls
   `rememberStage`**: Save and its Undo, Did You Apply?'s Yes, Auto Apply and
-  its dequeue, the dequeue's Undo, and Top Matches' Add N to Queue. One that skips it leaves the job on the rail and its other
+  its dequeue, and the dequeue's Undo. One that skips it leaves the job on the rail and its other
   buttons stale. Save says where the job went: "Saved to your Tracker."
   with View and Undo, two buttons side by side (the toast's
   `actions`). **A toast is the inverted surface** (`bg-inverse` and
@@ -3261,7 +3261,7 @@ selling line that says what the product does** and "See how", a
   8 seconds when it has an action, 5 without (`docs/design.md`, toasts). Home's Top Matches leaves saved jobs out on
   its next read, but a row saved there stays until then; its rows lay the
   changes since `drawnAt` over their stages as the feed does (KAN-828), so
-  a row queued or saved keeps that stage when picking mode draws it again.
+  a row queued or saved keeps that stage when the list draws again.
 - **A seeker page's title is in the top bar, and it has no description**
   (2026-11-02, `(seeker)/bar-title.tsx`). The bar reads the title from the
   address, so it shows before the page streams in; a new section joins `TITLES`
