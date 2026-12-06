@@ -2,7 +2,7 @@
 // Jobs page's own (frontend/src/app/(seeker)/jobs: filter-query.ts, format.ts, filters.tsx; frontend/src/lib/match.ts):
 // a change there changes this too.
 import type { FilterName, Filters, Match, SavedFilters, Sort } from "./bridge.ts";
-import { ASKS_IN_WORDS, jobKey, type Ask, type Job, type View } from "./view.ts";
+import { ASKS_IN_WORDS, jobKey, opensFor, type Ask, type Job, type View } from "./view.ts";
 
 export type Option = { value: string; label: string };
 
@@ -267,19 +267,22 @@ export function topPicks(jobs: Match[], picked: Match[], skip: (job: Match) => b
 // Where Apply is with a job, as its card says it. `step`: how far along STEPS it is. `tone`: it waits its turn, Apply is at
 // work on it, it waits on the student, its form is filled and theirs to send, or it didn't go through (`why`). `key`: its
 // place on home, when there is something to see there.
-export type RunStage = { words: string; step: number; tone: "waiting" | "working" | "needs" | "ready" | "stopped"; key?: string; why?: string };
+// `opens` is the button's words for a stage the student acts on, as the Queue's card says them (view.ts, opensFor), and
+// `ask` picks its glyph (acts.tsx).
+export type RunStage = { words: string; step: number; tone: "waiting" | "working" | "needs" | "ready" | "stopped"; key?: string; why?: string; ask?: Ask; opens?: string };
 export const STEPS = ["Waiting", "Filling", "Checking", "Filled"];
 
 // A to-do on a form that is filled already; any other stopped the filling.
 const FILLED: Partial<Record<Ask, string>> = { submit: "Filled, ready to submit", approve: "Filled, needs your OK", check: "Filled, an answer to check", code: "Filled, code needed" };
 
 function stageOf(job: Job): RunStage {
-  if (job.status === "stopped") return { words: "Didn't go through", step: 2, tone: "stopped", key: job.key, why: job.reason };
+  if (job.status === "stopped") return { words: "Didn't go through", step: 2, tone: "stopped", key: job.key, why: job.reason, opens: "See Why" };
   if (job.source.submitting || job.source.coding) return { words: "Submitting", step: 4, tone: "working" };
   if (job.status === "checking") return { words: "Checking the answers", step: 3, tone: "working" };
   if (job.status === "filling") return { words: job.step ?? "Filling it out", step: 2, tone: "working" };
   const filled = FILLED[job.ask!];
-  return { words: filled ?? ASKS_IN_WORDS[job.ask!], step: filled ? 4 : 2, tone: job.ask === "submit" ? "ready" : "needs", key: job.key };
+  const ready = job.ask === "submit";
+  return { words: filled ?? ASKS_IN_WORDS[job.ask!], step: filled ? 4 : 2, tone: ready ? "ready" : "needs", key: job.key, ask: job.ask, opens: ready ? "Review and Submit" : opensFor(job) };
 }
 
 // What the window's run has of the jobs on the page, by jobKey of its link (the one the run was given, or its form's):

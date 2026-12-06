@@ -22,7 +22,7 @@ import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
 import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
-import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, leftWords, usageWords, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
+import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, resetWords, AT_THE_LIMIT, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 
 type Fail = (message: string) => void;
 // The window's pages: Jobs (find), Auto Apply (its Queue tab, `progress`, and its Application Info tab, `answers`, with
@@ -391,7 +391,7 @@ function UsageMeter({ usage, run }: { usage: Usage | null; run?: Run }) {
     <Popover>
       <PopoverTrigger
         render={
-          <RailFootTile aria-label={`Usage: ${leftWords(usage)}`}>
+          <RailFootTile aria-label={`Usage: ${share}% used today`}>
             <span aria-hidden className="relative grid size-6 place-items-center">
               <svg viewBox="0 0 28 28" className="absolute -inset-0.5 size-7! -rotate-90">
                 <circle cx="14" cy="14" r="12" fill="none" strokeWidth="2" className="stroke-border" />
@@ -405,17 +405,20 @@ function UsageMeter({ usage, run }: { usage: Usage | null; run?: Run }) {
         }
       />
       <PopoverContent side="right" align="end" sideOffset={8} className="w-72 gap-0 p-0">
+        {/* The share used as a number and when it resets in grey at the top right, as Claude's own usage reads (the
+            user's call, 2026-12-03, reversing 2026-12-02's words-only "less than half left", which said too little). */}
         <div className="flex items-baseline justify-between gap-4 border-b border-border-subtle px-3 py-2.5">
           <PopoverTitle className="text-subtitle text-ink">Usage</PopoverTitle>
+          <span className="text-note text-ink-meta">{resetWords(usage)}</span>
         </div>
         <div className="px-3 py-2.5">
           <div role="progressbar" aria-label="Today's usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="h-1.5 overflow-hidden rounded-full bg-border">
             <div className={cx("h-full rounded-full", high ? "bg-warning-fill" : "bg-brand")} style={{ width: `${share}%` }} />
           </div>
-          <p className="mt-2 text-label text-ink">{usageWords(usage)}</p>
+          <p className="mt-2 text-label text-ink tabular-nums">{share}% used today</p>
           {close && <p className="mt-1 text-label font-medium text-warning">{close}</p>}
         </div>
-        <p className="border-t border-border-subtle px-3 py-2.5 text-note text-ink-meta">At the limit, forms still fill, but AI doesn't write or check their answers.</p>
+        <p className="border-t border-border-subtle px-3 py-2.5 text-note text-ink-meta">{AT_THE_LIMIT}</p>
       </PopoverContent>
     </Popover>
   );

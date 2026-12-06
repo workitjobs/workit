@@ -6,15 +6,15 @@
 // Paste a Link and no how-it-works strip (2026-12-01, the user's call): the website's page has neither, and a link
 // pasted in belongs on the Jobs page, for a job it doesn't list, once that is designed.
 //
-// TWO VIEWS OF THE SAME JOBS (the website's view rule, components/views.tsx): Grid View, the live forms as cards with
-// their pictures (KAN-957's board, every feature kept), and List View, Up Next's table (queue-table.tsx). Both come
-// from one list of rows (`rowsOf`) under the same filters. Grid View is cards only (2026-12-02, the user's call): a job
-// with no form yet (Queued, Posting Closed) is a card too, with no picture; a table of them under the cards made one
-// view of two. Its cards are grouped by status under List View's group headings (the user's call, the same day: one
-// list of every card, with no groups, was hard to scan). Its picks are each card's own button (Auto Apply, Remove From
-// Queue); picking several at once is List View's select boxes. The view picked is kept on this computer and never changes by itself; Grid View comes first,
-// since watching and fixing forms is what the app does that the website can't.
-import { CaretDownIcon, CheckIcon, ClockIcon, EyeIcon, ExclamationMarkIcon, FileDashedIcon, ListBulletsIcon, MagnifyingGlassIcon, ProhibitIcon, SquaresFourIcon, WarningIcon } from "@phosphor-icons/react";
+// TWO VIEWS OF THE SAME JOBS (the website's view rule, components/views.tsx): Card View, the work list, one job a row
+// with its steps and its one button, and List View, Up Next's table (queue-table.tsx). Both come from one list of rows
+// (`rowsOf`) under the same filters, the website's drop-downs, and both group by Table Settings' Group By (status,
+// match or none). Its picks are each row's own button (Auto Apply, Remove From Queue); picking
+// several at once is List View's select boxes. The view picked is kept on this computer and never changes by itself;
+// Card View comes first, since watching and fixing forms is what the app does that the website can't.
+import { CaretDownIcon, CheckIcon, EyeIcon, ExclamationMarkIcon, ListBulletsIcon, MagnifyingGlassIcon, RowsIcon, WarningIcon } from "@phosphor-icons/react";
+
+import { ACT_LOOK, ActIcon } from "./acts.tsx";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "../../../frontend/src/shared-ui/button.tsx";
@@ -30,10 +30,9 @@ import { SelectionAction, SelectionBar } from "../../../frontend/src/shared-ui/s
 import { useFolds } from "../../../frontend/src/shared-ui/table-group.tsx";
 import { TabButtons } from "../../../frontend/src/shared-ui/tabs.tsx";
 import type { App, UpNext } from "./bridge.ts";
-import { useScreens } from "./live.tsx";
 import { type Acts, FilterRow, KINDS, More, nameOf, NO_FILTERS, QueueTable, type Row, rowsOf, sectionsOf, sortRows, startable, StopAsk, filterRows, linkOf, type Sort, useEnding, useGroupBy } from "./queue-table.tsx";
 import { ChromeNotice, Logo, useNow } from "./ui.tsx";
-import { AI_UP, chromeMissing, fixes, joinedWords, LIVE_OPENING, NO_FORM_OPEN, notStarted, STARTING_WAIT, type View } from "./view.ts";
+import { AI_UP, chromeMissing, joinedWords, notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
 export type Tab = "queue" | "info";
@@ -65,7 +64,7 @@ export function AutoApply({ tab, setTab, children }: { tab: Tab; setTab: (tab: T
 
 type Look = "grid" | "list";
 
-// The view picked, kept in this browser only, as a convenience (the Jobs page's own): where storage fails, Grid View.
+// The view picked, kept in this browser only, as a convenience (the Jobs page's own): where storage fails, Card View.
 const LOOK = "apply.queue-view";
 function useLook(): [Look, (look: Look) => void] {
   const [look, setLook] = useState<Look>(() => {
@@ -103,7 +102,7 @@ function useUpNext(app: App): [UpNext[] | Error | null, () => void] {
     const asked = app.up_next
       ? app.up_next()
       : app.queue
-        ? app.queue().then((jobs) => (Array.isArray(jobs) ? jobs.map((q) => ({ ...q, id: "", match: null, added_at: null, open: true, resume: null })) : jobs))
+        ? app.queue().then((jobs) => (Array.isArray(jobs) ? jobs.map((q): UpNext => ({ ...q, id: "", page: "", auto_apply: true, match: null, added_at: null, open: true, resume: null })) : jobs))
         : Promise.resolve([]);
     asked.then(
       (got) => {
@@ -137,7 +136,6 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   const [sort, setSort] = useState<Sort>("queue");
   const rows = rowsOf(v, Array.isArray(up) ? up : [], now);
   const shown = sortRows(filterRows(rows, filters), sort);
-  const screens = useScreens(app.frames, look === "grid" && !looking && shown.some((r) => r.job));
 
   // The picked rows, by key; a pick counts only while its row shows, so nothing hidden is started or removed.
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -253,7 +251,9 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
             value={look}
             onValueChange={(next) => setLook(next as Look)}
             options={[
-              { value: "grid", label: "Grid View", icon: <SquaresFourIcon aria-hidden className="size-4" /> },
+              // Card View, as the website names a view of one card a row (components/views.tsx: RowsIcon): the rows are
+              // no grid (the user's catch, 2026-12-03). The kept value stays "grid", so a saved pick still reads.
+              { value: "grid", label: "Card View", icon: <RowsIcon aria-hidden className="size-4" /> },
               { value: "list", label: "List View", icon: <ListBulletsIcon aria-hidden className="size-4" /> },
             ]}
           />
@@ -267,8 +267,8 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
           set={setFilters}
           sort={sort}
           setSort={setSort}
-          groupBy={look === "list" ? groupBy : undefined}
-          setGroupBy={look === "list" ? setGroupBy : undefined}
+          groupBy={groupBy}
+          setGroupBy={setGroupBy}
           selection={
             chosen.length > 0 && (
               <SelectionBar count={chosen.length} onClear={clear} className="absolute top-1/2 left-0 -translate-y-1/2">
@@ -341,11 +341,13 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
           // The groups by status, the most urgent first (KINDS' order: Needs You, Ready to Submit, Filling, Queued, Posting
           // Closed), each under List View's heading: its fold, its name and count, and Posting Closed's Remove All.
           <div className="flex flex-col gap-6">
-            {sectionsOf(shown, "status").map(({ key, label, rows: members }) => {
+            {/* Table Settings' Group By, as in List View (the user's call, 2026-12-03): by status, by match, or one list. */}
+            {sectionsOf(shown, groupBy).map(({ key, label, rows: members }) => {
               const open = !folded.has(key);
               const kind = KINDS.find((k) => k.kind === key);
               return (
-                <section key={key} data-group={key} aria-label={label!}>
+                <section key={key} data-group={key} aria-label={label ?? "Your queue"}>
+                  {label && (
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <h2>
                       <button type="button" onClick={() => fold(key)} aria-expanded={open} className="group/fold flex items-center gap-2 rounded-xs focus-visible:ring-2 focus-visible:ring-brand-ring focus-visible:outline-none">
@@ -361,10 +363,11 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
                       </Button>
                     )}
                   </div>
-                  {open && (
-                    <ul aria-label={label!} className="grid gap-3" style={{ gridTemplateColumns: CARDS }}>
+                  )}
+                  {(open || !label) && (
+                    <ul aria-label={label ?? "Your queue"} className="@container flex flex-col gap-2">
                       {members.map((row) => (
-                        <Tile key={row.key} row={row} screen={row.job && screens[row.job.worker!]} start={app.start && !started ? () => start([linkOf(row)]) : undefined} {...all} />
+                        <Tile key={row.key} row={row} start={app.start && !started ? () => start([linkOf(row)]) : undefined} {...all} />
                       ))}
                     </ul>
                   )}
@@ -372,7 +375,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
               );
             })}
             {up === null && (
-              <ul aria-hidden className="grid gap-3" style={{ gridTemplateColumns: CARDS }}>
+              <ul aria-hidden className="@container flex flex-col gap-2">
                 {[0, 1].map((i) => (
                   <TileSkeleton key={i} />
                 ))}
@@ -385,132 +388,95 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   );
 }
 
-// Boxy cards: three a row on the app's usual window (1280px), two on its narrowest (900px), four on a wide screen.
-const CARDS = "repeat(auto-fill, minmax(min(100%, 20rem), 1fr))";
-
-// One job as a card (2026-12-02, the user's picks after a review of Grid View), its parts stacked, after the website
-// Tracker's Card View card (frontend/src/app/(seeker)/applications/cards.tsx): the form's live picture across the top,
-// then the job (the role with the match after it, ⋯, and the company beside its small logo), the line of steps, and
-// its one next step as a button across the card's foot.
-// Before, in one day: four small cards across, each group on its own row, the picture too small to read; then one wide
-// card a row, "abnormally large" (the user's words); then two a row, picture beside the text, which the user found too
-// rectangular. Each said its status twice (a group heading or a grey line under the steps), and a held form's had two
-// buttons to two places (Fix here on its picture and the to-do's button).
-// The picture is a button, never the form itself (a click on a small picture must not land on its Submit): it opens the
-// live view, and only a form being filled, which has no button, names it, as View with an eye. A job with no form yet
-// shows a short strip in the picture's place: dashed with a dashed page for one that will start, solid grey with a
-// no-entry sign for a closed posting, whose card also wears the Tracker's Posting Closed pill in place of its steps.
-// Nothing shows on hover alone. The role is one line, cut off.
-function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: string; start?: () => void }) {
+// One job as a row of Grid View's work list (2026-12-03, the user's pick; the row's own comment says what it holds).
+// Before, in two days: picture cards, three a row, after the website Tracker's Card View card; then the Jobs page's
+// card, its facts and the form beside it, which took six screens for 18 jobs. A closed posting wears the Tracker's
+// Posting Closed pill in place of its steps. Nothing shows on hover alone.
+function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) {
   const ending = useEnding(acts.fail);
   const named = nameOf(row);
   const form = row.job;
-  const yours = !!form && fixes(form);
-  const act = form?.source.verified ? "Review" : "Fix here"; // checked, nothing left to fix: the student looks it over
   const title = row.role || row.company;
   const closed = row.kind === "closed";
-  // The company's small logo beside its name, as Documents' resume cards and Tailor's job line draw it (the user's
-  // call, 2026-12-03): a logo tile beside the role and a building glyph before the company named it twice, and the
-  // tile took the role's room. Greyed for a closed posting, as the website's Tracker greys one.
-  const mark = (
-    <span className={cn("shrink-0", closed && "opacity-50 grayscale")}>
-      <Logo company={row.company} src={row.source} size="xs" square />
-    </span>
-  );
-  // The card's one button, bordered on every card, as the website's job cards' Auto Apply is (the user's pick,
-  // 2026-12-03): the design kit allows one filled button in sight, and the grid showed up to six purple ones; an amber
-  // tint with a faint edge, tried for Fix, read as the amber notice, not a button. The kinds differ by word and by
-  // glyph in their group's colour: Fix and Answer the warning sign, Review and Submit a check, Auto Apply its bolt.
+  // The card's one button, filled, its colour and glyph by what the student does (the user's call, 2026-12-03): amber
+  // in the kit's solid amber for anything held for them (acts.tsx), filled green for Review and Submit.
+  // Grey-bordered it was the card's own white; violet on every card told a captcha from a field only by its words.
+  // On purpose past the design kit's one filled button in sight.
   const button = row.opens ? (
-    <Button variant="secondary" size="sm" className="w-full" onClick={() => acts.open(row.key)} aria-label={`${row.opens}: ${named}`}>
-      {row.kind === "needs" ? <WarningIcon aria-hidden className="size-4 text-warning" /> : <CheckIcon aria-hidden className="size-4 text-positive-ink" />}
+    <Button
+      variant={row.kind === "needs" ? "default" : "positive"}
+      size="sm"
+      className={cn("w-full", row.kind === "needs" && ACT_LOOK.needs)}
+      onClick={() => acts.open(row.key)}
+      aria-label={`${row.opens}: ${named}`}
+    >
+      <ActIcon ask={row.job?.ask} ready={row.kind === "ready"} />
       {row.opens}
     </Button>
   ) : startable(row) ? (
-    <Button variant="secondary" size="sm" className="w-full" disabled={!start} onClick={start} aria-label={`Auto Apply: ${named}`}>
+    // Filled WorkIt violet, as the Queue's other acts are filled (the user's call, 2026-12-03).
+    <Button variant="default" size="sm" className="w-full" disabled={!start} onClick={start} aria-label={`Auto Apply: ${named}`}>
       <LightningRoundedIcon aria-hidden className="size-4" />
       Auto Apply
     </Button>
   ) : closed && row.id ? (
     <Button variant="secondary" size="sm" className="w-full" onClick={() => acts.remove([row])} aria-label={`Remove From Queue: ${named}`}>
+      {/* The website's Remove glyph (the selection bar's), so every act in the list carries one. */}
+      <TrashIcon aria-hidden className="size-4" />
       Remove From Queue
     </Button>
   ) : null;
-  // A dashed page for a form not opened yet (the user's pick, 2026-12-02, over a clock), the no-entry sign for a closed
-  // posting.
-  const Glyph = closed ? ProhibitIcon : FileDashedIcon;
   return (
-    <li aria-busy={ending.step === "ending" || undefined} className={cn("flex flex-col rounded-card border border-border-surface bg-panel p-3 transition-opacity", ending.step === "ending" && "opacity-60")}>
-      <button
-        disabled={!acts.look || !form}
-        onClick={() => acts.look!(form!)}
-        aria-label={form ? `${yours ? act : "View"}: ${named}` : named}
-        className={cn(
-          "relative block w-full cursor-pointer overflow-hidden rounded-control border transition-colors enabled:hover:border-ink-meta focus-visible:ring-2 focus-visible:ring-brand-ring focus-visible:outline-none disabled:cursor-default",
-          // A form's live picture; with no form yet, a short strip in its place (the user's pick, 2026-12-03: a
-          // picture's room left empty cost a queued card some 220px, rows of nothing with many queued), dashed for a
-          // job that will start, solid grey for a closed posting, which never will.
-          form ? "aspect-16/10 border-border-subtle bg-surface" : closed ? "h-12 border-transparent bg-well" : "h-12 border-dashed border-border-control bg-panel",
-        )}
-      >
-        {screen ? (
-          <img src={screen} alt="" draggable={false} className="size-full object-contain object-top" />
-        ) : form ? (
-          <span className="grid size-full animate-pulse place-items-center px-2 text-center text-note text-ink-meta">{LIVE_OPENING}</span>
-        ) : row.kind === "queued" || closed ? (
-          <span className="grid size-full place-items-center">
-            <Glyph aria-hidden className="size-5 text-ink-meta/70" />
-          </span>
-        ) : (
-          <span className="grid size-full place-items-center px-2 text-center text-note text-ink-meta">{NO_FORM_OPEN}</span>
-        )}
-        {form && acts.look && !row.opens && (
-          <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-panel/95 px-2 py-0.5 text-meta font-medium text-ink shadow-sm ring-1 ring-border-subtle">
-            <EyeIcon aria-hidden className="size-3.5" />
-            View
-          </span>
-        )}
-      </button>
-      <div className="mt-3 flex min-w-0 items-start gap-2">
+    // One job as a row of the work list (the user's pick, 2026-12-03, direction A of the review): what the student
+    // does comes first and the job's facts stay on the Jobs page, where they chose it. 18 Jobs-page cards took six
+    // screens; these rows put about ten on one. The logo, the role and company, the steps at one width so every
+    // row's line up, and the act at one width, so the buttons make a column.
+    <li aria-busy={ending.step === "ending" || undefined} className={cn("rounded-card border border-border-surface bg-panel transition-opacity", ending.step === "ending" && "opacity-60")}>
+      <div className="flex items-center gap-4 px-4 py-3">
+        <span className={cn("shrink-0", closed && "opacity-50 grayscale")}>
+          <Logo company={row.company} src={row.source} size="xl" />
+        </span>
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            {!row.role && mark}
-            {/* One line, cut off (the user's call, 2026-12-02): a role that wrapped pushed the match onto a line of its
-                own and the card's steps out of line with its neighbours'. The whole role is its title, and the
-                posting's. */}
+          {/* One line, cut off. The whole role is its title, and the posting's. */}
+          <p title={title} className={cn("truncate text-subtitle", closed ? "text-ink-muted" : "text-ink")}>
             {row.link ? (
-              <a href={row.link} target="_blank" rel="noreferrer noopener" title={title} className={cn("min-w-0 truncate text-subtitle leading-5 transition-colors duration-150 hover:text-brand", closed ? "text-ink-muted" : "text-ink")}>
+              <a href={row.link} target="_blank" rel="noreferrer noopener" className="transition-colors duration-150 hover:text-brand">
                 {title}
               </a>
             ) : (
-              <p title={title} className={cn("min-w-0 truncate text-subtitle leading-5", closed ? "text-ink-muted" : "text-ink")}>
-                {title}
-              </p>
+              title
             )}
+          </p>
+          <div className="mt-0.5 flex min-w-0 items-center gap-2 text-note text-ink-muted">
+            {row.role && <span className="truncate">{row.company}</span>}
             {row.match != null && <MatchBadge score={row.match} />}
           </div>
-          {row.role && (
-            <div className="mt-1 flex min-w-0 items-center gap-1.5">
-              {mark}
-              <p title={row.company} className="truncate text-note text-ink-muted">
-                {row.company}
-              </p>
-            </div>
+        </div>
+        <div className="hidden w-64 shrink-0 @min-[44rem]:block">
+          {closed ? (
+            // The end of the road, as the website Tracker marks a closed posting (applications/closed-saved.tsx).
+            <span className="rounded-full bg-ink px-2.5 py-1 text-label font-medium whitespace-nowrap text-on-inverse">Posting Closed</span>
+          ) : (
+            <FormSteps row={row} />
           )}
+        </div>
+        {/* The act at one width, so a column of rows reads as a column of buttons. A form being filled has no act: its
+            live view is the student's one press there, as the picture's View was. */}
+        <div className="flex w-52 shrink-0 justify-end">
+          {ending.step === "idle" &&
+            (button ??
+              (form && acts.look ? (
+                // A form WorkIt is filling or sending: the student watches; Fix Here waits in its ⋯ for a held one.
+                <Button variant="secondary" size="sm" className="w-full" onClick={() => acts.look!(form)} aria-label={`Watch: ${named}`}>
+                  <EyeIcon aria-hidden className="size-4" />
+                  Watch
+                </Button>
+              ) : null))}
         </div>
         <More row={row} acts={acts} ending={ending} />
       </div>
-      {closed ? (
-        // The end of the road, as the website Tracker marks a closed posting (applications/closed-saved.tsx): its
-        // solid ink pill, in place of steps that promised a Ready to Submit that never comes. The words carry it, not
-        // the grey (WCAG 1.4.1), so the card's text keeps its contrast and its Remove stays a working button.
-        <span className="mt-4 self-start rounded-full bg-ink px-2.5 py-1 text-label font-medium whitespace-nowrap text-on-inverse">Posting Closed</span>
-      ) : (
-        <FormSteps row={row} className="mt-4" />
-      )}
-      {button && ending.step === "idle" && <div className="mt-auto pt-4">{button}</div>}
       {ending.step === "asking" && (
-        <div className="-mx-3 mt-3 border-t border-border px-3 pt-3">
+        <div className="border-t border-border px-4 py-3">
           <StopAsk row={row} acts={acts} ending={ending} />
         </div>
       )}
@@ -521,63 +487,54 @@ function Tile({ row, screen, start, ...acts }: Acts & { row: Row; screen?: strin
 // A card's place while the queue is read, in its shape: no words the card replaces.
 function TileSkeleton() {
   return (
-    <li className="flex flex-col rounded-card border border-border-surface bg-panel p-3">
-      <span className="block aspect-16/10 w-full rounded-control bg-ink/6" />
-      <span className="mt-3 flex items-start gap-3">
-        <span className="size-8 shrink-0 rounded-control bg-ink/6" />
-        <span className="flex-1">
-          <span className="block h-4 w-3/4 rounded bg-ink/6" />
-          <span className="mt-2 block h-3 w-1/3 rounded bg-ink/6" />
-        </span>
+    <li className="flex items-center gap-4 rounded-card border border-border-surface bg-panel px-4 py-3">
+      <span className="size-10 shrink-0 rounded-control bg-ink/6" />
+      <span className="flex-1">
+        <span className="block h-4 w-1/2 rounded bg-ink/6" />
+        <span className="mt-2 block h-3 w-1/4 rounded bg-ink/6" />
       </span>
-      <span className="mt-5 block h-8 w-full rounded bg-ink/6" />
+      <span className="hidden h-8 w-64 rounded bg-ink/6 @min-[44rem]:block" />
+      <span className="h-9 w-52 rounded bg-ink/6" />
     </li>
   );
 }
 
 // Where a job stands: three steps, always the same, Fill, Review and Submit (2026-12-03, the user's call), each a dot on
-// one rail with its name over it, after the website Tracker's line of steps (applications/stage-steps.tsx). A step's
-// name and dot say its state:
-//   upcoming  the bare verb (Fill, Review, Submit), a hollow grey dot;
-//   current   what happens now (Filling, Checking, Needs You, Ready to Submit, Submitting…, or the run's own words for a
-//             job it hasn't started: Waiting to start, Starting…), in its status's colour with a ring: blue for WorkIt's
-//             work, with a turning ring; amber with "!" for one that waits on the student (a field, a question, a
-//             captcha, a sign-in all stop the fill); green for one ready for their Submit; grey for one not started;
+// one rail with its name over it, after the website Tracker's line of steps (applications/stage-steps.tsx). The names
+// never move and never change to another word: only their tense says the state (the user's call, 2026-12-03, since a
+// "Needs You" or "Ready to Submit" in a step's place made the same spot mean three things on three cards). The rules,
+// the user's calls of 2026-12-03:
+//   upcoming  the bare verb (Fill, Review, Submit), a hollow grey dot. A queued job, on WorkIt or in the run, is all
+//             three: nothing has started, and the run's turns (a clock, a starting spinner) were not the student's.
+//   needs     Fill with amber "!", always on Fill: whatever holds a form for the student (a question, a captcha, a
+//             sign-in, a field to check, a code) is theirs to do before the form goes on. Fill, then Review, the
+//             student's own look, then Submit.
+//   working   Filling with a turning ring while WorkIt fills; Submitting while it sends.
+//   ready     Review as a dashed green circle: the form is filled, and the student's review has not started.
 //   done      the past tense (Filled, Reviewed, Submitted), WorkIt's purple with a white check.
-// A job of the WorkIt queue that no run has taken has no current step: nothing has started. A closed posting has no
-// steps (Tile). Before: the first spot was "Queued" on one card and "Filling" on another; a done step looked like the
-// current one, and took its colour, so a form ready to submit showed Filling and Ready to Submit both green. Purple for
-// done is WorkIt's: its work finished, as the Tracker's Applied, where a submitted form goes, is purple. The tense, the
-// check and the "!" carry the meaning with the colour, never the colour alone.
-type StepLook = "upcoming" | "done" | "working" | "needs" | "ready" | "waiting" | "starting" | "sending";
+// What the student does is the card's button's to say (view.ts, opensFor). A closed posting has no steps (Tile).
+// Purple for done is WorkIt's: its work finished, as the Tracker's Applied, where a submitted form goes, is purple. The
+// tense, the check and the "!" carry the meaning with the colour, never the colour alone, and a screen reader hears the
+// state (`SAYS`).
+type StepLook = "upcoming" | "done" | "working" | "needs" | "ready" | "sending";
 type Step = { label: string; look: StepLook };
+const SAYS: Partial<Record<StepLook, string>> = {
+  needs: "needs you",
+  ready: "ready for your review",
+};
 
 function stepsOf(row: Row): Step[] {
   const up = (label: string): Step => ({ label, look: "upcoming" });
   const done = (label: string): Step => ({ label, look: "done" });
   const source = row.job?.source;
-  const ask = row.job?.ask;
   // Sending, or Apply typing the emailed code after the student's own Submit, is past Review whatever the row's kind:
-  // read first, or a form whose code was being typed showed Needs You on Fill (2026-12-03, the review).
+  // read first, or a form whose code was being typed showed the student's "!" on Fill (2026-12-03, the review).
   if (source?.submitting || source?.sending || source?.coding)
-    return [done("Filled"), done("Reviewed"), { label: "Submitting…", look: "sending" }];
-  if (row.kind === "ready") return [done("Filled"), { label: "Ready to Submit", look: "ready" }, up("Submit")];
-  // A held form that waits on an answer to check or the student's OK is filled; one that waits on an emailed code was
-  // submitted by the student: as Find's stage words say (find-view.ts, FILLED).
-  if (row.kind === "needs" && (ask === "check" || ask === "approve"))
-    return [done("Filled"), { label: "Needs You", look: "needs" }, up("Submit")];
-  if (row.kind === "needs" && ask === "code") return [done("Filled"), done("Reviewed"), { label: "Needs You", look: "needs" }];
-  const first: Step | null =
-    row.kind === "needs"
-      ? { label: "Needs You", look: "needs" }
-      : row.kind === "filling"
-        ? { label: row.job?.status === "checking" ? "Checking" : "Filling", look: "working" }
-        : row.kind === "queued" && !row.fromQueue
-          ? row.words.startsWith("Starting")
-            ? { label: row.words, look: "starting" }
-            : { label: row.words || "Waiting to start", look: "waiting" }
-          : null;
-  return [first ?? up("Fill"), up("Review"), up("Submit")];
+    return [done("Filled"), done("Reviewed"), { label: "Submitting", look: "sending" }];
+  if (row.kind === "ready") return [done("Filled"), { label: "Review", look: "ready" }, up("Submit")];
+  if (row.kind === "needs") return [{ label: "Fill", look: "needs" }, up("Review"), up("Submit")];
+  if (row.kind === "filling") return [{ label: "Filling", look: "working" }, up("Review"), up("Submit")];
+  return [up("Fill"), up("Review"), up("Submit")];
 }
 
 // Each look's dot: its fill, its ring, and the glyph in it.
@@ -592,22 +549,20 @@ function Dot({ look }: { look: StepLook }) {
     );
   if (look === "needs")
     return (
-      <span aria-hidden className={cn(base, "bg-warning-fill text-ink ring-4 ring-warning-tint")}>
+      // The hold's button's amber (tokens.css's warning-button) with an ink "!", so the dot and the button beside it
+      // are one colour, as Review's green is (the user's call, 2026-12-03). The website's stage amber, warning-strong
+      // with a white "!", sat orange beside the yellower button; white on this amber would be too faint.
+      <span aria-hidden className={cn(base, "bg-warning-button text-ink ring-4 ring-warning-tint")}>
         <ExclamationMarkIcon weight="bold" className="size-3" />
       </span>
     );
-  if (look === "ready") return <span aria-hidden className={cn(base, "bg-positive ring-4 ring-positive-tint")} />;
-  if (look === "waiting")
-    return (
-      <span aria-hidden className={cn(base, "border-2 border-ink-meta bg-panel text-ink-meta ring-4 ring-inert-tint")}>
-        <ClockIcon weight="bold" className="size-2.5" />
-      </span>
-    );
+  // The student's review, not started: a dashed circle in Ready to Submit's green (the user's call, 2026-12-03; a solid
+  // green dot read as done).
+  if (look === "ready") return <span aria-hidden className={cn(base, "border-2 border-dashed border-positive-ink bg-panel ring-4 ring-positive-tint")} />;
   // WorkIt at work: a ring that turns, as a filling row's status draws it (queue-table.tsx).
   // The ring's colour is the outer dot's own: without one, Tailwind's ring took the text colour and drew it black.
   const turning = {
     working: { arc: "border-advanced/25 border-t-advanced", ring: "ring-advanced-tint" },
-    starting: { arc: "border-ink-meta/25 border-t-ink-meta", ring: "ring-inert-tint" },
     sending: { arc: "border-brand/25 border-t-brand", ring: "ring-brand-tint" },
   } as const;
   if (look in turning) {
@@ -625,7 +580,7 @@ function FormSteps({ row, className }: { row: Row; className?: string }) {
   const steps = stepsOf(row);
   const at = steps.findIndex((s) => s.look !== "done" && s.look !== "upcoming");
   return (
-    <ol aria-label={`Step: ${at < 0 ? "Not started" : steps[at].label}`} className={cn("grid grid-cols-3", className)}>
+    <ol aria-label={at < 0 ? "Step: Not started" : `Step: ${steps[at].label}${SAYS[steps[at].look] ? `, ${SAYS[steps[at].look]}` : ""}`} className={cn("grid grid-cols-3", className)}>
       {steps.map((step, i) => {
         const current = i === at;
         return (

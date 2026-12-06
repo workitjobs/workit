@@ -1340,13 +1340,15 @@ def test_up_next_reads_the_queue_as_the_websites_up_next_and_remove_takes_a_job_
 
     monkeypatch.setattr(client, "call", call)
     bridge = Bridge(board, client)
+    # Each with the Jobs page card's details (MATCH_FACTS) and its page, for the Queue's card to show them.
+    facts = dict.fromkeys(app_window.MATCH_FACTS)
     assert bridge.up_next() == [
-        {"url": "https://boards.greenhouse.io/y/1", "company": "Y", "title": "Analyst", "logo_url": None,
-         "company_domain": None, "id": "j1", "match": 81, "added_at": "2026-11-17T10:00:00Z", "open": True,
-         "resume": "Resume A"},
-        {"url": "https://boards.greenhouse.io/x/2", "company": "X", "title": "Gone", "logo_url": None,
-         "company_domain": None, "id": "j2", "match": None, "added_at": "2026-11-18T10:00:00Z", "open": False,
-         "resume": None},
+        facts | {"url": "https://boards.greenhouse.io/y/1", "company": "Y", "title": "Analyst", "logo_url": None,
+                 "company_domain": None, "id": "j1", "match": 81, "added_at": "2026-11-17T10:00:00Z", "open": True,
+                 "resume": "Resume A", "page": f"{workit.LIVE.web}/jobs/j1"},
+        facts | {"url": "https://boards.greenhouse.io/x/2", "company": "X", "title": "Gone", "logo_url": None,
+                 "company_domain": None, "id": "j2", "match": None, "added_at": "2026-11-18T10:00:00Z", "open": False,
+                 "resume": None, "page": f"{workit.LIVE.web}/jobs/j2"},
     ]
     assert calls[0][:2] == ("GET", "/applicants/a-1/applications?stage=queued&scored=true")
     assert bridge._jobs == {"https://boards.greenhouse.io/y/1": "j1"}  # an open one only, as queue() keeps them

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing } from "./view.ts";
+import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -788,4 +788,14 @@ test("the to-do on top stays the same job while the list moves around it", () =>
   assert.equal(placeOf(todos(1, 3), top), 1);
   assert.equal(placeOf(todos(1), top), 0);
   assert.equal(placeOf([], top), 0);
+});
+
+test("a held form's button names the act, and the number of questions", () => {
+  // Fault: every held form read Fix or Answer, so a captcha and a field looked alike before opening (2026-12-03).
+  const ask = (kind: string, over: Partial<Shown> = {}) => view({ tiles: [], items: [job({ tone: "needs", kind, ...over })] }).todo[0];
+  assert.equal(opensFor(ask("missing fact", { questions: ["a", "b"] })), "Answer 2 Questions");
+  assert.equal(opensFor(ask("missing fact")), "Answer 1 Question");
+  assert.equal(opensFor(ask("captcha")), "Solve the Captcha");
+  assert.equal(opensFor(ask("needs sign-in")), "Sign In");
+  assert.equal(opensFor(ask("held")), "Fix");
 });

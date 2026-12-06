@@ -19,13 +19,13 @@ import {
   ProhibitIcon,
   StepsIcon,
   WarningCircleIcon,
-  WarningIcon,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Match } from "./bridge.ts";
 import { STYLE_ICON } from "./find-filters.tsx";
 import { facts, STEPS, tier, type RunStage } from "./find-view.ts";
+import { ACT_LOOK, ActIcon } from "./acts.tsx";
 import { Button, cx, GLYPH, useDismiss } from "./ui.tsx";
 
 // Handed to a run that hasn't shown its stage yet.
@@ -346,11 +346,10 @@ export function JobActions({ job, picked, stage, toggle, open }: { job: Match; p
       <>
         <Stage stage={stage} />
         {stage.key !== undefined && (
-          // Bordered, with the glyph in its colour, as the Queue's cards' buttons (progress.tsx).
-          <Button tone="secondary" onClick={() => open(stage.key!)}>
-            {stage.tone === "needs" && <WarningIcon aria-hidden className="size-4 text-warning" />}
-            {stage.tone === "ready" && <CheckIcon aria-hidden className="size-4 text-positive-ink" />}
-            {stage.tone === "ready" ? "Review and Submit" : stage.tone === "stopped" ? "See why" : "Fix"}
+          // The Queue's card's button for the same job (acts.tsx): one job's button looks the same on both pages.
+          <Button tone={stage.tone === "stopped" ? "secondary" : undefined} className={stage.tone === "needs" || stage.tone === "ready" ? ACT_LOOK[stage.tone] : undefined} onClick={() => open(stage.key!)}>
+            {stage.tone !== "stopped" && <ActIcon ask={stage.ask} ready={stage.tone === "ready"} />}
+            {stage.opens ?? "See Why"}
           </Button>
         )}
       </>
