@@ -81,12 +81,16 @@ def board_behind(posting: Posting, site: JobSite) -> Posting:
         shown_here = True  # an id in the path may be another system's: Greenhouse must show the job on this host
     else:
         return posting
-    for board in _boards(posting, site):
+    for board, guessed in _boards(posting, site):
         try:
             job = site.fetch(f"{API}/{board}/jobs/{jid[1]}")
         except Exception:
             continue
-        if shown_here and urlsplit(_shown_on(job)).hostname != urlsplit(posting.url).hostname:
+        # A board the page's text names is anyone's to write there (a link that carries another board's name and job
+        # id, on a page that repeats its address): Greenhouse must show its job on this host too.
+        # ponytail: the same host, not the same registered domain; a company whose jobs show on another subdomain
+        # than the link's goes on to embedded.form_behind, as before.
+        if (shown_here or not guessed) and urlsplit(_shown_on(job)).hostname != urlsplit(posting.url).hostname:
             continue
         # The embedded form: a board with its own careers site sends its hosted job page back there.
         return replace(posting, url=f"https://job-boards.greenhouse.io/embed/job_app?for={board}&token={jid[1]}")
@@ -101,17 +105,18 @@ def _shown_on(job: bytes) -> str:
         return ""
 
 
-def _boards(posting: Posting, site: JobSite) -> Iterator[str]:
-    """The boards a careers page's Greenhouse job may be on: the guesses from its company and host, then, once they
-    miss, each board the page itself names (IXL's own form calls the job API for `ixllearning`, KAN-980)."""
+def _boards(posting: Posting, site: JobSite) -> Iterator[tuple[str, bool]]:
+    """The boards a careers page's Greenhouse job may be on, each with whether it is a guess: the guesses from its
+    company and host, then, once they miss, each board the page itself names (IXL's own form calls the job API for
+    `ixllearning`, KAN-980)."""
     guesses = _board_guesses(posting)
-    yield from guesses
+    yield from ((g, True) for g in guesses)
     try:
         # A script string escapes its slashes (IXL's job page: `https:\/\/boards-api.greenhouse.io\/v1\/boards\/...`).
         page = site.fetch(posting.url).decode("utf-8", "replace").replace("\\/", "/")
     except Exception:
         return
-    yield from (b for b in dict.fromkeys(BOARD_NAMED.findall(page)) if b not in guesses)
+    yield from ((b, False) for b in dict.fromkeys(BOARD_NAMED.findall(page)) if b not in guesses)
 
 
 def _board_guesses(posting: Posting) -> list[str]:

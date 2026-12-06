@@ -38,7 +38,11 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   those miss: IXL's own form calls the job API for `ixllearning` (KAN-980),
   and its job page names it in a script string with escaped slashes
   (`\/v1\/boards\/`, read as plain ones since 2026-12-06),
-  and the board is kept only if Greenhouse has the job. Failing that,
+  and the board is kept only if Greenhouse has the job. **A board the page
+  names must also show that job on the link's own host** (KAN-1033): a
+  page's text is anyone's to write, and a link that carried another
+  board's name and job id, on a page that repeats its address, would send
+  the student's answers to that board's form. Failing that,
   `embedded.form_behind` opens a page of no known job system, reads its
   frames (after one click on its Apply button outside any form) and sends an
   embedded Greenhouse, Lever or Ashby form to that system's Filler. Claude

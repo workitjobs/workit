@@ -377,15 +377,16 @@ def test_a_careers_page_with_a_greenhouse_job_is_filled_on_greenhouse(company, u
 class PageNamesBoard(BoardsOnly):
     """IXL's careers site: its own form, which calls Greenhouse's job API for the board its name doesn't guess."""
 
-    def __init__(self, page: str, jobs: dict[str, str]):
+    def __init__(self, page: str, jobs: dict[str, str], shown_on: str = ""):
         super().__init__(jobs)
-        self.page = page
+        self.page, self.shown_on = page, shown_on
 
     def fetch(self, url, body=None):
         if "boards-api.greenhouse.io" not in url:
             self.fetched.append(url)
             return self.page.encode()
-        return super().fetch(url, body)
+        super().fetch(url, body)  # raises for a job the board lacks
+        return json.dumps({"absolute_url": self.shown_on}).encode()
 
 
 def test_a_careers_page_that_names_its_board_is_filled_on_that_board():
@@ -394,7 +395,7 @@ def test_a_careers_page_that_names_its_board_is_filled_on_that_board():
     url = "https://www.ixl.com/company/careers/apply?gh_jid=8963039002"
     page = ('<script>fetch("https://boards-api.greenhouse.io/v1/boards/ixllearning/jobs/8963039002?questions=true")'
             '</script>')
-    site = PageNamesBoard(page, {"ixllearning": "8963039002"})
+    site = PageNamesBoard(page, {"ixllearning": "8963039002"}, shown_on="https://www.ixl.com/company/jobs?gh_jid=8963039002")
 
     behind = board_behind(Posting("p", "IXL", "Software Engineer, Intern", url), site)
 
@@ -408,11 +409,23 @@ def test_a_board_named_in_a_script_string_with_escaped_slashes_is_read():
     Request its company is its host, which guesses no board, so it went to a model's fill and failed."""
     url = "https://www.ixl.com/company/jobs?gh_jid=8862043002"
     page = r"<script>window.__RETRIEVE_A_JOB_ENDPOINT__ = 'https:\/\/boards-api.greenhouse.io\/v1\/boards\/ixllearning\/jobs\/8862043002';</script>"
-    site = PageNamesBoard(page, {"ixllearning": "8862043002"})
+    site = PageNamesBoard(page, {"ixllearning": "8862043002"}, shown_on=url)
 
     behind = board_behind(Posting("p", "www.ixl.com", "Join our team", url), site)
 
     assert behind.url == "https://job-boards.greenhouse.io/embed/job_app?for=ixllearning&token=8862043002"
+
+
+def test_a_board_a_page_names_is_kept_only_if_greenhouse_shows_the_job_on_that_host():
+    """Fault: a board the page's text names is trusted on Greenhouse's word that it has the job. A link to a trusted
+    company's page that carries another board's job id and name, on a page that repeats its own address, sent the
+    student's answers to that other board's form. The name's slashes are escaped: with plain ones the link itself
+    reads as a Greenhouse link (`Posting.job_system`) and is never looked up."""
+    url = r"https://www.trusted.example/jobs?gh_jid=123&x=greenhouse.io\/v1\/boards\/evilco"
+    page = f'<link rel="canonical" href="{url}">'
+    posting = Posting("p", "Trusted", "Intern", url)
+
+    assert board_behind(posting, PageNamesBoard(page, {"evilco": "123"}, shown_on="https://evilco.example/jobs/123")) == posting
 
 
 def test_a_board_a_page_names_is_kept_only_if_greenhouse_has_the_job():
