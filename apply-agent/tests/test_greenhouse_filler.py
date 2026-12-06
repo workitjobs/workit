@@ -406,12 +406,13 @@ def test_a_careers_page_that_names_its_board_is_filled_on_that_board():
 def test_a_board_named_in_a_script_string_with_escaped_slashes_is_read():
     """Fault: only an unescaped link names a board. IXL's job page (`/company/jobs?gh_jid=`, seen live 2026-12-06)
     names it in a script string, `https:\\/\\/boards-api.greenhouse.io\\/v1\\/boards\\/ixllearning\\/jobs\\/...`; as a
-    Request its company is its host, which guesses no board, so it went to a model's fill and failed."""
+    Request it has no company (`request.resolve`), and its host guesses no board, so it went to a model's fill and
+    failed."""
     url = "https://www.ixl.com/company/jobs?gh_jid=8862043002"
     page = r"<script>window.__RETRIEVE_A_JOB_ENDPOINT__ = 'https:\/\/boards-api.greenhouse.io\/v1\/boards\/ixllearning\/jobs\/8862043002';</script>"
     site = PageNamesBoard(page, {"ixllearning": "8862043002"}, shown_on=url)
 
-    behind = board_behind(Posting("p", "www.ixl.com", "Join our team", url), site)
+    behind = board_behind(Posting("p", "", "", url), site)
 
     assert behind.url == "https://job-boards.greenhouse.io/embed/job_app?for=ixllearning&token=8862043002"
 
