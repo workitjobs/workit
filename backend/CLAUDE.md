@@ -156,6 +156,7 @@ uv run python -m app.scripts.reading_report [--days 14]  uploads read per day by
 uv run python -m app.scripts.import_apply_profile <applicant_id> [<apply_dir>]  a student's Apply data folder ($APPLY_HOME, else ~/.config/apply) into WorkIt (--dry-run rolls back; local DB only; app/models/CLAUDE.md, "The Fill engine's profile")
 uv run python -m app.scripts.label_resume_headings  label data/resume_heading_candidates.txt's resume headings once with Groq into app/utils/learned_headings.json (--dry-run lists them; review the diff; app/utils/CLAUDE.md, Learned headings)
 uv run python -m app.scripts.purge_old_data  delete rows past app/services/retention.py's periods, KAN-482 (--dry-run counts, deletes nothing; daily in CI)
+uv run python -m app.scripts.clock_check     how far production's API clock is from this computer's, from /health's server_time, KAN-1027 (--url for another API, --samples; reads only)
 uv run python -m app.scripts.scrape_worker   one scraper worker cycle: sync catalog, take lease, read boards, batch-write results (--dry-run shows what it would do; --full bypasses quiet board stagger and fingerprint rest; --workers N overrides the 4 parallel reader tasks)
 uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>]  minify a Fill engine build (needs `npm ci --prefix autofiller_extension/store` once), put its copyright notice first, sign it and put it last in the ApplyEngine bucket for WorkIt Auto Apply, KAN-836 (`publish-engine.yml` runs it on each merge that moves the engine pointer; --min-app defaults to app/scripts/engine_min_app.txt; --dry-run uploads nothing; `make-key <file>` makes the signing key once; writes Storage: CI or the user runs it, never Claude)
 uv run python -m app.scripts.embed_banks     the bank job, KAN-726: listen and embed stale banks until stopped (--once sweeps once); the team computer only, with EMBEDDING_PROVIDER=ollama (app/services/matching/CLAUDE.md); it runs from its own checkout there, so a merge reaches it only after "After a merge to main" in docs/scraper_gh_action/plan.md
@@ -292,6 +293,11 @@ module docstring has the steps.
   fail because of the host rule; they skip without the local
   container, so only CI caught it (2026-10-17). Run them with the container
   up before pushing a change to auto apply's queue.
+- **A test that counts rows by day keeps each row on its day at any hour.**
+  Count back from the start of a day, never back from "now" by hours: one
+  row seeded an hour before "yesterday, this time" landed on the day before
+  whenever CI ran between 00:00 and 01:00 UTC, and the Resume Reading test
+  failed (2026-12-06).
 - **The import's database half is barely tested.** Only its clearing of
   cached keywords (`tests/test_keyword_match.py`, which runs `import_feed`
   on `get_engine()`, the pattern for more) and its closes and their reasons
@@ -2615,6 +2621,13 @@ why each rule exists.
   is (`Token rejected: ImmatureSignatureError (iat +4 s from this server's
   clock)`); never the token, a claim or an account id. Never set the
   leeway to 0. Tests: `tests/test_token_clock.py`.
+- **`GET /health` answers with the container's own clock** (KAN-1027, `server_time`,
+  Unix seconds to the millisecond), and `app.scripts.clock_check` turns it
+  into an offset from this computer's clock. A reply's `Date` header is
+  Cloudflare's edge, not the container, so nothing else shows the clock the
+  token check reads. A container behind by more than `CLOCK_LEEWAY_S`
+  refuses every new sign-in; run the check after a deploy when sign-ins
+  fail. Tests: `tests/test_health_clock.py`.
 - **Access decisions read the profile row and `app_metadata`**, never
   `user_metadata`, which the user can edit. The one exception is the
   editor's render (`POST .../built-resumes/{rid}/render`, KAN-391), which

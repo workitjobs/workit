@@ -124,7 +124,10 @@ async def test_resume_reading_counts_the_log_for_admins_only(database, monkeypat
         # Yesterday: a model reading from before the log held the model's name, and a timeout
         await _reading(s, student, at=yesterday, ms=6000)
         await _reading(s, student, at=yesterday, read_by="parser", reason="timeout", ms=20000)
-        await _reading(s, student, at=yesterday - datetime.timedelta(hours=1), read_by="parser",
+        # The start of yesterday, never an hour before `yesterday`: run between
+        # 00:00 and 01:00 UTC, that put it on the day before and split the days
+        # (CI, 2026-12-06 00:45 UTC)
+        await _reading(s, student, at=yesterday.replace(hour=0, minute=0, second=0), read_by="parser",
                        reason="timeout", ms=20000)
         # Before the period asked for
         await _reading(s, student, at=NOW - datetime.timedelta(days=30), model=GEMINI, read=9, written=9)
