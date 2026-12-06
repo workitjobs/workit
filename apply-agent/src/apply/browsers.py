@@ -214,8 +214,19 @@ class WorkerBrowsers:
         """A GET, or with `body` a JSON POST that only reads (Ashby's GraphQL query)."""
         headers = {"User-Agent": USER_AGENT} | ({"Content-Type": "application/json"} if body else {})
         request = urllib.request.Request(url, data=body, headers=headers)
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return response.read()
+        last: Exception | None = None
+        for wait in (0, 2, 5):
+            if wait:
+                time.sleep(wait)
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    return response.read()
+            except urllib.error.HTTPError as e:
+                if e.code == 429 or e.code >= 500:
+                    last = e
+                    continue
+                raise
+        raise last  # type: ignore[misc]
 
     @contextmanager
     def open(self, url: str, worker: int = 0):
