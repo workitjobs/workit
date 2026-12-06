@@ -1,7 +1,6 @@
 import { CloudSlashIcon } from "@phosphor-icons/react/ssr";
 
 import { TailorIcon } from "@/components/icons";
-import { AutoApplyChip } from "@/components/auto-apply-chip";
 import IntentLink from "@/components/intent-link";
 import { TailoredChip } from "@/components/tailored-chip";
 import { JobPostingCard, NOT_LISTED } from "@/components/job-posting-card";
@@ -132,17 +131,11 @@ export function ListingCard({
       rail={<MatchRail score={job.match ?? null} highlights={job.highlights ?? []} />}
       // A tailored job is saved, so it is rarely here: one auto apply holds
       // stays on the feed (./feed-stages), and the chip says it has a resume.
-      // Status chips in the badge row beside the post date: Auto Apply on
-      // the jobs whose form it can fill (the same jobs that show its
-      // button), Tailored once the job has a tailored resume.
-      marks={
-        (job.auto_apply || tailored) && (
-          <>
-            {job.auto_apply && <AutoApplyChip />}
-            {tailored && <TailoredChip />}
-          </>
-        )
-      }
+      // The badge row beside the post date: Tailored once the job has a
+      // tailored resume. No Auto Apply chip (KAN-1028): Auto Apply fills
+      // about 9 in 10 scraped jobs, so it marked nearly every card, and the
+      // card's own Auto Apply button already says which jobs take it.
+      marks={tailored && <TailoredChip />}
       /* One row of actions rather than a "⋯" up top as well: the menu had
          nothing in it, and two places to look for what a card can do is one
          too many. All sit at the row's right end, as on the mock cards: the
@@ -177,9 +170,10 @@ export function ListingCard({
               send, then "Did You Apply?". No new-tab glyph: the button opens
               the dialog, and the dialog's links to the employer carry it.
               An applied job is already gone from the seeker's feed. */}
-          {/* One Apply where auto apply can fill the form (Greenhouse for
-              now): Auto Apply, with Apply Manually under its arrow
-              (./apply-split-button.tsx); Apply Now everywhere else. */}
+          {/* One Apply where auto apply can fill the form (every hiring
+              system in backend/app/auto_apply/hosts.py): Auto Apply, with
+              Apply Manually under its arrow (./apply-split-button.tsx);
+              Apply Now everywhere else. */}
           {job.auto_apply ? (
             <ApplySplitButton
               jobId={job.id}
