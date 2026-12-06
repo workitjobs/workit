@@ -22,7 +22,7 @@ from fakes import FakeClock, FakeJobServer, FakeMailbox
 from apply import fill_engine
 from apply.accounts import Accounts
 from apply.fill_engine import job_of, readback_problems
-from apply.greenhouse import SECURITY_CODE_SEARCH, GreenhouseFiller, board_behind, names
+from apply.greenhouse import NAMED_MOST, SECURITY_CODE_SEARCH, GreenhouseFiller, board_behind, names
 from apply.model import FillError, Handoff, Posting, Question, Status
 from apply.orchestrator import by_filler
 from apply.worker import Result
@@ -426,6 +426,18 @@ def test_a_board_a_page_names_is_kept_only_if_greenhouse_shows_the_job_on_that_h
     posting = Posting("p", "Trusted", "Intern", url)
 
     assert board_behind(posting, PageNamesBoard(page, {"evilco": "123"}, shown_on="https://evilco.example/jobs/123")) == posting
+
+
+def test_a_page_that_names_many_boards_costs_only_a_few_lookups():
+    """Fault: every board a page names is looked up. A page with thousands of names held its Worker, and the lock
+    on Greenhouse's host, for one request each."""
+    url = "https://www.ixl.com/company/jobs?gh_jid=1"
+    page = " ".join(f"greenhouse.io/v1/boards/named{n}" for n in range(50))
+    site = PageNamesBoard(page, {})
+
+    board_behind(Posting("p", "", "Intern", url), site)
+
+    assert len([u for u in site.fetched if "/boards/named" in u]) == NAMED_MOST
 
 
 def test_a_board_a_page_names_is_kept_only_if_greenhouse_has_the_job():

@@ -25,6 +25,7 @@ API = "https://boards-api.greenhouse.io/v1/boards"
 GH_JID = re.compile(r"[?&]gh_jid=(\d+)")
 # A board a careers page names: in a call to the job API, or in Greenhouse's embed script or form.
 BOARD_NAMED = re.compile(r"greenhouse\.io/(?:v1/boards/|embed/job_(?:app|board)(?:/js)?\?(?:[^\"'\s<>]*&)?for=)([\w-]+)")
+NAMED_MOST = 5  # the boards a page names that are looked up: a real page names one or two, a hostile one thousands
 # A careers page that names its Greenhouse job in its path, not in ?gh_jid= (Roblox's /jobs/8072713).
 PATH_JID = re.compile(r"/(\d{7,})/?(?:[?#].*)?$")
 # Greenhouse's security code: who mails it, and the step that asks for it (the
@@ -116,7 +117,7 @@ def _boards(posting: Posting, site: JobSite) -> Iterator[tuple[str, bool]]:
         page = site.fetch(posting.url).decode("utf-8", "replace").replace("\\/", "/")
     except Exception:
         return
-    yield from ((b, False) for b in dict.fromkeys(BOARD_NAMED.findall(page)) if b not in guesses)
+    yield from [(b, False) for b in dict.fromkeys(BOARD_NAMED.findall(page)) if b not in guesses][:NAMED_MOST]
 
 
 def _board_guesses(posting: Posting) -> list[str]:
