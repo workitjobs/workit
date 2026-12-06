@@ -211,7 +211,7 @@ In `worker-extension/ops/tile.js` and `page/tile.js`; Apply's side is `apply.pla
 
 | Op | Params | Value |
 |---|---|---|
-| `tile.start` | `interval?` ms (500), `quality?` (88), `maxWidth?` (1280), `maxHeight?` (900), `native?` (false) | `null`; from now on the Worker sends `tile.frame` events of its shown tab (the active tab of the window last switched to), at most one per `interval`, only when the picture changed. With `native`, Apply films the window itself, and the Worker sends only `tile.shown` events, each time the shown window or tab changes. Calling it again restarts it with the new settings. |
+| `tile.start` | `interval?` ms (500), `quality?` (88), `maxWidth?` (1280), `maxHeight?` (900), `native?` (false), `screencast?` (true) | `null`; from now on the Worker sends `tile.frame` events of its shown tab (the active tab of the window last switched to), only when the picture changed: from the debugger's screencast of that tab, at most 20 a second ("The tile's screencast", below), or, with `screencast` false or on a tab the debugger can't film, from `captureVisibleTab`, at most one per `interval`. With `native`, Apply films the window itself, and the Worker sends only `tile.shown` events, each time the shown window or tab changes. Calling it again restarts it with the new settings. |
 | `tile.stop` | | `null` |
 | `tile.input` | `tab?` (default: the shown tab), `event`, `width?`, `height?` | replays one tile event (below) as synthetic DOM events, its `text` and `key` events' text trusted as `dom`'s (KAN-716); `null`, `{"menu": {options: [{label, disabled}], selected}}` (a press on a `<select>`), `{"chooser": "selectSingle"\|"selectMultiple", tab, frame}` (a click asked for a file), or `{"text"}` (a copy) |
 | `chooser.watch` | `tab` | `null`; clears any file request and hooks every frame of the tab (below) |
@@ -343,6 +343,23 @@ found in the debugger's frame tree by its URL and its parent's; two same-URL sib
 `Ambiguous`. `cdp.js` sends only the commands on its list, and never `Runtime.enable`,
 `Debugger.enable` or `Console.enable`. `Page.enable` is on while a tab holds early scripts,
 since `Page.addScriptToEvaluateOnNewDocument` does nothing without it.
+
+### The tile's screencast
+
+`worker-extension/ops/screencast.js` films the tab the tile shows, over the same attachment
+(`debug.keep(tab, "tile")` while it runs). It is no op: `tile.start` starts it (`ops/tile.js`). Its
+own `send` names three commands and refuses the rest: `Page.startScreencast` (`format: "jpeg"`,
+`quality`, and `maxWidth` x `maxHeight` set to the tab's CSS size within `tile.start`'s most, so a
+frame is the size `captureVisibleTab`'s was), `Page.screencastFrameAck` and `Page.stopScreencast`.
+None is input, none runs page code, and it needs no `Page.enable`. Each `Page.screencastFrame`
+event of the tab's own session goes out as a `tile.frame`. Chrome sends a frame only when the tab
+painted, and the next ones only after an ack, so the ack is the rate limit: one each 50 ms at
+most. One screencast runs at a time. Every 200 ms `tile.js` looks at the shown tab: another tab or
+another size starts a new one. A tab where the attach fails (a DevTools window on it), where the
+debugger leaves, or that gives no first frame in 2 s takes `captureVisibleTab` until the shown tab
+or its size changes. `tests/test_plain_trusted_rules.py` holds the list;
+`tests/test_plain_tile.py` counts the frames (20.9 a second on Windows, 2026-12-06, where
+`captureVisibleTab` gave 1.1 to 1.6).
 
 ## Ops (S6: Claude fill and Rescue)
 

@@ -390,8 +390,12 @@ decisions beside D17 and D18.
   from npm is `claude.cmd` too; the native installer's `claude.exe` works.
 - **The Dock, in words** (found 2026-11-29). A rehearsal's first lines
   say "open it from Apply in the Dock" on Windows too. Not fixed.
-- **Smooth tiles.** The Swift capture helper is the Mac's. Elsewhere a
-  tile shows about 2 frames a second until `Page.startScreencast` (W6).
+- **Smooth tiles.** Built (2026-12-06). The Swift capture helper is the
+  Mac's. Elsewhere the Worker extension films the shown tab through its
+  debugger (`Page.startScreencast`), up to 20 frames a second: 20.9
+  measured on Windows, where `captureVisibleTab` gave 2 at most
+  (`apply-agent/docs/plain-workers/guide.md`, "Frames: the screencast").
+  Students get it with the Worker extension's next store release.
 - **Focus.** Off the Mac, the extension's `windows.focus` brings a Worker
   forward. Check that Windows keeps Workers behind the student's apps
   (F4's "Test early").

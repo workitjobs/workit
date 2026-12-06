@@ -4,8 +4,9 @@ PortFrames is the Apply window's frame source (dashboard.Frames) for plain Worke
 CdpFrames is for CDP ones. With Screen Recording permission, Apply films each Worker's own
 window with ScreenCaptureKit (apply.plain.window_capture, KAN-635): 30 frames a second at the
 screen's pixel scale, the extension only saying which window and tab are shown (`tile.shown`).
-Without it, each Worker's extension streams its shown tab as `tile.frame` events
-(captureVisibleTab, about 2 frames a second, only when the picture changed), and the tile says
+Without it, and off the Mac, each Worker's extension streams its shown tab as `tile.frame` events
+(its debugger's screencast, up to 20 frames a second at the tab's CSS size; captureVisibleTab, about 2, on a tab
+the debugger can't film; only when the picture changed), and on the Mac the tile says
 how to turn the permission on (`notice`). A filmed tile never stays blank (KAN-643): with no
 filmed frame within FIRST_FRAME s of `tile.start` (an extension too old to send `tile.shown`, a
 helper never aimed), or none for STALLED s after the extension said its picture moved, Apply
@@ -78,7 +79,7 @@ class PortFrames:
         self._filmed: dict[int, dict[str, float]] = {}  # worker -> when filming began, its last frame, last tile.shown
         self._retry: dict[int, tuple[float, float]] = {}  # worker, fallen back -> (when to film again, the wait after)
         self._untitled: set[int] = set()  # Workers whose extension's `tile.shown` has no title: never filmed (KAN-764)
-        self._settings = settings  # tile.start's: interval ms, quality, maxWidth, maxHeight
+        self._settings = settings  # tile.start's: interval ms, quality, maxWidth, maxHeight, screencast
         self._frames: dict[int, tuple[bytes, int]] = {}  # worker -> (latest frame, its number)
         self._tabs: dict[int, int] = {}  # worker -> the tab its latest frame shows
         # (worker, tab) -> that tab's own frames, [(when, frame)], newest last, and its number: a tile showing one

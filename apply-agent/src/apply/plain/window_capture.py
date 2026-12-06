@@ -1,8 +1,8 @@
 """A plain Worker's own Chrome window, live, through macOS ScreenCaptureKit (KAN-635).
 
-captureVisibleTab gives the tile about 2 frames a second (Chrome's quota per browser), and only
-the debugger API gets past it, and a plain Worker's debugger sends only text and choice clicks (KAN-716). So Apply films the Worker's
-window itself, by its window ID: `window_capture.swift`, built once with swiftc into
+captureVisibleTab gives the tile about 2 frames a second (Chrome's quota per browser), and the
+extension's screencast through its debugger (worker-extension/ops/screencast.js) gives 20 at the tab's CSS size. On the Mac
+Apply films the Worker's window itself, at the screen's pixel scale, by its window ID: `window_capture.swift`, built once with swiftc into
 ~/Library/Caches/apply/, streams that window of the Worker's Chrome (found by its PID, and only
 while macOS lists it with the shown tab's title: KAN-717) cropped to the tab's viewport, at the
 screen's pixel scale, 30 frames a second, only when it changed.
@@ -10,7 +10,7 @@ Nothing is focused, raised or moved, and a covered window still streams.
 
 It needs Screen Recording permission for the app Apply runs in (macOS gives it to the app at
 the top of the process chain: Terminal, iTerm, Paradev, or Apply.app). Apply never asks for it
-or changes it: without it, `allowed()` is False, the tile keeps the captureVisibleTab path, and
+or changes it: without it, `allowed()` is False, the tile takes the extension's frames (its screencast), and
 `PERMISSION` says where Lisul turns it on. `APPLY_TILE_CAPTURE=extension` forces that path, and off the Mac
 the tile always takes it (`mode`).
 

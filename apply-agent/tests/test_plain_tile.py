@@ -162,6 +162,8 @@ def test_a_covered_workers_tile_gets_live_frames_of_its_page(page, frames, site,
     # The Worker started with `open -g`: behind Lisul's front app, never activated, so its window is covered.
     page.goto(f"{site}/colour")
     first, seen = frames.wait(0, 0, 15)
+    while (after := frames.wait(0, seen, 1))[1] != seen:  # the screencast also shows the page before its first paint
+        first, seen = after
     behind = page.evaluate("() => [document.hasFocus(), document.visibilityState]")
     page.evaluate("() => { document.body.style.background = 'rgb(30, 30, 220)'; document.getElementById('h').textContent = 'Step 2' }")
     later, moved = frames.wait(0, seen, 10)
@@ -186,6 +188,24 @@ def frames_a_second(frames, seconds: float = 3.0) -> float:
     return (frames.wait(0, 0, 0)[1] - start) / (time.monotonic() - began)
 
 
+def test_the_extensions_tile_is_live_through_the_screencast_and_slow_without_it(page, worker, site):
+    # Fault: tile.js's streamLoop never starts the screencast (or its ack never goes), so every OS but the Mac
+    # shows captureVisibleTab's 2 frames a second. The second half is the fallback, still there for a tab the
+    # debugger can't film.
+    page.goto(f"{site}/ticking")
+    with PortFrames(1, lambda k: worker.connection, capture="extension") as frames:
+        frames.wait(0, 0, 15)
+        rate = frames_a_second(frames)
+        width = jpeg_size(frames.frame(0))[0]
+    with PortFrames(1, lambda k: worker.connection, capture="extension", screencast=False) as frames:
+        frames.wait(0, 0, 15)
+        slow = frames_a_second(frames)
+
+    assert rate >= 10, f"{rate:.1f} frames a second"
+    assert abs(width - page.viewport_size["width"]) <= 1  # CSS size, as captureVisibleTab's frames
+    assert 0 < slow <= 2.5, f"{slow:.1f} frames a second"
+
+
 def test_a_filmed_tile_is_live_at_the_screens_full_scale(page, filmed, site, worker):
     page.goto(f"{site}/ticking")
     filmed.wait(0, 0, 15)
@@ -206,7 +226,7 @@ def test_without_screen_recording_the_tile_falls_back_and_says_where_to_turn_it_
         line = until(lambda: board.state()["tiles"][0].get("capture", ""), frames.notice(0), 5)
 
         assert frames.native == {} and frame.startswith(b"\xff\xd8")
-        assert jpeg_size(frame)[0] == page.viewport_size["width"]  # the extension's frame, at CSS size
+        assert abs(jpeg_size(frame)[0] - page.viewport_size["width"]) <= 1  # the extension's frame, at CSS size
         assert window_capture.SETTINGS in line and line.startswith("Live tile off: turn on ")
 
 
@@ -254,7 +274,8 @@ def test_a_click_in_the_tile_reaches_the_element_under_it_at_any_frame_scale(pag
             window.mouse.click(frame["x"] + frame["width"] * x, frame["y"] + frame["height"] * y)
             clicked.append(until(lambda: page.title(), name, 5))
 
-        assert size == ((css[0] * 2, css[1] * 2) if retina else tuple(css))
+        # The screencast keeps the picture's shape: on a scaled Windows screen its frame is a pixel off the CSS size.
+        assert size == (css[0] * 2, css[1] * 2) if retina else max(abs(size[0] - css[0]), abs(size[1] - css[1])) <= 1
         assert frames.native == ({0: True} if retina else {})
         assert clicked == ["br", "tl", "bl", "tr"]
 

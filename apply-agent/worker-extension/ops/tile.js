@@ -4,19 +4,22 @@
 // tile.start streams the Worker's shown tab to Apply. With `native` (KAN-635), Apply films the
 // window itself (ScreenCaptureKit, apply.plain.window_capture): the extension only says which
 // window and tab the tile shows, as `tile.shown` events (the window's bounds and the tab's
-// viewport), whenever that changes. Without it (no Screen Recording permission), `tile.frame`
-// events: a captureVisibleTab JPEG about twice a second (Chrome's quota per browser, shared with
-// screenshots through shared.capture), scaled to the tab's CSS size, sent only when it
-// changed. tile.input replays one of Lisul's tile events on the page (page/tile.js), and
+// viewport), whenever that changes. Without it (off the Mac, or no Screen Recording permission),
+// `tile.frame` events, JPEGs at the tab's CSS size, sent only when the picture changed: the
+// debugger's screencast of the shown tab (ops/screencast.js, up to 20 a second), or, for a tab
+// the debugger can't film or with `screencast` false, a captureVisibleTab about twice a second
+// (Chrome's quota per browser, shared with screenshots through shared.capture). tile.input replays one of Lisul's tile events on the page (page/tile.js), and
 // the chooser ops stand in for the file picker an untrusted click can't open.
 
 import { capture, inPage, named, sleep, vendor } from "./shared.js";
 import { domCall } from "./dom.js";
 import { touch } from "./guard.js";
 import { available, finish } from "./typing.js";
+import * as screencast from "./screencast.js";
 
-const SHOWN = { interval: 500, quality: 88, maxWidth: 1280, maxHeight: 900, native: false };
-const AIM_EVERY = 200; // ms between looks at the shown window and tab, with `native`
+const SHOWN = { interval: 500, quality: 88, maxWidth: 1280, maxHeight: 900, native: false, screencast: true };
+const AIM_EVERY = 200; // ms between looks at the shown window and tab, with `native` or a screencast
+const FIRST_FRAME = 2000; // ms a screencast may take to give its first frame before captureVisibleTab takes the tab
 let stream = null; // {settings, generation}
 let generation = 0;
 let shownWindow = null; // the window whose active tab the tile shows: the one last switched to
@@ -43,14 +46,18 @@ function base64(bytes) {
   return btoa(text);
 }
 
+// A picture's size: `css` (a tab's CSS size), within the most.
+function fitted(css, { maxWidth, maxHeight }) {
+  const fit = Math.min(1, maxWidth / css.width, maxHeight / css.height);
+  return { width: Math.round(css.width * fit), height: Math.round(css.height * fit) };
+}
+
 // One frame of `tab`: the capture made the tab's CSS size (a Retina capture is twice it), within the most.
-async function frameOf(tab, { quality, maxWidth, maxHeight }) {
+async function frameOf(tab, settings) {
+  const { quality } = settings;
   const url = await capture(tab.windowId, { format: "jpeg", quality });
   const bitmap = await createImageBitmap(await (await fetch(url)).blob());
-  const css = { width: tab.width || bitmap.width, height: tab.height || bitmap.height };
-  const fit = Math.min(1, maxWidth / css.width, maxHeight / css.height);
-  const width = Math.round(css.width * fit);
-  const height = Math.round(css.height * fit);
+  const { width, height } = fitted({ width: tab.width || bitmap.width, height: tab.height || bitmap.height }, settings);
   if (bitmap.width === width && bitmap.height === height) {
     bitmap.close();
     return { data: url.slice(url.indexOf(",") + 1), width, height };
@@ -85,25 +92,58 @@ async function aimLoop(ctx, mine) {
   }
 }
 
+// The screencast of `tab` at its CSS size, started unless `cast` is it already: {tab, width, height, url, since,
+// got, failed, handle}. A tab or a size that changed starts a new one (Chrome scales to the size it was started with).
+async function filmed(ctx, mine, cast, tab) {
+  const size = fitted({ width: tab.width, height: tab.height }, stream.settings);
+  if (cast && cast.tab === tab.id && cast.width === size.width && cast.height === size.height) {
+    cast.url = tab.url || "";
+    return cast;
+  }
+  const next = { tab: tab.id, ...size, url: tab.url || "", since: Date.now(), got: false, failed: false, handle: null };
+  try {
+    next.handle = await screencast.start(tab.id, { quality: stream.settings.quality, maxWidth: size.width, maxHeight: size.height }, (data) => {
+      next.got = true;
+      if (data === lastSent || stream?.generation !== mine) return;
+      lastSent = data;
+      ctx.send("tile.frame", { tab: next.tab, url: next.url, data, width: next.width, height: next.height });
+    }, () => { next.failed = true; });
+  } catch (error) {
+    next.failed = true; // no debugger on this tab (a DevTools window on it): captureVisibleTab
+  }
+  return next;
+}
+
 async function streamLoop(ctx, mine) {
+  let cast = null; // the shown tab's screencast, or the try that gave none
   while (stream && stream.generation === mine) {
     const started = Date.now();
+    let wait = stream.settings.interval;
     try {
       const tab = await shownTab();
       if (tab && /^(https?|file|data|about):/.test(tab.url || tab.pendingUrl || "about:")) {
-        const frame = await frameOf(tab, stream.settings);
-        // captureVisibleTab takes the window's active tab: a switch during it means the frame shows another tab.
-        const [still] = await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []);
-        if (still?.id === tab.id && frame.data !== lastSent && stream?.generation === mine) {
-          lastSent = frame.data;
-          ctx.send("tile.frame", { tab: tab.id, url: tab.url || "", ...frame });
+        if (stream.settings.screencast && available() && tab.width && tab.height) cast = await filmed(ctx, mine, cast, tab);
+        // A screencast with no first frame (a window Chrome doesn't paint) gives the tab to captureVisibleTab.
+        if (cast && !cast.failed && !cast.got && Date.now() - cast.since > FIRST_FRAME) cast.failed = true;
+        if (cast?.failed) await screencast.stop(cast.handle);
+        if (cast && !cast.failed) {
+          wait = AIM_EVERY; // its frames come by themselves: only look for another tab or size
+        } else if (stream?.generation === mine) {
+          const frame = await frameOf(tab, stream.settings);
+          // captureVisibleTab takes the window's active tab: a switch during it means the frame shows another tab.
+          const [still] = await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []);
+          if (still?.id === tab.id && frame.data !== lastSent && stream?.generation === mine) {
+            lastSent = frame.data;
+            ctx.send("tile.frame", { tab: tab.id, url: tab.url || "", ...frame });
+          }
         }
       }
     } catch (error) {
       // A tab between pages, a chrome:// page or a closed window: the next turn tries again.
     }
-    await sleep(Math.max(50, stream?.settings.interval - (Date.now() - started)));
+    await Promise.race([sleep(Math.max(50, wait - (Date.now() - started))), new Promise((woken) => { poke = woken; })]);
   }
+  await screencast.stop(cast?.handle);
 }
 
 // --- file choosers
@@ -275,11 +315,13 @@ export const ops = {
   "tile.start": async (params, ctx) => {
     stream = { settings: { ...SHOWN, ...params }, generation: ++generation };
     lastSent = "";
+    poke(); // the loop before this one ends now
     (stream.settings.native ? aimLoop : streamLoop)(ctx, stream.generation);
     return null;
   },
   "tile.stop": async () => {
     stream = null;
+    poke(); // the loop ends now, and its screencast with it
     return null;
   },
   "tile.input": input,
