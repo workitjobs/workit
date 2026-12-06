@@ -185,8 +185,17 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
     )
 
 @app.get("/health")
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
+async def health() -> dict[str, str | float]:
+    '''
+    Answers with this container's own clock (`server_time`, Unix seconds to
+    the millisecond), so its gap from real time can be measured
+    (`app.scripts.clock_check`): the clock token checks read is the
+    container's, and the `Date` header of a reply through Cloudflare is the
+    edge's. On 2026-12-04 every new Google sign-in answered 401, most likely
+    because this clock ran behind Supabase's, and nothing showed it (KAN-1019,
+    `app/security.py`; KAN-1027). A time is no secret: any HTTP server sends one.
+    '''
+    return {"status": "ok", "server_time": round(time.time(), 3)}
 
 
 @app.get("/health/db")
