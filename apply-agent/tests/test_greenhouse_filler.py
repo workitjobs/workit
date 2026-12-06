@@ -428,6 +428,17 @@ def test_a_board_a_page_names_is_kept_only_if_greenhouse_shows_the_job_on_that_h
     assert board_behind(posting, PageNamesBoard(page, {"evilco": "123"}, shown_on="https://evilco.example/jobs/123")) == posting
 
 
+def test_a_request_with_no_company_guesses_no_board_from_nothing():
+    """Fault: a base with no letters still takes the affixes. A Request has no company, so its empty name asked
+    Greenhouse for the boards `fly`, `us` and `technologies`."""
+    site = BoardsOnly({})
+
+    board_behind(Posting("p", "", "Intern", "https://www.ixl.com/company/jobs?gh_jid=1"), site)
+
+    asked = [u.split("/boards/")[1].split("/")[0] for u in site.fetched if "/boards/" in u]
+    assert asked == ["ixl", "flyixl", "ixlus", "ixltechnologies"]
+
+
 def test_a_page_that_names_many_boards_costs_only_a_few_lookups():
     """Fault: every board a page names is looked up. A page with thousands of names held its Worker, and the lock
     on Greenhouse's host, for one request each."""

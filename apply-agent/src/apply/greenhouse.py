@@ -125,6 +125,7 @@ def _board_guesses(posting: Posting) -> list[str]:
     words = re.findall(r"[a-z0-9]+", name)
     host = [w for w in (urlsplit(posting.url).hostname or "").split(".") if w not in NOT_A_BOARD]
     bases = ["".join(words), *words[:1], *host, *(h.removeprefix("with").removeprefix("fly") for h in host)]
+    bases = [b for b in bases if b]  # a Request has no company: its empty name guessed `fly`, `us`, `technologies`
     # Zipline's board is flyzipline, Optiver's optiverus, Stoke Space's stokespacetechnologies.
     guesses = [*bases, *(affix.format(b) for affix in ("fly{}", "{}us", "{}technologies") for b in bases)]
     return [g for g in dict.fromkeys(guesses) if g]
