@@ -1,9 +1,10 @@
 /**
  * Which jobs the Jobs page shows, by their application's stage (KAN-217).
- * A saved job and an applied one (or any stage after applied) live on the
- * Tracker, so the feed, /search and the rail beside a job leave
- * them out, as `GET /jobs` does (`JobFilters.tracked_by`). A job auto apply
- * holds (queued, needs you, skipped) stays.
+ * A saved job, a needs_you one (KAN-1034: it belongs in the queue, not the
+ * feed) and an applied one (or any stage after applied) live on the Tracker
+ * or the queue, so the feed, /search and the rail beside a job leave them
+ * out, as `GET /jobs` does (`JobFilters.tracked_by`). A job auto apply holds
+ * (queued, skipped) stays.
  *
  * The server's list is right as of its render. What the seeker changes after
  * it (a Save, its Undo, Did You Apply?, Auto Apply) is a `StageChange` the
@@ -22,10 +23,10 @@ import { hasApplied } from "../applied.ts";
 /** One stage the seeker set in this tab, and when (ms since the epoch). */
 export type StageChange = { stage: ApplicationStage | null; at: number };
 
-/** Whether a job with this stage is off the Jobs page: saved, or applied
- *  and after. */
+/** Whether a job with this stage is off the Jobs page: saved, needs_you
+ *  (KAN-1034: belongs in the queue, not the feed) or applied and after. */
 export function leavesFeed(stage: ApplicationStage | null | undefined): boolean {
-  return stage === "saved" || hasApplied(stage);
+  return stage === "saved" || stage === "needs_you" || hasApplied(stage);
 }
 
 /** The stages a list drawn at `drawnAt` should show: what it was drawn with,

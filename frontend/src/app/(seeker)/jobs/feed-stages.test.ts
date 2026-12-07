@@ -3,11 +3,11 @@ import { test } from "node:test";
 
 import { KEEP_CHANGES, leavesFeed, onFeed, stagesNow, withChange } from "./feed-stages.ts";
 
-test("saved and applied jobs leave the feed; auto apply's stay", () => {
-  for (const stage of ["saved", "applied", "interviewing", "offer", "rejected"] as const) {
+test("saved, needs_you and applied jobs leave the feed; queued and skipped stay", () => {
+  for (const stage of ["saved", "needs_you", "applied", "interviewing", "offer", "rejected"] as const) {
     assert.equal(leavesFeed(stage), true, stage);
   }
-  for (const stage of ["queued", "needs_you", "skipped", null, undefined] as const) {
+  for (const stage of ["queued", "skipped", null, undefined] as const) {
     assert.equal(leavesFeed(stage), false, String(stage));
   }
 });

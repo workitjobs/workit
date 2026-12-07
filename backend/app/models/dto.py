@@ -228,12 +228,13 @@ BEFORE_APPLIED = (
 # The stages that keep a job on the Jobs page (JobFilters.tracked_by): a job
 # auto apply holds is still the student's to see there. Every other stage
 # is on the Tracker instead: saved (the Save button and every
-# Tailor run, KAN-217) and applied and after. Asked as NOT IN these, as
+# Tailor run, KAN-217), needs_you (KAN-1034: belongs in the queue, not the
+# feed, since the student may have applied on the ATS without WorkIt
+# detecting it) and applied and after. Asked as NOT IN these, as
 # BEFORE_APPLIED is, and for the same reason. A new stage before applied
 # joins this list too unless it belongs on the tracker.
 ON_THE_JOBS_PAGE = (
     application_stage.queued,
-    application_stage.needs_you,
     application_stage.skipped,
 )
 
