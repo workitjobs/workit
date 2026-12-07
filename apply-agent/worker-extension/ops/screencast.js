@@ -16,12 +16,16 @@ import { named, sleep } from "./shared.js";
 const ALLOWED = new Set(["Page.startScreencast", "Page.stopScreencast", "Page.screencastFrameAck"]);
 const WHY = "tile";
 const GAP = 50; // ms between frames, at least: 20 frames a second
+const WAIT = 3000; // ms a debugger call may take: one that never answered would stop every later start and stop
 let current = null; // {tab, onFrame, onLost, last: when its newest ack goes}
+let turn = Promise.resolve(); // the start or stop running now (inTurn)
 
 function send(tab, method, params = {}) {
   if (!ALLOWED.has(method)) return Promise.reject(named("Refused", `the worker extension sends no debugger command ${method}`));
-  return chrome.debugger.sendCommand({ tabId: tab }, method, params);
+  return within(chrome.debugger.sendCommand({ tabId: tab }, method, params), method);
 }
+
+const within = (work, what) => Promise.race([work, sleep(WAIT).then(() => { throw named("TimeoutError", `${what}: no answer in ${WAIT} ms`); })]);
 
 onEvent(async (source, method, params) => {
   const cast = current;
@@ -34,7 +38,7 @@ onEvent(async (source, method, params) => {
   if (cast === current) send(cast.tab, "Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
 });
 
-// The debugger left the tab (a DevTools window on it, a crash): the tile starts again or falls back.
+// The debugger left the tab (a DevTools window on it, a crash): the tile falls back, and tries again later.
 onDetach((tab) => {
   const cast = current;
   if (cast?.tab !== tab) return;
@@ -48,7 +52,7 @@ export const start = (tab, { quality, maxWidth, maxHeight }, onFrame, onLost) =>
   await end(current);
   const mine = current = { tab, onFrame, onLost, last: 0 };
   try {
-    await keep(tab, WHY);
+    await within(keep(tab, WHY), "attach");
     await send(tab, "Page.startScreencast", { format: "jpeg", quality, maxWidth, maxHeight });
   } catch (error) {
     await end(mine);
@@ -61,7 +65,6 @@ export const start = (tab, { quality, maxWidth, maxHeight }, onFrame, onLost) =>
 export const stop = (which) => inTurn(() => end(which));
 
 // One start or stop at a time: a start that ran beside another's stop kept the debugger on a tab no one films.
-let turn = Promise.resolve();
 function inTurn(work) {
   const run = turn.then(work);
   turn = run.catch(() => {});

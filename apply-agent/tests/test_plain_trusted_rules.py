@@ -30,7 +30,7 @@ def _send_of(text: str, head: str) -> str:
     return send[:send.index("\n}\n")]
 
 
-def test_only_typing_and_cdp_send_debugger_commands_and_each_only_through_its_send():
+def test_only_typing_cdp_and_the_screencast_send_debugger_commands_and_each_only_through_its_send():
     users = [p.relative_to(EXT).as_posix() for p, text in sources().items() if "chrome.debugger" in text]
     assert users == ["ops/cdp.js", "ops/debug.js", "ops/screencast.js", "ops/typing.js"]
     attach = DEBUG.read_text()

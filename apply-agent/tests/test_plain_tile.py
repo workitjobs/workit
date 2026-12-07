@@ -102,7 +102,7 @@ def page(worker) -> PortPage:
 
 @pytest.fixture
 def frames(worker):
-    """The tile from the extension's frames (captureVisibleTab), as without Screen Recording."""
+    """The tile from the extension's frames (its screencast), as off the Mac and without Screen Recording."""
     with PortFrames(1, lambda k: worker.connection, capture="extension") as frames:
         yield frames
 
@@ -206,6 +206,20 @@ def test_the_extensions_tile_is_live_through_the_screencast_and_slow_without_it(
     assert 0 < slow <= 2.5, f"{slow:.1f} frames a second"
 
 
+def test_the_screencast_lets_the_debugger_go_when_the_tile_stops(page, worker, site):
+    # Fault: tile.stop (which a closed connection to Apply also runs) leaves the screencast on and the debugger
+    # attached to the form's tab, with no time limit. The wait is debug.js's own 4 s idle time: a timed scenario.
+    page.goto(f"{site}/ticking")
+    attached = lambda: worker.connection.call("cdp.status", tab=page.tab)["debugger"]
+    with PortFrames(1, lambda k: worker.connection, capture="extension") as frames:
+        frames.wait(0, 0, 15)
+        frames_a_second(frames, 1.0)  # the screencast runs
+        during = attached()
+
+    assert during is True
+    assert until(attached, False, 10) is False
+
+
 def test_a_filmed_tile_is_live_at_the_screens_full_scale(page, filmed, site, worker):
     page.goto(f"{site}/ticking")
     filmed.wait(0, 0, 15)
@@ -227,7 +241,7 @@ def test_without_screen_recording_the_tile_falls_back_and_says_where_to_turn_it_
 
         assert frames.native == {} and frame.startswith(b"\xff\xd8")
         assert abs(jpeg_size(frame)[0] - page.viewport_size["width"]) <= 1  # the extension's frame, at CSS size
-        assert window_capture.SETTINGS in line and line.startswith("Live tile off: turn on ")
+        assert window_capture.SETTINGS in line and line.startswith("Sharper live tile: turn on ")
 
 
 class Retina:
@@ -275,7 +289,7 @@ def test_a_click_in_the_tile_reaches_the_element_under_it_at_any_frame_scale(pag
             clicked.append(until(lambda: page.title(), name, 5))
 
         # The screencast keeps the picture's shape: on a scaled Windows screen its frame is a pixel off the CSS size.
-        assert size == (css[0] * 2, css[1] * 2) if retina else max(abs(size[0] - css[0]), abs(size[1] - css[1])) <= 1
+        assert (size == (css[0] * 2, css[1] * 2)) if retina else (max(abs(size[0] - css[0]), abs(size[1] - css[1])) <= 1)
         assert frames.native == ({0: True} if retina else {})
         assert clicked == ["br", "tl", "bl", "tr"]
 

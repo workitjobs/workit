@@ -12,7 +12,7 @@ filmed frame within FIRST_FRAME s of `tile.start` (an extension too old to send 
 helper never aimed), or none for STALLED s after the extension said its picture moved, Apply
 stops filming it and the extension's frames show. Then it tries filming again after RETRY s, doubling up to
 RETRY_MOST (KAN-751): a page's title and the one macOS lists for its window may disagree for a while (a sign-in's
-redirects), and one such stretch must not keep the tile at 2 frames a second for the whole run. A try that fails
+redirects), and one such stretch must not keep the tile on the extension's frames for the whole run. A try that fails
 falls back again; the tile keeps its last frame meanwhile. An extension from before KAN-717 sends `tile.shown`
 with no tab title, and a window can't be filmed without one: its tile takes the extension's frames at once, with no
 retries, and says so (UNTITLED, KAN-764). A tile whose extension is older than Apply

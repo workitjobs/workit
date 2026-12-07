@@ -20,13 +20,14 @@ import * as screencast from "./screencast.js";
 const SHOWN = { interval: 500, quality: 88, maxWidth: 1280, maxHeight: 900, native: false, screencast: true };
 const AIM_EVERY = 200; // ms between looks at the shown window and tab, with `native` or a screencast
 const FIRST_FRAME = 2000; // ms a screencast may take to give its first frame before captureVisibleTab takes the tab
+const RETRY = 10000; // ms a tab stays on captureVisibleTab before its screencast is tried again
 let stream = null; // {settings, generation}
 let generation = 0;
 let shownWindow = null; // the window whose active tab the tile shows: the one last switched to
 let lastSent = "";
 const menus = new Map(); // tab -> the frame whose <select> the tile shows the options of
 
-let poke = () => {}; // wakes aimLoop at once: a tab switch is told before the window shows the new tab for long
+let poke = () => {}; // wakes the tile's loop (aimLoop or streamLoop) at once: a tab switch is told before the window shows the new tab for long
 chrome.tabs.onActivated.addListener(({ windowId }) => { shownWindow = windowId; poke(); });
 chrome.tabs.onCreated.addListener((tab) => { if (tab.active) shownWindow = tab.windowId; });
 chrome.windows.onRemoved.addListener((id) => { if (id === shownWindow) shownWindow = null; });
@@ -92,25 +93,28 @@ async function aimLoop(ctx, mine) {
   }
 }
 
-// The screencast of `tab` at its CSS size, started unless `cast` is it already: {tab, width, height, url, since,
-// got, failed, handle}. A tab or a size that changed starts a new one (Chrome scales to the size it was started with).
+// The screencast of `tab` at its CSS size, started unless `cast` is it already: {tab, width, height, url, since
+// (when its start ended), got, failed, handle}. A tab or a size that changed starts a new one (Chrome scales to the
+// size it was started with), and so does a failed one RETRY ms later.
 async function filmed(ctx, mine, cast, tab) {
   const size = fitted({ width: tab.width, height: tab.height }, stream.settings);
-  if (cast && cast.tab === tab.id && cast.width === size.width && cast.height === size.height) {
+  const same = cast && cast.tab === tab.id && cast.width === size.width && cast.height === size.height;
+  if (same && !(cast.failed && Date.now() - cast.since > RETRY)) {
     cast.url = tab.url || "";
     return cast;
   }
-  const next = { tab: tab.id, ...size, url: tab.url || "", since: Date.now(), got: false, failed: false, handle: null };
+  const next = { tab: tab.id, ...size, url: tab.url || "", since: 0, got: false, failed: false, handle: null };
   try {
     next.handle = await screencast.start(tab.id, { quality: stream.settings.quality, maxWidth: size.width, maxHeight: size.height }, (data) => {
       next.got = true;
       if (data === lastSent || stream?.generation !== mine) return;
       lastSent = data;
-      ctx.send("tile.frame", { tab: next.tab, url: next.url, data, width: next.width, height: next.height });
+      ctx.send("tile.frame", { tab: next.tab, url: next.url, data }); // its size is the JPEG's own
     }, () => { next.failed = true; });
   } catch (error) {
     next.failed = true; // no debugger on this tab (a DevTools window on it): captureVisibleTab
   }
+  next.since = Date.now(); // after the start: a slow attach is no missing first frame
   return next;
 }
 
@@ -121,11 +125,17 @@ async function streamLoop(ctx, mine) {
     let wait = stream.settings.interval;
     try {
       const tab = await shownTab();
-      if (tab && /^(https?|file|data|about):/.test(tab.url || tab.pendingUrl || "about:")) {
-        if (stream.settings.screencast && available() && tab.width && tab.height) cast = await filmed(ctx, mine, cast, tab);
-        // A screencast with no first frame (a window Chrome doesn't paint) gives the tab to captureVisibleTab.
-        if (cast && !cast.failed && !cast.got && Date.now() - cast.since > FIRST_FRAME) cast.failed = true;
-        if (cast?.failed) await screencast.stop(cast.handle);
+      // A loop a new tile.start replaced does nothing more: its start would end the new loop's screencast.
+      if (stream?.generation !== mine) break;
+      const shows = tab && /^(https?|file|data|about):/.test(tab.url || tab.pendingUrl || "about:");
+      const films = shows && stream.settings.screencast && available() && tab.width && tab.height;
+      if (films) cast = await filmed(ctx, mine, cast, tab);
+      // A screencast with no first frame (a window Chrome doesn't paint) gives the tab to captureVisibleTab.
+      if (cast && !cast.failed && !cast.got && Date.now() - cast.since > FIRST_FRAME) cast.failed = true;
+      // No screencast stays on a tab that failed, nor on the tab before a shown tab that can't be filmed.
+      if (cast && (cast.failed || !films)) await screencast.stop(cast.handle);
+      if (!films) cast = null;
+      if (shows) {
         if (cast && !cast.failed) {
           wait = AIM_EVERY; // its frames come by themselves: only look for another tab or size
         } else if (stream?.generation === mine) {
@@ -315,7 +325,6 @@ export const ops = {
   "tile.start": async (params, ctx) => {
     stream = { settings: { ...SHOWN, ...params }, generation: ++generation };
     lastSent = "";
-    poke(); // the loop before this one ends now
     (stream.settings.native ? aimLoop : streamLoop)(ctx, stream.generation);
     return null;
   },

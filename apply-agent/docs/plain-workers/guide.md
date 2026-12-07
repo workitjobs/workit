@@ -244,15 +244,18 @@ them. `apply.plain.tile.PortFrames` is their frame source for the same
   sends three more commands (start, ack, stop), which read the picture only:
   no input, no page code, no domain turned on. It stays attached to the shown
   tab while the tile streams, as it already does for a form's early scripts;
-  Workers show no debugging bar (`--silent-debugger-extension-api`). A tab the
+  Workers show no debugging bar (`--silent-debugger-extension-api`). It leaves
+  when the tile stops, and when Apply's connection closes (a quit, a crash):
+  no screencast runs for no one. A frame can be 1 pixel off the CSS size on a
+  scaled screen, since Chrome keeps the picture's shape. A tab the
   debugger can't film (a DevTools window on it, no first frame in 2 s) takes
-  the next path. Protocol: `PROTOCOL.md`, "The tile's screencast".
+  the next path, and its screencast is tried again 10 s later. Protocol: `PROTOCOL.md`, "The tile's screencast".
 - **Frames: `captureVisibleTab`, the fallback.** With `screencast: false` in
   `tile.start`, or on a tab the screencast gave nothing for, the extension
   captures the shown tab at most every 500 ms (Chrome's quota is about
   two a second per browser), JPEG quality 88, at the tab's CSS size, sent only when the picture
   changed: about 2 fps. On a Mac without the permission, the tile shows one line (`PortFrames.notice`, the
-  caption's `capture`): "Live tile off: turn on <app> in System Settings >
+  caption's `capture`): "Sharper live tile: turn on <app> in System Settings >
   Privacy & Security > Screen & System Audio Recording, then quit and reopen
   <app>". macOS gives the permission to the app at the top of Apply's process
   chain (Terminal, iTerm, Paradev, Apply.app). Apply only looks

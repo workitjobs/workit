@@ -103,7 +103,7 @@ def running_app() -> str:
 def permission_note() -> str:
     """The tile's one line when the permission is missing."""
     app = running_app() or "the app you run Apply from"
-    return f"Live tile off: turn on {app} in {SETTINGS}, then quit and reopen {app}."
+    return f"Sharper live tile: turn on {app} in {SETTINGS}, then quit and reopen {app}."
 
 
 def chrome_of(host_pid: int | None) -> int | None:
