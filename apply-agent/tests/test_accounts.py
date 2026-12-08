@@ -245,6 +245,9 @@ def test_a_listed_account_is_signed_in_to_with_the_email_it_was_made_with():
 
     assert accounts.login_at(SITE) == "old@school.edu"
     assert accounts.login_at("acme.wd5.myworkdayjobs.com") == EMAIL  # no account there yet: a new one takes this
+    # Round 5 of KAN-1005's review: a new account beside an old row. Its password is the one kept, so its email wins.
+    listed.append(EmployerAccount("CACI", SITE, EMAIL, date(2026, 12, 1)))
+    assert accounts.login_at(SITE) == EMAIL
 
 
 def test_a_failed_password_is_never_tried_again_until_a_new_one_is_saved():

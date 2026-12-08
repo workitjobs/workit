@@ -258,8 +258,10 @@ class Accounts:
         return Handoff(handoff)
 
     def login_at(self, site: str) -> str:
-        """The email the account at `site` was made with, if it is listed, else the one Lisul applies with now."""
-        return next((account.login for account in self._run.listed() if account.site == site), self.login)
+        """The email the account at `site` was made with, if it is listed, else the one Lisul applies with now. The
+        newest row wins: the secrets file keeps one password a site, the newest account's (round 5 of KAN-1005's
+        review: a Developer checkout's list may hold a row for an old email and one for the new)."""
+        return next((account.login for account in reversed(self._run.listed()) if account.site == site), self.login)
 
     def mail_unavailable(self) -> str | None:
         """Why Gmail can't be read (no app password), or None."""

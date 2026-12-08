@@ -259,6 +259,19 @@ def test_a_workday_account_made_before_the_profiles_email_changed_is_signed_in_t
     assert not world.keychain.failed(CACI)
 
 
+def test_create_account_beside_an_old_rows_email_signs_in_with_the_email_it_just_used():
+    """Fault (round 5 of KAN-1005's review): the sign-in right after Create Account typed the old row's email with
+    the new account's password, and Workday's "Wrong email address or password" lost the new account."""
+    world = World()  # a Developer checkout's set-aside secrets file: the old row stays, its password is gone
+    world.tracker.add_employer_account(EmployerAccount("CACI", CACI, "old@school.edu", NOW.date()))
+
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, to_sign_in=True) as server:
+        world.run(server, caci())
+
+    assert [(host, email) for host, email, _ in server.sign_ins] == [(CACI, EMAIL)]
+    assert server.sign_ins[0][2], server.sign_ins
+
+
 def test_an_account_lisul_made_himself_gets_a_new_password_through_gmail_and_is_submitted():
     world = World()
 

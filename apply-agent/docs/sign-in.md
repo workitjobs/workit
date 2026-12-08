@@ -577,7 +577,12 @@ call.
   made it with the profile's email at the time. If the student changes
   that email, the site would answer the right password with "Wrong
   email address or password", which marks it failed, and Change can't
-  clear it. Workday types the account's email. Claude fill is told the
+  clear it. With two rows for one site (a Developer checkout's list can
+  keep an old email's row after its password was set aside), the newest
+  row wins: the secrets file keeps one password a site, the newest
+  account's. Workday types the account's email, and right after Create
+  Account it types the email that Create Account just used (round 5 of
+  the review). Claude fill is told the
   profile's email (`told()`), so before it clicks, Apply puts the
   account's email in each box that holds the profile's
   (`AccountPages._type_login`), on a sign-in page only. No such box is

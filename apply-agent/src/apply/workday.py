@@ -468,7 +468,8 @@ class WorkdayFiller:
             return self._accounts.created(site)
         _by_email(page)
         form = _auth_form(page, "signInLink", create=False)
-        _type(form, {"email": self._accounts.login_at(site), "password": password})  # the email it was made with
+        # The email the account was made with: just now by Create Account, the profile's, else its listed row's.
+        _type(form, {"email": self._accounts.login if made_since else self._accounts.login_at(site), "password": password})
         outcome = _send(page, form, lambda: "in" if _on_step(page) else _error(page) and "error")
         if made_since and outcome == "in":
             self._accounts.created(site)
