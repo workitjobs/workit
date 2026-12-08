@@ -10,6 +10,7 @@
 import type { NotificationList } from "../../../frontend/src/shared-ui/notification-items.ts";
 import type { ApplyState, QueuedJob } from "./apply.ts";
 import type { BankView } from "./bank.ts";
+import type { List } from "./find-view.ts";
 import { said } from "./words.ts";
 
 export type Upload = { name: string; data: string }; // a file's name and its bytes in base64
@@ -59,7 +60,7 @@ export type FilterName =
 export type Filters = Partial<Record<FilterName, string[]>>;
 export type Sort = "match" | "newest";
 // What Find jobs keeps when the window loads its page again, as a run starts or ends: what narrows its list, the picks
-// and the ids of the jobs hidden.
+// and the ids of the jobs hidden. find_kept gives `lists` too: the lists keep_list kept, each by its key, oldest first.
 export type FindKept = { filters: Filters; sort: Sort; picked: Match[]; hidden: string[] };
 // The student's saved preferences, as WorkIt holds them (backend/app/schemas/preferences.py).
 export type SavedFilters = Partial<Record<"location" | "work_style" | "role" | "custom_role" | "experience" | "job_type" | "start_term", string[]>> & {
@@ -127,8 +128,9 @@ export type App = Partial<{
   dequeue(jobId: string, queued?: boolean): Promise<unknown>; // Remove From Queue; `queued`: its Undo
   applied(): Promise<AppliedJob[]>;
   matches(filters: Filters, sort: Sort, offset: number, size: number): Promise<MatchPage>; // a page of Find jobs
-  find_kept(): Promise<Partial<FindKept>>; // what Find jobs last kept, over a load of the window's page
+  find_kept(): Promise<Partial<FindKept & { lists: [string, List][] }>>; // what Find jobs last kept, over a load of the window's page
   keep_find(kept: FindKept): Promise<unknown>;
+  keep_list(key: string, list: List | null): Promise<unknown>; // one of Find jobs' lists, by its listKey; null takes it out
   stages(): Promise<Record<string, string>>; // each of the student's applications on WorkIt: its stage, by job id
   // Save a job on WorkIt, or take it out of saved (the website's bookmark): {stage}, {}, or {error}.
   save_job(jobId: string, saved: boolean): Promise<{ stage?: string; error?: string }>;
@@ -227,7 +229,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

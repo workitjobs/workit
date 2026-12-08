@@ -1304,22 +1304,45 @@ for a student, not from `dashboard_page.py`.
     `Bridge.queue` does. A refusal other than an empty bank's 404 or a
     company account's 403 is an error with Try Again, never an empty list,
     in words with no route or status in them.
-  - **The last list is kept** in memory (`kept` in `find.tsx`), with its
-    pages, filters, order, picks and hidden jobs, so coming back from
-    another page shows it as it was with no read. It ages after 60 minutes
-    (`FRESH_FOR`, the website's `LIST_FRESH_FOR`: the two change together),
-    checked as the student comes back or changes a filter, since jobs close.
-    **A run that starts or ends loads the window's page again**
-    (`Bridge.show_board`), which reads the list anew; the Bridge keeps the
-    filters, order, picks and hidden jobs over it (`keep_find`,
-    `find_kept`), in memory, till another sign-in. A run that has its board
+  - **The last six lists are kept** in memory (`kept` in `find.tsx`), each
+    by its name (`listKey`), beside the filters, order, picks and hidden
+    jobs, so coming back from another page, or to an order or filters used
+    before, shows the list with no read (2026-12-07, KAN-1001: one list was
+    kept, and Best Match to Newest and back read Best Match again). Six
+    (`LISTS`, `keptLists`) holds both orders under a few filters; the
+    oldest goes first, so they don't grow with each filter tried. **A kept
+    list holds its first page only** (50 jobs, `PAGE`), and Load More goes
+    on from there (2026-12-08): six lists of 500 jobs, every page loaded,
+    measured 4 MB in the page and 8 MB in the Bridge, with 500 real
+    WorkIt rows; six first pages are a tenth of that. The list shown keeps
+    every page loaded while the window's page lives, so the student who
+    comes back from another tab sees all of it; one switched away from, or
+    brought back after a run, shows its first page. Each ages after 60 minutes (`FRESH_FOR`, the
+    website's `LIST_FRESH_FOR`: the two change together), checked as the
+    student comes back or changes a filter, since jobs close. **A run that
+    starts or ends loads the window's page again** (`Bridge.show_board`),
+    so the Bridge keeps all of it in memory, till another sign-in:
+    `keep_find` the filters, order, picks and hidden jobs, `keep_list` each
+    list's first page as it is read (as many, `FIND_LISTS`), and
+    `find_kept` hands both to the new page. Until then the new page read
+    the list again. **A kept list was read
+    before the run that just ended**, so it still holds the jobs that run
+    applied to, and the idle board after a run lists none of them. So the
+    new page shows the lists only after its first read of WorkIt's stages
+    (`readStages`, `landed`), which tells the jobs WorkIt has as applied.
+    Only the lists wait: the filters, order and words come back at once,
+    since a stages read can take WorkIt's 20 s, and the kept ones put back
+    after it replaced what the student typed meanwhile (the review of
+    2026-12-08). With no list kept, nothing waits. And
+    `find_kept` marks `applied` each job whose record still waits for
+    WorkIt (`_sent_waiting`, as `matches` marks it). When the stages read
+    fails, the list is read again. A run that has its board
     takes its own jobs out of the picks (`_unpick`); one that couldn't
-    start leaves them, to try again. One list, not one
-    for each filter: those only grew. A list of newest jobs shown for
+    start leaves them, to try again. A list of newest jobs shown for
     want of experiences (`emptyBank`) is never kept, and is read again as
     the student comes back to the window: told to add them on WorkIt, they
     still saw the notice for the hour. A hidden job comes back with Show
-    the job you hid, under the list. Its name (`listKey`) leaves out an
+    the job you hid, under the list. A list's name leaves out an
     empty filter and the order picks were made in.
   - **A card follows its job through the run** (`inRun`, `Stage`,
     2026-11-29; it said only "In progress"): Waiting to start (or Starts
