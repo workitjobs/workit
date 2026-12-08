@@ -1460,48 +1460,85 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
 
 
 def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again(monkeypatch):
-    """Fault: a run that starts or ends sends a student back to the first filters, with their picks and hidden jobs gone."""
+    """Fault: a run that starts or ends sends a student back to the first filters, with their picks and hidden jobs gone;
+    or an order switched back to reads its list again."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    # One page more than the first: Load More brings the last two.
     feed = [{"id": f"j{n}", "url": f"https://jobs.lever.co/acme/{n}", "page": "https://workitjobs.ai/jobs/x", "company": "Acme",
-             "title": f"Intern {n}", "auto_apply": True, "match": 90, "highlights": []} for n in range(3)]
+             "title": f"Intern {n}", "auto_apply": True, "match": 90, "highlights": []} for n in range(52)]
     asked, errors = [], []
     answers = {"queue": [], "applied": [], "stages": {}, "status": {"running": False, "said": ""},
-               "saved_filters": {"location": ["US-CA"]}, "filter_options": {"locations": [], "roles": [], "start_terms": []},
-               "find_kept": {"filters": {"auto_apply": ["true"], "q": ["robots"]}, "sort": "newest", "picked": [feed[1]],
-                             "hidden": ["j2"]}}
+               "saved_filters": {"location": ["US-CA"]}, "filter_options": {"locations": [], "roles": [], "start_terms": []}}
 
     def matches(filters, sort, offset, size):
         asked.append((filters, sort))
-        return {"jobs": feed, "more": False, "empty_bank": False}
+        return {"jobs": feed[offset:offset + size], "more": offset + size < len(feed), "empty_bank": False}
 
-    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
-        bridge = Bridge(board, WorkIt(workit.LIVE))
-        browser = playwright.chromium.launch()
+    def call(name, args):
+        """The real Bridge keeps what Find jobs keeps; the rest are the answers above."""
+        if name in ("request", "find_kept", "keep_find"):
+            return getattr(bridge, name)(*args)
+        return matches(*args) if name == "matches" else answers.get(name, NOTHING.get(name, {}))
+
+    def window_page():
+        """The window's page, loaded anew as a run starts or ends: it holds nothing of the last one's."""
         page = browser.new_page(viewport={"width": 1280, "height": 820})
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
-        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             matches(*args) if name == "matches" else answers.get(name, NOTHING.get(name, {})))
+        page.expose_function("__bridge", call)
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        return page
+
+    def order(page, now: str, then: str) -> None:
+        page.click(f"[aria-label='Sort by {now}']")
+        page.click(f"role=menuitemradio[name='{then}']")
+
+    def read(page, count: int) -> None:
+        """Wait for the read that makes `count`, on its way through the bridge."""
+        for _ in range(100):
+            if len(asked) >= count:
+                break
+            page.wait_for_timeout(50)
+        assert len(asked) == count
+
+    def no_read(page, count: int) -> None:
+        page.wait_for_timeout(300)  # a read, were one asked for, on its way through the bridge
+        assert len(asked) == count
+
+    def hold(page, name: str) -> None:
+        """The bridge answers `name` only once the test calls land()."""
+        page.evaluate("""(name) => { const call = window.__bridge; const landed = new Promise((d) => (window.land = d));
+            window.__bridge = async (n, args) => { if (n === name) await landed; return call(n, args); }; }""", name)
+
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        bridge.keep_find({"filters": {"auto_apply": ["true"], "q": ["robots"]}, "sort": "newest", "picked": [feed[1]],
+                          "hidden": ["j2"]})
+        browser = playwright.chromium.launch()
+        page = window_page()
         page.evaluate(PYWEBVIEW)
         rail(page, "Jobs").click(timeout=5000)
         page.locator("[data-job=j1]").get_by_role("button", name="Added", exact=True).wait_for(timeout=5000)
         assert asked == [({"auto_apply": ["true"], "q": ["robots"]}, "newest")]
         assert page.input_value("[aria-label='Search jobs']") == "robots"
         assert page.is_visible("text=1 job ready") and not page.is_visible("[data-job=j2]")
+        page.click("text=Load More Jobs")
+        page.wait_for_selector("[data-job=j51]", timeout=5000)
+        # Each order keeps its own list: back to Newest, its pages show with no read.
+        order(page, "Newest", "Best Match")
+        read(page, 3)
+        assert asked[-1][1] == "match"
+        order(page, "Best Match", "Newest")
+        no_read(page, 3)
+        assert page.is_visible("[data-job=j51]")
         page.close()
         # With nothing kept it opens on the saved preferences, and words typed while those are read wait for them.
-        answers["find_kept"] = {}
+        bridge = Bridge(board, WorkIt(workit.LIVE))
         asked.clear()
-        page = browser.new_page(viewport={"width": 1280, "height": 820})
-        page.route("**/*", lambda route: route.abort())
-        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             matches(*args) if name == "matches" else answers.get(name, NOTHING.get(name, {})))
-        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
-        page.evaluate("""() => { const call = window.__bridge; const landed = new Promise((d) => (window.land = d));
-            window.__bridge = async (name, args) => { if (name === 'saved_filters') await landed; return call(name, args); }; }""")
+        page = window_page()
+        hold(page, "saved_filters")
         page.evaluate(PYWEBVIEW)
         rail(page, "Jobs").click(timeout=5000)
         page.fill("[aria-label='Search jobs']", "drones")

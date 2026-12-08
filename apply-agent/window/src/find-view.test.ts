@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
 import type { Match } from "./bridge.ts";
-import { ago, facts, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, pay, payTyped, payUnits, picksOn, placesFrom, placesOf, seasonLabel, stageMark, ticksFrom, tier, topPicks, withPay, type List } from "./find-view.ts";
+import { ago, facts, FRESH_FOR, freshList, fromSaved, inRun, keptLists, leaves, listKey, LISTS, nextList, nextPage, NO_FILTERS, PAGE, pay, payTyped, payUnits, picksOn, placesFrom, placesOf, seasonLabel, stageMark, ticksFrom, tier, topPicks, withPay, type List } from "./find-view.ts";
 import { jobKey, view } from "./view.ts";
 
 const job = (id: string, over: Partial<Match> = {}): Match => ({ id, url: `https://j/${id}`, page: `https://w/jobs/${id}`, company: "Acme", title: "Intern", auto_apply: true, ...over });
@@ -52,6 +52,21 @@ test("the same order and filters are the same list", () => {
   // Fault: Clear, with no search typed, threw here and the window went blank.
   assert.equal(listKey("match", { auto_apply: ["true"], q: undefined }), listKey("match", NO_FILTERS));
   assert.notEqual(one, listKey("newest", { location: ["US-CA", "US-NY"], auto_apply: ["true"] }));
+});
+
+// Fault: the lists kept grow with each filter tried, the one just read is the first to go, a list put back keeps its old
+// place and goes early, a list taken out stays, or one an hour old is shown with closed jobs in it.
+test("the last LISTS lists read are kept, the oldest going first, and each for an hour", () => {
+  let lists = new Map<string, List>();
+  for (let n = 0; n <= LISTS; n++) lists = keptLists(lists, `k${n}`, list([`j${n}`]));
+  assert.deepEqual([...lists.keys()], Array.from({ length: LISTS }, (_, n) => `k${n + 1}`));
+  lists = keptLists(lists, "k1", list(["j1", "j9"]));
+  assert.deepEqual([...lists.keys()].at(-1), "k1");
+  assert.deepEqual(lists.get("k1")!.jobs.map((j) => j.id), ["j1", "j9"]);
+  assert.ok(!keptLists(lists, "k2", null).has("k2"));
+  assert.equal(freshList(list([], { at: 1000 }), 1000 + FRESH_FOR - 1)?.at, 1000);
+  assert.equal(freshList(list([], { at: 1000 }), 1000 + FRESH_FOR), null);
+  assert.equal(freshList(undefined), null);
 });
 
 // Fault: a card says nothing, or the wrong thing, of where Apply is with its job; or one that is over stays listed.

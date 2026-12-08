@@ -7,7 +7,7 @@ import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from 
 
 import type { App, Filters, JobDetail, Match, MatchPage, Sort } from "./bridge.ts";
 import { FilterRow, Segmented } from "./find-filters.tsx";
-import { ago, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, readView, saveView, stageMark, topPicks, type JobsView, type List, type RunStage } from "./find-view.ts";
+import { ago, freshList, fromSaved, inRun, keptLists, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, readView, saveView, stageMark, topPicks, type JobsView, type List, type RunStage } from "./find-view.ts";
 import { CompactCard, JobPage, JobPageSkeleton, RailSkeleton, type Tab } from "./job-view.tsx";
 import { Badge, Bone, FactGrid, JobActions, JobGlyphs, MatchTile, PageLink, STARTING, StillLoading } from "./jobs-ui.tsx";
 import { Button, ChromeNotice, cx, Logo } from "./ui.tsx";
@@ -15,13 +15,15 @@ import { jobKey, notStarted, STARTING_WAIT, type View, chromeMissing } from "./v
 import { said } from "./words.ts";
 
 // What Find jobs last showed: coming back finds the same list, every page of it until it is FRESH_FOR old, with the
-// picks made and the jobs hidden. Only while the window's page is loaded: a run that starts or ends loads it again
+// picks made and the jobs hidden. `lists` keeps the last LISTS lists read, each by its key, so going back to an order or
+// a filter shows its list with no read. Only while the window's page is loaded: a run that starts or ends loads it again
 // (app_window.Bridge.show_board), and the Bridge keeps what narrows the list, the picks and the jobs hidden over that.
 const kept = {
   filters: null as Filters | null,
   sort: "match" as Sort,
   key: "",
-  list: null as List | null,
+  list: null as List | null, // the list shown, a kept one or a list of newest jobs shown for want of experiences
+  lists: new Map<string, List>(),
   stages: {} as Record<string, string>,
   picked: new Map<string, Match>(),
   hidden: new Set<string>(),
@@ -140,8 +142,12 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     return () => clearTimeout(t);
   }, [q, !filters]); // words typed before the filters are read wait for them
   const key = filters && listKey(sort, filters);
-  // Shown and kept, unless the student went on to another list while it was read.
+  // A list kept under its key, or taken out with null.
+  const store = (of: string, list: List | null) => void (kept.lists = keptLists(kept.lists, of, list));
+  // Kept, and shown unless the student went on to another list while it was read. A list of newest jobs shown for want
+  // of experiences is never kept: it is read again each time, so the scored list takes its place once they add them.
   const keep = (of: string, next: List) => {
+    store(of, next.emptyBank ? null : next);
     if (kept.key !== of) return;
     kept.list = next;
     setList(next);
@@ -150,7 +156,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
   useEffect(() => {
     if (!key || !filters) return;
     let live = true;
-    const had = kept.key === key && kept.list && !kept.list.emptyBank && Date.now() - kept.list.at < FRESH_FOR ? kept.list : null;
+    const had = freshList(kept.lists.get(key));
     Object.assign(kept, { filters, sort, key, list: had });
     setError("");
     setMoreError(false);
@@ -186,7 +192,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       (page) => {
         if (kept.key !== key) return;
         // The bank filled, or emptied, since: this page is another list's, which is read from its start.
-        if (page.empty_bank !== list.emptyBank) return void ((kept.list = null), setTries((n) => n + 1));
+        if (page.empty_bank !== list.emptyBank) return void ((kept.list = null), store(key, null), setTries((n) => n + 1));
         const next = nextList(list, page, offset, left);
         keep(key, next);
         setLoading(false);

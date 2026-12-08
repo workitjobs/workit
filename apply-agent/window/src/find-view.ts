@@ -236,6 +236,21 @@ export type List = { jobs: Match[]; next: number; more: boolean; emptyBank: bool
 // LIST_FRESH_FOR (jobs/list-pages.ts): the two change together.
 export const FRESH_FOR = 60 * 60_000;
 
+// How many lists Find jobs keeps, each by its listKey: both orders under the filters in use and a few more, so going back
+// to one shows it with no read.
+export const LISTS = 6;
+
+// The kept lists with `list` put in under `key`, newest last, or with `key` taken out when `list` is null: LISTS at most,
+// the oldest going first.
+export function keptLists(lists: Map<string, List>, key: string, list: List | null): Map<string, List> {
+  const next = new Map([...lists].filter(([at]) => at !== key));
+  if (list) next.set(key, list);
+  return new Map([...next].slice(-LISTS));
+}
+
+// A kept list that may be shown again: one read less than FRESH_FOR ago.
+export const freshList = (list: List | undefined, now = Date.now()): List | null => (list && now - list.at < FRESH_FOR ? list : null);
+
 // A list's own name: its order and what narrows it, whatever order the picks were made in. A filter ticked and unticked
 // is no filter.
 export const listKey = (sort: Sort, filters: Filters): string =>

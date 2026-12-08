@@ -1304,22 +1304,26 @@ for a student, not from `dashboard_page.py`.
     `Bridge.queue` does. A refusal other than an empty bank's 404 or a
     company account's 403 is an error with Try Again, never an empty list,
     in words with no route or status in them.
-  - **The last list is kept** in memory (`kept` in `find.tsx`), with its
-    pages, filters, order, picks and hidden jobs, so coming back from
-    another page shows it as it was with no read. It ages after 60 minutes
-    (`FRESH_FOR`, the website's `LIST_FRESH_FOR`: the two change together),
-    checked as the student comes back or changes a filter, since jobs close.
+  - **The last six lists are kept** in memory (`kept` in `find.tsx`), each
+    by its name (`listKey`) with every page it loaded, beside the filters,
+    order, picks and hidden jobs, so coming back from another page, or to
+    an order or filters used before, shows the list as it was with no read
+    (2026-12-07, KAN-1001: one list was kept, and Best Match to Newest and
+    back read Best Match again). Six (`LISTS`, `keptLists`) holds both
+    orders under a few filters; the oldest goes first, so they don't grow
+    with each filter tried. Each ages after 60 minutes (`FRESH_FOR`, the
+    website's `LIST_FRESH_FOR`: the two change together), checked as the
+    student comes back or changes a filter, since jobs close.
     **A run that starts or ends loads the window's page again**
     (`Bridge.show_board`), which reads the list anew; the Bridge keeps the
     filters, order, picks and hidden jobs over it (`keep_find`,
     `find_kept`), in memory, till another sign-in. A run that has its board
     takes its own jobs out of the picks (`_unpick`); one that couldn't
-    start leaves them, to try again. One list, not one
-    for each filter: those only grew. A list of newest jobs shown for
+    start leaves them, to try again. A list of newest jobs shown for
     want of experiences (`emptyBank`) is never kept, and is read again as
     the student comes back to the window: told to add them on WorkIt, they
     still saw the notice for the hour. A hidden job comes back with Show
-    the job you hid, under the list. Its name (`listKey`) leaves out an
+    the job you hid, under the list. A list's name leaves out an
     empty filter and the order picks were made in.
   - **A card follows its job through the run** (`inRun`, `Stage`,
     2026-11-29; it said only "In progress"): Waiting to start (or Starts
