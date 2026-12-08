@@ -227,6 +227,20 @@ def test_a_runs_postings_share_its_tries_at_a_site_and_its_next_run_tries_again(
     assert next_run.password(SITE) == "Old-Pw-1!q"
 
 
+def test_a_listed_account_is_signed_in_to_with_the_email_it_was_made_with():
+    """Fault (round 4 of KAN-1005's review): Apply signed in with the profile's email, so after the student changed
+    it the site said "Wrong email address or password" to the right password, which marked it failed for good."""
+    from datetime import date
+
+    from apply.tracker import EmployerAccount
+
+    listed = [EmployerAccount("CACI", SITE, "old@school.edu", date(2026, 9, 1))]
+    accounts = Accounts(InMemoryKeychain(), FakeMailbox(), FakeClock(NOW), EMAIL, "CACI", run=SignIns(lambda: listed))
+
+    assert accounts.login_at(SITE) == "old@school.edu"
+    assert accounts.login_at("acme.wd5.myworkdayjobs.com") == EMAIL  # no account there yet: a new one takes this
+
+
 def test_a_failed_password_is_never_tried_again_until_a_new_one_is_saved():
     """Fault (round 2 of KAN-1005's review): the Student build's next Start tried a failed password again, since its
     Tracker rows last one run, and a few Starts lock a Workday account; or a new password (Settings' Change, a reset,

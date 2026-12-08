@@ -1850,7 +1850,7 @@ class _Accounts:
         # What this Rehearsal knows of its sign-ins (accounts.SignIns), shared by every link: a failed sign-in the
         # secrets file would not keep (the file holds every other, so a reopened form never tries a failed password
         # again, which could lock the account, KAN-878's review), and the tries at each site.
-        self._sign_ins = SignIns()
+        self._sign_ins = SignIns(lambda: listed_to.employer_accounts())  # read at a sign-in, never before
         self._writing = threading.Lock()
 
     def __call__(self, posting: Posting) -> Accounts:

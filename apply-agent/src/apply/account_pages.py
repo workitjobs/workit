@@ -191,6 +191,8 @@ class AccountPages:
         new = password is None
         if new:
             password = self._accounts.new_password(site)  # in Keychain before the button is clicked
+        elif (login := self._accounts.login_at(site)) != self._accounts.login:
+            self._type_login(page, site, login)
         boxes = [box for box in page.locator("input[type=password]").all() if box.is_visible()]
         if not boxes:
             raise Handoff(f"Claude fill said {site}'s page signs in, but Apply found no password box on it. "
@@ -204,6 +206,20 @@ class AccountPages:
                 box.fill("")
             except Exception:
                 pass
+
+    def _type_login(self, page: Page, site: str, login: str) -> None:
+        """The account at `site` was made with `login`, and Lisul's email has changed since: Claude typed the new one
+        (told()), so Apply puts the account's in each box that holds it. Sent with the new email, the right password
+        reads "wrong email or password", which marks it failed (round 4 of KAN-1005's review). No such box, Lisul
+        signs in himself, and nothing is marked."""
+        now = self._accounts.login.strip().lower()
+        boxes = [box for box in page.locator("input:not([type=password]):not([type=hidden])").all()
+                 if box.is_visible() and box.input_value().strip().lower() == now]
+        if not boxes:
+            raise Handoff(f"{NEEDS_SIGN_IN}Apply made the account at {site} with {login}, and found no box on its "
+                          f"sign-in page to type it in. Sign in with {login} yourself.")
+        for box in boxes:
+            box.fill(login)
 
     def _code(self, page: Page, site: str, since: datetime, button: str, guard) -> None:
         search = mail_search(site)

@@ -146,7 +146,7 @@ class _Run:
         for row in self._rows:
             self._note(row.application_id, row.posting_url, row.status, row.reason)
         # What this run knows of its sign-ins, shared by every Application (accounts.SignIns).
-        self._sign_ins = SignIns()
+        self._sign_ins = SignIns(adapters.tracker.employer_accounts)
         # Matches applied to today, in earlier runs and this one, by Application ID: the Daily cap's count.
         today = adapters.clock.now().date()
         self._applied_today = {row.application_id for row in self._rows if _applied_on(today, row)}

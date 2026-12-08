@@ -20,6 +20,10 @@ them while it signs in. Plain code, zero tokens.
   SIGN_IN_TRIES in all for the run (SignIns: one count a site, shared by
   every Posting, round 4 of the review), then a Handoff with the password
   kept. The rest of that run tries the site no more; the next run does.
+- A listed account is signed in to with the email it was made with
+  (Accounts.login_at), never the profile's if it has changed since: the
+  site would say "Wrong email address or password" to a right password,
+  and mark it failed for good (round 4 of the review).
 - A failed password sign-in is a Handoff at once, and no Application tries
   that password again (Workday locks an account after a few failures), in
   this run or a later one. The site joins the secrets file's failed list
@@ -127,7 +131,8 @@ class SignIns:
     file would not keep, and the sites it tries no more. Each Application counted its own tries until round 4 of
     KAN-1005's review, so a run with 4 Postings at a site whose words Apply can't read sent 12 sign-ins there."""
 
-    def __init__(self):
+    def __init__(self, listed: Callable[[], list[EmployerAccount]] = list):
+        self.listed = listed  # the Employer accounts, each with the email it was made with (Accounts.login_at)
         self.failed: set[str] = set()  # failed sign-ins the secrets file would not keep (Keychain.mark_failed)
         self._refused: Counter[str] = Counter()  # sign-ins each site refused, by what its words said (sign_in_refused)
         self._kept: dict[str, str] = {}  # a site this run tries no more: the Handoff that said why
@@ -159,7 +164,7 @@ class Accounts:
         run: SignIns | None = None,
         rehearsal: bool = False,
     ):
-        """`login` is the email Lisul applies with. `on_created` lists a new
+        """`login` is the email Lisul applies with now, and makes new accounts with. `on_created` lists a new
         account in the Tracker. `run` is what the run or Rehearsal knows of its sign-ins (SignIns), shared by every
         Application in it. `rehearsal`: a Rehearsal's, which never resets a password that only may exist
         (workday.MAY_EXIST)."""
@@ -248,6 +253,10 @@ class Accounts:
         handoff = SIGN_IN_KEPT.format(site=site, why=_ended(why))
         self._run.keep(site, handoff)
         return Handoff(handoff)
+
+    def login_at(self, site: str) -> str:
+        """The email the account at `site` was made with, if it is listed, else the one Lisul applies with now."""
+        return next((account.login for account in self._run.listed() if account.site == site), self.login)
 
     def mail_unavailable(self) -> str | None:
         """Why Gmail can't be read (no app password), or None."""

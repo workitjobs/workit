@@ -172,6 +172,20 @@ def test_a_sign_in_still_refused_without_saying_the_password_is_wrong_keeps_it_f
     assert not world.keychain.failed(SITE)
 
 
+def test_an_account_made_before_the_profiles_email_changed_is_signed_in_to_with_its_own():
+    """Fault (round 4 of KAN-1005's review): Claude typed the profile's new email beside the account's password, and
+    the site's "Incorrect email or password" marked a right password failed for good."""
+    world = World(InMemoryKeychain({SITE: "Kept-Pa55word!"}))
+    world.tracker.add_employer_account(EmployerAccount("Acme", SITE, "old@school.edu", NOW.date()))
+
+    with FakeAccountsSite(world.mailbox, world.keychain, accounts={"old@school.edu": "Kept-Pa55word!"}) as server:
+        [row] = run(world, server, acme())
+
+    assert row.status == "submitted", row.reason
+    assert server.sign_ins == [("old@school.edu", True)]
+    assert not world.keychain.failed(SITE)
+
+
 def test_an_account_lisul_made_himself_that_keychain_has_no_password_for_is_a_handoff():
     world = World()
 

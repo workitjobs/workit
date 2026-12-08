@@ -245,6 +245,20 @@ def test_a_workday_sign_in_refused_once_without_saying_the_password_is_wrong_is_
     assert not world.keychain.failed(CACI)
 
 
+def test_a_workday_account_made_before_the_profiles_email_changed_is_signed_in_to_with_its_own():
+    """Fault (round 4 of KAN-1005's review): Workday got the profile's new email with the account's right password,
+    said "Wrong email address or password", and the tenant was marked failed for good."""
+    world = World(InMemoryKeychain({CACI: "Kept-Pa55word!"}))
+    world.tracker.add_employer_account(EmployerAccount("CACI", CACI, "old@school.edu", NOW.date()))
+
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain,
+                           accounts={(CACI, "old@school.edu"): "Kept-Pa55word!"}) as server:
+        world.run(server, caci())
+
+    assert server.sign_ins == [(CACI, "old@school.edu", True)]
+    assert not world.keychain.failed(CACI)
+
+
 def test_an_account_lisul_made_himself_gets_a_new_password_through_gmail_and_is_submitted():
     world = World()
 

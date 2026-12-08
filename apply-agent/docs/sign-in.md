@@ -564,6 +564,16 @@ call.
   good. Unknown words are tried again rather than marked (the user's
   call): a wrong-password message in words Apply doesn't know costs up
   to 3 tries a run.
+- **A listed account signs in with the email it was made with**
+  (`Accounts.login_at`, round 4 of the review, the user's call). Apply
+  made it with the profile's email at the time. If the student changes
+  that email, the site would answer the right password with "Wrong
+  email address or password", which marks it failed, and Change can't
+  clear it. Workday types the account's email. Claude fill is told the
+  profile's email (`told()`), so before it clicks, Apply puts the
+  account's email in each box that holds the profile's
+  (`AccountPages._type_login`). No such box is a Handoff, and nothing
+  is marked. A new account takes the profile's email now.
 - **The Handoffs say where to look** (`accounts.said`): in the Student
   build a sign-in that failed points to Settings, Job-site accounts, and
   no message names `uv run keyring` or a Keychain item. A Developer
