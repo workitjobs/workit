@@ -595,7 +595,10 @@ call.
   there. A refusal then is a Handoff that keeps that password. Only a
   refused new account forgets its password (`Accounts.refused`): no
   account has it. Before, any refusal forgot it, and with it the only
-  copy of a random password no one else knows.
+  copy of a random password no one else knows. A new account the site
+  says exists already forgets its new password too: the account there
+  has another one, so the next run's sign-in with it would fail and mark
+  the site (round 6).
 - **The Handoffs say where to look** (`accounts.said`): in the Student
   build a sign-in that failed points to Settings, Job-site accounts, and
   no message names `uv run keyring` or a Keychain item. A Developer

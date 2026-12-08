@@ -283,6 +283,18 @@ def test_a_create_account_page_that_refuses_a_password_apply_had_keeps_it(monkey
     assert got == 1 and f"Apply has an account at {SITE}" in handoff
 
 
+def test_a_new_account_the_site_says_exists_already_forgets_its_new_password(monkeypatch):
+    """Fault (round 6 of KAN-1005's review): the random password saved before Create Account stayed saved when the
+    site said the account exists already, so the next run signed in with it and marked the site failed."""
+    keychain = InMemoryKeychain()
+    page = {"account_page": "sign_up", "account_button": "Create Account"}
+
+    got, handoff = _looks(monkeypatch, keychain, [page, {**page, "account_error": "An account already exists"}])
+
+    assert keychain.password(SITE) is None
+    assert got == 1 and "already has an account" in handoff
+
+
 def test_an_account_lisul_made_himself_that_keychain_has_no_password_for_is_a_handoff():
     world = World()
 

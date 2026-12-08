@@ -185,7 +185,8 @@ class AccountPages:
             if not clicked.new:  # Apply typed the password it has there: kept, since no one else knows it (round 5
                 raise Handoff(f"{NEEDS_SIGN_IN}Apply has an account at {site}, and its create-account page came back "
                               f"({why}). Sign in yourself.")  # of KAN-1005's review: refused() forgot it)
-            if ALREADY.search(error):
+            if ALREADY.search(error):  # the account there has another password: the new one is forgotten, or the
+                self._accounts.not_made(site)  # next run signed in with it and marked the site failed (round 6)
                 raise Handoff(said(NO_PASSWORD, site=site, login=self._accounts.login))
             raise self._accounts.refused(site, why)
         if clicked.page == "code" and kind == "code":
