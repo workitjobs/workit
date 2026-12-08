@@ -1577,8 +1577,8 @@ for a student, not from `dashboard_page.py`.
   the reading is at the cap, and goes at the reset (7 PM Eastern, midnight
   UTC). Until 2026-12-08 it also stayed while a form filled at the cap
   (`no_ai`) waited on the student, which read as a limit that never reset
-  (KAN-977). Such a form says so on its own Submit card instead
-  (`view.AI_OFF`): "Filled while WorkIt AI was off. Check these answers." A
+  (KAN-977). Such a form says so on its own card instead, the Submit card
+  and the Check card alike, since both have Submit (`view.AI_OFF`): "Filled while WorkIt AI was off. Check these answers." A
   developer's run that waits at Claude's own limit
   (`rehearsal._after_the_limit`: its `paused_until` makes `run.paused`) has
   a banner on every page that says when it starts again; one refused
