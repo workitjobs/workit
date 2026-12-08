@@ -589,7 +589,9 @@ call.
   clear it. With two rows for one site (a Developer checkout's list can
   keep an old email's row after its password was set aside), the newest
   row wins: the secrets file keeps one password a site, the newest
-  account's. Workday types the account's email, and right after Create
+  account's. Every reader of the account at a site goes through
+  `tracker.account_at`: the run, Settings and the native host, which
+  took the oldest row until round 7. Workday types the account's email, and right after Create
   Account it types the email that Create Account just used (round 5 of
   the review). Claude fill is told the
   profile's email (`told()`), so before it clicks, Apply puts the

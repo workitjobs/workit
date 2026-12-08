@@ -19,7 +19,7 @@ from apply.adapters import Keychain
 from apply.answers_tab import Refused
 from apply.chrome_finder import NO_CHROME
 from apply.keychain import CHOSEN
-from apply.tracker import EmployerAccount
+from apply.tracker import EmployerAccount, account_at
 
 
 class AccountsTab:
@@ -101,7 +101,7 @@ class AccountsTab:
         return password
 
     def _listed(self, site: object) -> EmployerAccount:
-        account = next((a for a in self._accounts() if a.site == site), None)
+        account = account_at(self._accounts(), site)
         if account is None:
             raise Refused("Apply made no account there.", 404)
         return account

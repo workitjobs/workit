@@ -43,6 +43,15 @@ def test_the_extension_gets_a_listed_tenants_login_from_keychain():
     assert ask({"tenant": CACI, "want": "login"}) == {"company": "CACI", "login": EMAIL, "password": PASSWORD}
 
 
+def test_a_tenant_with_two_rows_gets_the_newest_accounts_login():
+    """Fault (round 7 of KAN-1005's review): the host took the oldest row, so the extension's Sign In typed an old
+    email with the newest account's password, the only one the secrets file keeps."""
+    tracker = listed(CACI)
+    tracker.add_employer_account(EmployerAccount("CACI", CACI, "new@school.edu", date(2026, 12, 1)))
+
+    assert ask({"tenant": CACI, "want": "login"}, tracker=tracker)["login"] == "new@school.edu"
+
+
 def test_asking_whether_apply_knows_a_tenant_never_gives_its_password():
     assert ask({"tenant": CACI, "want": "known"}) == {"company": "CACI", "login": EMAIL}
 

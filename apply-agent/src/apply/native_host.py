@@ -35,7 +35,7 @@ from urllib.parse import urlsplit
 
 from apply import chrome_host
 from apply.home import HOME
-from apply.tracker import EmployerAccount
+from apply.tracker import EmployerAccount, account_at
 
 NAME = "com.workit.apply_accounts"
 # The WorkIt extension's ID: manifest.json's `key` pins it (autofiller_extension/store/extension-id.mjs). It is the
@@ -70,7 +70,7 @@ def answer(origin: str, request: dict, tracker, keychain) -> dict:
     tenant = request.get("tenant")
     if not isinstance(tenant, str) or not tenant:
         return {"none": "no tenant named"}
-    account = next((a for a in tracker.employer_accounts() if a.site == tenant), None)
+    account = account_at(tracker.employer_accounts(), tenant)
     if account is None:
         return {"none": "Apply made no account there"}
     if keychain.failed(tenant):

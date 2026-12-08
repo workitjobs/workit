@@ -47,7 +47,7 @@ from apply import build
 from apply.adapters import Clock, Keychain, Mailbox
 from apply.keychain import CHOSEN
 from apply.model import Handoff
-from apply.tracker import EmployerAccount
+from apply.tracker import EmployerAccount, account_at
 
 # How long to look for a mail. It is asked for once per sign-in, never again, and
 # some job systems take minutes to send it.
@@ -276,7 +276,8 @@ class Accounts:
         """The email the account at `site` was made with, if it is listed, else the one Lisul applies with now. The
         newest row wins: the secrets file keeps one password a site, the newest account's (round 5 of KAN-1005's
         review: a Developer checkout's list may hold a row for an old email and one for the new)."""
-        return next((account.login for account in reversed(self._run.listed()) if account.site == site), self.login)
+        account = account_at(self._run.listed(), site)
+        return account.login if account else self.login
 
     def mail_unavailable(self) -> str | None:
         """Why Gmail can't be read (no app password), or None."""

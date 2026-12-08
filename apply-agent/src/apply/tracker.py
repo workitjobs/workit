@@ -65,6 +65,13 @@ class EmployerAccount:
     created: date
 
 
+def account_at(accounts: list[EmployerAccount], site: object) -> EmployerAccount | None:
+    """The Employer account at `site`: the newest row, whose password the secrets file keeps (one a site). A
+    Developer checkout's list may also hold an older row there, made with an email changed since. Every reader of
+    "the account at a site" goes through here (round 7 of KAN-1005's review: the native host took the oldest)."""
+    return next((account for account in reversed(accounts) if account.site == site), None)
+
+
 # Heads a Missing fact options cell whose question takes any number of the options.
 ANY_OF = "Any of:"
 
