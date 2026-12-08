@@ -550,7 +550,14 @@ call.
     wrong", a language Apply doesn't read), is tried again after 2 s:
     Workday from the posting again, since its form still shows the
     error, and Claude fill after a new look at the page. After
-    `SIGN_IN_TRIES` (3) it is a Handoff with the password kept.
+    `SIGN_IN_TRIES` (3) it is a Handoff with the password kept. In Claude
+    fill, a look right after the click that sees no words counts
+    nothing: the site may still be answering (some clear their error as
+    the form goes), so the look after it judges that same sign-in
+    (`AccountPages._waited`). Words are judged once, at the first look
+    that shows them: the next look types again even if old words are
+    still on the page. Round 5 of the review found that a late "Incorrect
+    password" was never read, so each wrong password cost two sign-ins.
 
   The tries are counted for the whole run, not each Posting
   (`accounts.SignIns`, one for each run or Rehearsal, shared by every

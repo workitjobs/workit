@@ -102,6 +102,7 @@ class AccountPages:
         self._facts = facts
         self._pages = 0
         self._clicked: _Click | None = None
+        self._waited: _Click | None = None  # a sign-in whose next look saw no words yet: the look after judges it
         self._no_account = ""  # the site Claude was sent to make an account at
         self._held: threading.Lock | None = None
 
@@ -126,7 +127,16 @@ class AccountPages:
             kind = "none"
         error = str(said.get("account_error") or "").strip()
         clicked, self._clicked = self._clicked, None
-        again = bool(clicked) and self._check(clicked, kind, error)
+        waited, self._waited = self._waited, None
+        clicked = clicked or waited
+        if clicked and not waited and clicked.page == kind == "sign_in" and not error:
+            # No words yet: the site may still be answering (some clear their error as the form goes). The next look
+            # judges this sign-in, so its words are never missed and old words are never judged twice (round 5 of
+            # KAN-1005's review: the next look typed the password again unjudged, two sign-ins for one refusal).
+            self._waited = clicked
+            again = True
+        else:
+            again = bool(clicked) and self._check(clicked, kind, error)
         if kind not in ("code", "link_sent"):
             self.release()
         if again:  # Claude looks at the page anew: a slow page may have gone on; else it signs in again

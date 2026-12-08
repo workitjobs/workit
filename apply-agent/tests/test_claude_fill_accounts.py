@@ -186,6 +186,84 @@ def test_an_account_made_before_the_profiles_email_changed_is_signed_in_to_with_
     assert not world.keychain.failed(SITE)
 
 
+class _StubBox:
+    def __init__(self, value: str = ""):
+        self.value = value
+        self.typed: list[str] = []
+
+    def is_visible(self):
+        return True
+
+    def input_value(self):
+        return self.value
+
+    def fill(self, value):
+        self.typed.append(value)
+
+
+class _StubPage:
+    """An account page with one box of each kind and no browser: AccountPages reads and types, a stub click counts."""
+
+    url = f"https://{SITE}/login"
+
+    def __init__(self, email: str = ""):
+        self.email, self.password = _StubBox(email), _StubBox()
+
+    def locator(self, selector):
+        boxes = [self.password] if selector == "input[type=password]" else [self.email]
+        return type("Boxes", (), {"all": lambda _: boxes})()
+
+    def wait_for_timeout(self, ms):
+        pass
+
+
+def _looks(monkeypatch, keychain, looks: list[dict], accounts_kwargs=None) -> tuple[int, str]:
+    """What Claude says at each look, in order: the sign-ins Apply sent and the Handoff, if any."""
+    from apply.accounts import Accounts, SignIns
+
+    sent = []
+
+    def click(self, page, button, site, guard, clicked):  # plain code's click: one form sent
+        sent.append(site)
+        self._clicked = clicked
+
+    monkeypatch.setattr(account_pages.AccountPages, "_click", click)
+    monkeypatch.setattr(captcha, "carried", lambda page: False)
+    accounts = Accounts(keychain, None, type("Clock", (), {"now": lambda _: NOW})(), EMAIL, "Acme",
+                        run=SignIns(), **(accounts_kwargs or {}))
+    pages = account_pages.AccountPages(accounts, {})
+    try:
+        for said in looks:
+            pages.after(_StubPage(), {"account_button": "Sign In", **said}, None, None, URL)
+    except account_pages.Handoff as handoff:
+        return len(sent), str(handoff)
+    finally:
+        pages.release()  # the site's mail lock, which a sign-in holds until the next look
+    return len(sent), ""
+
+
+SIGN_IN = {"account_page": "sign_in"}
+WRONG = {"account_page": "sign_in", "account_error": "Incorrect email or password."}
+
+
+@pytest.mark.parametrize("looks, sent, said", [
+    # The site cleared its error as the form went and answered late: its words judge the one sign-in sent.
+    ([SIGN_IN, SIGN_IN, WRONG], 1, "won't try that password again"),
+    # A slow page that went on to the form: signed in, nothing counted.
+    ([SIGN_IN, SIGN_IN, {"account_page": "none"}], 1, ""),
+    # Words at once, still shown at the next look: never judged twice, so the next sign-in goes.
+    ([SIGN_IN, {**SIGN_IN, "account_error": "Something went wrong."}, {**SIGN_IN, "account_error": "Something went wrong."}],
+     2, ""),
+])
+def test_a_look_that_sees_no_words_yet_leaves_the_sign_in_to_the_next_look(monkeypatch, looks, sent, said):
+    """Fault (round 5 of KAN-1005's review): after a look with no words, the next look typed the password again
+    without reading the site's late "Incorrect email or password", so each wrong password cost two sign-ins."""
+    got, handoff = _looks(monkeypatch, InMemoryKeychain({SITE: "Old-Pa55word!"}), looks)
+
+    assert got == sent
+    assert (said in handoff) if said else not handoff, handoff
+
+
 def test_an_account_lisul_made_himself_that_keychain_has_no_password_for_is_a_handoff():
     world = World()
 
