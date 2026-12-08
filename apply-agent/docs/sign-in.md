@@ -239,7 +239,10 @@ computer makes its own.
   it would move in again over every newer save. Each name is looked for
   once a launch (`keychain.LOOKED`): an item saved by hand while a process
   runs (the window, say) moves in at that process's next launch, and a
-  new `apply rehearse` reads it at once. When the
+  new `apply rehearse` reads it at once. A failed site is looked for at
+  each sign-in there (`Secrets.failed`), since its Handoff says to save
+  a new password by hand: a window open since the failure took it only
+  after a restart (round 3 of KAN-1005's review). When the
   file then won't take the secret (the keychain refused the file's key,
   a full disk), the item goes back into the keychain and the read is a
   `RuntimeError`: a password Apply made is known nowhere else. Only when

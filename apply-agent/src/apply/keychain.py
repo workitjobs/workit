@@ -78,7 +78,8 @@ _LOADED: dict[str, tuple[tuple[int, int, int], dict]] = {}
 _LOADED_LOCK = threading.Lock()
 # What a Developer checkout looked for in the keychain this launch: an older item of each (file, section, name)
 # (Secrets._move_in), the vault's older list (vault.FileStore). One keychain call each per launch, never at each read
-# (2026-12-08, the user's call): an item saved by hand while a process runs moves in at its next launch. A look the
+# (2026-12-08, the user's call): an item saved by hand while a process runs moves in at its next launch. A failed
+# site is the one exception (Secrets.failed): its Handoff says to save a new password by hand. A look the
 # keychain refused (locked) is not noted, so the next read looks again. A set's `in` and `add` need no lock: two
 # threads that both look move the same item, which the second finds gone (delete_older).
 LOOKED: set[tuple[str, ...]] = set()
@@ -289,6 +290,10 @@ class Secrets:
 
     def failed(self, site: str) -> bool:
         try:
+            if site in self._file.read().get(self._service, {}).get(FAILED_SIGN_INS, []):
+                # Its Handoff says to save a new password by hand: looked for at each sign-in there, so a window open
+                # since the failure takes it (round 3 of KAN-1005's review). Every other name, once a launch.
+                LOOKED.discard((str(self._file.path), self._service, site))
             self._move_in(site)  # a password saved by hand is a new one: it clears the failure, as any save does
             return site in self._file.read().get(self._service, {}).get(FAILED_SIGN_INS, [])
         except RuntimeError as error:

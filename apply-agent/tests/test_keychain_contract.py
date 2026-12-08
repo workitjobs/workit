@@ -348,6 +348,29 @@ def test_a_password_saved_by_hand_clears_its_sites_failure(tmp_path, monkeypatch
     assert secrets.password("acme.wd5.myworkdayjobs.com") == "Fixed-By-Hand-2!"
 
 
+def test_a_window_open_since_a_failed_sign_in_takes_the_password_saved_by_hand_then(tmp_path, monkeypatch):
+    """Fault (round 3 of KAN-1005's review): the failed sign-in's own read put the site in LOOKED, so the password the
+    Handoff said to save (`uv run keyring set apply-ats <site>`) stayed in the keychain until the window quit, and each
+    Start handed off again. Only a failed site is looked for again: any other name stays once a launch."""
+    monkeypatch.setattr(build, "STUDENT", False)
+    backend = FakeBackend()
+    secrets = Secrets(file=SecretsFile(tmp_path / "secrets.bin", backend))
+    secrets.save("acme.wd5.myworkdayjobs.com", "Old-Wrong-1!")
+    secrets.save("other.wd1.myworkdayjobs.com", "Other-Pw-1!")
+    assert secrets.password("acme.wd5.myworkdayjobs.com") == "Old-Wrong-1!"  # the sign-in that fails
+    assert not secrets.failed("other.wd1.myworkdayjobs.com")
+    secrets.mark_failed("acme.wd5.myworkdayjobs.com")
+    assert secrets.failed("acme.wd5.myworkdayjobs.com")
+    backend.items[(EMPLOYER_ACCOUNTS, "acme.wd5.myworkdayjobs.com")] = "New-Right-2!"  # saved by hand, window open
+    backend.items[(EMPLOYER_ACCOUNTS, "other.wd1.myworkdayjobs.com")] = "Other-Pw-2!"
+
+    assert not secrets.failed("acme.wd5.myworkdayjobs.com")  # the next Start, same process
+    assert secrets.password("acme.wd5.myworkdayjobs.com") == "New-Right-2!"
+    assert (EMPLOYER_ACCOUNTS, "acme.wd5.myworkdayjobs.com") not in backend.items
+    assert not secrets.failed("other.wd1.myworkdayjobs.com")
+    assert secrets.password("other.wd1.myworkdayjobs.com") == "Other-Pw-1!"  # not failed: its next launch
+
+
 @pytest.mark.parametrize("student", [True, False])
 def test_reads_come_from_memory_until_another_process_writes_the_file(student, tmp_path, monkeypatch):
     """Fault (2026-12-08): each read locked the file, asked the keychain for the key and decrypted, at every sign-in
