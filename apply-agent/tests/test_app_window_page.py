@@ -1460,8 +1460,11 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
 
 
 def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again(monkeypatch):
-    """Fault: a run that starts or ends sends a student back to the first filters, with their picks and hidden jobs gone;
-    or an order switched back to reads its list again."""
+    """Fault: a run that starts or ends sends a student back to the first filters, with their picks and hidden jobs gone,
+    or reads their list again and shows only its first page; or an order switched back to reads its list again. Or,
+    after a run, a kept list shows the jobs the run applied to as new, even for a moment, or shows at all when WorkIt's
+    stages, which tell those jobs, can't be read; or the kept filters wait for that read too, and go back over what the
+    student typed meanwhile."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -1478,7 +1481,7 @@ def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again
 
     def call(name, args):
         """The real Bridge keeps what Find jobs keeps; the rest are the answers above."""
-        if name in ("request", "find_kept", "keep_find"):
+        if name in ("request", "find_kept", "keep_find", "keep_list"):
             return getattr(bridge, name)(*args)
         return matches(*args) if name == "matches" else answers.get(name, NOTHING.get(name, {}))
 
@@ -1534,6 +1537,44 @@ def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again
         no_read(page, 3)
         assert page.is_visible("[data-job=j51]")
         page.close()
+        # A run ended: the window's page loads again, and both lists come back from the Bridge, every page of them. The
+        # run applied to j5, which WorkIt has, and to j7, whose record still waits for it. Neither shows, even for a
+        # moment: the lists wait for this page's read of WorkIt's stages.
+        answers["stages"] = {"j5": "applied"}
+        monkeypatch.setattr(workit, "waiting_writes", lambda: [
+            workit.Write("a", feed[7]["url"], "Acme", "Intern 7", workit.Stage.APPLIED)])
+        page = window_page()
+        hold(page, "stages")
+        page.evaluate(PYWEBVIEW)
+        rail(page, "Jobs").click(timeout=5000)
+        page.wait_for_timeout(300)  # the list, were it shown before the stages
+        assert page.locator("[data-job]").count() == 0
+        page.evaluate("land()")
+        page.wait_for_selector("[data-job=j51]", timeout=5000)
+        assert page.locator("[data-job]").count() == 49 and not page.is_visible("[data-job=j5]")  # 52, less j2, j5, j7
+        assert not page.is_visible("[data-job=j7]") and page.is_visible("text=1 job ready")
+        no_read(page, 3)
+        order(page, "Newest", "Best Match")
+        no_read(page, 3)
+        assert page.is_visible("[data-job=j49]")
+        page.close()
+        # WorkIt's stages can't be read: the lists are read again, as before lists were kept. Only the lists wait for that
+        # read: words typed meanwhile stay, and the kept ones are never put back over them.
+        answers["stages"] = {"error": "WorkIt didn't answer."}
+        page = window_page()
+        hold(page, "stages")
+        page.evaluate(PYWEBVIEW)
+        rail(page, "Jobs").click(timeout=5000)
+        page.fill("[aria-label='Search jobs']", "nurse")
+        page.wait_for_timeout(700)  # past the half second the box waits
+        page.evaluate("land()")
+        read(page, 4)
+        assert asked[-1] == ({"auto_apply": ["true"], "q": ["nurse"]}, "match")
+        page.fill("[aria-label='Search jobs']", "robots")
+        read(page, 5)
+        assert asked[-1] == ({"auto_apply": ["true"], "q": ["robots"]}, "match")
+        page.close()
+        answers["stages"] = {}
         # With nothing kept it opens on the saved preferences, and words typed while those are read wait for them.
         bridge = Bridge(board, WorkIt(workit.LIVE))
         asked.clear()

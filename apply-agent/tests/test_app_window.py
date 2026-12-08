@@ -162,7 +162,8 @@ def test_a_window_that_runs_nothing_keeps_the_developer_page(board):
 
 
 def test_sign_in_opens_workits_page_and_its_code_signs_the_window_in(board, tmp_path):
-    """Fault: the window keeps no verifier, shows the Apply window before first run is done, or never after it."""
+    """Fault: the window keeps no verifier, shows the Apply window before first run is done, or never after it; or
+    Find jobs opens on the last student's filters, picks and lists."""
     with FakeWorkIt() as fake:
         opened, window, steps = [], Window(), Steps(SCREEN)
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), opened.append, steps)
@@ -175,8 +176,11 @@ def test_sign_in_opens_workits_page_and_its_code_signs_the_window_in(board, tmp_
         assert "error" in bridge.trade("not the page's code")
         assert "error" in bridge.trade(fake.browser(url))  # a refused code spends the sign-in: press it again
 
+        bridge.keep_find({"filters": {"q": ["robots"]}, "sort": "match", "picked": [], "hidden": []})
+        bridge.keep_list("k", {"jobs": [{"id": "j0"}]})
         url = bridge.sign_in()
         assert bridge.trade(fake.browser(url)) == {"email": "test.person@example.com"}
+        assert bridge.find_kept() == {}
         assert bridge.signed_in() and window.loaded == [first_run_page()]
         bridge.go_on()
         assert window.loaded == [first_run_page()]  # a step is left: still first run
@@ -490,9 +494,11 @@ def test_find_jobs_drops_a_job_whose_application_workit_hasnt_taken_yet(board, t
         assert [job["applied"] for job in Bridge(board, client).matches({}, "newest")["jobs"]] == [True, False, False]
 
 
-def test_find_jobs_keeps_its_filters_and_picks_over_a_run_but_not_what_the_run_took(board):
+def test_find_jobs_keeps_its_filters_and_picks_over_a_run_but_not_what_the_run_took(board, monkeypatch):
     """Fault: a run that starts or ends loads the page again and loses the student's filters and picks; a job the run
-    took is picked still; or one that couldn't start loses the picks it should be tried again with."""
+    took is picked still; or one that couldn't start loses the picks it should be tried again with. Or the lists kept
+    over it grow with each one tried, the one just read goes first, one taken out stays, or a job the run applied to,
+    whose record still waits for WorkIt, comes back in them as new."""
     import threading
 
     def kept(*names: str) -> dict:
@@ -534,6 +540,21 @@ def test_find_jobs_keeps_its_filters_and_picks_over_a_run_but_not_what_the_run_t
     bridge.start(["https://j/1"])
     assert failed.wait(5)
     assert picked(bridge) == ["https://j/1"]
+
+    # The lists: the FIND_LISTS last kept, oldest first, one kept again going to the end, and a job applied to since,
+    # its record waiting for WorkIt, marked applied in them as matches() marks it.
+    def job(n: int, applied: bool = False) -> dict:
+        return {"url": f"https://jobs.lever.co/acme/{n}", "applied": applied}
+
+    monkeypatch.setattr(workit, "waiting_writes", lambda: [
+        workit.Write("a", "https://jobs.lever.co/acme/3", "Acme", "Intern", workit.Stage.APPLIED),
+        workit.Write("b", "https://jobs.lever.co/acme/4", "Acme", "Intern", workit.Stage.NEEDS_YOU)])
+    for n in range(app_window.FIND_LISTS + 1):
+        bridge.keep_list(f"k{n}", {"jobs": [job(n)]})
+    bridge.keep_list("k1", {"jobs": [job(1), job(9)]})
+    bridge.keep_list("k2", None)
+    assert bridge.find_kept()["lists"] == [[f"k{n}", {"jobs": [job(n, n == 3)]}] for n in range(3, app_window.FIND_LISTS + 1)] + [
+        ["k1", {"jobs": [job(1), job(9)]}]]
 
 
 def test_find_jobs_marks_come_from_every_application_and_name_a_queued_jobs_workit_job(board, tmp_path):

@@ -237,7 +237,7 @@ export type List = { jobs: Match[]; next: number; more: boolean; emptyBank: bool
 export const FRESH_FOR = 60 * 60_000;
 
 // How many lists Find jobs keeps, each by its listKey: both orders under the filters in use and a few more, so going back
-// to one shows it with no read.
+// to one shows it with no read. app_window.FIND_LISTS keeps as many over a load of the window's page.
 export const LISTS = 6;
 
 // The kept lists with `list` put in under `key`, newest last, or with `key` taken out when `list` is null: LISTS at most,

@@ -1313,11 +1313,24 @@ for a student, not from `dashboard_page.py`.
     orders under a few filters; the oldest goes first, so they don't grow
     with each filter tried. Each ages after 60 minutes (`FRESH_FOR`, the
     website's `LIST_FRESH_FOR`: the two change together), checked as the
-    student comes back or changes a filter, since jobs close.
-    **A run that starts or ends loads the window's page again**
-    (`Bridge.show_board`), which reads the list anew; the Bridge keeps the
-    filters, order, picks and hidden jobs over it (`keep_find`,
-    `find_kept`), in memory, till another sign-in. A run that has its board
+    student comes back or changes a filter, since jobs close. **A run that
+    starts or ends loads the window's page again** (`Bridge.show_board`),
+    so the Bridge keeps all of it in memory, till another sign-in:
+    `keep_find` the filters, order, picks and hidden jobs, `keep_list` each
+    list as it is read or a page is added (as many, `FIND_LISTS`), and
+    `find_kept` hands both to the new page. Until then the new page read
+    the list again and showed only its first page. **A kept list was read
+    before the run that just ended**, so it still holds the jobs that run
+    applied to, and the idle board after a run lists none of them. So the
+    new page shows the lists only after its first read of WorkIt's stages
+    (`readStages`, `landed`), which tells the jobs WorkIt has as applied.
+    Only the lists wait: the filters, order and words come back at once,
+    since a stages read can take WorkIt's 20 s, and the kept ones put back
+    after it replaced what the student typed meanwhile (the review of
+    2026-12-08). With no list kept, nothing waits. And
+    `find_kept` marks `applied` each job whose record still waits for
+    WorkIt (`_sent_waiting`, as `matches` marks it). When the stages read
+    fails, the list is read again. A run that has its board
     takes its own jobs out of the picks (`_unpick`); one that couldn't
     start leaves them, to try again. A list of newest jobs shown for
     want of experiences (`emptyBank`) is never kept, and is read again as
