@@ -8,7 +8,7 @@ import os
 import subprocess
 import sys
 import threading
-from datetime import date
+from datetime import date, datetime
 
 import keyring
 import pytest
@@ -385,6 +385,27 @@ def test_a_window_open_since_a_failed_sign_in_takes_the_password_saved_by_hand_t
     assert (EMPLOYER_ACCOUNTS, "acme.wd5.myworkdayjobs.com") not in backend.items
     assert not secrets.failed("other.wd1.myworkdayjobs.com")
     assert secrets.password("other.wd1.myworkdayjobs.com") == "Other-Pw-1!"  # not failed: its next launch
+
+
+def test_the_next_posting_types_the_password_saved_by_hand_after_a_failed_sign_in(tmp_path, monkeypatch):
+    """Fault (round 8 of KAN-1005's review): Accounts.password read the password before the failed list, whose look
+    then moved the hand-saved one in; the refused one, read first, was typed again toward a lockout."""
+    from fakes import FakeClock, FakeMailbox
+
+    from apply.accounts import Accounts, SignIns
+
+    monkeypatch.setattr(build, "STUDENT", False)
+    backend = FakeBackend()
+    secrets = Secrets(file=SecretsFile(tmp_path / "secrets.bin", backend))
+    secrets.save("acme.wd5.myworkdayjobs.com", "Old-Wrong-1!")
+    run = SignIns()
+    posting = lambda: Accounts(secrets, FakeMailbox(), FakeClock(datetime(2026, 12, 8)), "a@b.c", "Acme", run=run)
+    first = posting()
+    assert first.password("acme.wd5.myworkdayjobs.com") == "Old-Wrong-1!"
+    assert first.sign_in_refused("acme.wd5.myworkdayjobs.com", "Wrong email address or password.") is not None
+    backend.items[(EMPLOYER_ACCOUNTS, "acme.wd5.myworkdayjobs.com")] = "New-Right-2!"  # as the Handoff says
+
+    assert posting().password("acme.wd5.myworkdayjobs.com") == "New-Right-2!"  # the same run's next Posting
 
 
 @pytest.mark.parametrize("student", [True, False])

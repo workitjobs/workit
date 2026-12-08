@@ -242,7 +242,10 @@ computer makes its own.
   new `apply rehearse` reads it at once. A failed site is looked for at
   each sign-in there (`Secrets.failed`), since its Handoff says to save
   a new password by hand: a window open since the failure took it only
-  after a restart (round 3 of KAN-1005's review). When the
+  after a restart (round 3 of KAN-1005's review). `Accounts.password`
+  checks the failed list before it reads the password, so the one that
+  look moved in is the one typed (round 8: read first, the refused one
+  was typed once more). When the
   file then won't take the secret (the keychain refused the file's key,
   a full disk), the item goes back into the keychain and the read is a
   `RuntimeError`: a password Apply made is known nowhere else. Only when

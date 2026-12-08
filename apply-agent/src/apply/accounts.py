@@ -196,11 +196,13 @@ class Accounts:
     def password(self, site: str) -> str | None:
         """The site's password, if Apply made an account there. A Handoff if a
         sign-in with it has failed before, until a new password is saved."""
+        # The failed list first: in a Developer checkout, failed() looks for a password saved by hand since, which
+        # clears the failure. Read after it, so that one is typed, never the refused one (round 8 of the review).
+        if site in self._run.failed or self._keychain.failed(site):
+            raise Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why="an earlier sign-in with its saved password failed."))
         found = self._keychain.password(site)
         if kept := self._run.kept(site, found):  # refused this run with no word that it is wrong: the next run, or a
             raise Handoff(kept)  # new password, tries again
-        if site in self._run.failed or self._keychain.failed(site):
-            raise Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why="an earlier sign-in with its saved password failed."))
         self._gave[site] = found
         return found
 
