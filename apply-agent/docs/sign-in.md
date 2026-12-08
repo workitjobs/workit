@@ -541,7 +541,9 @@ call.
     locked", "before your account", "2 tries left") is no lock. Read as
     one, a wrong password was tried at every Posting (round 4 of the
     review). One word of a warning is not enough: "locked until 10:45"
-    and "locked and will unlock in 30 minutes" are locks (round 5);
+    and "locked and will unlock in 30 minutes" are locks (round 5). A
+    warning counts only before the lock's words, and "0" or "no" tries
+    left is a lock: "locked; 0 attempts remaining" (round 6);
   - words that the password is wrong (`accounts.WRONG` with "password" or
     "credentials": "Wrong email address or password", "Invalid
     credentials") are a failed sign-in, as above;

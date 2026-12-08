@@ -71,9 +71,11 @@ SIGN_IN_FAILED = "Sign-in failed at {site}: {why}"
 # is wrong, then a wait the site asks for ("too many attempts, try again later") with no such words.
 LOCKED = re.compile(r"\b(?:account|is|been|was|now|temporarily) locked\b|\blocked out\b", re.IGNORECASE)
 # A warning's own phrase, never one word of it: "locked until 10:45" and "locked and will unlock in 30 minutes" are
-# locks (round 5 of KAN-1005's review: read as warnings, each run tried a locked account 3 times).
+# locks (round 5 of KAN-1005's review: read as warnings, each run tried a locked account 3 times). It warns only
+# before the lock's words ("2 tries left before your account is locked"), never after them ("locked; 0 attempts
+# remaining", round 6), and "0" or "no" tries left is a lock.
 WARNING = re.compile(r"\b(?:will|would|may|could) (?:be |get )?locked?\b|\bbefore (?:your |the )?account\b|"
-                     r"\b(?:attempts?|tries) (?:left|remaining)\b", re.IGNORECASE)
+                     r"(?<!\b0 )(?<!\bno )\b(?:attempts?|tries) (?:left|remaining)\b", re.IGNORECASE)
 WAIT = re.compile(r"\btoo many\b|\btry again (?:later|in \d)", re.IGNORECASE)
 WRONG = re.compile(r"\b(?:wrong|incorrect|invalid|not valid|not correct|(?:did|does|do)(?: not|n['’]t) match|"
                    r"not recognized|unrecognized)\b", re.IGNORECASE)
@@ -106,6 +108,12 @@ NO_RESET = (
 # Lisul uses, and a rehearsal only fills a form.
 NO_RESET_IN_REHEARSAL = (NEEDS_SIGN_IN + "{site} already has an account for {login}, and {kept} no password for it. "
                          "A rehearsal resets no password. {save}")
+
+
+def _locked(sentence: str) -> bool:
+    """Whether `sentence` says the account is locked (LOCKED), not that it will be (WARNING, before the lock's words)."""
+    lock, warning = LOCKED.search(sentence), WARNING.search(sentence)
+    return bool(lock) and not (warning and warning.start() < lock.start())
 
 
 def _ended(why: str) -> str:
@@ -241,7 +249,7 @@ class Accounts:
         tries = self._run.refused(site)
         why = f"{by} said: {error}" if error else "its sign-in page came back"
         sentences = re.split(r"(?<=[.!?])\s+", error)
-        if any(LOCKED.search(sentence) and not WARNING.search(sentence) for sentence in sentences):
+        if any(_locked(sentence) for sentence in sentences):
             return self._kept(site, why)
         if WRONG.search(error) and PASSWORD_WORDS.search(error):
             return self.sign_in_failed(site, why)

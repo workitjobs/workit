@@ -184,6 +184,11 @@ def test_a_sign_in_handoff_tells_each_build_where_its_passwords_are(monkeypatch,
     ("Your account has been locked until you reset your password.", 1, "kept"),
     ("Your account is locked. You have 0 attempts remaining.", 1, "kept"),
     ("You have 2 tries remaining before your account is locked.", 1, "again"),  # a warning, with no wrong password
+    # Round 6 of KAN-1005's review: a warning's words after the lock's, or none left, read as a warning.
+    ("Your account has been locked; 0 attempts remaining.", 1, "kept"),
+    ("Account locked - 0 tries left", 1, "kept"),
+    ("Your account is locked, please wait 15 minutes before your account unlocks", 1, "kept"),
+    ("You have no attempts left; your account is locked.", 1, "kept"),
     ("Too many sign-in attempts. Please try again later.", 1, "kept"),
     ("", 1, "again"),  # its sign-in page came back: a slow page, a bot check
     ("", 2, "again"),
