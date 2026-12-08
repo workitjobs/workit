@@ -86,6 +86,10 @@ export type Input =
 export type Replied = { menu?: { options: { label: string; disabled?: boolean }[]; selected: number }; text?: string };
 export type Frame = { tile: number; number: number; jpeg: string }; // one screen of a form being filled
 export type Who = { name: string; email: string }; // who is signed in (app_window.Bridge.account)
+// Settings' Job-site accounts (app_window.Bridge.accounts, KAN-1005): each account Apply made, with no password, whether
+// the student chose a password for new accounts, and the rule that password keeps (accounts.RULE).
+export type JobSiteAccount = { company: string; site: string; login: string; created: string };
+export type JobSiteAccounts = { accounts: JobSiteAccount[]; chosen: boolean; rule: string };
 // Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), the Safety
 // level, and what each level does: `differences`' rows are what a form asks, its examples, then each level's cell.
 export type SettingsState = {
@@ -168,6 +172,13 @@ export type App = Partial<{
   prefetch_site(path: string): Promise<boolean>;
   hide_site(): Promise<unknown>; // the page area shows the window's own page again
   cover_site(on: boolean): Promise<unknown>; // the window's page over the website's while a menu or popover of its is open
+  // Settings' Job-site accounts (KAN-1005): the passwords are in an encrypted file on this Mac, so this is the student's
+  // one way to see one, copy it, or put in one they changed on the site. A password comes only to this page. No Open
+  // sign-in page: the app's window knows no posting of the account, and a Workday site's front page is blank.
+  accounts(): Promise<JobSiteAccounts>;
+  account_password(site: string): Promise<{ password: string }>;
+  change_password(site: string, password: string): Promise<{ said: string }>;
+  choose_password(password: string): Promise<{ said: string }>;
   sign_out(): Promise<{ said?: string }>; // the window then shows the sign-in page
   remove_data(): Promise<{ said?: string }>;
   // A job's posting in the student's own browser: only a link a tile or item of this run lists. False: it opened nothing.
@@ -227,7 +238,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "choose_password", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

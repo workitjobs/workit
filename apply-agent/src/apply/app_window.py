@@ -76,6 +76,7 @@ from apply import (
     updates,
     workit,
 )
+from apply.accounts_tab import AccountsTab
 from apply.adapters import SetupError
 from apply.answers_tab import Refused
 from apply.dashboard import FRAME_GAP, QUEUED_JOB, Dashboard
@@ -257,11 +258,13 @@ class Bridge:
                  open_link: Callable[[str], object] = webbrowser.open, first_run: FirstRun | None = None,
                  start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None,
                  remove: Callable[[Callable[[], None]], str] = first_run.remove_all_data, link=sign_in_link,
-                 forward: Callable[[], object] = lambda: bring_forward(), name: Callable[[str], dict] | None = None):
+                 forward: Callable[[], object] = lambda: bring_forward(), name: Callable[[str], dict] | None = None,
+                 accounts: AccountsTab | None = None):
         """`start(links, show, jobs)`, when given, runs `links` and calls `show(board)` with the run's own Apply window
         (apply.student.Runs.run), `jobs` naming the WorkIt job of each link from the queue (`Posting.job_id`, which
         the Answer bank's drafts send); the window then shows the student page. `name(link)` names a link that waits to
-        start and no queue named (default apply.queued_names's, with plain reads)."""
+        start and no queue named (default apply.queued_names's, with plain reads). `accounts` is Settings' Job-site
+        accounts (KAN-1005): None shows none."""
         self._dashboard = self._idle = dashboard
         self._client = client or workit.WorkIt()
         self._open_link = open_link
@@ -287,6 +290,7 @@ class Bridge:
         self._waiting: list[str] = []  # links that wait for the next run: one list, which the board holds too (later)
         self._todo_scanning = threading.Lock()  # held while a to-do scan reads mail: one at a time
         self._todo_scan: dict | None = None  # what the last to-do scan did (todo_scan.Scan.shown), and when
+        self._accounts = accounts  # Settings' Job-site accounts: each Employer account Apply made, and its password
 
     def request(self, method: str, path: str, headers: dict | None = None, body: str = "") -> dict:
         """One of the page's requests, answered as the Apply window's server answers it."""
@@ -879,6 +883,36 @@ class Bridge:
         self._open_link(f"{self._client.site.web}/{page}")
         return True
 
+    # Settings' Job-site accounts (KAN-1005): the student page's Accounts tab, as accounts_tab.AccountsTab gives it,
+    # with no Open sign-in page (its docstring says why). WorkIt Auto Apply keeps each password in the secrets file,
+    # so this is the student's one way to see or fix one.
+    # A password goes only to this page: the website's pages load in a web view of their own, with no bridge (D36).
+
+    def accounts(self) -> dict:
+        """Each account Apply made, newest first, with no password; whether the student chose a password for new
+        accounts, and its rule."""
+        return self._on_accounts(lambda tab: tab.view())
+
+    def account_password(self, site: str) -> dict:
+        """{password} of the listed account at `site`, for Show password and Copy."""
+        return self._on_accounts(lambda tab: {"password": tab.show(site)})
+
+    def change_password(self, site: str, password: str) -> dict:
+        """Save the password the student uses now on the listed account at `site`."""
+        return self._on_accounts(lambda tab: {"said": tab.change(site, password)})
+
+    def choose_password(self, password: str) -> dict:
+        """Save the student's password for every new account."""
+        return self._on_accounts(lambda tab: {"said": tab.choose(password)})
+
+    def _on_accounts(self, call: Callable[[AccountsTab], dict]) -> dict:
+        if self._accounts is None:
+            return {"error": "This window keeps no job-site accounts."}
+        try:
+            return call(self._accounts)
+        except Refused as refused:
+            return {"error": str(refused)}
+
     def sign_out(self) -> dict:
         if self._running.is_set():
             return {"error": "A run is going: close its forms first."}
@@ -1222,12 +1256,13 @@ def _scan_todos_often(bridge: Bridge, sleep: Callable[[float], None] = time.slee
 
 
 def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
-        start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None) -> None:
+        start: Callable[[list[str], Callable[[Dashboard], None], dict[str, str]], None] | None = None,
+        accounts: AccountsTab | None = None) -> None:
     """The window, till the student closes it: the connect screen, then first run, then the Apply window (Bridge._html)."""
     import webview  # here, not at the top: the bridge and its tests need no window
 
     steady_windows()
-    bridge = Bridge(dashboard, client, start=start)
+    bridge = Bridge(dashboard, client, start=start, accounts=accounts)
     window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
                                    min_size=(900, 600))
     bridge._window = window

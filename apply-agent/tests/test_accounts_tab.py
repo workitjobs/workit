@@ -171,7 +171,7 @@ def test_an_account_keychain_has_no_password_for_says_so():
         status, body = call(board, "/accounts/show", {"site": ASML.site})
 
     assert status == 404
-    assert "Keychain has no password" in json.loads(body)["error"]
+    assert "Apply has no password" in json.loads(body)["error"]
 
 
 def test_the_password_lisul_chooses_is_saved_for_new_accounts_and_never_printed(capsys):
@@ -211,3 +211,58 @@ def test_only_the_window_may_choose_the_password(token, origin):
         status, _ = call(board, "/accounts/password", {"password": "Fake!Chosen7xQ"}, token=token, origin=origin)
 
     assert status == 403 and keychain.password(CHOSEN) is None
+
+
+# WorkIt Auto Apply's Settings, under Job-site accounts (KAN-1005): the same tab through the window's bridge, since the
+# app's page has no port. In the app the passwords are in the secrets file, so this is the student's one way to see
+# one, or to put in one they changed on the site.
+
+
+def bridge(tab):
+    from apply.app_window import Bridge
+
+    return Bridge(Dashboard(0, NoFrames(), serve=False), SimpleNamespace(), name=lambda link: {}, accounts=tab)
+
+
+def test_a_password_lisul_changed_on_the_site_is_saved_for_that_listed_account_only_and_never_printed(capsys):
+    """Fault: Change saving under a site the list doesn't name (any secret's name: the chosen one, another service's
+    item), saving an empty password, or holding a site's own password to the rule for new accounts."""
+    keychain = InMemoryKeychain({ASML.site: PASSWORD})
+    app = bridge(AccountsTab(lambda: [ASML], keychain))
+
+    said = app.change_password(ASML.site, "site's own pw")  # the site took it: no rule of Apply's
+    assert "from now on" in said["said"] and keychain.password(ASML.site) == "site's own pw"
+    for site, password in (("evil.wd1.myworkdayjobs.com", "Fake!Other7xQ"), (CHOSEN, "Fake!Other7xQ"), (ASML.site, ""),
+                           (ASML.site, None)):
+        assert "error" in app.change_password(site, password)
+    assert keychain.password("evil.wd1.myworkdayjobs.com") is None and keychain.password(CHOSEN) is None
+    assert keychain.password(ASML.site) == "site's own pw"
+    printed = capsys.readouterr()
+    assert "site's own pw" not in printed.out + printed.err
+
+
+def test_change_refuses_the_password_apply_has_now_and_a_new_one_clears_the_failure():
+    """Fault: Change taking the password the site refused, which cleared the site's failed sign-in, so the next sign-in
+    failed again toward a lockout; or a new password that left the site failed, never tried."""
+    keychain = InMemoryKeychain({ASML.site: PASSWORD})
+    keychain.mark_failed(ASML.site)
+    app = bridge(AccountsTab(lambda: [ASML], keychain))
+
+    assert "the password Apply has now" in app.change_password(ASML.site, PASSWORD)["error"]
+    assert keychain.failed(ASML.site)
+    assert "said" in app.change_password(ASML.site, "Reset-On-Site-3!")
+    assert not keychain.failed(ASML.site) and keychain.password(ASML.site) == "Reset-On-Site-3!"
+
+
+def test_the_windows_bridge_gives_the_tabs_view_password_and_refusals():
+    """Fault: the bridge's calls not reaching the tab (a list with the passwords in it, a password for a site the list
+    doesn't name, a rule the chosen password skips), or a refusal that breaks the call instead of saying why."""
+    keychain = InMemoryKeychain({ASML.site: PASSWORD, "evil.wd1.myworkdayjobs.com": PASSWORD})
+    app = bridge(AccountsTab(lambda: [ASML], keychain))
+
+    view = app.accounts()
+    assert [a["site"] for a in view["accounts"]] == [ASML.site] and PASSWORD not in json.dumps(view)
+    assert app.account_password(ASML.site) == {"password": PASSWORD}
+    assert PASSWORD not in json.dumps(app.account_password("evil.wd1.myworkdayjobs.com"))
+    assert app.choose_password("short1!A") == {"error": f"Use {RULE}."} and keychain.password(CHOSEN) is None
+    assert "error" in bridge(None).accounts()  # a window given no accounts shows none

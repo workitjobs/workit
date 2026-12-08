@@ -142,3 +142,35 @@ def test_a_refused_account_forgets_its_password_and_needs_lisul():
     assert str(handoff) == (f"{SITE} refused the new account (Workday said: 'Password must not contain your email.'). "
                             "If it refused the password, make the account on the page yourself with a password it "
                             "takes, then finish the form.")
+
+
+@pytest.mark.parametrize("student", [False, True])
+def test_a_sign_in_handoff_tells_each_build_where_its_passwords_are(monkeypatch, student):
+    """Fault: WorkIt Auto Apply telling a student to run `uv run keyring set`, or to fix a password in a Keychain item
+    the app no longer keeps (KAN-1005), or a Developer checkout losing that command."""
+    from apply import build
+
+    monkeypatch.setattr(build, "STUDENT", student)
+    keychain = InMemoryKeychain({SITE: "Fake!Pw7xQ-long"})
+    accounts = Accounts(keychain, FakeMailbox(set_up=False), FakeClock(NOW), EMAIL, "CACI")
+
+    failed = str(accounts.sign_in_failed(SITE, "the site said: wrong password"))
+    with pytest.raises(Handoff) as reset:
+        accounts.reset_password("other." + SITE)
+    for said in (failed, str(reset.value)):
+        assert ("keyring" in said or "Keychain (service" in said) is not student
+    assert ("Settings" in failed) is student
+
+
+def test_a_failed_password_is_never_tried_again_until_a_new_one_is_saved():
+    """Fault (round 2 of KAN-1005's review): the Student build's next Start tried a failed password again, since its
+    Tracker rows last one run, and a few Starts lock a Workday account; or a new password (Settings' Change, a reset,
+    one saved by hand) was never tried."""
+    keychain = InMemoryKeychain({SITE: "Old-Pw-1!q"})
+    next_start = lambda: Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI")  # a run's own list: empty
+    next_start().sign_in_failed(SITE, "wrong password")
+
+    with pytest.raises(Handoff, match="earlier sign-in with its saved password failed"):
+        next_start().password(SITE)
+    keychain.save(SITE, "New-Pw-2!q")  # changed in Settings
+    assert next_start().password(SITE) == "New-Pw-2!q"

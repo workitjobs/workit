@@ -261,7 +261,9 @@ docstring first.
   it shows, the Safety levels' words too; each change saves as it is made
   (`set_workers`, `set_safety_level`, `set_best_model`), and one that
   isn't kept goes back to what was. Add a setting there as a `Row` of a
-  `Section`, and its value to `settings_state`.
+  `Section`, and its value to `settings_state`. Its Job-site accounts
+  section is the Accounts tab through the bridge (KAN-1005,
+  `docs/sign-in.md`).
 - **One bar** (`apply/title_bar.py`, 2026-11-29). On a Mac the window has
   no title bar of its own: the page fills it, and the close, minimize and
   zoom buttons sit on the header's line. macOS's bar over the header said

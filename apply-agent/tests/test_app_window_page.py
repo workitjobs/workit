@@ -435,6 +435,70 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
     assert errors == []
 
 
+def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_when_pressed(monkeypatch):
+    """Fault (KAN-1005): the section missing from the window (a bridge method not in bridge.ts's NAMES), a password in
+    the page before Show password, Copy that copies nothing, Change and the chosen password not reaching the secrets
+    they save, Change taking the password Apply has now with no word why, or an Open that opens a blank page."""
+    from datetime import date
+
+    from apply import dashboard
+    from apply.accounts_tab import AccountsTab
+    from apply.keychain import CHOSEN, InMemoryKeychain
+    from apply.tracker import EmployerAccount
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    asml = EmployerAccount("ASML", "asml.wd3.myworkdayjobs.com", "lisul@example.com", date(2026, 11, 2))
+    keychain = InMemoryKeychain({asml.site: "Fake-Made-Pw-7x!Q"})  # a made-up password in a fake keychain
+    errors = []
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE), accounts=AccountsTab(lambda: [asml], keychain))
+
+        def call(name, args):
+            if name in ("request", "legal", "settings_state", "accounts", "account_password", "change_password",
+                        "choose_password"):
+                return getattr(bridge, name)(*args)
+            return NOTHING.get(name, {})
+
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", call)
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        settings(page)
+        page.wait_for_selector("h2:text-is('Job-site accounts')", timeout=5000)
+        page.wait_for_selector("text=asml.wd3.myworkdayjobs.com", timeout=5000)
+        assert "Fake-Made-Pw-7x!Q" not in page.content()
+        # No Open sign-in page (2026-12-08): the app's window knows no posting, and a Workday site's front page is blank.
+        assert not page.get_by_role("button", name=re.compile("sign-in page")).count()
+        page.get_by_role("button", name="Show password").click()
+        page.wait_for_selector("text=Fake-Made-Pw-7x!Q", timeout=5000)
+        page.get_by_role("button", name="Copy", exact=True).click()
+        page.wait_for_selector("text=Copied.", timeout=5000)
+        page.get_by_role("button", name="Hide").click()
+        assert "Fake-Made-Pw-7x!Q" not in page.inner_text("main")
+        page.get_by_role("button", name="Change", exact=True).last.click()
+        # The password Apply has now is refused, and the form stays open with why (AccountsTab.change).
+        page.get_by_label("Your password for asml.wd3.myworkdayjobs.com").fill("Fake-Made-Pw-7x!Q")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("[role=alert] >> text=That is the password Apply has now", timeout=5000)
+        page.get_by_label("Your password for asml.wd3.myworkdayjobs.com").fill("site's own pw")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("text=from now on", timeout=5000)
+        # The password for new accounts keeps the rule: one that breaks it stays in its form and says why.
+        page.get_by_role("button", name="Choose").click()
+        page.get_by_label("Your password for new accounts").fill("short1!A")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("[role=alert] >> text=Use 12", timeout=5000)
+        page.get_by_label("Your password for new accounts").fill("Fake!Chosen7xQ")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("text=Apply uses this password for each new account", timeout=5000)
+        browser.close()
+    assert keychain.password(asml.site) == "site's own pw" and keychain.password(CHOSEN) == "Fake!Chosen7xQ"
+    assert errors == []
+
+
 def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkeypatch, tmp_path):
     """Fault: the rail's Mode shows another level than the one kept or than Settings' (a change in one left the other
     as it was), a level in its menu has no card that says what it does, or the bar runs past the smallest window."""

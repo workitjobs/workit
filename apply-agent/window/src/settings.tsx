@@ -16,7 +16,8 @@ import {
   DropdownMenuTrigger,
 } from "../../../frontend/src/shared-ui/dropdown-menu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../frontend/src/shared-ui/tooltip.tsx";
-import type { App, Legal, SettingsState } from "./bridge.ts";
+import type { App, JobSiteAccount, JobSiteAccounts, Legal, SettingsState } from "./bridge.ts";
+import { copyText } from "./jobs-ui.tsx";
 import { canReport, ReportForm } from "./report.tsx";
 import { Button, GLYPH, Select, cx, useDismiss } from "./ui.tsx";
 
@@ -126,6 +127,7 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
               <Level id="safety" app={app} state={state} change={change} />
             </Row>
           </Section>
+          <JobSiteAccountsSection app={app} />
           {state.claude && (
             <Section title="Claude (Developer)">
               <Row label="Write essays, cover letters and the final check with Opus 5.5" id="best" note="Off, they run on Sonnet: slower to use up your plan, a little weaker.">
@@ -258,6 +260,177 @@ function Levels({ state }: { state: SettingsState }) {
         </div>
       )}
     </>
+  );
+}
+
+// Job-site accounts (KAN-1005): each account Auto Apply made for the student, its password, and the password for new
+// accounts. The passwords are in an encrypted file on this Mac (its key in Keychain), so this is the student's one way
+// to see one (Show password, then Copy), or to put in one they changed on the site (Change). No Open sign-in page
+// (2026-12-08, the user's call): the window knows no posting of the account, and a Workday site's front page is blank.
+// Nothing when the window keeps no accounts; a reply with no list shows none, never a broken page.
+function JobSiteAccountsSection({ app }: { app: App }) {
+  const [view, setView] = useState<JobSiteAccounts | Error | null>(null);
+  const read = () => app.accounts?.().then(setView, (e: Error) => setView(e));
+  useEffect(() => void read(), [app]); // read again after a save (`saved`), never on a timer
+  if (!app.accounts) return null;
+  return (
+    <Section title="Job-site accounts">
+      {view === null && <p className="animate-pulse px-4 py-3 text-ink-meta">Reading your accounts…</p>}
+      {view instanceof Error && (
+        <p role="alert" className="px-4 py-3 text-ink-meta">
+          {view.message}
+        </p>
+      )}
+      {view && !(view instanceof Error) && (
+        <>
+          <ForNewAccounts app={app} chosen={view.chosen} rule={view.rule} saved={read} />
+          {!view.accounts?.length && <p className="px-4 py-3 text-detail text-ink-meta">Auto Apply has made no job-site accounts yet.</p>}
+          {view.accounts?.map((account) => (
+            <JobSiteAccountRow key={account.site} app={app} account={account} />
+          ))}
+        </>
+      )}
+    </Section>
+  );
+}
+
+// The password Auto Apply makes each new account with. Accounts made before keep their own.
+function ForNewAccounts({ app, chosen, rule, saved }: { app: App; chosen: boolean; rule: string; saved: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [line, setLine] = useState("");
+  return (
+    <Row
+      label="Your password for new accounts"
+      note={chosen ? "Auto Apply makes each new account with it. Accounts made before keep their own." : "None chosen: Auto Apply makes a random password for each new account."}
+      under={
+        <>
+          {open && (
+            <PasswordForm
+              label="Your password for new accounts"
+              hint={`It needs ${rule}.`}
+              save={(password) => app.choose_password!(password)}
+              close={(said) => (setOpen(false), said && (setLine(said), saved()))}
+            />
+          )}
+          {!open && line && (
+            <p role="status" className="mt-2 text-ink-meta">
+              {line}
+            </p>
+          )}
+        </>
+      }
+    >
+      {!open && (
+        <Button size="sm" onClick={() => (setOpen(true), setLine(""))}>
+          {chosen ? "Change" : "Choose"}
+        </Button>
+      )}
+    </Row>
+  );
+}
+
+// One account: Show password (then Copy, or Hide), and Change.
+function JobSiteAccountRow({ app, account }: { app: App; account: JobSiteAccount }) {
+  const [shown, setShown] = useState<string | null>(null);
+  const [changing, setChanging] = useState(false);
+  const [line, setLine] = useState("");
+  const made = new Date(`${account.created}T00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const show = () =>
+    app.account_password?.(account.site).then(
+      (got) => (setShown(got.password), setLine("")),
+      (e: Error) => setLine(e.message),
+    );
+  return (
+    <Row
+      label={account.company || account.site}
+      note={`${account.login} · ${account.site} · made ${made}`}
+      under={
+        <>
+          {shown !== null && (
+            <div className="mt-3 flex items-center gap-2">
+              <code aria-label={`Password for ${account.site}`} className="min-w-0 flex-1 truncate rounded-control bg-surface px-3 py-1.5 font-mono text-label select-text">
+                {shown}
+              </code>
+              <Button size="sm" onClick={() => setLine(copyText(shown) ? "Copied." : "It didn't copy: select the password and copy it yourself.")}>
+                Copy
+              </Button>
+            </div>
+          )}
+          {changing && (
+            <PasswordForm
+              label={`Your password for ${account.site}`}
+              hint="The password you use on this site now, if you changed it there. Auto Apply signs in with it from now on."
+              save={(password) => app.change_password!(account.site, password)}
+              close={(said) => (setChanging(false), said && setLine(said))}
+            />
+          )}
+          {!changing && line && (
+            <p role="status" className="mt-2 text-ink-meta">
+              {line}
+            </p>
+          )}
+        </>
+      }
+    >
+      {!changing && (
+        <div className="flex shrink-0 gap-1.5">
+          <Button size="sm" onClick={() => (shown === null ? show() : (setShown(null), setLine("")))}>
+            {shown === null ? "Show password" : "Hide"}
+          </Button>
+          <Button size="sm" onClick={() => (setChanging(true), setShown(null), setLine(""))}>
+            Change
+          </Button>
+        </div>
+      )}
+    </Row>
+  );
+}
+
+// A password to type and save: hidden as typed, and never one the browser offers. `close(said)` once it saved, or
+// with nothing on Cancel; a refusal stays in the form.
+function PasswordForm({ label, hint, save, close }: { label: string; hint: string; save: (password: string) => Promise<{ said: string }>; close: (said?: string) => void }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <form
+      className="mt-3 grid gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        save(password).then(
+          (got) => close(got.said),
+          (err: Error) => (setError(err.message), setBusy(false)),
+        );
+      }}
+    >
+      <p className="text-detail text-ink-meta">{hint}</p>
+      <div className="flex items-center gap-2">
+        <input
+          autoFocus
+          type="password"
+          value={password}
+          readOnly={busy}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
+          spellCheck={false}
+          aria-label={label}
+          className="h-9 min-w-0 flex-1 rounded-control border border-border-surface bg-panel px-3 text-body outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+        />
+        <Button type="submit" tone="primary" size="sm" disabled={busy || !password}>
+          {busy ? "Saving…" : "Save"}
+        </Button>
+        <Button type="button" size="sm" disabled={busy} onClick={() => close()}>
+          Cancel
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-detail text-danger">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 

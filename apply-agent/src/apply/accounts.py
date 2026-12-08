@@ -11,16 +11,22 @@ them while it signs in. Plain code, zero tokens.
   you ("Type the emailed code"), and Lisul retries himself. Gmail not set
   up goes there too.
 - A failed password sign-in is a Handoff at once, and no Application tries
-  that site's password again (Workday locks an account after a few
-  failures), in this run or a later one.
+  that password again (Workday locks an account after a few failures), in
+  this run or a later one. The site joins the secrets file's failed list
+  (Keychain.mark_failed), beside its password, and the one write of a
+  site's password clears it (keychain._put): Settings' Change, a reset or
+  one saved by hand is tried. Tracker rows decided until round 2 of
+  KAN-1005's review: the Student build's last one run, so each Start tried
+  a failed password once more, and a Developer checkout's kept a fixed one
+  failed for good.
 """
 
-import re
 import secrets
 import string
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
+from apply import build
 from apply.adapters import Clock, Keychain, Mailbox
 from apply.keychain import CHOSEN
 from apply.model import Handoff
@@ -41,22 +47,39 @@ _KINDS = (string.ascii_uppercase, string.ascii_lowercase, string.digits, SYMBOLS
 # Starts the Handoff of an Application whose sign-in needs mail Gmail can't read.
 NEEDS_SIGN_IN = "Needs sign-in: "
 SIGN_IN_FAILED = "Sign-in failed at {site}: {why}"
-SIGN_IN_FAILED_AT = re.compile(r"Sign-in failed at (\S+):")
+# A sign-in Handoff's words (said()): `{not_retried}`, `{kept}` and `{save}` take the build's own. A Developer
+# checkout saves a password by hand with `uv run keyring set`, which moves it into the secrets file (keychain.Secrets).
+# The Student build has no terminal and no keychain item per site (KAN-1005): a listed account's new password goes in
+# Settings' Job-site accounts (AccountsTab.change), and an account the student made is theirs to sign in to.
 NOT_RETRIED = (
     " Apply won't try that password again, here or for any other Posting there (a few failures lock the account): "
     "sign in yourself, and fix the password in Keychain (service apply-ats)."
 )
+NOT_RETRIED_IN_APP = (
+    " Apply won't try that password again (a few failures lock the account): sign in yourself. If you changed the "
+    "password on the site, put the new one in Settings, under Job-site accounts: Apply signs in with it from then on."
+)
 SAVE_PASSWORD = ("Sign in there yourself and save the password in Keychain "
                  "(uv run keyring set apply-ats {site}, in apply-agent/).")
-NO_PASSWORD = "{site} already has an account for {login}, and Keychain has no password for it. " + SAVE_PASSWORD
+SAVE_IN_APP = "Sign in there yourself, then finish the application."
+NO_PASSWORD = "{site} already has an account for {login}, and {kept} no password for it. {save}"
 NO_RESET = (
-    "{site} already has an account for {login}, and Keychain has no password for it. Apply resets its password "
-    "through Gmail, but {why}. " + SAVE_PASSWORD
+    "{site} already has an account for {login}, and {kept} no password for it. Apply resets its password "
+    "through Gmail, but {why}. {save}"
 )
 # A rehearsal (a reopened form's too) never resets a password (KAN-878's review): a reset changes the account
 # Lisul uses, and a rehearsal only fills a form.
-NO_RESET_IN_REHEARSAL = (NEEDS_SIGN_IN + "{site} already has an account for {login}, and Keychain has no password for it. "
-                         "A rehearsal resets no password. " + SAVE_PASSWORD)
+NO_RESET_IN_REHEARSAL = (NEEDS_SIGN_IN + "{site} already has an account for {login}, and {kept} no password for it. "
+                         "A rehearsal resets no password. {save}")
+
+
+def said(template: str, **values: str) -> str:
+    """A sign-in Handoff's words for the build that runs (read now, never at import): `template` with `values` and
+    the build's `{not_retried}`, `{kept}` and `{save}`."""
+    app = build.STUDENT
+    return template.format(**values, not_retried=NOT_RETRIED_IN_APP if app else NOT_RETRIED,
+                           kept="Apply has" if app else "Keychain has",
+                           save=SAVE_IN_APP if app else SAVE_PASSWORD.format(site=values.get("site", "")))
 # A site refused a new account (KAN-838): its password is forgotten, and the form waits for Lisul in Needs you.
 REFUSED = ("{site} refused the new account ({why}). If it refused the password, make the account on the page "
            "yourself with a password it takes, then finish the form.")
@@ -79,9 +102,9 @@ class Accounts:
         rehearsal: bool = False,
     ):
         """`login` is the email Lisul applies with. `on_created` lists a new
-        account in the Tracker. `failed` holds the sites whose password
-        sign-in has failed, shared by every Application of a run or
-        Rehearsal. `rehearsal`: a Rehearsal's, which never resets a password
+        account in the Tracker. `failed` holds the sites whose failed
+        sign-in the secrets file would not keep (mark_failed), shared by
+        every Application of a run or Rehearsal; the file holds every other. `rehearsal`: a Rehearsal's, which never resets a password
         that only may exist (workday.MAY_EXIST)."""
         self._keychain = keychain
         self._mailbox = mailbox
@@ -94,9 +117,9 @@ class Accounts:
 
     def password(self, site: str) -> str | None:
         """The site's password, if Apply made an account there. A Handoff if a
-        sign-in with it has failed before."""
-        if site in self._failed:
-            raise Handoff(SIGN_IN_FAILED.format(site=site, why="an earlier sign-in with the Keychain password failed.") + NOT_RETRIED)
+        sign-in with it has failed before, until a new password is saved."""
+        if site in self._failed or self._keychain.failed(site):
+            raise Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why="an earlier sign-in with its saved password failed."))
         return self._keychain.password(site)
 
     def new_password(self, site: str) -> str:
@@ -116,9 +139,9 @@ class Accounts:
         used is forgotten."""
         if self.rehearsal:
             self.not_made(site)
-            raise Handoff(NO_RESET_IN_REHEARSAL.format(site=site, login=self.login))
+            raise Handoff(said(NO_RESET_IN_REHEARSAL, site=site, login=self.login))
         if why := self._mailbox.unavailable():
-            raise Handoff(NO_RESET.format(site=site, login=self.login, why=why.rstrip(".")))
+            raise Handoff(said(NO_RESET, site=site, login=self.login, why=why.rstrip(".")))
         return self.new_password(site)
 
     def not_made(self, site: str) -> None:
@@ -137,10 +160,13 @@ class Accounts:
         self._on_created(EmployerAccount(self.company, site, self.login, self.clock.now().date()))
 
     def sign_in_failed(self, site: str, why: str) -> Handoff:
-        """The Handoff for a refused password, which no Application tries again."""
-        self._failed.add(site)
+        """The Handoff for a refused password, which no Application tries again until a new one is saved."""
+        try:
+            self._keychain.mark_failed(site)
+        except RuntimeError:
+            self._failed.add(site)  # the file won't keep it: this run's own list holds the site
         why = why.strip()
-        return Handoff(SIGN_IN_FAILED.format(site=site, why=why if why.endswith((".", "!", "?")) else why + ".") + NOT_RETRIED)
+        return Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why=why if why.endswith((".", "!", "?")) else why + "."))
 
     def mail_unavailable(self) -> str | None:
         """Why Gmail can't be read (no app password), or None."""
@@ -176,11 +202,6 @@ class Accounts:
             if self.clock.now() >= until:
                 raise Handoff(NO_MAIL.format(what=what, search=_senders(search), minutes=MAIL_WAIT // timedelta(minutes=1)))
             self.clock.sleep_until(self.clock.now() + MAIL_POLL)
-
-
-def failed_sites(reasons: list[str]) -> set[str]:
-    """The sites whose password sign-in failed, read off Tracker rows' reasons."""
-    return {m[1] for reason in reasons for m in SIGN_IN_FAILED_AT.finditer(reason)}
 
 
 def _senders(search: str) -> str:

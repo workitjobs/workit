@@ -1947,7 +1947,7 @@ def test_copy_password_with_no_password_says_why_and_copies_nothing(window):
         window.evaluate("navigator.clipboard.writeText('what Lisul copied before')")
         window.get_by_role("tab", name="Accounts").click()
         window.get_by_role("button", name="Copy password").click()
-        window.wait_for_function("() => document.body.innerText.includes('Keychain has no password')", timeout=5_000)
+        window.wait_for_function("() => document.body.innerText.includes('Apply has no password')", timeout=5_000)
         assert window.evaluate("navigator.clipboard.readText()") == "what Lisul copied before"
 
 

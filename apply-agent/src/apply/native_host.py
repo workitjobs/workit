@@ -34,7 +34,6 @@ from typing import BinaryIO
 from urllib.parse import urlsplit
 
 from apply import chrome_host
-from apply.accounts import failed_sites
 from apply.home import HOME
 from apply.tracker import EmployerAccount
 
@@ -74,7 +73,7 @@ def answer(origin: str, request: dict, tracker, keychain) -> dict:
     account = next((a for a in tracker.employer_accounts() if a.site == tenant), None)
     if account is None:
         return {"none": "Apply made no account there"}
-    if tenant in failed_sites([row.reason for row in tracker.rows()]):
+    if keychain.failed(tenant):
         return {"none": "a sign-in with Apply's password failed there"}
     password = keychain.password(tenant)
     if not password:

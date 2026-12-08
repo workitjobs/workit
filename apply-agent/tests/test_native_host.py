@@ -60,11 +60,10 @@ def test_a_tenant_not_in_the_employer_accounts_list_gets_nothing_even_with_a_key
 
 
 def test_a_tenant_whose_password_sign_in_failed_gets_nothing():
-    tracker = listed(CACI)
-    tracker.add(Row("a1", "CACI", "Intern", f"https://{CACI}/job/1", "workday", Status.HANDOFF,
-                    reason=f"Sign-in failed at {CACI}: Workday refused the password."))
+    keychain = InMemoryKeychain({CACI: PASSWORD})
+    keychain.mark_failed(CACI)  # the secrets file's failed list (accounts.Accounts.sign_in_failed)
 
-    answer = ask({"tenant": CACI, "want": "login"}, tracker=tracker)
+    answer = ask({"tenant": CACI, "want": "login"}, keychain=keychain)
 
     assert "password" not in answer and "none" in answer
 

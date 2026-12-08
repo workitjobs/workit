@@ -373,9 +373,12 @@ def app() -> None:
     answers = AnswersTab(bank, profile, read=lambda: read_profile(profile))
     runs = Runs(profile, bank, refresh=lambda: profile_from_workit(profile))
     threading.Thread(target=reclaim_left, daemon=True, name="reclaim").start()
+    # Settings' Job-site accounts (KAN-1005): the accounts the runs make, read from where they keep them.
+    kept = KeychainTracker(Secrets()) if build.STUDENT else FileTracker()
+    accounts = AccountsTab(kept.employer_accounts, Secrets())  # no Open sign-in page there, so no rows and no Chrome
     try:
         with Dashboard(0, NoFrames(), answers, tracker_url=tracker_url(), serve=False) as board:
-            app_window.run(board, start=runs.run)
+            app_window.run(board, start=runs.run, accounts=accounts)
     finally:
         runs.close()
         bank.close()  # the changes still on their way to WorkIt get a few seconds

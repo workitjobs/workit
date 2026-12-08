@@ -1,11 +1,14 @@
 """The Accounts tab of the Apply window (KAN-591): each Employer account Apply made, so Lisul can sign in to it
 himself later, to check an application's status, and the one password he chooses for every new account (KAN-838).
+WorkIt Auto Apply shows the same in Settings, under Job-site accounts (app_window.Bridge.accounts, KAN-1005), with
+no Open sign-in page: its window's Tracker has no rows, so Open had only the site's front page, blank on Workday.
 
-A password lives in Keychain. Show password sends one account's password to the window when he presses it. Copy
-password does the same, and the window writes it to the clipboard itself (`navigator.clipboard.writeText`), as its
-other copy buttons do: no clipboard code in Apply, so it works on every OS (W4, D35). The passwords are his, and
-keeping one from him is not a requirement: there are no secret marks and no clear after a minute. Neither button
-puts a password in a log, a Trace or a Record, and the tab keeps no copy."""
+A password lives in the secrets file (keychain.Secrets), whose key is in Keychain. Show password sends one account's
+password to the window when he presses it. Copy password does the same, and the window writes it to the clipboard
+itself, as its other copy buttons do: no clipboard code in Apply, so it works on every OS (W4, D35). The passwords
+are his, and keeping one from him is not a requirement: there are no secret marks and no clear after a minute. Change
+saves the password he set on the site itself (a reset, say), since Apply keeps no other way to fix one. No button puts
+a password in a log, a Trace or a Record, and the tab keeps no copy."""
 
 from collections.abc import Callable
 from urllib.parse import urlsplit
@@ -47,13 +50,30 @@ class AccountsTab:
         try:
             self._keychain.save(CHOSEN, password)
         except RuntimeError:
-            raise Refused("Keychain did not save the password. Unlock Keychain and try again.", 502) from None
+            raise Refused("Apply did not save the password. Unlock Keychain and try again.", 502) from None
         return "Saved. Apply uses this password for each new account. Accounts made before keep their own."
+
+    def change(self, site: object, password: object) -> str:
+        """Save the password Lisul uses now on the listed account at `site`: one he set on the site itself (a reset,
+        a change), so Apply's next sign-in there uses it. Only a site in the Employer accounts list; any password the
+        site took, so no RULE. Saving it clears the site's failed sign-in (keychain._put), so the new one is tried,
+        in a run already going too. The password Apply has now is refused: saved again, it would clear the failure
+        of a password the site refused, and the next sign-in would fail toward a lockout."""
+        account = self._listed(site)
+        if not isinstance(password, str) or not password:
+            raise Refused("Type the password you use on that site.", 400)
+        try:
+            if password == self._keychain.password(account.site):
+                raise Refused("That is the password Apply has now. Type the new one you set on the site.", 400)
+            self._keychain.save(account.site, password)
+        except RuntimeError:
+            raise Refused("Apply did not save the password. Unlock Keychain and try again.", 502) from None
+        return f"Saved. Apply signs in to {account.company or account.site} with this password from now on."
 
     def show(self, site: object) -> str:
         """The password of the listed account at `site`, for the window to show when Lisul presses Show password,
         or to write to the clipboard when he presses Copy password. Only a site in the Employer accounts list is
-        read: the page cannot name any other Keychain item."""
+        read: the page cannot name any other secret."""
         return self._password(self._listed(site))
 
     def open_sign_in(self, site: object) -> str:
@@ -73,10 +93,10 @@ class AccountsTab:
     def _password(self, account: EmployerAccount) -> str:
         try:
             password = self._keychain.password(account.site)
-        except RuntimeError:  # Keychain is locked, or Lisul denied it
-            raise Refused("Keychain did not give Apply the password. Unlock Keychain and try again.", 502) from None
+        except RuntimeError:  # Keychain is locked, or Lisul denied it the key
+            raise Refused("Apply could not read the password. Unlock Keychain and try again.", 502) from None
         if not password:
-            raise Refused(f"Keychain has no password for {account.site}. Apply made no password for it, "
+            raise Refused(f"Apply has no password for {account.site}. Apply made no password for it, "
                           "or it was made with Google.", 404)
         return password
 

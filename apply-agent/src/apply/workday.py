@@ -63,7 +63,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from apply import feed, fill_engine, google_sign_in, submit_guard, trace
+from apply import build, feed, fill_engine, google_sign_in, submit_guard, trace
 from apply.accounts import NEEDS_SIGN_IN, Accounts
 from apply.adapters import JobSite
 from apply.confirmation import wait_for_confirmation
@@ -564,7 +564,8 @@ class WorkdayFiller:
         rehearsal stops and says so."""
         if self._accounts.rehearsal:
             self._accounts.not_made(site)
-            raise Handoff(MAY_EXIST.format(company=self._accounts.company or site, site=site))
+            raise Handoff((MAY_EXIST_IN_APP if build.STUDENT else MAY_EXIST).format(company=self._accounts.company or site,
+                                                                                    site=site))
         _by_email(page)
         try:
             return self._reset_password(page, site)
@@ -882,6 +883,9 @@ def _alert(page: Page) -> str:
 # Create Account went back to Sign In, or unanswered, in a rehearsal: the account may exist already.
 MAY_EXIST = (f"{NEEDS_SIGN_IN}{{company}} may already have an account for your email: reset its password once, or "
              "save it with uv run keyring set apply-ats {site} (in apply-agent/), then apply yourself.")
+# The Student build's (KAN-1005): no terminal, and Apply has no password for an account it didn't make.
+MAY_EXIST_IN_APP = (f"{NEEDS_SIGN_IN}{{company}} may already have an account for your email: sign in there yourself, "
+                    "or reset its password once, then apply yourself.")
 
 # An account exists for Lisul's email on a tenant that offers Google, and Keychain has no password for it.
 MADE_WITH_GOOGLE = (

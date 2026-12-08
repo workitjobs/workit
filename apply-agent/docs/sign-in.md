@@ -448,8 +448,64 @@ password for new accounts.
 - With no saved password (an account made with Google), Show password
   and Copy password say so (404).
 
+### In WorkIt Auto Apply: Settings, Job-site accounts (KAN-1005)
+
+The app's window has no port, so the tab reaches its page through the
+bridge (`app_window.Bridge.accounts`, `account_password`,
+`change_password`, `choose_password`), as a section of Settings
+(`window/src/settings.tsx`). `student.app()` builds the
+`AccountsTab` over `Secrets()`, with the list from `KeychainTracker` in
+the Student build and from `tracker.json` in a Developer checkout. Each
+call gives the tab's reply or `{error}` with its words, never a broken
+call.
+
+- **Why it is needed.** The passwords are in the secrets file, which
+  Keychain Access can't open. Before this section the student had no way
+  to see a password Apply made, to fix one, or to choose the password for
+  new accounts, so every account got a random one.
+- **No Open sign-in page** (2026-12-08, the user's call). The app's
+  window keeps no Tracker rows, so Open knew no posting and opened the
+  site's front page, which is blank on Workday (`caci.wd1.myworkdayjobs.com/`
+  and the shared `wd5.myworkdaysite.com/`, checked that day). The section
+  only shows and saves passwords. The developer's Apply window keeps Open.
+- **Show password, then Copy.** Copy shows only beside a shown password,
+  and copies it inside that press (`copyText`: the page is no secure page,
+  so it has no `navigator.clipboard`).
+- **Change** (`AccountsTab.change`): the password the student set on the
+  site itself (a reset, say), for a listed account only. It needs no
+  `RULE`, since the site took it; an empty one is refused, and so is the
+  password Apply has now: saved again, it would clear the site's failed
+  sign-in (below) for a password the site refused. The form stays open
+  and says why. Apply's next sign-in there uses the new one, in a run
+  already going too. A Developer checkout does the same with `uv run
+  keyring set apply-ats <site>`, which the next read moves into the file.
+- **A failed sign-in is kept beside its password** (round 2 of
+  KAN-1005's review, the user's design). The site is the name the
+  password is saved under: a Workday tenant from the posting's link
+  (`workday.site_of`, as `caci.wd1.myworkdayjobs.com` or
+  `wd5.myworkdaysite.com/kla`), else the sign-in page's host
+  (`account_pages`). When the site refuses the password,
+  `Accounts.sign_in_failed` adds the site to the section's failed list
+  (`keychain.FAILED_SIGN_INS`, `Keychain.mark_failed`), and
+  `Accounts.password` hands off while the site is on it. The one write of
+  a site's password (`keychain._put`) takes it off: Change, Apply's reset
+  or new account, one saved by hand (moved in at the next read), and a
+  forget. Every write goes through there, so no path can leave a fixed
+  password unused. A run keeps a site in its own list only when the file
+  won't save the failure. Tracker rows no longer decide: the Student
+  build's last one run, so each Start tried a failed password once more
+  toward a lockout, and a Developer checkout's kept the site failed after
+  its password was fixed. A Developer checkout's failure from before this
+  change is in no list, so it may get one more try.
+- **The Handoffs say where to look** (`accounts.said`): in the Student
+  build a sign-in that failed points to Settings, Job-site accounts, and
+  no message names `uv run keyring` or a Keychain item. A Developer
+  checkout's words are as before.
+
 **Tests.** `tests/test_accounts_tab.py` (in CI, no browser) uses
-`InMemoryKeychain`. Never read a real Keychain password in a test.
+`InMemoryKeychain`, and runs Change and the bridge's calls too.
+`tests/test_accounts.py` checks each build's Handoff words. Never read a
+real Keychain password in a test.
 `tests/test_accounts.py` checks the rule and the chosen password.
 `tests/test_dashboard.py -k accounts_tab` clicks the tab in Chromium: no
 password in the page before Show, then Show, Hide, Copy (read back from

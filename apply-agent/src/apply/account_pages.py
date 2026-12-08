@@ -36,7 +36,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Page
 
 from apply import captcha
-from apply.accounts import NEEDS_SIGN_IN, NO_PASSWORD, Accounts
+from apply.accounts import NEEDS_SIGN_IN, NO_PASSWORD, Accounts, said
 from apply.model import Handoff
 from apply.oracle import MAIL_SEARCH as ORACLE_MAIL_SEARCH
 
@@ -168,7 +168,7 @@ class AccountPages:
             raise self._accounts.sign_in_failed(site, f"the site said: {error}" if error else "its sign-in page came back")
         if clicked.page == "sign_up" and kind == "sign_up":
             if ALREADY.search(error):
-                raise Handoff(NO_PASSWORD.format(site=site, login=self._accounts.login))
+                raise Handoff(said(NO_PASSWORD, site=site, login=self._accounts.login))
             raise self._accounts.refused(site, f"the site said: {error}" if error else "its create-account page came back")
         if clicked.page == "code" and kind == "code":
             raise Handoff(f"{site} refused the code from Gmail ({error or 'its code page came back'}): sign in yourself.")
@@ -179,7 +179,7 @@ class AccountPages:
         password = self._accounts.password(site)  # a Handoff if it failed before
         if kind == "sign_in" and password is None:
             if self._no_account == site:  # Claude found no page that makes one
-                raise Handoff(NO_PASSWORD.format(site=site, login=self._accounts.login))
+                raise Handoff(said(NO_PASSWORD, site=site, login=self._accounts.login))
             self._no_account = site
             return
         self._no_account = ""  # it has one, once this click goes through
