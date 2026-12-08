@@ -322,6 +322,8 @@ class FakeWorkdayServer:
     clicks on an auth form's button each page drops without sending it.
     `went_wrong`: how many times the first step shows Workday's "Something
     went wrong" page in place of its fields (Salesforce's, live).
+    `sign_in_refusals`: what Workday says to the first sign-ins, one each,
+    whatever their password (a slow tenant, a lock).
     `crashes_on_save`: how many Save and Continue clicks Workday answers with its
     "Something went wrong" page in place of the step, under its progress bar, saving
     nothing (NVIDIA's My Experience, live, KAN-758).
@@ -364,7 +366,7 @@ class FakeWorkdayServer:
                  dropped_saves: int = 0, box_wiring: float = 0, to_sign_in: bool = False,
                  lost_picks: int = 0, exists_quietly: bool = False, hides_errors: bool = False, made_delay: float = 0,
                  crashes_on_save: int = 0, plain: bool | None = None, dates_need_calendar: bool = False,
-                 gone: bool = False):
+                 gone: bool = False, sign_in_refusals: tuple[str, ...] = ()):
         self.plain = bool(os.environ.get("APPLY_TEST_PLAIN")) if plain is None else plain
         self._responses: dict[str, tuple[int, str, bytes]] = {}
         redirects: dict[str, str] = {}
@@ -394,6 +396,7 @@ class FakeWorkdayServer:
         self._step_name_delay = step_name_delay
         self._ignored_clicks = ignored_clicks
         self._went_wrong = went_wrong
+        self._sign_in_refusals = list(sign_in_refusals)
         self._crashes_on_save = crashes_on_save
         self.step_loads: list[int] = []  # each application step served, by number, as loaded
         self._review_delay = review_delay
@@ -591,6 +594,9 @@ class FakeWorkdayServer:
         email, password = form["email"], form["password"]
         if not (email and password):  # Workday's own form checks this before sending
             return {"error": "Email Address and Password are required."}
+        if self._sign_in_refusals:
+            self.sign_ins.append((host, email, False))
+            return {"error": self._sign_in_refusals.pop(0)}
         account = tenant.accounts.get(email)
         accepted = bool(account) and account["password"] == password
         self.sign_ins.append((host, email, accepted))

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 from fakes import FakeClock, FakeMailbox
 
-from apply.accounts import MAIL_WAIT, RULE, Accounts, broken_rule
+from apply.accounts import MAIL_WAIT, RULE, Accounts, SignIns, broken_rule
 from apply.keychain import CHOSEN, InMemoryKeychain
 from apply.model import Handoff
 
@@ -160,6 +160,71 @@ def test_a_sign_in_handoff_tells_each_build_where_its_passwords_are(monkeypatch,
     for said in (failed, str(reset.value)):
         assert ("keyring" in said or "Keychain (service" in said) is not student
     assert ("Settings" in failed) is student
+
+
+@pytest.mark.parametrize("error, tries, outcome", [
+    ("Wrong email address or password. Please try again.", 1, "failed"),  # Workday's
+    ("Incorrect email or password.", 1, "failed"),
+    ("Invalid username or password", 1, "failed"),
+    ("The email and password you entered didn't match our records.", 1, "failed"),
+    ("Invalid credentials", 1, "failed"),
+    ("Invalid password. Your account will be locked after 2 more attempts.", 1, "failed"),  # a warning, no lock
+    # Round 4 of KAN-1005's review: each was read as a lock, so the wrong password was tried at every Posting.
+    ("Incorrect password. Too many failed attempts will lock your account.", 1, "failed"),
+    ("Invalid email or password. You have 2 attempts left before your account is locked.", 1, "failed"),
+    ("The password you entered is incorrect. Please try again later.", 1, "failed"),
+    ("Incorrect password. Your account will be locked out after 3 attempts.", 1, "failed"),
+    ("Your account has been locked. Try again in 15 minutes.", 1, "kept"),
+    ("Account locked: too many invalid password attempts.", 1, "kept"),  # maybe the student's own tries
+    ("Your account has been locked after 5 incorrect password attempts.", 1, "kept"),
+    ("Your account is locked. It will unlock in 30 minutes.", 1, "kept"),  # the warning words are in another sentence
+    ("Too many sign-in attempts. Please try again later.", 1, "kept"),
+    ("", 1, "again"),  # its sign-in page came back: a slow page, a bot check
+    ("", 2, "again"),
+    ("", 3, "kept"),
+    ("Something went wrong. Please try again.", 2, "again"),
+    ("Something went wrong. Please try again.", 3, "kept"),
+    ("Mot de passe incorrect", 3, "kept"),  # a language Apply doesn't read
+])
+def test_a_sign_in_page_that_came_back_is_read_by_its_words(error, tries, outcome):
+    """Fault (round 3 of KAN-1005's review): every sign-in page that came back marked the site failed, a slow page or
+    a lock too, so the right password was never tried again and the student had to sign in by hand for good."""
+    keychain = InMemoryKeychain({SITE: "Right-Pw-1!q"})
+    accounts = Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI")
+    for _ in range(tries - 1):  # the run's earlier refusals there
+        assert accounts.sign_in_refused(SITE, error) is None
+    refused = accounts.sign_in_refused(SITE, error)
+
+    assert ("again" if refused is None else "failed" if keychain.failed(SITE) else "kept") == outcome
+    if outcome == "kept":
+        assert "Apply keeps it and tries it again in the next run" in str(refused)
+    if outcome != "failed":  # the next run
+        assert Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI").password(SITE) == "Right-Pw-1!q"
+
+
+@pytest.mark.parametrize("error, sent", [
+    ("Correo electrónico o contraseña incorrectos.", 3),  # words Apply can't read
+    ("Your account is locked. Try again in 15 minutes.", 1),
+])
+def test_a_runs_postings_share_its_tries_at_a_site_and_its_next_run_tries_again(error, sent):
+    """Fault (round 4 of KAN-1005's review): each Application counted its own tries, so 4 Postings at a site whose
+    words Apply can't read sent 12 sign-ins in one run, and a lock let the next Posting try at once."""
+    keychain = InMemoryKeychain({SITE: "Old-Pw-1!q"})
+    run = SignIns()
+    tried = 0
+    for _ in range(4):  # 4 Postings at the site, each its own Application
+        accounts = Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI", run=run)
+        with pytest.raises(Handoff, match="Apply keeps it and tries it again in the next run"):
+            while True:
+                accounts.password(SITE)
+                tried += 1
+                if refused := accounts.sign_in_refused(SITE, error, by="Workday"):
+                    raise refused
+
+    assert tried == sent
+    assert not keychain.failed(SITE)
+    next_run = Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI", run=SignIns())
+    assert next_run.password(SITE) == "Old-Pw-1!q"
 
 
 def test_a_failed_password_is_never_tried_again_until_a_new_one_is_saved():

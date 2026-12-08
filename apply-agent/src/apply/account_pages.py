@@ -36,7 +36,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Page
 
 from apply import captcha
-from apply.accounts import NEEDS_SIGN_IN, NO_PASSWORD, Accounts, said
+from apply.accounts import NEEDS_SIGN_IN, NO_PASSWORD, SIGN_IN_RETRY_MS, Accounts, said
 from apply.model import Handoff
 from apply.oracle import MAIL_SEARCH as ORACLE_MAIL_SEARCH
 
@@ -126,10 +126,12 @@ class AccountPages:
             kind = "none"
         error = str(said.get("account_error") or "").strip()
         clicked, self._clicked = self._clicked, None
-        if clicked:
-            self._check(clicked, kind, error)
+        again = bool(clicked) and self._check(clicked, kind, error)
         if kind not in ("code", "link_sent"):
             self.release()
+        if again:  # Claude looks at the page anew: a slow page may have gone on; else it signs in again
+            page.wait_for_timeout(SIGN_IN_RETRY_MS)
+            return True
         if kind == "none":
             return False
         self._pages += 1
@@ -161,11 +163,13 @@ class AccountPages:
         if held:
             held.release()
 
-    def _check(self, clicked: _Click, kind: str, error: str) -> None:
-        """What the page after plain code's click says of it."""
+    def _check(self, clicked: _Click, kind: str, error: str) -> bool:
+        """What the page after plain code's click says of it: True if its sign-in is to be tried again."""
         site = clicked.site
         if clicked.page == "sign_in" and kind == "sign_in":
-            raise self._accounts.sign_in_failed(site, f"the site said: {error}" if error else "its sign-in page came back")
+            if refused := self._accounts.sign_in_refused(site, error):
+                raise refused
+            return True
         if clicked.page == "sign_up" and kind == "sign_up":
             if ALREADY.search(error):
                 raise Handoff(said(NO_PASSWORD, site=site, login=self._accounts.login))
@@ -174,6 +178,7 @@ class AccountPages:
             raise Handoff(f"{site} refused the code from Gmail ({error or 'its code page came back'}): sign in yourself.")
         if clicked.new:
             self._accounts.created(site)
+        return False
 
     def _sign_in(self, page: Page, kind: str, site: str, button: str, guard) -> None:
         password = self._accounts.password(site)  # a Handoff if it failed before

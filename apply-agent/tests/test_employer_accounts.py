@@ -214,6 +214,37 @@ def test_a_failed_password_sign_in_is_a_handoff_and_that_password_is_never_tried
     assert server.submissions == []
 
 
+@pytest.mark.parametrize("refusals, tries", [
+    (["Something went wrong. Please try again."] * 3, 3),
+    (["Your account has been locked. Contact your administrator."], 1),  # no more tries: each may lengthen it
+])
+def test_a_workday_sign_in_refused_without_saying_the_password_is_wrong_keeps_the_password(refusals, tries):
+    """Fault (round 3 of KAN-1005's review): any refusal marked the tenant failed, so a right password Workday
+    refused once (a slow tenant, a lock from the student's own tries) was never tried again."""
+    world = World(InMemoryKeychain({CACI: "Kept-Pa55word!"}))
+
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, accounts={(CACI, EMAIL): "Kept-Pa55word!"},
+                           sign_in_refusals=refusals) as server:
+        [row] = world.run(server, caci())
+
+    assert row.status == "handoff"
+    assert f"Sign-in failed at {CACI}: " in row.reason and "Workday said: " in row.reason
+    assert "Apply keeps it and tries it again in the next run" in row.reason
+    assert server.sign_ins == [(CACI, EMAIL, False)] * tries
+    assert not world.keychain.failed(CACI)
+
+
+def test_a_workday_sign_in_refused_once_without_saying_the_password_is_wrong_is_tried_again():
+    world = World(InMemoryKeychain({CACI: "Kept-Pa55word!"}))
+
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, accounts={(CACI, EMAIL): "Kept-Pa55word!"},
+                           sign_in_refusals=["Something went wrong. Please try again."]) as server:
+        world.run(server, caci())
+
+    assert server.sign_ins == [(CACI, EMAIL, False), (CACI, EMAIL, True)]
+    assert not world.keychain.failed(CACI)
+
+
 def test_an_account_lisul_made_himself_gets_a_new_password_through_gmail_and_is_submitted():
     world = World()
 

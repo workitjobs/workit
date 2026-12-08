@@ -137,6 +137,41 @@ def test_a_refused_password_is_a_handoff_and_that_password_is_never_tried_again(
     assert server.submissions == []
 
 
+def test_a_sign_in_refused_without_saying_the_password_is_wrong_is_tried_again_and_goes_on():
+    """Fault (round 3 of KAN-1005's review): a sign-in page that came back with no word of a wrong password (a slow
+    page, "Something went wrong") marked the site failed, so its right password was never tried again."""
+    world = World(InMemoryKeychain({SITE: "Kept-Pa55word!"}))
+
+    with FakeAccountsSite(world.mailbox, world.keychain, accounts={EMAIL: "Kept-Pa55word!"},
+                          refusals=["Something went wrong. Please try again."]) as server:
+        [row] = run(world, server, acme())
+
+    assert row.status == "submitted", row.reason
+    assert server.sign_ins == [(EMAIL, False), (EMAIL, True)]
+    assert not world.keychain.failed(SITE)
+
+
+@pytest.mark.parametrize("refusals, tries", [
+    ([f"Something went wrong (error {n})." for n in (1, 2, 3)], 3),
+    (["Your account is locked. Try again in 15 minutes."], 1),  # no more tries: each may lengthen the lock
+])
+def test_a_sign_in_still_refused_without_saying_the_password_is_wrong_keeps_it_for_the_next_run(refusals, tries):
+    """Fault (round 4 of KAN-1005's review): each Posting had tries of its own, so a run with many Postings at the
+    site sent many sign-ins, and a lock let the next Posting try at once."""
+    world = World(InMemoryKeychain({SITE: "Kept-Pa55word!"}))
+
+    with FakeAccountsSite(world.mailbox, world.keychain, accounts={EMAIL: "Kept-Pa55word!"},
+                          refusals=refusals) as server:
+        first, second = run(world, server, acme(1), acme(2))
+        later = {row.application_id: row for row in run(world, server, acme(3))}["acme-3"]
+
+    assert [first.status, second.status] == ["handoff", "handoff"]
+    assert all("Apply keeps it and tries it again in the next run" in row.reason for row in (first, second))
+    assert later.status == "submitted", later.reason
+    assert server.sign_ins == [(EMAIL, False)] * tries + [(EMAIL, True)]  # none from the second Posting
+    assert not world.keychain.failed(SITE)
+
+
 def test_an_account_lisul_made_himself_that_keychain_has_no_password_for_is_a_handoff():
     world = World()
 

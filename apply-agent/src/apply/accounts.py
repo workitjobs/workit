@@ -10,6 +10,16 @@ them while it signs in. Plain code, zero tokens.
   (no Resend or Send New Code click, anywhere): still nothing goes to Needs
   you ("Type the emailed code"), and Lisul retries himself. Gmail not set
   up goes there too.
+- A sign-in page that comes back after the password was sent is read by
+  its words (Accounts.sign_in_refused, round 3 of KAN-1005's review: one
+  slow page kept a right password out for good). Words that the account is
+  locked are a Handoff with the password kept, and no more tries in that
+  Application. Words that the password is wrong are a failed sign-in
+  (below). Anything else, or no words at all (a slow page, a bot check,
+  "Something went wrong", a language Apply doesn't read), is tried again,
+  SIGN_IN_TRIES in all for the run (SignIns: one count a site, shared by
+  every Posting, round 4 of the review), then a Handoff with the password
+  kept. The rest of that run tries the site no more; the next run does.
 - A failed password sign-in is a Handoff at once, and no Application tries
   that password again (Workday locks an account after a few failures), in
   this run or a later one. The site joins the secrets file's failed list
@@ -21,8 +31,11 @@ them while it signs in. Plain code, zero tokens.
   failed for good.
 """
 
+import re
 import secrets
 import string
+import threading
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
@@ -47,6 +60,21 @@ _KINDS = (string.ascii_uppercase, string.ascii_lowercase, string.digits, SYMBOLS
 # Starts the Handoff of an Application whose sign-in needs mail Gmail can't read.
 NEEDS_SIGN_IN = "Needs sign-in: "
 SIGN_IN_FAILED = "Sign-in failed at {site}: {why}"
+# What a sign-in page's words say of a refusal (Accounts.sign_in_refused), in this order. A sentence that says the
+# account is locked comes first: "locked after too many wrong passwords" may follow the student's own tries with the
+# right one. A sentence that warns of a lock ("2 tries left before your account is locked") is none (round 4 of
+# KAN-1005's review: read as a lock, a wrong password was tried again at every Posting). Then words that the password
+# is wrong, then a wait the site asks for ("too many attempts, try again later") with no such words.
+LOCKED = re.compile(r"\b(?:account|is|been|was|now|temporarily) locked\b|\blocked out\b", re.IGNORECASE)
+WARNING = re.compile(r"\b(?:will|before|until|if|left|remaining)\b", re.IGNORECASE)
+WAIT = re.compile(r"\btoo many\b|\btry again (?:later|in \d)", re.IGNORECASE)
+WRONG = re.compile(r"\b(?:wrong|incorrect|invalid|not valid|not correct|(?:did|does|do)(?: not|n['’]t) match|"
+                   r"not recognized|unrecognized)\b", re.IGNORECASE)
+PASSWORD_WORDS = re.compile(r"password|credential", re.IGNORECASE)
+SIGN_IN_TRIES = 3  # sign-ins one run sends to a site whose words don't say the password is wrong
+SIGN_IN_RETRY_MS = 2_000  # the wait before the next of them
+SIGN_IN_KEPT = (SIGN_IN_FAILED + " The site didn't say the password is wrong, so Apply keeps it and tries it again "
+                "in the next run. Sign in yourself once the site lets you.")
 # A sign-in Handoff's words (said()): `{not_retried}`, `{kept}` and `{save}` take the build's own. A Developer
 # checkout saves a password by hand with `uv run keyring set`, which moves it into the secrets file (keychain.Secrets).
 # The Student build has no terminal and no keychain item per site (KAN-1005): a listed account's new password goes in
@@ -73,6 +101,11 @@ NO_RESET_IN_REHEARSAL = (NEEDS_SIGN_IN + "{site} already has an account for {log
                          "A rehearsal resets no password. {save}")
 
 
+def _ended(why: str) -> str:
+    why = why.strip()
+    return why if why.endswith((".", "!", "?")) else why + "."
+
+
 def said(template: str, **values: str) -> str:
     """A sign-in Handoff's words for the build that runs (read now, never at import): `template` with `values` and
     the build's `{not_retried}`, `{kept}` and `{save}`."""
@@ -89,6 +122,31 @@ NO_MAIL = (
 )
 
 
+class SignIns:
+    """What one run or Rehearsal knows of its sign-ins, shared by every Application on every Worker: what the secrets
+    file would not keep, and the sites it tries no more. Each Application counted its own tries until round 4 of
+    KAN-1005's review, so a run with 4 Postings at a site whose words Apply can't read sent 12 sign-ins there."""
+
+    def __init__(self):
+        self.failed: set[str] = set()  # failed sign-ins the secrets file would not keep (Keychain.mark_failed)
+        self._refused: Counter[str] = Counter()  # sign-ins each site refused, by what its words said (sign_in_refused)
+        self._kept: dict[str, str] = {}  # a site this run tries no more: the Handoff that said why
+        self._lock = threading.Lock()
+
+    def refused(self, site: str) -> int:
+        with self._lock:
+            self._refused[site] += 1
+            return self._refused[site]
+
+    def keep(self, site: str, said: str) -> None:
+        with self._lock:
+            self._kept[site] = said
+
+    def kept(self, site: str) -> str | None:
+        with self._lock:
+            return self._kept.get(site)
+
+
 class Accounts:
     def __init__(
         self,
@@ -98,27 +156,28 @@ class Accounts:
         login: str,
         company: str = "",
         on_created: Callable[[EmployerAccount], None] = lambda account: None,
-        failed: set[str] | None = None,
+        run: SignIns | None = None,
         rehearsal: bool = False,
     ):
         """`login` is the email Lisul applies with. `on_created` lists a new
-        account in the Tracker. `failed` holds the sites whose failed
-        sign-in the secrets file would not keep (mark_failed), shared by
-        every Application of a run or Rehearsal; the file holds every other. `rehearsal`: a Rehearsal's, which never resets a password
-        that only may exist (workday.MAY_EXIST)."""
+        account in the Tracker. `run` is what the run or Rehearsal knows of its sign-ins (SignIns), shared by every
+        Application in it. `rehearsal`: a Rehearsal's, which never resets a password that only may exist
+        (workday.MAY_EXIST)."""
         self._keychain = keychain
         self._mailbox = mailbox
         self.clock = clock
         self.login = login
         self.company = company
         self._on_created = on_created
-        self._failed = failed if failed is not None else set()
+        self._run = run if run is not None else SignIns()
         self.rehearsal = rehearsal
 
     def password(self, site: str) -> str | None:
         """The site's password, if Apply made an account there. A Handoff if a
         sign-in with it has failed before, until a new password is saved."""
-        if site in self._failed or self._keychain.failed(site):
+        if kept := self._run.kept(site):  # the site refused it this run without saying it is wrong: the next run
+            raise Handoff(kept)
+        if site in self._run.failed or self._keychain.failed(site):
             raise Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why="an earlier sign-in with its saved password failed."))
         return self._keychain.password(site)
 
@@ -164,9 +223,31 @@ class Accounts:
         try:
             self._keychain.mark_failed(site)
         except RuntimeError:
-            self._failed.add(site)  # the file won't keep it: this run's own list holds the site
-        why = why.strip()
-        return Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why=why if why.endswith((".", "!", "?")) else why + "."))
+            self._run.failed.add(site)  # the file won't keep it: this run's own list holds the site
+        return Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why=_ended(why)))
+
+    def sign_in_refused(self, site: str, error: str, by: str = "the site") -> Handoff | None:
+        """What a sign-in page that came back after the password was sent means (LOCKED, WRONG, WAIT): `error` is its
+        words, if any, said `by` the site or its job system. The Handoff to raise, or None to try again after
+        SIGN_IN_RETRY_MS: SIGN_IN_TRIES in all at the site, counted for the whole run (SignIns)."""
+        tries = self._run.refused(site)
+        why = f"{by} said: {error}" if error else "its sign-in page came back"
+        sentences = re.split(r"(?<=[.!?])\s+", error)
+        if any(LOCKED.search(sentence) and not WARNING.search(sentence) for sentence in sentences):
+            return self._kept(site, why)
+        if WRONG.search(error) and PASSWORD_WORDS.search(error):
+            return self.sign_in_failed(site, why)
+        if WAIT.search(error):
+            return self._kept(site, why)
+        if tries < SIGN_IN_TRIES:
+            return None
+        return self._kept(site, f"Apply tried {tries} times, and {why}")
+
+    def _kept(self, site: str, why: str) -> Handoff:
+        """The Handoff for a password the site didn't say is wrong: kept, and tried no more at the site this run."""
+        handoff = SIGN_IN_KEPT.format(site=site, why=_ended(why))
+        self._run.keep(site, handoff)
+        return Handoff(handoff)
 
     def mail_unavailable(self) -> str | None:
         """Why Gmail can't be read (no app password), or None."""

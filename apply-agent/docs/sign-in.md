@@ -528,6 +528,42 @@ call.
   toward a lockout, and a Developer checkout's kept the site failed after
   its password was fixed. A Developer checkout's failure from before this
   change is in no list, so it may get one more try.
+- **Only words that the password is wrong mark a site failed** (round 3
+  of KAN-1005's review, the user's design). A sign-in page that comes
+  back after the password was sent, on Workday or through Claude fill,
+  goes to `Accounts.sign_in_refused`, which reads the page's words, in
+  this order:
+  - a sentence that says the account is locked (`accounts.LOCKED`:
+    "account locked", "has been locked", "locked out") is a Handoff with
+    the password kept. A lock may follow the student's own tries with
+    the right password, so it is read before a wrong password. A sentence
+    that warns of a lock (`accounts.WARNING`: "will", "before", "left":
+    "2 tries left before your account is locked") is no lock (round 4 of
+    the review: read as one, a wrong password was tried at every
+    Posting);
+  - words that the password is wrong (`accounts.WRONG` with "password" or
+    "credentials": "Wrong email address or password", "Invalid
+    credentials") are a failed sign-in, as above;
+  - a wait the site asks for (`accounts.WAIT`: "too many attempts",
+    "try again later") is a Handoff with the password kept;
+  - anything else, or no words (a slow page, a bot check, "Something went
+    wrong", a language Apply doesn't read), is tried again after 2 s:
+    Workday from the posting again, since its form still shows the
+    error, and Claude fill after a new look at the page. After
+    `SIGN_IN_TRIES` (3) it is a Handoff with the password kept.
+
+  The tries are counted for the whole run, not each Posting
+  (`accounts.SignIns`, one for each run or Rehearsal, shared by every
+  Worker, with the sites whose failure the file would not keep). A kept
+  password is tried no more in that run: its later Postings there hand
+  off at once, and the next run tries it again, so nothing needs fixing.
+  Round 4 of the review found that 4 Postings at one site sent 12
+  sign-ins when each counted its own. Before round 3, every refusal
+  marked the site failed, and Change refuses the password Apply has now:
+  after one slow page the student signed in by hand at that site for
+  good. Unknown words are tried again rather than marked (the user's
+  call): a wrong-password message in words Apply doesn't know costs up
+  to 3 tries a run.
 - **The Handoffs say where to look** (`accounts.said`): in the Student
   build a sign-in that failed points to Settings, Job-site accounts, and
   no message names `uv run keyring` or a Keychain item. A Developer

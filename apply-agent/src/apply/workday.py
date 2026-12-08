@@ -64,7 +64,7 @@ from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from apply import build, feed, fill_engine, google_sign_in, submit_guard, trace
-from apply.accounts import NEEDS_SIGN_IN, Accounts
+from apply.accounts import NEEDS_SIGN_IN, SIGN_IN_RETRY_MS, Accounts
 from apply.adapters import JobSite
 from apply.confirmation import wait_for_confirmation
 from apply.home import HOME
@@ -489,7 +489,11 @@ class WorkdayFiller:
                     return self._open_link(page, link)
                 raise Handoff(f"{NEEDS_SIGN_IN}Workday at {site} said: '{error}' Verify the account through the "
                               "link Workday mailed when Apply made it, then sign in and apply yourself.")
-            raise self._accounts.sign_in_failed(site, f"Workday said: {error}")
+            if refused := self._accounts.sign_in_refused(site, error, by="Workday"):
+                raise refused
+            page.wait_for_timeout(SIGN_IN_RETRY_MS)  # then from the posting again: the form still shows its error
+            page.goto(self._url)
+            self._start(page)
 
     @staticmethod
     def _signed_in_as_made(page: Page) -> bool:

@@ -78,7 +78,7 @@ from apply import (
     workday,
     workit,
 )
-from apply.accounts import NEEDS_SIGN_IN, Accounts
+from apply.accounts import NEEDS_SIGN_IN, Accounts, SignIns
 from apply.adapters import Adapters, ClaudeError, JobSite, SetupError, Tracker
 from apply.answers_tab import Refused
 from apply.asking import for_essay
@@ -1847,14 +1847,15 @@ class _Accounts:
         self._adapters = adapters
         self._listed_to = listed_to
         self._login = profile.get("identity.email")
-        # A failed sign-in the secrets file would not keep (Accounts' `failed`). The file holds every other, so a
-        # reopened form never tries a failed password again, which could lock the account (KAN-878's review).
-        self._failed: set[str] = set()
+        # What this Rehearsal knows of its sign-ins (accounts.SignIns), shared by every link: a failed sign-in the
+        # secrets file would not keep (the file holds every other, so a reopened form never tries a failed password
+        # again, which could lock the account, KAN-878's review), and the tries at each site.
+        self._sign_ins = SignIns()
         self._writing = threading.Lock()
 
     def __call__(self, posting: Posting) -> Accounts:
         a = self._adapters
-        return Accounts(a.keychain, a.mailbox, a.clock, self._login, posting.company, self._add, self._failed,
+        return Accounts(a.keychain, a.mailbox, a.clock, self._login, posting.company, self._add, self._sign_ins,
                         rehearsal=True)
 
     def _add(self, account) -> None:
