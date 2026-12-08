@@ -23,7 +23,7 @@ answer it has is filled, each question AI would write is the student's (a
 Missing fact, whose answer, or Skip, stays on that form: saved as a fact, an
 essay for one company filled the next one's, `asking.only_here`; its card says so, by the tile's `only_here`), and the Pre-submit review and its fixes are skipped. A fix
 whose second review is refused goes back to the plan's answer. Such a form
-is `no_ai` on its tile: its Submit card says "Filled while AI was off.
+is `no_ai` on its tile: its Submit card says "Filled while WorkIt AI was off.
 Check these answers." and drops "Checked against your WorkIt profile", and
 Auto-submit never sends it (`auto_submit.NO_AI`). The Apply tab's warning
 is the cap's, not the form's: it goes at the reset (KAN-977). A live run submits by itself, so it never goes on:

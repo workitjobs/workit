@@ -328,13 +328,13 @@ export function aiReview(s: Shown): string | undefined {
   const n = s.written?.length ?? 0;
   if (!n) return undefined;
   return n === 1
-    ? "1 answer was written by AI and needs your review. It has a mark beside it on the form."
-    : `${n} answers were written by AI and need your review. Each has a mark beside it on the form.`;
+    ? "1 answer was written by WorkIt AI and needs your review. It has a mark beside it on the form."
+    : `${n} answers were written by WorkIt AI and need your review. Each has a mark beside it on the form.`;
 }
 
 // The Submit card's notes under its checks: a form filled at the Usage cap (`no_ai`: AI wrote and checked none of it,
 // or only some), then what the AI wrote (aiReview).
-export const AI_OFF = "Filled while AI was off. Check these answers.";
+export const AI_OFF = "Filled while WorkIt AI was off. Check these answers.";
 export const submitNotes = (s: Shown) => [s.no_ai && AI_OFF, aiReview(s)].filter((line): line is string => !!line);
 
 // Where an answer came from, in the student's words.
@@ -650,7 +650,7 @@ export const resetWords = (usage: Usage, at: (resets: Date) => string = clock) =
 
 // What the Usage popover says happens at the limit (the user's words, 2026-12-03: "forms still fill" meant little; the
 // point is that WorkIt still autofills).
-export const AT_THE_LIMIT = "At the limit, WorkIt still autofills your forms, but AI stops writing and checking your answers.";
+export const AT_THE_LIMIT = "At the limit, WorkIt still autofills your forms, but WorkIt AI stops writing and checking your answers.";
 
 export const usageWords = (usage: Usage, at: (resets: Date) => string = clock) => {
   const left = leftWords(usage);
@@ -667,7 +667,7 @@ export function limit(usage: Usage | null, at: (resets: Date) => string = clock,
 // The Queue tab's warning: today's use is at the Usage cap, so forms fill without AI now. Only while it is: it went on
 // after the reset while a form filled so waited, which read as a limit that never reset (KAN-977). That form says so
 // on its own Submit card (AI_OFF).
-export const AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy.";
+export const AI_UP = "Your WorkIt AI usage is up. Form answers are not checked or filled by WorkIt AI, you should review them for accuracy.";
 export const aiUp = (usage: Usage | null) => !!usage && usage.used >= usage.cap;
 
 // What Start runs: the queue's ticked jobs, then the pasted link if it is one and isn't ticked already.

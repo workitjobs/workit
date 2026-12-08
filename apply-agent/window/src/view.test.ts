@@ -520,8 +520,8 @@ test("an Essay fact's card never says its answer is used on every application", 
 test("the Submit card says how many answers the AI wrote for the student to review, and nothing when it wrote none", () => {
   // Fault: an AI answer went on a form with no word of it before the student submits.
   const essay = { name: "why", label: "Why us?" };
-  assert.equal(aiReview({ tone: "ready", written: [essay] }), "1 answer was written by AI and needs your review. It has a mark beside it on the form.");
-  assert.match(aiReview({ tone: "ready", written: [essay, { name: "city", label: "Why this city?" }] }) ?? "", /^2 answers were written by AI/);
+  assert.equal(aiReview({ tone: "ready", written: [essay] }), "1 answer was written by WorkIt AI and needs your review. It has a mark beside it on the form.");
+  assert.match(aiReview({ tone: "ready", written: [essay, { name: "city", label: "Why this city?" }] }) ?? "", /^2 answers were written by WorkIt AI/);
   assert.equal(aiReview({ tone: "ready" }), undefined);
   // Fault: a form filled while AI was off (at the Usage cap) said nothing of it once the cap reset (KAN-977).
   assert.deepEqual(submitNotes({ tone: "ready", no_ai: true, written: [essay] }), [AI_OFF, aiReview({ tone: "ready", written: [essay] })]);

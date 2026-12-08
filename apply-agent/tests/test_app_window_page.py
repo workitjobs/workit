@@ -956,7 +956,7 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
     assert errors == []
 
 
-AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy."
+AI_UP = "Your WorkIt AI usage is up. Form answers are not checked or filled by WorkIt AI, you should review them for accuracy."
 
 
 def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch):

@@ -105,7 +105,7 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
 
 const INTRO =
   "Your answers to the short questions forms ask once, such as how you heard about a company. WorkIt fills each one " +
-  "into every later form that asks it, from the extension and from WorkIt Auto Apply. Answers its AI drafted show " +
+  "into every later form that asks it, from the extension and from WorkIt Auto Apply. Answers WorkIt AI drafted show " +
   "Needs Review until you check them.";
 
 const UNDO_FOR = 8_000; // how long a removed answer's Undo stays, as the website's toast does
