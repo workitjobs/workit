@@ -302,7 +302,7 @@ export function App({ bridge }: { bridge: Bridge }) {
                   {page === "answers" ? (
                     <AnswersPage bridge={bridge} />
                   ) : (
-                    <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
+                    <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
                   )}
                 </AutoApply>
               ) : page === "todos" && todosOn ? (

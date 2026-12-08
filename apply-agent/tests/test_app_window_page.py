@@ -956,17 +956,19 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
     assert errors == []
 
 
-AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy."
+AI_UP = "Your WorkIt AI usage is up. Form answers are not checked or filled by WorkIt AI, you should review them for accuracy."
+AI_OFF = "Filled while WorkIt AI was off. Check these answers."
 
 
 def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch):
-    """Fault: no warning at the Usage cap, or once it reset for a form AI never checked; one on every page; or a window
-    that says applying is paused while forms fill on."""
+    """Fault: no warning at the Usage cap; one on every page; a window that says applying is paused while forms fill
+    on; a warning that stays after the reset while a form filled at the cap waits (KAN-977); or a card with Submit,
+    the Submit card or the Check card, that doesn't say WorkIt AI was off for that form."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
     errors, usage = [], {"used": 80_000, "cap": 80_000, "resets_at": "2026-12-01T00:00:00Z"}
-    with Dashboard(1, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+    with Dashboard(2, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         bridge = Bridge(board, WorkIt(workit.LIVE))
         browser = playwright.chromium.launch()
 
@@ -989,13 +991,19 @@ def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch)
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Tracker')", timeout=5000)
         assert page.get_by_text(AI_UP).count() == 0
 
-        usage["used"] = 10  # it reset: the next form is AI's again, and the held one still isn't checked
+        usage["used"] = 10  # it reset: no warning, though a form filled at the cap still waits
         board.run(mode="rehearsal")
         board.update(0, company="Acme", role="Intern", status="ready to submit", again=True, no_ai=True, posting_url="https://j/1")
-        page = opened()
-        page.get_by_text(AI_UP).wait_for(timeout=5000)
-        board.update(0, status="submitted")
-        page.get_by_text(AI_UP).wait_for(state="hidden", timeout=5000)
+        board.update(1, company="Beta", role="Analyst", status="ready to submit", again=True, no_ai=True, posting_url="https://j/2",
+                     why="Yours to tick: I certify that this application is true")  # an attestation: the Check card
+        page = opened()  # the Usage button shows once the reading is in
+        rail(page, "Auto Apply").click()
+        page.get_by_text("Acme").first.wait_for(timeout=5000)
+        assert page.get_by_text(AI_UP).count() == 0
+        for opens in ("Review and Submit: Acme, Intern", "Check an Answer: Beta, Analyst"):
+            rail(page, "Auto Apply").click()
+            page.get_by_role("button", name=opens, exact=True).click(timeout=5000)
+            page.get_by_text(AI_OFF).wait_for(timeout=5000)
         browser.close()
     assert errors == []
 

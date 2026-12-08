@@ -1047,7 +1047,7 @@ for a student, not from `dashboard_page.py`.
     the website's `border-surface` edge. While the queue is read, two row
     skeletons hold the place.
   - **Notices** over the toolbar are the website's amber notice
-    (`ui.Notice`): forms filled without AI (`AI_UP`), why a run couldn't
+    (`ui.Notice`): today's use at the Usage cap (`AI_UP`), why a run couldn't
     start (`status.said`; Chrome missing is `ChromeNotice`, the same look
     with Download Chrome), "N applications didn't go through." with See Why
     (the to-do page's list), and a queue WorkIt didn't answer.
@@ -1561,7 +1561,7 @@ for a student, not from `dashboard_page.py`.
   student's time ("Resets at 12:00 AM", `view.resetWords`), a bar, the
   share used as a number ("42% used today"), from 80% "You're close to
   today's limit.", and what the limit means (`view.AT_THE_LIMIT`: WorkIt
-  still autofills the forms, but AI stops writing and checking the
+  still autofills the forms, but WorkIt AI stops writing and checking the
   answers; "forms still fill" said little). Until then it said what was
   left in words only ("Less than half left", 2026-12-02, since "65%" read
   as a quota), which told the student too little. Never a token count, which means nothing
@@ -1572,9 +1572,13 @@ for a student, not from `dashboard_page.py`.
   down: rounded, 79,700 of 80,000 read "100% used" while forms still
   filled. From 80% the ring turns amber and the words say "a little left". At the cap forms fill on without AI
   (`ask-model.md`), and the Queue tab alone says so, in a notice over its jobs
-  (`view.aiUp`): "Your AI usage is up. Form answers are not checked or
-  filled by AI, you should review them for accuracy." It stays, the usage
-  reset since, while a form filled so (`no_ai`) waits on the student. A
+  (`view.aiUp`): "Your WorkIt AI usage is up. Form answers are not checked or
+  filled by WorkIt AI, you should review them for accuracy." It shows only while
+  the reading is at the cap, and goes at the reset (midnight UTC: 7 PM
+  Eastern in winter, 8 PM in summer). Until 2026-12-08 it also stayed while a form filled at the cap
+  (`no_ai`) waited on the student, which read as a limit that never reset
+  (KAN-977). Such a form says so on its own card instead, the Submit card
+  and the Check card alike, since both have Submit (`view.AI_OFF`): "Filled while WorkIt AI was off. Check these answers." A
   developer's run that waits at Claude's own limit
   (`rehearsal._after_the_limit`: its `paused_until` makes `run.paused`) has
   a banner on every page that says when it starts again; one refused
