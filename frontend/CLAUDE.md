@@ -1799,7 +1799,7 @@ selling line that says what the product does** and "See how", a
 - **The marketing site is the home page, a page per feature, Pricing and
   the Resources pages**, all in `app/(landing)/`, after Linear, Notion and
   Calendly. The home page is the overview. The header reads Features ▾,
-  Resources ▾, Pricing, Download (once the Mac app has a build, below), Log
+  Resources ▾, Pricing (hidden for now, below), Download (once the Mac app has a build, below), Log
   in and Get started (the team renamed Product to Features); its old anchor links (Features, Applications, FAQ) are gone.
   The team first kept two links and turned down a third, Help Center among
   them; on 2026-10-21 it reversed that and added Resources ▾ (MCP docs,
@@ -1934,7 +1934,8 @@ selling line that says what the product does** and "See how", a
   open popover would sit over the next page. Each header menu is one
   expandable group in it (`MobileGroup`, a native `<details>`). The
   footer has three link columns (the user's call, 2026-11-23): Features,
-  from the catalog, then `site.footer`'s Product (Pricing, Download) and
+  from the catalog, then `site.footer`'s Product (Pricing while it is
+  shown, Download) and
   Legal. Resources went (no page exists), and so did Account (Log in and
   Sign up are in the header and the get started section) and Product's
   Overview, a second link home beside the logo. A footer link is a page
@@ -1966,7 +1967,13 @@ selling line that says what the product does** and "See how", a
   not a feature. To see it before launch, set the constant to any address
   locally and put it back.
 - **The Pricing page, `app/(landing)/pricing/`, shows the team's plans.**
-  Every plan, price, daily limit, feature row and billing answer lives in
+  **It is hidden for now** (KAN-1044, the user's call, 2026-12-08):
+  `PRICING_LIVE` in `pricing/live.ts` is false, so no header, phone menu
+  or footer link leads to it, and `next.config.ts` sends `/pricing` to the
+  home page. The redirect is not permanent, since a browser keeps a
+  permanent one and would skip the page once it is back. The page and its
+  data stay as they are; set the constant to true to bring all of it back.
+  The notes below describe the page as it draws. Every plan, price, daily limit, feature row and billing answer lives in
   its `data.ts`; the page holds layout only. The team picked Free, Plus
   ($15) and Pro ($29) a month, or 20% less on a 3-month term (a job search
   lasts one recruiting season, so there is no yearly term), on 2026-10-21,

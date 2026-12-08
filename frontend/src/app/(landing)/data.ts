@@ -10,6 +10,7 @@ import { DESKTOP_PAGE } from "@/lib/auto-apply-desktop";
 import { matchTier } from "@/lib/match";
 
 import { followedJob } from "./feature-data";
+import { PRICING_LIVE } from "./pricing/live";
 
 export const site = {
   name: "WorkIt",
@@ -38,12 +39,13 @@ export const site = {
   // did Account (Log in and Sign up are in the header and the get started
   // section just above) and Product's "Overview", a second link to the
   // home page beside the logo. Pricing keeps a footer link, with Download,
-  // the two pages that are neither a feature nor legal.
+  // the two pages that are neither a feature nor legal, while the page is
+  // shown (pricing/live.ts, KAN-1044).
   footer: [
     {
       title: "Product",
       links: [
-        { label: "Pricing", href: "/pricing" },
+        ...(PRICING_LIVE ? [{ label: "Pricing", href: "/pricing" }] : []),
         { label: "Download", href: DESKTOP_PAGE },
       ],
     },
