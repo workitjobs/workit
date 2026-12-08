@@ -1,12 +1,13 @@
-"""The sign-in vault's store and host matching (apply.vault). No test reaches the system's keychain: the keyring
-store runs over a fake backend."""
+"""The sign-in vault's store and host matching (apply.vault). No test reaches the system's keychain: the secrets
+file's key goes in a fake backend."""
 
 import pytest
 from keyring.backends import null
 from keyring.errors import PasswordDeleteError
 
-from apply import vault
-from apply.vault import KeyringStore, Login, MemoryStore
+from apply import build, vault
+from apply.keychain import KEY, SecretsFile
+from apply.vault import FileStore, Login, MemoryStore
 
 SECRET = "Hunter2!Secret"
 
@@ -28,9 +29,9 @@ class FakeBackend:
             raise PasswordDeleteError(service)
 
 
-@pytest.fixture(params=["memory", "keyring"])
-def store(request):
-    return MemoryStore() if request.param == "memory" else KeyringStore(backend=FakeBackend())
+@pytest.fixture(params=["memory", "file"])
+def store(request, tmp_path):
+    return MemoryStore() if request.param == "memory" else FileStore(SecretsFile(tmp_path / "secrets.bin", FakeBackend()))
 
 
 def test_a_saved_login_comes_back_and_goes(store):
@@ -43,26 +44,30 @@ def test_a_saved_login_comes_back_and_goes(store):
     assert store.hosts() == []
 
 
-def test_a_new_email_replaces_the_old_item():
-    backend = FakeBackend()
-    store = KeyringStore(backend=backend)
+def test_a_new_email_replaces_the_old_login(store):
     store.put(Login("amazon.jobs", "old@example.com", SECRET))
     store.put(Login("amazon.jobs", "new@example.com", "Other1!Secret"))
-    assert ("workit-apply:amazon.jobs", "old@example.com") not in backend.items
-    assert backend.items[("workit-apply:amazon.jobs", "new@example.com")] == "Other1!Secret"
+    assert store.get("amazon.jobs") == Login("amazon.jobs", "new@example.com", "Other1!Secret")
     assert store.hosts() == [("amazon.jobs", "new@example.com")]
 
 
-def test_each_login_is_one_item_per_host_and_the_list_holds_no_password():
-    backend = FakeBackend()
-    KeyringStore(backend=backend).put(Login("acme.wd5.myworkdayjobs.com", "me@example.com", SECRET))
-    assert backend.items[("workit-apply:acme.wd5.myworkdayjobs.com", "me@example.com")] == SECRET
-    assert SECRET not in backend.items[(vault.INDEX_SERVICE, vault.INDEX_ACCOUNT)]
-
-
-def test_a_save_the_keychain_drops_raises():
+def test_a_save_the_keychain_drops_raises(tmp_path):
     with pytest.raises(RuntimeError, match="did not keep"):
-        KeyringStore(backend=null.Keyring()).put(Login("amazon.jobs", "me@example.com", SECRET))
+        FileStore(SecretsFile(tmp_path / "secrets.bin", null.Keyring())).put(Login("amazon.jobs", "me@example.com", SECRET))
+
+
+def test_a_developer_checkouts_older_logins_move_into_the_file(tmp_path, monkeypatch):
+    """Fault: a Developer checkout's vault logins from before the secrets file (KAN-1005), each a keychain item,
+    were lost, or stayed in the keychain once moved."""
+    monkeypatch.setattr(build, "STUDENT", False)
+    backend = FakeBackend()
+    backend.items[(vault.INDEX_SERVICE, vault.INDEX_ACCOUNT)] = '{"amazon.jobs": "me@example.com"}'
+    backend.items[(vault.PREFIX + "amazon.jobs", "me@example.com")] = SECRET
+    store = FileStore(SecretsFile(tmp_path / "secrets.bin", backend))
+
+    assert store.hosts() == [("amazon.jobs", "me@example.com")]
+    assert store.get("amazon.jobs") == Login("amazon.jobs", "me@example.com", SECRET)
+    assert list(backend.items) == [(KEY, str(tmp_path / "secrets.bin"))]
 
 
 def test_a_login_never_shows_its_password():

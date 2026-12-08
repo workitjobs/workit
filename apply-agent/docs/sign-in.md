@@ -158,50 +158,101 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   phrase in quotes in the search stays escaped. Gmail can send a mail's
   INTERNALDATE before or after its body; `gmail._arrived` reads both.
 
-## Where the passwords live: `keyring` (KAN-838)
+## Where the passwords live: one key in the keychain (KAN-1005)
 
-Every secret Apply keeps (Employer account passwords under `apply-ats`, the
-Gmail app password, the ntfy topic, the Groq and Gemini keys) is one item
-in the system's keychain, through the `keyring` library: macOS Keychain on
-a Mac, Credential Manager on Windows. Each item's service is a
-`keychain.py` constant and its account is the site, address or host. This
-replaced the macOS `security` command (KAN-838, workstream W4 of
-`../../docs/desktop_application_auto_apply.md`), so the same code runs on
-Windows.
+What Apply keeps for the student is in one file in the data folder,
+`secrets.bin` (`keychain.SECRETS`), encrypted with AES-GCM: the WorkIt
+sign-in's refresh token (section `apply-workit`), each Employer account's
+password, the password chosen for new accounts and the list of accounts
+the app made (section `apply-ats`), and the sign-in vault's logins
+(section `sign-in vault`). The file holds one JSON object: a section, then
+each site, address or host, then its secret. Its key, 32 random bytes that
+this computer made, is the one item Apply keeps in the system's keychain,
+through `keyring`: macOS Keychain on a Mac, Credential Manager on Windows.
+The item's service is `WorkIt Auto Apply` (`keychain.KEY`) and its account
+is the file's path from the home folder (`SecretsFile.account`), so each
+data folder has its own key: a Developer checkout's never opens the app's
+file, and Remove All My Data deletes only the app's. From the home folder,
+not the full path: a renamed user account, or a move to another computer
+under another name (Migration Assistant moves the keychain), found no key
+by the full path, and the next save began an empty file.
 
-- **Save an item by hand** from `apply-agent/` with `uv run keyring set
-  <service> <account>`. It asks for the value, so the value never lands in
-  shell history or argv. Each Handoff, doctor line and setup step that
-  gives a save command gives this one.
-- **Items saved before KAN-838 still work**: `keyring` reads the same
-  service and account. macOS can ask once to let Python read an item that
-  `security` saved; press Always Allow.
-- **A save is read back.** keyring's null backend drops a save and raises
-  no error, and a new account's password must be kept before its form is
-  sent. A save that did not keep the password raises.
-- **Every keyring error is a `RuntimeError`** (a locked keychain, access
-  denied, no keychain at all). Its message names the service and the site,
-  never the password. Callers catch `RuntimeError`, never keyring's own
-  errors.
-- **`keyring` can't list a keychain's items.** So the sites with an
-  Employer account password come from the Tracker's Employer accounts
-  list, which lists each account whose password Apply keeps
-  (`Accounts.created`, also after a reset). An item that Lisul saved by
-  hand, with no Tracker row, is still read when its site asks for a
-  password, but `apply preflight` does not count it.
+Why one key (decided 2026-12-07, KAN-1005): an item per password made
+macOS ask about each item once the app's signer changed (a new Team ID),
+and Credential Manager keeps at most 2,560 bytes an item, so the list of
+accounts failed on Windows at the 18th account (P11 of
+`../../docs/windows_desktop.md`). With one key, macOS asks once at most,
+and the file has no size limit. Never put a shared key in the app: each
+computer makes its own.
+
+- **`keychain.Secrets(service)` is the Keychain the code uses** (the
+  `adapters.Keychain` protocol: `password`, `save`, `forget` by site). Each
+  call reads or changes the whole file under its lock
+  (`secrets.lock`, `apply.locks`), and each write replaces the whole file
+  (`os.replace`) once the new one is on the disk (`os.fsync`): the window, a
+  run and the native host share it, two Workers' saves at once both stay,
+  and a crash just after a save leaves a whole file, never an empty one. With no file yet, a read takes no lock
+  and reads no keychain, so nothing asks.
+- **The first save makes the key and reads it back.** keyring's null
+  backend drops a save and raises no error, and a file whose key is lost
+  never opens again: a key that did not stay raises.
+- **A file the key can't open** (its key deleted, the data folder copied
+  from another computer) is a `RuntimeError` on a read. The next save sets
+  it aside as `secrets-unreadable-<time>.bin` and begins a new file, so a
+  sign-in or a new account still saves. The time in the name keeps each
+  older set-aside file, which a key brought back could still open.
+- **Every failure is a `RuntimeError`** (a locked keychain, access denied,
+  no keychain at all, a file that won't write). Its message names the
+  section and the site, never the secret. Callers catch `RuntimeError`,
+  never keyring's own errors.
+- **A Developer checkout's keychain items move into its file.** In a
+  Developer checkout, an item the keychain holds under the same service
+  and site is newer than the file's: one an older Apply saved, or one saved
+  by hand. A read deletes the item, then puts it into the file: an item
+  that won't delete is a `RuntimeError` that says to delete it with `uv run
+  keyring del <service> <site>` (`keychain.delete_older`), never a pass, or
+  it would move in again at each read over every newer save. When the
+  file then won't take the secret (the keychain refused the file's key,
+  a full disk), the item goes back into the keychain and the read is a
+  `RuntimeError`: a password Apply made is known nowhere else. Only when
+  it won't go back either does the error say the secret is lost. So a
+  password saved by hand still works, from `apply-agent/`, with `uv run
+  keyring set apply-ats <site>` (it asks for the value, so the value never
+  lands in shell history or argv); each Handoff that gives a save command
+  gives this one. The vault's older items move at its first call
+  (`vault.FileStore`). The Student build reads no such item: no student
+  had the app before the file, and on a developer's Mac the item is the
+  checkout's. **Update every checkout once one has the file:** every
+  checkout shares `~/.config/apply`, so once a checkout with this change
+  moves the `apply-workit` and vault items, a checkout on an older branch
+  finds none: it is signed out of WorkIt and its vault is empty.
+- **A developer's own secrets stay items of their own** (`SystemKeychain`):
+  the Gmail app password (`apply-gmail`), the ntfy topic (`apply-ntfy`),
+  and the Groq, Gemini and Claude keys. Save them with `uv run keyring set
+  <service> <account>`. The Student build reads none of them.
+- **The sites with an Employer account password come from the Tracker's
+  Employer accounts list** (or, in the app, the file's list), which lists
+  each account whose password Apply keeps (`Accounts.created`, also after a
+  reset). A password saved by hand, with no Tracker row, is still read
+  when its site asks for one, but `apply preflight` does not count it.
 - **No test reaches the system's keychain.** `tests/conftest.py` puts
-  keyring's null backend in place. `tests/test_keychain_contract.py` runs
-  the contract on the in-memory keychain and on `SystemKeychain` over a
-  fake backend; with `APPLY_TEST_KEYCHAIN=1` it also runs on the real one,
-  under the service `apply-ats-test`, and removes each item. keyring's
-  macOS backend ignores a keychain file, so that is the login keychain.
+  keyring's null backend in place, so a `Secrets` that a test gave no file
+  reads nothing, and its save fails. It also sets `PYTHON_KEYRING_BACKEND`
+  to the null backend for every process a test starts: `apply doctor` in
+  `test_apply_home.py` got the real keychain, and its read moved a
+  developer's real `apply-workit` item into a temp folder's file, which
+  pytest deleted (round 2 of KAN-1005's review). `tests/test_keychain_contract.py` runs
+  the contract on the in-memory keychain, on `SystemKeychain` and on
+  `Secrets` with a fake backend; with `APPLY_TEST_KEYCHAIN=1` it also keeps
+  a test file's key in the real keychain and removes it. keyring's macOS
+  backend ignores a keychain file, so that is the login keychain.
 
 ## Sign-in vault
 
 The sign-in vault keeps one login (email and password) per job portal host,
 so Apply signs in to amazon.jobs, lifeattiktok.com, a Workday tenant, iCIMS or
 SuccessFactors by itself. No model sees the password: plain code reads it
-from Keychain and types it into the page's password box
+from the secrets file and types it into the page's password box
 (`vault.py`, `vault_sign_in.py`).
 
 Add a login in your own terminal, from `apply-agent/`:
@@ -218,15 +269,12 @@ environment variable or piped input: with no terminal it refuses. `list`
 shows hosts and emails only. Give the host that the sign-in page's own
 address bar shows (for a Workday tenant, `acme.wd5.myworkdayjobs.com`).
 
-- **Storage.** One Keychain generic-password item per host, through
-  `keyring`: service `workit-apply:<host>`, account the email. `keyring`
-  can't list items, so the hosts and their emails (never a password) are
-  one more item, service `workit-apply`, account `hosts`. `keyring` calls
-  the Security framework in Apply's own process: no `security` command,
-  so nothing is in argv or the environment, and no item is made with
-  `-A` or a trust list. The item's access list is macOS's default: only
-  the program that made it (Apply's Python) reads it without a prompt.
-  The store is behind `vault.Store`, so another backend can replace it.
+- **Storage.** The secrets file's section `sign-in vault` (above): one
+  entry per host, its email and password, encrypted. `list` reads only the
+  hosts and emails. The store is behind `vault.Store`, so another backend
+  can replace it. Before KAN-1005 each login was a keychain item (service
+  `workit-apply:<host>`, account the email) with one more item listing the
+  hosts; a Developer checkout's move into the file at its first vault call.
 - **When it fills.** Only at a tile's sign-in pause ("needs sign-in",
   `rehearsal._from_vault`), while Apply still holds the page, before the
   tile shows the pause. The host
@@ -267,13 +315,13 @@ address bar shows (for a Workday tenant, `acme.wd5.myworkdayjobs.com`).
   press, or asks again at the fill's next sign-in pause on that host: the
   tile says "Sign-in failed at <host>" once, and no tile types that
   password again in this run. A password saved anew with `apply vault add`
-  is tried. A Keychain that won't give the login is said in the pause.
+  is tried. A secrets file that won't give the login is said in the pause.
 - **What it never does.** No password in a log, a Trace, a Record, the
   window's state (`apply window state`) or a printed line. `Login`'s repr
   hides the password.
 - **Cookies come first.** Each Worker's profile keeps its sign-ins, so the
   vault is needed only when a session has ended.
-- **Tests.** `tests/test_vault.py` (the store over a fake keyring backend,
+- **Tests.** `tests/test_vault.py` (the store over a secrets file with a fake keyring backend,
   host matching, the command) and `tests/test_vault_sign_in.py` (a stand-in
   page: lookalike and http pages, a refused password, no password in the
   state or the output). No test reaches the system's keychain.
@@ -316,7 +364,8 @@ through the WorkIt extension in his own Chrome. Never through a Worker.
   `keyring` can't list items, so `cli._mac_keychain_sites` reads them from
   `security dump-keychain` without `-d`: attributes only, never a password,
   and never the chosen password's item. It is Apply's last `security` call, it runs on macOS only, and it goes
-  with this backfill.
+  with this backfill. It finds only the items no read has moved into the
+  secrets file yet (KAN-1005).
 - `apply doctor` warns when the host is missing or its wrapper is gone,
   never a fail.
 
@@ -331,8 +380,8 @@ password for new accounts.
 
 - **Your password for new accounts** (KAN-838). Lisul types one password
   and presses Save (`POST /accounts/password {password}`,
-  `AccountsTab.choose`). It is saved under `apply-ats` as the item
-  `keychain.CHOSEN` ("all job sites"), a name that no site has.
+  `AccountsTab.choose`). It is saved in the section `apply-ats` under the
+  name `keychain.CHOSEN` ("all job sites"), a name that no site has.
   - It must keep `accounts.RULE`: 12 to 16 characters, with an upper-case
     letter, a lower-case letter, a digit and one of `! @ # $ % *`, and
     nothing else. The rule is meant to suit almost every job site: some
@@ -357,15 +406,14 @@ password for new accounts.
   a Record. The rule that kept every password out of the page (KAN-591)
   is gone: the page is the window's own, behind its token, and the
   desktop app's window opens no port (D11).
-- A password never goes in argv, which `ps` shows. `SystemKeychain`
-  (`keychain.py`) calls the system's keychain through `keyring`, in Apply's
-  own process: no command runs. Neither read nor save prints the password
-  or puts it in an error.
+- A password never goes in argv, which `ps` shows. `Secrets`
+  (`keychain.py`) reads the file and gets its key through `keyring`, in
+  Apply's own process: no command runs. Neither read nor save prints the
+  password or puts it in an error.
 - `GET /accounts` and every `POST /accounts/...` route check the window's
   token and Origin (`_Handler._from_window`), as the window's other routes
   do. Show (and Copy, through it) and Open read only a site in the Employer accounts list, so
-  the page cannot name any other Keychain item, the chosen password
-  included.
+  the page cannot name any other secret, the chosen password included.
 - **Copy password** (D35 of `../../docs/desktop_application_auto_apply.md`,
   2026-11-14): the page asks for the password as Show password does
   (`POST /accounts/show`), and writes it to the clipboard itself with
@@ -397,7 +445,7 @@ password for new accounts.
   doesn't run starts on it. Workday's job
   page has Sign In in its header. With no Posting, the site's home page.
   With no Chrome installed, the card says how to get it (404).
-- With no Keychain password (an account made with Google), Show password
+- With no saved password (an account made with Google), Show password
   and Copy password say so (404).
 
 **Tests.** `tests/test_accounts_tab.py` (in CI, no browser) uses
@@ -415,8 +463,7 @@ link and the engine's `jobOf` (Node, with no fetch); `test_preflight.py` fails o
 
 - A site is what one sign-in covers: a Workday tenant, a wall's domain (`walls.site`), or the host.
 - Each site says Sign-in (`preflight.NEEDS`: yes, maybe, no, can't tell), Keychain (the Tracker lists an
-  Employer account there, so Apply keeps its password; `keyring` can't list items, and no password is
-  read) and Profile (`WorkerBrowsers.signed_in`, with Worker profiles on disk). The Gmail line reads the
+  Employer account there, so Apply keeps its password; no password is read) and Profile (`WorkerBrowsers.signed_in`, with Worker profiles on disk). The Gmail line reads the
   Gmail app password, as `apply doctor` does, and never prints it.
 - "Sign-ins to do first" lists only what Lisul must do. A site with a Keychain password, or an account
   Apply can make with Gmail, goes under "Apply does these itself".

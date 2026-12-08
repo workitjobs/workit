@@ -1104,7 +1104,7 @@ ACCOUNTS = r"""<div id="accounts" hidden><div class="inbox-wrap">
  aria-label="Your password for new accounts"> <button class="primary" id="chosen-save">Save</button>
 <span id="chosen-status" class="status"></span></div>
 </div>
-<p class="help">Apply made these accounts to apply for you. Each password is in your computer's keychain.</p>
+<p class="help">Apply made these accounts to apply for you. Each password is in one encrypted file on this computer, whose key is in your computer's keychain.</p>
 <div id="accounts-list"></div><span id="accounts-status" class="status"></span>
 </div></div>
 <script>

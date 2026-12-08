@@ -163,7 +163,8 @@ class Mailbox(Protocol):
 
 
 class Keychain(Protocol):
-    """Lisul's keychain (macOS Keychain, Windows Credential Manager): one Employer account password per site."""
+    """Where Lisul's secrets are kept, one per site: live, the secrets file (keychain.Secrets), whose key is in the
+    system's keychain (macOS Keychain, Windows Credential Manager)."""
 
     def password(self, site: str) -> str | None: ...
 
@@ -173,6 +174,15 @@ class Keychain(Protocol):
 
     def forget(self, site: str) -> None:
         """Remove the site's password, if it has one."""
+        ...
+
+    def failed(self, site: str) -> bool:
+        """Whether a sign-in at `site` failed with its saved password. Saving a new password for it (save) clears
+        this, and so does forget: no Application tries a failed password again (accounts.Accounts.password)."""
+        ...
+
+    def mark_failed(self, site: str) -> None:
+        """Note that the site refused its saved password."""
         ...
 
     def sites(self) -> list[str]:

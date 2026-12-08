@@ -174,8 +174,8 @@ SHIM = r"""<script>
 # sign-in (the connect screen's Terms and Privacy) and in the student page's Settings, both from Bridge.legal.
 PRIVACY_NOTICE = """<dl>
 <div><dt>Stays on your Mac</dt><dd>The app's Chrome profiles and their job-site sign-ins. Your WorkIt sign-in and your
-job-site passwords, in the Keychain. An open form's record and log, until WorkIt has what you sent or you let the
-form go.</dd></div>
+job-site passwords, in one encrypted file whose key is in the Keychain. An open form's record and log, until WorkIt
+has what you sent or you let the form go.</dd></div>
 <div><dt>WorkIt</dt><dd>What each AI call needs, your applications' stages, your Auto Apply queue, the searches and
 filters you use in Find jobs, the answers you approve or edit, and each application you submit.
 <details><summary>More about what WorkIt gets</summary><ul>
@@ -957,7 +957,7 @@ class Bridge:
             try:
                 self._client.sign_out()
             except workit.WorkItError:
-                pass  # its keychain item couldn't be removed: the data folder still goes
+                pass  # its refresh token couldn't be removed: the secrets file goes with the data folder all the same
 
         said = self._remove(forget)
         if not said.startswith("Removed") or self._window is None:

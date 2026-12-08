@@ -169,8 +169,9 @@ ON_WORKIT: list[dict] = []
 # The company a Write names when the row has none: WorkIt's add by link needs one.
 UNKNOWN_COMPANY = "Unknown company"
 
-# The keychain item, under the Employer accounts' service, that lists the accounts WorkIt Auto Apply made (W11): no
-# site is named this (a site is a host), so it never reads as an account. Their passwords are the service's other items.
+# The name, in the secrets file's Employer accounts section (keychain.EMPLOYER_ACCOUNTS), of the list of the accounts
+# WorkIt Auto Apply made (W11): no site is named this (a site is a host), so it never reads as an account. Their
+# passwords are the section's other names. The file has no size limit an item, so the list has none (KAN-1005).
 ACCOUNT_LIST = "account list"
 
 
@@ -185,9 +186,10 @@ def keep_accounts(keychain, accounts: list[EmployerAccount]) -> None:
 
 
 class KeychainTracker(InMemoryTracker):
-    """WorkIt Auto Apply's Tracker (W11): no file. Its rows live in memory for the run (WorkIt's Applications
+    """WorkIt Auto Apply's Tracker (W11): no Tracker file. Its rows live in memory for the run (WorkIt's Applications
     Tracker is the record of where each application stands), and its Employer accounts, which must outlive a launch
-    so a job site's account is signed in to and never made again, live in the keychain beside their passwords."""
+    so a job site's account is signed in to and never made again, live in the secrets file beside their passwords
+    (`keychain`, a keychain.Secrets)."""
 
     def __init__(self, keychain):
         super().__init__()

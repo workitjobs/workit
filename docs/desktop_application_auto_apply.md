@@ -277,7 +277,7 @@ story. The privacy page says this in general terms (KAN-848).
 | What | Where |
 |---|---|
 | The data folder: Records, Traces, the Worker profiles, the seed, the local copy of the student's data | `~/Library/Application Support/WorkIt Auto Apply` (`%LOCALAPPDATA%` on Windows, not the roaming `%APPDATA%`: a Worker profile is a Chrome profile, which Chrome keeps there too; `~/.local/share` on Linux), from `platformdirs` (`home.APP_FOLDER`) |
-| The WorkIt session; Employer account passwords (passwords Apply makes for job-site accounts) | `keyring`: macOS Keychain, Windows Credential Manager, the Secret Service on Linux. The student chooses the job-site password in the Accounts tab (KAN-838), sees each account's with Show password, copies it with Copy password (D35), and can see and change them in Keychain Access |
+| The WorkIt session; Employer account passwords (passwords Apply makes for job-site accounts) | One encrypted file in the data folder (`secrets.bin`, AES-GCM), whose key is the app's one item in the system's keychain through `keyring`: macOS Keychain, Windows Credential Manager, the Secret Service on Linux (KAN-1005, 2026-12-07: an item per password made macOS ask about each when the signer changed, and Credential Manager's 2,560-byte limit failed the account list). Keychain Access shows only the key |
 | The Fill engine | Memory only, for one launch |
 
 WorkIt never holds a student's job-site passwords: a breach would expose
@@ -1110,7 +1110,7 @@ built 2026-11-14 except where a row below says what waits.
 
 | Module | macOS part today | Change |
 |---|---|---|
-| `keychain.py` | `security` | Built (KAN-838): `keyring` (Keychain on Mac, Credential Manager on Windows, the Secret Service on Linux) for every caller, `gmail.py` too; `brief.py` never called `security`. Items left in the Student build: Employer account passwords (`apply-ats`) and the WorkIt session (W5). One developer-only `security dump-keychain` stays in `cli._mac_keychain_sites`, the backfill of accounts made before KAN-592 |
+| `keychain.py` | `security` | Built (KAN-838): `keyring` (Keychain on Mac, Credential Manager on Windows, the Secret Service on Linux) for every caller, `gmail.py` too; `brief.py` never called `security`. In the Student build only the secrets file's key is left (KAN-1005): the Employer account passwords and the WorkIt session are in the file. One developer-only `security dump-keychain` stays in `cli._mac_keychain_sites`, the backfill of accounts made before KAN-592 |
 | `workit.py` | Session in `workit-login.json`; sign-in through Chrome's debugging port | Built (W5's sign-in, 2026-11-15): the refresh token in `keyring` (`apply-workit`), the access token in memory; sign-in in the default browser with a one-time code, pasted or through `workit-auto-apply://`: a checkout's window takes the link through a helper applet (`sign_in_link.py`, KAN-883), and the built app will claim it once W8 builds the bundle |
 | `notify.py` | `osascript` notifications, ntfy | Dropped: the window shows notices |
 | `schedule.py`, `cli.py` | `launchctl`, `~/Library/LaunchAgents` | Dropped |
@@ -1411,9 +1411,9 @@ as a Developer checkout's, in place of a Tracker in memory. So the
 Employer accounts outlive a launch (the Accounts tab shows them), a
 submitted job is found as already applied, and the student's own Submit
 from a held form is written to their Applications Tracker on WorkIt with
-the resume the form was given (KAN-544). Remove All My Data (`first_run.remove_all_data`) forgets each
-Employer account's keychain item (`apply-ats`, one per site) before the
-folder goes, and names any the keychain kept.
+the resume the form was given (KAN-544). Remove All My Data (`first_run.remove_all_data`) deletes the
+secrets file and its key in the keychain with the folder (KAN-1005), and
+names a key the keychain kept.
 
 Left from W5:
 - A tile added during a run (`--into`) reloads the page with
@@ -2154,8 +2154,8 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
       goes once the form has it, and no `sent/` copy is made. A form let go
       loses its files at once, and the app sweeps what a crash or an older
       version left as it opens. It keeps no `tracker.json`: its Employer
-      accounts are a keychain item beside their passwords. What stays: the
-      Worker Chrome profiles, the keychain, open forms' working files, and
+      accounts are in the secrets file beside their passwords (KAN-1005). What stays: the
+      Worker Chrome profiles, the secrets file and its key, open forms' working files, and
       caches with no personal data. Remove All My Data's button is red and
       asks first, listing what goes. Measured on the Fill engine's 25
       saved forms, a sent application is 2.4 KB at the median (4.1 KB with
@@ -2429,7 +2429,7 @@ lock, signals, the hosts' wrappers, the seed guide's words), and
 | Starting Chrome in the background | `open -g` | A process with no focus | A background process |
 | Keeping Workers behind | FocusKeeper | The OS (a flashing taskbar button) | The desktop's focus-stealing prevention |
 | Window | pywebview on WKWebView | pywebview on WebView2 | pywebview on GTK or Qt |
-| Secrets | `keyring` on Keychain | `keyring` on Credential Manager | `keyring` on the Secret Service (GNOME Keyring, KWallet) |
+| Secrets | The secrets file; its key through `keyring` on Keychain | The secrets file; its key through `keyring` on Credential Manager | The secrets file; its key through `keyring` on the Secret Service (GNOME Keyring, KWallet) |
 | Signing | Developer ID and notarization | A code-signing certificate, so SmartScreen doesn't warn | To decide with the package |
 | Updates | Sparkle | WinSparkle or similar | To decide with the package (an AppImage, a `.deb`, or both) |
 

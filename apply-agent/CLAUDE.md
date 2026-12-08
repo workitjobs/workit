@@ -171,7 +171,8 @@ has neither.
   screen automation only when the command can't do the job, and say why
   (`docs/apply-window.md`, "The window from a terminal").
   While the window is open it holds the browser profile and the WorkIt sign-in: a script that fills a form hits
-  `ProfileInUse`, and one that refreshes the WorkIt token can sign the window out (`LoginExpired`). Inspect with
+  `ProfileInUse`, and one that refreshes the WorkIt token from the same data folder can sign the window out
+  (`LoginExpired`; each data folder has its own login since KAN-1005). Inspect with
   `apply window ...`; quit the window before such a script.
 - **After a restart of the Mac:** run `uv run apply reopen` (`docs/restart-recovery.md`). It types
   into a sign-in only from the sign-in vault (`docs/sign-in.md`); Lisul signs in on each other "needs sign-in" tile.
@@ -230,7 +231,7 @@ this folder's `CLAUDE.md` for its area.
   build's Filler for a job system with no Filler of its own.
 - `docs/todo-tracker.md`: the developer-only application to-do tracker (`todos.py`, `todo_scan.py`, `apply app --todos`, `APPLY_DEV_TODOS`, the window's To-dos, `apply window todos`).
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
-- `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`, `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
+- `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`: the secrets file, its one key in the keychain through `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
 - `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_app.py`), changing what goes into the app, or launching and testing the built app.
 - `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt Auto Apply's window with no port (`apply app`, `app_window.py`), the website's pages in the window (`site_view.py`, D36), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
@@ -251,7 +252,12 @@ person's data is in one folder, `APPLY_HOME` (default `~/.config/apply/`):
 - the company briefs and stock answers;
 - a `policies.yaml` that overrides `policies.default.yaml` key by key.
 - the WorkIt login's lock (`workit-login.lock`); the login itself is in
-  the system's keychain (`apply-workit`, `docs/workit.md`).
+  the secrets file (`secrets.bin`, `docs/workit.md`).
+- the secrets file (`secrets.bin`, KAN-1005, `docs/sign-in.md`): the
+  WorkIt login, the job-site passwords and the vault's logins, encrypted.
+  Its key is the one item Apply keeps in the system's keychain, one per
+  data folder. A developer's own keys (Gmail, ntfy, Groq, Gemini, Claude)
+  stay keychain items of their own.
 - Apply's Tracker (`tracker.json`) and the writes that wait for WorkIt
   (`workit-queue.json`).
 - the tailored resumes that Apply gave to forms (`tailored/`, KAN-547).
@@ -265,8 +271,9 @@ standard place from `platformdirs` (D25); W5 makes it the Student build's
 
 **WorkIt Auto Apply keeps on the Mac only what can't leave it** (W11,
 2026-11-27, `src/apply/local_data.py`): the Worker Chrome profiles and
-their seed, the keychain (its WorkIt sign-in, each job-site account's
-password, and the list of those accounts, `tracker.ACCOUNT_LIST`), each
+their seed, the secrets file and its key in the keychain (its WorkIt
+sign-in, each job-site account's password, and the list of those accounts,
+`tracker.ACCOUNT_LIST`), each
 open form's working files while it is open (its Record, trace and dismissed
 flags; `open-forms.json`), small caches with no personal data, and the
 writes that wait for WorkIt. It writes no `tracker.json` (`KeychainTracker`:
@@ -282,7 +289,7 @@ once WorkIt has it, the application's files go (`local_data.forget`), and
 at once when the student lets a form go. `local_data.sweep` runs as the app
 opens: every application's files but an open form's, the profile's file
 copies, and an older version's `tracker.json`, its accounts moved into the
-keychain first; a sweep that fails (a keychain the student denied) never
+secrets file first; a sweep that fails (a keychain the student denied) never
 stops the window. **With no Tracker file and no Record past a submit, two
 things read elsewhere:** the already-applied check counts an applied write
 still waiting for WorkIt, so a submit made while WorkIt was down is never
@@ -613,9 +620,13 @@ left out of the app's build.
   `@pytest.mark.live_network("example.com")`. A program that a test starts
   other than Chrome (`curl`, `gh`) is not covered, so fake those.
 - **No test reaches the system's keychain** (KAN-838). `conftest.py` puts
-  keyring's null backend in place, so a `SystemKeychain` that a test gave
-  no backend reads nothing, and its save fails. Pass `InMemoryKeychain` or
-  a fake backend. Only `test_keychain_contract.py` with
+  keyring's null backend in place, so a `Secrets` or `SystemKeychain` that
+  a test gave no backend reads nothing, and its save fails. It sets
+  `PYTHON_KEYRING_BACKEND` to the null backend too, for the processes a
+  test starts: without it, `apply doctor` in a test moved a developer's
+  real WorkIt sign-in into a temp folder that pytest deleted (KAN-1005). Pass
+  `InMemoryKeychain`, or a `SecretsFile` in `tmp_path` with a fake backend.
+  Only `test_keychain_contract.py` with
   `APPLY_TEST_KEYCHAIN=1` touches the real one (`docs/sign-in.md`).
 - **No test reads a real model key.** A test that builds the hosted models
   (`ask_model.live_claude`) gives them stand-in keys in their environment

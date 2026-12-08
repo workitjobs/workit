@@ -452,9 +452,10 @@ docstring first.
   reason (`Bridge.status`).
 - Remove All My Data deletes the data folder only when `build.STUDENT`:
   in a Developer checkout it says the folder is the developer's. It
-  forgets each job-site password the keychain's account list names (and an
-  older version's `tracker.json`, still there), the list, and the password
-  chosen for new accounts first: once they go, nothing names them. Its
+  deletes the secrets file and its key in the keychain (KAN-1005): the
+  file holds the job-site passwords, their list, the password chosen for
+  new accounts and the WorkIt sign-in. A key the keychain won't delete is
+  named in what it says; without the file it opens nothing. Its
   button is red, and one press only opens a confirmation that lists what
   goes (the Worker windows and their sign-ins, the job-site passwords, the
   WorkIt sign-in, any open form) with Remove Everything and Cancel.

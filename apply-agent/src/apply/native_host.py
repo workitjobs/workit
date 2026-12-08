@@ -146,10 +146,10 @@ def adopt(sites: Iterable[str], tracker, login: str, today: date) -> list[str]:
 
 
 def main() -> None:
-    from apply.keychain import SystemKeychain
+    from apply.keychain import Secrets
     from apply.tracker import FileTracker
 
-    serve(sys.argv[1:], sys.stdin.buffer, sys.stdout.buffer, FileTracker(), SystemKeychain())
+    serve(sys.argv[1:], sys.stdin.buffer, sys.stdout.buffer, FileTracker(), Secrets())
 
 
 if __name__ == "__main__":

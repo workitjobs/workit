@@ -325,14 +325,14 @@ def test_the_student_builds_tracker_outlives_a_launch_and_writes_workit(student_
     removes) were lost at each launch, and the student's own Submit never reached their Applications Tracker."""
 def test_the_student_builds_tracker_outlives_a_launch_and_writes_workit(student_build, monkeypatch):
     """Fault: the Student build's Employer accounts (and the passwords Remove All My Data removes) were lost at each
-    launch, it kept a Tracker file (W11: only the keychain holds them), or the student's own Submit never reached
+    launch, it kept a Tracker file (W11: only the secrets file holds them), or the student's own Submit never reached
     their Applications Tracker."""
     from apply.home import HOME
     from apply.keychain import InMemoryKeychain
     from apply.tracker import TRACKER, EmployerAccount, WorkItTracker
 
     keychain = InMemoryKeychain()
-    monkeypatch.setattr(student, "SystemKeychain", lambda: keychain)
+    monkeypatch.setattr(student, "Secrets", lambda: keychain)
     applicant = profile.ApplicantProfile.load(HOME / "applicant-profile.yaml")
     account = EmployerAccount("Acme", "acme.wd1.myworkdayjobs.com", "test.person@example.com", date(2026, 11, 15))
     first = student.adapters(applicant, AnswerBank())
