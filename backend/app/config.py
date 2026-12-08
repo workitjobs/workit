@@ -144,13 +144,15 @@ class Settings(BaseSettings):
 
     # WorkIt Auto Apply's developers (D5): emails or account ids, comma-separated, whose Developer checkout
     # fetches each kind's prompt from POST /apply-app/prompt to run on their own `claude -p` (`apply app
-    # --max-plan`). Not WORKIT_ADMINS: being on that list opens the admin pages, and since 2026-11-28 a
-    # developer joins it for nothing else. Unset, no one gets a prompt.
+    # --max-plan`), and who has no Usage cap on the Model route (KAN-1048): their tokens are counted all the
+    # same, and their app reads 0 used. Not
+    # WORKIT_ADMINS: being on that list opens the admin pages, and since 2026-11-28 a developer joins it for
+    # nothing else. Unset, no one gets a prompt and everyone has the cap.
     desktop_app_developers: str = ""
 
     @property
     def developers(self) -> list[str]:
-        '''DESKTOP_APP_DEVELOPERS parsed (routers/apply_app.py's /prompt).'''
+        '''DESKTOP_APP_DEVELOPERS parsed (routers/apply_app.py's /prompt and Usage cap).'''
         return _entries(self.desktop_app_developers)
 
     # What a model's tokens cost on a paid plan (KAN-953), for the admins' Resume Reading page: JSON,
