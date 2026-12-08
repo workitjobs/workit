@@ -230,7 +230,7 @@ def _looks(monkeypatch, keychain, looks: list[dict], accounts_kwargs=None) -> tu
     monkeypatch.setattr(account_pages.AccountPages, "_click", click)
     monkeypatch.setattr(captcha, "carried", lambda page: False)
     accounts = Accounts(keychain, None, type("Clock", (), {"now": lambda _: NOW})(), EMAIL, "Acme",
-                        run=SignIns(), **(accounts_kwargs or {}))
+                        **{"run": SignIns(), **(accounts_kwargs or {})})
     pages = account_pages.AccountPages(accounts, {})
     try:
         for said in looks:
@@ -262,6 +262,25 @@ def test_a_look_that_sees_no_words_yet_leaves_the_sign_in_to_the_next_look(monke
 
     assert got == sent
     assert (said in handoff) if said else not handoff, handoff
+
+
+@pytest.mark.parametrize("error", ["Email in use", "Password must be 8 to 12 characters"])
+def test_a_create_account_page_that_refuses_a_password_apply_had_keeps_it(monkeypatch, error):
+    """Fault (round 5 of KAN-1005's review): Claude read a listed site's page as a create-account page, Apply typed
+    the password it had there, and the site's refusal forgot that password, which no one else knows."""
+    from datetime import date
+
+    from apply.accounts import SignIns
+
+    keychain = InMemoryKeychain({SITE: "Kept-Pa55word!"})
+    listed = [EmployerAccount("Acme", SITE, "old@school.edu", date(2026, 9, 1))]
+    page = {"account_page": "sign_up", "account_button": "Create Account"}
+
+    got, handoff = _looks(monkeypatch, keychain, [page, {**page, "account_error": error}],
+                          {"run": SignIns(lambda: listed)})
+
+    assert keychain.password(SITE) == "Kept-Pa55word!"
+    assert got == 1 and f"Apply has an account at {SITE}" in handoff
 
 
 def test_an_account_lisul_made_himself_that_keychain_has_no_password_for_is_a_handoff():

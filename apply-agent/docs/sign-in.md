@@ -579,8 +579,17 @@ call.
   clear it. Workday types the account's email. Claude fill is told the
   profile's email (`told()`), so before it clicks, Apply puts the
   account's email in each box that holds the profile's
-  (`AccountPages._type_login`). No such box is a Handoff, and nothing
-  is marked. A new account takes the profile's email now.
+  (`AccountPages._type_login`), on a sign-in page only. No such box is
+  a Handoff, and nothing is marked. A new account takes the profile's
+  email now.
+- **A refused create-account page keeps a password Apply already had**
+  (`AccountPages._check`, round 5 of the review). Claude may read a
+  listed site's page as a create-account page (an apply button that
+  opens Create Account first), and Apply types the password it has
+  there. A refusal then is a Handoff that keeps that password. Only a
+  refused new account forgets its password (`Accounts.refused`): no
+  account has it. Before, any refusal forgot it, and with it the only
+  copy of a random password no one else knows.
 - **The Handoffs say where to look** (`accounts.said`): in the Student
   build a sign-in that failed points to Settings, Job-site accounts, and
   no message names `uv run keyring` or a Keychain item. A Developer

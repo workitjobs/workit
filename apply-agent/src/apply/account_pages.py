@@ -181,9 +181,13 @@ class AccountPages:
                 raise refused
             return True
         if clicked.page == "sign_up" and kind == "sign_up":
+            why = f"the site said: {error}" if error else "its create-account page came back"
+            if not clicked.new:  # Apply typed the password it has there: kept, since no one else knows it (round 5
+                raise Handoff(f"{NEEDS_SIGN_IN}Apply has an account at {site}, and its create-account page came back "
+                              f"({why}). Sign in yourself.")  # of KAN-1005's review: refused() forgot it)
             if ALREADY.search(error):
                 raise Handoff(said(NO_PASSWORD, site=site, login=self._accounts.login))
-            raise self._accounts.refused(site, f"the site said: {error}" if error else "its create-account page came back")
+            raise self._accounts.refused(site, why)
         if clicked.page == "code" and kind == "code":
             raise Handoff(f"{site} refused the code from Gmail ({error or 'its code page came back'}): sign in yourself.")
         if clicked.new:
@@ -201,7 +205,7 @@ class AccountPages:
         new = password is None
         if new:
             password = self._accounts.new_password(site)  # in Keychain before the button is clicked
-        elif (login := self._accounts.login_at(site)) != self._accounts.login:
+        elif kind == "sign_in" and (login := self._accounts.login_at(site)) != self._accounts.login:
             self._type_login(page, site, login)
         boxes = [box for box in page.locator("input[type=password]").all() if box.is_visible()]
         if not boxes:
