@@ -70,7 +70,10 @@ SIGN_IN_FAILED = "Sign-in failed at {site}: {why}"
 # KAN-1005's review: read as a lock, a wrong password was tried again at every Posting). Then words that the password
 # is wrong, then a wait the site asks for ("too many attempts, try again later") with no such words.
 LOCKED = re.compile(r"\b(?:account|is|been|was|now|temporarily) locked\b|\blocked out\b", re.IGNORECASE)
-WARNING = re.compile(r"\b(?:will|before|until|if|left|remaining)\b", re.IGNORECASE)
+# A warning's own phrase, never one word of it: "locked until 10:45" and "locked and will unlock in 30 minutes" are
+# locks (round 5 of KAN-1005's review: read as warnings, each run tried a locked account 3 times).
+WARNING = re.compile(r"\b(?:will|would|may|could) (?:be |get )?locked?\b|\bbefore (?:your |the )?account\b|"
+                     r"\b(?:attempts?|tries) (?:left|remaining)\b", re.IGNORECASE)
 WAIT = re.compile(r"\btoo many\b|\btry again (?:later|in \d)", re.IGNORECASE)
 WRONG = re.compile(r"\b(?:wrong|incorrect|invalid|not valid|not correct|(?:did|does|do)(?: not|n['’]t) match|"
                    r"not recognized|unrecognized)\b", re.IGNORECASE)

@@ -178,6 +178,12 @@ def test_a_sign_in_handoff_tells_each_build_where_its_passwords_are(monkeypatch,
     ("Account locked: too many invalid password attempts.", 1, "kept"),  # maybe the student's own tries
     ("Your account has been locked after 5 incorrect password attempts.", 1, "kept"),
     ("Your account is locked. It will unlock in 30 minutes.", 1, "kept"),  # the warning words are in another sentence
+    # Round 5 of KAN-1005's review: each was read as a warning, so a locked account was tried 3 times a run.
+    ("Your account is locked and will unlock in 30 minutes", 1, "kept"),
+    ("Your account is locked until 10:45 AM.", 1, "kept"),
+    ("Your account has been locked until you reset your password.", 1, "kept"),
+    ("Your account is locked. You have 0 attempts remaining.", 1, "kept"),
+    ("You have 2 tries remaining before your account is locked.", 1, "again"),  # a warning, with no wrong password
     ("Too many sign-in attempts. Please try again later.", 1, "kept"),
     ("", 1, "again"),  # its sign-in page came back: a slow page, a bot check
     ("", 2, "again"),

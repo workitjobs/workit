@@ -537,10 +537,11 @@ call.
     "account locked", "has been locked", "locked out") is a Handoff with
     the password kept. A lock may follow the student's own tries with
     the right password, so it is read before a wrong password. A sentence
-    that warns of a lock (`accounts.WARNING`: "will", "before", "left":
-    "2 tries left before your account is locked") is no lock (round 4 of
-    the review: read as one, a wrong password was tried at every
-    Posting);
+    that warns of a lock (`accounts.WARNING`, a phrase: "will be
+    locked", "before your account", "2 tries left") is no lock. Read as
+    one, a wrong password was tried at every Posting (round 4 of the
+    review). One word of a warning is not enough: "locked until 10:45"
+    and "locked and will unlock in 30 minutes" are locks (round 5);
   - words that the password is wrong (`accounts.WRONG` with "password" or
     "credentials": "Wrong email address or password", "Invalid
     credentials") are a failed sign-in, as above;
