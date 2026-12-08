@@ -1,6 +1,6 @@
 /*
  * The Auto Apply page. Every line is a product claim, checked against auto
- * apply as built (auto-apply/architecture.md, autofiller_extension/CLAUDE.md):
+ * apply as built (autofiller_extension/CLAUDE.md):
  * the student queues jobs; the extension fills up to five applications at
  * once, each in its own tab, from the profile, the bank and the saved
  * answers; it attaches the default resume, which the student can change in

@@ -557,8 +557,7 @@ covers a tab the extension opened.
 
 ## Batch apply (KAN-370): five tabs at once, in Ready and Needs you groups
 
-`src/background/batch.js` replaced KAN-305's one-tab runner
-(`auto-apply/architecture.md`, "Batch apply"). The Auto Apply page's Start,
+`src/background/batch.js` replaced KAN-305's one-tab runner. The Auto Apply page's Start,
 and a job card's Auto Apply once it queues the job, send `run/open` over
 `externally_connectable`; the batch opens the queued applications, each in
 its own background tab in the window that asked, **at most `WINDOW` (5)
@@ -889,7 +888,7 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   elsewhere (the self-identification fill's, under load). Test:
   `test/submit.extension.spec.ts` ("leaves their focus where they put it").
 - **A batch tab's essays come from the student's own Claude** (KAN-377;
-  `auto-apply/architecture.md` 14.6), as on any tab (KAN-470). The tab sends the questions its Plan needs written, and every
+  `../backend/CLAUDE.md`, "The connector"), as on any tab (KAN-470). The tab sends the questions its Plan needs written, and every
   one-off draft but a file (KAN-369): a choice whose options were read goes
   with `kind` "choice"/"choices" and its `options`, which the connector
   shows Claude and takes only, and a "choices" answer joins its options
@@ -1413,16 +1412,6 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   can open a real posting in a batch tab with the fake student's profile
   and read what the form shows. It never submits; never commit one that
   runs in CI. This is how Stripe's form-less link was found.
-- **Live rehearsals** (KAN-324): `test/live/rehearse.live.ts` runs batches
-  of 5 real postings through `run/open` picks, against the local WorkIt API
-  of `../auto-apply/rehearsals/stack/serve.py` (a Docker Postgres, a dummy
-  test student, no Supabase), and records each tab's state, panel rows,
-  fill report and every non-GET request a page sent (the proof no submit
-  went out). `test/live/panel.live.ts` does the same from the panel for a
-  posting a batch can't open. Run by hand with `-c live/live.config.ts`;
-  `*.live.ts` matches no CI project. A Workday tab stays needs_you while it
-  walks its steps, so a tab counts as settled only once its state and panel
-  stay still. Results: `../auto-apply/rehearsals/`.
 - **Tests** (`test/batch.extension.spec.ts`; KAN-373's resume, Skip,
   Workday slot and sign-in in `test/batch-sessions.extension.spec.ts`,
   with fake Workday tenants and sign-in pages in `fake-job-systems.ts`;

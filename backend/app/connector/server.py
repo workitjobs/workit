@@ -2,8 +2,8 @@
 The connector (KAN-377): WorkIt's remote MCP server, which a student adds to
 their own Claude. It runs inside this API on the official MCP Python SDK
 (MCPServer, Streamable HTTP), at <api>/mcp, with WorkIt as its own OAuth
-authorization server (app/connector/oauth.py). auto-apply/architecture.md,
-14, has the design.
+authorization server (app/connector/oauth.py). backend/CLAUDE.md, "The
+connector", has the design.
 
 Stateless, JSON answers: each call is one HTTP request with no session kept
 in memory, so it works on a serverless function and across containers.

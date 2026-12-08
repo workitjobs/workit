@@ -549,9 +549,14 @@ Find files with a directory listing; these are the rules for where code goes.
   take a session; its routes still go in `app/routers/`. Its `NotFound`
   and `WrongStage` (`stages.py`, also `pipeline.NotFound`) answer 404 and
   409 from one handler each in
-  `app/main.py`: a route lets them through rather than catching them. Read
-  `../auto-apply/architecture.md`, "The function layers", before adding one:
-  a layer-2 step that skips a layer-1 check lets any caller skip it. Its
+  `app/main.py`: a route lets them through rather than catching them.
+  **The layers' rules, before adding a step:** layer 1 does one thing,
+  checks no ownership and never commits; layer 2 is one function per step
+  a caller can ask for, safe to call alone: it checks the stage it needs
+  first (`stages.py`) and owns its transaction; layer 3 (a route, or a
+  connector tool) checks who asks and calls exactly one layer-2 step,
+  never two. A layer-2 step that skips a layer-1 check lets any caller
+  skip it, since every route is public to any client with a token. Its
   resume step (`prepare_resume`) keeps the file through
   `services/sent_resumes.py`, never Storage or the renderer itself, so a
   resume auto apply sends is a sent resume under Apply's rules (the repeat
@@ -994,7 +999,7 @@ Find files with a directory listing; these are the rules for where code goes.
   tools (their Claude reads the samples and saves the card). A card needs
   a sample, from either writer. Tests: `tests/test_writing_samples.py`.
 - **The connector is an MCP server inside this API** (`app/connector/`,
-  KAN-377; `../auto-apply/architecture.md` 14.6): the official MCP SDK at
+  KAN-377): the official MCP SDK at
   `/mcp`, with WorkIt as its own OAuth server (`connector/oauth.py`; the
   SDK's endpoints at the root, `/authorize`, `/token`, `/register`,
   `/revoke`, `/.well-known/...`, added path by path, never a catch-all

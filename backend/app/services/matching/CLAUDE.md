@@ -355,7 +355,7 @@ raises `EmptyBank`, which the route answers as a 404.
   scored list in `kept.BEST_MATCH` (Candidates, above); every other caller
   scores fresh.
 - **`min_match` (0–100, default 0)** drops jobs scored below it. Auto apply
-  asks for 74 (`auto-apply/architecture.md`, "Match (built)"). It moves with the
+  asks for 74 (`app/auto_apply/pipeline.py`, `MIN_MATCH`). It moves with the
   weights and the curve: retune it when they change.
 
 ## Still open

@@ -542,8 +542,7 @@ before, and a shorter PR run not yet taken up are in
 `workflows/job-alerts.yml` **no longer carries the real daily schedule.**
 The digest (every opted-in applicant's best new matches, scored by the
 same `fetch_recommended` + `pick_batch` auto apply's own batch uses,
-`auto-apply/architecture.md`'s "Match (built)"/"The batch";
-`backend/app/services/job_alerts.py`) now sends through AWS SES
+`backend/app/auto_apply/rules.py`; `backend/app/services/job_alerts.py`) now sends through AWS SES
 (`backend/app/services/email.py`), authenticated by the sending EC2
 instance's IAM role — a role's credentials never leave that instance, so
 GitHub's runners structurally cannot send the real mail anymore. The live

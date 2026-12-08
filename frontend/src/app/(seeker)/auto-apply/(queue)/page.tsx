@@ -22,9 +22,8 @@ export const metadata: Metadata = {
 };
 
 /**
- * /auto-apply — where the seeker sets up applying in bulk (KAN-223). The
- * pipeline it grows into is `auto-apply/architecture.md` at the repo root:
- * match, pick the resume, fill the form with the extension, record.
+ * /auto-apply — where the seeker sets up applying in bulk (KAN-223): match,
+ * pick the resume, fill the form with the extension, record.
  *
  * It is the Queue tab, the first of Auto Apply's four (../layout.tsx,
  * which draws the frame and the tabs; this page draws neither).
@@ -75,7 +74,7 @@ export const metadata: Metadata = {
  *
  * WHICH RESUME A QUEUED JOB GETS: the student's pick for it (Up Next's
  * picker, kept as the sent resume the application names, `sent_resume`),
- * else the run's own rule, `pick_resume` (architecture.md, 11.3): the built
+ * else the run's own rule, `pick_resume` (backend/app/auto_apply/queries.py): the built
  * resume tailored to that job posting, else the default resume (built or
  * uploaded), else none (`ruleFor`). The rule is worked out here from the
  * two resume lists, for display only; the run decides when it fills the

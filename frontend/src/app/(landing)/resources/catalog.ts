@@ -13,7 +13,7 @@ import { faqs } from "../data";
  * ComingSoonPage (coming-soon.tsx) with this copy. When a real page lands,
  * it replaces the route file and the item drops `soon`. Every line here is
  * a claim. MCP docs has its page (KAN-383): the connector for Claude
- * (auto-apply/architecture.md, 14.6); Help Center and Blog are still soon.
+ * (backend/CLAUDE.md, "The connector"); Help Center and Blog are still soon.
  */
 export type ResourceSlug = "mcp" | "help" | "blog";
 
