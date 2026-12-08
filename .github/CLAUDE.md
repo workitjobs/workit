@@ -599,6 +599,10 @@ skipped and logged as such.
   purge → Run workflow, or `gh workflow run retention-purge.yml`) is always
   a dry run: it logs what it would delete and deletes nothing.
 - **Secret:** `API_DATABASE_URL`, passed as `DATABASE_URL`, the one the scrape already uses.
+  `API_DESKTOP_APP_DEVELOPERS`, passed as `DESKTOP_APP_DEVELOPERS`: the
+  developers whose Model route counts the purge keeps (KAN-1048). Missing,
+  the purge keeps no one's, which is what the privacy policy says of a
+  student.
 - **A failed scheduled run opens an issue** titled "Retention purge failed"
   (or comments on the open one) with the run's link, so the team is told.
   Close it once fixed. GitHub also emails whoever last edited the cron line.

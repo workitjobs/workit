@@ -424,7 +424,17 @@ Find files with a directory listing; these are the rules for where code goes.
   Sonnet and Opus calls on the large one). It counts tokens a day (UTC)
   in `model_usage` (`queries/model_usage.py`), not uses in
   `services/usage.py`, against `APPLY_APP_DAILY_TOKENS`, and calls a
-  minute against `APPLY_APP_CALLS_PER_MINUTE`. It commits before the
+  minute against `APPLY_APP_CALLS_PER_MINUTE`. **A developer
+  (`DESKTOP_APP_DEVELOPERS`) has no Usage cap** (KAN-1048): their tokens
+  are counted in `model_usage` as everyone's are, so the team can see what
+  developers spend, but the cap never refuses them, and `_usage` tells
+  their app 0 used, since their real count would make the app warn that
+  WorkIt AI is off while it answers. The retention purge keeps their
+  `model_usage` rows past 90 days (`services/retention.py`'s
+  `keep_developers`; the privacy policy says so), so the workflow passes
+  it the list. The per-minute limit still holds. No cap means they share
+  the providers' free tiers with every student (D6), so an uncapped test
+  loop can use up the day for everyone. It commits before the
   model call, so no connection is held while the model writes, and adds
   the tokens after, a failed call's too. It never logs a prompt or an
   answer. It passes the seam the student's identity without the name
@@ -2178,7 +2188,8 @@ go then. A change needs to work on Cloudflare only.
   `AI_*` usage limits are optional (defaults in `app/config.py`).
   `WORKIT_ADMINS` names who reads fill reports; unset, no one can.
   `DESKTOP_APP_DEVELOPERS` names who gets WorkIt Auto Apply's prompts
-  (`/apply-app/prompt`); unset, no one does.
+  (`/apply-app/prompt`) and who has no Usage cap (KAN-1048); unset, no one
+  does.
   `TURNSTILE_SECRET_KEY` turns on signup's CAPTCHA check, and goes in only
   with the web build's `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: without the site
   key the form sends no token, and every signup answers 400. Neither was

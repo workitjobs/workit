@@ -5,6 +5,12 @@ How long WorkIt keeps each kind of data, and the purge that enforces it
 reads it, and the privacy policy's retention section quotes the same
 numbers (KAN-474). Change a period here and in the policy together.
 
+A rule can keep the rows of WorkIt's own developers (keep_developers,
+KAN-1048): the accounts on DESKTOP_APP_DEVELOPERS, matched as deps.listed
+matches them, by sign-in email or account id. The purge reads the list from
+its own environment, so the workflow passes it; with no list it keeps no
+one's rows.
+
 The purge logs and returns how many rows it deleted per table, never their
 contents. A table that does not exist yet is skipped, so a rule can be set
 before its table ships (fill_events, KAN-476).
@@ -16,6 +22,8 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -26,6 +34,9 @@ class Rule:
     # Extra SQL condition a row must also meet to be deleted.
     where: str | None = None
     date: bool = False
+    # The column naming the row's account: rows of an account on
+    # DESKTOP_APP_DEVELOPERS are never deleted (KAN-1048).
+    keep_developers: str | None = None
 
 
 RETENTION: tuple[Rule, ...] = (
@@ -43,8 +54,10 @@ RETENTION: tuple[Rule, ...] = (
     # daily caps, as the AI counters do: 30 days.
     Rule("daily_counts", "day", 30, date=True),
     # The Model route's daily counts (KAN-723) only enforce the Usage cap;
-    # 90 days of them show how use grows (W13).
-    Rule("model_usage", "day", 90, date=True),
+    # 90 days of them show how use grows (W13). A developer's are kept: they
+    # have no cap, and their counts show what the team's testing spends of
+    # the providers' free tiers (KAN-1048; the policy says so).
+    Rule("model_usage", "day", 90, date=True, keep_developers="applicant_id"),
     # The desktop app's one-time sign-in codes (KAN-723) live 5 minutes, and
     # each new sign-in deletes those over an hour old; this catches the rest.
     Rule("app_sign_ins", "created_at", 1),
@@ -82,6 +95,12 @@ def _condition(rule: Rule) -> str:
     condition = f"{rule.column} < :cutoff"
     if rule.where:
         condition += f" AND ({rule.where})"
+    if rule.keep_developers:
+        condition += (
+            " AND NOT EXISTS (SELECT 1 FROM applicant_profiles p"
+            f" WHERE p.id = {rule.table}.{rule.keep_developers}"
+            " AND (lower(p.email) = ANY(:developers) OR p.id::text = ANY(:developers)))"
+        )
     return condition
 
 
@@ -103,7 +122,9 @@ async def purge(
         if not exists:
             counts[rule.table] = None
             continue
-        params = {"cutoff": _cutoff(rule, now)}
+        params: dict = {"cutoff": _cutoff(rule, now)}
+        if rule.keep_developers:
+            params["developers"] = get_settings().developers
         if dry_run:
             sql = f"SELECT count(*) FROM {rule.table} WHERE {_condition(rule)}"
             counts[rule.table] = await db.scalar(text(sql), params)
