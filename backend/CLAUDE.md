@@ -429,7 +429,10 @@ Find files with a directory listing; these are the rules for where code goes.
   are counted in `model_usage` as everyone's are, so the team can see what
   developers spend, but the cap never refuses them, and `_usage` tells
   their app 0 used, since their real count would make the app warn that
-  WorkIt AI is off while it answers. The per-minute limit still holds. No cap means they share
+  WorkIt AI is off while it answers. The retention purge keeps their
+  `model_usage` rows past 90 days (`services/retention.py`'s
+  `keep_developers`; the privacy policy says so), so the workflow passes
+  it the list. The per-minute limit still holds. No cap means they share
   the providers' free tiers with every student (D6), so an uncapped test
   loop can use up the day for everyone. It commits before the
   model call, so no connection is held while the model writes, and adds

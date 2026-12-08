@@ -204,7 +204,8 @@ developer part (`build.DEVELOPER`).
 - **A developer has no Usage cap** (KAN-1048): the Model route counts
   their tokens in `model_usage` as it counts a student's, so the team can
   see what developers spend, but never refuses them at the cap, and their
-  app reads 0% used. The per-minute limit still holds. To
+  app reads 0% used. The retention purge keeps those counts past its 90
+  days (the privacy policy says so). The per-minute limit still holds. To
   test the cap itself (its warning, a form filled with WorkIt AI off), sign
   in with the shared test account, which is not on the list. Their use comes out of
   the same free tiers as every student's (D6).
