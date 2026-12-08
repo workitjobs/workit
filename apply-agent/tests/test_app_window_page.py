@@ -1461,10 +1461,10 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
 
 def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again(monkeypatch):
     """Fault: a run that starts or ends sends a student back to the first filters, with their picks and hidden jobs gone,
-    or reads their list again and shows only its first page; or an order switched back to reads its list again. Or,
-    after a run, a kept list shows the jobs the run applied to as new, even for a moment, or shows at all when WorkIt's
-    stages, which tell those jobs, can't be read; or the kept filters wait for that read too, and go back over what the
-    student typed meanwhile."""
+    or reads their list again; or an order switched back to reads its list again. Or a list kept, here or in the Bridge,
+    keeps every page loaded where it keeps its first. Or, after a run, a kept list shows the jobs the run applied to as
+    new, even for a moment, or shows at all when WorkIt's stages, which tell those jobs, can't be read; or the kept
+    filters wait for that read too, and go back over what the student typed meanwhile."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -1529,15 +1529,15 @@ def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again
         assert page.is_visible("text=1 job ready") and not page.is_visible("[data-job=j2]")
         page.click("text=Load More Jobs")
         page.wait_for_selector("[data-job=j51]", timeout=5000)
-        # Each order keeps its own list: back to Newest, its pages show with no read.
+        # Each order keeps its own list, its first page: back to Newest, that shows with no read.
         order(page, "Newest", "Best Match")
         read(page, 3)
         assert asked[-1][1] == "match"
         order(page, "Best Match", "Newest")
         no_read(page, 3)
-        assert page.is_visible("[data-job=j51]")
+        assert page.is_visible("[data-job=j49]") and not page.is_visible("[data-job=j51]")
         page.close()
-        # A run ended: the window's page loads again, and both lists come back from the Bridge, every page of them. The
+        # A run ended: the window's page loads again, and both lists come back from the Bridge, each its first page. The
         # run applied to j5, which WorkIt has, and to j7, whose record still waits for it. Neither shows, even for a
         # moment: the lists wait for this page's read of WorkIt's stages.
         answers["stages"] = {"j5": "applied"}
@@ -1550,8 +1550,8 @@ def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again
         page.wait_for_timeout(300)  # the list, were it shown before the stages
         assert page.locator("[data-job]").count() == 0
         page.evaluate("land()")
-        page.wait_for_selector("[data-job=j51]", timeout=5000)
-        assert page.locator("[data-job]").count() == 49 and not page.is_visible("[data-job=j5]")  # 52, less j2, j5, j7
+        page.wait_for_selector("[data-job=j49]", timeout=5000)
+        assert page.locator("[data-job]").count() == 47 and not page.is_visible("[data-job=j5]")  # 50, less j2, j5, j7
         assert not page.is_visible("[data-job=j7]") and page.is_visible("text=1 job ready")
         no_read(page, 3)
         order(page, "Newest", "Best Match")

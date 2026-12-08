@@ -241,10 +241,12 @@ export const FRESH_FOR = 60 * 60_000;
 export const LISTS = 6;
 
 // The kept lists with `list` put in under `key`, newest last, or with `key` taken out when `list` is null: LISTS at most,
-// the oldest going first.
+// the oldest going first. Each keeps its first page only, which Load More goes on from: every page a student loaded,
+// in six lists of 500 jobs, was 4 MB here and 8 MB in the Bridge (2026-12-08); six first pages are a tenth of that.
+// The list shown keeps every page while this page lives (find.tsx's kept.list).
 export function keptLists(lists: Map<string, List>, key: string, list: List | null): Map<string, List> {
   const next = new Map([...lists].filter(([at]) => at !== key));
-  if (list) next.set(key, list);
+  if (list) next.set(key, list.jobs.length > PAGE ? { ...list, jobs: list.jobs.slice(0, PAGE), next: PAGE, more: true } : list);
   return new Map([...next].slice(-LISTS));
 }
 

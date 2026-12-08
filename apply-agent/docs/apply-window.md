@@ -1305,21 +1305,27 @@ for a student, not from `dashboard_page.py`.
     company account's 403 is an error with Try Again, never an empty list,
     in words with no route or status in them.
   - **The last six lists are kept** in memory (`kept` in `find.tsx`), each
-    by its name (`listKey`) with every page it loaded, beside the filters,
-    order, picks and hidden jobs, so coming back from another page, or to
-    an order or filters used before, shows the list as it was with no read
-    (2026-12-07, KAN-1001: one list was kept, and Best Match to Newest and
-    back read Best Match again). Six (`LISTS`, `keptLists`) holds both
-    orders under a few filters; the oldest goes first, so they don't grow
-    with each filter tried. Each ages after 60 minutes (`FRESH_FOR`, the
+    by its name (`listKey`), beside the filters, order, picks and hidden
+    jobs, so coming back from another page, or to an order or filters used
+    before, shows the list with no read (2026-12-07, KAN-1001: one list was
+    kept, and Best Match to Newest and back read Best Match again). Six
+    (`LISTS`, `keptLists`) holds both orders under a few filters; the
+    oldest goes first, so they don't grow with each filter tried. **A kept
+    list holds its first page only** (50 jobs, `PAGE`), and Load More goes
+    on from there (2026-12-08): six lists of 500 jobs, every page loaded,
+    measured 4 MB in the page and 8 MB in the Bridge, with 500 real
+    WorkIt rows; six first pages are a tenth of that. The list shown keeps
+    every page loaded while the window's page lives, so the student who
+    comes back from another tab sees all of it; one switched away from, or
+    brought back after a run, shows its first page. Each ages after 60 minutes (`FRESH_FOR`, the
     website's `LIST_FRESH_FOR`: the two change together), checked as the
     student comes back or changes a filter, since jobs close. **A run that
     starts or ends loads the window's page again** (`Bridge.show_board`),
     so the Bridge keeps all of it in memory, till another sign-in:
     `keep_find` the filters, order, picks and hidden jobs, `keep_list` each
-    list as it is read or a page is added (as many, `FIND_LISTS`), and
+    list's first page as it is read (as many, `FIND_LISTS`), and
     `find_kept` hands both to the new page. Until then the new page read
-    the list again and showed only its first page. **A kept list was read
+    the list again. **A kept list was read
     before the run that just ended**, so it still holds the jobs that run
     applied to, and the idle board after a run lists none of them. So the
     new page shows the lists only after its first read of WorkIt's stages

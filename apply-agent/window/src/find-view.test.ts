@@ -55,8 +55,9 @@ test("the same order and filters are the same list", () => {
 });
 
 // Fault: the lists kept grow with each filter tried, the one just read is the first to go, a list put back keeps its old
-// place and goes early, a list taken out stays, or one an hour old is shown with closed jobs in it.
-test("the last LISTS lists read are kept, the oldest going first, and each for an hour", () => {
+// place and goes early, a list taken out stays, or one an hour old is shown with closed jobs in it. Or a list keeps every
+// page loaded, or its Load More goes on from where the pages it dropped ended, or offers none.
+test("the last LISTS lists read are kept, each its first page, the oldest going first, and each for an hour", () => {
   let lists = new Map<string, List>();
   for (let n = 0; n <= LISTS; n++) lists = keptLists(lists, `k${n}`, list([`j${n}`]));
   assert.deepEqual([...lists.keys()], Array.from({ length: LISTS }, (_, n) => `k${n + 1}`));
@@ -64,6 +65,9 @@ test("the last LISTS lists read are kept, the oldest going first, and each for a
   assert.deepEqual([...lists.keys()].at(-1), "k1");
   assert.deepEqual(lists.get("k1")!.jobs.map((j) => j.id), ["j1", "j9"]);
   assert.ok(!keptLists(lists, "k2", null).has("k2"));
+  const ids = Array.from({ length: 3 * PAGE }, (_, n) => `j${n}`);
+  const first = keptLists(lists, "k3", list(ids, { next: 3 * PAGE + 2, more: false, at: 7 })).get("k3")!;
+  assert.deepEqual(first, list(ids.slice(0, PAGE), { at: 7 }));
   assert.equal(freshList(list([], { at: 1000 }), 1000 + FRESH_FOR - 1)?.at, 1000);
   assert.equal(freshList(list([], { at: 1000 }), 1000 + FRESH_FOR), null);
   assert.equal(freshList(undefined), null);

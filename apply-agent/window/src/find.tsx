@@ -15,9 +15,10 @@ import { jobKey, notStarted, STARTING_WAIT, type View, chromeMissing } from "./v
 import { said } from "./words.ts";
 
 // What Find jobs last showed: coming back finds the same list, every page of it until it is FRESH_FOR old, with the
-// picks made and the jobs hidden. `lists` keeps the last LISTS lists read, each by its key, so going back to an order or
-// a filter shows its list with no read. A run that starts or ends loads the window's page again
-// (app_window.Bridge.show_board), so the Bridge keeps all of this over that (keep_find, keep_list, find_kept).
+// picks made and the jobs hidden. `lists` keeps the last LISTS lists read, each by its key and its first page only, so
+// going back to an order or a filter shows its list with no read. A run that starts or ends loads the window's page
+// again (app_window.Bridge.show_board), so the Bridge keeps all of this over that (keep_find, keep_list, find_kept):
+// the list shown then comes back as its first page.
 const kept = {
   filters: null as Filters | null,
   sort: "match" as Sort,
@@ -158,7 +159,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
   // A list kept under its key, here and in the Bridge, or taken out of both with null.
   const store = (of: string, list: List | null) => {
     kept.lists = keptLists(kept.lists, of, list);
-    app.keep_list?.(of, list).catch(() => {});
+    app.keep_list?.(of, kept.lists.get(of) ?? null).catch(() => {});
   };
   // Kept, and shown unless the student went on to another list while it was read. A list of newest jobs shown for want
   // of experiences is never kept: it is read again each time, so the scored list takes its place once they add them.
@@ -172,7 +173,8 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
   useEffect(() => {
     if (!key || !filters || !landed) return; // the skeleton till the Bridge's lists land
     let live = true;
-    const had = freshList(kept.lists.get(key));
+    // The list shown, back from another tab, has every page loaded; any other comes back as its first page.
+    const had = freshList(kept.key === key && kept.list && !kept.list.emptyBank ? kept.list : kept.lists.get(key));
     Object.assign(kept, { filters, sort, key, list: had });
     setError("");
     setMoreError(false);

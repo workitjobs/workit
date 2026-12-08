@@ -590,7 +590,7 @@ class Bridge:
         return {}
 
     def keep_list(self, key: str, shown: dict | None) -> dict:
-        """One of Find jobs' lists with every page it loaded, by its key (find-view.ts's listKey), held in memory while
+        """One of Find jobs' lists, its first page (find-view.ts's keptLists), by its key (listKey), held in memory while
         the app is open, so the page the window loads as a run starts or ends shows it with no read. The FIND_LISTS
         newest are kept, the oldest going first; None takes the list out. The page ages each one itself (FRESH_FOR)."""
         self._find_lists.pop(key, None)
