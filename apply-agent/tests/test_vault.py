@@ -58,7 +58,8 @@ def test_a_save_the_keychain_drops_raises(tmp_path):
 
 def test_a_developer_checkouts_older_logins_move_into_the_file(tmp_path, monkeypatch):
     """Fault: a Developer checkout's vault logins from before the secrets file (KAN-1005), each a keychain item,
-    were lost, or stayed in the keychain once moved."""
+    were lost, or stayed in the keychain once moved; or the vault looked for them at every call, not once a launch
+    (keychain.LOOKED, 2026-12-08)."""
     monkeypatch.setattr(build, "STUDENT", False)
     backend = FakeBackend()
     backend.items[(vault.INDEX_SERVICE, vault.INDEX_ACCOUNT)] = '{"amazon.jobs": "me@example.com"}'
@@ -68,6 +69,11 @@ def test_a_developer_checkouts_older_logins_move_into_the_file(tmp_path, monkeyp
     assert store.hosts() == [("amazon.jobs", "me@example.com")]
     assert store.get("amazon.jobs") == Login("amazon.jobs", "me@example.com", SECRET)
     assert list(backend.items) == [(KEY, str(tmp_path / "secrets.bin"))]
+    asked = []
+    backend.get_password = lambda service, name: asked.append(service) or FakeBackend.get_password(backend, service, name)
+    for _ in range(10):
+        store.get("amazon.jobs")
+    assert asked == []
 
 
 def test_a_login_never_shows_its_password():

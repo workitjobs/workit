@@ -13,6 +13,7 @@ A developer's own secrets stay items of their own in the keychain (SystemKeychai
 reads none of them."""
 
 import base64
+import copy
 import hmac
 import json
 import os
@@ -68,12 +69,38 @@ class _Unopened(RuntimeError):
     """The secrets file is there, and this computer's key can't open it."""
 
 
+# What each secrets file held when this process last read or wrote it, by path: (its stamp, its data). Loaded once
+# (2026-12-08, the user's design): a read whose file has the same stamp comes from here, with no lock, no keychain call
+# and no decrypt, and only another process's write (a Developer checkout's terminal beside its window, the native host)
+# makes a read load the file again. Every write still goes to the disk at once: a refreshed WorkIt token, or a new
+# account's password, must outlive a crash, which no save at close or when idle does.
+_LOADED: dict[str, tuple[tuple[int, int, int], dict]] = {}
+_LOADED_LOCK = threading.Lock()
+# What a Developer checkout looked for in the keychain this launch: an older item of each (file, section, name)
+# (Secrets._move_in), the vault's older list (vault.FileStore). One keychain call each per launch, never at each read
+# (2026-12-08, the user's call): an item saved by hand while a process runs moves in at its next launch. A look the
+# keychain refused (locked) is not noted, so the next read looks again. A set's `in` and `add` need no lock: two
+# threads that both look move the same item, which the second finds gone (delete_older).
+LOOKED: set[tuple[str, ...]] = set()
+
+
+def _stamp(path: Path) -> tuple[int, int, int] | None:
+    """The file's change time, size and inode; None when there is no file. Each write is a new file (os.replace), so
+    another process's write changes the inode, even one of the same size within one tick of the clock."""
+    try:
+        found = path.stat()
+    except FileNotFoundError:
+        return None
+    return found.st_mtime_ns, found.st_size, found.st_ino
+
+
 class SecretsFile:
     """The secrets file: one JSON object of sections (a service, such as EMPLOYER_ACCOUNTS), each of names (a site)
-    and their secrets, encrypted with the key in the keychain. Every read and write holds the file's lock
-    (apply.locks), so the window, a run and the native host share it, and each write replaces the whole file
-    (os.replace): a crash leaves the old file or the new one. Any failure is a RuntimeError whose message never holds
-    a secret. `backend` is a keyring backend to use instead of the system's (tests)."""
+    and their secrets, encrypted with the key in the keychain. A read comes from this process's copy (_LOADED) while
+    the file's stamp is the one the copy was made at; a load and every write hold the file's lock (apply.locks), so
+    the window, a run and the native host share it. Each write replaces the whole file (os.replace), at once: a crash
+    leaves the old file or the new one. Any failure is a RuntimeError whose message never holds a secret. `backend`
+    is a keyring backend to use instead of the system's (tests)."""
 
     def __init__(self, path: Path | None = None, backend: KeyringBackend | None = None):
         self.path = path or SECRETS
@@ -93,13 +120,27 @@ class SecretsFile:
             return str(self.path)
 
     def read(self) -> dict:
-        """Everything in the file; nothing when there is no file. A RuntimeError when the keychain won't give the
+        """Everything in the file, as a copy the caller may change; nothing when there is no file. From this
+        process's copy while the file is unchanged, else loaded: a RuntimeError when the keychain won't give the
         key, or the key doesn't open the file."""
-        if not self.path.exists():  # nothing kept yet: no lock file, and no keychain read (so no macOS prompt)
+        stamp = _stamp(self.path)
+        if stamp is None:  # nothing kept yet: no lock file, and no keychain read (so no macOS prompt)
+            self._keep(None, {})
             return {}
+        with _LOADED_LOCK:
+            loaded = _LOADED.get(str(self.path))
+        if loaded and loaded[0] == stamp:
+            return copy.deepcopy(loaded[1])
         try:
-            with locks.held(self._lock):
-                return self._open(self._key()) if self.path.exists() else {}
+            with locks.held(self._lock):  # no write between the stamp and the bytes
+                stamp = _stamp(self.path)
+                with _LOADED_LOCK:
+                    loaded = _LOADED.get(str(self.path))
+                if stamp and loaded and loaded[0] == stamp:  # this process's write, done while the read waited
+                    return copy.deepcopy(loaded[1])
+                data = self._open(self._key()) if stamp else {}
+                self._keep(stamp, data)
+                return copy.deepcopy(data)
         except OSError as error:
             raise RuntimeError(f"{self.path.name} would not read: {error}") from None
 
@@ -120,6 +161,7 @@ class SecretsFile:
                         os.replace(self.path, self.path.with_name(aside))
                 edit(data)
                 self._write(key or self._new_key(), data)
+                self._keep(_stamp(self.path), data)
         except OSError as error:
             raise RuntimeError(f"{self.path.name} would not save: {error}") from None
 
@@ -128,6 +170,7 @@ class SecretsFile:
         try:
             with locks.held(self._lock):
                 self.path.unlink(missing_ok=True)
+                self._keep(None, {})
                 try:
                     self.ring().delete_password(KEY, self.account())
                 except PasswordDeleteError as error:
@@ -138,6 +181,14 @@ class SecretsFile:
                     raise RuntimeError(f"the keychain would not remove the key to {self.path.name}: {error}") from None
         except OSError as error:
             raise RuntimeError(f"{self.path.name} would not go: {error}") from None
+
+    def _keep(self, stamp: tuple[int, int, int] | None, data: dict) -> None:
+        """This process's copy of the file, made at `stamp` (None: no file, so no copy)."""
+        with _LOADED_LOCK:
+            if stamp is None:
+                _LOADED.pop(str(self.path), None)
+            else:
+                _LOADED[str(self.path)] = (stamp, data)
 
     def _key(self) -> bytes | None:
         """The keychain's key to the file; None when it holds none (an item that is no key counts as none)."""
@@ -254,15 +305,19 @@ class Secrets:
             raise RuntimeError(f"the {self._service} failure for {site} would not save: {error}") from None
 
     def _move_in(self, site: str) -> None:
-        if build.STUDENT:
+        looked = (str(self._file.path), self._service, site)
+        if build.STUDENT or looked in LOOKED:
             return
         ring = self._file.ring()
         try:
             older = ring.get_password(self._service, site)
         except KeyringError:
-            return  # a locked keychain: the file's own copy stands
-        if older is None:
-            return
+            return  # a locked keychain: the file's own copy stands, and the next read looks again
+        if older is not None:
+            self._move(ring, site, older)
+        LOOKED.add(looked)  # not after a move that failed: it raised, and the next read tries again
+
+    def _move(self, ring: KeyringBackend, site: str, older: str) -> None:
         # The item goes first: one that stayed would move in again at each read, over every newer save. A write that
         # fails puts it back, since a password Apply made is known nowhere else (round 2 of KAN-1005's review).
         delete_older(ring, self._service, site)

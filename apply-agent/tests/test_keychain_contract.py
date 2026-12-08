@@ -139,10 +139,13 @@ def test_a_save_that_a_backend_does_not_keep_fails(make, tmp_path):
 @pytest.mark.parametrize("kind", ["keyring", "file"])
 def test_a_locked_keychain_is_a_runtime_error_with_no_password_in_it(use, kind, tmp_path):
     # Callers (the Accounts tab's Copy password, say) catch RuntimeError, never keyring's own errors.
+    from apply import keychain as kept
+
     backend = FakeBackend()
     keychain = (SystemKeychain(EMPLOYER_ACCOUNTS, backend=backend) if kind == "keyring"
                 else Secrets(file=SecretsFile(tmp_path / "secrets.bin", backend)))
     keychain.save("acme.wd5.myworkdayjobs.com", "Kept-Pw-2!q")
+    kept._LOADED.clear()  # a new launch: the file loads again, so it needs the key
     backend.locked = True
 
     with pytest.raises(RuntimeError) as refused:
@@ -203,6 +206,7 @@ def test_a_file_its_key_cannot_open_is_set_aside_and_the_next_save_begins_again(
     secrets = Secrets(file=SecretsFile(tmp_path / "secrets.bin", backend))
     secrets.save("acme.wd5.myworkdayjobs.com", "Old-Pass-1!")
     backend.items.clear()
+    keychain._LOADED.clear()  # a new launch: the file loads again
 
     with pytest.raises(RuntimeError, match="no key"):
         secrets.password("acme.wd5.myworkdayjobs.com")
@@ -291,6 +295,8 @@ def test_only_a_developer_checkout_moves_a_keychain_item_into_the_file(student, 
     """Fault: a Developer checkout lost its job-site passwords and WorkIt sign-in from before the file, and a password
     saved by hand (`uv run keyring set apply-ats <site>`, as Apply's messages say) was never read; or the app took a
     checkout's item out of the keychain."""
+    from apply import keychain
+
     monkeypatch.setattr(build, "STUDENT", student)
     backend = FakeBackend()
     backend.items[(EMPLOYER_ACCOUNTS, "acme.wd5.myworkdayjobs.com")] = "By-Hand-1!"
@@ -302,7 +308,8 @@ def test_only_a_developer_checkout_moves_a_keychain_item_into_the_file(student, 
         return
     assert secrets.password("acme.wd5.myworkdayjobs.com") == "By-Hand-1!"
     assert list(backend.items) == [(KEY, str(tmp_path / "secrets.bin"))]  # moved, not copied
-    backend.items[(EMPLOYER_ACCOUNTS, "acme.wd5.myworkdayjobs.com")] = "Fixed-By-Hand-2!"  # a fix by hand wins
+    backend.items[(EMPLOYER_ACCOUNTS, "acme.wd5.myworkdayjobs.com")] = "Fixed-By-Hand-2!"  # a fix by hand wins,
+    keychain.LOOKED.clear()  # at the next launch: one look a launch (keychain.LOOKED)
     assert secrets.password("acme.wd5.myworkdayjobs.com") == "Fixed-By-Hand-2!"
 
 
@@ -339,6 +346,63 @@ def test_a_password_saved_by_hand_clears_its_sites_failure(tmp_path, monkeypatch
 
     assert not secrets.failed("acme.wd5.myworkdayjobs.com")
     assert secrets.password("acme.wd5.myworkdayjobs.com") == "Fixed-By-Hand-2!"
+
+
+@pytest.mark.parametrize("student", [True, False])
+def test_reads_come_from_memory_until_another_process_writes_the_file(student, tmp_path, monkeypatch):
+    """Fault (2026-12-08): each read locked the file, asked the keychain for the key and decrypted, at every sign-in
+    and on every Mac however slow; a Developer checkout looked for an item saved by hand (Secrets._move_in) at every
+    read, not once a launch; or a process's copy hid another process's save (a Developer checkout's `apply login` in
+    a terminal, the window's next refresh then using the rotated token)."""
+    from apply import keychain
+
+    monkeypatch.setattr(build, "STUDENT", student)
+    backend = FakeBackend()
+    secrets = Secrets(file=SecretsFile(tmp_path / "secrets.bin", backend))
+    secrets.save("acme.wd5.myworkdayjobs.com", "First-Pw-1!")
+    asked = []
+    backend.get_password = lambda service, name: asked.append(name) or FakeBackend.get_password(backend, service, name)
+
+    for _ in range(100):
+        assert secrets.password("acme.wd5.myworkdayjobs.com") == "First-Pw-1!"
+    # Loaded once: no key read, so no decrypt. A Developer checkout looks for an item saved by hand, once.
+    assert asked == ([] if student else ["acme.wd5.myworkdayjobs.com"])
+
+    before = dict(keychain._LOADED)
+    secrets.save("acme.wd5.myworkdayjobs.com", "Second-Pw-2!")  # as another process would
+    keychain._LOADED.clear()
+    keychain._LOADED.update(before)  # this process still holds the copy from before
+    assert secrets.password("acme.wd5.myworkdayjobs.com") == "Second-Pw-2!"
+
+
+def test_reads_go_on_while_a_write_holds_the_file(tmp_path):
+    """Fault (2026-12-08): a read waited for a write going on, or for one waiting its turn, so the window's calls and
+    the other Workers stalled behind one Worker's save. Writes wait in line at the file's lock; reads take no lock."""
+    from apply import locks
+
+    file = SecretsFile(tmp_path / "secrets.bin", FakeBackend())
+    secrets = Secrets(file=file)
+    secrets.save("acme.wd5.myworkdayjobs.com", "Kept-Pw-1!")
+    holding, done = threading.Event(), threading.Event()
+
+    def slow_write():  # a write that holds the lock: another process's, or a slow disk's fsync
+        with locks.held(file._lock):
+            holding.set()
+            done.wait(10)
+
+    threading.Thread(target=slow_write, daemon=True).start()
+    holding.wait(5)
+    waiting = threading.Thread(target=secrets.save, args=("other.wd1.myworkdayjobs.com", "Other-Pw-2!"), daemon=True)
+    waiting.start()  # a second write: it waits its turn
+    read = threading.Thread(target=lambda: secrets.password("acme.wd5.myworkdayjobs.com"), daemon=True)
+    read.start()
+    read.join(5)
+    stalled = read.is_alive()
+    done.set()
+    waiting.join(5)
+
+    assert not stalled
+    assert not waiting.is_alive() and secrets.password("other.wd1.myworkdayjobs.com") == "Other-Pw-2!"
 
 
 def test_tests_never_reach_the_system_keychain():

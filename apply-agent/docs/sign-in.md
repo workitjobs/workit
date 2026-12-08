@@ -186,18 +186,43 @@ and the file has no size limit. Never put a shared key in the app: each
 computer makes its own.
 
 - **`keychain.Secrets(service)` is the Keychain the code uses** (the
-  `adapters.Keychain` protocol: `password`, `save`, `forget` by site). Each
-  call reads or changes the whole file under its lock
-  (`secrets.lock`, `apply.locks`), and each write replaces the whole file
+  `adapters.Keychain` protocol: `password`, `save`, `forget`, `failed`,
+  `mark_failed` by site). Each write reads and changes the whole file
+  under its lock (`secrets.lock`, `apply.locks`) and replaces it
   (`os.replace`) once the new one is on the disk (`os.fsync`): the window, a
   run and the native host share it, two Workers' saves at once both stay,
   and a crash just after a save leaves a whole file, never an empty one. With no file yet, a read takes no lock
   and reads no keychain, so nothing asks.
+- **The file loads once; every write goes to the disk at once** (the
+  user's design, 2026-12-08). Each process keeps one copy of the file in
+  memory (`keychain._LOADED`, by path), with the file's stamp: its change
+  time, size and inode. A read checks the stamp (one `stat`) and, while
+  it is the same, answers from the copy: no lock, no keychain call, no
+  decrypt (13 microseconds against 92 and a keychain call, measured that
+  day with a fake keychain). Each write is a new file, so another
+  process's write changes the inode, and the next read loads the file
+  again; this holds in both builds, since a Developer checkout's terminal
+  (`apply login`, `apply rehearse`) and the native host write beside its
+  window. A write updates the copy. Writes are never kept for later (at
+  close, or when idle): a refreshed WorkIt token replaces the one before
+  (`workit.WorkIt._save`), and a new account's password is saved before
+  the sign-up is sent, so a crash, a force quit or a power loss before a
+  later save would sign the student out or lose a password nobody knows.
+  Writes wait in line at the file's lock, in the thread that asked: a
+  Worker's, or the window's call, which pywebview runs in a thread of its
+  own, off the window's thread, so the window never freezes. Reads take
+  no lock, so they go on while a write holds the file or waits its turn,
+  and so does every call that reads no secret. One write took 0.28 ms,
+  and 100 from 5 threads at once 30 ms in all. A Developer checkout looks
+  for an older keychain item of each name (`Secrets._move_in`) and for the
+  vault's older list (`vault.FileStore`) once a launch
+  (`keychain.LOOKED`), never at each read; the app never does.
 - **The first save makes the key and reads it back.** keyring's null
   backend drops a save and raises no error, and a file whose key is lost
   never opens again: a key that did not stay raises.
 - **A file the key can't open** (its key deleted, the data folder copied
-  from another computer) is a `RuntimeError` on a read. The next save sets
+  from another computer) is a `RuntimeError` on a read that loads it: a
+  process that loaded the file before the key went keeps its copy. The next save sets
   it aside as `secrets-unreadable-<time>.bin` and begins a new file, so a
   sign-in or a new account still saves. The time in the name keeps each
   older set-aside file, which a key brought back could still open.
@@ -211,7 +236,10 @@ computer makes its own.
   by hand. A read deletes the item, then puts it into the file: an item
   that won't delete is a `RuntimeError` that says to delete it with `uv run
   keyring del <service> <site>` (`keychain.delete_older`), never a pass, or
-  it would move in again at each read over every newer save. When the
+  it would move in again over every newer save. Each name is looked for
+  once a launch (`keychain.LOOKED`): an item saved by hand while a process
+  runs (the window, say) moves in at that process's next launch, and a
+  new `apply rehearse` reads it at once. When the
   file then won't take the secret (the keychain refused the file's key,
   a full disk), the item goes back into the keychain and the read is a
   `RuntimeError`: a password Apply made is known nowhere else. Only when

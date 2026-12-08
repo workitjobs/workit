@@ -256,7 +256,9 @@ person's data is in one folder, `APPLY_HOME` (default `~/.config/apply/`):
 - the secrets file (`secrets.bin`, KAN-1005, `docs/sign-in.md`): the
   WorkIt login, the job-site passwords and the vault's logins, encrypted.
   Its key is the one item Apply keeps in the system's keychain, one per
-  data folder. A developer's own keys (Gmail, ntfy, Groq, Gemini, Claude)
+  data folder. Each process loads it once and reads from memory while the
+  file is unchanged; every write goes to the disk at once, never later
+  (`docs/sign-in.md`). A developer's own keys (Gmail, ntfy, Groq, Gemini, Claude)
   stay keychain items of their own.
 - Apply's Tracker (`tracker.json`) and the writes that wait for WorkIt
   (`workit-queue.json`).

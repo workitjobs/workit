@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 from keyring.errors import KeyringError
 
 from apply import build
-from apply.keychain import SecretsFile, delete_older
+from apply.keychain import LOOKED, SecretsFile, delete_older
 
 SECTION = "sign-in vault"
 # Before KAN-1005 each login was a keychain item (service PREFIX + host, account the email), and one more item listed
@@ -141,7 +141,8 @@ class FileStore:
         """A Developer checkout's logins from before KAN-1005, each a keychain item: into the file, then deleted
         from the keychain. A login the file already has stays the file's, so writing first undoes no newer save; an
         item that won't go is a RuntimeError that says how to delete it. The Student build had none."""
-        if build.STUDENT:
+        looked = (str(self._file.path), INDEX_SERVICE, INDEX_ACCOUNT)
+        if build.STUDENT or looked in LOOKED:  # once a launch (keychain.LOOKED)
             return
         ring = self._file.ring()
         try:
@@ -151,6 +152,7 @@ class FileStore:
         except (KeyringError, ValueError):
             return  # a locked keychain: the next call tries again
         if listed is None:
+            LOOKED.add(looked)
             return
         moved = {name: entry for name, entry in older.items() if entry["password"]}
         if moved:
@@ -161,6 +163,7 @@ class FileStore:
         for name, entry in older.items():
             delete_older(ring, PREFIX + name, entry["email"])
         delete_older(ring, INDEX_SERVICE, INDEX_ACCOUNT)
+        LOOKED.add(looked)
 
 
 class MemoryStore:
