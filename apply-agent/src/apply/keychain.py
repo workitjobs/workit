@@ -299,9 +299,11 @@ class Secrets:
         except RuntimeError as error:
             raise RuntimeError(f"the {self._service} secret for {site} would not read: {error}") from None
 
-    def mark_failed(self, site: str) -> None:
+    def mark_failed(self, site: str, tried: str | None = None) -> None:
         def mark(data: dict) -> None:
             section = data.setdefault(self._service, {})
+            if tried is not None and section.get(site) != tried:  # a new password since: the verdict isn't on it
+                return
             section[FAILED_SIGN_INS] = sorted({*section.get(FAILED_SIGN_INS, []), site})
 
         try:
@@ -417,6 +419,8 @@ class InMemoryKeychain:
         with self._lock:
             return site in self._passwords.get(FAILED_SIGN_INS, [])
 
-    def mark_failed(self, site: str) -> None:
+    def mark_failed(self, site: str, tried: str | None = None) -> None:
         with self._lock:
+            if tried is not None and self._passwords.get(site) != tried:
+                return
             self._passwords[FAILED_SIGN_INS] = sorted({*self._passwords.get(FAILED_SIGN_INS, []), site})

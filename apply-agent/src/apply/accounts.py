@@ -186,6 +186,7 @@ class Accounts:
         self.company = company
         self._on_created = on_created
         self._run = run if run is not None else SignIns()
+        self._gave: dict[str, str | None] = {}  # the password password() gave each site: what a verdict is on
         self.rehearsal = rehearsal
 
     def password(self, site: str) -> str | None:
@@ -195,7 +196,8 @@ class Accounts:
             raise Handoff(kept)
         if site in self._run.failed or self._keychain.failed(site):
             raise Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why="an earlier sign-in with its saved password failed."))
-        return self._keychain.password(site)
+        self._gave[site] = found = self._keychain.password(site)
+        return found
 
     def new_password(self, site: str) -> str:
         """The password for an account about to be made at `site`, already
@@ -237,7 +239,7 @@ class Accounts:
     def sign_in_failed(self, site: str, why: str) -> Handoff:
         """The Handoff for a refused password, which no Application tries again until a new one is saved."""
         try:
-            self._keychain.mark_failed(site)
+            self._keychain.mark_failed(site, self._gave.get(site))  # never a password saved since this one was read
         except RuntimeError:
             self._run.failed.add(site)  # the file won't keep it: this run's own list holds the site
         return Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why=_ended(why)))

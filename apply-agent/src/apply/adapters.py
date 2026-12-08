@@ -181,8 +181,10 @@ class Keychain(Protocol):
         this, and so does forget: no Application tries a failed password again (accounts.Accounts.password)."""
         ...
 
-    def mark_failed(self, site: str) -> None:
-        """Note that the site refused its saved password."""
+    def mark_failed(self, site: str, tried: str | None = None) -> None:
+        """Note that the site refused `tried`, its saved password when the sign-in read it, else whatever is saved.
+        A password saved since (Settings' Change while that sign-in was on its way) is never marked: the verdict
+        was on the one before (round 7 of KAN-1005's review)."""
         ...
 
     def sites(self) -> list[str]:

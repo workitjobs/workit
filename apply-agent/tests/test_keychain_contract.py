@@ -314,6 +314,22 @@ def test_only_a_developer_checkout_moves_a_keychain_item_into_the_file(student, 
 
 
 @pytest.mark.parametrize("kind", ["memory", "file"])
+def test_a_failure_marks_only_the_password_the_sign_in_tried(kind, tmp_path):
+    """Fault (round 7 of KAN-1005's review): the old password's refusal arrived after Settings' Change and marked the
+    new one failed, which Change then refused to save again."""
+    keychain = Secrets(file=SecretsFile(tmp_path / "secrets.bin", FakeBackend())) if kind == "file" else InMemoryKeychain()
+    keychain.save("acme.wd5.myworkdayjobs.com", "Old-Pw-1!q")
+    keychain.save("other.wd1.myworkdayjobs.com", "Other-Pw-1!q")
+    keychain.save("acme.wd5.myworkdayjobs.com", "New-Pw-2!q")  # Change, while the old one's sign-in is on its way
+
+    keychain.mark_failed("acme.wd5.myworkdayjobs.com", "Old-Pw-1!q")
+    assert not keychain.failed("acme.wd5.myworkdayjobs.com")
+    keychain.mark_failed("acme.wd5.myworkdayjobs.com", "New-Pw-2!q")
+    keychain.mark_failed("other.wd1.myworkdayjobs.com")  # no password named: whatever is saved
+    assert keychain.failed("acme.wd5.myworkdayjobs.com") and keychain.failed("other.wd1.myworkdayjobs.com")
+
+
+@pytest.mark.parametrize("kind", ["memory", "file"])
 def test_a_failed_sign_in_stays_until_the_sites_password_is_saved_or_forgotten(kind, tmp_path):
     """Fault (round 2 of KAN-1005's review): a failed sign-in kept only for the run, or a new password's save that
     left its site failed (Settings' Change never tried), or a failure that cleared another site's, or the failed list

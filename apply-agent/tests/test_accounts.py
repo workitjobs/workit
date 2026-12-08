@@ -238,6 +238,20 @@ def test_a_runs_postings_share_its_tries_at_a_site_and_its_next_run_tries_again(
     assert next_run.password(SITE) == "Old-Pw-1!q"
 
 
+def test_a_change_made_while_the_old_password_is_on_its_way_is_never_marked_failed_by_its_answer():
+    """Fault (round 7 of KAN-1005's review): Settings' Change cleared the mark, then the old password's "Wrong email
+    address or password" marked the site with the new one saved, and Change refused that right password again."""
+    keychain = InMemoryKeychain({SITE: "Old-Pw-1!q"})
+    worker = Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI")
+    assert worker.password(SITE) == "Old-Pw-1!q"  # read, typed and sent
+    keychain.save(SITE, "New-Pw-2!q")  # Settings' Change
+
+    with pytest.raises(Handoff):
+        raise worker.sign_in_refused(SITE, "Wrong email address or password.", by="Workday")
+    assert not keychain.failed(SITE)
+    assert Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI").password(SITE) == "New-Pw-2!q"
+
+
 def test_a_listed_account_is_signed_in_to_with_the_email_it_was_made_with():
     """Fault (round 4 of KAN-1005's review): Apply signed in with the profile's email, so after the student changed
     it the site said "Wrong email address or password" to the right password, which marked it failed for good."""

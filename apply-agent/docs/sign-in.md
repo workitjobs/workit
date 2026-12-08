@@ -518,7 +518,11 @@ call.
   (`account_pages`). When the site refuses the password,
   `Accounts.sign_in_failed` adds the site to the section's failed list
   (`keychain.FAILED_SIGN_INS`, `Keychain.mark_failed`), and
-  `Accounts.password` hands off while the site is on it. The one write of
+  `Accounts.password` hands off while the site is on it. The mark names
+  the password the sign-in tried (`Accounts._gave`, `mark_failed(site,
+  tried)`): a password saved since, by a Change while that sign-in was on
+  its way, is never marked by the old one's answer (round 7 of the
+  review: Change then refused the right password again). The one write of
   a site's password (`keychain._put`) takes it off: Change, Apply's reset
   or new account, one saved by hand (moved in at the next read), and a
   forget. Every write goes through there, so no path can leave a fixed
