@@ -1574,8 +1574,8 @@ for a student, not from `dashboard_page.py`.
   (`ask-model.md`), and the Queue tab alone says so, in a notice over its jobs
   (`view.aiUp`): "Your WorkIt AI usage is up. Form answers are not checked or
   filled by WorkIt AI, you should review them for accuracy." It shows only while
-  the reading is at the cap, and goes at the reset (7 PM Eastern, midnight
-  UTC). Until 2026-12-08 it also stayed while a form filled at the cap
+  the reading is at the cap, and goes at the reset (midnight UTC: 7 PM
+  Eastern in winter, 8 PM in summer). Until 2026-12-08 it also stayed while a form filled at the cap
   (`no_ai`) waited on the student, which read as a limit that never reset
   (KAN-977). Such a form says so on its own card instead, the Submit card
   and the Check card alike, since both have Submit (`view.AI_OFF`): "Filled while WorkIt AI was off. Check these answers." A
