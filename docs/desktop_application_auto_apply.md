@@ -430,7 +430,7 @@ code carries it out on whichever path the Worker has
 A web page can't drive another site (the same-origin policy), start
 Chrome or pick profiles. The extension path fills in the student's own
 Chrome, in background tabs, with an MV3 service worker that Chrome
-stops when idle (`auto-apply/architecture.md` §10). Apply avoids those
+stops when idle. Apply avoids those
 limits: each form is the active tab of its own Worker's window, Workers
 pass the anti-throttling switches, Python holds the run, and the native
 messaging port keeps the Worker extension's service worker alive. A

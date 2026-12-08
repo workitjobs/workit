@@ -1,6 +1,6 @@
 """
 The connector's tools and its prompt (KAN-377), the student's Claude's
-whole view of WorkIt (auto-apply/architecture.md, 14.6):
+whole view of WorkIt (backend/CLAUDE.md, "The connector"):
 
 - `get_next_application` (read-only): the oldest open application with a
   question still unanswered: only its job posting, its unanswered
@@ -56,7 +56,7 @@ whole view of WorkIt (auto-apply/architecture.md, 14.6):
   description says what the tool does, never how Claude should behave
   (Anthropic's connector review refuses that).
 
-Each tool is layer 3 (architecture.md, 5): it finds the student from the
+Each tool is layer 3 (backend/CLAUDE.md, "Auto apply"): it finds the student from the
 connector token, calls one layer-2 step in app/auto_apply/pipeline.py, and
 names nothing but ids and plain data. WorkIt calls no model here.
 

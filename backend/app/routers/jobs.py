@@ -323,8 +323,7 @@ async def fetch_recommended(
     Checks no ownership: the caller has done that (the route, with
     assert_applicant_owns). Takes the account, not only its id, because the
     bank's embedding text reads its identity (load_identity). Auto apply
-    calls this to find what to apply to (auto-apply/architecture.md, "Match
-    (built)").
+    calls this to find what to apply to.
 
     `min_match` leaves out jobs scored below it before `offset`, so a page
     never comes back short with more matches behind it.

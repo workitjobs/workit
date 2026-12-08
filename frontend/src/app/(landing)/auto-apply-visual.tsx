@@ -31,8 +31,8 @@ import { GLIDE, Story, type StoryScene } from "./story";
 /**
  * The Auto Apply stop. Auto Apply fills in one whole application, field by
  * field, scrolling down the form to Submit, and the student clicks Submit:
- * auto apply never submits on its own (auto-apply/architecture.md,
- * "Decisions"). Then the camera pulls back: the same window is the middle
+ * auto apply never submits on its own (autofiller_extension/CLAUDE.md,
+ * "Batch apply"). Then the camera pulls back: the same window is the middle
  * of a queue of applications filled for the student, nine, then 25, then
  * 49. Batch apply fills at most five applications at once, in background
  * tabs, and the student submits each, so the copy says a queue and never

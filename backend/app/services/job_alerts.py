@@ -2,8 +2,7 @@
 KAN-298's daily digest: one applicant's best new matches, as one bell
 notification and one email, from one computed list -- never scored twice.
 Reuses auto apply's own matching and batch-picking rather than a second
-implementation (auto-apply/architecture.md, "Match (built)" and "The
-batch"): `fetch_recommended` scores every listed job against the
+implementation: `fetch_recommended` scores every listed job against the
 experience bank, `pick_batch` takes the best `BATCH_SIZE` keeping one
 posting per company+title. Unlike auto apply's own batch, this never
 restricts to Greenhouse: a digest links to WorkIt's own job page, never

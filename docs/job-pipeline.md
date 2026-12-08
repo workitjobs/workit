@@ -447,8 +447,7 @@ Apply?" after Apply Now opens the employer's posting (section 7.2), and a `saved
 (on the card and the page). A saved row counts as no application yet: the
 application confirmation or auto apply moves it on, and saving never moves a later
 stage back. Auto apply writes `queued` rows and
-moves them to `applied`, `skipped` or `needs_you`
-(`auto-apply/architecture.md`, "Data model"); `applied_at` stays empty until
+moves them to `applied`, `skipped` or `needs_you`; `applied_at` stays empty until
 the applicant applies. A join table, not an array of applicant ids on the job
 posting: the foreign keys keep both ids real, an apply never rewrites the row
 the import upserts, and more columns (the resume sent) can join it later.

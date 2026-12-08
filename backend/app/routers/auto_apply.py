@@ -1,8 +1,7 @@
 """
 Auto apply (KAN-223), layer 3: each route checks the caller owns the
 applicant, calls one layer-2 step (app/auto_apply/pipeline.py) and returns
-its result. The webapp, the extension and later an MCP server call these
-(auto-apply/architecture.md, "API routes").
+its result. The webapp, the extension and the connector call these.
 
 GET  /applicants/{id}/auto-apply/matches
      The best matches not yet queued or applied, best first, as ScoredJobs.

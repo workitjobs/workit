@@ -1345,8 +1345,8 @@ selling line that says what the product does** and "See how", a
   window shows its match (`scoreTone`), and the queue leaves out the weak
   fits (under 70), so it reads as the best fits, not as the mass
   copy-paste the statement warns about. **Its copy
-  must match what auto apply does** (`auto-apply/architecture.md`,
-  `autofiller_extension/CLAUDE.md`): batch apply fills up to five
+  must match what auto apply does** (`autofiller_extension/CLAUDE.md`):
+  batch apply fills up to five
   applications at once in background tabs, and never submits: the student
   presses each employer's Submit, so the page never says WorkIt sends or
   applies, and never more than five filling at a time. The team first
@@ -1811,13 +1811,13 @@ selling line that says what the product does** and "See how", a
   shown signed out), What's New and For Career Centers.
   **The Resources list is `resources/catalog.ts`**: each item's name, link,
   icon and menu line, in menu order. The Resources menu and the phone menu
-  read it. None of the three has a page yet,
-  so each item carries `soon`: the menus mark it Soon, and its route
-  (`docs/mcp/`, `help-center/`, `blog/`) renders `ComingSoonPage`
+  read it. Help Center and Blog have no page yet,
+  so each carries `soon`: the menus mark it Soon, and its route
+  (`help-center/`, `blog/`) renders `ComingSoonPage`
   (`resources/coming-soon.tsx`) with the item's copy, kept out of search
-  results. Its copy is a claim like the FAQ's: the MCP server is only
-  planned (`auto-apply/architecture.md`, section 14), so no line says it
-  exists. A real page replaces the route file and the item drops `soon`.
+  results. MCP docs has its page (`docs/mcp/`, KAN-383); each line of it is
+  a claim about the connector (`backend/CLAUDE.md`, "The connector"). A
+  real page replaces the route file and the item drops `soon`.
   The Help Center is `/help-center` because `/help` is the signed-in app's
   Help page (`app/(seeker)/help/`): a second `/help` in this group stops
   every page with "two parallel pages that resolve to the same path".

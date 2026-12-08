@@ -1,4 +1,4 @@
-// Batch apply (KAN-370; auto-apply/architecture.md, "Batch apply"): the
+// Batch apply (KAN-370; autofiller_extension/CLAUDE.md, "Batch apply"): the
 // queued applications open in the student's own window, each in its own
 // background tab, at most WINDOW filling at once; as one finishes, the next
 // queued one opens. A finished tab goes into one of two tab groups, "Ready"
