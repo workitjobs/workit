@@ -139,28 +139,32 @@ NO_MAIL = (
 
 class SignIns:
     """What one run or Rehearsal knows of its sign-ins, shared by every Application on every Worker: what the secrets
-    file would not keep, and the sites it tries no more. Each Application counted its own tries until round 4 of
-    KAN-1005's review, so a run with 4 Postings at a site whose words Apply can't read sent 12 sign-ins there."""
+    file would not keep, and the passwords it tries no more. Each Application counted its own tries until round 4 of
+    KAN-1005's review, so a run with 4 Postings at a site whose words Apply can't read sent 12 sign-ins there. Tries
+    and kept passwords are each site's password's, never the site's (round 7): a new password saved in Settings
+    during the run is tried at once, with tries of its own."""
 
     def __init__(self, listed: Callable[[], list[EmployerAccount]] = list):
         self.listed = listed  # the Employer accounts, each with the email it was made with (Accounts.login_at)
         self.failed: set[str] = set()  # failed sign-ins the secrets file would not keep (Keychain.mark_failed)
-        self._refused: Counter[str] = Counter()  # sign-ins each site refused, by what its words said (sign_in_refused)
-        self._kept: dict[str, str] = {}  # a site this run tries no more: the Handoff that said why
+        # Sign-ins refused at each (site, password), by what the words said (sign_in_refused), and a (site, password)
+        # this run tries no more, with the Handoff that said why.
+        self._refused: Counter[tuple[str, str | None]] = Counter()
+        self._kept: dict[tuple[str, str | None], str] = {}
         self._lock = threading.Lock()
 
-    def refused(self, site: str) -> int:
+    def refused(self, site: str, tried: str | None) -> int:
         with self._lock:
-            self._refused[site] += 1
-            return self._refused[site]
+            self._refused[site, tried] += 1
+            return self._refused[site, tried]
 
-    def keep(self, site: str, said: str) -> None:
+    def keep(self, site: str, tried: str | None, said: str) -> None:
         with self._lock:
-            self._kept[site] = said
+            self._kept[site, tried] = said
 
-    def kept(self, site: str) -> str | None:
+    def kept(self, site: str, password: str | None) -> str | None:
         with self._lock:
-            return self._kept.get(site)
+            return self._kept.get((site, password))
 
 
 class Accounts:
@@ -192,11 +196,12 @@ class Accounts:
     def password(self, site: str) -> str | None:
         """The site's password, if Apply made an account there. A Handoff if a
         sign-in with it has failed before, until a new password is saved."""
-        if kept := self._run.kept(site):  # the site refused it this run without saying it is wrong: the next run
-            raise Handoff(kept)
+        found = self._keychain.password(site)
+        if kept := self._run.kept(site, found):  # refused this run with no word that it is wrong: the next run, or a
+            raise Handoff(kept)  # new password, tries again
         if site in self._run.failed or self._keychain.failed(site):
             raise Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why="an earlier sign-in with its saved password failed."))
-        self._gave[site] = found = self._keychain.password(site)
+        self._gave[site] = found
         return found
 
     def new_password(self, site: str) -> str:
@@ -248,7 +253,7 @@ class Accounts:
         """What a sign-in page that came back after the password was sent means (LOCKED, WRONG, WAIT): `error` is its
         words, if any, said `by` the site or its job system. The Handoff to raise, or None to try again after
         SIGN_IN_RETRY_MS: SIGN_IN_TRIES in all at the site, counted for the whole run (SignIns)."""
-        tries = self._run.refused(site)
+        tries = self._run.refused(site, self._gave.get(site))
         why = f"{by} said: {error}" if error else "its sign-in page came back"
         sentences = re.split(r"(?<=[.!?])\s+", error)
         if any(_locked(sentence) for sentence in sentences):
@@ -264,7 +269,7 @@ class Accounts:
     def _kept(self, site: str, why: str) -> Handoff:
         """The Handoff for a password the site didn't say is wrong: kept, and tried no more at the site this run."""
         handoff = SIGN_IN_KEPT.format(site=site, why=_ended(why))
-        self._run.keep(site, handoff)
+        self._run.keep(site, self._gave.get(site), handoff)
         return Handoff(handoff)
 
     def login_at(self, site: str) -> str:

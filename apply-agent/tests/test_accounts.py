@@ -252,6 +252,24 @@ def test_a_change_made_while_the_old_password_is_on_its_way_is_never_marked_fail
     assert Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI").password(SITE) == "New-Pw-2!q"
 
 
+def test_a_new_password_saved_during_a_run_is_tried_at_once_where_the_run_kept_the_old_one():
+    """Fault (round 7 of KAN-1005's review): a run that kept a site (a lock) handed off there for the rest of the run,
+    though the student had reset the password and saved the new one in Settings, as the Change promised."""
+    keychain, run = InMemoryKeychain({SITE: "Old-Pw-1!q"}), SignIns()
+    posting = lambda: Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI", run=run)
+    first = posting()
+    first.password(SITE)
+    assert first.sign_in_refused(SITE, "Your account has been locked.", by="Workday") is not None
+    with pytest.raises(Handoff, match="tries it again in the next run"):
+        posting().password(SITE)
+
+    keychain.save(SITE, "New-Pw-2!q")  # Settings' Change, the run still going
+    later = posting()
+    assert later.password(SITE) == "New-Pw-2!q"
+    assert later.sign_in_refused(SITE, "Something went wrong.") is None  # tries of its own, not the old one's
+    assert later.sign_in_refused(SITE, "Something went wrong.") is None
+
+
 def test_a_listed_account_is_signed_in_to_with_the_email_it_was_made_with():
     """Fault (round 4 of KAN-1005's review): Apply signed in with the profile's email, so after the student changed
     it the site said "Wrong email address or password" to the right password, which marked it failed for good."""

@@ -571,6 +571,9 @@ call.
   Worker, with the sites whose failure the file would not keep). A kept
   password is tried no more in that run: its later Postings there hand
   off at once, and the next run tries it again, so nothing needs fixing.
+  The tries and the kept state are each password's, never the site's: a
+  new password saved in Settings during the run is tried at once, with
+  3 tries of its own, as Change promises (round 7).
   Round 4 of the review found that 4 Postings at one site sent 12
   sign-ins when each counted its own. Before round 3, every refusal
   marked the site failed, and Change refuses the password Apply has now:
