@@ -332,6 +332,11 @@ export function aiReview(s: Shown): string | undefined {
     : `${n} answers were written by AI and need your review. Each has a mark beside it on the form.`;
 }
 
+// The Submit card's notes under its checks: a form filled at the Usage cap (`no_ai`: AI wrote and checked none of it,
+// or only some), then what the AI wrote (aiReview).
+export const AI_OFF = "Filled while AI was off. Check these answers.";
+export const submitNotes = (s: Shown) => [s.no_ai && AI_OFF, aiReview(s)].filter((line): line is string => !!line);
+
 // Where an answer came from, in the student's words.
 export const FROM: Record<Filled["from"], string> = { profile: "Your profile", saved: "Your saved answer", written: "Written by WorkIt" };
 
@@ -659,10 +664,11 @@ export function limit(usage: Usage | null, at: (resets: Date) => string = clock,
   return usage && usage.used < usage.cap && usage.used >= usage.cap * 0.8 ? "You're close to today's limit." : "";
 }
 
-// The Queue tab's warning: the usage is up, so forms fill without AI now, or one of these did and still waits on the
-// student (`no_ai`), the usage reset since.
+// The Queue tab's warning: today's use is at the Usage cap, so forms fill without AI now. Only while it is: it went on
+// after the reset while a form filled so waited, which read as a limit that never reset (KAN-977). That form says so
+// on its own Submit card (AI_OFF).
 export const AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy.";
-export const aiUp = (usage: Usage | null, v: View) => (!!usage && usage.used >= usage.cap) || [...v.working, ...v.todo].some((j) => j.source.no_ai);
+export const aiUp = (usage: Usage | null) => !!usage && usage.used >= usage.cap;
 
 // What Start runs: the queue's ticked jobs, then the pasted link if it is one and isn't ticked already.
 export function chosen(queue: Queued[], ticked: boolean[], pasted: string): string[] {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, MAYBE_APPLIED, addsJobs, aiUp, aiReview, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -207,12 +207,10 @@ test("the daily limit is said in words only from 80%, never as tokens", () => {
   const usage = (used: number) => ({ used, cap: 1000, resets_at: "2026-11-16T05:00:00Z" });
   assert.equal(limit(usage(799), at), "");
   assert.equal(limit(usage(800), at), "You're close to today's limit.");
-  // At the cap forms fill on without AI, which the Queue tab says: so long as it is, or one filled so still waits.
+  // At the cap forms fill on without AI, which the Queue tab says.
   assert.equal(limit(usage(1000), at), "");
-  const filled = (no_ai?: boolean) => view({ tiles: [job({ tone: "ready", posting_url: "https://j/1", again: true, no_ai })], items: [] });
-  assert.deepEqual([usage(999), usage(1000), usage(1200), null].map((u) => aiUp(u, filled())), [false, true, true, false]);
-  assert.equal(aiUp(usage(0), filled(true)), true); // it reset since: the form is still not checked
-  assert.equal(aiUp(null, filled(true)), true);
+  // Only while it is at the cap: a form filled at the cap kept it on after the reset, which read as a limit that never reset (KAN-977).
+  assert.deepEqual([usage(0), usage(999), usage(1000), usage(1200), null].map(aiUp), [false, false, true, true, false]);
 });
 
 test("a run paused at Claude's own limit says so, with or without a usage reading", () => {
@@ -525,6 +523,9 @@ test("the Submit card says how many answers the AI wrote for the student to revi
   assert.equal(aiReview({ tone: "ready", written: [essay] }), "1 answer was written by AI and needs your review. It has a mark beside it on the form.");
   assert.match(aiReview({ tone: "ready", written: [essay, { name: "city", label: "Why this city?" }] }) ?? "", /^2 answers were written by AI/);
   assert.equal(aiReview({ tone: "ready" }), undefined);
+  // Fault: a form filled while AI was off (at the Usage cap) said nothing of it once the cap reset (KAN-977).
+  assert.deepEqual(submitNotes({ tone: "ready", no_ai: true, written: [essay] }), [AI_OFF, aiReview({ tone: "ready", written: [essay] })]);
+  assert.deepEqual(submitNotes({ tone: "ready" }), []);
 });
 
 // "What we filled" on the held card. Its fault: an answer worth a glance (one WorkIt wrote, work authorization, EEO,

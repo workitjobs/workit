@@ -960,8 +960,8 @@ AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you 
 
 
 def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch):
-    """Fault: no warning at the Usage cap, or once it reset for a form AI never checked; one on every page; or a window
-    that says applying is paused while forms fill on."""
+    """Fault: no warning at the Usage cap; one on every page; a window that says applying is paused while forms fill
+    on; or a warning that stays after the reset while a form filled at the cap waits (KAN-977)."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -989,13 +989,13 @@ def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch)
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Tracker')", timeout=5000)
         assert page.get_by_text(AI_UP).count() == 0
 
-        usage["used"] = 10  # it reset: the next form is AI's again, and the held one still isn't checked
+        usage["used"] = 10  # it reset: no warning, though a form filled at the cap still waits
         board.run(mode="rehearsal")
         board.update(0, company="Acme", role="Intern", status="ready to submit", again=True, no_ai=True, posting_url="https://j/1")
-        page = opened()
-        page.get_by_text(AI_UP).wait_for(timeout=5000)
-        board.update(0, status="submitted")
-        page.get_by_text(AI_UP).wait_for(state="hidden", timeout=5000)
+        page = opened()  # the Usage button shows once the reading is in
+        rail(page, "Auto Apply").click()
+        page.get_by_text("Acme").first.wait_for(timeout=5000)
+        assert page.get_by_text(AI_UP).count() == 0
         browser.close()
     assert errors == []
 

@@ -6,7 +6,7 @@ import type { App, Bridge, Upload } from "./bridge.ts";
 import { Report } from "./report.tsx";
 import { said } from "./words.ts";
 import { Button, Logo, cx, pressed } from "./ui.tsx";
-import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, aiReview, answerOf, asking, changes, checks, clip, fileIn, filledIn, openLabel, reuse, toCheck, wantedFields } from "./view.ts";
+import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, answerOf, asking, changes, checks, clip, fileIn, filledIn, openLabel, reuse, submitNotes, toCheck, wantedFields } from "./view.ts";
 
 // `look` opens a form's live view (live.tsx), in a window that has one: Fix here, over a form held for the student.
 type Props = { job: Job; bridge: Bridge; app: App; at: number; of: number; skip?: () => void; look?: (job: Job) => void; fail: (message: string) => void };
@@ -455,7 +455,6 @@ function Approve(props: Props) {
 // The Review card (ADR 0006): what was checked, what changed, the answers worth a look first, then the decision.
 function Submit(props: Props) {
   const s = props.job.source;
-  const review = aiReview(s);
   return (
     <>
       <Title>Ready to submit</Title>
@@ -469,14 +468,14 @@ function Submit(props: Props) {
           </li>
         ))}
       </ul>
-      {review && (
-        <p className="mt-2 flex items-start gap-2.5 text-ink-muted">
+      {submitNotes(s).map((line) => (
+        <p key={line} className="mt-2 flex items-start gap-2.5 text-ink-muted">
           <span className="mt-0.5 grid size-4.5 shrink-0 place-items-center rounded-full bg-brand-tint text-brand-ink">
             <InfoIcon weight="bold" className="size-3" />
           </span>
-          {review}
+          {line}
         </p>
-      )}
+      ))}
       <Changed {...props} />
       <WhatWeFilled {...props} />
       <Decide {...props} />
