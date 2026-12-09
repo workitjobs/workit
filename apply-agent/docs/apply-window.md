@@ -1603,7 +1603,8 @@ for a student, not from `dashboard_page.py`.
   asked as the fill says what it does, before each Fill engine call, each
   field and Next of the generic Filler, each of Claude fill's sessions, and
   before and after each captcha wait; `tests/test_stop_one.py`): a press or an AI call under way is
-  never cut short, and nothing after it is made. It ends by `stuck.LetGo`, a
+  never cut short, and nothing after it is made. A wait to try a WorkIt model call
+  again ends at once (`stuck.sleep`, KAN-988). It ends by `stuck.LetGo`, a
   BaseException, so no step's recovery takes it for a failed field;
   `_rehearse` keeps no Record and files no Repair of it, and `hold()` lets
   its page go before it lifts any guard. Each job waiting to start

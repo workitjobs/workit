@@ -49,7 +49,9 @@ other adapter but `claude` refuses a kind with a SetupError
 needs no backend beside Apply, but a WorkIt account on the API's
 `DESKTOP_APP_DEVELOPERS` (`../../docs/developer_apply_agent_testing_framework.md`).
 A kind call is a wait the tile shows with Resume (`stuck.Waits.ask_kind`), but its HTTP call
-can't be cut short: Resume takes effect once WorkIt answers or the call times out.
+can't be cut short: Resume takes effect once WorkIt answers or the call times out. The
+waits before a retry (5, 20 and 60 s, `BUSY_WAITS`) end at once on the student's Stop
+(`stuck.sleep`, `WorkItAsk`'s default sleep, KAN-988), so a stopped form asks WorkIt no more.
 `as_applicant.ask_kind` adds the pronouns and the school to the data, and
 puts the first name back into the answer, since the prompts say `@NAME@`.
 **`workit` is the default** (2026-11-14, `policies.default.yaml`), and

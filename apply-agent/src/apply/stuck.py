@@ -61,6 +61,7 @@ FIELD_ERROR = r"""() => {
 }"""
 CUT = 160  # characters of the error the tile says
 LOOK_S = 5.0  # how often a stall is looked for, to note it in the trace once (KAN-626)
+STEP = 1.0  # seconds between looks for the student's Stop while a retry waits (KAN-988)
 FRAMES = 10  # the innermost frames of a stalled thread's stack that the trace keeps
 
 
@@ -125,6 +126,16 @@ def check() -> None:
     watch = _watch()
     if watch and getattr(watch.board, "letting_go", lambda worker: False)(watch.worker):
         raise LetGo
+
+
+def sleep(seconds: float) -> None:
+    """time.sleep, ended at once by the student's Stop (LetGo): a wait before a WorkIt call is tried again, so a
+    stopped form never waits out its 5, 20 and 60 seconds (KAN-988)."""
+    end = time.monotonic() + seconds
+    check()
+    while (left := end - time.monotonic()) > 0:
+        time.sleep(min(STEP, left))
+        check()
 
 
 def doing(what: str) -> None:

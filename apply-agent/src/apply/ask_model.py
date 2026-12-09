@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from apply import trace, usage
+from apply import stuck, trace, usage
 from apply.adapters import (
     NEEDS_WORKIT,
     ClaudeError,
@@ -430,7 +430,7 @@ class WorkItAsk:
 
     lean = True  # every model behind WorkIt is a hosted one
 
-    def __init__(self, claude: "ClaudeCLI", workit: WorkIt | None = None, sleep: Callable[[float], None] = time.sleep,
+    def __init__(self, claude: "ClaudeCLI", workit: WorkIt | None = None, sleep: Callable[[float], None] = stuck.sleep,
                  now: Callable[[], datetime] = datetime.now):
         self._claude = claude
         self._workit = workit or WorkIt()
@@ -475,7 +475,8 @@ class WorkItAsk:
     def ask_kind(self, kind: str, data: dict) -> dict:
         """WorkIt's answer. Its per-minute limit is waited out once, and WorkIt down or every model busy
         (BUSY_WAITS); its Usage cap raises UsageLimitHit: a rehearsal's form goes on without AI (worker), and a
-        live run pauses until the cap resets (midnight UTC)."""
+        live run pauses until the cap resets (midnight UTC). The student's Stop ends each wait before a retry at once
+        (stuck.sleep, KAN-988)."""
         return self._post("/apply-app/ask", {"kind": kind, "version": VERSIONS.get(kind, 1), "data": data}, kind)
 
     def _post(self, path: str, body: dict, kind: str) -> dict:

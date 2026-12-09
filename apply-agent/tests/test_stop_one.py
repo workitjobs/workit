@@ -16,7 +16,7 @@ from test_open_slots import (  # noqa: F401 (faked: a fixture)
     until,
 )
 
-from apply import captcha, fill_engine, stuck, worker
+from apply import ask_model, captcha, fill_engine, stuck, worker, workit
 from apply.claude_fill import ClaudeFill
 from apply.dashboard import Dashboard, NoFrames, Refused
 from apply.generic_fill import GenericFiller
@@ -60,6 +60,36 @@ def test_a_fields_own_recovery_never_takes_a_stop_for_a_failed_field():
     filler._put_value = lambda *a: stuck.check()
     with stuck.watching(Stopped(), 0), pytest.raises(stuck.LetGo):
         filler._fill_one(None, "g1", "School", None, "Stony Brook")
+
+
+class StoppedWhen(RecordingBoard):
+    """The student presses Stop once `stop` is set."""
+
+    def __init__(self, stop: threading.Event):
+        super().__init__()
+        self._stop = stop
+
+    def letting_go(self, worker: int) -> bool:
+        return self._stop.is_set()
+
+
+def test_a_stop_while_workit_is_busy_asks_it_no_more(monkeypatch):
+    """Fault: the wait before a retry is deaf to Stop, so a stopped form waits out 5, 20 and 60 s and asks WorkIt
+    again each time (KAN-988)."""
+    monkeypatch.setattr(stuck, "STEP", 0.01)
+    monkeypatch.setattr(ask_model, "BUSY_WAITS", (2,))  # one wait, so the fault fails in 2 s, not 85
+    stop, calls = threading.Event(), []
+
+    class BusyWorkIt:
+        def call(self, *args, **kwargs):
+            calls.append(kwargs)
+            stop.set()  # pressed while WorkIt answers that every model is busy
+            raise workit.Unreachable("api.workitjobs.ai: 503", 503)
+
+    started = time.monotonic()
+    with stuck.watching(StoppedWhen(stop), 0), pytest.raises(stuck.LetGo):
+        stuck.Waits(ask_model.WorkItAsk(None, BusyWorkIt())).ask_kind("generic_fill.pick", {})
+    assert len(calls) == 1 and time.monotonic() - started < 2
 
 
 class CaptchaPage:
