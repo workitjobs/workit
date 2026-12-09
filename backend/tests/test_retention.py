@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db import get_engine
 from app.services import retention
 from app.services.retention import Rule, purge
@@ -205,6 +206,37 @@ async def test_fill_events_past_90_days_are_deleted(database):
 
     assert counts["fill_events"] == 1
     assert names == ["recent"]
+
+
+async def test_model_usage_past_90_days_is_deleted_but_a_developers_is_kept(database, monkeypatch):
+    """Fault: the purge deletes a developer's Model route counts (KAN-1048), by either way the list names them, or
+    keeps a student's past 90 days."""
+    today, old = NOW.date(), NOW.date() - datetime.timedelta(days=91)
+    async with database() as session:
+        accounts = {}
+        for name in ("student", "by email", "by id"):
+            accounts[name] = await _account(session)
+            await session.execute(
+                text("INSERT INTO applicant_profiles (id, email, full_name) VALUES (:id, :email, :name)"),
+                {"id": accounts[name], "email": f"{name.replace(' ', '-')}@example.com", "name": name},
+            )
+            for day in (old, today):
+                await session.execute(
+                    text("INSERT INTO model_usage (applicant_id, day, input_tokens, output_tokens, calls, minute,"
+                         " minute_calls) VALUES (:a, :day, 10, 5, 1, :at, 1)"),
+                    {"a": accounts[name], "day": day, "at": NOW},
+                )
+        await session.commit()
+    monkeypatch.setattr(get_settings(), "desktop_app_developers", f"BY-EMAIL@example.com, {accounts['by id']}")
+
+    async with database() as session:
+        counts = await purge(session, now=NOW)
+        await session.commit()
+        kept = (await session.execute(text("SELECT applicant_id, day FROM model_usage"))).all()
+
+    assert counts["model_usage"] == 1
+    assert set(kept) == {(account, day) for account in accounts.values() for day in (old, today)} - {
+        (accounts["student"], old)}
 
 
 async def test_resume_readings_past_90_days_are_deleted(database):

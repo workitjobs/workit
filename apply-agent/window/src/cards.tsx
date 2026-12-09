@@ -6,7 +6,7 @@ import type { App, Bridge, Upload } from "./bridge.ts";
 import { Report } from "./report.tsx";
 import { said } from "./words.ts";
 import { Button, Logo, cx, pressed } from "./ui.tsx";
-import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, aiReview, answerOf, asking, changes, checks, clip, fileIn, filledIn, openLabel, reuse, toCheck, wantedFields } from "./view.ts";
+import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, AI_OFF, answerOf, asking, changes, checks, clip, fileIn, filledIn, openLabel, reuse, submitNotes, toCheck, wantedFields } from "./view.ts";
 
 // `look` opens a form's live view (live.tsx), in a window that has one: Fix here, over a form held for the student.
 type Props = { job: Job; bridge: Bridge; app: App; at: number; of: number; skip?: () => void; look?: (job: Job) => void; fail: (message: string) => void };
@@ -455,7 +455,6 @@ function Approve(props: Props) {
 // The Review card (ADR 0006): what was checked, what changed, the answers worth a look first, then the decision.
 function Submit(props: Props) {
   const s = props.job.source;
-  const review = aiReview(s);
   return (
     <>
       <Title>Ready to submit</Title>
@@ -469,18 +468,26 @@ function Submit(props: Props) {
           </li>
         ))}
       </ul>
-      {review && (
-        <p className="mt-2 flex items-start gap-2.5 text-ink-muted">
-          <span className="mt-0.5 grid size-4.5 shrink-0 place-items-center rounded-full bg-brand-tint text-brand-ink">
-            <InfoIcon weight="bold" className="size-3" />
-          </span>
-          {review}
-        </p>
-      )}
+      {submitNotes(s).map((line) => (
+        <InfoLine key={line}>{line}</InfoLine>
+      ))}
       <Changed {...props} />
       <WhatWeFilled {...props} />
       <Decide {...props} />
     </>
+  );
+}
+
+// A line the student should read before Submit, with an info mark: the Submit card's notes, and the Check card's word
+// that WorkIt AI was off (KAN-977), since that card has Submit too.
+function InfoLine({ children }: { children: ReactNode }) {
+  return (
+    <p className="mt-2 flex items-start gap-2.5 text-ink-muted">
+      <span className="mt-0.5 grid size-4.5 shrink-0 place-items-center rounded-full bg-brand-tint text-brand-ink">
+        <InfoIcon weight="bold" className="size-3" />
+      </span>
+      {children}
+    </p>
   );
 }
 
@@ -645,6 +652,7 @@ function Check(props: Props) {
           );
         })}
       </ul>
+      {props.job.source.no_ai && <InfoLine>{AI_OFF}</InfoLine>}
       <p className="mt-3 font-medium">{FIX_IN_FORM}</p>
       <Changed {...props} />
       <WhatWeFilled {...props} />

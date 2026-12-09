@@ -14,6 +14,7 @@ import { NAV_ITEM } from "./layout-parts";
 import { GlideList } from "./menu-glide";
 import { MobileMenu } from "./mobile-menu";
 import { NavMenu, NavMenuGroup } from "./nav-menu";
+import { PRICING_LIVE } from "./pricing/live";
 import { RESOURCES_IN_NAV, resourcePages, type Resource } from "./resources/catalog";
 import { SessionSwap } from "./session-swap";
 
@@ -30,7 +31,8 @@ import { SessionSwap } from "./session-swap";
  * from the window's edges, which read as a different site's bar. The
  * links: Features ▾ (the feature pages, features/catalog.ts),
  * Resources ▾ (resources/catalog.ts; archived behind `RESOURCES_IN_NAV`
- * since 2026-11-20), Pricing, Download (the Mac app's
+ * since 2026-11-20), Pricing (hidden behind `PRICING_LIVE`, pricing/live.ts,
+ * since 2026-12-08), Download (the Mac app's
  * page, KAN-922, public before the build too: it says Coming soon until
  * then), then Log in and Get started,
  * or one "Open WorkIt" for a signed-in visitor (KAN-581), from the first
@@ -88,11 +90,13 @@ export function Header() {
                   </NavMenu>
                 </li>
               )}
-              <li>
-                <Link href={site.pricing.href} className={NAV_ITEM}>
-                  {site.pricing.label}
-                </Link>
-              </li>
+              {PRICING_LIVE && (
+                <li>
+                  <Link href={site.pricing.href} className={NAV_ITEM}>
+                    {site.pricing.label}
+                  </Link>
+                </li>
+              )}
               <li>
                 <Link href={site.download.href} className={NAV_ITEM}>
                   {site.download.label}
@@ -159,14 +163,16 @@ export function Header() {
           {/* The two header menus as expandable lists. */}
           <MobileGroup label="Features" items={featurePages} />
           {RESOURCES_IN_NAV && <MobileGroup label="Resources" items={resourcePages} />}
-          <li>
-            <Link
-              href={site.pricing.href}
-              className="text-ink hover:bg-surface block rounded-lg px-3 py-2.5 font-medium"
-            >
-              {site.pricing.label}
-            </Link>
-          </li>
+          {PRICING_LIVE && (
+            <li>
+              <Link
+                href={site.pricing.href}
+                className="text-ink hover:bg-surface block rounded-lg px-3 py-2.5 font-medium"
+              >
+                {site.pricing.label}
+              </Link>
+            </li>
+          )}
           <li>
             <Link
               href={site.download.href}

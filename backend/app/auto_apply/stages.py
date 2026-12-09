@@ -1,6 +1,6 @@
 """
 What every auto apply step checks before it acts (layer 2,
-auto-apply/architecture.md, "The function layers"): that the application
+backend/CLAUDE.md, "Auto apply"): that the application
 exists, and that its form is still open. pipeline.py, written.py and
 resume.py raise these errors; app/main.py answers NotFound with 404 and
 WrongStage with 409, so a route lets them through.

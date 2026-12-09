@@ -279,6 +279,7 @@ class Bridge:
         self._queued: dict[str, dict] = {}  # each queued job (QUEUED_JOB) by its link, for a run's window (KAN-871)
         self._jobs: dict[str, str] = {}  # each queued job's WorkIt id by its link (Posting.job_id), for the run
         self._find_kept: dict = {}  # Find jobs' filters, picks and hidden jobs, over a load of the window's page
+        self._find_lists: dict[str, dict] = {}  # Find jobs' lists by their key, oldest first, over the same (keep_list)
         self._turned_off: list[re.Pattern] = []  # the links of the job systems WorkIt turned off (Find jobs)
         self._renamed: dict[str, dict] = {}  # what `name` gave each applied job whose title is a page's chrome
         self._verifier: str | None = None  # this sign-in's PKCE verifier, till its code is traded
@@ -377,7 +378,7 @@ class Bridge:
             self._verifier = None
             return {"error": "WorkIt couldn't finish connecting. Press Connect in Browser to try again."}
         self._verifier = None
-        self._find_kept = {}  # another student's, maybe
+        self._find_kept, self._find_lists = {}, {}  # another student's, maybe
         if self._window is not None:
             self._load(self._html())
         return {"email": account.email}
@@ -565,8 +566,7 @@ class Bridge:
             self._read_turned_off()
         jobs = [_job(row) | {key: row.get(key) for key in MATCH_FACTS}
                 | {"page": f"{self._client.site.web}/jobs/{row['id']}"} for row in rows[:size]]
-        # Sent, but WorkIt hasn't taken the record yet (it was down, say), so it still lists the job.
-        sent = {workit.job_key(write.link) for write in workit.waiting_writes() if write.stage == workit.Stage.APPLIED}
+        sent = _sent_waiting()
         for job in jobs:
             job["auto_apply"] = bool(job["auto_apply"]) and not any(off.match(job["url"]) for off in self._turned_off)
             job["applied"] = workit.job_key(job["url"]) in sent
@@ -576,12 +576,32 @@ class Bridge:
         return {"jobs": jobs, "more": len(rows) > size, "empty_bank": empty_bank}
 
     def find_kept(self) -> dict:
-        """What Find jobs last kept (keep_find), for the page the window loads as a run starts or ends; {} when nothing."""
-        return self._find_kept
+        """What Find jobs last kept (keep_find), and its lists as [key, list] pairs, oldest first (`lists`, keep_list),
+        for the page the window loads as a run starts or ends; {} when nothing. A list was read before, maybe before the
+        run that just ended applied to some of its jobs: one whose applied write still waits for WorkIt is `applied`, as
+        matches() marks it (WorkIt's stages, which the page reads, tell the rest)."""
+        if not self._find_lists:
+            return self._find_kept
+        sent = _sent_waiting()
+        return self._find_kept | {"lists": [
+            [key, kept | {"jobs": [job | {"applied": bool(job.get("applied")) or workit.job_key(job["url"]) in sent}
+                                   for job in kept["jobs"]]}]
+            for key, kept in self._find_lists.items()]}
 
     def keep_find(self, kept: dict) -> dict:
         """Find jobs' filters, order, picks and hidden jobs, held in memory while the app is open."""
         self._find_kept = dict(kept)
+        return {}
+
+    def keep_list(self, key: str, shown: dict | None) -> dict:
+        """One of Find jobs' lists, its first page (find-view.ts's keptLists), by its key (listKey), held in memory while
+        the app is open, so the page the window loads as a run starts or ends shows it with no read. The FIND_LISTS
+        newest are kept, the oldest going first; None takes the list out. The page ages each one itself (FRESH_FOR)."""
+        self._find_lists.pop(key, None)
+        if shown is not None:
+            self._find_lists[key] = shown
+        while len(self._find_lists) > FIND_LISTS:
+            del self._find_lists[next(iter(self._find_lists))]
         return {}
 
     def _read_turned_off(self) -> None:
@@ -1101,6 +1121,7 @@ class Bridge:
 # Jobs page's filters it passes on, and what each card shows.
 MATCHES = 50
 MATCHES_WAIT = 90
+FIND_LISTS = 6  # the lists Bridge.keep_list keeps: find-view.ts's LISTS, the page's own
 MATCH_FILTERS = frozenset({"q", "location", "work_style", "role", "custom_role", "experience", "job_type",
                            "posted_within", "min_pay", "max_pay", "pay_per", "start_term", "visa", "auto_apply"})
 MATCH_FACTS = ("id", "location", "location_label", "work_style", "job_type", "experience_level", "salary", "salary_min",
@@ -1113,6 +1134,12 @@ JOB_DETAIL = ("description", "min_years_experience")
 # The most values those routes take of one filter (backend routers/jobs.py read_filters): one more is a 422, for the whole
 # list. WorkIt offers more than 12 start seasons.
 MATCH_MOST = {"location": 60, "role": 60, "custom_role": 5, "start_term": 12}
+
+
+def _sent_waiting() -> set[str]:
+    """The jobs (by workit.job_key) applied to whose record WorkIt hasn't taken yet (it was down, say): it still lists
+    them, so Find jobs marks them applied."""
+    return {workit.job_key(write.link) for write in workit.waiting_writes() if write.stage == workit.Stage.APPLIED}
 
 
 def _feed_query(filters: dict | None) -> list[tuple[str, str]]:

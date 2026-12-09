@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 const CLAUDE_HOSTS = new Set(["claude.ai", "claude.com"]);
 
 /**
- * The connector's consent page (KAN-377; auto-apply/architecture.md 14.6).
+ * The connector's consent page (KAN-377; backend/CLAUDE.md, "The connector").
  * Claude's sign-in to WorkIt sends the student's browser here from the
  * API's /authorize with `?request=<id>`. Signed out, the student signs in
  * first and comes back (/login's `next`). Allow or Deny answers the API,

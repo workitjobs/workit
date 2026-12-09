@@ -132,6 +132,22 @@ async def test_at_the_cap_nothing_reaches_the_model_until_midnight(student, monk
     assert usage == {"used": COST, "cap": COST, "resets_at": "2026-11-14T00:00:00Z", "bank_version": 0}
 
 
+async def test_a_developer_has_no_usage_cap_and_every_token_still_counts(student, database, monkeypatch):
+    """Fault: a developer (DESKTOP_APP_DEVELOPERS) is refused at the Usage cap; their app reads their real use, and
+    warns that WorkIt AI is off while it answers; or their tokens go uncounted, so the team can't see what developers
+    spend (KAN-1048)."""
+    monkeypatch.setattr(get_settings(), "apply_app_daily_tokens", COST)
+    monkeypatch.setattr(get_settings(), "desktop_app_developers", student.email)
+    fake_models.use(ScriptedLLM([ANSWER]))
+    async with _api() as api:
+        replies = [await api.post("/apply-app/ask", json=CALL) for _ in range(2)]
+        usage = (await api.get("/apply-app/usage")).json()
+    assert [reply.status_code for reply in replies] == [200, 200]
+    assert replies[1].json()["usage"]["used"] == usage["used"] == 0
+    assert await _row(database, student) == {
+        "input_tokens": 2 * (COST - len(ANSWER)), "output_tokens": 2 * len(ANSWER), "calls": 2}
+
+
 async def test_past_the_minute_limit_a_call_waits_for_the_next_minute(student, monkeypatch):
     monkeypatch.setattr(get_settings(), "apply_app_calls_per_minute", 2)
     fake = ScriptedLLM([ANSWER])

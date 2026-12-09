@@ -1586,8 +1586,7 @@ at the top of the email's column.
 /auto-apply (KAN-223) is where the seeker will apply in bulk. Its sidebar row
 sits between Jobs and Applications, in the order the work goes, and its title
 is in the top bar, with the queue's line at the top of the page while it holds
-a job. The pipeline it grows
-into is `auto-apply/architecture.md` at the repo root. KAN-285 redrew it:
+a job. KAN-285 redrew it:
 the run button moved into the header, and both lists became tables in the
 Applications list's frame (one white card, 12px grey headings, rules between
 rows), Live Activity with a Status filter and sorting kept in the URL.
@@ -1624,7 +1623,7 @@ Connector dialog in a new tab with WorkIt's name and connector address
 a URL (`src/lib/claude-connector.ts`, Anthropic's documented link). Claude
 then signs in to WorkIt through the consent page (`/connect/claude`), and
 the student's own Claude writes the batch's essay answers
-(`auto-apply/architecture.md`, 14.6). Once Anthropic lists WorkIt in its
+(`backend/CLAUDE.md`, "The connector"). Once Anthropic lists WorkIt in its
 connector directory, `CLAUDE_CONNECTOR_LINK` points the button at the
 listing instead.
 
@@ -2046,8 +2045,8 @@ stage's violet, so it reads the same as on the Applications page. None yet
 is an empty state pointing at Start and the jobs' Auto Apply; a failed read
 says so, never a fixture. Tailoring Resume, Autofilling and Needs Review
 are the runner's live states, kept for when the extension reports them;
-the statuses and the routes are in `auto-apply/architecture.md`, "The run"
-and "API routes".
+the statuses are `job_applications.stage` and the routes are in
+`backend/app/routers/auto_apply.py`.
 
 ## Auto Apply's Desktop App tab (`/auto-apply/desktop`, KAN-835)
 

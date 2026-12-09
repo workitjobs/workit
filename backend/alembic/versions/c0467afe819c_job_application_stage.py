@@ -26,7 +26,7 @@ def upgrade() -> None:
     """Upgrade schema.
 
     Gives each job_applications row a stage, so auto apply can queue a job
-    before the applicant applies (auto-apply/architecture.md, "Data model").
+    before the applicant applies.
     Every row so far is an Applied mark, so they all become 'applied'.
     """
     # Hand-written: autogenerate creates an enum only with a new table.

@@ -568,17 +568,32 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     (`followedJob`): the resume with two lines reworded as the picked
     keywords tick off, the posting's match filling to its band, the form's
     fields filling with Submit and a pointer (the student clicks), and the
-    application landing in the tracker at Applied. **It plays in turn**
-    (`.pipe-anim` in landing.css): one loop is five slots of 3.2 s, a
-    cell's own and a fifth of rest; a line in the product's colour fills
-    along the cell's top rule (the product rows' `.row-fill` idea) while
-    its scene plays, and at the rest's end all four cells fade clear
-    together, so each loop starts from four empty cells (each cell once
-    ran the loop from its own slot, so on the second loop the first
-    emptied alone beside three full ones: the user's catch, 2026-11-21).
-    Every piece runs one clock with no delay of its own; its keyframes
-    hold all four slots and the cell picks its own through `--p1` to
-    `--p3` (landing.css). All CSS on the server's HTML, opacity and transform only,
+    application landing in the tracker at Applied. **It plays as a wave**
+    (`.pipe-anim` in landing.css, 2026-12-08): each cell plays its scene
+    over 1.2 s, starting 0.25 s after the cell before, as its frame
+    finishes drawing, while a line in the product's colour fills along
+    its top rule (the product rows' `.row-fill` idea); all four payoffs
+    are on screen about 2.5 s after the cells arrive, hold about 5 s, then
+    clear and play again in the same wave, in an 8 s loop. **A timed
+    reveal ends in the time a skimmer gives it** (the user's catch: the
+    section is easy to scroll past): it played one cell at a time, five
+    slots of 3.2 s with a fifth of rest, so the last payoff came 14.5 s
+    after the cells arrived, and until its turn a cell showed only its
+    before picture; a reader who scrolled on saw the resume play and
+    three cells with nothing in them. **Overlap alone does not read as
+    faster** (the user's catch, the same day): the first wave kept 2.4 s
+    scenes, and the user found it "about the same speed", since the eye
+    follows one cell and its bars still took 0.7 s to grow; halved, a
+    piece moves in 0.2 to 0.4 s, as a control in the app does. The cells
+    clear in the wave they fill in, 0.25 s apart, never one empty for a
+    whole turn beside three
+    full ones (the user's catch, 2026-11-21, when each cell ran the loop
+    from its own 3.2 s slot). Each piece's keyframes are one cell's own
+    story, and the cell's place delays it (`--i` times `--pipe-stagger`);
+    the stops are worked out for the 8 s loop and the 1.2 s scene, so
+    change them together. On the home page the loop starts when the
+    cells arrive (`.pipe-arrive`), not on load, when it ran below the
+    screen. All CSS on the server's HTML, opacity and transform only,
     paused off screen (`HoldOffscreen`, `data-paused`), finished and still
     with reduced motion. **Scenes are in em**: drawn at 252 × 201px with
     every size in em and the box setting the em from its own width
@@ -612,7 +627,11 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     a design tool, with an ink square riding the corner as its handle,
     which then rests as the grid's mark (`.pipe-handle`; the user's pick
     over cells that fed down out of the top rule, the two compared in the
-    page); the loop starts as the last closes, at 1.7s (the `load-*` rules
+    page); the first scene starts as the first frame closes, and the
+    wave follows: on the home page the cells' part runs from the
+    section's arrival, frames from 0.2 s and the first scene at 0.6 s
+    (at the load timings the section stood still for 0.55 s), and on
+    the sign-in screens from load, the first scene at 1 s (the `load-*` rules
     at the foot of landing.css, with the timeline in their comment). A
     piece is hidden by a clip, never by opacity or a blur; each rule fills
     backwards only, so no clip or transform stays on an element (a clip
@@ -1345,8 +1364,8 @@ selling line that says what the product does** and "See how", a
   window shows its match (`scoreTone`), and the queue leaves out the weak
   fits (under 70), so it reads as the best fits, not as the mass
   copy-paste the statement warns about. **Its copy
-  must match what auto apply does** (`auto-apply/architecture.md`,
-  `autofiller_extension/CLAUDE.md`): batch apply fills up to five
+  must match what auto apply does** (`autofiller_extension/CLAUDE.md`):
+  batch apply fills up to five
   applications at once in background tabs, and never submits: the student
   presses each employer's Submit, so the page never says WorkIt sends or
   applies, and never more than five filling at a time. The team first
@@ -1799,7 +1818,7 @@ selling line that says what the product does** and "See how", a
 - **The marketing site is the home page, a page per feature, Pricing and
   the Resources pages**, all in `app/(landing)/`, after Linear, Notion and
   Calendly. The home page is the overview. The header reads Features ▾,
-  Resources ▾, Pricing, Download (once the Mac app has a build, below), Log
+  Resources ▾, Pricing (hidden for now, below), Download (once the Mac app has a build, below), Log
   in and Get started (the team renamed Product to Features); its old anchor links (Features, Applications, FAQ) are gone.
   The team first kept two links and turned down a third, Help Center among
   them; on 2026-10-21 it reversed that and added Resources ▾ (MCP docs,
@@ -1811,13 +1830,13 @@ selling line that says what the product does** and "See how", a
   shown signed out), What's New and For Career Centers.
   **The Resources list is `resources/catalog.ts`**: each item's name, link,
   icon and menu line, in menu order. The Resources menu and the phone menu
-  read it. None of the three has a page yet,
-  so each item carries `soon`: the menus mark it Soon, and its route
-  (`docs/mcp/`, `help-center/`, `blog/`) renders `ComingSoonPage`
+  read it. Help Center and Blog have no page yet,
+  so each carries `soon`: the menus mark it Soon, and its route
+  (`help-center/`, `blog/`) renders `ComingSoonPage`
   (`resources/coming-soon.tsx`) with the item's copy, kept out of search
-  results. Its copy is a claim like the FAQ's: the MCP server is only
-  planned (`auto-apply/architecture.md`, section 14), so no line says it
-  exists. A real page replaces the route file and the item drops `soon`.
+  results. MCP docs has its page (`docs/mcp/`, KAN-383); each line of it is
+  a claim about the connector (`backend/CLAUDE.md`, "The connector"). A
+  real page replaces the route file and the item drops `soon`.
   The Help Center is `/help-center` because `/help` is the signed-in app's
   Help page (`app/(seeker)/help/`): a second `/help` in this group stops
   every page with "two parallel pages that resolve to the same path".
@@ -1934,7 +1953,8 @@ selling line that says what the product does** and "See how", a
   open popover would sit over the next page. Each header menu is one
   expandable group in it (`MobileGroup`, a native `<details>`). The
   footer has three link columns (the user's call, 2026-11-23): Features,
-  from the catalog, then `site.footer`'s Product (Pricing, Download) and
+  from the catalog, then `site.footer`'s Product (Pricing while it is
+  shown, Download) and
   Legal. Resources went (no page exists), and so did Account (Log in and
   Sign up are in the header and the get started section) and Product's
   Overview, a second link home beside the logo. A footer link is a page
@@ -1966,7 +1986,13 @@ selling line that says what the product does** and "See how", a
   not a feature. To see it before launch, set the constant to any address
   locally and put it back.
 - **The Pricing page, `app/(landing)/pricing/`, shows the team's plans.**
-  Every plan, price, daily limit, feature row and billing answer lives in
+  **It is hidden for now** (KAN-1044, the user's call, 2026-12-08):
+  `PRICING_LIVE` in `pricing/live.ts` is false, so no header, phone menu
+  or footer link leads to it, and `next.config.ts` sends `/pricing` to the
+  home page. The redirect is not permanent, since a browser keeps a
+  permanent one and would skip the page once it is back. The page and its
+  data stay as they are; set the constant to true to bring all of it back.
+  The notes below describe the page as it draws. Every plan, price, daily limit, feature row and billing answer lives in
   its `data.ts`; the page holds layout only. The team picked Free, Plus
   ($15) and Pro ($29) a month, or 20% less on a 3-month term (a job search
   lasts one recruiting season, so there is no yearly term), on 2026-10-21,

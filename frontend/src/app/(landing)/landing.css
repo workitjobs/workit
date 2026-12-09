@@ -2534,36 +2534,66 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 
 /*
- * The pipeline plays in turn, on one clock. One loop is five slots
- * (`--pipe-slot` each): a cell's own slot (`--i` on it, 0 to 3), then the
- * fifth, a rest with all four done, at whose end every cell fades clear
- * together, so each loop starts from four empty cells. (Each cell once ran
- * the loop from its own slot, so on the second loop the first cell emptied
- * alone beside three full ones: the user's catch, 2026-11-21.)
+ * The pipeline plays as a wave (2026-12-08, the user's catch: the section
+ * is easy to scroll past, and readers glided by before the reveal ended).
+ * Each cell plays its own scene over 1.2s, and each starts 0.25s after the
+ * one before, as its frame finishes drawing: all four payoffs are on
+ * screen about 2.5s after the cells arrive. They hold, all four full, for
+ * about 5s, then each fades clear and plays again, in the same wave.
  *
- * Every moving piece runs the same loop with no delay of its own; its
- * keyframes hold all four cells' windows, and the cell picks its own
- * through `--p1` to `--p3`: `--pN` is 1 once N slots have ended for a cell
- * at or before slot N, else 0 (a cell's piece is done from its own slot's
- * end on). So in a keyframe, slot k is 20k% to 20k + 20%: a cell's line
- * fills over its whole slot, and its scene's pieces grow, pop or come in
- * at set points inside it; a stop between two slots reads `--pN`, which
- * is 0 for cells still to come and 1 for cells done. Opacity and transform
- * only. Paused while the hero is off screen (`HoldOffscreen`); with
- * reduced motion nothing moves and every piece shows finished.
+ * It was four turns of 3.2s, one cell at a time, with a fifth turn of
+ * rest: the last payoff came 14.5s after the cells arrived, Job Matching's
+ * at 5 to 8s, and until its turn a cell showed only its before picture (a
+ * posting with no match, an empty form). A reader who read the heading and
+ * scrolled on saw the resume play and three cells with nothing in them.
+ * **A timed reveal must end in the time a skimmer gives it**: the scroll
+ * wheel sets the pace, not the clock.
+ *
+ * **Overlap alone does not read as faster** (the user's catch, the same
+ * day): the first wave kept each scene at 2.4s, a quarter quicker than its
+ * 3.2s turn, and the user found it "about the same speed", since the eye
+ * follows one cell and its bars still took 0.7s to grow. So each scene was
+ * halved: a piece moves in 0.2 to 0.4s, as a control in the app does, and
+ * the fill line along the top rule takes 1.2s.
+ *
+ * Every moving piece runs one loop of `--pipe-loop`, delayed by its cell's
+ * place (`--i` on the cell, 0 to 3, times `--pipe-stagger`). Its keyframes
+ * are one cell's own story: hidden, then in at its point in the scene,
+ * full until 88%, faded clear by 93%, hidden to the loop's end. The stops
+ * are worked out for an 8s loop and a 1.2s scene: change them together.
+ * The cells clear in the wave they fill in, 0.25s apart, never one cell
+ * empty for a whole turn beside three full ones (the user's catch,
+ * 2026-11-21, when each cell ran a 16s loop from its own 3.2s slot).
+ *
+ * Opacity and transform only. Paused while the cells are off screen
+ * (`HoldOffscreen`); with reduced motion nothing moves and every piece
+ * shows finished. On the home page the loop starts when the cells arrive
+ * (`.pipe-arrive`, below), on the sign-in screens on load: either way the
+ * first scene starts at `--pipe-lead`, as the first frame closes. That is
+ * 0.6s on the home page, where nothing else enters with the cells, and 1s
+ * on the sign-in screens, whose frames are drawn after the form's rows.
  */
 .pipe {
-  --pipe-slot: 3.2s;
+  --pipe-loop: 8s;
+  --pipe-lead: 1s;
+  --pipe-stagger: 0.25s;
+}
+.pipe-arrive .pipe {
+  --pipe-lead: 0.6s;
 }
 .pipe-anim {
-  --p1: clamp(0, 1 - var(--i), 1);
-  --p2: clamp(0, 2 - var(--i), 1);
-  --p3: clamp(0, 3 - var(--i), 1);
-  animation-duration: calc(var(--pipe-slot) * 5);
-  animation-delay: 1.7s;
+  animation-duration: var(--pipe-loop);
+  animation-delay: calc(var(--pipe-lead) + var(--i) * var(--pipe-stagger));
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
   animation-iteration-count: infinite;
   animation-fill-mode: both;
+}
+/* The home page's cells play from their first frame when they arrive, not
+   on load, when the loop ran below the screen and the cells came into view
+   at some point in it. Until then, and in the server's HTML, the pieces
+   stand finished (the cells are clipped until they arrive in any case). */
+.pipe-arrive:not([data-arrived="true"]) .pipe-anim {
+  animation-name: none;
 }
 .pipe[data-paused] .pipe-anim {
   animation-play-state: paused;
@@ -2594,53 +2624,39 @@ html[data-tab-flight="flying"] .tour-tabs {
 .pipe-in-c {
   animation-name: pipe-in-c;
 }
+/* The line along the cell's top rule fills over the whole scene. */
 @keyframes pipe-fill {
   0% {
     transform: scaleX(0);
     opacity: 1;
   }
-  20% {
-    transform: scaleX(var(--p1));
-  }
-  40% {
-    transform: scaleX(var(--p2));
-  }
-  60% {
-    transform: scaleX(var(--p3));
-  }
-  80%,
-  96% {
+  15%,
+  88% {
     transform: scaleX(1);
     opacity: 1;
   }
+  93%,
   100% {
     transform: scaleX(1);
     opacity: 0;
   }
 }
+/* The scene's pieces, each at its own point in the 1.2s: 0.18 to 0.54s
+   (grow-a), 0.48 to 0.84s (grow-b), 0.48 to 0.66s (pop-a), 0.78 to 0.96s
+   (pop-b), 0.12 to 0.42s (in-a) and 0.84 to 1.08s (in-c). A stop is the
+   second over the 8s loop (0.18s is 2.25%). */
 @keyframes pipe-grow-a {
   0%,
-  3% {
+  2.25% {
     transform: scaleX(0);
     opacity: 1;
   }
-  9%,
-  23% {
-    transform: scaleX(var(--p1));
-  }
-  29%,
-  43% {
-    transform: scaleX(var(--p2));
-  }
-  49%,
-  63% {
-    transform: scaleX(var(--p3));
-  }
-  69%,
-  96% {
+  6.75%,
+  88% {
     transform: scaleX(1);
     opacity: 1;
   }
+  93%,
   100% {
     transform: scaleX(1);
     opacity: 0;
@@ -2648,27 +2664,16 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 @keyframes pipe-grow-b {
   0%,
-  8% {
+  6% {
     transform: scaleX(0);
     opacity: 1;
   }
-  14%,
-  28% {
-    transform: scaleX(var(--p1));
-  }
-  34%,
-  48% {
-    transform: scaleX(var(--p2));
-  }
-  54%,
-  68% {
-    transform: scaleX(var(--p3));
-  }
-  74%,
-  96% {
+  10.5%,
+  88% {
     transform: scaleX(1);
     opacity: 1;
   }
+  93%,
   100% {
     transform: scaleX(1);
     opacity: 0;
@@ -2676,30 +2681,16 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 @keyframes pipe-pop-a {
   0%,
-  8% {
+  6% {
     opacity: 0;
     transform: scale(0.6);
   }
-  11%,
-  28% {
-    opacity: var(--p1);
-    transform: scale(calc(0.6 + 0.4 * var(--p1)));
-  }
-  31%,
-  48% {
-    opacity: var(--p2);
-    transform: scale(calc(0.6 + 0.4 * var(--p2)));
-  }
-  51%,
-  68% {
-    opacity: var(--p3);
-    transform: scale(calc(0.6 + 0.4 * var(--p3)));
-  }
-  71%,
-  96% {
+  8.25%,
+  88% {
     opacity: 1;
     transform: scale(1);
   }
+  93%,
   100% {
     opacity: 0;
     transform: scale(1);
@@ -2707,30 +2698,16 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 @keyframes pipe-pop-b {
   0%,
-  13% {
+  9.75% {
     opacity: 0;
     transform: scale(0.6);
   }
-  16%,
-  33% {
-    opacity: var(--p1);
-    transform: scale(calc(0.6 + 0.4 * var(--p1)));
-  }
-  36%,
-  53% {
-    opacity: var(--p2);
-    transform: scale(calc(0.6 + 0.4 * var(--p2)));
-  }
-  56%,
-  73% {
-    opacity: var(--p3);
-    transform: scale(calc(0.6 + 0.4 * var(--p3)));
-  }
-  76%,
-  96% {
+  12%,
+  88% {
     opacity: 1;
     transform: scale(1);
   }
+  93%,
   100% {
     opacity: 0;
     transform: scale(1);
@@ -2738,30 +2715,16 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 @keyframes pipe-in-a {
   0%,
-  2% {
+  1.5% {
     opacity: 0;
     transform: translateY(-0.6em);
   }
-  7%,
-  22% {
-    opacity: var(--p1);
-    transform: translateY(calc(-0.6em * (1 - var(--p1))));
-  }
-  27%,
-  42% {
-    opacity: var(--p2);
-    transform: translateY(calc(-0.6em * (1 - var(--p2))));
-  }
-  47%,
-  62% {
-    opacity: var(--p3);
-    transform: translateY(calc(-0.6em * (1 - var(--p3))));
-  }
-  67%,
-  96% {
+  5.25%,
+  88% {
     opacity: 1;
     transform: translateY(0);
   }
+  93%,
   100% {
     opacity: 0;
     transform: translateY(0);
@@ -2769,30 +2732,16 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 @keyframes pipe-in-c {
   0%,
-  14% {
+  10.5% {
     opacity: 0;
     transform: translate(0.9em, 0.9em);
   }
-  18%,
-  34% {
-    opacity: var(--p1);
-    transform: translate(calc(0.9em * (1 - var(--p1))), calc(0.9em * (1 - var(--p1))));
-  }
-  38%,
-  54% {
-    opacity: var(--p2);
-    transform: translate(calc(0.9em * (1 - var(--p2))), calc(0.9em * (1 - var(--p2))));
-  }
-  58%,
-  74% {
-    opacity: var(--p3);
-    transform: translate(calc(0.9em * (1 - var(--p3))), calc(0.9em * (1 - var(--p3))));
-  }
-  78%,
-  96% {
+  13.5%,
+  88% {
     opacity: 1;
     transform: translate(0, 0);
   }
+  93%,
   100% {
     opacity: 0;
     transform: translate(0, 0);
@@ -2825,8 +2774,14 @@ html[data-tab-flight="flying"] .tour-tabs {
  *          at a cell's near corner pops as its frame starts, and the
  *          divider at its far side draws down behind the handle
  *   0.9s   the frame's foot line grows
- *   1.7s   the last frame closes and the pipeline's loop starts
- *          (`.pipe-anim`'s delay)
+ *   1s     the first cell's scene starts as its frame closes, and each
+ *          next cell's 0.25s after it (`.pipe-anim`'s delay: the wave)
+ *   1.7s   the last frame closes
+ *
+ * Since the cells moved under That's why WorkIt exists (2026-11-23) their
+ * part, from the top rule on, runs from the section's arrival and 0.4s
+ * sooner (below): the top rule at 0.15s, the frames from 0.2s, the first
+ * scene at 0.6s and the last frame closed at 1.28s.
  *
  * The cells' move is the user's pick (2026-11-21) over one where each cell
  * fed down out of the top rule like paper from a plotter, the two compared
@@ -2852,9 +2807,13 @@ html[data-tab-flight="flying"] .tour-tabs {
   /* The pipeline cells (why-exists.tsx since 2026-11-23, the hero's
      before): drawn as the section arrives, not on load, when they would
      play below the screen. Hidden only once script has said the section
-     has not arrived, so the server's HTML shows them drawn. */
+     has not arrived, so the server's HTML shows them drawn. Their part of
+     the timeline above runs 0.4s sooner from the arrival (the frames from
+     0.2s, the first scene at 0.6s), since nothing enters before them
+     there: at the load timings the section stood still for its first
+     0.55s (2026-12-08). */
   .pipe-arrive[data-arrived="true"] .pipe li {
-    animation: load-frame 0.6s cubic-bezier(0.65, 0, 0.35, 1) calc(0.6s + var(--i) * 0.16s)
+    animation: load-frame 0.6s cubic-bezier(0.65, 0, 0.35, 1) calc(0.2s + var(--i) * 0.16s)
       backwards;
   }
   .pipe-arrive[data-arrived="false"] .pipe li {
@@ -2877,30 +2836,32 @@ html[data-tab-flight="flying"] .tour-tabs {
     animation: load-draw-y 0.6s cubic-bezier(0.65, 0, 0.35, 1) 0.3s backwards;
   }
   .pipe-arrive[data-arrived="true"] .pipe-lines > .draft-h {
-    animation: load-draw-x 0.5s cubic-bezier(0.65, 0, 0.35, 1) 0.55s backwards;
+    animation: load-draw-x 0.5s cubic-bezier(0.65, 0, 0.35, 1) 0.15s backwards;
   }
   /* `--k` on a line or a square is the cell it belongs to (0 to 3; the
      top rule's last square closes the row, so it waits a cell longer). */
   .pipe-arrive[data-arrived="true"] .pipe-lines > i.top-0 {
-    animation: load-mark 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) calc(0.55s + var(--k) * 0.16s)
+    animation: load-mark 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) calc(0.15s + var(--k) * 0.16s)
       backwards;
   }
   .pipe-lines > .pipe-v {
     transform-origin: top;
   }
   .pipe-arrive[data-arrived="true"] .pipe-lines > .pipe-v {
-    animation: load-draw-y 0.4s ease-out calc(0.8s + var(--k) * 0.16s) backwards;
+    animation: load-draw-y 0.4s ease-out calc(0.4s + var(--k) * 0.16s) backwards;
   }
   .pipe-arrive[data-arrived="true"] .pipe-lines > .pipe-handle {
-    animation: load-handle 0.6s cubic-bezier(0.65, 0, 0.35, 1) calc(0.6s + var(--k) * 0.16s)
+    animation: load-handle 0.6s cubic-bezier(0.65, 0, 0.35, 1) calc(0.2s + var(--k) * 0.16s)
       backwards;
   }
   .draft-first > .draft-h {
     animation: load-draw-x 0.5s cubic-bezier(0.65, 0, 0.35, 1) 0.9s backwards;
   }
-  .draft-first > i,
-  .pipe-arrive[data-arrived="true"] .pipe-lines > i.top-full:not(.pipe-handle) {
+  .draft-first > i {
     animation: load-mark 0.3s cubic-bezier(0.65, 0, 0.35, 1) 0.9s backwards;
+  }
+  .pipe-arrive[data-arrived="true"] .pipe-lines > i.top-full:not(.pipe-handle) {
+    animation: load-mark 0.3s cubic-bezier(0.65, 0, 0.35, 1) 0.5s backwards;
   }
   .pipe-arrive[data-arrived="false"] .pipe-lines > .draft-h {
     transform: scaleX(0);

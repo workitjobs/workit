@@ -424,7 +424,17 @@ Find files with a directory listing; these are the rules for where code goes.
   Sonnet and Opus calls on the large one). It counts tokens a day (UTC)
   in `model_usage` (`queries/model_usage.py`), not uses in
   `services/usage.py`, against `APPLY_APP_DAILY_TOKENS`, and calls a
-  minute against `APPLY_APP_CALLS_PER_MINUTE`. It commits before the
+  minute against `APPLY_APP_CALLS_PER_MINUTE`. **A developer
+  (`DESKTOP_APP_DEVELOPERS`) has no Usage cap** (KAN-1048): their tokens
+  are counted in `model_usage` as everyone's are, so the team can see what
+  developers spend, but the cap never refuses them, and `_usage` tells
+  their app 0 used, since their real count would make the app warn that
+  WorkIt AI is off while it answers. The retention purge keeps their
+  `model_usage` rows past 90 days (`services/retention.py`'s
+  `keep_developers`; the privacy policy says so), so the workflow passes
+  it the list. The per-minute limit still holds. No cap means they share
+  the providers' free tiers with every student (D6), so an uncapped test
+  loop can use up the day for everyone. It commits before the
   model call, so no connection is held while the model writes, and adds
   the tokens after, a failed call's too. It never logs a prompt or an
   answer. It passes the seam the student's identity without the name
@@ -549,9 +559,14 @@ Find files with a directory listing; these are the rules for where code goes.
   take a session; its routes still go in `app/routers/`. Its `NotFound`
   and `WrongStage` (`stages.py`, also `pipeline.NotFound`) answer 404 and
   409 from one handler each in
-  `app/main.py`: a route lets them through rather than catching them. Read
-  `../auto-apply/architecture.md`, "The function layers", before adding one:
-  a layer-2 step that skips a layer-1 check lets any caller skip it. Its
+  `app/main.py`: a route lets them through rather than catching them.
+  **The layers' rules, before adding a step:** layer 1 does one thing,
+  checks no ownership and never commits; layer 2 is one function per step
+  a caller can ask for, safe to call alone: it checks the stage it needs
+  first (`stages.py`) and owns its transaction; layer 3 (a route, or a
+  connector tool) checks who asks and calls exactly one layer-2 step,
+  never two. A layer-2 step that skips a layer-1 check lets any caller
+  skip it, since every route is public to any client with a token. Its
   resume step (`prepare_resume`) keeps the file through
   `services/sent_resumes.py`, never Storage or the renderer itself, so a
   resume auto apply sends is a sent resume under Apply's rules (the repeat
@@ -994,7 +1009,7 @@ Find files with a directory listing; these are the rules for where code goes.
   tools (their Claude reads the samples and saves the card). A card needs
   a sample, from either writer. Tests: `tests/test_writing_samples.py`.
 - **The connector is an MCP server inside this API** (`app/connector/`,
-  KAN-377; `../auto-apply/architecture.md` 14.6): the official MCP SDK at
+  KAN-377): the official MCP SDK at
   `/mcp`, with WorkIt as its own OAuth server (`connector/oauth.py`; the
   SDK's endpoints at the root, `/authorize`, `/token`, `/register`,
   `/revoke`, `/.well-known/...`, added path by path, never a catch-all
@@ -2173,7 +2188,8 @@ go then. A change needs to work on Cloudflare only.
   `AI_*` usage limits are optional (defaults in `app/config.py`).
   `WORKIT_ADMINS` names who reads fill reports; unset, no one can.
   `DESKTOP_APP_DEVELOPERS` names who gets WorkIt Auto Apply's prompts
-  (`/apply-app/prompt`); unset, no one does.
+  (`/apply-app/prompt`) and who has no Usage cap (KAN-1048); unset, no one
+  does.
   `TURNSTILE_SECRET_KEY` turns on signup's CAPTCHA check, and goes in only
   with the web build's `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: without the site
   key the form sends no token, and every signup answers 400. Neither was

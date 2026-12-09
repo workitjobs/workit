@@ -1,8 +1,7 @@
 """
 The resume step on real Postgres: POST .../applications/{job_id}/resume
 picks the resume tailored to the job posting, else the default, and keeps it
-as a sent resume linked to the job posting (auto-apply/architecture.md,
-"The resume"). Storage and the PDF render are faked as in
+as a sent resume linked to the job posting. Storage and the PDF render are faked as in
 test_sent_resumes.py.
 """
 

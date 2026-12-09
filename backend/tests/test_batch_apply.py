@@ -2,7 +2,7 @@
 Batch apply (KAN-370) on real Postgres: the extension fills up to five
 tabs at once, so it reads the queue in order while skipping the jobs it
 already has open, and it records how each tab's fill left the form on the
-application's stage (auto-apply/architecture.md, "Batch apply").
+application's stage.
 """
 
 import pytest
