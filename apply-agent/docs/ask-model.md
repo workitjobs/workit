@@ -54,8 +54,9 @@ student's Stop every second (`stuck.STEP`); the waits before a retry look the sa
 (`stuck.sleep`, `WorkItAsk`'s default sleep). A Stop ends the fill at once and frees its slot,
 so the next job starts. Before, a stopped form held its slot until WorkIt answered: 5 minutes
 a try (`ASK_TIMEOUT`), and 3 more tries when WorkIt was busy or down (about 21 minutes). **The
-Stop also hangs up the call** (`workit.Line`): the fill's thread shuts the connection, the
-helper's wait ends with it, and WorkIt hears the app go. WorkIt then asks no more models for
+Stop also hangs up the call** (`workit.Line`), as does anything else that ends the wait (Ctrl-C
+in a terminal's rehearsal): the fill's thread shuts the connection, the helper's wait ends with
+it, and WorkIt hears the app go. WorkIt then asks no more models for
 that answer; the reply already out when the app hung up is waited for and counts against the
 student's Usage, since the provider charged for it, and a model request never sent costs nothing
 (`backend/CLAUDE.md`, the Model route). Behind Cloudflare, whether the hang-up reaches the

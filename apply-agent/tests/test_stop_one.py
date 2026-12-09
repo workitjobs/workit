@@ -101,6 +101,24 @@ def test_a_stop_while_workit_answers_ends_the_fill_and_hangs_up_the_call(monkeyp
         assert hung_up.wait(5)
 
 
+def test_a_wait_on_workit_ended_any_other_way_hangs_up_too(monkeypatch):
+    """Fault: only a Stop hangs up the call, so a wait that ends another way (Ctrl-C in a terminal's rehearsal, an
+    error from the board) leaves WorkIt asking its models for an answer no one reads (KAN-988)."""
+    monkeypatch.setattr(stuck, "STEP", 0.01)
+    release, hung_up = threading.Event(), threading.Event()
+
+    class Interrupted(RecordingBoard):
+        def letting_go(self, worker: int) -> bool:
+            raise KeyboardInterrupt
+
+    try:
+        with stuck.watching(Interrupted(), 0), pytest.raises(KeyboardInterrupt):
+            stuck.call(lambda: release.wait(5), hung_up.set)
+        assert hung_up.is_set()
+    finally:
+        release.set()  # the call the helper waits on answers now, to no one
+
+
 def test_a_stop_while_workit_is_busy_asks_it_no_more(monkeypatch):
     """Fault: the wait before a retry is deaf to Stop, so a stopped form waits out 5, 20 and 60 s and asks WorkIt
     again each time (KAN-988)."""
