@@ -73,6 +73,27 @@ class StoppedWhen(RecordingBoard):
         return self._stop.is_set()
 
 
+def test_a_stop_while_workit_answers_ends_the_fill_before_the_answer(monkeypatch):
+    """Fault: the WorkIt call runs on the fill's own thread, so a stopped form holds its slot, and the next job
+    waits, until WorkIt answers: up to 5 minutes a try (KAN-988)."""
+    monkeypatch.setattr(stuck, "STEP", 0.01)
+    stop, release, answered = threading.Event(), threading.Event(), threading.Event()
+
+    class SlowWorkIt:
+        def call(self, *args, **kwargs):
+            stop.set()  # the student presses Stop while WorkIt's models write
+            release.wait(5)
+            answered.set()
+            return {"answer": {}, "tokens": 0}
+
+    try:
+        with stuck.watching(StoppedWhen(stop), 0), pytest.raises(stuck.LetGo):
+            stuck.Waits(ask_model.WorkItAsk(None, SlowWorkIt())).ask_kind("generic_fill.pick", {})
+        assert not answered.is_set()
+    finally:
+        release.set()  # the dropped call answers now, to no one
+
+
 def test_a_stop_while_workit_is_busy_asks_it_no_more(monkeypatch):
     """Fault: the wait before a retry is deaf to Stop, so a stopped form waits out 5, 20 and 60 s and asks WorkIt
     again each time (KAN-988)."""

@@ -1602,9 +1602,13 @@ for a student, not from `dashboard_page.py`.
   leaves the window at once and ends at its next step (`stuck.check`,
   asked as the fill says what it does, before each Fill engine call, each
   field and Next of the generic Filler, each of Claude fill's sessions, and
-  before and after each captcha wait; `tests/test_stop_one.py`): a press or an AI call under way is
-  never cut short, and nothing after it is made. A wait to try a WorkIt model call
-  again ends at once (`stuck.sleep`, KAN-988). It ends by `stuck.LetGo`, a
+  before and after each captcha wait; `tests/test_stop_one.py`): a press under way is
+  never cut short, and nothing after it is made. A WorkIt model call under way
+  (`/apply-app/ask`), or a wait to try one again, ends at once: the call runs on
+  a helper thread, and the fill drops its answer (`stuck.call`, KAN-988,
+  `docs/ask-model.md`). Every other WorkIt call still runs to its end (the
+  tailored resume's read, up to 20 s a call), and so does a Developer
+  checkout's `claude -p` call. A new slow call goes through `stuck.call` too. It ends by `stuck.LetGo`, a
   BaseException, so no step's recovery takes it for a failed field;
   `_rehearse` keeps no Record and files no Repair of it, and `hold()` lets
   its page go before it lifts any guard. Each job waiting to start

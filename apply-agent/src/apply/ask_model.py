@@ -475,15 +475,15 @@ class WorkItAsk:
     def ask_kind(self, kind: str, data: dict) -> dict:
         """WorkIt's answer. Its per-minute limit is waited out once, and WorkIt down or every model busy
         (BUSY_WAITS); its Usage cap raises UsageLimitHit: a rehearsal's form goes on without AI (worker), and a
-        live run pauses until the cap resets (midnight UTC). The student's Stop ends each wait before a retry at once
-        (stuck.sleep, KAN-988)."""
+        live run pauses until the cap resets (midnight UTC). The student's Stop ends the call and each wait at once
+        (stuck.call, stuck.sleep: KAN-988): a stopped form never holds its slot while WorkIt answers."""
         return self._post("/apply-app/ask", {"kind": kind, "version": VERSIONS.get(kind, 1), "data": data}, kind)
 
     def _post(self, path: str, body: dict, kind: str) -> dict:
         waited, busy = False, list(BUSY_WAITS)
         while True:
             try:
-                reply = self._workit.call("POST", path, body, timeout=ASK_TIMEOUT)
+                reply = stuck.call(lambda: self._workit.call("POST", path, body, timeout=ASK_TIMEOUT))
             except CapReached as capped:
                 wait = capped.until - self._now().timestamp()
                 if not waited and wait <= LONGEST_WAIT:
