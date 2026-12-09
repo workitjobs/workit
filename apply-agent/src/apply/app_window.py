@@ -142,7 +142,7 @@ SHIM = r"""<script>
   // /frames as the server streams it: (tile, length) in two big-endian words, then the JPEG.
   const frames = () => { const seen = {}; return new Response(new ReadableStream({async pull(into) {
     await ready;
-    for (const f of await window.pywebview.api.frames(seen)) {
+    for (const f of await window.pywebview.api.frames(seen, null, true)) {  // a developer's board: every tile live
       seen[f.tile] = f.number;
       const jpeg = bytes(f.jpeg), head = new Uint8Array(8), view = new DataView(head.buffer);
       view.setUint32(0, f.tile); view.setUint32(4, jpeg.length);
@@ -301,12 +301,14 @@ class Bridge:
         return {"status": status, "type": kind, "base64": not text,
                 "body": data.decode() if text else base64.b64encode(data).decode()}
 
-    def frames(self, seen: dict | None = None, tile: int | None = None) -> list[dict]:
+    def frames(self, seen: dict | None = None, tile: int | None = None, live: bool = False) -> list[dict]:
         """Each tile's frame newer than the number `seen` has for it, or only `tile`'s, waiting up to FRAMES_WAIT for
-        one."""
+        one. A tile asked for alone is watched, so a plain Worker sends it at the full rate; `live` (the developer's
+        board, whose tiles are all live views) watches every tile, as its /frames does over the port."""
+        watched = range(self._dashboard._workers) if live else () if tile is None else [tile]
         numbers = {int(tile): int(number) for tile, number in (seen or {}).items()}
         deadline = time.monotonic() + FRAMES_WAIT
-        while not (found := [f for f in self._dashboard.new_frames(numbers, () if tile is None else [tile]) if tile is None or f[0] == tile]) \
+        while not (found := [f for f in self._dashboard.new_frames(numbers, watched) if tile is None or f[0] == tile]) \
                 and time.monotonic() < deadline:
             time.sleep(FRAME_GAP)
         return [{"tile": k, "number": number, "jpeg": base64.b64encode(frame).decode()}
