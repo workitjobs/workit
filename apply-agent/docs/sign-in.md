@@ -417,7 +417,8 @@ general job-site password.
   {password}`, `AccountsTab.choose`). It is saved in the secrets file
   under the name `keychain.CHOSEN` ("all job sites"), a name that no site
   has. In WorkIt Auto Apply it is in Auto Apply, under Application Info,
-  Job-Site Sign-Up (`window/src/general-password.tsx`), not in Settings.
+  Job-Site Sign-Up (`window/src/sign-up.tsx`), not in Settings, under the
+  email for new accounts: the two are what each new account is made with.
   - It must keep `accounts.RULE`: 12 to 16 characters, with an upper-case
     letter, a lower-case letter, a digit and one of `! @ # $ % *`, and
     nothing else. The rule is meant to suit almost every job site: some
@@ -502,7 +503,7 @@ bridge (`app_window.Bridge.accounts`, `account_password`,
 `change_password`, `choose_password`, `change_email`, `choose_email`,
 `add_account`), as a section of Settings (`window/src/settings.tsx`),
 but for `choose_password`: the general job-site password is set in
-Application Info (`window/src/general-password.tsx`, 2026-12-09), whose
+Application Info (`window/src/sign-up.tsx`, 2026-12-09), whose
 part shows once WorkIt's answers come or fail, so a WorkIt that can't be
 read never keeps the student from setting it. Not before: this Mac
 answers first, and a part shown alone then gave way to the first part,
@@ -556,7 +557,9 @@ never a broken call.
   never a made-up address per site).
   - **Your email for new accounts** (`AccountsTab.choose_email`,
     `keychain.NEW_EMAIL` in the Employer accounts section): Apply makes
-    each new account with it. With none, it uses the profile's email.
+    each new account with it. In WorkIt Auto Apply it is in Application
+    Info's Job-Site Sign-Up, above the general job-site password
+    (2026-12-09, moved from Settings). With none, it uses the profile's email.
     `Accounts.login` reads it once for each Application, so the account
     it makes and the row that lists it name the same email. Use profile
     email takes it away. A Developer checkout's Gmail reads only its own

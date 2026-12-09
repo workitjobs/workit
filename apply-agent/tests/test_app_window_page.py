@@ -439,9 +439,10 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
     """Fault (KAN-1005): the section missing from the window (a bridge method not in bridge.ts's NAMES), a password in
     the page before Show password, Copy that copies nothing, Change and the chosen password not reaching the secrets
     they save, Change taking the password Apply has now with no word why, or an Open that opens a blank page. Then
-    the emails: Change email, the email for new accounts and Add not reaching what they save, or a row that still
-    shows the old email. Then Application Info's general job-site password (2026-12-09): unmarked while unset, with no
-    info icon, out of reach while WorkIt's answers can't be read, or not reaching the secrets."""
+    the emails: Change email and Add not reaching what they save, or a row that still shows the old email. Then
+    Application Info's Job-Site Sign-Up (2026-12-09): the email for new accounts not reaching the secrets, and the
+    general job-site password unmarked while unset, with no info icon, out of reach while WorkIt's answers can't be
+    read, or not reaching the secrets."""
     from datetime import date
 
     from apply import dashboard
@@ -503,11 +504,6 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
         page.get_by_label("Your email for asml.wd3.myworkdayjobs.com").fill("lisul.old@example.com")
         page.get_by_role("button", name="Save").click()
         page.wait_for_selector("text=lisul.old@example.com · asml.wd3.myworkdayjobs.com", timeout=5000)
-        # The email for new accounts: the profile's until another is chosen.
-        page.get_by_role("button", name="Use another email").click()
-        page.get_by_label("Your email for new accounts").fill("jobs@example.com")
-        page.get_by_role("button", name="Save").click()
-        page.wait_for_selector("text=jobs@example.com. Accounts made before keep their own email.", timeout=5000)
         # Add an account the student has already, from a link to a job on its site.
         page.get_by_role("button", name="Add", exact=True).click()
         page.get_by_label("Link to a job on the site").fill("https://kla.wd1.myworkdayjobs.com/en-US/Careers/job/X_R1")
@@ -522,7 +518,13 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
         menu = page.get_by_label("Your answers")
         menu.get_by_role("button", name=re.compile(r"Job-Site Sign-Up.*required")).click(timeout=5000)
         page.wait_for_selector("text=Not set yet. Auto Apply starts no run until you set it.", timeout=5000)
-        page.wait_for_selector("text=with jobs@example.com and this password", timeout=5000)  # the email beside it
+        # The email for new accounts, beside it: the profile's until another is chosen.
+        page.wait_for_selector("text=Your profile's email. Choose another", timeout=5000)
+        page.get_by_role("button", name="Use another email").click()
+        email = page.get_by_label("Your email for new accounts")
+        email.fill("jobs@example.com")
+        page.locator("form", has=email).get_by_role("button", name="Save").click()  # the password's form is open too
+        page.wait_for_selector("text=jobs@example.com. Accounts made before keep their own email.", timeout=5000)
         page.wait_for_selector("text=Use one you use nowhere else, not your email's", timeout=5000)  # round 13
         page.get_by_label("About the general job-site password").hover()
         page.wait_for_selector("text=The default password Auto Apply uses to create each new account on a job site.",

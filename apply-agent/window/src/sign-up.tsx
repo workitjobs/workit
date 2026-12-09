@@ -1,9 +1,9 @@
-// Application Info's Job-Site Sign-Up (2026-12-09, the user's call): the student's general job-site password, which
-// Auto Apply makes each new job-site account with (accounts.Accounts.new_password), and the email for new accounts
-// beside it (Settings: the profile's, until the student picks another). It starts unset and is mandatory: Auto Apply
-// never makes up a password, so Start runs nothing until it is set (accounts_tab.AccountsTab.unready). Each account
-// keeps its own copy, which Settings changes, under Job-site accounts. It lives in the encrypted file on this Mac, as
-// every job-site password does, never on WorkIt: the website's Workday Sign-Up keeps its own in the extension.
+// Application Info's Job-Site Sign-Up (2026-12-09, the user's calls): what Auto Apply makes each new job-site account
+// with. The email for new accounts is the profile's until the student picks another (AccountsTab.choose_email). The
+// general job-site password (accounts.Accounts.new_password) starts unset and is mandatory: Auto Apply never makes up a
+// password, so Start runs nothing until it is set (accounts_tab.AccountsTab.unready). Each account keeps its own copy
+// of both, which the Job-Site Accounts tab changes. Both live in the encrypted file on this Mac, as every job-site
+// password does, never on WorkIt: the website's Workday Sign-Up keeps its own in the extension.
 import { InfoIcon, KeyIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
@@ -20,12 +20,13 @@ export const NOT_REUSED = "Use one you use nowhere else, not your email's: each 
 export const ABOUT_GENERAL =
   "The default password Auto Apply uses to create each new account on a job site. Change one account's own password in Settings, under Job-site accounts.";
 
-export function GeneralPassword({ app, view, saved }: { app: App; view: JobSiteAccounts; saved: () => void }) {
+export function SignUp({ app, view, saved }: { app: App; view: JobSiteAccounts; saved: () => void }) {
   const [open, setOpen] = useState(false);
   const [line, setLine] = useState("");
   const set = view.chosen;
   return (
-    <Card Icon={KeyIcon} title="Job-Site Sign-Up" about={`Auto Apply makes an account on each job site that needs one, with ${view.email ?? "your profile's email"} and this password.`}>
+    <Card Icon={KeyIcon} title="Job-Site Sign-Up" about="Auto Apply makes an account on each job site that needs one, with this email and password.">
+      <NewAccountEmail app={app} email={view.email ?? null} saved={saved} />
       <div className="mt-5 border-t border-border pt-4">
         <div className="flex items-center gap-1">
           <h3 className="font-semibold">General job-site password</h3>
@@ -62,5 +63,42 @@ export function GeneralPassword({ app, view, saved }: { app: App; view: JobSiteA
         )}
       </div>
     </Card>
+  );
+}
+
+// The email for new accounts: the profile's, until the student picks another. Accounts made before keep their own.
+function NewAccountEmail({ app, email, saved }: { app: App; email: string | null; saved: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [line, setLine] = useState("");
+  const said = (words: string) => (setLine(words), saved());
+  return (
+    <div className="mt-5 border-t border-border pt-4">
+      <h3 className="font-semibold">Email for new accounts</h3>
+      <p className="text-ink-meta">{email ? `${email}. Accounts made before keep their own email.` : "Your profile's email. Choose another, and Auto Apply makes each new account with it."}</p>
+      {open ? (
+        <FieldsForm
+          fields={[{ label: "Your email for new accounts", type: "email" }]}
+          hint="Auto Apply makes each new account with this email. Accounts made before keep their own."
+          save={([address]) => app.choose_email!(address)}
+          close={(words) => (setOpen(false), words && said(words))}
+        />
+      ) : (
+        <div className="mt-3 flex items-center gap-3">
+          <Button size="sm" onClick={() => (setOpen(true), setLine(""))}>
+            Use another email
+          </Button>
+          {email && (
+            <Button size="sm" onClick={() => app.choose_email!("").then((got) => said(got.said), (e: Error) => setLine(e.message))}>
+              Use profile email
+            </Button>
+          )}
+          {line && (
+            <p role="status" className="text-ink-meta">
+              {line}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

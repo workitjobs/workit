@@ -263,8 +263,8 @@ function Levels({ state }: { state: SettingsState }) {
   );
 }
 
-// Job-site accounts (KAN-1005): each account Auto Apply made or the student added, its email and password, and the
-// email for new accounts. Their password, the general job-site password, is in Application Info (general-password.tsx,
+// Job-site accounts (KAN-1005): each account Auto Apply made or the student added, its email and password. What new
+// accounts are made with, the email and the general job-site password, is in Application Info (sign-up.tsx,
 // 2026-12-09). The passwords are in an encrypted file on this Mac (its key in Keychain), so
 // this is the student's one way to see one (Show password, then Copy), or to put in one they changed on the site
 // (Change password). Each account signs in with its own email (Change email); Add lists one the student has already,
@@ -286,7 +286,6 @@ function JobSiteAccountsSection({ app }: { app: App }) {
       )}
       {view && !(view instanceof Error) && (
         <>
-          <EmailForNewAccounts app={app} email={view.email ?? null} saved={read} />
           <AddAccount app={app} saved={read} />
           {!view.accounts?.length && <p className="px-4 py-3 text-detail text-ink-meta">Auto Apply has no job-site accounts yet.</p>}
           {view.accounts?.map((account) => (
@@ -319,37 +318,6 @@ function FormRow({ label, note, form, buttons }: { label: string; note: string; 
     >
       {!open && <div className="flex shrink-0 gap-1.5">{buttons(() => (setOpen(true), setLine("")), setLine)}</div>}
     </Row>
-  );
-}
-
-// The email Auto Apply makes each new account with: the profile's, until the student chooses another.
-function EmailForNewAccounts({ app, email, saved }: { app: App; email: string | null; saved: () => void }) {
-  const done = (close: (said?: string) => void) => (said?: string) => (close(said), said && saved());
-  return (
-    <FormRow
-      label="Your email for new accounts"
-      note={email ? `${email}. Accounts made before keep their own email.` : "Your profile's email. Choose another, and Auto Apply makes each new account with it."}
-      form={(close) => (
-        <FieldsForm
-          fields={[{ label: "Your email for new accounts", type: "email" }]}
-          hint="Auto Apply makes each new account with this email. Accounts made before keep their own."
-          save={([line]) => app.choose_email!(line)}
-          close={done(close)}
-        />
-      )}
-      buttons={(open, said) => (
-        <>
-          {email && (
-            <Button size="sm" onClick={() => app.choose_email!("").then((got) => (said(got.said), saved()), (e: Error) => said(e.message))}>
-              Use profile email
-            </Button>
-          )}
-          <Button size="sm" onClick={open}>
-            Use another email
-          </Button>
-        </>
-      )}
-    />
   );
 }
 

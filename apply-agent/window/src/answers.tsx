@@ -1,8 +1,8 @@
 // Application Info (Auto Apply's second tab): what WorkIt Auto Apply answers forms with, laid out as the website's
 // (frontend/src/app/(seeker)/auto-apply/info): a menu beside one part at a time, each part its cards. The Answer Bank,
 // which the student edits here, has the Needs you answers under it; the rest a form may need (profile.tsx) is to
-// read. One read (GET /answers); each change answers the new view. Job-Site Sign-Up holds the general job-site
-// password (general-password.tsx), read from Settings' accounts (App.accounts) and marked in the menu until set.
+// read. One read (GET /answers); each change answers the new view. Job-Site Sign-Up holds the email for new accounts
+// and the general job-site password (sign-up.tsx), read from the bridge (App.accounts) and marked in the menu until set.
 import { CheckIcon, ChatCenteredTextIcon, FolderSimpleIcon, GraduationCapIcon, IdentificationCardIcon, KeyIcon, NotebookIcon, PencilSimpleIcon, PlusIcon, StampIcon, TrashIcon, UserFocusIcon, XIcon, type Icon } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 
@@ -10,9 +10,9 @@ import { Action, Answer, Answers, AnswerBox, Card } from "./answer-card.tsx";
 import type { App, Bridge, JobSiteAccounts } from "./bridge.ts";
 import { answerText, parseAnswer, rows, sameQuestion, type BankRow, type BankView } from "./bank.ts";
 import { factCards, type CardKey } from "./facts.ts";
-import { GeneralPassword } from "./general-password.tsx";
 import { FactCards, NeedsYouAnswers, StockAnswers, StyleCard } from "./profile.tsx";
 import { topOnSwitch } from "./scroll.ts";
+import { SignUp } from "./sign-up.tsx";
 import { Button, cx } from "./ui.tsx";
 
 // The menu, in the website's order (info/sections.ts) with its names and glyphs where it has the same part, then the
@@ -112,7 +112,7 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
                 </div>
               </div>
             )}
-            {part.key === SIGN_UP && accounts && <GeneralPassword app={accounts.app} view={accounts.view} saved={readAccounts} />}
+            {part.key === SIGN_UP && accounts && <SignUp app={accounts.app} view={accounts.view} saved={readAccounts} />}
             {got && part.key !== BANK && part.key !== SIGN_UP && (
               <div key={part.key} className="grid gap-4">
                 <FactCards cards={cards.filter((c) => part.cards.includes(c.key))} />
