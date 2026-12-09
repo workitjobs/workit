@@ -436,8 +436,8 @@ general job-site password.
     Application Info marks its part "Required". A keychain that can't be
     read at Start stops no run: a sign-in that needs it says why. The
     same password then goes to every new account, so a site that leaks
-    one leaks it for each site made with it; Settings changes one
-    account's own (Change password). So its form says to use it nowhere
+    one leaks it for each site made with it; Job-Site Accounts changes
+    one account's own (Edit). So its form says to use it nowhere
     else, not the email's own (`NOT_REUSED`, round 13 of the review).
   - He can change it at any time, with the same field. Only accounts made
     after that use the new one: each site keeps its own copy, which is what
@@ -496,14 +496,17 @@ general job-site password.
 - With no saved password (an account made with Google), Show password
   and Copy password say so (404).
 
-### In WorkIt Auto Apply: Settings, Job-site accounts (KAN-1005)
+### In WorkIt Auto Apply: the Job-Site Accounts tab (KAN-1005)
 
 The app's window has no port, so the tab reaches its page through the
 bridge (`app_window.Bridge.accounts`, `account_password`,
 `change_password`, `choose_password`, `change_email`, `choose_email`,
-`add_account`), as a section of Settings (`window/src/settings.tsx`),
-but for `choose_password`: the general job-site password is set in
-Application Info (`window/src/sign-up.tsx`, 2026-12-09), whose
+`add_account`), as Auto Apply's Job-Site Accounts tab
+(`window/src/job-site-accounts.tsx`; a section of Settings until
+2026-12-09), but for `choose_password` and `choose_email`: what each
+new account is made with, the general job-site password and the email
+for new accounts, is set in Application Info (`window/src/sign-up.tsx`,
+2026-12-09), whose
 part shows once WorkIt's answers come or fail, so a WorkIt that can't be
 read never keeps the student from setting it. Not before: this Mac
 answers first, and a part shown alone then gave way to the first part,
@@ -537,13 +540,11 @@ never a broken call.
   saved before a refused password is not sent again on the next Save,
   since the bridge refuses the email Apply has now. Add Account is the
   Add form below.
-- **Show password, then Copy.** Copy shows only beside a shown password,
-  and copies it inside that press (`copyText`: the page is no secure page,
-  so it has no `navigator.clipboard`). A shown password always shows with
-  the account's email, each with its own Copy (2026-12-08, the user's
-  call): the two go together on the site's sign-in page. The developer's
-  Apply window shows them together too, and its Copy password names the
-  email.
+- **Copy** copies through `copyText`: the page is no secure page, so it
+  has no `navigator.clipboard`. The email always shows beside its
+  password, in its own column (2026-12-08, the user's call): the two go
+  together on the site's sign-in page. The developer's Apply window
+  shows them together too, and its Copy password names the email.
 - **Change** (`AccountsTab.change`): the password the student set on the
   site itself (a reset, say), for a listed account only. It needs no
   `RULE`, since the site took it; an empty one is refused, and so is the
@@ -573,7 +574,7 @@ never a broken call.
     profile's email there, for passwords saved by hand before an email
     for new accounts was chosen; that would type the wrong email in both
     cases above, so it stays. A developer with such a password adds the
-    account in Settings with its email (`uv run apply app`), as
+    account in Job-Site Accounts with its email (`uv run apply app`), as
     `SAVE_PASSWORD` now says.
   - **Change email** (`AccountsTab.change_email`): the email the student
     signs in to a listed account with, if they changed it on the site,
@@ -585,7 +586,7 @@ never a broken call.
     password the site refused. A sign-in's refusal marks nothing when the
     account's email changed since its password was read (`Accounts._as`,
     round 10 of the review): the late "Wrong email address or password"
-    to the old email marked the new one, and Settings then refused both
+    to the old email marked the new one, and the window then refused both
     fixes, as round 7 found for the password. The password is saved again
     before the row: the other order, with a locked keychain beside a
     Developer checkout's Tracker file, saved the row and kept the failure,
@@ -603,9 +604,9 @@ never a broken call.
     own row changes. Without Add, a student who had an account under
     another email got a second account there, since a site makes one for
     any email it doesn't know.
-  - Settings and each run have their own `KeychainTracker`, so the
+  - The tab and each run have their own `KeychainTracker`, so the
     list's read-and-write holds one lock for the process
-    (`tracker._LIST`), never one a tracker: Settings once wrote back a
+    (`tracker._LIST`), never one a tracker: the window once wrote back a
     list without the run's new row (round 10 of the review).
 - **A failed sign-in is kept beside its password** (round 2 of
   KAN-1005's review, the user's design). The site is the name the
@@ -669,7 +670,7 @@ never a broken call.
   password is tried no more in that run: its later Postings there hand
   off at once, and the next run tries it again, so nothing needs fixing.
   The tries and the kept state are each password's, never the site's: a
-  new password saved in Settings during the run is tried at once, with
+  new password saved in the window during the run is tried at once, with
   3 tries of its own, as Change promises (round 7).
   Round 4 of the review found that 4 Postings at one site sent 12
   sign-ins when each counted its own. Before round 3, every refusal
@@ -687,7 +688,7 @@ never a broken call.
   keep an old email's row after its password was set aside), the newest
   row wins: the secrets file keeps one password a site, the newest
   account's. Every reader of the account at a site goes through
-  `tracker.account_at`: the run, Settings and the native host, which
+  `tracker.account_at`: the run, the window's tab and the native host, which
   took the oldest row until round 7. Workday types the account's email, and right after Create
   Account it types the email that Create Account just used (round 5 of
   the review). Claude fill is told the
@@ -721,7 +722,7 @@ never a broken call.
   has another one, so the next run's sign-in with it would fail and mark
   the site (round 6).
 - **The Handoffs say where to look** (`accounts.said`): in the Student
-  build a sign-in that failed points to Settings, Job-site accounts, and
+  build a sign-in that failed points to Auto Apply's Job-Site Accounts, and
   no message names `uv run keyring` or a Keychain item. A Developer
   checkout's words are as before.
 

@@ -86,7 +86,7 @@ export type Input =
 export type Replied = { menu?: { options: { label: string; disabled?: boolean }[]; selected: number }; text?: string };
 export type Frame = { tile: number; number: number; jpeg: string }; // one screen of a form being filled
 export type Who = { name: string; email: string }; // who is signed in (app_window.Bridge.account)
-// Settings' Job-site accounts (app_window.Bridge.accounts, KAN-1005): each account, with the email it signs in with and
+// Auto Apply's Job-Site Accounts tab (app_window.Bridge.accounts, KAN-1005): each account, with the email it signs in with and
 // no password, whether the student chose a password for new accounts, the rule that password keeps (accounts.RULE),
 // and the email they chose for new accounts (null: the profile's).
 export type JobSiteAccount = { company: string; site: string; login: string; created: string };
@@ -173,7 +173,7 @@ export type App = Partial<{
   prefetch_site(path: string): Promise<boolean>;
   hide_site(): Promise<unknown>; // the page area shows the window's own page again
   cover_site(on: boolean): Promise<unknown>; // the window's page over the website's while a menu or popover of its is open
-  // Settings' Job-site accounts (KAN-1005): the passwords are in an encrypted file on this Mac, so this is the student's
+  // The Job-Site Accounts tab (KAN-1005): the passwords are in an encrypted file on this Mac, so this is the student's
   // one way to see one, copy it, or put in one they changed on the site. A password comes only to this page. No Open
   // sign-in page: the app's window knows no posting of the account, and a Workday site's front page is blank. Each
   // account signs in with its own email; new ones with the profile's, or the one chosen here (choose_email, "": the

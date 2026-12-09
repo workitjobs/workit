@@ -3,7 +3,8 @@
 // shared Table). A password reaches the page only when the student presses its Show (the eye, or the dots themselves)
 // or Copy, one account at a time, from the encrypted file on this Mac (app_window.Bridge.account_password). Edit puts in
 // the email or password the student uses on the site now; Add Account lists one they have already, so Auto Apply signs
-// in there and never makes a second one. No link opens the site (2026-12-08): a Workday site's front page is blank.
+// in there and never makes a second one. No link opens the site (2026-12-08): a Workday site's front page is blank. It was a section of Settings until
+// 2026-12-09.
 import { CopyIcon, EyeIcon, EyeSlashIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 
@@ -12,7 +13,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { TEXT } from "../../../frontend/src/shared-ui/text-roles.ts";
 import type { App, JobSiteAccount, JobSiteAccounts as View } from "./bridge.ts";
 import { copyText } from "./jobs-ui.tsx";
-import { FieldsForm } from "./settings.tsx";
 import { Button, cx } from "./ui.tsx";
 
 const TH = `px-4 ${TEXT.columnHeader}`;
@@ -215,6 +215,64 @@ function EditAccount({ app, account, close, saved }: { app: App; account: JobSit
         <Button type="button" size="sm" disabled={busy} onClick={() => close()}>
           Cancel
         </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-detail text-danger">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+// Lines to type and save: a password (hidden as typed, and never one the browser offers), an email, a link. The last
+// sits beside the buttons. `close(said)` once it saved, or with nothing on Cancel; a refusal stays in the form. No Cancel
+// (`cancel` false) for a form that stays open until it saves: the general job-site password's, while none is set.
+type Field = { label: string; type: "password" | "email" | "url" };
+const FILLS = { password: "new-password", email: "email", url: "url" } as const;
+export function FieldsForm({ fields, hint, verb = "Save", cancel = true, save, close }: { fields: Field[]; hint: string; verb?: string; cancel?: boolean; save: (lines: string[]) => Promise<{ said: string }>; close: (said?: string) => void }) {
+  const [lines, setLines] = useState(() => fields.map(() => ""));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const box = (field: Field, i: number) => (
+    <input
+      key={field.label}
+      autoFocus={i === 0}
+      type={field.type}
+      value={lines[i]}
+      readOnly={busy}
+      onChange={(e) => setLines(lines.map((line, j) => (j === i ? e.target.value : line)))}
+      autoComplete={FILLS[field.type]}
+      spellCheck={false}
+      aria-label={field.label}
+      className="h-9 min-w-0 flex-1 rounded-control border border-border-surface bg-panel px-3 text-body outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+    />
+  );
+  return (
+    <form
+      className="mt-3 grid gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        save(lines).then(
+          (got) => close(got.said),
+          (err: Error) => (setError(err.message), setBusy(false)),
+        );
+      }}
+    >
+      <p className="text-detail text-ink-meta">{hint}</p>
+      {fields.slice(0, -1).map(box)}
+      <div className="flex items-center gap-2">
+        {box(fields[fields.length - 1], fields.length - 1)}
+        <Button type="submit" tone="primary" size="sm" disabled={busy || lines.some((line) => !line)}>
+          {busy ? "Saving…" : verb}
+        </Button>
+        {cancel && (
+          <Button type="button" size="sm" disabled={busy} onClick={() => close()}>
+            Cancel
+          </Button>
+        )}
       </div>
       {error && (
         <p role="alert" className="text-detail text-danger">

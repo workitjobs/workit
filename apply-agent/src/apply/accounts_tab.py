@@ -1,9 +1,10 @@
 """The Accounts tab of the Apply window (KAN-591): each Employer account Apply made, so Lisul can sign in to it
 himself later, to check an application's status, and his general job-site password, which every new account is
-made with (KAN-838; no random one since 2026-12-09). WorkIt Auto Apply shows the accounts in Settings, under Job-site
-accounts (app_window.Bridge.accounts, KAN-1005), with no Open sign-in page: its window's Tracker has no rows, so Open
-had only the site's front page, blank on Workday. Its general password is in Auto Apply, under Application Info, and
-its Start runs nothing until it is set (unready).
+made with (KAN-838; no random one since 2026-12-09). WorkIt Auto Apply shows the accounts in Auto Apply, under
+Job-Site Accounts (app_window.Bridge.accounts, KAN-1005; in Settings until 2026-12-09), with no Open sign-in page: its
+window's Tracker has no rows, so Open had only the site's front page, blank on Workday. Its general password and the
+email for new accounts are in Auto Apply, under Application Info, and its Start runs nothing until the password is
+set (unready).
 
 A password lives in the secrets file (keychain.Secrets), whose key is in Keychain. Show password sends one account's
 password to the window when he presses it. Copy password does the same, and the window writes it to the clipboard
@@ -13,8 +14,9 @@ saves the password he set on the site itself (a reset, say), since Apply keeps n
 a password in a log, a Trace or a Record, and the tab keeps no copy.
 
 Each account signs in with its own email (accounts.Accounts.login_at). New accounts are made with the profile's email,
-or the one Lisul chooses for them here (choose_email). Add lists an account he has already, perhaps with another
-email, so Apply signs in there and never makes a second one; Change email fixes a listed one's (KAN-1005)."""
+or the one Lisul chooses for them (choose_email; in WorkIt Auto Apply, under Application Info). Add lists an account
+he has already, perhaps with another email, so Apply signs in there and never makes a second one; Change email fixes
+a listed one's (KAN-1005)."""
 
 import dataclasses
 import re

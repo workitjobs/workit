@@ -164,7 +164,7 @@ def test_a_sign_in_handoff_tells_each_build_where_its_passwords_are(monkeypatch,
         accounts.reset_password("other." + SITE)
     for said in (failed, str(reset.value)):
         assert ("keyring" in said or "Keychain (service" in said) is not student
-    assert ("Settings" in failed) is student
+    assert ("under Job-Site Accounts" in failed) is student
 
 
 @pytest.mark.parametrize("error, tries, outcome", [

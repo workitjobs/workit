@@ -10,7 +10,7 @@ import { useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../frontend/src/shared-ui/tooltip.tsx";
 import { Card } from "./answer-card.tsx";
 import type { App, JobSiteAccounts } from "./bridge.ts";
-import { FieldsForm } from "./settings.tsx";
+import { FieldsForm } from "./job-site-accounts.tsx";
 import { Button, GLYPH, cx } from "./ui.tsx";
 
 // Every new account gets the same password, where a random one went to each before (round 13 of KAN-1005's review):
@@ -18,7 +18,7 @@ import { Button, GLYPH, cx } from "./ui.tsx";
 export const NOT_REUSED = "Use one you use nowhere else, not your email's: each new job-site account gets a copy.";
 
 export const ABOUT_GENERAL =
-  "The default password Auto Apply uses to create each new account on a job site. Change one account's own password in Settings, under Job-site accounts.";
+  "The default password Auto Apply uses to create each new account on a job site. Change one account's own password in Auto Apply, under Job-Site Accounts.";
 
 export function SignUp({ app, view, saved }: { app: App; view: JobSiteAccounts; saved: () => void }) {
   const [open, setOpen] = useState(false);

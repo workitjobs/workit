@@ -213,7 +213,7 @@ def test_only_the_window_may_choose_the_password(token, origin):
     assert status == 403 and keychain.password(CHOSEN) is None
 
 
-# WorkIt Auto Apply's Settings, under Job-site accounts (KAN-1005): the same tab through the window's bridge, since the
+# WorkIt Auto Apply's Job-Site Accounts tab (KAN-1005): the same tab through the window's bridge, since the
 # app's page has no port. In the app the passwords are in the secrets file, so this is the student's one way to see
 # one, or to put in one they changed on the site.
 

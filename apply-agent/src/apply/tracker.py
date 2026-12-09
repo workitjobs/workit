@@ -56,7 +56,7 @@ class Row:
 
 @dataclass(frozen=True)
 class EmployerAccount:
-    """A login on one employer's careers site: one Apply made, or one Lisul added in Settings (an account he had
+    """A login on one employer's careers site: one Apply made, or one Lisul added in Job-Site Accounts (an account he had
     already, KAN-1005). Its password lives only in the secrets file, never in the Tracker."""
 
     company: str

@@ -28,9 +28,9 @@ them while it signs in. Plain code, zero tokens.
   (Accounts.login_at), never the profile's if it has changed since: the
   site would say "Wrong email address or password" to a right password,
   and mark it failed for good (round 4 of the review). A new account is
-  made with the email Lisul chose in Settings for new accounts
-  (keychain.NEW_EMAIL), else the profile's (Accounts.login). Settings also
-  lists an account he has already, with its own email (AccountsTab.add),
+  made with the email Lisul chose for new accounts (keychain.NEW_EMAIL, in
+  Application Info), else the profile's (Accounts.login). The Job-Site
+  Accounts tab also lists an account he has already, with its own email (AccountsTab.add),
   and changes a listed one's email (AccountsTab.change_email).
 - One Worker of a run at a time reads a site's password and, finding
   none, makes its account (Accounts.making): another Worker there waits,
@@ -97,21 +97,21 @@ SIGN_IN_KEPT = (SIGN_IN_FAILED + " The site didn't say the password is wrong, so
 # A sign-in Handoff's words (said()): `{not_retried}`, `{kept}` and `{save}` take the build's own. A Developer
 # checkout saves a password by hand with `uv run keyring set`, which moves it into the secrets file (keychain.Secrets).
 # The Student build has no terminal and no keychain item per site (KAN-1005): a listed account's new password goes in
-# Settings' Job-site accounts (AccountsTab.change), and an account the student made is theirs to sign in to.
+# Auto Apply's Job-Site Accounts tab (AccountsTab.change), and an account the student made is theirs to sign in to.
 NOT_RETRIED = (
     " Apply won't try that password again, here or for any other Posting there (a few failures lock the account): "
     "sign in yourself, and fix the password in Keychain (service apply-ats)."
 )
 NOT_RETRIED_IN_APP = (
     " Apply won't try that password again (a few failures lock the account): sign in yourself. If the account's "
-    "email or password isn't the one Apply has, fix it in Settings, under Job-site accounts: Apply signs in with it "
+    "email or password isn't the one Apply has, fix it in Auto Apply, under Job-Site Accounts: Apply signs in with it "
     "from then on."
 )
 SAVE_PASSWORD = ("Sign in there yourself and save the password in Keychain "
                  "(uv run keyring set apply-ats {site}, in apply-agent/), or add the account with its email in "
-                 "Settings, under Job-site accounts (uv run apply app).")
+                 "Auto Apply, under Job-Site Accounts (uv run apply app).")
 SAVE_IN_APP = ("Sign in there yourself, then finish the application. To have Apply sign in there next time, add the "
-               "account in Settings, under Job-site accounts.")
+               "account in Auto Apply, under Job-Site Accounts.")
 NO_PASSWORD = "{site} already has an account for {login}, and {kept} no password for it. {save}"
 NO_RESET = (
     "{site} already has an account for {login}, and {kept} no password for it. Apply resets its password "
@@ -220,7 +220,7 @@ class Accounts:
 
     @property
     def login(self) -> str:
-        """The email new accounts are made with: the one Lisul chose in Settings (keychain.NEW_EMAIL), else the
+        """The email new accounts are made with: the one Lisul chose in Application Info (keychain.NEW_EMAIL), else the
         profile's. Read once an Application, so the account it makes and the row that lists it name one email."""
         if self._login is None:
             self._login = self._keychain.password(NEW_EMAIL) or self._profile_email

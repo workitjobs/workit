@@ -263,8 +263,8 @@ class Bridge:
         """`start(links, show, jobs)`, when given, runs `links` and calls `show(board)` with the run's own Apply window
         (apply.student.Runs.run), `jobs` naming the WorkIt job of each link from the queue (`Posting.job_id`, which
         the Answer bank's drafts send); the window then shows the student page. `name(link)` names a link that waits to
-        start and no queue named (default apply.queued_names's, with plain reads). `accounts` is Settings' Job-site
-        accounts (KAN-1005): None shows none."""
+        start and no queue named (default apply.queued_names's, with plain reads). `accounts` is Auto Apply's Job-Site
+        Accounts tab (KAN-1005): None shows none."""
         self._dashboard = self._idle = dashboard
         self._client = client or workit.WorkIt()
         self._open_link = open_link
@@ -290,7 +290,7 @@ class Bridge:
         self._waiting: list[str] = []  # links that wait for the next run: one list, which the board holds too (later)
         self._todo_scanning = threading.Lock()  # held while a to-do scan reads mail: one at a time
         self._todo_scan: dict | None = None  # what the last to-do scan did (todo_scan.Scan.shown), and when
-        self._accounts = accounts  # Settings' Job-site accounts: each Employer account Apply made, and its password
+        self._accounts = accounts  # the Job-Site Accounts tab: each Employer account Apply made, and its password
 
     def request(self, method: str, path: str, headers: dict | None = None, body: str = "") -> dict:
         """One of the page's requests, answered as the Apply window's server answers it."""
@@ -886,7 +886,7 @@ class Bridge:
         self._open_link(f"{self._client.site.web}/{page}")
         return True
 
-    # Settings' Job-site accounts (KAN-1005): the student page's Accounts tab, as accounts_tab.AccountsTab gives it,
+    # Auto Apply's Job-Site Accounts tab (KAN-1005), as accounts_tab.AccountsTab gives it,
     # with no Open sign-in page (its docstring says why). WorkIt Auto Apply keeps each password in the secrets file,
     # so this is the student's one way to see or fix one.
     # A password goes only to this page: the website's pages load in a web view of their own, with no bridge (D36).

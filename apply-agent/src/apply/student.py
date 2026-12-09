@@ -373,7 +373,7 @@ def app() -> None:
     answers = AnswersTab(bank, profile, read=lambda: read_profile(profile))
     runs = Runs(profile, bank, refresh=lambda: profile_from_workit(profile))
     threading.Thread(target=reclaim_left, daemon=True, name="reclaim").start()
-    # Settings' Job-site accounts (KAN-1005): the accounts the runs make, read from where they keep them.
+    # Auto Apply's Job-Site Accounts tab (KAN-1005): the accounts the runs make, read from where they keep them.
     kept = KeychainTracker(Secrets()) if build.STUDENT else FileTracker()
     # No Open sign-in page there, so no rows and no Chrome.
     accounts = AccountsTab(kept.employer_accounts, Secrets(), put=kept.put_employer_account)

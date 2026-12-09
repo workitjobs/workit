@@ -435,34 +435,25 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
     assert errors == []
 
 
-def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_when_pressed(monkeypatch):
-    """Fault (KAN-1005): the section missing from the window (a bridge method not in bridge.ts's NAMES), a password in
-    the page before Show password, Copy that copies nothing, Change and the chosen password not reaching the secrets
-    they save, Change taking the password Apply has now with no word why, or an Open that opens a blank page. Then
-    the emails: Change email and Add not reaching what they save, or a row that still shows the old email. Then
-    Application Info's Job-Site Sign-Up (2026-12-09): the email for new accounts not reaching the secrets, and the
-    general job-site password unmarked while unset, with no info icon, out of reach while WorkIt's answers can't be
-    read, or not reaching the secrets."""
-    from datetime import date
-
+def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accounts(monkeypatch):
+    """Fault (2026-12-09): in Application Info's Job-Site Sign-Up, the email for new accounts not reaching the
+    secrets, or the general job-site password unmarked while unset, with no info icon, out of reach while WorkIt's
+    answers can't be read, kept to no rule, or not reaching the secrets."""
     from apply import dashboard
     from apply.accounts_tab import AccountsTab
     from apply.keychain import CHOSEN, NEW_EMAIL, InMemoryKeychain
-    from apply.tracker import EmployerAccount, InMemoryTracker
+    from apply.tracker import InMemoryTracker
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
-    asml = EmployerAccount("ASML", "asml.wd3.myworkdayjobs.com", "lisul@example.com", date(2026, 11, 2))
-    keychain = InMemoryKeychain({asml.site: "Fake-Made-Pw-7x!Q"})  # a made-up password in a fake keychain
+    keychain = InMemoryKeychain()
     listed = InMemoryTracker()
-    listed.add_employer_account(asml)
     errors = []
     with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         tab = AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account)
         bridge = Bridge(board, WorkIt(workit.LIVE), accounts=tab)
 
         def call(name, args):
-            if name in ("request", "legal", "settings_state", "accounts", "account_password", "change_password",
-                        "choose_password", "change_email", "choose_email", "add_account"):
+            if name in ("request", "accounts", "choose_password", "choose_email"):
                 return getattr(bridge, name)(*args)
             return NOTHING.get(name, {})
 
@@ -473,47 +464,8 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
         page.expose_function("__bridge", call)
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
-        settings(page)
-        page.wait_for_selector("h2:text-is('Job-site accounts')", timeout=5000)
-        page.wait_for_selector("text=asml.wd3.myworkdayjobs.com", timeout=5000)
-        assert "Fake-Made-Pw-7x!Q" not in page.content()
-        # No Open sign-in page (2026-12-08): the app's window knows no posting, and a Workday site's front page is blank.
-        assert not page.get_by_role("button", name=re.compile("sign-in page")).count()
-        page.get_by_role("button", name="Show password").click()
-        page.wait_for_selector("text=Fake-Made-Pw-7x!Q", timeout=5000)
-        assert page.get_by_label("email for asml.wd3.myworkdayjobs.com").inner_text() == "lisul@example.com"  # beside it
-        page.get_by_role("button", name="Copy password").click()
-        page.wait_for_selector("text=Copied the password.", timeout=5000)
-        page.get_by_role("button", name="Copy email").click()
-        page.wait_for_selector("text=Copied the email.", timeout=5000)
-        page.get_by_role("button", name="Hide").click()
-        assert "Fake-Made-Pw-7x!Q" not in page.inner_text("main")
-        page.get_by_role("button", name="Change password").click()
-        # The password Apply has now is refused, and the form stays open with why (AccountsTab.change).
-        page.get_by_label("Your password for asml.wd3.myworkdayjobs.com").fill("Fake-Made-Pw-7x!Q")
-        page.get_by_role("button", name="Save").click()
-        page.wait_for_selector("[role=alert] >> text=That is the password Apply has now", timeout=5000)
-        page.get_by_label("Your password for asml.wd3.myworkdayjobs.com").fill("site's own pw")
-        page.get_by_role("button", name="Save").click()
-        page.wait_for_selector("text=from now on", timeout=5000)
-        # Change email: the email Apply has now is refused; a new one shows in the row once saved.
-        page.get_by_role("button", name="Change email").click()
-        page.get_by_label("Your email for asml.wd3.myworkdayjobs.com").fill("lisul@example.com")
-        page.get_by_role("button", name="Save").click()
-        page.wait_for_selector("[role=alert] >> text=That is the email Apply has now", timeout=5000)
-        page.get_by_label("Your email for asml.wd3.myworkdayjobs.com").fill("lisul.old@example.com")
-        page.get_by_role("button", name="Save").click()
-        page.wait_for_selector("text=lisul.old@example.com · asml.wd3.myworkdayjobs.com", timeout=5000)
-        # Add an account the student has already, from a link to a job on its site.
-        page.get_by_role("button", name="Add", exact=True).click()
-        page.get_by_label("Link to a job on the site").fill("https://kla.wd1.myworkdayjobs.com/en-US/Careers/job/X_R1")
-        page.get_by_label("Email on the site").fill("kla@example.com")
-        page.get_by_label("Password on the site").fill("Fake-Kla-Pw-3x!")
-        page.get_by_role("button", name="Add", exact=True).click()
-        page.wait_for_selector("text=kla@example.com · kla.wd1.myworkdayjobs.com", timeout=5000)
         # The general job-site password is in Application Info (2026-12-09), marked required until set, with an info
         # icon, and kept to the rule. Its part shows with no Answer bank from WorkIt: the password is this Mac's.
-        assert not page.get_by_text("password for new accounts").count()
         application_info(page)
         menu = page.get_by_label("Your answers")
         menu.get_by_role("button", name=re.compile(r"Job-Site Sign-Up.*required")).click(timeout=5000)
@@ -538,10 +490,7 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
         page.wait_for_selector("text=Set. Each new account starts with it.", timeout=5000)
         assert menu.get_by_role("button", name="Job-Site Sign-Up", exact=True).count() == 1  # no longer marked
         browser.close()
-    assert keychain.password(asml.site) == "site's own pw" and keychain.password(CHOSEN) == "Fake!Chosen7xQ"
-    assert keychain.password(NEW_EMAIL) == "jobs@example.com" and keychain.password("kla.wd1.myworkdayjobs.com") == "Fake-Kla-Pw-3x!"
-    assert [(a.site, a.login) for a in listed.employer_accounts()] == [
-        (asml.site, "lisul.old@example.com"), ("kla.wd1.myworkdayjobs.com", "kla@example.com")]
+    assert keychain.password(CHOSEN) == "Fake!Chosen7xQ" and keychain.password(NEW_EMAIL) == "jobs@example.com"
     assert errors == []
 
 
@@ -585,6 +534,8 @@ def test_the_job_site_accounts_tab_shows_copies_and_edits_a_password_only_when_p
         row.wait_for(timeout=5000)
         assert page.get_by_label("Email for asml.wd3.myworkdayjobs.com").inner_text() == "lisul@example.com"
         assert "Fake-Made-Pw-7x!Q" not in page.content()
+        # No Open sign-in page (2026-12-08): the app's window knows no posting, and a Workday site's front page is blank.
+        assert not page.get_by_role("button", name=re.compile("sign-in page")).count()
         # Copy reads the password and copies it, and the page still holds none of it.
         row.get_by_role("button", name="Copy password").click()
         page.wait_for_selector("text=Copied the password for ASML.", timeout=5000)
