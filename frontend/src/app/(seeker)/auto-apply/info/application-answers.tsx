@@ -46,6 +46,15 @@ const shownAs = (answers: AutofillAnswers): AutofillAnswers => ({
 const payOf = (answers: AutofillAnswers) =>
   answers.expected_hourly_pay == null ? "" : String(answers.expected_hourly_pay);
 
+// The home address, a text field apiece, in the order a form asks them.
+const ADDRESS = [
+  { key: "address_line1", label: "Street Address", autoComplete: "address-line1" },
+  { key: "address_city", label: "City", autoComplete: "address-level2" },
+  { key: "address_state", label: "State", autoComplete: "address-level1" },
+  { key: "postal_code", label: "ZIP Code", autoComplete: "postal-code" },
+  { key: "address_country", label: "Country", autoComplete: "country-name" },
+] as const;
+
 /**
  * Application Answers (KAN-369): the facts screening questions ask, an
  * open form as Application Questions is (2026-11-24, ./application-
@@ -94,13 +103,7 @@ export function ApplicationAnswers({
     answers.willing_to_relocate != null ||
       !!answers.location_preferences?.length ||
       !!answers.internship_location,
-    !!(
-      answers.address_line1 ||
-      answers.address_city ||
-      answers.address_state ||
-      answers.postal_code ||
-      answers.address_country
-    ),
+    ADDRESS.some((field) => !!answers[field.key]),
     answers.languages != null,
     answers.age_18_or_over != null ||
       answers.expected_hourly_pay != null ||
@@ -119,11 +122,7 @@ export function ApplicationAnswers({
   const typed = { ...draft };
   for (const key of [
     "internship_location",
-    "address_line1",
-    "address_city",
-    "address_state",
-    "postal_code",
-    "address_country",
+    ...ADDRESS.map((field) => field.key),
     "x_url",
   ] as const) {
     typed[key] = typed[key]?.trim() || null;
@@ -250,41 +249,16 @@ export function ApplicationAnswers({
           </Group>
 
           <Group title="Address">
-            <TextField
-              id="answers-address_line1"
-              label="Street Address"
-              autoComplete="address-line1"
-              value={draft.address_line1 ?? ""}
-              onChange={(e) => set({ address_line1: e.target.value || null })}
-            />
-            <TextField
-              id="answers-address_city"
-              label="City"
-              autoComplete="address-level2"
-              value={draft.address_city ?? ""}
-              onChange={(e) => set({ address_city: e.target.value || null })}
-            />
-            <TextField
-              id="answers-address_state"
-              label="State"
-              autoComplete="address-level1"
-              value={draft.address_state ?? ""}
-              onChange={(e) => set({ address_state: e.target.value || null })}
-            />
-            <TextField
-              id="answers-postal_code"
-              label="ZIP Code"
-              autoComplete="postal-code"
-              value={draft.postal_code ?? ""}
-              onChange={(e) => set({ postal_code: e.target.value || null })}
-            />
-            <TextField
-              id="answers-address_country"
-              label="Country"
-              autoComplete="country-name"
-              value={draft.address_country ?? ""}
-              onChange={(e) => set({ address_country: e.target.value || null })}
-            />
+            {ADDRESS.map(({ key, label, autoComplete }) => (
+              <TextField
+                key={key}
+                id={`answers-${key}`}
+                label={label}
+                autoComplete={autoComplete}
+                value={draft[key] ?? ""}
+                onChange={(e) => set({ [key]: e.target.value || null })}
+              />
+            ))}
             <Note>
               With no city, state or country here, WorkIt uses your location in Contact & Links, on
               your Profile, when it is written as City, State.
