@@ -285,7 +285,7 @@ def test_a_stopped_run_ends_only_once_its_workers_profiles_are_free(monkeypatch)
 
     site = Site()
     made = SimpleNamespace(site=site, answer_bank=None, keychain=None, everyday=None,
-                           tracker=SimpleNamespace(rows=list, employer_accounts=list))
+                           tracker=SimpleNamespace(rows=list, employer_accounts=list, put_employer_account=lambda account: None))
     monkeypatch.setattr(student, "FREE_POLL", 0.0)
     monkeypatch.setattr(student, "workers", lambda: 1)
     runs = student.Runs({}, AnswerBank(), make=lambda profile, bank: made, rehearse=lambda *args, **kwargs: None)
@@ -308,7 +308,7 @@ def test_a_form_submitted_from_the_window_is_kept_in_its_tracker(monkeypatch):
         def refuse_in_use(self):
             pass
 
-    tracker = SimpleNamespace(rows=list, employer_accounts=list)
+    tracker = SimpleNamespace(rows=list, employer_accounts=list, put_employer_account=lambda account: None)
     made = SimpleNamespace(site=Site(), answer_bank=None, keychain=None, everyday=None, tracker=tracker)
     monkeypatch.setattr(student, "FREE_POLL", 0.0)
     monkeypatch.setattr(student, "workers", lambda: 1)

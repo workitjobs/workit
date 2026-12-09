@@ -266,3 +266,74 @@ def test_the_windows_bridge_gives_the_tabs_view_password_and_refusals():
     assert PASSWORD not in json.dumps(app.account_password("evil.wd1.myworkdayjobs.com"))
     assert app.choose_password("short1!A") == {"error": f"Use {RULE}."} and keychain.password(CHOSEN) is None
     assert "error" in bridge(None).accounts()  # a window given no accounts shows none
+
+
+def test_an_account_lisul_has_is_added_from_a_job_link_and_signed_in_to_with_its_own_email(tmp_path):
+    """Fault (KAN-1005): Add keyed by the link's host, not the Workday tenant a run signs in to (a myworkdaysite.com
+    site is host/<site>), its row kept only in memory (put_employer_account not one of the Tracker file's writes), or
+    its password not saved: a run then made a second account there with the profile's email. A listed site, a bad
+    link or email, or no password is refused, and saves nothing."""
+    from apply.accounts import Accounts, SignIns
+    from apply.tracker import FileTracker
+
+    keychain = InMemoryKeychain()
+    tracker = FileTracker(tmp_path / "tracker.json")
+    app = bridge(AccountsTab(tracker.employer_accounts, keychain, put=tracker.put_employer_account))
+    link = "https://wd5.myworkdaysite.com/recruiting/kla/KLA_Careers/job/Milpitas/Engineer_R123"
+
+    assert "other@example.com" in app.add_account(link, " other@example.com ", PASSWORD)["said"]
+
+    run = SignIns(FileTracker(tmp_path / "tracker.json").employer_accounts)  # another process's read of the file
+    accounts = Accounts(keychain, None, None, "lisul@example.com", run=run)
+    assert accounts.login_at(KLA.site) == "other@example.com" and accounts.password(KLA.site) == PASSWORD
+    acme = "https://acme.wd1.myworkdayjobs.com/en-US/Careers/job/Austin/Engineer_R1"
+    for args in ((link, "new@example.com", "Fake-Other-Pw-1!"), ("acme.wd1.myworkdayjobs.com", "a@b.co", "pw"),
+                 (acme, "not an email", "pw"), (acme, "a@b.co", "")):
+        assert "error" in app.add_account(*args)
+    assert [a.login for a in tracker.employer_accounts()] == ["other@example.com"]
+    assert keychain.password(KLA.site) == PASSWORD and keychain.password("acme.wd1.myworkdayjobs.com") is None
+
+
+def test_a_changed_email_is_listed_and_clears_the_failed_sign_in_it_may_have_caused():
+    """Fault (KAN-1005): Change email not kept where the Student build lists its accounts (KeychainTracker, in the
+    secrets file), the site's failed sign-in left in place (the site said "Wrong email address or password" to the old
+    email, and every Posting there handed off), or the email Apply has now taken again, which cleared the failure of
+    the email and password the site refused."""
+    from apply.tracker import KeychainTracker
+
+    keychain = InMemoryKeychain({ASML.site: PASSWORD})
+    listed = KeychainTracker(keychain)
+    listed.add_employer_account(ASML)
+    keychain.mark_failed(ASML.site)
+    app = bridge(AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account))
+
+    assert "the email Apply has now" in app.change_email(ASML.site, " Lisul@Example.com")["error"]
+    assert keychain.failed(ASML.site)
+    assert "said" in app.change_email(ASML.site, "lisul.old@example.com")
+    assert [a.login for a in listed.employer_accounts()] == ["lisul.old@example.com"]
+    assert not keychain.failed(ASML.site) and keychain.password(ASML.site) == PASSWORD
+
+
+def test_new_accounts_are_made_with_the_email_lisul_chose_and_listed_with_it():
+    """Fault (KAN-1005): a new account made with the profile's email whatever Settings says, or the chosen email read
+    again after it was typed, so a change in Settings during a sign-up listed the account under an email it was not
+    made with. "" goes back to the profile's email; a bad one is refused."""
+    from datetime import datetime
+
+    from apply.accounts import Accounts
+    from apply.keychain import NEW_EMAIL
+
+    keychain, made = InMemoryKeychain(), []
+    app = bridge(AccountsTab(list, keychain))
+    clock = SimpleNamespace(now=lambda: datetime(2026, 12, 8))
+
+    assert "error" in app.choose_email("jobs at example.com")
+    assert "jobs@example.com" in app.choose_email("jobs@example.com")["said"]
+    assert app.accounts()["email"] == "jobs@example.com"
+    accounts = Accounts(keychain, None, clock, "lisul@example.com", "Acme", made.append)
+    assert accounts.login == "jobs@example.com"  # what Create Account types (workday._create_account)
+    app.choose_email("other@example.com")
+    accounts.created("acme.wd1.myworkdayjobs.com")
+    assert made[0].login == "jobs@example.com"
+    assert "profile's email" in app.choose_email("")["said"] and keychain.password(NEW_EMAIL) is None
+    assert Accounts(keychain, None, clock, "lisul@example.com").login == "lisul@example.com"

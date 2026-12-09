@@ -38,6 +38,9 @@ EMPLOYER_ACCOUNTS = "apply-ats"
 # The name, in EMPLOYER_ACCOUNTS, of the password Lisul chose in the Accounts tab for every new Employer account. No
 # site has this name (a site is a host), so it never reads as an account.
 CHOSEN = "all job sites"
+# The name, in EMPLOYER_ACCOUNTS, of the email Lisul chose in Settings for every new Employer account; none, the
+# profile's (accounts.Accounts.login). Not a secret, but it lives beside the password it is made with.
+NEW_EMAIL = "email for new accounts"
 # The section of the WorkIt login's refresh token (apply.workit); its name is the Supabase URL it belongs to.
 WORKIT = "apply-workit"
 # A developer's own keychain items (SystemKeychain), each service with the account its comment names.
@@ -238,7 +241,7 @@ class SecretsFile:
 
 
 # In a section, the sites whose sign-in failed with their saved password (adapters.Keychain.failed). No site's name
-# has a space, so it is never a password's name (as CHOSEN and tracker.ACCOUNT_LIST aren't).
+# has a space, so it is never a password's name (as CHOSEN, NEW_EMAIL and tracker.ACCOUNT_LIST aren't).
 FAILED_SIGN_INS = "failed sign-ins"
 
 

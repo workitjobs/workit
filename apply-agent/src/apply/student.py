@@ -223,7 +223,7 @@ class Runs:
         try:
             answers = AnswersTab(made.answer_bank, self._profile, held=made.tracker.rows)
             accounts = AccountsTab(made.tracker.employer_accounts, made.keychain, rows=made.tracker.rows,
-                                   everyday=made.everyday)
+                                   everyday=made.everyday, put=made.tracker.put_employer_account)
             in_front = getattr(site, "in_front", None)
             with worker_tiles.frames_for(site, len(links)) as frames, \
                     Dashboard(len(links), frames, answers, show=getattr(site, "show", None),
@@ -375,7 +375,8 @@ def app() -> None:
     threading.Thread(target=reclaim_left, daemon=True, name="reclaim").start()
     # Settings' Job-site accounts (KAN-1005): the accounts the runs make, read from where they keep them.
     kept = KeychainTracker(Secrets()) if build.STUDENT else FileTracker()
-    accounts = AccountsTab(kept.employer_accounts, Secrets())  # no Open sign-in page there, so no rows and no Chrome
+    # No Open sign-in page there, so no rows and no Chrome.
+    accounts = AccountsTab(kept.employer_accounts, Secrets(), put=kept.put_employer_account)
     try:
         with Dashboard(0, NoFrames(), answers, tracker_url=tracker_url(), serve=False) as board:
             app_window.run(board, start=runs.run, accounts=accounts)

@@ -56,8 +56,8 @@ class Row:
 
 @dataclass(frozen=True)
 class EmployerAccount:
-    """A login Apply created on one employer's careers site. Its password lives
-    only in macOS Keychain, never in the Tracker."""
+    """A login on one employer's careers site: one Apply made, or one Lisul added in Settings (an account he had
+    already, KAN-1005). Its password lives only in the secrets file, never in the Tracker."""
 
     company: str
     site: str
@@ -70,6 +70,12 @@ def account_at(accounts: list[EmployerAccount], site: object) -> EmployerAccount
     Developer checkout's list may also hold an older row there, made with an email changed since. Every reader of
     "the account at a site" goes through here (round 7 of KAN-1005's review: the native host took the oldest)."""
     return next((account for account in reversed(accounts) if account.site == site), None)
+
+
+def put_in(accounts: list[EmployerAccount], account: EmployerAccount) -> list[EmployerAccount]:
+    """`accounts` with `account` in place of the row at its site (account_at's, the newest), else at the end."""
+    at = [i for i, listed in enumerate(accounts) if listed.site == account.site]
+    return [*accounts[:at[-1]], account, *accounts[at[-1] + 1:]] if at else [*accounts, account]
 
 
 # Heads a Missing fact options cell whose question takes any number of the options.
@@ -159,6 +165,10 @@ class InMemoryTracker:
     def add_employer_account(self, account: EmployerAccount) -> None:
         self._accounts.append(account)
 
+    def put_employer_account(self, account: EmployerAccount) -> None:
+        """List `account` in place of the one at its site (Settings' Add, or a changed email), else add it."""
+        self._accounts = put_in(self._accounts, account)
+
     def employer_accounts(self) -> list[EmployerAccount]:
         return list(self._accounts)
 
@@ -210,9 +220,13 @@ class KeychainTracker(InMemoryTracker):
         with self._list:
             keep_accounts(self._keychain, [*accounts_in(self._keychain), account])
 
+    def put_employer_account(self, account: EmployerAccount) -> None:
+        with self._list:
+            keep_accounts(self._keychain, put_in(accounts_in(self._keychain), account))
+
 # FileTracker's methods that change the file; every other one only reads it.
 _WRITES = ("add", "update", "answer", "approve", "edit_as_lisul", "remove_request", "add_request", "paste_request",
-           "add_employer_account")
+           "add_employer_account", "put_employer_account")
 _READS = ("get", "rows", "requests", "employer_accounts")
 
 

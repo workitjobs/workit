@@ -8,9 +8,16 @@ password to the window when he presses it. Copy password does the same, and the 
 itself, as its other copy buttons do: no clipboard code in Apply, so it works on every OS (W4, D35). The passwords
 are his, and keeping one from him is not a requirement: there are no secret marks and no clear after a minute. Change
 saves the password he set on the site itself (a reset, say), since Apply keeps no other way to fix one. No button puts
-a password in a log, a Trace or a Record, and the tab keeps no copy."""
+a password in a log, a Trace or a Record, and the tab keeps no copy.
 
+Each account signs in with its own email (accounts.Accounts.login_at). New accounts are made with the profile's email,
+or the one Lisul chooses for them here (choose_email). Add lists an account he has already, perhaps with another
+email, so Apply signs in there and never makes a second one; Change email fixes a listed one's (KAN-1005)."""
+
+import dataclasses
+import re
 from collections.abc import Callable
+from datetime import date
 from urllib.parse import urlsplit
 
 from apply import captcha, fill_engine
@@ -18,30 +25,89 @@ from apply.accounts import RULE, broken_rule
 from apply.adapters import Keychain
 from apply.answers_tab import Refused
 from apply.chrome_finder import NO_CHROME
-from apply.keychain import CHOSEN
+from apply.keychain import CHOSEN, NEW_EMAIL
 from apply.tracker import EmployerAccount, account_at
+
+EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
 class AccountsTab:
-    """`accounts` reads the Tracker's Employer accounts list; `keychain` holds their passwords; `rows` reads the
-    Tracker's rows, for each account's Posting link. `everyday` opens a link in Lisul's everyday Chrome."""
+    """`accounts` reads the Tracker's Employer accounts list, and `put` lists one in place of the one at its site
+    (Tracker.put_employer_account); `keychain` holds their passwords; `rows` reads the Tracker's rows, for each
+    account's Posting link. `everyday` opens a link in Lisul's everyday Chrome."""
 
     def __init__(self, accounts: Callable[[], list[EmployerAccount]], keychain: Keychain,
-                 rows: Callable[[], list] = list, everyday: Callable[[str], None] = captcha.to_everyday_chrome):
+                 rows: Callable[[], list] = list, everyday: Callable[[str], None] = captcha.to_everyday_chrome,
+                 put: Callable[[EmployerAccount], None] | None = None):
         self._accounts = accounts
         self._keychain = keychain
         self._rows = rows
         self._everyday = everyday
+        self._put = put
 
     def view(self) -> dict:
-        """Each account, newest first, with no password; whether Lisul chose a password, and its rule."""
+        """Each account, newest first, with no password; whether Lisul chose a password, and its rule; the email he
+        chose for new accounts (None: the profile's)."""
         listed = sorted(self._accounts(), key=lambda a: a.created, reverse=True)
         try:
             chosen = self._keychain.password(CHOSEN) is not None
+            email = self._keychain.password(NEW_EMAIL)
         except RuntimeError:  # Keychain is locked: the tab offers to choose one, and saving says why it can't
-            chosen = False
+            chosen, email = False, None
         return {"accounts": [{"company": a.company, "site": a.site, "login": a.login, "created": a.created.isoformat()}
-                             for a in listed], "chosen": chosen, "rule": RULE}
+                             for a in listed], "chosen": chosen, "rule": RULE, "email": email}
+
+    def choose_email(self, email: object) -> str:
+        """Save the email Lisul makes every new account with; "" makes them with the profile's again. Accounts made
+        before keep their own email."""
+        try:
+            if email == "":
+                self._keychain.forget(NEW_EMAIL)
+                return "Saved. Apply makes each new account with your profile's email. Accounts made before keep their own."
+            self._keychain.save(NEW_EMAIL, email := _email(email))
+        except RuntimeError:
+            raise Refused("Apply did not save the email. Unlock Keychain and try again.", 502) from None
+        return f"Saved. Apply makes each new account with {email}. Accounts made before keep their own."
+
+    def add(self, link: object, email: object, password: object) -> str:
+        """List an account Lisul has already on the site of `link` (a job there), perhaps made with another email:
+        Apply signs in there with `email` and `password` from now on, and never makes a second account, which a site
+        allows for an email it doesn't know. Only a site with no listed account: a listed one's email and password
+        change on its own row."""
+        site, email, put = _site_of(link), _email(email), self._listing()
+        if not isinstance(password, str) or not password:
+            raise Refused("Type the password you use on that site.", 400)
+        if account_at(self._accounts(), site):
+            raise Refused(f"Apply has an account at {site} already. Change its email or password there.", 409)
+        try:
+            self._keychain.save(site, password)  # first: a listed account Apply has no password for would be made anew
+        except RuntimeError:
+            raise Refused("Apply did not save the account. Unlock Keychain and try again.", 502) from None
+        try:
+            put(EmployerAccount("", site, email, date.today()))
+        except (OSError, RuntimeError):
+            self._keychain.forget(site)  # unlisted, the password would be typed with the new-account email
+            raise Refused("Apply did not save the account. Try again.", 502) from None
+        return f"Added. Apply signs in to {site} with {email} from now on."
+
+    def change_email(self, site: object, email: object) -> str:
+        """Save the email Lisul signs in with now on the listed account at `site`: one he changed on the site, or
+        one Apply had wrong. It clears a failed sign-in there, which may have been the old email's ("Wrong email
+        address or password"), so the next sign-in tries the new email with the same password. The email Apply has
+        now is refused: saved again, it would clear the failure of the email and password the site refused."""
+        account = self._listed(site)
+        email = _email(email)
+        if email.casefold() == account.login.casefold():
+            raise Refused("That is the email Apply has now. Type the one you use on the site.", 400)
+        put = self._listing()
+        try:
+            password = self._keychain.password(account.site)
+            put(dataclasses.replace(account, login=email))
+            if password is not None:
+                self._keychain.save(account.site, password)  # the one write of a password clears its failure
+        except (OSError, RuntimeError):
+            raise Refused("Apply did not save the email. Unlock Keychain and try again.", 502) from None
+        return f"Saved. Apply signs in to {account.company or account.site} with {email} from now on."
 
     def choose(self, password: object) -> str:
         """Save the password Lisul chose for every new account. Accounts made before keep their own."""
@@ -105,3 +171,28 @@ class AccountsTab:
         if account is None:
             raise Refused("Apply made no account there.", 404)
         return account
+
+    def _listing(self) -> Callable[[EmployerAccount], None]:
+        if self._put is None:
+            raise Refused("This window can't change accounts.", 404)
+        return self._put
+
+
+def _email(value: object) -> str:
+    email = value.strip() if isinstance(value, str) else ""
+    if not EMAIL.fullmatch(email):
+        raise Refused("Type an email address.", 400)
+    return email
+
+
+def _site_of(link: object) -> str:
+    """The site an account for a job at `link` is at, as a run names it: a Workday job's tenant (workday.site_of),
+    else the link's host (a Claude fill sign-in page's, account_pages)."""
+    parts = urlsplit(link.strip()) if isinstance(link, str) else None
+    if parts is None or parts.scheme not in ("http", "https") or not parts.hostname:
+        raise Refused("Paste a link to a job on that site.", 400)
+    try:
+        job = fill_engine.job_of(link.strip()) or {}
+    except Exception:
+        raise Refused("Apply could not read that link. Try again.", 502) from None
+    return job["tenant"] if job.get("site") == "workday" else parts.hostname

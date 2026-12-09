@@ -263,11 +263,13 @@ function Levels({ state }: { state: SettingsState }) {
   );
 }
 
-// Job-site accounts (KAN-1005): each account Auto Apply made for the student, its password, and the password for new
-// accounts. The passwords are in an encrypted file on this Mac (its key in Keychain), so this is the student's one way
-// to see one (Show password, then Copy), or to put in one they changed on the site (Change). No Open sign-in page
-// (2026-12-08, the user's call): the window knows no posting of the account, and a Workday site's front page is blank.
-// Nothing when the window keeps no accounts; a reply with no list shows none, never a broken page.
+// Job-site accounts (KAN-1005): each account Auto Apply made or the student added, its email and password, and the
+// email and password for new accounts. The passwords are in an encrypted file on this Mac (its key in Keychain), so
+// this is the student's one way to see one (Show password, then Copy), or to put in one they changed on the site
+// (Change password). Each account signs in with its own email (Change email); Add lists one the student has already,
+// perhaps with another email, so Auto Apply never makes a second account there. No Open sign-in page (2026-12-08, the
+// user's call): the window knows no posting of the account, and a Workday site's front page is blank. Nothing when
+// the window keeps no accounts; a reply with no list shows none, never a broken page.
 function JobSiteAccountsSection({ app }: { app: App }) {
   const [view, setView] = useState<JobSiteAccounts | Error | null>(null);
   const read = () => app.accounts?.().then(setView, (e: Error) => setView(e));
@@ -283,10 +285,12 @@ function JobSiteAccountsSection({ app }: { app: App }) {
       )}
       {view && !(view instanceof Error) && (
         <>
+          <EmailForNewAccounts app={app} email={view.email ?? null} saved={read} />
           <ForNewAccounts app={app} chosen={view.chosen} rule={view.rule} saved={read} />
-          {!view.accounts?.length && <p className="px-4 py-3 text-detail text-ink-meta">Auto Apply has made no job-site accounts yet.</p>}
+          <AddAccount app={app} saved={read} />
+          {!view.accounts?.length && <p className="px-4 py-3 text-detail text-ink-meta">Auto Apply has no job-site accounts yet.</p>}
           {view.accounts?.map((account) => (
-            <JobSiteAccountRow key={account.site} app={app} account={account} />
+            <JobSiteAccountRow key={account.site} app={app} account={account} saved={read} />
           ))}
         </>
       )}
@@ -294,24 +298,17 @@ function JobSiteAccountsSection({ app }: { app: App }) {
   );
 }
 
-// The password Auto Apply makes each new account with. Accounts made before keep their own.
-function ForNewAccounts({ app, chosen, rule, saved }: { app: App; chosen: boolean; rule: string; saved: () => void }) {
+// A row that opens one form, and says what its save said once the form closes.
+function FormRow({ label, note, form, buttons }: { label: string; note: string; form: (close: (said?: string) => void) => ReactNode; buttons: (open: () => void, said: (line: string) => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const [line, setLine] = useState("");
   return (
     <Row
-      label="Your password for new accounts"
-      note={chosen ? "Auto Apply makes each new account with it. Accounts made before keep their own." : "None chosen: Auto Apply makes a random password for each new account."}
+      label={label}
+      note={note}
       under={
         <>
-          {open && (
-            <PasswordForm
-              label="Your password for new accounts"
-              hint={`It needs ${rule}.`}
-              save={(password) => app.choose_password!(password)}
-              close={(said) => (setOpen(false), said && (setLine(said), saved()))}
-            />
-          )}
+          {open && form((said) => (setOpen(false), said && setLine(said)))}
           {!open && line && (
             <p role="status" className="mt-2 text-ink-meta">
               {line}
@@ -320,19 +317,98 @@ function ForNewAccounts({ app, chosen, rule, saved }: { app: App; chosen: boolea
         </>
       }
     >
-      {!open && (
-        <Button size="sm" onClick={() => (setOpen(true), setLine(""))}>
-          {chosen ? "Change" : "Choose"}
-        </Button>
-      )}
+      {!open && <div className="flex shrink-0 gap-1.5">{buttons(() => (setOpen(true), setLine("")), setLine)}</div>}
     </Row>
   );
 }
 
-// One account: Show password (then Copy, or Hide), and Change.
-function JobSiteAccountRow({ app, account }: { app: App; account: JobSiteAccount }) {
+// The email Auto Apply makes each new account with: the profile's, until the student chooses another.
+function EmailForNewAccounts({ app, email, saved }: { app: App; email: string | null; saved: () => void }) {
+  const done = (close: (said?: string) => void) => (said?: string) => (close(said), said && saved());
+  return (
+    <FormRow
+      label="Your email for new accounts"
+      note={email ? `${email}. Accounts made before keep their own email.` : "Your profile's email. Choose another, and Auto Apply makes each new account with it."}
+      form={(close) => (
+        <FieldsForm
+          fields={[{ label: "Your email for new accounts", type: "email" }]}
+          hint="Auto Apply makes each new account with this email. Accounts made before keep their own."
+          save={([line]) => app.choose_email!(line)}
+          close={done(close)}
+        />
+      )}
+      buttons={(open, said) => (
+        <>
+          {email && (
+            <Button size="sm" onClick={() => app.choose_email!("").then((got) => (said(got.said), saved()), (e: Error) => said(e.message))}>
+              Use profile email
+            </Button>
+          )}
+          <Button size="sm" onClick={open}>
+            Use another email
+          </Button>
+        </>
+      )}
+    />
+  );
+}
+
+// The password Auto Apply makes each new account with. Accounts made before keep their own.
+function ForNewAccounts({ app, chosen, rule, saved }: { app: App; chosen: boolean; rule: string; saved: () => void }) {
+  return (
+    <FormRow
+      label="Your password for new accounts"
+      note={chosen ? "Auto Apply makes each new account with it. Accounts made before keep their own." : "None chosen: Auto Apply makes a random password for each new account."}
+      form={(close) => (
+        <FieldsForm
+          fields={[{ label: "Your password for new accounts", type: "password" }]}
+          hint={`It needs ${rule}.`}
+          save={([line]) => app.choose_password!(line)}
+          close={(said) => (close(said), said && saved())}
+        />
+      )}
+      buttons={(open) => (
+        <Button size="sm" onClick={open}>
+          {chosen ? "Change" : "Choose"}
+        </Button>
+      )}
+    />
+  );
+}
+
+// An account the student has already on a job site, perhaps with another email: Auto Apply signs in there with it, and
+// never makes a second one (a site makes one for an email it doesn't know).
+function AddAccount({ app, saved }: { app: App; saved: () => void }) {
+  return (
+    <FormRow
+      label="Add an account you have"
+      note="For a job site where you have an account already. Auto Apply signs in there with it."
+      form={(close) => (
+        <FieldsForm
+          fields={[
+            { label: "Link to a job on the site", type: "url" },
+            { label: "Email on the site", type: "email" },
+            { label: "Password on the site", type: "password" },
+          ]}
+          hint="Paste a link to any job on the site, then the email and password you sign in there with."
+          verb="Add"
+          save={([link, email, password]) => app.add_account!(link, email, password)}
+          close={(said) => (close(said), said && saved())}
+        />
+      )}
+      buttons={(open) => (
+        <Button size="sm" onClick={open}>
+          Add
+        </Button>
+      )}
+    />
+  );
+}
+
+// One account: Show password (then Copy, or Hide), Change password and Change email.
+function JobSiteAccountRow({ app, account, saved }: { app: App; account: JobSiteAccount; saved: () => void }) {
   const [shown, setShown] = useState<string | null>(null);
-  const [changing, setChanging] = useState(false);
+  const [changing, setChanging] = useState<"password" | "email" | null>(null);
   const [line, setLine] = useState("");
   const made = new Date(`${account.created}T00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   const show = () =>
@@ -340,10 +416,11 @@ function JobSiteAccountRow({ app, account }: { app: App; account: JobSiteAccount
       (got) => (setShown(got.password), setLine("")),
       (e: Error) => setLine(e.message),
     );
+  const close = (said?: string) => (setChanging(null), said && (setLine(said), changing === "email" && saved()));
   return (
     <Row
       label={account.company || account.site}
-      note={`${account.login} · ${account.site} · made ${made}`}
+      note={`${account.login} · ${account.site} · since ${made}`}
       under={
         <>
           {shown !== null && (
@@ -356,12 +433,20 @@ function JobSiteAccountRow({ app, account }: { app: App; account: JobSiteAccount
               </Button>
             </div>
           )}
-          {changing && (
-            <PasswordForm
-              label={`Your password for ${account.site}`}
+          {changing === "password" && (
+            <FieldsForm
+              fields={[{ label: `Your password for ${account.site}`, type: "password" }]}
               hint="The password you use on this site now, if you changed it there. Auto Apply signs in with it from now on."
-              save={(password) => app.change_password!(account.site, password)}
-              close={(said) => (setChanging(false), said && setLine(said))}
+              save={([password]) => app.change_password!(account.site, password)}
+              close={close}
+            />
+          )}
+          {changing === "email" && (
+            <FieldsForm
+              fields={[{ label: `Your email for ${account.site}`, type: "email" }]}
+              hint="The email you sign in to this site with. Auto Apply signs in with it from now on."
+              save={([email]) => app.change_email!(account.site, email)}
+              close={close}
             />
           )}
           {!changing && line && (
@@ -377,8 +462,11 @@ function JobSiteAccountRow({ app, account }: { app: App; account: JobSiteAccount
           <Button size="sm" onClick={() => (shown === null ? show() : (setShown(null), setLine("")))}>
             {shown === null ? "Show password" : "Hide"}
           </Button>
-          <Button size="sm" onClick={() => (setChanging(true), setShown(null), setLine(""))}>
-            Change
+          <Button size="sm" onClick={() => (setChanging("password"), setShown(null), setLine(""))}>
+            Change password
+          </Button>
+          <Button size="sm" onClick={() => (setChanging("email"), setShown(null), setLine(""))}>
+            Change email
           </Button>
         </div>
       )}
@@ -386,12 +474,28 @@ function JobSiteAccountRow({ app, account }: { app: App; account: JobSiteAccount
   );
 }
 
-// A password to type and save: hidden as typed, and never one the browser offers. `close(said)` once it saved, or
-// with nothing on Cancel; a refusal stays in the form.
-function PasswordForm({ label, hint, save, close }: { label: string; hint: string; save: (password: string) => Promise<{ said: string }>; close: (said?: string) => void }) {
-  const [password, setPassword] = useState("");
+// Lines to type and save: a password (hidden as typed, and never one the browser offers), an email, a link. The last
+// sits beside the buttons. `close(said)` once it saved, or with nothing on Cancel; a refusal stays in the form.
+type Field = { label: string; type: "password" | "email" | "url" };
+const FILLS = { password: "new-password", email: "email", url: "url" } as const;
+function FieldsForm({ fields, hint, verb = "Save", save, close }: { fields: Field[]; hint: string; verb?: string; save: (lines: string[]) => Promise<{ said: string }>; close: (said?: string) => void }) {
+  const [lines, setLines] = useState(() => fields.map(() => ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const box = (field: Field, i: number) => (
+    <input
+      key={field.label}
+      autoFocus={i === 0}
+      type={field.type}
+      value={lines[i]}
+      readOnly={busy}
+      onChange={(e) => setLines(lines.map((line, j) => (j === i ? e.target.value : line)))}
+      autoComplete={FILLS[field.type]}
+      spellCheck={false}
+      aria-label={field.label}
+      className="h-9 min-w-0 flex-1 rounded-control border border-border-surface bg-panel px-3 text-body outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+    />
+  );
   return (
     <form
       className="mt-3 grid gap-2"
@@ -399,27 +503,18 @@ function PasswordForm({ label, hint, save, close }: { label: string; hint: strin
         e.preventDefault();
         setBusy(true);
         setError("");
-        save(password).then(
+        save(lines).then(
           (got) => close(got.said),
           (err: Error) => (setError(err.message), setBusy(false)),
         );
       }}
     >
       <p className="text-detail text-ink-meta">{hint}</p>
+      {fields.slice(0, -1).map(box)}
       <div className="flex items-center gap-2">
-        <input
-          autoFocus
-          type="password"
-          value={password}
-          readOnly={busy}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="new-password"
-          spellCheck={false}
-          aria-label={label}
-          className="h-9 min-w-0 flex-1 rounded-control border border-border-surface bg-panel px-3 text-body outline-none focus:border-brand focus:ring-1 focus:ring-brand"
-        />
-        <Button type="submit" tone="primary" size="sm" disabled={busy || !password}>
-          {busy ? "Saving…" : "Save"}
+        {box(fields[fields.length - 1], fields.length - 1)}
+        <Button type="submit" tone="primary" size="sm" disabled={busy || lines.some((line) => !line)}>
+          {busy ? "Saving…" : verb}
         </Button>
         <Button type="button" size="sm" disabled={busy} onClick={() => close()}>
           Cancel

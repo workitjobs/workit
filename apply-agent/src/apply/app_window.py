@@ -889,8 +889,8 @@ class Bridge:
     # A password goes only to this page: the website's pages load in a web view of their own, with no bridge (D36).
 
     def accounts(self) -> dict:
-        """Each account Apply made, newest first, with no password; whether the student chose a password for new
-        accounts, and its rule."""
+        """Each account, newest first, with no password; whether the student chose a password for new accounts, and
+        its rule; the email they chose for new accounts (None: the profile's)."""
         return self._on_accounts(lambda tab: tab.view())
 
     def account_password(self, site: str) -> dict:
@@ -904,6 +904,18 @@ class Bridge:
     def choose_password(self, password: str) -> dict:
         """Save the student's password for every new account."""
         return self._on_accounts(lambda tab: {"said": tab.choose(password)})
+
+    def choose_email(self, email: str) -> dict:
+        """Save the student's email for every new account ("": the profile's)."""
+        return self._on_accounts(lambda tab: {"said": tab.choose_email(email)})
+
+    def add_account(self, link: str, email: str, password: str) -> dict:
+        """List an account the student has already on the site of `link`: Apply signs in there with it."""
+        return self._on_accounts(lambda tab: {"said": tab.add(link, email, password)})
+
+    def change_email(self, site: str, email: str) -> dict:
+        """Save the email the student signs in with now on the listed account at `site`."""
+        return self._on_accounts(lambda tab: {"said": tab.change_email(site, email)})
 
     def _on_accounts(self, call: Callable[[AccountsTab], dict]) -> dict:
         if self._accounts is None:

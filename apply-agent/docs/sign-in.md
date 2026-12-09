@@ -486,12 +486,13 @@ password for new accounts.
 
 The app's window has no port, so the tab reaches its page through the
 bridge (`app_window.Bridge.accounts`, `account_password`,
-`change_password`, `choose_password`), as a section of Settings
-(`window/src/settings.tsx`). `student.app()` builds the
-`AccountsTab` over `Secrets()`, with the list from `KeychainTracker` in
-the Student build and from `tracker.json` in a Developer checkout. Each
-call gives the tab's reply or `{error}` with its words, never a broken
-call.
+`change_password`, `choose_password`, `change_email`, `choose_email`,
+`add_account`), as a section of Settings (`window/src/settings.tsx`).
+`student.app()` builds the `AccountsTab` over `Secrets()`, with the list
+from `KeychainTracker` in the Student build and from `tracker.json` in a
+Developer checkout, and its `put` (`Tracker.put_employer_account`) to
+change it. Each call gives the tab's reply or `{error}` with its words,
+never a broken call.
 
 - **Why it is needed.** The passwords are in the secrets file, which
   Keychain Access can't open. Before this section the student had no way
@@ -513,6 +514,34 @@ call.
   and says why. Apply's next sign-in there uses the new one, in a run
   already going too. A Developer checkout does the same with `uv run
   keyring set apply-ats <site>`, which the next read moves into the file.
+- **Each account has its own email** (2026-12-08, the user's call: an
+  email is fixed in a way a password is not, so the email is a setting,
+  never a made-up address per site).
+  - **Your email for new accounts** (`AccountsTab.choose_email`,
+    `keychain.NEW_EMAIL` in the Employer accounts section): Apply makes
+    each new account with it. With none, it uses the profile's email.
+    `Accounts.login` reads it once for each Application, so the account
+    it makes and the row that lists it name the same email. Use profile
+    email takes it away. Sign in with Google picks the Google account of
+    that email, as before. A Developer checkout's Gmail reads only its own
+    mailbox: a code or link mailed to another email is a Handoff.
+  - **Change email** (`AccountsTab.change_email`): the email the student
+    signs in to a listed account with, if they changed it on the site,
+    or if Apply had it wrong. It also clears the site's failed sign-in,
+    which may have been the old email's ("Wrong email address or
+    password"), so the next sign-in tries the new email with the same
+    password. The email Apply has now is refused, as Change refuses the
+    password: saved again, it would clear the failure of the email and
+    password the site refused.
+  - **Add an account you have** (`AccountsTab.add`): a link to any job on
+    the site, the email and the password. The site is named as a run
+    names it: the Workday tenant from the engine's `jobOf`, else the
+    link's host. The password is saved first and then the row; a row that
+    won't save takes the password back, or a run would type it with the
+    email for new accounts. A site with a listed account is refused: its
+    own row changes. Without Add, a student who had an account under
+    another email got a second account there, since a site makes one for
+    any email it doesn't know.
 - **A failed sign-in is kept beside its password** (round 2 of
   KAN-1005's review, the user's design). The site is the name the
   password is saved under: a Workday tenant from the posting's link
@@ -597,11 +626,11 @@ call.
   took the oldest row until round 7. Workday types the account's email, and right after Create
   Account it types the email that Create Account just used (round 5 of
   the review). Claude fill is told the
-  profile's email (`told()`), so before it clicks, Apply puts the
-  account's email in each box that holds the profile's
+  email for new accounts (`told()`), so before it clicks, Apply puts the
+  account's email in each box that holds that one
   (`AccountPages._type_login`), on a sign-in page only. No such box is
-  a Handoff, and nothing is marked. A new account takes the profile's
-  email now.
+  a Handoff, and nothing is marked. A new account takes the email for
+  new accounts (above), the profile's unless the student chose another.
 - **A refused create-account page keeps a password Apply already had**
   (`AccountPages._check`, round 5 of the review). Claude may read a
   listed site's page as a create-account page (an apply button that
@@ -619,7 +648,9 @@ call.
   checkout's words are as before.
 
 **Tests.** `tests/test_accounts_tab.py` (in CI, no browser) uses
-`InMemoryKeychain`, and runs Change and the bridge's calls too.
+`InMemoryKeychain`, and runs Change, Change email, Add, the email for
+new accounts and the bridge's calls too. `tests/test_app_window_page.py`
+presses each of them in the window's page.
 `tests/test_accounts.py` checks each build's Handoff words. Never read a
 real Keychain password in a test.
 `tests/test_accounts.py` checks the rule and the chosen password.

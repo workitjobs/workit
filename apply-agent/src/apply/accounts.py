@@ -23,7 +23,11 @@ them while it signs in. Plain code, zero tokens.
 - A listed account is signed in to with the email it was made with
   (Accounts.login_at), never the profile's if it has changed since: the
   site would say "Wrong email address or password" to a right password,
-  and mark it failed for good (round 4 of the review).
+  and mark it failed for good (round 4 of the review). A new account is
+  made with the email Lisul chose in Settings for new accounts
+  (keychain.NEW_EMAIL), else the profile's (Accounts.login). Settings also
+  lists an account he has already, with its own email (AccountsTab.add),
+  and changes a listed one's email (AccountsTab.change_email).
 - A failed password sign-in is a Handoff at once, and no Application tries
   that password again (Workday locks an account after a few failures), in
   this run or a later one. The site joins the secrets file's failed list
@@ -45,7 +49,7 @@ from datetime import datetime, timedelta
 
 from apply import build
 from apply.adapters import Clock, Keychain, Mailbox
-from apply.keychain import CHOSEN
+from apply.keychain import CHOSEN, NEW_EMAIL
 from apply.model import Handoff
 from apply.tracker import EmployerAccount, account_at
 
@@ -93,12 +97,14 @@ NOT_RETRIED = (
     "sign in yourself, and fix the password in Keychain (service apply-ats)."
 )
 NOT_RETRIED_IN_APP = (
-    " Apply won't try that password again (a few failures lock the account): sign in yourself. If you changed the "
-    "password on the site, put the new one in Settings, under Job-site accounts: Apply signs in with it from then on."
+    " Apply won't try that password again (a few failures lock the account): sign in yourself. If the account's "
+    "email or password isn't the one Apply has, fix it in Settings, under Job-site accounts: Apply signs in with it "
+    "from then on."
 )
 SAVE_PASSWORD = ("Sign in there yourself and save the password in Keychain "
                  "(uv run keyring set apply-ats {site}, in apply-agent/).")
-SAVE_IN_APP = "Sign in there yourself, then finish the application."
+SAVE_IN_APP = ("Sign in there yourself, then finish the application. To have Apply sign in there next time, add the "
+               "account in Settings, under Job-site accounts.")
 NO_PASSWORD = "{site} already has an account for {login}, and {kept} no password for it. {save}"
 NO_RESET = (
     "{site} already has an account for {login}, and {kept} no password for it. Apply resets its password "
@@ -179,19 +185,28 @@ class Accounts:
         run: SignIns | None = None,
         rehearsal: bool = False,
     ):
-        """`login` is the email Lisul applies with now, and makes new accounts with. `on_created` lists a new
-        account in the Tracker. `run` is what the run or Rehearsal knows of its sign-ins (SignIns), shared by every
+        """`login` is the profile's email: new accounts are made with it, unless Lisul chose another (`login`).
+        `on_created` lists a new account in the Tracker. `run` is what the run or Rehearsal knows of its sign-ins (SignIns), shared by every
         Application in it. `rehearsal`: a Rehearsal's, which never resets a password that only may exist
         (workday.MAY_EXIST)."""
         self._keychain = keychain
         self._mailbox = mailbox
         self.clock = clock
-        self.login = login
+        self._profile_email = login
+        self._login: str | None = None
         self.company = company
         self._on_created = on_created
         self._run = run if run is not None else SignIns()
         self._gave: dict[str, str | None] = {}  # the password password() gave each site: what a verdict is on
         self.rehearsal = rehearsal
+
+    @property
+    def login(self) -> str:
+        """The email new accounts are made with: the one Lisul chose in Settings (keychain.NEW_EMAIL), else the
+        profile's. Read once an Application, so the account it makes and the row that lists it name one email."""
+        if self._login is None:
+            self._login = self._keychain.password(NEW_EMAIL) or self._profile_email
+        return self._login
 
     def password(self, site: str) -> str | None:
         """The site's password, if Apply made an account there. A Handoff if a
@@ -275,7 +290,7 @@ class Accounts:
         return Handoff(handoff)
 
     def login_at(self, site: str) -> str:
-        """The email the account at `site` was made with, if it is listed, else the one Lisul applies with now. The
+        """The email the account at `site` was made with, if it is listed, else the one for a new account (`login`). The
         newest row wins: the secrets file keeps one password a site, the newest account's (round 5 of KAN-1005's
         review: a Developer checkout's list may hold a row for an old email and one for the new)."""
         account = account_at(self._run.listed(), site)

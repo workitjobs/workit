@@ -1106,7 +1106,8 @@ def _answers_window(profile: Path, window: Path) -> None:
 
 def _accounts_tab(tracker: Callable[[], object], keychain, everyday: Callable[[str], None]) -> AccountsTab:
     """The window's Accounts tab over the Tracker's Employer accounts, their passwords in the secrets file (KAN-591)."""
-    return AccountsTab(lambda: tracker().employer_accounts(), keychain, rows=lambda: tracker().rows(), everyday=everyday)
+    return AccountsTab(lambda: tracker().employer_accounts(), keychain, rows=lambda: tracker().rows(), everyday=everyday,
+                       put=lambda account: tracker().put_employer_account(account))
 
 
 def _approving(tracker: Callable[[], object]) -> Callable[[str], str]:

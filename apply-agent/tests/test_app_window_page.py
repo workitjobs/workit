@@ -438,24 +438,29 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
 def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_when_pressed(monkeypatch):
     """Fault (KAN-1005): the section missing from the window (a bridge method not in bridge.ts's NAMES), a password in
     the page before Show password, Copy that copies nothing, Change and the chosen password not reaching the secrets
-    they save, Change taking the password Apply has now with no word why, or an Open that opens a blank page."""
+    they save, Change taking the password Apply has now with no word why, or an Open that opens a blank page. Then
+    the emails: Change email, the email for new accounts and Add not reaching what they save, or a row that still
+    shows the old email."""
     from datetime import date
 
     from apply import dashboard
     from apply.accounts_tab import AccountsTab
-    from apply.keychain import CHOSEN, InMemoryKeychain
-    from apply.tracker import EmployerAccount
+    from apply.keychain import CHOSEN, NEW_EMAIL, InMemoryKeychain
+    from apply.tracker import EmployerAccount, InMemoryTracker
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
     asml = EmployerAccount("ASML", "asml.wd3.myworkdayjobs.com", "lisul@example.com", date(2026, 11, 2))
     keychain = InMemoryKeychain({asml.site: "Fake-Made-Pw-7x!Q"})  # a made-up password in a fake keychain
+    listed = InMemoryTracker()
+    listed.add_employer_account(asml)
     errors = []
     with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
-        bridge = Bridge(board, WorkIt(workit.LIVE), accounts=AccountsTab(lambda: [asml], keychain))
+        tab = AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account)
+        bridge = Bridge(board, WorkIt(workit.LIVE), accounts=tab)
 
         def call(name, args):
             if name in ("request", "legal", "settings_state", "accounts", "account_password", "change_password",
-                        "choose_password"):
+                        "choose_password", "change_email", "choose_email", "add_account"):
                 return getattr(bridge, name)(*args)
             return NOTHING.get(name, {})
 
@@ -478,7 +483,7 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
         page.wait_for_selector("text=Copied.", timeout=5000)
         page.get_by_role("button", name="Hide").click()
         assert "Fake-Made-Pw-7x!Q" not in page.inner_text("main")
-        page.get_by_role("button", name="Change", exact=True).last.click()
+        page.get_by_role("button", name="Change password").click()
         # The password Apply has now is refused, and the form stays open with why (AccountsTab.change).
         page.get_by_label("Your password for asml.wd3.myworkdayjobs.com").fill("Fake-Made-Pw-7x!Q")
         page.get_by_role("button", name="Save").click()
@@ -494,8 +499,31 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
         page.get_by_label("Your password for new accounts").fill("Fake!Chosen7xQ")
         page.get_by_role("button", name="Save").click()
         page.wait_for_selector("text=Apply uses this password for each new account", timeout=5000)
+        # Change email: the email Apply has now is refused; a new one shows in the row once saved.
+        page.get_by_role("button", name="Change email").click()
+        page.get_by_label("Your email for asml.wd3.myworkdayjobs.com").fill("lisul@example.com")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("[role=alert] >> text=That is the email Apply has now", timeout=5000)
+        page.get_by_label("Your email for asml.wd3.myworkdayjobs.com").fill("lisul.old@example.com")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("text=lisul.old@example.com · asml.wd3.myworkdayjobs.com", timeout=5000)
+        # The email for new accounts: the profile's until another is chosen.
+        page.get_by_role("button", name="Use another email").click()
+        page.get_by_label("Your email for new accounts").fill("jobs@example.com")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("text=jobs@example.com. Accounts made before keep their own email.", timeout=5000)
+        # Add an account the student has already, from a link to a job on its site.
+        page.get_by_role("button", name="Add", exact=True).click()
+        page.get_by_label("Link to a job on the site").fill("https://kla.wd1.myworkdayjobs.com/en-US/Careers/job/X_R1")
+        page.get_by_label("Email on the site").fill("kla@example.com")
+        page.get_by_label("Password on the site").fill("Fake-Kla-Pw-3x!")
+        page.get_by_role("button", name="Add", exact=True).click()
+        page.wait_for_selector("text=kla@example.com · kla.wd1.myworkdayjobs.com", timeout=5000)
         browser.close()
     assert keychain.password(asml.site) == "site's own pw" and keychain.password(CHOSEN) == "Fake!Chosen7xQ"
+    assert keychain.password(NEW_EMAIL) == "jobs@example.com" and keychain.password("kla.wd1.myworkdayjobs.com") == "Fake-Kla-Pw-3x!"
+    assert [(a.site, a.login) for a in listed.employer_accounts()] == [
+        (asml.site, "lisul.old@example.com"), ("kla.wd1.myworkdayjobs.com", "kla@example.com")]
     assert errors == []
 
 

@@ -73,6 +73,10 @@ class Tracker(Protocol):
 
     def add_employer_account(self, account: "EmployerAccount") -> None: ...
 
+    def put_employer_account(self, account: "EmployerAccount") -> None:
+        """List `account` in place of the one at its site (Settings' Add, or a changed email), else add it."""
+        ...
+
     def employer_accounts(self) -> list["EmployerAccount"]: ...
 
 
