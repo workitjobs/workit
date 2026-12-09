@@ -66,7 +66,7 @@ from apply.clock import SystemClock
 from apply.feed import live_feed
 from apply.gmail import live_mailbox
 from apply.home import HOME
-from apply.keychain import CHOSEN, EMPLOYER_ACCOUNTS, GMAIL, SystemKeychain
+from apply.keychain import CHOSEN, EMPLOYER_ACCOUNTS, GMAIL, Secrets, SystemKeychain
 from apply.match_queue import match_queue
 from apply.notify import SET_UP, TEST_PUSH, RecordingNotifier, desktop, live_phone
 from apply.plain.site import live_site
@@ -248,7 +248,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
                                  "Apply accounts host and lists Keychain's accounts in the Tracker")
     commands.add_parser("push-test", help="send one test push to your phone (ntfy), or say how to set it up")
     vaulted = commands.add_parser(
-        "vault", help="the sign-in vault: job portal logins in Keychain that Apply types into a sign-in page by itself "
+        "vault", help="the sign-in vault: job portal logins, in the secrets file, that Apply types into a sign-in page by itself "
                       "(docs/sign-in.md, \"Sign-in vault\")",
     ).add_subparsers(dest="action", required=True)
     vault_add = vaulted.add_parser("add", help="save the login for a portal host; asks for the password in this "
@@ -445,7 +445,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
             _refuse_stale_resume(profile, args.command)
             # No Records repo, no notifications: a rehearsal leaves no trace but its local Records,
             # a Tracker row for each Application Lisul submits himself from a held page, and the
-            # Employer accounts it makes (their passwords in Keychain).
+            # Employer accounts it makes (their passwords in the secrets file).
             adapters = live_adapters(profile, tracker=InMemoryTracker(), records=FolderRecords(REHEARSALS),
                                      notifier=RecordingNotifier(), phone=RecordingNotifier(),
                                      answer_bank=_answer_bank(profile))
@@ -1050,8 +1050,9 @@ def _mac_keychain_sites(run: Callable[..., subprocess.CompletedProcess] = subpro
     """Each site with an Employer account password in the macOS login Keychain, from `security dump-keychain`
     without -d: item attributes only, never a password, and no Keychain prompt. `keyring` can't list items, so
     this one read stays macOS-only, for `_chrome_passwords`' backfill of the accounts that rehearsals made
-    before KAN-592 (2026-11-03) listed them in the Tracker. Elsewhere there are none. It goes with that
-    backfill."""
+    before KAN-592 (2026-11-03) listed them in the Tracker. Elsewhere there are none. Since KAN-1005 a read moves
+    each item into the secrets file (keychain.Secrets), so this finds only those no read has moved yet. It goes with
+    that backfill."""
     if sys.platform != "darwin":
         return []
     dumped = run(["security", "dump-keychain"], capture_output=True, text=True, check=True, encoding="utf-8")
@@ -1092,7 +1093,7 @@ def _answers_window(profile: Path, window: Path) -> None:
     with dashboard.Dashboard(0, dashboard.NoFrames(), tab, _applied_live, past=lambda: tracker().rows(),
                              answer=_answering(tracker, tab), approve=_approving(tracker),
                              everyday=captcha.to_everyday_chrome,
-                             accounts=_accounts_tab(tracker, SystemKeychain(), captcha.to_everyday_chrome),
+                             accounts=_accounts_tab(tracker, Secrets(), captcha.to_everyday_chrome),
                              **_window_context()) as board:
         dashboard.open_window(board.url, window)
         print(f"Answers: {board.url} (no run is going; close the window or press Ctrl-C to stop)")
@@ -1104,8 +1105,9 @@ def _answers_window(profile: Path, window: Path) -> None:
 
 
 def _accounts_tab(tracker: Callable[[], object], keychain, everyday: Callable[[str], None]) -> AccountsTab:
-    """The window's Accounts tab over the Tracker's Employer accounts, their passwords in Keychain (KAN-591)."""
-    return AccountsTab(lambda: tracker().employer_accounts(), keychain, rows=lambda: tracker().rows(), everyday=everyday)
+    """The window's Accounts tab over the Tracker's Employer accounts, their passwords in the secrets file (KAN-591)."""
+    return AccountsTab(lambda: tracker().employer_accounts(), keychain, rows=lambda: tracker().rows(), everyday=everyday,
+                       put=lambda account: tracker().put_employer_account(account))
 
 
 def _approving(tracker: Callable[[], object]) -> Callable[[str], str]:
@@ -1431,7 +1433,7 @@ def live_adapters(profile: ApplicantProfile, tracker=None, records=None, notifie
         records=_records(profile) if records is None else records,
         notifier=desktop() if notifier is None else notifier,
         phone=live_phone() if phone is None else phone,
-        keychain=SystemKeychain() if keychain is None else keychain,
+        keychain=Secrets() if keychain is None else keychain,
         repairs=RepairRequests(REPAIRS),
         answer_bank=_answer_bank(profile) if answer_bank is None else answer_bank,
         signed_in=site.signed_in(),  # by apply sign-in

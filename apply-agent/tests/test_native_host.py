@@ -43,6 +43,21 @@ def test_the_extension_gets_a_listed_tenants_login_from_keychain():
     assert ask({"tenant": CACI, "want": "login"}) == {"company": "CACI", "login": EMAIL, "password": PASSWORD}
 
 
+def test_a_tenant_with_two_rows_gets_the_newest_accounts_login():
+    """Fault (round 7 of KAN-1005's review): the host took the oldest row, so the extension's Sign In typed an old
+    email with the newest account's password, the only one the secrets file keeps."""
+    tracker = listed(CACI)
+    tracker.add_employer_account(EmployerAccount("CACI", CACI, "new@school.edu", date(2026, 12, 1)))
+
+    assert ask({"tenant": CACI, "want": "login"}, tracker=tracker)["login"] == "new@school.edu"
+
+
+def test_a_tenant_asked_by_workdays_shared_host_gets_its_account():
+    """Fault (2026-12-09): the host looked up the engine's name for the shared host (`wd1.myworkdaysite.com/caci`),
+    which no account is kept under, so the extension on that host had no login for a tenant Apply made one at."""
+    assert ask({"tenant": "wd1.myworkdaysite.com/caci", "want": "known"}) == {"company": "CACI", "login": EMAIL}
+
+
 def test_asking_whether_apply_knows_a_tenant_never_gives_its_password():
     assert ask({"tenant": CACI, "want": "known"}) == {"company": "CACI", "login": EMAIL}
 
@@ -60,11 +75,10 @@ def test_a_tenant_not_in_the_employer_accounts_list_gets_nothing_even_with_a_key
 
 
 def test_a_tenant_whose_password_sign_in_failed_gets_nothing():
-    tracker = listed(CACI)
-    tracker.add(Row("a1", "CACI", "Intern", f"https://{CACI}/job/1", "workday", Status.HANDOFF,
-                    reason=f"Sign-in failed at {CACI}: Workday refused the password."))
+    keychain = InMemoryKeychain({CACI: PASSWORD})
+    keychain.mark_failed(CACI)  # the secrets file's failed list (accounts.Accounts.sign_in_failed)
 
-    answer = ask({"tenant": CACI, "want": "login"}, tracker=tracker)
+    answer = ask({"tenant": CACI, "want": "login"}, keychain=keychain)
 
     assert "password" not in answer and "none" in answer
 

@@ -36,7 +36,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Page
 
 from apply import captcha
-from apply.accounts import NEEDS_SIGN_IN, NO_PASSWORD, Accounts
+from apply.accounts import NEEDS_SIGN_IN, NO_PASSWORD, SIGN_IN_RETRY_MS, Accounts, said
 from apply.model import Handoff
 from apply.oracle import MAIL_SEARCH as ORACLE_MAIL_SEARCH
 
@@ -102,6 +102,7 @@ class AccountPages:
         self._facts = facts
         self._pages = 0
         self._clicked: _Click | None = None
+        self._waited: _Click | None = None  # a sign-in whose next look saw no words yet: the look after judges it
         self._no_account = ""  # the site Claude was sent to make an account at
         self._held: threading.Lock | None = None
 
@@ -126,10 +127,21 @@ class AccountPages:
             kind = "none"
         error = str(said.get("account_error") or "").strip()
         clicked, self._clicked = self._clicked, None
-        if clicked:
-            self._check(clicked, kind, error)
+        waited, self._waited = self._waited, None
+        clicked = clicked or waited
+        if clicked and not waited and clicked.page == kind == "sign_in" and not error:
+            # No words yet: the site may still be answering (some clear their error as the form goes). The next look
+            # judges this sign-in, so its words are never missed and old words are never judged twice (round 5 of
+            # KAN-1005's review: the next look typed the password again unjudged, two sign-ins for one refusal).
+            self._waited = clicked
+            again = True
+        else:
+            again = bool(clicked) and self._check(clicked, kind, error)
         if kind not in ("code", "link_sent"):
             self.release()
+        if again:  # Claude looks at the page anew: a slow page may have gone on; else it signs in again
+            page.wait_for_timeout(SIGN_IN_RETRY_MS)
+            return True
         if kind == "none":
             return False
         self._pages += 1
@@ -161,31 +173,41 @@ class AccountPages:
         if held:
             held.release()
 
-    def _check(self, clicked: _Click, kind: str, error: str) -> None:
-        """What the page after plain code's click says of it."""
+    def _check(self, clicked: _Click, kind: str, error: str) -> bool:
+        """What the page after plain code's click says of it: True if its sign-in is to be tried again."""
         site = clicked.site
         if clicked.page == "sign_in" and kind == "sign_in":
-            raise self._accounts.sign_in_failed(site, f"the site said: {error}" if error else "its sign-in page came back")
+            if refused := self._accounts.sign_in_refused(site, error):
+                raise refused
+            return True
         if clicked.page == "sign_up" and kind == "sign_up":
-            if ALREADY.search(error):
-                raise Handoff(NO_PASSWORD.format(site=site, login=self._accounts.login))
-            raise self._accounts.refused(site, f"the site said: {error}" if error else "its create-account page came back")
+            why = f"the site said: {error}" if error else "its create-account page came back"
+            if not clicked.new:  # Apply typed the password it has there: kept, since no one else knows it (round 5
+                raise Handoff(f"{NEEDS_SIGN_IN}Apply has an account at {site}, and its create-account page came back "
+                              f"({why}). Sign in yourself.")  # of KAN-1005's review: refused() forgot it)
+            if ALREADY.search(error):  # the account there has another password: the new one is forgotten, or the
+                self._accounts.not_made(site)  # next run signed in with it and marked the site failed (round 6)
+                raise Handoff(said(NO_PASSWORD, site=site, login=self._accounts.login))
+            raise self._accounts.refused(site, why)
         if clicked.page == "code" and kind == "code":
             raise Handoff(f"{site} refused the code from Gmail ({error or 'its code page came back'}): sign in yourself.")
         if clicked.new:
             self._accounts.created(site)
+        return False
 
     def _sign_in(self, page: Page, kind: str, site: str, button: str, guard) -> None:
         password = self._accounts.password(site)  # a Handoff if it failed before
         if kind == "sign_in" and password is None:
             if self._no_account == site:  # Claude found no page that makes one
-                raise Handoff(NO_PASSWORD.format(site=site, login=self._accounts.login))
+                raise Handoff(said(NO_PASSWORD, site=site, login=self._accounts.login))
             self._no_account = site
             return
         self._no_account = ""  # it has one, once this click goes through
         new = password is None
         if new:
             password = self._accounts.new_password(site)  # in Keychain before the button is clicked
+        elif kind == "sign_in" and (login := self._accounts.login_at(site)) != self._accounts.login:
+            self._type_login(page, site, login)
         boxes = [box for box in page.locator("input[type=password]").all() if box.is_visible()]
         if not boxes:
             raise Handoff(f"Claude fill said {site}'s page signs in, but Apply found no password box on it. "
@@ -199,6 +221,20 @@ class AccountPages:
                 box.fill("")
             except Exception:
                 pass
+
+    def _type_login(self, page: Page, site: str, login: str) -> None:
+        """The account at `site` was made with `login`, and Lisul's email has changed since: Claude typed the new one
+        (told()), so Apply puts the account's in each box that holds it. Sent with the new email, the right password
+        reads "wrong email or password", which marks it failed (round 4 of KAN-1005's review). No such box, Lisul
+        signs in himself, and nothing is marked."""
+        now = self._accounts.login.strip().lower()
+        boxes = [box for box in page.locator("input:not([type=password]):not([type=hidden])").all()
+                 if box.is_visible() and box.input_value().strip().lower() == now]
+        if not boxes:
+            raise Handoff(f"{NEEDS_SIGN_IN}Apply made the account at {site} with {login}, and found no box on its "
+                          f"sign-in page to type it in. Sign in with {login} yourself.")
+        for box in boxes:
+            box.fill(login)
 
     def _code(self, page: Page, site: str, since: datetime, button: str, guard) -> None:
         search = mail_search(site)

@@ -196,47 +196,48 @@ def test_the_automatic_worker_count_is_two_when_the_memory_cannot_be_read(monkey
     assert first_run.memory() is None and first_run.automatic_workers() == first_run.WORKERS == 2
 
 
-def test_remove_all_my_data_forgets_each_job_site_password_and_names_any_it_could_not(tmp_path, monkeypatch):
-    """Fault: Apply's job-site passwords left in the keychain once the list of their accounts went with the folder,
-    or a password the keychain kept left unsaid."""
+def test_remove_all_my_data_removes_the_secrets_file_and_its_key_and_names_a_key_it_could_not(tmp_path, monkeypatch):
+    """Fault: the secrets file's key left in the keychain after Remove All My Data, or a key the keychain kept left
+    unsaid (KAN-1005: the file holds every job-site password, their list and the WorkIt sign-in)."""
     from datetime import date
+
+    from keyring.errors import KeyringLocked, PasswordDeleteError
 
     from apply import build
     from apply.first_run import remove_all_data
-    from apply.keychain import InMemoryKeychain
-    from apply.tracker import EmployerAccount, FileTracker
+    from apply.keychain import KEY, Secrets, SecretsFile
+    from apply.tracker import EmployerAccount, KeychainTracker
+
+    class Backend:
+        def __init__(self):
+            self.items, self.locked = {}, False
+
+        def get_password(self, service, username):
+            return self.items.get((service, username))
+
+        def set_password(self, service, username, password):
+            self.items[(service, username)] = password
+
+        def delete_password(self, service, username):
+            if self.locked:
+                raise KeyringLocked("the keychain is locked")
+            if self.items.pop((service, username), None) is None:
+                raise PasswordDeleteError(service)
 
     monkeypatch.setattr(build, "STUDENT", True)
     home = tmp_path / "WorkIt Auto Apply"
-    sites = ["acme.wd1.myworkdayjobs.com", "beta.wd5.myworkdayjobs.com"]
+    for locked in (False, True):
+        backend = Backend()
+        backend.locked = locked
+        file = SecretsFile(home / "secrets.bin", backend)
+        Secrets(file=file).save("acme.wd1.myworkdayjobs.com", "Pass-1-word!")
+        KeychainTracker(Secrets(file=file)).add_employer_account(
+            EmployerAccount("Acme", "acme.wd1.myworkdayjobs.com", "t@example.com", date(2026, 11, 27)))
 
-    def made_accounts():
-        tracker = FileTracker(home / "tracker.json")
-        for site in sites:
-            tracker.add_employer_account(EmployerAccount("Acme", site, "test.person@example.com", date(2026, 11, 15)))
+        said = remove_all_data(lambda: None, home, file)
 
-    made_accounts()
-    keychain = InMemoryKeychain({sites[0]: "one", sites[1]: "two", "made-by-hand.example.com": "kept"})
-    said = remove_all_data(lambda: None, home, keychain)
-    assert said.startswith("Removed.") and "Keychain" not in said and not home.exists()
-    assert [keychain.password(site) for site in sites] == [None, None]
-    assert keychain.password("made-by-hand.example.com") == "kept"
-
-    # W11: the app keeps no tracker.json; its accounts are the keychain's list, which goes with their passwords.
-    from apply.tracker import ACCOUNT_LIST, KeychainTracker
-    keychain = InMemoryKeychain({sites[0]: "one"})
-    KeychainTracker(keychain).add_employer_account(EmployerAccount("Acme", sites[0], "t@example.com", date(2026, 11, 27)))
-    home.mkdir(parents=True)
-    assert remove_all_data(lambda: None, home, keychain).startswith("Removed.")
-    assert keychain.password(sites[0]) is None and keychain.password(ACCOUNT_LIST) is None
-
-    class Locked(InMemoryKeychain):
-        def forget(self, site):
-            raise RuntimeError("the keychain is locked")
-
-    made_accounts()
-    said = remove_all_data(lambda: None, home, Locked())
-    assert said.startswith("Removed.") and all(site in said for site in sites) and not home.exists()
+        assert said.startswith("Removed.") and not home.exists()
+        assert (f"still holds the item {KEY}" in said) is locked and (backend.items == {}) is not locked
 
 
 def test_remove_all_my_data_sends_a_waiting_submit_first_and_names_one_workit_still_cant_take(tmp_path, monkeypatch):
@@ -244,7 +245,6 @@ def test_remove_all_my_data_sends_a_waiting_submit_first_and_names_one_workit_st
     never reached the Applications Tracker, and once signed in again the next Start could fill the job again."""
     from apply import build
     from apply.first_run import UNSENT, remove_all_data
-    from apply.keychain import InMemoryKeychain
     from apply.workit import QUEUE, Stage, Unreachable, WaitingWrites, Write
 
     class WorkIt:
@@ -261,10 +261,10 @@ def test_remove_all_my_data_sends_a_waiting_submit_first_and_names_one_workit_st
     home.mkdir()
     WaitingWrites(down, home / QUEUE.name).send(Write("app-7", "https://acme.example/7", "Acme", "Intern", Stage.APPLIED))
 
-    said = remove_all_data(lambda: None, home, InMemoryKeychain(), down)
+    said = remove_all_data(lambda: None, home, client=down)
 
     assert UNSENT in said and "Acme, Intern" in said and not home.exists()
     home.mkdir()
     WaitingWrites(down, home / QUEUE.name).send(Write("app-8", "https://beta.example/8", "Beta", "Intern", Stage.APPLIED))
-    assert UNSENT not in remove_all_data(lambda: None, home, InMemoryKeychain(), up)
+    assert UNSENT not in remove_all_data(lambda: None, home, client=up)
     assert up.sent == ["https://beta.example/8"] and not home.exists()

@@ -8,6 +8,9 @@ and what would have been submitted. Nothing here touches the network.
 
 `accounts` maps an email to the password of an account already there.
 `mail` is "code" or "link": what a new account is verified by.
+`refusals` are what the sign-in page says to the first sign-ins, one each,
+whatever their password (a slow site, a lock). Apply's click waits for the
+page to change, so two in a row that say the same wait out SETTLES_MS.
 `captcha` puts a captcha challenge on the sign-in page; `invisible_captcha`, an
 invisible hCaptcha that runs on its button (as on AMD's iCIMS email step), on it
 and on the email step (EMAIL_STEP: an email box and Next, as iCIMS' login)."""
@@ -49,7 +52,7 @@ function signIn(event) {
     email: document.getElementById('email').value, password: document.getElementById('password').value})})
     .then(r => r.json()).then(r => {
       if (r.ok) location.href = '/Acme/7431/form';
-      else document.getElementById('error').textContent = 'Incorrect email or password.';
+      else document.getElementById('error').textContent = r.error ?? 'Incorrect email or password.';
     });
 }
 </script></body></html>"""
@@ -114,11 +117,12 @@ function next(event) {
 
 class FakeAccountsSite:
     def __init__(self, mailbox=None, keychain=None, accounts: dict[str, str] | None = None, mail: str = "code",
-                 captcha: bool = False, invisible_captcha: bool = False):
+                 captcha: bool = False, invisible_captcha: bool = False, refusals: tuple[str, ...] = ()):
         self._mailbox = mailbox
         self._keychain = keychain
         self._mail = mail
         self._captcha = captcha
+        self._refusals = list(refusals)
         self._invisible = INVISIBLE_CAPTCHA if invisible_captcha else ""
         self.email_steps: list[str] = []  # the emails sent by the email step's Next
         self.accounts = {email: {"password": p, "verified": True} for email, p in (accounts or {}).items()}
@@ -177,6 +181,9 @@ class FakeAccountsSite:
             return self._register(route, {k: v[0] for k, v in parse_qs(request.post_data or "").items()})
         if url == f"{HOST}/api/login":
             sent = json.loads(request.post_data)
+            if self._refusals:
+                self.sign_ins.append((sent["email"], False))
+                return route.fulfill(json={"ok": False, "error": self._refusals.pop(0)})
             account = self.accounts.get(sent["email"])
             ok = bool(account) and account["password"] == sent["password"] and account["verified"]
             self.sign_ins.append((sent["email"], ok))

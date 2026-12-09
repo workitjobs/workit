@@ -380,7 +380,7 @@ function Account({ app }: { app: App }) {
               </p>
               <ul className="mt-1.5 grid list-disc gap-0.5 pl-5 text-ink-muted">
                 <li>The Chrome windows it fills forms in, with every job site you signed in to there</li>
-                <li>The job-site accounts' passwords it made for you, from your Keychain</li>
+                <li>The job-site accounts' passwords it made for you, and their key in your Keychain</li>
                 <li>Its WorkIt sign-in: you sign in again the next time you open it</li>
                 <li>Any form still open, with what was filled in it</li>
               </ul>

@@ -277,7 +277,7 @@ story. The privacy page says this in general terms (KAN-848).
 | What | Where |
 |---|---|
 | The data folder: Records, Traces, the Worker profiles, the seed, the local copy of the student's data | `~/Library/Application Support/WorkIt Auto Apply` (`%LOCALAPPDATA%` on Windows, not the roaming `%APPDATA%`: a Worker profile is a Chrome profile, which Chrome keeps there too; `~/.local/share` on Linux), from `platformdirs` (`home.APP_FOLDER`) |
-| The WorkIt session; Employer account passwords (passwords Apply makes for job-site accounts) | `keyring`: macOS Keychain, Windows Credential Manager, the Secret Service on Linux. The student chooses the job-site password in the Accounts tab (KAN-838), sees each account's with Show password, copies it with Copy password (D35), and can see and change them in Keychain Access |
+| The WorkIt session; Employer account passwords (passwords Apply makes for job-site accounts) | One encrypted file in the data folder (`secrets.bin`, AES-GCM), whose key is the app's one item in the system's keychain through `keyring`: macOS Keychain, Windows Credential Manager, the Secret Service on Linux (KAN-1005, 2026-12-07: an item per password made macOS ask about each when the signer changed, and Credential Manager's 2,560-byte limit failed the account list). The student sets the general job-site password, which every new account starts with, in Auto Apply, under Application Info (mandatory and unset at first: Start runs nothing until it is set, and Apply never makes up a password, 2026-12-09). In Auto Apply, under Job-Site Accounts (the Accounts tab through the window's bridge, KAN-838, KAN-1005), the student sees each account's with Show password, copies it with Copy password (D35), and puts in one they changed on the site with Edit. Each account keeps its own email there too: Edit changes it, and Add lists an account the student has already (2026-12-08). What new accounts are made with, the email (the profile's by default) and the general job-site password, is in Application Info (2026-12-09); Keychain Access shows only the key |
 | The Fill engine | Memory only, for one launch |
 
 WorkIt never holds a student's job-site passwords: a breach would expose
@@ -547,7 +547,7 @@ on a developer's Mac.
 | W11 | The student's data | None | Yes | The Answer bank on WorkIt (2026-11-18, redesigned 2026-11-20): steps 1 to 3 built (the backend: `answer_banks`, the whole-bank read with its version, PATCH with `job_id` and its `{version, kept_out}` reply, the one rule at each save with follow-ups and the content checks, `bank_version` on the usage reply), its migration applied (checked 2026-11-28: the shared database is at `c3f9a1d27b6e`, the head); `essays.write` version 2 (`needs_applicant`) built. Apply's step 4 built (2026-11-21): the bank read into memory, the sender and every write, the version checks, the old YAML file's upload in Developer commands, the Tracker's Answers tab removed, ADR 0007 (`apply-agent/docs/adr/`). Step 5 built (2026-11-24): `PATCH .../fill-answers` gone, `fill_answers` dropped (`c3f9a1d27b6e`). Also built 2026-11-24: the Answer Bank on the website and in the app's window, one design; the app's profile from WorkIt (`GET` and `PATCH /apply-app/profile`), so the app has no profile file and no Test Person. Built 2026-11-26: the Story bank and voice from WorkIt (an Essay fact's answer never saved), and a Developer checkout's `apply upload` (`POST /apply-app/profile/upload`, only what WorkIt lacks). The extension is unchanged. Left: the old route, once no Store extension calls it; company briefs are W9's |
 | W12 | One mode: remove Rehearsals and `live_runs` | W0 | No | Not started |
 | W13 | Measure quality and model use | W1 | Yes, for the cap | Not started. Step 2's token count is parked, not merged, on branch `KAN-837-tokens-by-kind` (section W13) |
-| W14 | The website's pages in the window (D36) | W5 | Not decided | Started 2026-12-02 in parallel sessions: the gate (a page loads signed in and can't reach the bridge), the web view's own session, the website's "in the app" mode, and which Safari engine each macOS has. The rail and bar are in `shared-ui` and the window draws them (2026-12-02). The gate, the session and the in-app mode are merged into one branch, and a Developer checkout's `apply app` shows the local website's pages in the window (`APPLY_SITE_VIEW`, signed in through `/login` with the test account until the web view's session ships; `apply-agent/docs/apply-window.md`). Held until the gate passes: the job claim on WorkIt (the app and the extension never fill one job twice), the app's status on the website |
+| W14 | The website's pages in the window (D36) | W5 | Not decided | Started 2026-12-02 in parallel sessions: the gate (a page loads signed in and can't reach the bridge), the web view's own session, the website's "in the app" mode, and which Safari engine each macOS has. The rail and bar are in `shared-ui` and the window draws them (2026-12-02). The gate, the session and the in-app mode are merged into one branch, and a Developer checkout's `apply app` shows the local website's pages in the window (`APPLY_SITE_VIEW`, signed in through `/login` with the test account until the web view's session ships; `apply-agent/docs/apply-window.md`). Held until the gate passes: the job claim on WorkIt (the app and the extension never fill one job twice), the app's status on the website. Open before it ships to students (KAN-1005, 2026-12-09): Job-Site Sign-Up (the general job-site password, which Start needs, and the email for new accounts) is the window's own, and the website's Application Info has none, so with the web view no new student can start a run. Keep `/auto-apply/info` the window's own while the password is unset, or move the card to the Job-Site Accounts tab (`apply-agent/docs/apply-window.md`) |
 
 Every workstream that adds or changes a click path, or touches
 `submit_guard.py`, `plain/guards.py`, `send_click.py` or a guard flag,
@@ -1110,7 +1110,7 @@ built 2026-11-14 except where a row below says what waits.
 
 | Module | macOS part today | Change |
 |---|---|---|
-| `keychain.py` | `security` | Built (KAN-838): `keyring` (Keychain on Mac, Credential Manager on Windows, the Secret Service on Linux) for every caller, `gmail.py` too; `brief.py` never called `security`. Items left in the Student build: Employer account passwords (`apply-ats`) and the WorkIt session (W5). One developer-only `security dump-keychain` stays in `cli._mac_keychain_sites`, the backfill of accounts made before KAN-592 |
+| `keychain.py` | `security` | Built (KAN-838): `keyring` (Keychain on Mac, Credential Manager on Windows, the Secret Service on Linux) for every caller, `gmail.py` too; `brief.py` never called `security`. In the Student build only the secrets file's key is left (KAN-1005): the Employer account passwords and the WorkIt session are in the file. One developer-only `security dump-keychain` stays in `cli._mac_keychain_sites`, the backfill of accounts made before KAN-592 |
 | `workit.py` | Session in `workit-login.json`; sign-in through Chrome's debugging port | Built (W5's sign-in, 2026-11-15): the refresh token in `keyring` (`apply-workit`), the access token in memory; sign-in in the default browser with a one-time code, pasted or through `workit-auto-apply://`: a checkout's window takes the link through a helper applet (`sign_in_link.py`, KAN-883), and the built app will claim it once W8 builds the bundle |
 | `notify.py` | `osascript` notifications, ntfy | Dropped: the window shows notices |
 | `schedule.py`, `cli.py` | `launchctl`, `~/Library/LaunchAgents` | Dropped |
@@ -1411,9 +1411,9 @@ as a Developer checkout's, in place of a Tracker in memory. So the
 Employer accounts outlive a launch (the Accounts tab shows them), a
 submitted job is found as already applied, and the student's own Submit
 from a held form is written to their Applications Tracker on WorkIt with
-the resume the form was given (KAN-544). Remove All My Data (`first_run.remove_all_data`) forgets each
-Employer account's keychain item (`apply-ats`, one per site) before the
-folder goes, and names any the keychain kept.
+the resume the form was given (KAN-544). Remove All My Data (`first_run.remove_all_data`) deletes the
+secrets file and its key in the keychain with the folder (KAN-1005), and
+names a key the keychain kept.
 
 Left from W5:
 - A tile added during a run (`--into`) reloads the page with
@@ -2154,8 +2154,8 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
       goes once the form has it, and no `sent/` copy is made. A form let go
       loses its files at once, and the app sweeps what a crash or an older
       version left as it opens. It keeps no `tracker.json`: its Employer
-      accounts are a keychain item beside their passwords. What stays: the
-      Worker Chrome profiles, the keychain, open forms' working files, and
+      accounts are in the secrets file beside their passwords (KAN-1005). What stays: the
+      Worker Chrome profiles, the secrets file and its key, open forms' working files, and
       caches with no personal data. Remove All My Data's button is red and
       asks first, listing what goes. Measured on the Fill engine's 25
       saved forms, a sent application is 2.4 KB at the median (4.1 KB with
@@ -2429,7 +2429,7 @@ lock, signals, the hosts' wrappers, the seed guide's words), and
 | Starting Chrome in the background | `open -g` | A process with no focus | A background process |
 | Keeping Workers behind | FocusKeeper | The OS (a flashing taskbar button) | The desktop's focus-stealing prevention |
 | Window | pywebview on WKWebView | pywebview on WebView2 | pywebview on GTK or Qt |
-| Secrets | `keyring` on Keychain | `keyring` on Credential Manager | `keyring` on the Secret Service (GNOME Keyring, KWallet) |
+| Secrets | The secrets file; its key through `keyring` on Keychain | The secrets file; its key through `keyring` on Credential Manager | The secrets file; its key through `keyring` on the Secret Service (GNOME Keyring, KWallet) |
 | Signing | Developer ID and notarization | A code-signing certificate, so SmartScreen doesn't warn | To decide with the package |
 | Updates | Sparkle | WinSparkle or similar | To decide with the package (an AppImage, a `.deb`, or both) |
 

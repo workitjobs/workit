@@ -19,7 +19,7 @@ from apply.keychain import CHOSEN, InMemoryKeychain
 from apply.tracker import EmployerAccount
 
 ASML = EmployerAccount("ASML", "asml.wd3.myworkdayjobs.com", "lisul@example.com", date(2026, 11, 2))
-KLA = EmployerAccount("KLA", "wd5.myworkdaysite.com/kla", "lisul@example.com", date(2026, 11, 3))
+KLA = EmployerAccount("KLA", "kla.wd5.myworkdayjobs.com", "lisul@example.com", date(2026, 11, 3))
 PASSWORD = "Fake-Keychain-Pw-7x!Q"  # a made-up password in a fake Keychain: never a real one
 
 
@@ -47,7 +47,7 @@ def test_the_tab_lists_every_employer_account_apply_made():
 
     assert status == 200
     assert [(a["company"], a["site"], a["login"], a["created"]) for a in json.loads(body)["accounts"]] == [
-        ("KLA", "wd5.myworkdaysite.com/kla", "lisul@example.com", "2026-11-03"),
+        ("KLA", "kla.wd5.myworkdayjobs.com", "lisul@example.com", "2026-11-03"),
         ("ASML", "asml.wd3.myworkdayjobs.com", "lisul@example.com", "2026-11-02"),
     ]  # newest first
     assert PASSWORD not in body
@@ -93,7 +93,8 @@ def opening(rows):
 
 
 def test_open_sign_in_page_opens_the_accounts_posting_in_lisuls_own_chrome():
-    # Workday's job page has Sign In in its header; the tenant alone names no site path.
+    # Workday's job page has Sign In in its header; the tenant alone names no site path. KLA's Posting is on Workday's
+    # shared host, which names the tenant in its path (tracker.account_site).
     rows = [SimpleNamespace(posting_url="https://boards.greenhouse.io/stripe/jobs/1"),
             SimpleNamespace(posting_url=KLA_POSTING), SimpleNamespace(posting_url=ASML_POSTING)]
     tab, opened = opening(rows)
@@ -111,7 +112,7 @@ def test_an_account_with_no_posting_in_the_tracker_opens_its_site():
     with window(tab) as board:
         call(board, "/accounts/open", {"site": KLA.site})
 
-    assert opened == ["https://wd5.myworkdaysite.com/"]
+    assert opened == ["https://kla.wd5.myworkdayjobs.com/"]
 
 
 def test_only_the_window_may_open_a_sign_in_page_and_only_for_a_listed_account():
@@ -171,7 +172,7 @@ def test_an_account_keychain_has_no_password_for_says_so():
         status, body = call(board, "/accounts/show", {"site": ASML.site})
 
     assert status == 404
-    assert "Keychain has no password" in json.loads(body)["error"]
+    assert "Apply has no password" in json.loads(body)["error"]
 
 
 def test_the_password_lisul_chooses_is_saved_for_new_accounts_and_never_printed(capsys):
@@ -211,3 +212,248 @@ def test_only_the_window_may_choose_the_password(token, origin):
         status, _ = call(board, "/accounts/password", {"password": "Fake!Chosen7xQ"}, token=token, origin=origin)
 
     assert status == 403 and keychain.password(CHOSEN) is None
+
+
+# WorkIt Auto Apply's Job-Site Accounts tab (KAN-1005): the same tab through the window's bridge, since the
+# app's page has no port. In the app the passwords are in the secrets file, so this is the student's one way to see
+# one, or to put in one they changed on the site.
+
+
+def bridge(tab):
+    from apply.app_window import Bridge
+
+    return Bridge(Dashboard(0, NoFrames(), serve=False), SimpleNamespace(), name=lambda link: {}, accounts=tab)
+
+
+def test_a_password_lisul_changed_on_the_site_is_saved_for_that_listed_account_only_and_never_printed(capsys):
+    """Fault: Change saving under a site the list doesn't name (any secret's name: the chosen one, another service's
+    item), saving an empty password, or holding a site's own password to the rule for new accounts."""
+    keychain = InMemoryKeychain({ASML.site: PASSWORD})
+    app = bridge(AccountsTab(lambda: [ASML], keychain))
+
+    said = app.change_password(ASML.site, "site's own pw")  # the site took it: no rule of Apply's
+    assert "from now on" in said["said"] and keychain.password(ASML.site) == "site's own pw"
+    for site, password in (("evil.wd1.myworkdayjobs.com", "Fake!Other7xQ"), (CHOSEN, "Fake!Other7xQ"), (ASML.site, ""),
+                           (ASML.site, None)):
+        assert "error" in app.change_password(site, password)
+    assert keychain.password("evil.wd1.myworkdayjobs.com") is None and keychain.password(CHOSEN) is None
+    assert keychain.password(ASML.site) == "site's own pw"
+    printed = capsys.readouterr()
+    assert "site's own pw" not in printed.out + printed.err
+
+
+def test_change_refuses_the_password_apply_has_now_and_a_new_one_clears_the_failure():
+    """Fault: Change taking the password the site refused, which cleared the site's failed sign-in, so the next sign-in
+    failed again toward a lockout; or a new password that left the site failed, never tried."""
+    keychain = InMemoryKeychain({ASML.site: PASSWORD})
+    keychain.mark_failed(ASML.site)
+    app = bridge(AccountsTab(lambda: [ASML], keychain))
+
+    assert "the password Apply has now" in app.change_password(ASML.site, PASSWORD)["error"]
+    assert keychain.failed(ASML.site)
+    assert "said" in app.change_password(ASML.site, "Reset-On-Site-3!")
+    assert not keychain.failed(ASML.site) and keychain.password(ASML.site) == "Reset-On-Site-3!"
+
+
+def test_the_windows_bridge_gives_the_tabs_view_password_and_refusals():
+    """Fault: the bridge's calls not reaching the tab (a list with the passwords in it, a password for a site the list
+    doesn't name, a rule the chosen password skips, the general password not given or given while unset), or a
+    refusal that breaks the call instead of saying why."""
+    keychain = InMemoryKeychain({ASML.site: PASSWORD, "evil.wd1.myworkdayjobs.com": PASSWORD})
+    app = bridge(AccountsTab(lambda: [ASML], keychain))
+
+    view = app.accounts()
+    assert [a["site"] for a in view["accounts"]] == [ASML.site] and PASSWORD not in json.dumps(view)
+    assert app.account_password(ASML.site) == {"password": PASSWORD}
+    assert PASSWORD not in json.dumps(app.account_password("evil.wd1.myworkdayjobs.com"))
+    assert app.choose_password("short1!A") == {"error": f"Use {RULE}."} and keychain.password(CHOSEN) is None
+    assert app.general_password() == {"error": "No general job-site password is set yet."}
+    assert "said" in app.choose_password("Fake!Chosen7xQ")
+    assert app.general_password() == {"password": "Fake!Chosen7xQ"}
+    assert "error" in bridge(None).accounts()  # a window given no accounts shows none
+
+
+def test_an_account_lisul_has_is_added_from_a_job_link_and_signed_in_to_with_its_own_email(tmp_path):
+    """Fault (KAN-1005): Add keyed by the link's host, not the Workday tenant a run signs in to (a myworkdaysite.com
+    link names the tenant in its path), its row kept only in memory (put_employer_account not one of the Tracker
+    file's writes), or its password not saved: a run then made a second account there with the profile's email. A
+    listed site, by either of its Workday hosts (2026-12-09), a bad link or email, or no password is refused, and saves
+    nothing."""
+    from apply.accounts import Accounts, SignIns
+    from apply.tracker import FileTracker
+
+    keychain = InMemoryKeychain()
+    tracker = FileTracker(tmp_path / "tracker.json")
+    app = bridge(AccountsTab(tracker.employer_accounts, keychain, put=tracker.put_employer_account))
+    link = "https://wd5.myworkdaysite.com/recruiting/kla/KLA_Careers/job/Milpitas/Engineer_R123"
+
+    assert "other@example.com" in app.add_account(link, " other@example.com ", PASSWORD)["said"]
+
+    run = SignIns(FileTracker(tmp_path / "tracker.json").employer_accounts)  # another process's read of the file
+    accounts = Accounts(keychain, None, None, "lisul@example.com", run=run)
+    assert accounts.login_at(KLA.site) == "other@example.com" and accounts.password(KLA.site) == PASSWORD
+    acme = "https://acme.wd1.myworkdayjobs.com/en-US/Careers/job/Austin/Engineer_R1"
+    own_host = "https://kla.wd5.myworkdayjobs.com/en-US/KLA_Careers/job/Milpitas/Engineer_R123"  # the same tenant
+    for args in ((link, "new@example.com", "Fake-Other-Pw-1!"), (own_host, "new@example.com", "Fake-Other-Pw-1!"),
+                 ("acme.wd1.myworkdayjobs.com", "a@b.co", "pw"),
+                 (acme, "not an email", "pw"), (acme, "a@b.co", "")):
+        assert "error" in app.add_account(*args)
+    assert [a.login for a in tracker.employer_accounts()] == ["other@example.com"]
+    assert keychain.password(KLA.site) == PASSWORD and keychain.password("acme.wd1.myworkdayjobs.com") is None
+
+
+def test_a_changed_email_is_listed_and_clears_the_failed_sign_in_it_may_have_caused():
+    """Fault (KAN-1005): Change email not kept where the Student build lists its accounts (KeychainTracker, in the
+    secrets file), the site's failed sign-in left in place (the site said "Wrong email address or password" to the old
+    email, and every Posting there handed off), or the email Apply has now taken again, which cleared the failure of
+    the email and password the site refused."""
+    from apply.tracker import KeychainTracker
+
+    keychain = InMemoryKeychain({ASML.site: PASSWORD})
+    listed = KeychainTracker(keychain)
+    listed.add_employer_account(ASML)
+    keychain.mark_failed(ASML.site)
+    app = bridge(AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account))
+
+    assert "the email Apply has now" in app.change_email(ASML.site, " Lisul@Example.com")["error"]
+    assert keychain.failed(ASML.site)
+    assert "said" in app.change_email(ASML.site, "lisul.old@example.com")
+    assert [a.login for a in listed.employer_accounts()] == ["lisul.old@example.com"]
+    assert not keychain.failed(ASML.site) and keychain.password(ASML.site) == PASSWORD
+
+
+def test_new_accounts_are_made_with_the_email_lisul_chose_and_listed_with_it():
+    """Fault (KAN-1005): a new account made with the profile's email whatever Settings says, or the chosen email read
+    again after it was typed, so a change in Settings during a sign-up listed the account under an email it was not
+    made with. "" goes back to the profile's email; a bad one is refused."""
+    from datetime import datetime
+
+    from apply.accounts import Accounts
+    from apply.keychain import NEW_EMAIL
+
+    keychain, made = InMemoryKeychain(), []
+    app = bridge(AccountsTab(list, keychain))
+    clock = SimpleNamespace(now=lambda: datetime(2026, 12, 8))
+
+    assert "error" in app.choose_email("jobs at example.com")
+    assert "jobs@example.com" in app.choose_email("jobs@example.com")["said"]
+    assert app.accounts()["email"] == "jobs@example.com"
+    accounts = Accounts(keychain, None, clock, "lisul@example.com", "Acme", made.append)
+    assert accounts.login == "jobs@example.com"  # what Create Account types (workday._create_account)
+    app.choose_email("other@example.com")
+    accounts.created("acme.wd1.myworkdayjobs.com")
+    assert made[0].login == "jobs@example.com"
+    assert "profile's email" in app.choose_email("")["said"] and keychain.password(NEW_EMAIL) is None
+    assert Accounts(keychain, None, clock, "lisul@example.com").login == "lisul@example.com"
+
+
+def test_a_late_wrong_password_answer_to_the_old_email_never_marks_the_email_changed_since():
+    """Fault (round 10 of KAN-1005's review): a sign-in typed the old email, Settings' Change email saved the right one
+    while it was on its way, and the site's "Wrong email address or password" then marked the site failed under the
+    new email. Change email and Change password both refused the right values, so nothing in the app could fix it."""
+    from apply.accounts import Accounts, SignIns
+    from apply.tracker import InMemoryTracker
+
+    keychain, listed = InMemoryKeychain({ASML.site: PASSWORD}), InMemoryTracker()
+    listed.add_employer_account(ASML)
+    app = bridge(AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account))
+    run = SignIns(listed.employer_accounts)
+    posting = Accounts(keychain, None, None, "lisul@example.com", run=run)
+
+    assert posting.password(ASML.site) == PASSWORD and posting.login_at(ASML.site) == "lisul@example.com"
+    assert "said" in app.change_email(ASML.site, "lisul.old@example.com")  # while that sign-in is on its way
+    posting.sign_in_refused(ASML.site, "Wrong email address or password.", by="Workday")
+
+    assert not keychain.failed(ASML.site)
+    after = Accounts(keychain, None, None, "lisul@example.com", run=run)
+    assert after.password(ASML.site) == PASSWORD and after.login_at(ASML.site) == "lisul.old@example.com"
+
+
+def test_the_student_build_adds_only_a_workday_account(monkeypatch):
+    """Fault (round 10 of KAN-1005's review): the Student build signs in only on Workday, yet Add took any link and
+    said "Apply signs in to" its host: a careers page that opens Workday was listed under the page's host, and the
+    run at the Workday tenant made a second account. A Developer checkout keeps the host (Claude fill's sign-ins)."""
+    from apply import build
+
+    greenhouse, keychain = "https://job-boards.greenhouse.io/acme/jobs/4001", InMemoryKeychain()
+    app = bridge(AccountsTab(list, keychain, put=lambda account: None))
+    monkeypatch.setattr(build, "STUDENT", True)
+
+    assert "only to Workday" in app.add_account(greenhouse, "me@example.com", PASSWORD)["error"]
+    assert keychain.password("job-boards.greenhouse.io") is None
+    assert "said" in app.add_account("https://acme.wd1.myworkdayjobs.com/en-US/Careers/job/X_R1", "me@example.com",
+                                     PASSWORD)
+    monkeypatch.setattr(build, "STUDENT", False)
+    assert "job-boards.greenhouse.io" in app.add_account(greenhouse, "me@example.com", PASSWORD)["said"]
+
+
+def test_settings_and_a_run_never_lose_each_others_account_rows():
+    """Fault (round 10 of KAN-1005's review): each KeychainTracker locked only itself, and Settings and each run have
+    their own. Settings' Change email read the list to write its row, a Worker listed its new account, and Settings
+    wrote back the list it had read: the new account was gone, and its password could no longer be shown."""
+    import threading
+
+    from apply.tracker import ACCOUNT_LIST, KeychainTracker
+
+    keychain = InMemoryKeychain({ASML.site: PASSWORD})
+    settings, run = KeychainTracker(keychain), KeychainTracker(keychain)
+    settings.add_employer_account(ASML)
+    reading, listed = threading.Event(), threading.Event()
+    read = keychain.password
+
+    def password(name):  # Settings' read of the list waits a little for the run's new account
+        found = read(name)
+        if name == ACCOUNT_LIST and threading.current_thread().name == "settings":
+            reading.set()
+            listed.wait(0.5)  # a fixed time: with one lock, the run's add waits for this write instead
+        return found
+
+    keychain.password = password
+    changed = EmployerAccount(ASML.company, ASML.site, "lisul.old@example.com", ASML.created)  # Change email's write
+    change = threading.Thread(target=settings.put_employer_account, args=(changed,), name="settings")
+    change.start()
+    reading.wait(2)
+    run.add_employer_account(KLA)
+    listed.set()
+    change.join()
+
+    assert [(a.site, a.login) for a in run.employer_accounts()] == [(ASML.site, "lisul.old@example.com"),
+                                                                    (KLA.site, KLA.login)]
+
+
+def test_a_settings_write_that_fails_leaves_the_account_as_it_was():
+    """Fault (round 10 of KAN-1005's review): Change email saved the row, then the password save that clears the
+    failure failed (a locked keychain beside a Developer checkout's Tracker file): the failure stayed, and the retry
+    was refused as the email Apply has now. A row that won't save after the password did must put the failure back,
+    or the next sign-in types the old email again. And Add whose undo fails too broke the bridge's call."""
+    from apply.tracker import InMemoryTracker
+
+    class Locked(InMemoryKeychain):
+        locked = False
+
+        def save(self, site, password):
+            if self.locked:
+                raise RuntimeError("Keychain is locked")
+            super().save(site, password)
+
+        def forget(self, site):  # only Add's undo forgets here
+            raise RuntimeError("Keychain is locked")
+
+    def unsaved(account):
+        raise OSError("disk full")
+
+    keychain, listed = Locked({ASML.site: PASSWORD}), InMemoryTracker()
+    listed.add_employer_account(ASML)
+    keychain.mark_failed(ASML.site)
+    app = bridge(AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account))
+    keychain.locked = True
+    assert "Unlock Keychain" in app.change_email(ASML.site, "lisul.old@example.com")["error"]
+    assert listed.employer_accounts() == [ASML] and keychain.failed(ASML.site)
+    keychain.locked = False
+    assert "said" in app.change_email(ASML.site, "lisul.old@example.com")  # the retry goes through
+
+    keychain.mark_failed(ASML.site)
+    stuck = bridge(AccountsTab(listed.employer_accounts, keychain, put=unsaved))
+    assert "error" in stuck.change_email(ASML.site, "lisul@example.com")
+    assert keychain.failed(ASML.site) and keychain.password(ASML.site) == PASSWORD
+    assert "error" in stuck.add_account("https://acme.wd1.myworkdayjobs.com/en-US/Careers/job/X_R1", "a@b.co", "pw")
