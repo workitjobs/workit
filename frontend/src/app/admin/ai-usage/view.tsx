@@ -1,4 +1,4 @@
-import { type AiUsage, statusOf } from "@/lib/ai-usage";
+import { type AiUsage, reachableOnly, statusOf } from "@/lib/ai-usage";
 import { cn } from "@/lib/cn";
 import { datesOf, type Window } from "@/lib/scrape-status";
 
@@ -20,8 +20,13 @@ import { Features, Now, Pools, TokensPerDay, UsesPerDay } from "./parts";
  * The feature counts are kept 30 days (`features_kept`), so in a longer
  * period the feature cards show those days and say so; the Model route's
  * are kept 90, the longest period.
+ *
+ * Only the features a student can reach show (`reachableOnly`, by Scout's
+ * switches): today that is AI Reading alone. The status reads the same cut,
+ * so a hidden feature never turns the page red.
  */
-export function AiUsageView({ usage, window }: { usage: AiUsage; window: Window }) {
+export function AiUsageView({ usage: answer, window }: { usage: AiUsage; window: Window }) {
+  const usage = reachableOnly(answer);
   /** The newest day the page shows: the day (UTC) the API's answer was read. */
   const today = usage.read_at.slice(0, 10);
   const dates = datesOf(window, today);

@@ -6,6 +6,12 @@ package, `workit_scout`, that the API installs. The route that serves it is
 `backend/app/routers/scout.py`, the wire format is `workit_scout/schemas.py`,
 and the panel is `frontend/src/components/scout/`.
 
+**No student reaches Scout today.** The website hides Ask Scout (2026-11-02)
+and Fill With Scout, intake's way in (2026-11-07), with two switches in
+`frontend/src/components/scout/live.ts`, and the resume editor's assistant
+is off with Ask Scout. This package, its routes and their daily counts stay,
+ready for the switches to turn on: read them before describing Scout as live.
+
 ## Why it is a package of its own
 
 So Scout's brain can be found, read and reused apart from the API — a nightly

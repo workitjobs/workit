@@ -796,7 +796,10 @@ Find files with a directory listing; these are the rules for where code goes.
   id, tokens first, with their feature uses; **nothing of a student but the
   account id leaves it**, and the test checks the answer for a name and an
   email. The answer is kept 10 minutes per `days` (`KEEP_SECONDS`,
-  `forget()`), as every admin read since Scrape Health. **Not recorded, so
+  `forget()`), as every admin read since Scrape Health. **It answers all
+  five features; the page shows only those a student can reach**
+  (`REACHABLE` in `frontend/src/lib/ai-usage.ts`, read from the website's
+  switches), today the AI reading alone. **Not recorded, so
   not shown:** the five features' tokens (their counters count uses), the
   model that answered a Model-route call, Tailor runs (KAN-319 stopped
   counting them; `tailor` is Keyword Match), the import's keyword
@@ -1655,8 +1658,18 @@ Find files with a directory listing; these are the rules for where code goes.
   account, per feature and day). Never count in memory: a restart or a second
   container instance resets it. Check-then-count can overshoot by one under
   concurrent requests, on purpose; it errs toward the student.
+  **Only the AI reading reaches a student today** (checked 2026-12-09):
+  the website hides Scout and the editor assistant (`ASK_SCOUT_LIVE`) and
+  intake (`FILL_WITH_SCOUT_LIVE`), both in
+  `frontend/src/components/scout/live.ts`, and no screen on main calls
+  the keyword match route. Their routes, caps and counters stay, so a
+  route here can look live when no student can reach it: **check those
+  switches and the route's callers in `frontend/` before calling a model
+  feature live.**
 - **Intake** (KAN-213) is `routers/intake.py` (`POST /intake/turn`) over
-  `services/intake.py`, which holds its frozen system prompt. It uses
+  `services/intake.py`, which holds its frozen system prompt. **Hidden on
+  the website since 2026-11-07** (`FILL_WITH_SCOUT_LIVE`, KAN-732): no
+  screen opens it, and the route stays for its return. It uses
   Scout's model chain (`get_llm`) and `LLM.complete_json` with the bank's
   entry schema (`schemas/intake.py`'s `IntakeDraft` is `EntryCreate` with an
   optional title), and stores nothing said: the browser sends this entry's
@@ -1774,7 +1787,9 @@ Find files with a directory listing; these are the rules for where code goes.
   "PhD" are requirements, not skills. Bare "Master" stays a skill ("Scrum
   Master"), and so does "360-degree".
 - **The keyword match** (KAN-215) is `GET .../built-resumes/{rid}/keyword-match`
-  over `services/keywords.py`: a job posting's keywords, extracted once by
+  over `services/keywords.py` (**no screen on main calls it**: KAN-939's
+  Report does, on its own branch, and Tailor reads keywords through its own
+  routes): a job posting's keywords, extracted once by
   the model and cached on the posting with a hash of its title and the
   description's job part (`job_part`), all the model read, and
   the pure count of those the built resume view shows (text and skills,
@@ -1919,7 +1934,9 @@ Find files with a directory listing; these are the rules for where code goes.
     them together. The keyword match in `routers/built_resumes.py` still
     spends `TAILOR` uses.
 - **The editor assistant** (KAN-221) is `routers/assistant.py` (`POST
-  .../built-resumes/{rid}/assistant`) over `services/assistant.py`. The
+  .../built-resumes/{rid}/assistant`) over `services/assistant.py`.
+  **Hidden on the website with Ask Scout** (`ASK_SCOUT_LIVE`, since
+  2026-11-02): it lives in Scout's panel, so no student reaches it. The
   model only **reads** the student's message into one action (fit, hide,
   move_up, move_down, shorter, none); the editor applies it through the
   choices PATCH or Fit, so the route saves nothing but the count. **Every

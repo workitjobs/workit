@@ -5,6 +5,8 @@
  * in ./fill-report-queries.ts.
  */
 
+import { ASK_SCOUT_LIVE, FILL_WITH_SCOUT_LIVE } from "../components/scout/live.ts";
+
 /** One AI feature (backend services/usage.py's Feature) against its two daily limits. */
 export type FeatureToday = {
   feature: string;
@@ -59,6 +61,47 @@ const FEATURES: Record<string, string> = {
   parsing: "AI Reading",
   assistant: "Editor Assistant",
 };
+
+/**
+ * Whether a student can reach each feature on the website today. The page
+ * shows only these: the API counts all five, but a feature with no way in
+ * can only ever show 0 (2026-12-09, the user's call). Read from the
+ * switches that hide a feature, so a feature comes back on the page when
+ * its switch turns on:
+ *
+ * - Scout and the Editor Assistant: `ASK_SCOUT_LIVE` (the assistant lives in
+ *   Scout's panel and is off with it).
+ * - Intake: `FILL_WITH_SCOUT_LIVE`.
+ * - Keyword Match: no switch. Only `GET .../built-resumes/{rid}/keyword-match`
+ *   counts it, and no screen on main calls that route; the Tailor screen's
+ *   match counts nothing (KAN-319). KAN-939's Report calls it, on its own
+ *   branch: set `tailor` to true when that merges. When KAN-319's counting
+ *   returns, `tailor` counts Tailor runs too: name it Tailor below then.
+ * - AI Reading: every upload reads with the AI first (ADR 0007).
+ */
+export const REACHABLE: Record<string, boolean> = {
+  scout: ASK_SCOUT_LIVE,
+  intake: FILL_WITH_SCOUT_LIVE,
+  tailor: false,
+  parsing: true,
+  assistant: ASK_SCOUT_LIVE,
+};
+
+/**
+ * The answer cut to the features a student can reach: their pools today and
+ * their days. A feature the page does not know yet stays, since a new one is
+ * more likely live than not. The accounts' feature uses stay whole, since
+ * the API sums them per account; a hidden feature's use there came from a
+ * call no screen makes.
+ */
+export function reachableOnly(usage: AiUsage, reachable = REACHABLE): AiUsage {
+  const shown = (feature: string) => reachable[feature] ?? true;
+  return {
+    ...usage,
+    features: usage.features.filter((f) => shown(f.feature)),
+    feature_days: usage.feature_days.filter((d) => shown(d.feature)),
+  };
+}
 
 /** A feature's name; one the page does not know yet shows as its key. */
 export function featureName(feature: string): string {

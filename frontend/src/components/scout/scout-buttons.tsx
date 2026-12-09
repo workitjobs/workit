@@ -7,16 +7,8 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/cn";
 
+import { ASK_SCOUT_LIVE } from "./live";
 import { askScoutAbout, SCOUT_LAUNCHER_ID, setScoutOpen, useScout } from "./scout-store";
-
-/** Whether Ask Scout works. Off (2026-11-02) while it does not: the panel's
- *  hint to use it is hidden, and a job's Ask Scout button (a card's, a job
- *  page's) is not drawn at all (2026-11-09). It stood faded in its place,
- *  `soon` with a "Coming Soon" tooltip (KAN-569), and the user wanted it gone:
- *  a dead button in every card's action row is one more thing to look past.
- *  The resume editor's Ask Scout buttons stay, greyed out. Set it to true to
- *  bring them all back at once. */
-export const ASK_SCOUT_LIVE = false;
 
 /** A job's "Ask Scout": opens the panel and asks about that role. A round, soft-grey
  *  icon beside Save (KAN-519), 36px as Save is, or `quiet`, a bare glyph as on

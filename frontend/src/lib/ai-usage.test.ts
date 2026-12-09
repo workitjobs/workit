@@ -11,6 +11,7 @@ import {
   perFeature,
   periodTotals,
   poolShare,
+  reachableOnly,
   statusOf,
   tokensByDay,
   usesByDay,
@@ -186,4 +187,37 @@ test("a student at the Model route's cap is amber, said with the pools'", () => 
   );
   const one = statusOf(usage({ model_route: { ...route, at_cap_today: 1 } }));
   assert.equal(one.reason, "1 student reached the Model route's daily cap today.");
+});
+
+const HIDDEN = { scout: false, intake: false, tailor: false, parsing: true, assistant: false };
+
+test("the page keeps only the features a student can reach, today and by day", () => {
+  const cut = reachableOnly(
+    usage({
+      feature_days: [
+        { day: "2026-12-09", feature: "intake", uses: 40 },
+        { day: "2026-12-09", feature: "parsing", uses: 9 },
+      ],
+    }),
+    HIDDEN,
+  );
+  assert.deepEqual(
+    cut.features.map((f) => f.feature),
+    ["parsing"],
+  );
+  assert.deepEqual(cut.feature_days, [{ day: "2026-12-09", feature: "parsing", uses: 9 }]);
+});
+
+test("a feature the page does not know yet stays", () => {
+  const cut = reachableOnly(usage({ features: [feature({ feature: "summaries" })] }), HIDDEN);
+  assert.deepEqual(
+    cut.features.map((f) => f.feature),
+    ["summaries"],
+  );
+});
+
+test("a hidden feature's used-up pool never turns the page red", () => {
+  const full = usage({ features: [feature({ feature: "intake", pool: 300, today: 300 })] });
+  assert.equal(statusOf(full).level, "red");
+  assert.equal(statusOf(reachableOnly(full, HIDDEN)).level, "green");
 });

@@ -3868,11 +3868,13 @@ selling line that says what the product does** and "See how", a
   Scout meanwhile, on purpose. Off,
   Experiences shows no Fill With Scout and takes no panel, and the Jobs
   page's Import Your Resume imports in place (`jobs/import-resume-button.tsx`).
-  The flag lives in its own module, not beside `ASK_SCOUT_LIVE`, because
-  server components read it: a value a server component imports from a
+  Both flags live in `live.ts`, not in a "use client" file such as
+  `scout-buttons.tsx`, because server components read them (the AI Usage
+  admin page reads both): a value a server component imports from a
   "use client" file arrives as a client reference, which is never false.
+  `ASK_SCOUT_LIVE` sat in `scout-buttons.tsx` until 2026-12-09.
   **Ask Scout is hidden** (`ASK_SCOUT_LIVE` in
-  `components/scout/scout-buttons.tsx`, 2026-11-02, it does not work): no
+  `components/scout/live.ts`, 2026-11-02, it does not work): no
   Scout button is drawn, neither a job's nor the phone editor's two, and the
   panel's hint is hidden; the flag brings them all back. They were greyed out
   in place until 2026-11-11, which the user found read as broken: **a Scout
@@ -5220,7 +5222,14 @@ when a pool is at 80% (`NEAR`) or a student reached the Model route's
 daily token cap, green otherwise (`statusOf` in `lib/ai-usage.ts`, its
 pure half with the feature names and the sums; `node --test`). Its read is
 `getAiUsage` in `fill-report-queries.ts`, and `ai-usage/` holds the page,
-`view.tsx`, `parts.tsx` and the client accounts table. **At the Cap Today
+`view.tsx`, `parts.tsx` and the client accounts table. **It shows only the
+features a student can reach** (`REACHABLE` and `reachableOnly`, 2026-12-09,
+the user's call): the API counts all five, but Scout, the Editor Assistant
+and Intake are behind Scout's switches (`components/scout/live.ts`, read
+there, so a feature comes back when its switch turns on) and Keyword Match
+has no caller on main, so four rows could only ever show 0. Today the
+feature cards hold AI Reading alone. The status reads the same cut, so a
+hidden feature never turns the page red. **At the Cap Today
 is not red**: a student at the cap is the cap working, not a failure. The
 API keeps feature uses 30 days and Model-route tokens 90, so in a longer
 period the two feature cards show the last 30 days and say so (`DayColumns`'
