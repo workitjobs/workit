@@ -434,11 +434,19 @@ class StoppedDuring(ScriptedLLM):
         return await super()._complete_schema(*args, **kwargs)
 
 
-@pytest.mark.parametrize(("first", "cost"), [(['{"choice": "two"}'], len('{"choice": "two"}')), (server_error(), 0)])
-def test_a_stopped_schema_call_waits_for_the_reply_out_and_asks_no_more(first, cost):
+OUTSIDE = '{"choice": "two"}'
+
+
+@pytest.mark.parametrize(("scripts", "cost"), [
+    (([OUTSIDE], ['{"choice": 1}']), len(OUTSIDE)),  # the next endpoint is never asked
+    ((server_error(), ['{"choice": 1}']), 0),  # nor a busy one again
+    (([OUTSIDE],), len(OUTSIDE)),  # the last endpoint's reply, out at the stop, failed: still a stop
+])
+def test_a_stopped_schema_call_waits_for_the_reply_out_and_asks_no_more(scripts, cost):
     """Fault: a request goes out after the stop (the next endpoint, or a busy one asked again), so WorkIt pays for
-    an answer no one reads; or the reply that was out at the stop goes uncounted, though the provider charged it."""
-    fake = StoppedDuring(first, ['{"choice": 1}'])
+    an answer no one reads; or the reply that was out at the stop goes uncounted, though the provider charged it;
+    or a stop during the last request is reported as that reply's failure (a 502 the route logs as InvalidReply)."""
+    fake = StoppedDuring(*scripts)
     messages = [{"role": "user", "content": "pick one"}]
     with pytest.raises(llm_module.Stopped) as raised:
         asyncio.run(fake.complete_schema(messages, CHOICE, identity=Identity(), stopped=fake.stopped))

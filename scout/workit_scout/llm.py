@@ -410,6 +410,8 @@ class LLM:
                 failure = INVALID
                 continue
             return answer, spent
+        if stopped is not None and stopped.is_set():  # the last reply, out at the stop, failed: no one reads it
+            raise _with(Stopped(), spent)
         raise _with(InvalidReply(INVALID) if failure == INVALID else _unavailable(failure), spent)
 
     async def _complete_json(

@@ -179,7 +179,8 @@ Logs name the endpoint and the failed check, never the answer's text.
 `stopped=` takes an `asyncio.Event` the caller sets when no one will
 read the answer (the app hung up, KAN-988): from then on no request goes
 out, the next endpoint's or a busy one's again, and the call raises
-`Stopped` with what it spent. A request already out is never cut short:
+`Stopped` with what it spent, also when the last reply, out at the stop,
+failed. A request already out is never cut short:
 its reply is waited for and counted, since the provider charges for it,
 and a request never sent costs nothing.
 
