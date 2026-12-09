@@ -122,9 +122,10 @@ class AutofillAnswers(BaseModel):
     willing_to_relocate: YesNo | None = None
     location_preferences: list[Short] | None = None
     internship_location: Short | None = None
-    # home address. A city, state or country left unanswered is read from
-    # the profile's location (services/engine_profile.py), which is where
-    # the student lives now and may be another place, or unreadable.
+    # home address. The city, state and country are one place: only with
+    # all three unanswered are they read from the profile's location
+    # (services/engine_profile.py), which is where the student lives now
+    # and may be another place, or unreadable.
     address_line1: Short | None = None
     address_city: Short | None = None
     address_state: Short | None = None

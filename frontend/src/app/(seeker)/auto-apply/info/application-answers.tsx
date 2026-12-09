@@ -286,8 +286,8 @@ export function ApplicationAnswers({
               onChange={(e) => set({ address_country: e.target.value || null })}
             />
             <Note>
-              A city, state or country you leave empty comes from your location in Contact & Links,
-              on your Profile, when it is written as City, State.
+              With no city, state or country here, WorkIt uses your location in Contact & Links, on
+              your Profile, when it is written as City, State.
             </Note>
           </Group>
 

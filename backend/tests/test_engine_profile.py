@@ -71,10 +71,17 @@ STUDENTS = [
         "full_name": "Ada Lovelace", "email": "ada@example.com", "location": "Brooklyn", "bank": None,
         "answers": {"address_city": "Albany", "address_state": "New York", "address_country": "United States"},
     },
-    {  # A home in another place than the location: the student's own parts win, and the rest is the location's.
+    {  # A home in another place than the location: with one part given, nothing comes from the location.
         "full_name": "Ada Lovelace", "email": "ada@example.com", "location": "Stony Brook, NY", "bank": None,
         "answers": {"address_line1": "7 Birch Lane", "postal_code": "12207", "address_city": "Albany"},
     },
+    *(  # The own state and country, read as a location's are: codes, US spellings, a region abroad, a mistyped box.
+        {"full_name": "Ada Lovelace", "email": "ada@example.com", "location": "Stony Brook, NY", "bank": None,
+         "answers": {"address_state": state, "address_country": country}}
+        for state, country in [("ny", None), ("New York 12207", "U.S."), (None, "USA"), (None, "Canada"),
+                               ("Georgia", "Georgia"), ("Ontario", "Canada"), ("ON, Canada", None),
+                               ("Brooklyn, NY", None), ("N.Y.", "America")]
+    ),
 ]
 
 

@@ -192,9 +192,17 @@ test("the Application answers reach the engine, and the school year comes from t
   const own = { ...answers, address_city: "Albany", address_state: "New York", address_country: "United States" };
   expect(engineProfile({ ...STUDENT, location: "Brooklyn", answers: own }, "2026-10-26").identity.home_address)
     .toEqual({ line1: "1 Example Way", zip: "00000", city: "Albany", state: "NY", country: "United States" });
-  // One own part: the rest is still the location's.
-  expect(engineProfile({ ...STUDENT, location: "Springfield, IL", answers: { ...answers, address_city: "Albany" } }, "2026-10-26")
-    .identity.home_address).toEqual({ line1: "1 Example Way", zip: "00000", city: "Albany", state: "IL", country: "United States" });
+  // One own part: nothing comes from the location, which may be another place ("Albany, IL" is no address).
+  const home = (own) => engineProfile({ ...STUDENT, location: "Springfield, IL", answers: { ...answers, ...own } }, "2026-10-26").identity.home_address;
+  expect(home({ address_city: "Albany" })).toEqual({ line1: "1 Example Way", zip: "00000", city: "Albany" });
+  // A US state brings its country; a country in any US spelling is United States.
+  expect(home({ address_state: "ny" })).toEqual({ line1: "1 Example Way", zip: "00000", state: "NY", country: "United States" });
+  expect(home({ address_country: "U.S.A." })).toEqual({ line1: "1 Example Way", zip: "00000", country: "United States" });
+  // A region abroad stays as written, even one named as a US state is.
+  expect(home({ address_city: "Tbilisi", address_state: "Georgia", address_country: "Georgia" }))
+    .toEqual({ line1: "1 Example Way", zip: "00000", city: "Tbilisi", state: "Georgia", country: "Georgia" });
+  expect(home({ address_city: "Toronto", address_state: "Ontario", address_country: "Canada" }))
+    .toEqual({ line1: "1 Example Way", zip: "00000", city: "Toronto", state: "Ontario", country: "Canada" });
 
   // Nothing answered: no fact, never a default.
   const unanswered = engineProfile(STUDENT, "2026-10-26");

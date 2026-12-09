@@ -235,16 +235,21 @@ def _school_year(school: dict | None, answers: dict, today: str) -> dict:
 
 
 def _home_address(answers: dict, place: dict) -> dict | None:
-    """The home address (the extension's `homeAddress`): the student's own city, state and country, each else
-    the location's. A US state is its code, as `home_place` gives one; any other region stays as written."""
-    own = {part: answers.get(f"address_{part}") for part in ("city", "state", "country")}
-    if not (answers.get("address_line1") or answers.get("postal_code") or any(own.values())):
+    """The home address (the extension's `homeAddress`). The student's own city, state and country are one place:
+    with any of them given, none comes from the location, which may be another place ("Albany" would get Stony
+    Brook's state). With none given, all three are the location's. The own state and country are read as
+    `home_place` reads a location's: a US state is its code and brings its country, "U.S." is United States,
+    and a region abroad ("Georgia" in Georgia) stays as written."""
+    city, state, country = (answers.get(f"address_{part}") for part in ("city", "state", "country"))
+    if city or state or country:
+        # ponytail: `home_place` wants a city before a state, so it gets a stand-in one.
+        read = home_place(", ".join(filter(None, [state and "x", state, country])))
+        place = {"city": city, "state": read.get("state") or state, "country": read.get("country") or country}
+    elif not (answers.get("address_line1") or answers.get("postal_code")):
         return None
-    state = own["state"] and (home_place(f"x, {own['state']}").get("state") or own["state"])
     return _present({
         "line1": answers.get("address_line1"), "zip": answers.get("postal_code"),
-        "city": own["city"] or place.get("city"), "state": state or place.get("state"),
-        "country": own["country"] or place.get("country"),
+        "city": place.get("city"), "state": place.get("state"), "country": place.get("country"),
     })
 
 
