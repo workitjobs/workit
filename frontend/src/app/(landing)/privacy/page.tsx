@@ -291,9 +291,9 @@ export default function PrivacyPage() {
         We keep your information while your account exists. When you close your account, we delete
         your information within 30 days, and delete it from our backups within a further 30 days.
         Request logs are deleted within 30 days. The daily counts of the desktop app&apos;s AI use
-        are deleted after 90 days, except for the accounts of WorkIt&apos;s own developers, which we
-        keep to see how much our testing uses. A report you send from the desktop app is deleted
-        once we fix the problem it shows.
+        are deleted after 90 days. For the accounts of WorkIt&apos;s own developers, we keep these
+        counts for as long as the account exists, to see how much our testing uses. A report you
+        send from the desktop app is deleted once we fix the problem it shows.
       </p>
 
       <h2>Your Choices</h2>
