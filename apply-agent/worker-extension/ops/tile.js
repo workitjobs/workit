@@ -121,6 +121,9 @@ async function filmed(ctx, mine, cast, tab) {
   } catch (error) {
     next.failed = true; // no debugger on this tab (a DevTools window on it): captureVisibleTab
   }
+  // A `fast` that changed during the start found no screencast to pace (screencast.js has none while the last one
+  // stops): the new one would keep the old rate.
+  if (stream) screencast.pace(gapOf(stream.settings));
   next.since = Date.now(); // after the start: a slow attach is no missing first frame
   return next;
 }
