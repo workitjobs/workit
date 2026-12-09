@@ -549,6 +549,10 @@ never a broken call.
     own row changes. Without Add, a student who had an account under
     another email got a second account there, since a site makes one for
     any email it doesn't know.
+  - Settings and each run have their own `KeychainTracker`, so the
+    list's read-and-write holds one lock for the process
+    (`tracker._LIST`), never one a tracker: Settings once wrote back a
+    list without the run's new row (round 10 of the review).
 - **A failed sign-in is kept beside its password** (round 2 of
   KAN-1005's review, the user's design). The site is the name the
   password is saved under: a Workday tenant from the posting's link

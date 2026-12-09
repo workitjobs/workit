@@ -192,6 +192,12 @@ UNKNOWN_COMPANY = "Unknown company"
 ACCOUNT_LIST = "account list"
 
 
+# Held over each read-and-write of the list: two Workers' new accounts at once, or Settings' Add or Change email beside
+# a run's new account, each sees the other's. One for the process, never one a tracker: Settings and each run have
+# their own KeychainTracker, and Settings wrote back a list without the run's new row (round 10 of KAN-1005's review).
+_LIST = threading.Lock()
+
+
 def accounts_in(keychain) -> list[EmployerAccount]:
     """The Employer accounts the keychain's list names (ACCOUNT_LIST); none when it names none."""
     kept = keychain.password(ACCOUNT_LIST)
@@ -211,17 +217,16 @@ class KeychainTracker(InMemoryTracker):
     def __init__(self, keychain):
         super().__init__()
         self._keychain = keychain
-        self._list = threading.Lock()  # two Workers' new accounts at once: each read-and-add sees the other's
 
     def employer_accounts(self) -> list[EmployerAccount]:
         return accounts_in(self._keychain)
 
     def add_employer_account(self, account: EmployerAccount) -> None:
-        with self._list:
+        with _LIST:
             keep_accounts(self._keychain, [*accounts_in(self._keychain), account])
 
     def put_employer_account(self, account: EmployerAccount) -> None:
-        with self._list:
+        with _LIST:
             keep_accounts(self._keychain, put_in(accounts_in(self._keychain), account))
 
 # FileTracker's methods that change the file; every other one only reads it.

@@ -377,3 +377,37 @@ def test_the_student_build_adds_only_a_workday_account(monkeypatch):
                                      PASSWORD)
     monkeypatch.setattr(build, "STUDENT", False)
     assert "job-boards.greenhouse.io" in app.add_account(greenhouse, "me@example.com", PASSWORD)["said"]
+
+
+def test_settings_and_a_run_never_lose_each_others_account_rows():
+    """Fault (round 10 of KAN-1005's review): each KeychainTracker locked only itself, and Settings and each run have
+    their own. Settings' Change email read the list to write its row, a Worker listed its new account, and Settings
+    wrote back the list it had read: the new account was gone, and its password could no longer be shown."""
+    import threading
+
+    from apply.tracker import ACCOUNT_LIST, KeychainTracker
+
+    keychain = InMemoryKeychain({ASML.site: PASSWORD})
+    settings, run = KeychainTracker(keychain), KeychainTracker(keychain)
+    settings.add_employer_account(ASML)
+    reading, listed = threading.Event(), threading.Event()
+    read = keychain.password
+
+    def password(name):  # Settings' read of the list waits a little for the run's new account
+        found = read(name)
+        if name == ACCOUNT_LIST and threading.current_thread().name == "settings":
+            reading.set()
+            listed.wait(0.5)  # a fixed time: with one lock, the run's add waits for this write instead
+        return found
+
+    keychain.password = password
+    changed = EmployerAccount(ASML.company, ASML.site, "lisul.old@example.com", ASML.created)  # Change email's write
+    change = threading.Thread(target=settings.put_employer_account, args=(changed,), name="settings")
+    change.start()
+    reading.wait(2)
+    run.add_employer_account(KLA)
+    listed.set()
+    change.join()
+
+    assert [(a.site, a.login) for a in run.employer_accounts()] == [(ASML.site, "lisul.old@example.com"),
+                                                                    (KLA.site, KLA.login)]
