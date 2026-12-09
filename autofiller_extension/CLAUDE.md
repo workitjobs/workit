@@ -1979,20 +1979,33 @@ the bank, with no new input: `experience_facts.prior_internships_count`
   Application Info's Address group asks the street, city, state, ZIP code
   and country (`address_line1`, `address_city`, `address_state`,
   `postal_code`, `address_country`). `engine.js`'s `homeAddress` gives
-  each as `identity.home_address`, and the backend's `engine_profile.py`
-  builds the same for WorkIt Auto Apply: change the two together. A US
-  state written by name becomes its code. A city, state or country the
-  student left empty is read from the Profile's free-text location, as the
-  engine's `homePlace` reads it. Until 2026-12-09 that location was the
-  only source: one that is empty, or that `homePlace` does not read
-  ("Brooklyn", "Brooklyn NY" with no comma), gave none of the three, and
-  Workable's "Include your city, region, and country" field got
-  "<street>, <ZIP>". The engine prints only the parts it is given. Never
-  fill a missing part from the ZIP code here. The engine decides when an
-  Address field gets the whole address (its README: the field's note or
-  help text names a part past the street, and the form has no City or
-  postal code field); that rule is the engine's KAN-1057 change and
-  reaches students when the pointer moves to it.
+  them as `identity.home_address`, and the backend's `engine_profile.py`
+  builds the same for WorkIt Auto Apply: change the two together
+  (`backend/tests/test_engine_profile.py` compares them, student by
+  student). **The city, state and country are one place.** With any of the
+  three given, none comes from the Profile's location, which may be
+  another place: a first version filled each missing part from it, and a
+  home city of Albany beside a location of "Springfield, IL" gave "Albany,
+  IL". Only with all three empty are they the location's, as the engine's
+  `homePlace` reads it. The own state and country are read the same way
+  (through `homePlace`, with a stand-in city): a US state by name or code
+  is its code and brings United States, "U.S." or "USA" is United States
+  (the engine's sanctions rule reads only that), and a region abroad stays
+  as written ("Georgia" in the country Georgia is never GA). Until
+  2026-12-09 the location was the only source: one that is empty, or that
+  `homePlace` does not read ("Brooklyn", "Brooklyn NY" with no comma),
+  gave none of the three, and Workable's "Include your city, region, and
+  country" field got "<street>, <ZIP>". The engine prints only the parts
+  it is given. Never fill a missing part from the ZIP code here. A fix
+  report's redactor (`report.js` `profileWords`) takes the street and
+  the ZIP code, never the city: it splits a value into words, and a city
+  of "New York" or "College Station" blanked "New grad" and "College /
+  University" in the saved page. The engine decides when an Address field
+  gets the whole address (its README, `streetAddress`: the field's own
+  words ask to include a part past the street, and no other question is a
+  part of the address); that rule is the engine's KAN-1057 change
+  (workitjobs/fill-engine#205) and reaches students when the pointer moves
+  to it.
 - **`work_authorized_us`/`needs_sponsorship` fall back to the onboarding
   "Visa Sponsorship" job-search filter** (`applicant_preferences.visa`,
   KAN-231) when a student hasn't answered KAN-283's questions yet —
