@@ -53,6 +53,7 @@ SETTLE = 0.25  # s around a switch of the filmed window's tab whose frames go to
 KEPT = 1.0  # s of each tab's filmed frames kept, so a switch can take back the ones that showed the next tab
 RETRY = 5.0  # s after a filmed tile fell back to the extension's frames before Apply tries filming it again (KAN-751)
 RETRY_MOST = 60.0  # s: each failed try doubles the wait, up to this
+WATCHED = 3.0  # s a tile stays fast after the window last asked for it alone (the live view asks about once a second)
 
 
 class PortFrames:
@@ -93,6 +94,8 @@ class PortFrames:
         self._shown_at: dict[tuple[int, int], float] = {}
         self._gone: set[tuple[int, int]] = set()
         self._watched: dict[int, Connection] = {}
+        self._asked_at: dict[int, float] = {}  # worker -> when the window last asked for its tile alone (watching)
+        self._fast: dict[int, bool] = {}  # worker -> whether its last tile.start asked for the fast picture
         # (worker, tab) -> {mode, tab, frame} of the file input that tab's page asked for: a file picked on a tile goes
         # only to its own tab's (KAN-717), newest last
         self._choosers: dict[tuple[int, int | None], dict] = {}
@@ -125,6 +128,17 @@ class PortFrames:
     def notice(self, worker: int) -> str:
         """The tile's one line about how it is filmed: how to turn on Screen Recording, or ""."""
         return self._notes.get(worker, "")
+
+    def watching(self, worker: int) -> None:
+        """The student looks at Worker `worker`'s tile alone now (its live view): its picture comes at the screencast's
+        full rate for the next WATCHED s. Any other tile gets about 2 frames a second, which costs a filling form a
+        tenth of the data and half the CPU (measured 2026-12-09)."""
+        self._asked_at[worker] = time.monotonic()
+
+    def _start(self, worker: int, connection: Connection, native: bool) -> None:
+        fast = time.monotonic() - self._asked_at.get(worker, float("-inf")) < WATCHED
+        connection.call("tile.start", timeout=5, **{**self._settings, "native": native, "fast": fast})
+        self._fast[worker] = fast
 
     # --- dashboard.Frames
 
@@ -347,6 +361,9 @@ class PortFrames:
         if connection is self._watched.get(worker):
             if connection is not None and worker not in self._foreign:
                 self._refilm(worker, connection)
+                fast = time.monotonic() - self._asked_at.get(worker, float("-inf")) < WATCHED
+                if fast != self._fast.get(worker) and worker not in self._streams:  # a filmed tile's rate is its helper's
+                    self._start(worker, connection, False)
             return
         self._unfilm(worker)
         self._retry.pop(worker, None)
@@ -376,7 +393,7 @@ class PortFrames:
         native = self._film(worker, connection)
         if getattr(connection, "stale", False):
             self._notes[worker] = OUT_OF_DATE  # bridge logged it; the tile still shows the frames it can
-        connection.call("tile.start", timeout=5, **{**self._settings, "native": native})
+        self._start(worker, connection, native)
         self._watched[worker] = connection
 
     def _refilm(self, worker: int, connection: Connection) -> None:
@@ -389,21 +406,21 @@ class PortFrames:
                 if worker in self._untitled:  # no try could film it: none till a new Connection (KAN-764)
                     self._notes[worker] = UNTITLED
                     print(f"Plain Worker {worker + 1}'s tile: {why}; showing the extension's frames.", file=sys.stderr)
-                    connection.call("tile.start", timeout=5, **{**self._settings, "native": False})
+                    self._start(worker, connection, False)
                     return
                 wait = self._retry.get(worker, (0.0, RETRY))[1]
                 if worker not in self._retry and why != "the helper ended":
                     print(f"Plain Worker {worker + 1}'s tile: {why}; showing the extension's frames, "
                           f"filming again in {wait:.0f} s.", file=sys.stderr)
                 self._retry[worker] = (now + wait, min(wait * 2, RETRY_MOST))
-                connection.call("tile.start", timeout=5, **{**self._settings, "native": False})
+                self._start(worker, connection, False)
             elif worker in self._retry and self._filmed.get(worker, {}).get("frame"):
                 self._retry.pop(worker)
                 print(f"Plain Worker {worker + 1}'s tile: filmed again.", file=sys.stderr)
             return
         if worker in self._retry and now >= self._retry[worker][0]:
             if self._film(worker, connection):
-                connection.call("tile.start", timeout=5, **{**self._settings, "native": True})
+                self._start(worker, connection, True)
             else:  # can't be filmed now (its Chrome can't be told): the extension's frames, and a later try
                 wait = self._retry[worker][1]
                 self._retry[worker] = (now + wait, min(wait * 2, RETRY_MOST))
@@ -453,6 +470,10 @@ class EitherFrames:
 
     def wait(self, worker: int, after: int, timeout: float, tab: int | None = None) -> tuple[bytes | None, int]:
         return self._port.wait(worker, after, timeout, tab) if self._plain(worker) else self._cdp.wait(worker, after, timeout)
+
+    def watching(self, worker: int) -> None:
+        if self._plain(worker):
+            self._port.watching(worker)
 
     def input(self, worker: int, event: dict, tab: int | None = None) -> dict | None:
         return self._port.input(worker, event, tab) if self._plain(worker) else self._cdp.input(worker, event)

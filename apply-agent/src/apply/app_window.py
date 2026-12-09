@@ -306,7 +306,7 @@ class Bridge:
         one."""
         numbers = {int(tile): int(number) for tile, number in (seen or {}).items()}
         deadline = time.monotonic() + FRAMES_WAIT
-        while not (found := [f for f in self._dashboard.new_frames(numbers) if tile is None or f[0] == tile]) \
+        while not (found := [f for f in self._dashboard.new_frames(numbers, () if tile is None else [tile]) if tile is None or f[0] == tile]) \
                 and time.monotonic() < deadline:
             time.sleep(FRAME_GAP)
         return [{"tile": k, "number": number, "jpeg": base64.b64encode(frame).decode()}

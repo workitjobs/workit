@@ -6,7 +6,8 @@
 // window and tab the tile shows, as `tile.shown` events (the window's bounds and the tab's
 // viewport), whenever that changes. Without it (off the Mac, or no Screen Recording permission),
 // `tile.frame` events, JPEGs at the tab's CSS size, sent only when the picture changed: the
-// debugger's screencast of the shown tab (ops/screencast.js, up to 20 a second), or, for a tab
+// debugger's screencast of the shown tab (ops/screencast.js: up to 20 a second with `fast`, for the
+// form the student watches, else one per `interval`), or, for a tab
 // the debugger can't film or with `screencast` false, a captureVisibleTab about twice a second
 // (Chrome's quota per browser, shared with screenshots through shared.capture). tile.input replays one of Lisul's tile events on the page (page/tile.js), and
 // the chooser ops stand in for the file picker an untrusted click can't open.
@@ -17,9 +18,10 @@ import { touch } from "./guard.js";
 import { available, finish } from "./typing.js";
 import * as screencast from "./screencast.js";
 
-const SHOWN = { interval: 500, quality: 88, maxWidth: 1280, maxHeight: 900, native: false, screencast: true };
+const SHOWN = { interval: 500, quality: 88, maxWidth: 1280, maxHeight: 900, native: false, screencast: true, fast: false };
 const AIM_EVERY = 200; // ms between looks at the shown window and tab, with `native` or a screencast
 const FIRST_FRAME = 2000; // ms a screencast may take to give its first frame before captureVisibleTab takes the tab
+const QUIET = 250; // ms past a screencast's gap with no frame before one captureVisibleTab takes the page's last picture
 const RETRY = 10000; // ms a tab stays on captureVisibleTab before its screencast is tried again
 let stream = null; // {settings, generation}
 let generation = 0;
@@ -46,6 +48,9 @@ function base64(bytes) {
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);
 }
+
+// The ms between a screencast's frames: its least for the form the student watches, else `interval`.
+const gapOf = (settings) => (settings.fast ? 0 : settings.interval);
 
 // A picture's size: `css` (a tab's CSS size), within the most.
 function fitted(css, { maxWidth, maxHeight }) {
@@ -94,7 +99,7 @@ async function aimLoop(ctx, mine) {
 }
 
 // The screencast of `tab` at its CSS size, started unless `cast` is it already: {tab, width, height, url, since
-// (when its start ended), got, failed, handle}. A tab or a size that changed starts a new one (Chrome scales to the
+// (when its start ended), got, at (when its newest frame came), settled, failed, handle}. A tab or a size that changed starts a new one (Chrome scales to the
 // size it was started with), and so does a failed one RETRY ms later.
 async function filmed(ctx, mine, cast, tab) {
   const size = fitted({ width: tab.width, height: tab.height }, stream.settings);
@@ -103,10 +108,12 @@ async function filmed(ctx, mine, cast, tab) {
     cast.url = tab.url || "";
     return cast;
   }
-  const next = { tab: tab.id, ...size, url: tab.url || "", since: 0, got: false, failed: false, handle: null };
+  const next = { tab: tab.id, ...size, url: tab.url || "", since: 0, got: false, at: 0, settled: false, failed: false, handle: null };
   try {
-    next.handle = await screencast.start(tab.id, { quality: stream.settings.quality, maxWidth: size.width, maxHeight: size.height }, (data) => {
+    next.handle = await screencast.start(tab.id, { quality: stream.settings.quality, maxWidth: size.width, maxHeight: size.height, gap: gapOf(stream.settings) }, (data) => {
       next.got = true;
+      next.at = Date.now();
+      next.settled = false;
       if (data === lastSent || stream?.generation !== mine) return;
       lastSent = data;
       ctx.send("tile.frame", { tab: next.tab, url: next.url, data }); // its size is the JPEG's own
@@ -116,6 +123,17 @@ async function filmed(ctx, mine, cast, tab) {
   }
   next.since = Date.now(); // after the start: a slow attach is no missing first frame
   return next;
+}
+
+// One captureVisibleTab of `tab`, sent as its tile's frame if the picture changed.
+async function shot(ctx, mine, tab) {
+  const frame = await frameOf(tab, stream.settings);
+  // captureVisibleTab takes the window's active tab: a switch during it means the frame shows another tab.
+  const [still] = await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []);
+  if (still?.id === tab.id && frame.data !== lastSent && stream?.generation === mine) {
+    lastSent = frame.data;
+    ctx.send("tile.frame", { tab: tab.id, url: tab.url || "", ...frame });
+  }
 }
 
 async function streamLoop(ctx, mine) {
@@ -138,14 +156,14 @@ async function streamLoop(ctx, mine) {
       if (shows) {
         if (cast && !cast.failed) {
           wait = AIM_EVERY; // its frames come by themselves: only look for another tab or size
-        } else if (stream?.generation === mine) {
-          const frame = await frameOf(tab, stream.settings);
-          // captureVisibleTab takes the window's active tab: a switch during it means the frame shows another tab.
-          const [still] = await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []);
-          if (still?.id === tab.id && frame.data !== lastSent && stream?.generation === mine) {
-            lastSent = frame.data;
-            ctx.send("tile.frame", { tab: tab.id, url: tab.url || "", ...frame });
+          // Chrome sends no frame for a paint made while earlier frames waited for their acks, so a page that went
+          // still can show a picture from before it did: once the screencast is quiet, one captureVisibleTab.
+          if (cast.got && !cast.settled && Date.now() - cast.at > gapOf(stream.settings) + QUIET) {
+            cast.settled = true;
+            await shot(ctx, mine, tab);
           }
+        } else if (stream?.generation === mine) {
+          await shot(ctx, mine, tab);
         }
       }
     } catch (error) {
@@ -323,7 +341,14 @@ async function asked({ tab }) {
 
 export const ops = {
   "tile.start": async (params, ctx) => {
-    stream = { settings: { ...SHOWN, ...params }, generation: ++generation };
+    const settings = { ...SHOWN, ...params };
+    // Only `fast` changed (the student opened or left the live view): the same loop and screencast, at the new rate.
+    if (stream && JSON.stringify({ ...stream.settings, fast: 0 }) === JSON.stringify({ ...settings, fast: 0 })) {
+      stream.settings = settings;
+      screencast.pace(gapOf(settings));
+      return null;
+    }
+    stream = { settings, generation: ++generation };
     lastSent = "";
     (stream.settings.native ? aimLoop : streamLoop)(ctx, stream.generation);
     return null;

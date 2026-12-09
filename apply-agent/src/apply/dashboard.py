@@ -46,7 +46,7 @@ import tempfile
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from datetime import datetime
 from email.message import Message
@@ -1564,9 +1564,12 @@ class Dashboard:
             return 404, "text/plain", b"not found"
         return _InProcess.serve(self, method, path, headers, body)
 
-    def new_frames(self, seen: dict[int, int]) -> list[tuple[int, int, bytes]]:
+    def new_frames(self, seen: dict[int, int], watched: Iterable[int] = ()) -> list[tuple[int, int, bytes]]:
         """Each tile's frame newer than the number `seen` has for it, as (tile, number, JPEG): the window's tiles, over
-        the port (/frames) or apply.app_window's bridge."""
+        the port (/frames) or apply.app_window's bridge. `watched`: the tiles the window shows live now, which a plain
+        Worker sends at its full rate only while they are (PortFrames.watching)."""
+        for tile in watched:
+            self._frames.watching(tile)
         found = []
         for worker in range(self._workers):  # a tile added since (--into) has frames too
             frame, number = self._frames.wait(worker, seen.get(worker, 0), 0)
@@ -2318,6 +2321,7 @@ class _Handler(BaseHTTPRequestHandler):
         seen = 0
         try:
             while True:
+                self.dashboard._frames.watching(worker)
                 frame, number = self.dashboard._frames.wait(worker, seen, 1.0)
                 if frame is None or number == seen:
                     continue
@@ -2338,7 +2342,7 @@ class _Handler(BaseHTTPRequestHandler):
         seen: dict[int, int] = {}
         try:
             while True:
-                found = self.dashboard.new_frames(seen)
+                found = self.dashboard.new_frames(seen, range(self.dashboard._workers))  # a developer's board: every tile live
                 for worker, number, frame in found:
                     seen[worker] = number
                     self.wfile.write(struct.pack(">II", worker, len(frame)) + frame)
@@ -2426,6 +2430,10 @@ class _Shown:
             return None, after
         worker, tab = self._at(tile)
         return self._frames.wait(worker, after, timeout, **tab)
+
+    def watching(self, tile: int) -> None:
+        if watching := getattr(self._frames, "watching", None):  # a plain Worker's source only
+            watching(self._dashboard.worker_of(tile))
 
     def input(self, tile: int, event: dict) -> dict | None:
         if self._dashboard.blind(tile):

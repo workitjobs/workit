@@ -52,6 +52,10 @@ PAGES = {
     "/ticking": ("<!doctype html><h1 id=n style='font-size: 80px'>0</h1>"
                  "<script>let n = 0; const h = document.getElementById('n');"
                  "(function tick() { h.textContent = ++n; requestAnimationFrame(tick) })()</script>"),
+    # A page that changes every frame for a second and then stays green: the last paint is the one that counts.
+    "/burst": ("<!doctype html><body style='margin: 0; background: rgb(220, 30, 30)'><script>function burst() { let n = 0;"
+               "(function tick() { document.body.style.background = ++n < 60 ? `rgb(${n * 4}, 30, 30)` : 'rgb(30, 200, 30)';"
+               "if (n < 60) requestAnimationFrame(tick) })() }</script>"),
 }
 
 FILMED = window_capture.mode() == "native" and window_capture.allowed()
@@ -167,8 +171,10 @@ def test_a_covered_workers_tile_gets_live_frames_of_its_page(page, frames, site,
     behind = page.evaluate("() => [document.hasFocus(), document.visibilityState]")
     page.evaluate("() => { document.body.style.background = 'rgb(30, 30, 220)'; document.getElementById('h').textContent = 'Step 2' }")
     later, moved = frames.wait(0, seen, 10)
+    while (after := frames.wait(0, moved, 2))[1] != moved:  # the change's frames, and the one taken once it is quiet
+        later, moved = after
     # Frames come only when the picture changed: nothing new on an unchanged page.
-    time.sleep(1.5)
+    time.sleep(3)
     _, still = frames.wait(0, moved, 0)
 
     assert behind == [False, "visible"]  # not the front window, still painting
@@ -180,30 +186,58 @@ def test_a_covered_workers_tile_gets_live_frames_of_its_page(page, frames, site,
     assert red[0] > 150 and red[2] < 100 and blue[2] > 150 and blue[0] < 100  # the new blue, not a stale red
 
 
-def frames_a_second(frames, seconds: float = 3.0) -> float:
+def frames_a_second(frames, seconds: float = 3.0, watched: bool = False) -> float:
     start = frames.wait(0, 0, 0)[1]
     began = time.monotonic()
     while time.monotonic() - began < seconds:
+        if watched:
+            frames.watching(0)
         frames.wait(0, frames.wait(0, 0, 0)[1], 1)
     return (frames.wait(0, 0, 0)[1] - start) / (time.monotonic() - began)
+
+
+def watch(frames) -> bool:
+    """Ask for tile 0 alone, as the window's live view does; whether its Worker sends the fast picture yet."""
+    frames.watching(0)
+    return frames._fast.get(0, False)
 
 
 def test_the_extensions_tile_is_live_through_the_screencast_and_slow_without_it(page, worker, site):
     # Fault: tile.js's streamLoop never starts the screencast (or its ack never goes), so every OS but the Mac
     # shows captureVisibleTab's 2 frames a second. The second half is the fallback, still there for a tab the
-    # debugger can't film.
+    # debugger can't film. And a tile no one watches comes at the slow rate: a second fault is a screencast that
+    # sends every form's picture at the full rate, watched or not (10 times the data, measured 2026-12-09).
     page.goto(f"{site}/ticking")
     with PortFrames(1, lambda k: worker.connection, capture="extension") as frames:
         frames.wait(0, 0, 15)
-        rate = frames_a_second(frames)
+        unwatched = frames_a_second(frames)
+        assert until(lambda: watch(frames), True, 5) is True
+        rate = frames_a_second(frames, watched=True)
         width = jpeg_size(frames.frame(0))[0]
     with PortFrames(1, lambda k: worker.connection, capture="extension", screencast=False) as frames:
         frames.wait(0, 0, 15)
         slow = frames_a_second(frames)
 
+    assert 0 < unwatched <= 4, f"{unwatched:.1f} frames a second"  # 2, and the few Chrome had on their way at the start
     assert rate >= 10, f"{rate:.1f} frames a second"
     assert abs(width - page.viewport_size["width"]) <= 1  # CSS size, as captureVisibleTab's frames
     assert 0 < slow <= 2.5, f"{slow:.1f} frames a second"
+
+
+def test_a_tile_ends_on_the_pages_last_picture(page, frames, site, window):
+    # Fault: the screencast holds its acks while the page paints its last change, and Chrome sends no frame
+    # after it: the tile of a form that went still shows a picture from before it did. On a tile no one
+    # watches, whose acks wait longest (a watched one passed with the fault in, 2026-12-09).
+    page.goto(f"{site}/burst")
+    seen = frames.wait(0, 0, 15)[1]
+    page.evaluate("() => burst()")
+    last = frames.wait(0, seen, 10)[0]
+    while (after := frames.wait(0, seen, 2))[1] != seen:  # until no newer frame comes
+        last, seen = after
+    width, height = jpeg_size(last)
+
+    green = pixel(window, last, width // 2, height // 2)
+    assert green[1] > 150 and green[0] < 100, green
 
 
 def test_the_screencast_lets_the_debugger_go_when_the_tile_stops(page, worker, site):

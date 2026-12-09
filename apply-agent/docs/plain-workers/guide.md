@@ -236,7 +236,14 @@ them. `apply.plain.tile.PortFrames` is their frame source for the same
 - **Frames: the screencast (off the Mac, and without the permission).** The
   worker extension films the shown tab through its debugger
   (`ops/screencast.js`, `Page.startScreencast`): JPEG quality 88, at the tab's
-  CSS size, a frame each time the tab paints, at most 20 a second. Measured on
+  CSS size, a frame each time the tab paints: at most 20 a second for the
+  form the student watches alone (the live view, Watch or Fix), and about 2 a
+  second for every other form (`fast` in `tile.start`, from
+  `PortFrames.watching`). On a form being filled, 20 a second cost about
+  twice the CPU of 2 a second and 10 times the data (2026-12-09: 62 to 82%
+  of a core against 30 to 36%, 31 to 82 MB a minute against 3 to 8); a still
+  form costs nothing at either rate, where `captureVisibleTab` took 21% of a
+  core to learn that nothing changed. Measured on
   Windows, 2026-12-06, on a page that changes every frame: 20.9 fps (55 with
   no limit), against 1.1 to 1.6 from `captureVisibleTab`. In a rehearsal of
   two Lever postings there, the window's `/frames` carried up to 20 frames in

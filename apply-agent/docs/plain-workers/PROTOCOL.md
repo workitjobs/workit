@@ -211,7 +211,7 @@ In `worker-extension/ops/tile.js` and `page/tile.js`; Apply's side is `apply.pla
 
 | Op | Params | Value |
 |---|---|---|
-| `tile.start` | `interval?` ms (500), `quality?` (88), `maxWidth?` (1280), `maxHeight?` (900), `native?` (false), `screencast?` (true) | `null`; from now on the Worker sends `tile.frame` events of its shown tab (the active tab of the window last switched to), only when the picture changed: from the debugger's screencast of that tab, at most 20 a second ("The tile's screencast", below), or, with `screencast` false or on a tab the debugger can't film, from `captureVisibleTab`, at most one per `interval`. With `native`, Apply films the window itself, and the Worker sends only `tile.shown` events, each time the shown window or tab changes. Calling it again restarts it with the new settings. |
+| `tile.start` | `interval?` ms (500), `quality?` (88), `maxWidth?` (1280), `maxHeight?` (900), `native?` (false), `screencast?` (true), `fast?` (false) | `null`; from now on the Worker sends `tile.frame` events of its shown tab (the active tab of the window last switched to), only when the picture changed: from the debugger's screencast of that tab, at most 20 a second with `fast` and one per `interval` without it ("The tile's screencast", below), or, with `screencast` false or on a tab the debugger can't film, from `captureVisibleTab`, at most one per `interval`. With `native`, Apply films the window itself, and the Worker sends only `tile.shown` events, each time the shown window or tab changes. Calling it again restarts it with the new settings; when only `fast` changed, the same screencast goes on at the new rate. |
 | `tile.stop` | | `null` |
 | `tile.input` | `tab?` (default: the shown tab), `event`, `width?`, `height?` | replays one tile event (below) as synthetic DOM events, its `text` and `key` events' text trusted as `dom`'s (KAN-716); `null`, `{"menu": {options: [{label, disabled}], selected}}` (a press on a `<select>`), `{"chooser": "selectSingle"\|"selectMultiple", tab, frame}` (a click asked for a file), or `{"text"}` (a copy) |
 | `chooser.watch` | `tab` | `null`; clears any file request and hooks every frame of the tab (below) |
@@ -356,7 +356,12 @@ frame is the size `captureVisibleTab`'s was), `Page.screencastFrameAck` and `Pag
 None is input, none runs page code, and it needs no `Page.enable`. Each `Page.screencastFrame`
 event of the tab's own session goes out as a `tile.frame`. Chrome sends a frame only when the tab
 painted, and the next ones only after an ack, so the ack is the rate limit: one each 50 ms at
-most. One screencast runs at a time. Every 200 ms `tile.js` looks at the shown tab: another tab or
+most with `fast`, which Apply sends for the form the student watches alone (`PortFrames.watching`, kept 3 s past
+the window's last ask), and one each `interval` for every other form. On a form being filled the full rate cost
+about twice the CPU and 10 times the data of 2 frames a second (2026-12-09), and a still form costs nothing at
+either. A change of `fast` never starts the screencast again: one started again on its own tab gave no frames
+for seconds. Chrome sends no frame for a paint made while earlier frames waited for their acks, so once no
+frame came for 250 ms past the gap, one `captureVisibleTab` takes the page's last picture. One screencast runs at a time. Every 200 ms `tile.js` looks at the shown tab: another tab or
 another size starts a new one, and a shown tab that can't be filmed (a `chrome://` page) stops the
 one before it. A tab where the attach fails (a DevTools window on it), where the debugger leaves,
 or that gives no first frame in 2 s takes `captureVisibleTab`, and its screencast is tried again

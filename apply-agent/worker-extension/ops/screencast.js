@@ -15,9 +15,9 @@ import { named, sleep } from "./shared.js";
 
 const ALLOWED = new Set(["Page.startScreencast", "Page.stopScreencast", "Page.screencastFrameAck"]);
 const WHY = "tile";
-const GAP = 50; // ms between frames, at least: 20 frames a second
+const GAP = 50; // ms between frames, at least: 20 frames a second, for a tile that is watched (`gap` is a slower one's)
 const WAIT = 3000; // ms a debugger call may take: one that never answered would stop every later start and stop
-let current = null; // {tab, onFrame, onLost, last: when its newest ack goes}
+let current = null; // {tab, gap, onFrame, onLost, last: when its newest ack goes}
 let turn = Promise.resolve(); // the start or stop running now (inTurn)
 
 function send(tab, method, params = {}) {
@@ -33,7 +33,7 @@ onEvent(async (source, method, params) => {
   if (method !== "Page.screencastFrame" || !cast || source.tabId !== cast.tab || source.sessionId) return;
   cast.onFrame(params.data);
   // Chrome keeps a few frames on their way at once: each ack takes the next free time, GAP after the last one's.
-  const at = cast.last = Math.max(Date.now(), cast.last + GAP);
+  const at = cast.last = Math.max(Date.now(), cast.last + cast.gap);
   if (at > Date.now()) await sleep(at - Date.now());
   if (cast === current) send(cast.tab, "Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
 });
@@ -46,11 +46,11 @@ onDetach((tab) => {
   cast.onLost();
 });
 
-// Film `tab` as JPEGs within maxWidth x maxHeight: `onFrame(base64)` per frame, `onLost()` if the debugger
+// Film `tab` as JPEGs within maxWidth x maxHeight, a frame each `gap` ms at most (GAP at least): `onFrame(base64)` per frame, `onLost()` if the debugger
 // leaves the tab. Throws when the debugger can't attach (a chrome:// page, a DevTools window on the tab).
-export const start = (tab, { quality, maxWidth, maxHeight }, onFrame, onLost) => inTurn(async () => {
+export const start = (tab, { quality, maxWidth, maxHeight, gap = 0 }, onFrame, onLost) => inTurn(async () => {
   await end(current);
-  const mine = current = { tab, onFrame, onLost, last: 0 };
+  const mine = current = { tab, gap: Math.max(GAP, gap), onFrame, onLost, last: 0 };
   try {
     await within(keep(tab, WHY), "attach");
     await send(tab, "Page.startScreencast", { format: "jpeg", quality, maxWidth, maxHeight });
@@ -60,6 +60,10 @@ export const start = (tab, { quality, maxWidth, maxHeight }, onFrame, onLost) =>
   }
   return mine;
 });
+
+// A frame each `gap` ms at most from now on, for the screencast that runs. No restart: one started again on its own
+// tab gave no frames for seconds.
+export const pace = (gap) => { if (current) current.gap = Math.max(GAP, gap); };
 
 // Stop `which` (what `start` gave), if it is still the one running; nothing for any other value.
 export const stop = (which) => inTurn(() => end(which));
