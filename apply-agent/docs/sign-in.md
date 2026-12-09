@@ -522,9 +522,19 @@ never a broken call.
     each new account with it. With none, it uses the profile's email.
     `Accounts.login` reads it once for each Application, so the account
     it makes and the row that lists it name the same email. Use profile
-    email takes it away. Sign in with Google picks the Google account of
-    that email, as before. A Developer checkout's Gmail reads only its own
-    mailbox: a code or link mailed to another email is a Handoff.
+    email takes it away. A Developer checkout's Gmail reads only its own
+    mailbox: a code or link mailed to another email is a Handoff once the
+    mail wait ends (`MAIL_WAIT`, 10 minutes).
+  - **A site with a password and no row signs in with the email for new
+    accounts** (`Accounts.login_at`). Such a password is a new account's
+    between its save and its row (another Worker at the same tenant signs
+    in with it), or one a developer saved by hand after `NO_PASSWORD`,
+    which names that email. Round 10 of the review asked for the
+    profile's email there, for passwords saved by hand before an email
+    for new accounts was chosen; that would type the wrong email in both
+    cases above, so it stays. A developer with such a password adds the
+    account in Settings with its email (`uv run apply app`), as
+    `SAVE_PASSWORD` now says.
   - **Change email** (`AccountsTab.change_email`): the email the student
     signs in to a listed account with, if they changed it on the site,
     or if Apply had it wrong. It also clears the site's failed sign-in,
@@ -546,10 +556,10 @@ never a broken call.
     Developer checkout, the link's host. The Student build signs in only
     on Workday, so it refuses any other link (round 10 of the review: a
     company careers page that opens Workday was listed under its own
-    host, and the run at the tenant made a second account). The password is saved first and then the row; a row that
-    won't save takes the password back, or a run would type it with the
-    email for new accounts. A failed undo still gives the words, never a
-    broken call. A site with a listed account is refused: its
+    host, and the run at the tenant made a second account). The password
+    is saved first and then the row; a row that won't save takes the
+    password back, or a run would type it with the email for new
+    accounts. A failed undo still gives the words, never a broken call. A site with a listed account is refused: its
     own row changes. Without Add, a student who had an account under
     another email got a second account there, since a site makes one for
     any email it doesn't know.

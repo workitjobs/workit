@@ -102,7 +102,8 @@ NOT_RETRIED_IN_APP = (
     "from then on."
 )
 SAVE_PASSWORD = ("Sign in there yourself and save the password in Keychain "
-                 "(uv run keyring set apply-ats {site}, in apply-agent/).")
+                 "(uv run keyring set apply-ats {site}, in apply-agent/), or add the account with its email in "
+                 "Settings, under Job-site accounts (uv run apply app).")
 SAVE_IN_APP = ("Sign in there yourself, then finish the application. To have Apply sign in there next time, add the "
                "account in Settings, under Job-site accounts.")
 NO_PASSWORD = "{site} already has an account for {login}, and {kept} no password for it. {save}"
