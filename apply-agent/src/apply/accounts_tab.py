@@ -175,7 +175,7 @@ class AccountsTab:
 
     def general(self) -> str:
         """Lisul's general job-site password, for the window to show in Application Info's Job-Site Sign-Up when he
-        presses it. It tells the page nothing Show password doesn't: each account made since holds a copy."""
+        presses it. Only the window's own page reaches the bridge (D36), as for Show password, and Lisul typed it."""
         try:
             password = self._keychain.password(CHOSEN)
         except RuntimeError:

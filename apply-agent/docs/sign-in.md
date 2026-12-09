@@ -510,9 +510,10 @@ password and the email for new accounts, is set in Application Info
 Change beside it: the email in use (the profile's, read from WorkIt's
 answers, until another is chosen), and the password as dots until the
 student presses them or the eye (`general_password`,
-`AccountsTab.general`), as a row of the tab does. The general password
-tells the page nothing Show password doesn't: each account made since
-holds a copy. The part
+`AccountsTab.general`), as a row of the tab does. Only the window's own
+page reaches the bridge (D36), as for Show password, and the student
+typed the password. No account need hold a copy of it: a student may set
+it before any account is made, or change it after. The part
 shows once WorkIt's answers come or fail, so a WorkIt that can't be
 read never keeps the student from setting it. Not before: this Mac
 answers first, and a part shown alone then gave way to the first part,
