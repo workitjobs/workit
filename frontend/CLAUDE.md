@@ -568,17 +568,32 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     (`followedJob`): the resume with two lines reworded as the picked
     keywords tick off, the posting's match filling to its band, the form's
     fields filling with Submit and a pointer (the student clicks), and the
-    application landing in the tracker at Applied. **It plays in turn**
-    (`.pipe-anim` in landing.css): one loop is five slots of 3.2 s, a
-    cell's own and a fifth of rest; a line in the product's colour fills
-    along the cell's top rule (the product rows' `.row-fill` idea) while
-    its scene plays, and at the rest's end all four cells fade clear
-    together, so each loop starts from four empty cells (each cell once
-    ran the loop from its own slot, so on the second loop the first
-    emptied alone beside three full ones: the user's catch, 2026-11-21).
-    Every piece runs one clock with no delay of its own; its keyframes
-    hold all four slots and the cell picks its own through `--p1` to
-    `--p3` (landing.css). All CSS on the server's HTML, opacity and transform only,
+    application landing in the tracker at Applied. **It plays as a wave**
+    (`.pipe-anim` in landing.css, 2026-12-08): each cell plays its scene
+    over 1.2 s, starting 0.25 s after the cell before, as its frame
+    finishes drawing, while a line in the product's colour fills along
+    its top rule (the product rows' `.row-fill` idea); all four payoffs
+    are on screen about 2.5 s after the cells arrive, hold about 5 s, then
+    clear and play again in the same wave, in an 8 s loop. **A timed
+    reveal ends in the time a skimmer gives it** (the user's catch: the
+    section is easy to scroll past): it played one cell at a time, five
+    slots of 3.2 s with a fifth of rest, so the last payoff came 14.5 s
+    after the cells arrived, and until its turn a cell showed only its
+    before picture; a reader who scrolled on saw the resume play and
+    three cells with nothing in them. **Overlap alone does not read as
+    faster** (the user's catch, the same day): the first wave kept 2.4 s
+    scenes, and the user found it "about the same speed", since the eye
+    follows one cell and its bars still took 0.7 s to grow; halved, a
+    piece moves in 0.2 to 0.4 s, as a control in the app does. The cells
+    clear in the wave they fill in, 0.25 s apart, never one empty for a
+    whole turn beside three
+    full ones (the user's catch, 2026-11-21, when each cell ran the loop
+    from its own 3.2 s slot). Each piece's keyframes are one cell's own
+    story, and the cell's place delays it (`--i` times `--pipe-stagger`);
+    the stops are worked out for the 8 s loop and the 1.2 s scene, so
+    change them together. On the home page the loop starts when the
+    cells arrive (`.pipe-arrive`), not on load, when it ran below the
+    screen. All CSS on the server's HTML, opacity and transform only,
     paused off screen (`HoldOffscreen`, `data-paused`), finished and still
     with reduced motion. **Scenes are in em**: drawn at 252 × 201px with
     every size in em and the box setting the em from its own width
@@ -612,7 +627,11 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     a design tool, with an ink square riding the corner as its handle,
     which then rests as the grid's mark (`.pipe-handle`; the user's pick
     over cells that fed down out of the top rule, the two compared in the
-    page); the loop starts as the last closes, at 1.7s (the `load-*` rules
+    page); the first scene starts as the first frame closes, and the
+    wave follows: on the home page the cells' part runs from the
+    section's arrival, frames from 0.2 s and the first scene at 0.6 s
+    (at the load timings the section stood still for 0.55 s), and on
+    the sign-in screens from load, the first scene at 1 s (the `load-*` rules
     at the foot of landing.css, with the timeline in their comment). A
     piece is hidden by a clip, never by opacity or a blur; each rule fills
     backwards only, so no clip or transform stays on an element (a clip
