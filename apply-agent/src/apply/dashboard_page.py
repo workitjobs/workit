@@ -1164,9 +1164,11 @@ window.loadAccounts = async () => {
     if (!reply.ok) throw new Error();
     view = await reply.json();
   } catch (e) { $('accounts-status').textContent = NOT_ANSWERING; return; }
-  $('chosen-help').textContent = view.chosen
+  // Each new account gets a copy, so the help says to use it nowhere else (round 13 of KAN-1005's review).
+  $('chosen-help').textContent = (view.chosen
     ? `Apply uses it for each new account; accounts made before keep their own. To change it, type a new one: ${view.rule}.`
-    : `None yet, so Apply makes no new account: it never makes up a password. Set one: ${view.rule}.`;
+    : `None yet, so Apply makes no new account: it never makes up a password. Set one: ${view.rule}.`)
+    + " Use one you use nowhere else, not your email's: each new job-site account gets a copy.";
   $('accounts-list').replaceChildren(...(view.accounts.length ? view.accounts.map(a => {
     const status = make('span', {className: 'status'}), shown = make('code', {className: 'shown'});
     const show = make('button', {className: 'tonal', textContent: 'Show password'});

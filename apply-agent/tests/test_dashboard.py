@@ -1910,7 +1910,7 @@ def test_the_accounts_tab_shows_copies_and_takes_lisuls_password(window):
         window.wait_for_selector("#accounts .account", timeout=10_000)
         assert "asml.wd3.myworkdayjobs.com" in window.inner_text("#accounts")
         assert password not in window.content()  # not in the page until Lisul asks
-        assert "None yet" in window.inner_text("#chosen-help")
+        assert "None yet" in window.inner_text("#chosen-help") and "not your email's" in window.inner_text("#chosen-help")
         window.get_by_role("button", name="Show password").click()  # with the email it signs in with
         window.wait_for_function(f"() => document.body.innerText.includes('Email: lisul@example.com · Password: {password}')",
                                  timeout=5_000)
