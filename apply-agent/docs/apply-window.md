@@ -516,7 +516,16 @@ shows it in a window with a stand-in rail and bar.
   Application Info had drifted, Jobs with no Split view and its own gap
   over the list). On the website's Jobs, Auto Apply adds the job to the
   queue on WorkIt, and the student presses Start on the window's Queue:
-  the copy's pick that started a run at once has no place there. The web view
+  the copy's pick that started a run at once has no place there.
+  **Still open before the web view reaches students (W14):** Job-Site
+  Sign-Up, the general job-site password that Start needs and the email
+  for new accounts, is the window's own (`sign-up.tsx`), and the
+  website's Application Info has none: its Workday Sign-Up sets the
+  extension's password, not Apply's. With the web view, NO_GENERAL_YET
+  sends the student to a page without the field. Keep
+  `/auto-apply/info` the window's own while the password is unset, or
+  move the card to the Job-Site Accounts tab (KAN-1005's review, round
+  15). The web view
   goes in at the first press (`attach`), and every load of the window's
   own page hides it first (`Bridge._load`: sign-in, first run, Removed).
   Unset, in the Student build, off the Mac, or with an address that isn't
