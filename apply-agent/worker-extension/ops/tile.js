@@ -98,8 +98,12 @@ async function aimLoop(ctx, mine) {
   }
 }
 
+// A screencast gave up its tab: RETRY counts from now, not from its start (one the debugger left after a long run
+// was started again at once).
+const failed = (cast) => { cast.failed = true; cast.since = Date.now(); };
+
 // The screencast of `tab` at its CSS size, started unless `cast` is it already: {tab, width, height, url, since
-// (when its start ended), got, at (when its newest frame came), settled, failed, handle}. A tab or a size that changed starts a new one (Chrome scales to the
+// (when its start ended, or when it failed), got, at (when its newest frame came), settled, failed, handle}. A tab or a size that changed starts a new one (Chrome scales to the
 // size it was started with), and so does a failed one RETRY ms later.
 async function filmed(ctx, mine, cast, tab) {
   const size = fitted({ width: tab.width, height: tab.height }, stream.settings);
@@ -117,7 +121,7 @@ async function filmed(ctx, mine, cast, tab) {
       if (data === lastSent || stream?.generation !== mine) return;
       lastSent = data;
       ctx.send("tile.frame", { tab: next.tab, url: next.url, data }); // its size is the JPEG's own
-    }, () => { next.failed = true; });
+    }, () => failed(next));
   } catch (error) {
     next.failed = true; // no debugger on this tab (a DevTools window on it): captureVisibleTab
   }
@@ -152,7 +156,7 @@ async function streamLoop(ctx, mine) {
       const films = shows && stream.settings.screencast && available() && tab.width && tab.height;
       if (films) cast = await filmed(ctx, mine, cast, tab);
       // A screencast with no first frame (a window Chrome doesn't paint) gives the tab to captureVisibleTab.
-      if (cast && !cast.failed && !cast.got && Date.now() - cast.since > FIRST_FRAME) cast.failed = true;
+      if (cast && !cast.failed && !cast.got && Date.now() - cast.since > FIRST_FRAME) failed(cast);
       // No screencast stays on a tab that failed, nor on the tab before a shown tab that can't be filmed.
       if (cast && (cast.failed || !films)) await screencast.stop(cast.handle);
       if (!films) cast = null;

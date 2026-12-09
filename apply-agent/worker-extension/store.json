@@ -2,6 +2,6 @@
   "name": "WorkIt Auto Apply Worker",
   "description": "Lets the WorkIt Auto Apply app fill job applications in its own Chrome windows. It works only with the app.",
   "version": "0.4.12",
-  "code": "a50417815d6aae02",
+  "code": "6ef4d4fd8481ff8a",
   "files": "f7fd8fc75ad61eab"
 }
