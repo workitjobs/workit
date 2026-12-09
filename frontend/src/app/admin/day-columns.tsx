@@ -29,7 +29,8 @@ export type Series = { label: string; swatch: string };
 
 /**
  * A count per day (UTC) for an admin page's window, as stacked columns
- * (KAN-879; shared by Scrape Health and Resume Reading since KAN-953): each
+ * (KAN-879; shared by Scrape Health and Resume Reading since KAN-953, and AI
+ * Usage since KAN-439): each
  * series stacked on the one before it, on one axis whose top follows the
  * tallest day in view, so it fits two or twenty thousand. Every day of the
  * window has a column's place, so a day with nothing is a gap. A day with a
@@ -38,7 +39,10 @@ export type Series = { label: string; swatch: string };
  * sums the window. The page's period sets its days; it has no controls of
  * its own. The axis under it names the first, middle and last days, so the
  * header says only that they are UTC days: it also wrote the range ("Oct 29
- * to Nov 27"), the axis's dates a second time (KAN-1010).
+ * to Nov 27"), the axis's dates a second time (KAN-1010). A card that shows
+ * fewer days than the period says so in that place (`note`: AI Usage's
+ * feature uses are kept 30 days, "Last 30 days, in UTC"), and a tooltip that
+ * needs the day's own detail reads the day's date (`says(counts, date)`).
  *
  * A column has a 2px floor (`min-h-0.5`): 3 failed reads on a 5,000 axis
  * drew 0.13px, so a day with failures showed no red.
@@ -50,6 +54,7 @@ export function DayColumns({
   values,
   says,
   caption,
+  note = "Days in UTC",
   plotClassName = "min-h-56",
   className,
 }: {
@@ -60,10 +65,12 @@ export function DayColumns({
   series: readonly Series[];
   /** Each day's count per series, in `series` order; a day left out has none. */
   values: ReadonlyMap<string, readonly number[]>;
-  /** A day's numbers in words, after its date: "12 done, 3 failed". */
-  says: (counts: readonly number[]) => string;
+  /** A day's numbers in words, after its date: "12 done, 3 failed". `date` lets a page say more of the day than the counts. */
+  says: (counts: readonly number[], date: string) => string;
   /** The window's sum in words, for a screen reader, before the days in view. */
   caption: string;
+  /** The note at the title's right: which days these are. AI Usage's feature cards say they stop at the 30 kept. */
+  note?: string;
   /** The least height of the columns' area. A page whose chart is not its main thing passes a shorter one. */
   plotClassName?: string;
   className?: string;
@@ -79,7 +86,7 @@ export function DayColumns({
     <Panel
       section={section}
       className={className}
-      action={<span className="text-note text-ink-meta">Days in UTC</span>}
+      action={<span className="text-note text-ink-meta">{note}</span>}
     >
       <figure className="flex h-full flex-col">
         <figcaption className="sr-only">
@@ -102,7 +109,7 @@ export function DayColumns({
               {dates.map((date, i) => {
                 const day = days[i];
                 if (sum(day) === 0) return <div key={date} className="flex-1" />;
-                const name = `${label(date)}: ${says(day)}`;
+                const name = `${label(date)}: ${says(day, date)}`;
                 // The topmost part with a count has the column's rounded top.
                 const topmost = day.findLastIndex((n) => n > 0);
                 return (

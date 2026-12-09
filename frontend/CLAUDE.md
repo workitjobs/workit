@@ -5212,6 +5212,22 @@ holds the page (the read), `view.tsx` (the page drawn from one answer),
 never resume text. Each period is one read of the API (a median cannot be
 cut from a longer period's answer, as Scrape Health cuts its days).
 
+`/admin/ai-usage` (how much AI students and WorkIt Auto Apply used,
+KAN-439) is the same kind of page, from `GET /admin/ai-usage` under the
+same `WORKIT_ADMINS` gate (403 → the 404). Its question is whether students
+can still use AI today: red when a feature's daily pool is used up, amber
+when a pool is at 80% (`NEAR`) or a student reached the Model route's
+daily token cap, green otherwise (`statusOf` in `lib/ai-usage.ts`, its
+pure half with the feature names and the sums; `node --test`). Its read is
+`getAiUsage` in `fill-report-queries.ts`, and `ai-usage/` holds the page,
+`view.tsx`, `parts.tsx` and the client accounts table. **At the Cap Today
+is not red**: a student at the cap is the cap working, not a failure. The
+API keeps feature uses 30 days and Model-route tokens 90, so in a longer
+period the two feature cards show the last 30 days and say so (`DayColumns`'
+`note`), and the accounts table names the cut. Developers' tokens are the
+grey series and a grey Developer label, since the cap never stops them.
+The account id cell is `admin/account-id.tsx`, shared with Resume Reading.
+
 **Resume Reading is the admin pages' newer look, from a design review
 (2026-11-27, the user's call), and the rules it left hold for any new admin
 card.** The first build stood seven equal white cards 16px apart, and the

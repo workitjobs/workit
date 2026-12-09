@@ -777,6 +777,31 @@ Find files with a directory listing; these are the rules for where code goes.
   run was copied in by hand from KAN-900's notes; the scoring command does
   not write the file yet (KAN-954). Tests:
   `tests/test_resume_reading_health.py`.
+- **AI use for admins** (KAN-439, `routers/ai_usage.py` over
+  `queries/ai_usage.py`): `GET /admin/ai-usage?days=` (1 to 90, 14 by
+  default) behind `get_admin`, as `/admin/fill-health`. It reads two tables
+  that already count AI use, with no table or migration of its own:
+  `ai_usage_counters`' pool rows (the NULL account, every student's uses of
+  a feature on a day) for each feature's uses per day and today's against
+  its pool, and `model_usage` for WorkIt Auto Apply's Model route, tokens
+  and calls per day split into students and developers, and the students at
+  the daily token cap today. **A developer is matched as the retention purge
+  matches one** (`DESKTOP_APP_DEVELOPERS`, by lower-cased email or account
+  id): the cap never refuses them, so they never count as at the cap. **The
+  limits come from `services/usage.py`'s `limits`**, the same sum
+  `uses_left` enforces, never a copy. **The feature days stop at 30**
+  (`FEATURES_KEPT`, read from the `ai_usage_counters` rule in `RETENTION`):
+  a 90-day period answers 30 days of features and 90 of the Model route,
+  and the page says so. The 100 heaviest accounts (`ACCOUNTS`) go out by
+  id, tokens first, with their feature uses; **nothing of a student but the
+  account id leaves it**, and the test checks the answer for a name and an
+  email. The answer is kept 10 minutes per `days` (`KEEP_SECONDS`,
+  `forget()`), as every admin read since Scrape Health. **Not recorded, so
+  not shown:** the five features' tokens (their counters count uses), the
+  model that answered a Model-route call, Tailor runs (KAN-319 stopped
+  counting them; `tailor` is Keyword Match), the import's keyword
+  extraction and embeddings. Each needs a new table. Tests:
+  `tests/test_ai_usage_admin.py`.
 - **The scraper's health for admins** (KAN-879, `routers/scrape_health.py`
   over `queries/scrape_health.py`): `GET /admin/scrape-health?days=`
   behind `get_admin`, as `/admin/fill-health`. It answers the enabled

@@ -5,10 +5,10 @@ import { useState } from "react";
 
 import { SparkleIcon } from "@/components/icons";
 import { SelectField } from "@/components/ui/select-field";
-import { Tip } from "@/components/ui/tip";
 import { cn } from "@/lib/cn";
 import { type RecentReading, reasonOf, routeName } from "@/lib/resume-reading";
 
+import { AccountId } from "../account-id";
 import { count, when } from "../format";
 import { READING_SECTIONS } from "../pages";
 import { Panel, TD } from "../panel";
@@ -31,33 +31,6 @@ const COLUMNS = [
   { key: "tokens", label: "Tokens", numeric: true },
 ] as const satisfies readonly { key: keyof RecentReading; label: string; numeric: boolean }[];
 type SortKey = (typeof COLUMNS)[number]["key"];
-
-/**
- * A student's account id, the first eight characters of it: the whole id is
- * its tooltip, and a press copies it, so an admin can find the student who
- * reported a problem. The whole id in the cell made the table 200px wider
- * than its card.
- */
-function AccountId({ id }: { id: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Tip label={`Copy ${id}`}>
-      <button
-        type="button"
-        aria-label={`Copy account ID ${id}`}
-        onClick={async () => {
-          await navigator.clipboard.writeText(id);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
-        className="text-ink-muted hover:text-ink focus-visible:ring-brand-ring rounded-xs tabular-nums focus-visible:ring-2 focus-visible:outline-none"
-      >
-        {/* The same width in both states, so the row holds still. */}
-        <span aria-live="polite">{copied ? "Copied  " : id.slice(0, 8)}</span>
-      </button>
-    </Tip>
-  );
-}
 
 /**
  * The period's newest readings (KAN-953), one line a row, sorted and

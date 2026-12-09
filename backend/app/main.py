@@ -19,6 +19,7 @@ from app.config import get_settings
 from app.connector.server import ROUTES as CONNECTOR_ROUTES
 from app.connector.server import connector
 from app.db import get_sessionmaker
+from app.routers.ai_usage import router as ai_usage_router
 from app.routers.applications import router as applications_router
 from app.routers.apply_app import router as apply_app_router
 from app.routers.apply_reports import router as apply_reports_router
@@ -135,6 +136,7 @@ app.include_router(fill_reports_router)
 app.include_router(fill_events_router)
 app.include_router(scrape_health_router)
 app.include_router(resume_reading_router)
+app.include_router(ai_usage_router)
 app.include_router(job_system_requests_router)
 app.include_router(extension_config_router)
 app.include_router(extension_rules_router)
