@@ -14,7 +14,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from apply.dashboard import Dashboard, jpeg_size
-from apply.plain import demo, window_capture
+from apply.plain import demo, tile, window_capture
 from apply.plain.bridge import PortTimeoutError
 from apply.plain.launcher import PlainWorkers, chrome_for_testing
 from apply.plain.page import PortPage
@@ -216,6 +216,8 @@ def test_the_extensions_tile_is_live_through_the_screencast_and_slow_without_it(
         unwatched = frames_a_second(frames)
         assert until(lambda: watch(frames), True, 5) is True
         rate = frames_a_second(frames, watched=True)
+        assert until(lambda: frames._fast.get(0), False, tile.WATCHED + 3) is False  # no one asks: slow again
+        after = frames_a_second(frames)
         width = jpeg_size(frames.frame(0))[0]
     with PortFrames(1, lambda k: worker.connection, capture="extension", screencast=False) as frames:
         frames.wait(0, 0, 15)
@@ -223,6 +225,7 @@ def test_the_extensions_tile_is_live_through_the_screencast_and_slow_without_it(
 
     assert 0 < unwatched <= 4, f"{unwatched:.1f} frames a second"  # 2, and the few Chrome had on their way at the start
     assert rate >= 10, f"{rate:.1f} frames a second"
+    assert 0 < after <= 4, f"{after:.1f} frames a second"  # a tile opened once went back to the slow rate
     assert abs(width - page.viewport_size["width"]) <= 1  # CSS size, as captureVisibleTab's frames
     assert 0 < slow <= 2.5, f"{slow:.1f} frames a second"
 
