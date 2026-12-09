@@ -242,6 +242,7 @@ class Accounts:
             self.not_made(site)
             raise Handoff(said(NO_RESET_IN_REHEARSAL, site=site, login=self.login))
         if why := self._mailbox.unavailable():
+            self.not_made(site)  # Create Account's, which the site never took (round 10 of KAN-1005's review)
             raise Handoff(said(NO_RESET, site=site, login=self.login, why=why.rstrip(".")))
         return self.new_password(site)
 

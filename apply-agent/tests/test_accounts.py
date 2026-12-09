@@ -38,8 +38,11 @@ def test_without_gmail_a_code_is_never_waited_for_and_the_handoff_needs_sign_in_
 
 
 def test_without_gmail_no_password_is_reset_and_the_handoff_says_why():
+    """Fault (round 10 of KAN-1005's review): Create Account's new password, which the site never took ("already
+    exists"), kept when no reset could follow: the next Posting there typed it, and the site was marked failed."""
     keychain = InMemoryKeychain()
     accounts = Accounts(keychain, FakeMailbox(set_up=False), FakeClock(NOW), EMAIL, "CACI")
+    accounts.new_password(SITE)  # saved before Create Account was sent (workday._create_account)
 
     with pytest.raises(Handoff) as handoff:
         accounts.reset_password(SITE)
