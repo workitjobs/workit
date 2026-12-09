@@ -411,3 +411,41 @@ def test_settings_and_a_run_never_lose_each_others_account_rows():
 
     assert [(a.site, a.login) for a in run.employer_accounts()] == [(ASML.site, "lisul.old@example.com"),
                                                                     (KLA.site, KLA.login)]
+
+
+def test_a_settings_write_that_fails_leaves_the_account_as_it_was():
+    """Fault (round 10 of KAN-1005's review): Change email saved the row, then the password save that clears the
+    failure failed (a locked keychain beside a Developer checkout's Tracker file): the failure stayed, and the retry
+    was refused as the email Apply has now. A row that won't save after the password did must put the failure back,
+    or the next sign-in types the old email again. And Add whose undo fails too broke the bridge's call."""
+    from apply.tracker import InMemoryTracker
+
+    class Locked(InMemoryKeychain):
+        locked = False
+
+        def save(self, site, password):
+            if self.locked:
+                raise RuntimeError("Keychain is locked")
+            super().save(site, password)
+
+        def forget(self, site):  # only Add's undo forgets here
+            raise RuntimeError("Keychain is locked")
+
+    def unsaved(account):
+        raise OSError("disk full")
+
+    keychain, listed = Locked({ASML.site: PASSWORD}), InMemoryTracker()
+    listed.add_employer_account(ASML)
+    keychain.mark_failed(ASML.site)
+    app = bridge(AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account))
+    keychain.locked = True
+    assert "Unlock Keychain" in app.change_email(ASML.site, "lisul.old@example.com")["error"]
+    assert listed.employer_accounts() == [ASML] and keychain.failed(ASML.site)
+    keychain.locked = False
+    assert "said" in app.change_email(ASML.site, "lisul.old@example.com")  # the retry goes through
+
+    keychain.mark_failed(ASML.site)
+    stuck = bridge(AccountsTab(listed.employer_accounts, keychain, put=unsaved))
+    assert "error" in stuck.change_email(ASML.site, "lisul@example.com")
+    assert keychain.failed(ASML.site) and keychain.password(ASML.site) == PASSWORD
+    assert "error" in stuck.add_account("https://acme.wd1.myworkdayjobs.com/en-US/Careers/job/X_R1", "a@b.co", "pw")

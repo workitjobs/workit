@@ -536,7 +536,10 @@ never a broken call.
     account's email changed since its password was read (`Accounts._as`,
     round 10 of the review): the late "Wrong email address or password"
     to the old email marked the new one, and Settings then refused both
-    fixes, as round 7 found for the password.
+    fixes, as round 7 found for the password. The password is saved again
+    before the row: the other order, with a locked keychain beside a
+    Developer checkout's Tracker file, saved the row and kept the failure,
+    and the retry was refused. A row that won't save puts the failure back.
   - **Add an account you have** (`AccountsTab.add`): a link to any job on
     the site, the email and the password. The site is named as a run
     names it: the Workday tenant from the engine's `jobOf`, else, in a
@@ -545,7 +548,8 @@ never a broken call.
     company careers page that opens Workday was listed under its own
     host, and the run at the tenant made a second account). The password is saved first and then the row; a row that
     won't save takes the password back, or a run would type it with the
-    email for new accounts. A site with a listed account is refused: its
+    email for new accounts. A failed undo still gives the words, never a
+    broken call. A site with a listed account is refused: its
     own row changes. Without Add, a student who had an account under
     another email got a second account there, since a site makes one for
     any email it doesn't know.

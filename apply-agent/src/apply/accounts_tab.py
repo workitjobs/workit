@@ -17,6 +17,7 @@ email, so Apply signs in there and never makes a second one; Change email fixes 
 import dataclasses
 import re
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import date
 from urllib.parse import urlsplit
 
@@ -86,7 +87,8 @@ class AccountsTab:
         try:
             put(EmployerAccount("", site, email, date.today()))
         except (OSError, RuntimeError):
-            self._keychain.forget(site)  # unlisted, the password would be typed with the new-account email
+            with suppress(RuntimeError):  # never a broken call: the words say why (round 10 of KAN-1005's review)
+                self._keychain.forget(site)  # unlisted, the password would be typed with the new-account email
             raise Refused("Apply did not save the account. Try again.", 502) from None
         return f"Added. Apply signs in to {site} with {email} from now on."
 
@@ -94,7 +96,12 @@ class AccountsTab:
         """Save the email Lisul signs in with now on the listed account at `site`: one he changed on the site, or
         one Apply had wrong. It clears a failed sign-in there, which may have been the old email's ("Wrong email
         address or password"), so the next sign-in tries the new email with the same password. The email Apply has
-        now is refused: saved again, it would clear the failure of the email and password the site refused."""
+        now is refused: saved again, it would clear the failure of the email and password the site refused.
+
+        The password is saved again first, then the row: a row saved with a password that would not save (a locked
+        keychain, beside a Developer checkout's Tracker file) left the failure, and the retry was refused as the email
+        Apply has now (round 10 of the review). A row that won't save puts the failure back, or the next sign-in would
+        type the old email again."""
         account = self._listed(site)
         email = _email(email)
         if email.casefold() == account.login.casefold():
@@ -102,11 +109,18 @@ class AccountsTab:
         put = self._listing()
         try:
             password = self._keychain.password(account.site)
-            put(dataclasses.replace(account, login=email))
+            failed = self._keychain.failed(account.site)
             if password is not None:
                 self._keychain.save(account.site, password)  # the one write of a password clears its failure
-        except (OSError, RuntimeError):
+        except RuntimeError:
             raise Refused("Apply did not save the email. Unlock Keychain and try again.", 502) from None
+        try:
+            put(dataclasses.replace(account, login=email))
+        except (OSError, RuntimeError):
+            if failed:
+                with suppress(RuntimeError):
+                    self._keychain.mark_failed(account.site, password)
+            raise Refused("Apply did not save the email. Try again.", 502) from None
         return f"Saved. Apply signs in to {account.company or account.site} with {email} from now on."
 
     def choose(self, password: object) -> str:
