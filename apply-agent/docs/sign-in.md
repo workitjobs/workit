@@ -620,8 +620,13 @@ never a broken call.
   the engine's name: a run (`workday.site_of`), Add (`accounts_tab`), the
   native host (the extension sends the engine's name) and `apply
   preflight`. A link Workday mailed is taken from the Posting's host or
-  the tenant's own (`WorkdayFiller._tenant_hosts`), since an account made
-  through one host may be verified from the other. The engine keeps its
+  the tenant's own (`WorkdayFiller._tenant_hosts`), so a run on the
+  shared host verifies an account made on the tenant's own host. One way
+  only (round 16 of the review): a run on the own host takes no link to
+  the shared host, which every tenant at that data center shares, so
+  another company's newer link would win there (Gmail takes the newest).
+  Such an account is the student's to verify, as before. Developer
+  checkouts only: the Student build reads no Gmail. The engine keeps its
   own name for its own state: its dropdown trees are saved under it. Not
   checked live that one account signs in at both hosts, and nothing
   moves accounts saved under the old name: there were none (the user,

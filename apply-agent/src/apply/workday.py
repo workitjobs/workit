@@ -629,7 +629,8 @@ class WorkdayFiller:
 
     def _tenant_hosts(self) -> tuple[str, ...]:
         """The Posting's host, and its tenant's own (site_of): an account made through one of Workday's two hosts
-        signs in at the other too (2026-12-09), and the link it mailed went to the host it was made at."""
+        signs in at the other too (2026-12-09), and the link it mailed went to the host it was made at. Never the
+        shared host for a run on the own host: every tenant there shares it, so another company's link would do."""
         return tuple(dict.fromkeys((urlsplit(self._url).hostname or "", site_of(self._url))))
 
     def _google(self, page: Page, button: Locator) -> None:
