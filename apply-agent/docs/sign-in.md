@@ -660,6 +660,18 @@ never a broken call.
   (`AccountPages._type_login`), on a sign-in page only. No such box is
   a Handoff, and nothing is marked. A new account takes the email for
   new accounts (above), the profile's unless the student chose another.
+- **One Worker at a time makes a site's account** (`Accounts.making`,
+  round 11 of the review). Workday's sign-in holds the run's lock for the
+  tenant (`SignIns.making`, re-entered by the same Worker) while it reads
+  the password and, finding none, makes the account; another Worker of
+  the run at that tenant waits, then signs in with the account made.
+  Tenants with an account still sign in side by side, and the lock is
+  held only while there is none. Two Workers both made one before: the
+  site took the second's and told the first "already exists", whose reset
+  then forgot the only password the site took; or one read the other's
+  new password before the site had made the account, and its refusal
+  marked the site failed. Claude fill (a Developer checkout's) spreads a
+  sign-up over several looks, so it has no such lock.
 - **A refused create-account page keeps a password Apply already had**
   (`AccountPages._check`, round 5 of the review). Claude may read a
   listed site's page as a create-account page (an apply button that

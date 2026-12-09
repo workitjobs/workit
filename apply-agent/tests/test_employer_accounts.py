@@ -454,3 +454,19 @@ def test_a_slow_return_from_google_is_waited_for():
         [row] = world.run(server, xcel())
 
     assert row.status == "submitted", row.reason
+
+
+def test_two_workers_at_a_tenant_with_no_account_make_one_and_the_other_signs_in_with_it():
+    """Fault (round 11 of KAN-1005's review): two Workers at one tenant with no account both read no password and
+    both sent Create Account. Workday made the second's and told the first "already exists", whose reset forgot the
+    only password Workday took; or the second read the first's password before Workday had made its account, and
+    its refusal marked the tenant failed. Workday's answer comes after 2 s here, so the two always overlap."""
+    world = World()
+
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, mailbox=world.mailbox, create_wait=2) as server:
+        world.run(server, caci(1), caci(2), args=["--workers", "2"])
+
+    assert len(server.created) == 1 and server.resets == []
+    assert world.keychain.password(CACI) == server.account(CACI, EMAIL)["password"]
+    assert not world.keychain.failed(CACI) and (CACI, EMAIL, True) in server.sign_ins
+    assert [a.site for a in world.tracker.employer_accounts()] == [CACI]

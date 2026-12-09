@@ -35,6 +35,7 @@ import json
 import os
 import re
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -352,6 +353,8 @@ class FakeWorkdayServer:
     Create Account's refusal is in Workday's answer only, never on the page.
     `made_delay`: seconds the Create Account view still shows once the account
     is made, before Workday goes to the first step (on a busy machine, live).
+    `create_wait`: seconds Workday takes to answer Create Account, before it
+    looks whether the email has an account: two Workers' sends overlap.
     `plain`: open each page in a plain Worker (Chrome for Testing driven by the worker
     extension, no CDP: tests/plain_fakes.py) in place of Playwright's Chromium; by default
     when $APPLY_TEST_PLAIN is set, so the same tests run on either."""
@@ -366,7 +369,7 @@ class FakeWorkdayServer:
                  dropped_saves: int = 0, box_wiring: float = 0, to_sign_in: bool = False,
                  lost_picks: int = 0, exists_quietly: bool = False, hides_errors: bool = False, made_delay: float = 0,
                  crashes_on_save: int = 0, plain: bool | None = None, dates_need_calendar: bool = False,
-                 gone: bool = False, sign_in_refusals: tuple[str, ...] = ()):
+                 gone: bool = False, sign_in_refusals: tuple[str, ...] = (), create_wait: float = 0):
         self.plain = bool(os.environ.get("APPLY_TEST_PLAIN")) if plain is None else plain
         self._responses: dict[str, tuple[int, str, bytes]] = {}
         redirects: dict[str, str] = {}
@@ -408,6 +411,7 @@ class FakeWorkdayServer:
         self._exists_quietly = exists_quietly
         self._hides_errors = hides_errors
         self._made_delay = made_delay
+        self._create_wait = create_wait
         self._dates_need_calendar = dates_need_calendar
         self._gone = gone  # each posting is one Workday no longer has: its page says so a second after it loads
         # How many of the first saves hold none of the step's dropdown picks, though the page shows them
@@ -574,6 +578,7 @@ class FakeWorkdayServer:
             return {"error": "Accept: You must accept the terms."}
         if password != form["verify"]:
             return {"error": "The passwords do not match."}
+        time.sleep(self._create_wait)
         if email in tenant.accounts:
             if self._exists_quietly:
                 return {"signIn": True}  # back to Sign In, and no word of the account it has

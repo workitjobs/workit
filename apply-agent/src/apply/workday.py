@@ -452,10 +452,11 @@ class WorkdayFiller:
         if offers_google and self._with_google:
             return self._google(page, google)
         _by_email(page)
-        password = self._accounts.password(site)
-        if password:
-            return self._password(page, site, password)
-        self._create_account(page, site, offers_google)
+        with self._accounts.making(site):  # another Worker at the tenant waits, then signs in with what this one made
+            password = self._accounts.password(site)
+            if not password:
+                return self._create_account(page, site, offers_google)
+        self._password(page, site, password)
 
     def _password(self, page: Page, site: str, password: str, made_since: datetime | None = None) -> None:
         """Sign In with the account's password. A refusal for want of

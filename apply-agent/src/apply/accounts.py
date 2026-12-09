@@ -28,6 +28,9 @@ them while it signs in. Plain code, zero tokens.
   (keychain.NEW_EMAIL), else the profile's (Accounts.login). Settings also
   lists an account he has already, with its own email (AccountsTab.add),
   and changes a listed one's email (AccountsTab.change_email).
+- One Worker of a run at a time reads a site's password and, finding
+  none, makes its account (Accounts.making): another Worker there waits,
+  then signs in with it (round 11 of the review).
 - A failed password sign-in is a Handoff at once, and no Application tries
   that password again (Workday locks an account after a few failures), in
   this run or a later one. The site joins the secrets file's failed list
@@ -158,7 +161,13 @@ class SignIns:
         # this run tries no more, with the Handoff that said why.
         self._refused: Counter[tuple[str, str | None]] = Counter()
         self._kept: dict[tuple[str, str | None], str] = {}
+        self._making: dict[str, threading.RLock] = {}
         self._lock = threading.Lock()
+
+    def making(self, site: str) -> threading.RLock:
+        """Held while a Worker reads `site`'s password and, finding none, makes its account (Accounts.making)."""
+        with self._lock:
+            return self._making.setdefault(site, threading.RLock())
 
     def refused(self, site: str, tried: str | None) -> int:
         with self._lock:
@@ -209,6 +218,14 @@ class Accounts:
         if self._login is None:
             self._login = self._keychain.password(NEW_EMAIL) or self._profile_email
         return self._login
+
+    def making(self, site: str) -> threading.RLock:
+        """Hold it to read `site`'s password and, finding none, make its account: another Worker of the run at the
+        site waits, then signs in with the account made (round 11 of KAN-1005's review). Two Workers both made one:
+        the site took the second's and told the first "already exists", whose reset then forgot the only password the
+        site took; or one read the other's password before the site had made its account, and its refusal marked the
+        site failed. Re-entered by the same Worker as the new account signs in."""
+        return self._run.making(site)
 
     def password(self, site: str) -> str | None:
         """The site's password, if Apply made an account there. A Handoff if a
