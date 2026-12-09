@@ -337,3 +337,25 @@ def test_new_accounts_are_made_with_the_email_lisul_chose_and_listed_with_it():
     assert made[0].login == "jobs@example.com"
     assert "profile's email" in app.choose_email("")["said"] and keychain.password(NEW_EMAIL) is None
     assert Accounts(keychain, None, clock, "lisul@example.com").login == "lisul@example.com"
+
+
+def test_a_late_wrong_password_answer_to_the_old_email_never_marks_the_email_changed_since():
+    """Fault (round 10 of KAN-1005's review): a sign-in typed the old email, Settings' Change email saved the right one
+    while it was on its way, and the site's "Wrong email address or password" then marked the site failed under the
+    new email. Change email and Change password both refused the right values, so nothing in the app could fix it."""
+    from apply.accounts import Accounts, SignIns
+    from apply.tracker import InMemoryTracker
+
+    keychain, listed = InMemoryKeychain({ASML.site: PASSWORD}), InMemoryTracker()
+    listed.add_employer_account(ASML)
+    app = bridge(AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account))
+    run = SignIns(listed.employer_accounts)
+    posting = Accounts(keychain, None, None, "lisul@example.com", run=run)
+
+    assert posting.password(ASML.site) == PASSWORD and posting.login_at(ASML.site) == "lisul@example.com"
+    assert "said" in app.change_email(ASML.site, "lisul.old@example.com")  # while that sign-in is on its way
+    posting.sign_in_refused(ASML.site, "Wrong email address or password.", by="Workday")
+
+    assert not keychain.failed(ASML.site)
+    after = Accounts(keychain, None, None, "lisul@example.com", run=run)
+    assert after.password(ASML.site) == PASSWORD and after.login_at(ASML.site) == "lisul.old@example.com"

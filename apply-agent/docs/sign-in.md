@@ -532,7 +532,11 @@ never a broken call.
     password"), so the next sign-in tries the new email with the same
     password. The email Apply has now is refused, as Change refuses the
     password: saved again, it would clear the failure of the email and
-    password the site refused.
+    password the site refused. A sign-in's refusal marks nothing when the
+    account's email changed since its password was read (`Accounts._as`,
+    round 10 of the review): the late "Wrong email address or password"
+    to the old email marked the new one, and Settings then refused both
+    fixes, as round 7 found for the password.
   - **Add an account you have** (`AccountsTab.add`): a link to any job on
     the site, the email and the password. The site is named as a run
     names it: the Workday tenant from the engine's `jobOf`, else the

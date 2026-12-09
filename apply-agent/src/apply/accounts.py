@@ -198,6 +198,7 @@ class Accounts:
         self._on_created = on_created
         self._run = run if run is not None else SignIns()
         self._gave: dict[str, str | None] = {}  # the password password() gave each site: what a verdict is on
+        self._as: dict[str, str] = {}  # the account's email when password() gave it (login_at): its verdict's too
         self.rehearsal = rehearsal
 
     @property
@@ -219,6 +220,7 @@ class Accounts:
         if kept := self._run.kept(site, found):  # refused this run with no word that it is wrong: the next run, or a
             raise Handoff(kept)  # new password, tries again
         self._gave[site] = found
+        self._as[site] = self.login_at(site)
         return found
 
     def new_password(self, site: str) -> str:
@@ -259,11 +261,14 @@ class Accounts:
         self._on_created(EmployerAccount(self.company, site, self.login, self.clock.now().date()))
 
     def sign_in_failed(self, site: str, why: str) -> Handoff:
-        """The Handoff for a refused password, which no Application tries again until a new one is saved."""
-        try:
-            self._keychain.mark_failed(site, self._gave.get(site))  # never a password saved since this one was read
-        except RuntimeError:
-            self._run.failed.add(site)  # the file won't keep it: this run's own list holds the site
+        """The Handoff for a refused password, which no Application tries again until a new one is saved. Nothing is
+        marked when Settings changed the account's email since the password was read: the refusal was the old
+        email's (round 10 of KAN-1005's review: it marked the new one, and Settings then refused both fixes)."""
+        if site not in self._as or self.login_at(site) == self._as[site]:
+            try:
+                self._keychain.mark_failed(site, self._gave.get(site))  # never a password saved since this one was read
+            except RuntimeError:
+                self._run.failed.add(site)  # the file won't keep it: this run's own list holds the site
         return Handoff(said(SIGN_IN_FAILED + "{not_retried}", site=site, why=_ended(why)))
 
     def sign_in_refused(self, site: str, error: str, by: str = "the site") -> Handoff | None:
