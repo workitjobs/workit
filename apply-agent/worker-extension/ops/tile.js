@@ -351,7 +351,9 @@ export const ops = {
   "tile.start": async (params, ctx) => {
     const settings = { ...SHOWN, ...params };
     // Only `fast` changed (the student opened or left the live view): the same loop and screencast, at the new rate.
-    if (stream && JSON.stringify({ ...stream.settings, fast: 0 }) === JSON.stringify({ ...settings, fast: 0 })) {
+    // The same settings again start it again, as ever: a new reader on this connection gets a first frame.
+    if (stream && stream.settings.fast !== settings.fast
+        && JSON.stringify({ ...stream.settings, fast: 0 }) === JSON.stringify({ ...settings, fast: 0 })) {
       stream.settings = settings;
       screencast.pace(gapOf(settings));
       return null;
