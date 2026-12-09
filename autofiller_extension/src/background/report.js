@@ -86,7 +86,7 @@ async function profileWords() {
   const answers = profile?.answers ?? {};
   return [
     profile.full_name, profile.first_name, profile.middle_name, profile.last_name, profile.email, profile.phone_number, profile.headline, profile.location,
-    profile.linkedin_url, profile.portfolio_url, profile.github_url, profile.other_url, answers.address_line1, answers.address_city, answers.postal_code,
+    profile.linkedin_url, profile.portfolio_url, profile.github_url, profile.other_url, answers.address_line1, answers.postal_code,
     profile.resume?.filename, profile.transcript?.filename,
   ].filter((value) => typeof value === "string" && value.trim());
 }
