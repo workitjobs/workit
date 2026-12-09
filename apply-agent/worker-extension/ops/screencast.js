@@ -64,7 +64,11 @@ export const start = (tab, { quality, maxWidth, maxHeight, gap = 0 }, onFrame, o
 
 // A frame each `gap` ms at most from now on, for the screencast that runs. No restart: one started again on its own
 // tab gave no frames for seconds.
-export const pace = (gap) => { if (current) current.gap = Math.max(GAP, gap); };
+export const pace = (gap) => {
+  if (!current) return;
+  current.gap = Math.max(GAP, gap);
+  current.last = Math.min(current.last, Date.now()); // a time a slower gap kept ahead held the faster rate back a second
+};
 
 // Stop `which` (what `start` gave), if it is still the one running; nothing for any other value.
 export const stop = (which) => inTurn(() => end(which));
