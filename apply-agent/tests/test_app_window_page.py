@@ -543,6 +543,85 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
     assert errors == []
 
 
+
+def test_the_job_site_accounts_tab_shows_copies_and_edits_a_password_only_when_pressed(monkeypatch):
+    """Fault (2026-12-09): Auto Apply with no Job-Site Accounts tab, a password in the page before a press, the dots or
+    the eye showing nothing, Copy that copies nothing or shows what it copied, Edit's email or password not reaching
+    the secrets (or a refused one with no word why), a row that still shows the old email, or Add listing nothing."""
+    from datetime import date
+
+    from apply import dashboard
+    from apply.accounts_tab import AccountsTab
+    from apply.keychain import InMemoryKeychain
+    from apply.tracker import EmployerAccount, InMemoryTracker
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    asml = EmployerAccount("ASML", "asml.wd3.myworkdayjobs.com", "lisul@example.com", date(2026, 11, 2))
+    keychain = InMemoryKeychain({asml.site: "Fake-Made-Pw-7x!Q"})  # a made-up password in a fake keychain
+    listed = InMemoryTracker()
+    listed.add_employer_account(asml)
+    errors = []
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        tab = AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account)
+        bridge = Bridge(board, WorkIt(workit.LIVE), accounts=tab)
+
+        def call(name, args):
+            if name in ("request", "accounts", "account_password", "change_password", "change_email", "add_account"):
+                return getattr(bridge, name)(*args)
+            return NOTHING.get(name, {})
+
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", call)
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        rail(page, "Auto Apply").click(timeout=5000)
+        page.get_by_role("tab", name="Job-Site Accounts").click(timeout=5000)
+        row = page.get_by_role("row", name=re.compile("ASML"))
+        row.wait_for(timeout=5000)
+        assert page.get_by_label("Email for asml.wd3.myworkdayjobs.com").inner_text() == "lisul@example.com"
+        assert "Fake-Made-Pw-7x!Q" not in page.content()
+        # Copy reads the password and copies it, and the page still holds none of it.
+        row.get_by_role("button", name="Copy password").click()
+        page.wait_for_selector("text=Copied the password for ASML.", timeout=5000)
+        assert "Fake-Made-Pw-7x!Q" not in page.content()
+        # A press of the dots shows it, as the eye does; the eye then hides it.
+        row.get_by_role("button", name="Password for asml.wd3.myworkdayjobs.com, hidden: show it").click()
+        page.wait_for_selector("text=Fake-Made-Pw-7x!Q", timeout=5000)
+        row.get_by_role("button", name="Hide password").click()
+        assert "Fake-Made-Pw-7x!Q" not in page.inner_text("main")
+        row.get_by_role("button", name="Show password").click()
+        page.wait_for_selector("text=Fake-Made-Pw-7x!Q", timeout=5000)
+        # Edit: the password Apply has now is refused, and the form stays open with why (AccountsTab.change).
+        row.get_by_role("button", name="Edit").click()
+        assert "Fake-Made-Pw-7x!Q" not in page.inner_text("main")
+        password = page.get_by_label("Your password for asml.wd3.myworkdayjobs.com")
+        password.fill("Fake-Made-Pw-7x!Q")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("[role=alert] >> text=That is the password Apply has now", timeout=5000)
+        page.get_by_label("Your email for asml.wd3.myworkdayjobs.com").fill("lisul.old@example.com")
+        password.fill("site's own pw")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("text=with this password from now on", timeout=5000)
+        page.wait_for_function("document.querySelector('[aria-label=\"Email for asml.wd3.myworkdayjobs.com\"]')"
+                               ".innerText === 'lisul.old@example.com'", timeout=5000)
+        # Add Account lists one the student has already, from a link to a job on its site.
+        page.get_by_role("button", name="Add Account").click()
+        page.get_by_label("Link to a job on the site").fill("https://kla.wd1.myworkdayjobs.com/en-US/Careers/job/X_R1")
+        page.get_by_label("Email on the site").fill("kla@example.com")
+        page.get_by_label("Password on the site").fill("Fake-Kla-Pw-3x!")
+        page.get_by_role("button", name="Add", exact=True).click()
+        page.wait_for_selector("text=kla@example.com", timeout=5000)
+        assert page.get_by_label("Email for kla.wd1.myworkdayjobs.com").inner_text() == "kla@example.com"
+        browser.close()
+    assert keychain.password(asml.site) == "site's own pw"
+    assert keychain.password("kla.wd1.myworkdayjobs.com") == "Fake-Kla-Pw-3x!"
+    assert [(a.site, a.login) for a in listed.employer_accounts()] == [
+        (asml.site, "lisul.old@example.com"), ("kla.wd1.myworkdayjobs.com", "kla@example.com")]
+    assert errors == []
+
 def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkeypatch, tmp_path):
     """Fault: the rail's Mode shows another level than the one kept or than Settings' (a change in one left the other
     as it was), a level in its menu has no card that says what it does, or the bar runs past the smallest window."""

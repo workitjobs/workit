@@ -860,6 +860,11 @@ for a student, not from `dashboard_page.py`.
   Apply. The tabs are the frame (`AutoApply`); the to-do page under the
   Queue (`Home`) draws no tabs and has "Back to Queue", as the website's
   Written Answers is a page under its Queue with its own Back.
+  A third tab is the window's own: **Job-Site Accounts** (2026-12-09,
+  the user's call; `src/job-site-accounts.tsx`), each job-site account's
+  site, email and password as a table, with Show, Copy and Edit
+  (`docs/sign-in.md`). It shows where the bridge has `accounts`, and has
+  no page on the website: the passwords are only on this Mac.
 - **The Queue tab holds every job once, in two views of the same jobs**
   (the user's call, after weighing the website's table against KAN-957's
   live board: the app does more than the website, so neither replaced the

@@ -14,6 +14,7 @@ import { AnswersPage } from "./answers.tsx";
 import type { App as AppMethods, Bridge, Usage } from "./bridge.ts";
 import { TodoCard, FocusFollows } from "./cards.tsx";
 import { Find } from "./find.tsx";
+import { JobSiteAccounts } from "./job-site-accounts.tsx";
 import { LiveForm } from "./live.tsx";
 import { AutoApply, Queue } from "./progress.tsx";
 import { Report } from "./report.tsx";
@@ -26,18 +27,18 @@ import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, fin
 
 type Fail = (message: string) => void;
 // The window's pages: Jobs (find), Auto Apply (its Queue tab, `progress`, and its Application Info tab, `answers`, with
-// the to-do page, `home`, under the Queue) and Tracker (`applied`); then To-dos for a developer, and Settings from the
-// account menu. `site`: the website's own page in the page area (D36), in a web view of its own (apply/site_view.py).
-type Page = "home" | "progress" | "applied" | "find" | "answers" | "todos" | "settings" | "site";
+// the to-do page, `home`, under the Queue, and its Job-Site Accounts tab, `accounts`) and Tracker (`applied`); then
+// To-dos for a developer, and Settings from the account menu. `site`: the website's own page in the page area (D36), in a web view of its own (apply/site_view.py).
+type Page = "home" | "progress" | "applied" | "find" | "answers" | "accounts" | "todos" | "settings" | "site";
 // Each page as the website's address for it, which lights its row on the shared rail (KAN-944, D36). Settings lights
 // none, as the website's Settings, a dialog over the page, lights none.
-const PATH: Record<Exclude<Page, "site">, string> = { find: "/jobs", progress: "/auto-apply", answers: "/auto-apply/info", home: "/auto-apply/to-do", applied: "/applications", todos: "/todos", settings: "/settings" };
+const PATH: Record<Exclude<Page, "site">, string> = { find: "/jobs", progress: "/auto-apply", answers: "/auto-apply/info", accounts: "/auto-apply/accounts", home: "/auto-apply/to-do", applied: "/applications", todos: "/todos", settings: "/settings" };
 // The website's moves that go to a page the window draws itself: Auto Apply's Queue, which acts on this Mac (D36). Every
 // other page of the website's, Application Info under it too, stays the website's.
 const OWN_PAGES = ["/auto-apply"];
 // The bar's title, as the website's (its (seeker)/bar-title.tsx): the section's name, the page's h1 on a section's own
 // page and a plain line over a page that has its own h1 (the to-do page, Tracker's Applied, Settings, To-dos).
-const TITLE: Record<Exclude<Page, "site">, [string, boolean]> = { find: ["Jobs", true], progress: ["Auto Apply", true], answers: ["Auto Apply", true], home: ["Auto Apply", false], applied: ["Tracker", false], todos: ["To-dos", false], settings: ["Settings", false] };
+const TITLE: Record<Exclude<Page, "site">, [string, boolean]> = { find: ["Jobs", true], progress: ["Auto Apply", true], answers: ["Auto Apply", true], accounts: ["Auto Apply", true], home: ["Auto Apply", false], applied: ["Tracker", false], todos: ["To-dos", false], settings: ["Settings", false] };
 // A menu, popover or dialog of the window's own: open, it covers part of the page area, so the window's page goes over
 // the website's till it closes (Bridge.cover_site). Not a toast: raised, the page would take every press on the
 // website for the toast's 5 seconds.
@@ -297,10 +298,16 @@ export function App({ bridge }: { bridge: Bridge }) {
                   {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
                 </p>
               )}
-              {page === "answers" || page === "progress" || (page === "find" && !finds) ? (
-                <AutoApply tab={page === "answers" ? "info" : "queue"} setTab={(tab) => (tab === "info" ? go("/auto-apply/info") : setPage("progress"))}>
+              {page === "answers" || page === "progress" || (page === "accounts" && app.accounts) || (page === "find" && !finds) ? (
+                <AutoApply
+                  tab={page === "answers" ? "info" : page === "accounts" ? "accounts" : "queue"}
+                  setTab={(tab) => (tab === "info" ? go("/auto-apply/info") : setPage(tab === "accounts" ? "accounts" : "progress"))}
+                  accounts={!!app.accounts}
+                >
                   {page === "answers" ? (
                     <AnswersPage bridge={bridge} />
+                  ) : page === "accounts" ? (
+                    <JobSiteAccounts app={app} />
                   ) : (
                     <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage, v)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
                   )}

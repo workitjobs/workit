@@ -524,6 +524,18 @@ never a broken call.
   site's front page, which is blank on Workday (`caci.wd1.myworkdayjobs.com/`
   and the shared `wd5.myworkdaysite.com/`, checked that day). The section
   only shows and saves passwords. The developer's Apply window keeps Open.
+- **The Job-Site Accounts tab** (2026-12-09, the user's call;
+  `window/src/job-site-accounts.tsx`): Auto Apply's third tab, the
+  accounts as a table of key and value: the site (its company over the
+  tenant), the email, the password as dots. A press of the dots shows
+  it, as the eye does. Copy reads the password and copies it without
+  showing it, and shows it only when the copy is refused, so the student
+  can copy it by hand: the page holds a password only after a press.
+  Edit opens the email and a new password under the row; it sends only
+  what changed (`change_email`, then `change_password`), and an email
+  saved before a refused password is not sent again on the next Save,
+  since the bridge refuses the email Apply has now. Add Account is the
+  Add form below.
 - **Show password, then Copy.** Copy shows only beside a shown password,
   and copies it inside that press (`copyText`: the page is no secure page,
   so it has no `navigator.clipboard`). A shown password always shows with
