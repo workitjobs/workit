@@ -93,8 +93,9 @@ export function Now({ status, usage }: { status: Status; usage: AiUsage }) {
               },
               { label: "Feature Uses", value: count(totals.uses), Icon: SparkleIcon },
               {
-                label: "Model Route Tokens",
+                label: "Mac App AI",
                 value: compact(totals.studentTokens + totals.developerTokens),
+                unit: "tokens",
                 Icon: CoinsIcon,
               },
               {
@@ -108,7 +109,7 @@ export function Now({ status, usage }: { status: Status; usage: AiUsage }) {
       facts={[
         { label: "Daily Pool", value: `${count(usage.daily_pool)} uses`, Icon: UsersThreeIcon },
         {
-          label: "Model Route Cap",
+          label: "Mac App AI Cap",
           value: `${count(usage.model_route.cap)} tokens a student`,
           Icon: UserIcon,
         },
@@ -153,7 +154,7 @@ export function UsesPerDay({
       values={totals}
       says={(_, date) =>
         (features.get(date) ?? [])
-          .map((f) => `${count(f.uses)} ${featureName(f.feature)}`)
+          .map((f) => `${featureName(f.feature)} (${count(f.uses)})`)
           .join(", ")
       }
       caption={`${count(all)} feature uses`}

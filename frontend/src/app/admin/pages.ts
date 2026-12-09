@@ -53,7 +53,7 @@ export const AI_USAGE_SECTIONS = {
   usesPerDay: { id: "uses-per-day", label: "Feature Uses per Day" },
   pools: { id: "pools-today", label: "Pools Today" },
   features: { id: "features", label: "Features" },
-  tokensPerDay: { id: "tokens-per-day", label: "Model Route Tokens per Day" },
+  tokensPerDay: { id: "tokens-per-day", label: "Mac App AI Tokens per Day" },
   accounts: { id: "accounts", label: "Accounts" },
 } as const satisfies Record<string, AdminSection>;
 

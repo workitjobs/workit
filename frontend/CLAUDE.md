@@ -5218,18 +5218,27 @@ cut from a longer period's answer, as Scrape Health cuts its days).
 KAN-439) is the same kind of page, from `GET /admin/ai-usage` under the
 same `WORKIT_ADMINS` gate (403 → the 404). Its question is whether students
 can still use AI today: red when a feature's daily pool is used up, amber
-when a pool is at 80% (`NEAR`) or a student reached the Model route's
-daily token cap, green otherwise (`statusOf` in `lib/ai-usage.ts`, its
+when a pool is at 80% (`NEAR`) or a student reached the Mac App AI cap
+(the Model route's daily tokens), green otherwise (`statusOf` in `lib/ai-usage.ts`, its
 pure half with the feature names and the sums; `node --test`). Its read is
 `getAiUsage` in `fill-report-queries.ts`, and `ai-usage/` holds the page,
 `view.tsx`, `parts.tsx` and the client accounts table. **It shows only the
 features a student can reach** (`REACHABLE` and `reachableOnly`, 2026-12-09,
 the user's call): the API counts all five, but Scout, the Editor Assistant
 and Intake are behind Scout's switches (`components/scout/live.ts`, read
-there, so a feature comes back when its switch turns on) and Keyword Match
-has no caller on main, so four rows could only ever show 0. Today the
-feature cards hold AI Reading alone. The status reads the same cut, so a
-hidden feature never turns the page red. **At the Cap Today
+there, so a feature comes back when its switch turns on) and Job Posting
+Keywords' route (the keyword match) has no caller on main, so four rows
+could only ever show 0. Today the feature cards hold Resume Upload alone.
+The status reads the same cut, so a hidden feature never turns the page
+red. **Each row is named for what a student does or what the AI makes**
+(`FEATURES`, the user's picks, 2026-12-09), since "AI Reading", "Keyword
+Match" and "Model Route Tokens" told an admin nothing: Resume Upload
+(it counts only the uploads the AI read, so an upload after the day's AI
+use, read by the rule-based parser alone, is not in it), Job Posting
+Keywords (one AI read of a posting serves every student; "keyword match"
+stays the glossary's name for the 12-of-18 count) and Mac App AI (the Model
+route's tokens; never "Auto Apply", which also means the Chrome extension,
+and that uses no AI). **At the Cap Today
 is not red**: a student at the cap is the cap working, not a failure. The
 API keeps feature uses 30 days and Model-route tokens 90, so in a longer
 period the two feature cards show the last 30 days and say so (`DayColumns`'

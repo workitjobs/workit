@@ -51,8 +51,8 @@ const usage = (over: Partial<AiUsage> = {}): AiUsage => ({
 });
 
 test("a feature's name is the glossary's, and an unknown one shows as its key", () => {
-  assert.equal(featureName("tailor"), "Keyword Match");
-  assert.equal(featureName("parsing"), "AI Reading");
+  assert.equal(featureName("tailor"), "Job Posting Keywords");
+  assert.equal(featureName("parsing"), "Resume Upload");
   assert.equal(featureName("summaries"), "summaries");
 });
 
@@ -75,7 +75,7 @@ test("a pool's share is its uses over its size, and a feature with no pool has n
 });
 
 test("the busiest pool is the most used share, not the most uses", () => {
-  // Intake's 40 of 300 is 13%; AI Reading's 9 of 100 is 9%; Keyword Match's 84 of 400 is 21%
+  // Intake's 40 of 300 is 13%; Resume Upload's 9 of 100 is 9%; Job Posting Keywords' 84 of 400 is 21%
   assert.equal(busiestPool(usage().features)?.feature, "tailor");
   assert.equal(
     busiestPool([feature({ today: 100 }), feature({ feature: "parsing", pool: 100, today: 60 })])
@@ -156,7 +156,7 @@ test("a used-up pool is red and names the feature", () => {
   assert.equal(status.level, "red");
   assert.equal(
     status.reason,
-    "No student can use Keyword Match and AI Reading until midnight UTC.",
+    "No student can use Job Posting Keywords and Resume Upload until midnight UTC.",
   );
 });
 
@@ -167,26 +167,29 @@ test("a feature with no pool is never used up", () => {
 test("a pool at 80% or more is amber", () => {
   const one = statusOf(usage({ features: [feature({ today: 336 })] }));
   assert.equal(one.level, "amber");
-  assert.equal(one.reason, "Keyword Match has used 84% of its pool today.");
+  assert.equal(one.reason, "Job Posting Keywords has used 84% of its pool today.");
   const two = statusOf(
     usage({
       features: [feature({ today: 320 }), feature({ feature: "intake", pool: 300, today: 299 })],
     }),
   );
-  assert.equal(two.reason, "Keyword Match and Intake have used 80% or more of their pools today.");
+  assert.equal(
+    two.reason,
+    "Job Posting Keywords and Intake have used 80% or more of their pools today.",
+  );
   assert.equal(statusOf(usage({ features: [feature({ today: 319 })] })).level, "green");
 });
 
-test("a student at the Model route's cap is amber, said with the pools'", () => {
+test("a student at the Mac App AI cap is amber, said with the pools'", () => {
   const route = { ...usage().model_route, at_cap_today: 2 };
   const status = statusOf(usage({ model_route: route, features: [feature({ today: 336 })] }));
   assert.equal(status.level, "amber");
   assert.equal(
     status.reason,
-    "Keyword Match has used 84% of its pool today. 2 students reached the Model route's daily cap today.",
+    "Job Posting Keywords has used 84% of its pool today. 2 students reached the Mac App AI cap today.",
   );
   const one = statusOf(usage({ model_route: { ...route, at_cap_today: 1 } }));
-  assert.equal(one.reason, "1 student reached the Model route's daily cap today.");
+  assert.equal(one.reason, "1 student reached the Mac App AI cap today.");
 });
 
 const HIDDEN = { scout: false, intake: false, tailor: false, parsing: true, assistant: false };

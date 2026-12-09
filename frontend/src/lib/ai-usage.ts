@@ -51,14 +51,20 @@ export type AiUsage = {
 };
 
 /**
- * What each feature is called on the page (GLOSSARY.md's words). `tailor`
- * counts Keyword Match only: Tailor's own runs are not counted (KAN-319).
+ * What each feature is called on the page: the user's picks (2026-12-09),
+ * each naming what a student does or what the AI makes. `parsing` is
+ * Resume Upload, but counts only the uploads the AI read: one after the
+ * day's AI use is read by the rule-based parser and is not in it. `tailor`
+ * is Job Posting Keywords: it counts a posting's keywords read by the AI
+ * (one read serves every student); Tailor's own runs are not counted
+ * (KAN-319). "Keyword match" stays the glossary's name for the 12-of-18
+ * count that plain code makes from them.
  */
 const FEATURES: Record<string, string> = {
   scout: "Scout",
   intake: "Intake",
-  tailor: "Keyword Match",
-  parsing: "AI Reading",
+  tailor: "Job Posting Keywords",
+  parsing: "Resume Upload",
   assistant: "Editor Assistant",
 };
 
@@ -72,12 +78,12 @@ const FEATURES: Record<string, string> = {
  * - Scout and the Editor Assistant: `ASK_SCOUT_LIVE` (the assistant lives in
  *   Scout's panel and is off with it).
  * - Intake: `FILL_WITH_SCOUT_LIVE`.
- * - Keyword Match: no switch. Only `GET .../built-resumes/{rid}/keyword-match`
+ * - Job Posting Keywords: no switch. Only `GET .../built-resumes/{rid}/keyword-match`
  *   counts it, and no screen on main calls that route; the Tailor screen's
  *   match counts nothing (KAN-319). KAN-939's Report calls it, on its own
  *   branch: set `tailor` to true when that merges. When KAN-319's counting
  *   returns, `tailor` counts Tailor runs too: name it Tailor below then.
- * - AI Reading: every upload reads with the AI first (ADR 0007).
+ * - Resume Upload: every upload reads with the AI first (ADR 0007).
  */
 export const REACHABLE: Record<string, boolean> = {
   scout: ASK_SCOUT_LIVE,
@@ -205,8 +211,8 @@ const percent = (share: number) => `${Math.round(share * 100)}%`;
  * - RED when a feature's pool is used up today: no student can use that
  *   feature until midnight UTC, whatever their own cap says.
  * - AMBER when a pool is at `NEAR` or more, or a student (developers aside)
- *   reached the Model route's daily cap: that student's WorkIt Auto Apply
- *   answers no more until midnight UTC.
+ *   reached the Mac App AI cap (the Model route's): that student's WorkIt
+ *   Auto Apply answers no more until midnight UTC.
  * - GREEN otherwise.
  */
 export function statusOf(usage: AiUsage): Status {
@@ -235,7 +241,7 @@ export function statusOf(usage: AiUsage): Status {
   const atCap = usage.model_route.at_cap_today;
   if (atCap > 0) {
     reasons.push(
-      `${atCap} ${atCap === 1 ? "student" : "students"} reached the Model route's daily cap today.`,
+      `${atCap} ${atCap === 1 ? "student" : "students"} reached the Mac App AI cap today.`,
     );
   }
   if (reasons.length > 0) {

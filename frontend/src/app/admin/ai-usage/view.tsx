@@ -22,7 +22,7 @@ import { Features, Now, Pools, TokensPerDay, UsesPerDay } from "./parts";
  * are kept 90, the longest period.
  *
  * Only the features a student can reach show (`reachableOnly`, by Scout's
- * switches): today that is AI Reading alone. The status reads the same cut,
+ * switches): today that is Resume Upload alone. The status reads the same cut,
  * so a hidden feature never turns the page red.
  */
 export function AiUsageView({ usage: answer, window }: { usage: AiUsage; window: Window }) {
