@@ -134,7 +134,7 @@ def test_a_first_launch_with_no_profile_and_no_sample_opens(tmp_path, monkeypatc
     monkeypatch.setattr("apply.home.fill_from_sample", lambda: pytest.fail("Test Person copied"))
     monkeypatch.setattr(student, "AnswerBank", lambda *_: AnswerBank())
     opened = []
-    monkeypatch.setattr(student.app_window, "run", lambda board, start: opened.append(start))
+    monkeypatch.setattr(student.app_window, "run", lambda board, start, **_: opened.append(start))  # and its accounts tab
 
     student.app()
 

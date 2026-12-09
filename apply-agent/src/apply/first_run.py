@@ -14,7 +14,7 @@ Chrome and the seed are looked at again at each launch; the Screen Recording ask
 (app_window.sign_in_page). Nor is the Safety level (apply.safety): it is balanced until Settings changes it.
 
 `remove_all_data` is Settings' Remove All My Data (D25), in the Student build only: with the data folder, it removes
-the job-site passwords the Tracker's Employer accounts name.
+the secrets file's key from the keychain.
 """
 
 import json
@@ -28,8 +28,7 @@ import psutil
 
 from apply import build, chrome_finder, safety
 from apply.home import CODE, HOME
-from apply.keychain import CHOSEN, SystemKeychain
-from apply.tracker import ACCOUNT_LIST, TRACKER, FileTracker, accounts_in
+from apply.keychain import KEY, SECRETS, SecretsFile
 from apply.workit import QUEUE, Stage, WaitingWrites, waiting_writes
 
 STATE = safety.STATE
@@ -166,20 +165,24 @@ def _own_policies() -> dict:
 UNSENT = "These applications you submitted never reached your Applications Tracker"
 
 
-def remove_all_data(forget: Callable[[], None], home: Path = HOME, keychain=None, client=None) -> str:
-    """Settings' Remove All My Data (D25): the app's login (`forget`, its keychain item), each job-site account's
-    password Apply made and their list (the keychain's apply-ats items, W11), the password chosen for new accounts,
-    and its whole data folder, which holds the Worker profiles, the seed, any open form's working files and the
-    writes waiting for WorkIt. Those are sent first, while the student is signed in (`client`); a submit WorkIt still
-    can't take is named, since nothing else would remember it was sent.
+def remove_all_data(forget: Callable[[], None], home: Path = HOME, secrets: SecretsFile | None = None,
+                    client=None) -> str:
+    """Settings' Remove All My Data (D25): the app's login (`forget`: its session ends at WorkIt), the secrets file and
+    its key in the keychain (KAN-1005: the WorkIt sign-in, each job-site account's password and their list, the
+    password chosen for new accounts), and its whole data folder, which holds the Worker profiles, the seed, any open
+    form's working files and the writes waiting for WorkIt. Those are sent first, while the student is signed in
+    (`client`); a submit WorkIt still can't take is named, since nothing else would remember it was sent.
     Only the Student build, whose data folder is its own (home.APP_FOLDER): a Developer checkout's is the developer's."""
     if not build.STUDENT:
         return f"Only WorkIt Auto Apply removes its data. This checkout's data folder is yours: {home}"
     unsent = _send_waiting(home / QUEUE.name, client)
     forget()
-    kept = _forget_passwords(home / TRACKER.name, keychain or SystemKeychain())
+    try:
+        (secrets or SecretsFile(home / SECRETS.name)).remove()
+        stay = ""
+    except RuntimeError:  # a locked keychain, access denied: the file goes with the folder, so the key opens nothing
+        stay = f" Your computer's keychain still holds the item {KEY}, which opens nothing now: you may delete it."
     shutil.rmtree(home, ignore_errors=True)
-    stay = f" These job-site passwords stay in your Keychain, under apply-ats: {', '.join(kept)}." if kept else ""
     if unsent:
         return (f"Removed.{stay} {UNSENT}: {'; '.join(unsent)}. Mark each one applied on WorkIt, then quit WorkIt "
                 "Auto Apply. Your WorkIt account stays.")
@@ -202,26 +205,6 @@ def _send_waiting(queue: Path, client=None) -> list[str]:
         return [f"{w.company}, {w.title}" for w in waiting_writes(queue) if w.stage == Stage.APPLIED]
     except Exception:
         return ["any (the queue of writes for WorkIt would not read)"]
-
-
-def _forget_passwords(older: Path, keychain) -> list[str]:
-    """Forget each job-site account's password the keychain's list names (and an older version's tracker.json,
-    still there), the list itself and the password chosen for new accounts: the sites whose item stayed."""
-    try:
-        accounts = accounts_in(keychain) + (FileTracker(older).employer_accounts() if older.is_file() else [])
-    except Exception:  # a list that won't read names no site: say so rather than leave them unsaid
-        return ["every job site's (the list of them would not read)"]
-    kept = []
-    for site in dict.fromkeys([*(account.site for account in accounts), CHOSEN]):
-        try:
-            keychain.forget(site)
-        except RuntimeError:  # a locked keychain, access denied
-            kept.append(site)
-    try:
-        keychain.forget(ACCOUNT_LIST)
-    except RuntimeError:
-        pass  # the list holds no password: a site's own item is what the student needs to hear about
-    return kept
 
 
 def screen_allowed() -> bool | None:

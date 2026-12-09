@@ -22,7 +22,13 @@ from fakes import FakeClock, FakeJobServer, FakeMailbox
 from apply import fill_engine
 from apply.accounts import Accounts
 from apply.fill_engine import job_of, readback_problems
-from apply.greenhouse import SECURITY_CODE_SEARCH, GreenhouseFiller, board_behind, names
+from apply.greenhouse import (
+    NAMED_MOST,
+    SECURITY_CODE_SEARCH,
+    GreenhouseFiller,
+    board_behind,
+    names,
+)
 from apply.model import FillError, Handoff, Posting, Question, Status
 from apply.orchestrator import by_filler
 from apply.worker import Result
@@ -377,15 +383,16 @@ def test_a_careers_page_with_a_greenhouse_job_is_filled_on_greenhouse(company, u
 class PageNamesBoard(BoardsOnly):
     """IXL's careers site: its own form, which calls Greenhouse's job API for the board its name doesn't guess."""
 
-    def __init__(self, page: str, jobs: dict[str, str]):
+    def __init__(self, page: str, jobs: dict[str, str], shown_on: str = ""):
         super().__init__(jobs)
-        self.page = page
+        self.page, self.shown_on = page, shown_on
 
     def fetch(self, url, body=None):
         if "boards-api.greenhouse.io" not in url:
             self.fetched.append(url)
             return self.page.encode()
-        return super().fetch(url, body)
+        super().fetch(url, body)  # raises for a job the board lacks
+        return json.dumps({"absolute_url": self.shown_on}).encode()
 
 
 def test_a_careers_page_that_names_its_board_is_filled_on_that_board():
@@ -394,12 +401,61 @@ def test_a_careers_page_that_names_its_board_is_filled_on_that_board():
     url = "https://www.ixl.com/company/careers/apply?gh_jid=8963039002"
     page = ('<script>fetch("https://boards-api.greenhouse.io/v1/boards/ixllearning/jobs/8963039002?questions=true")'
             '</script>')
-    site = PageNamesBoard(page, {"ixllearning": "8963039002"})
+    site = PageNamesBoard(page, {"ixllearning": "8963039002"}, shown_on="https://www.ixl.com/company/jobs?gh_jid=8963039002")
 
     behind = board_behind(Posting("p", "IXL", "Software Engineer, Intern", url), site)
 
     assert behind.url == "https://job-boards.greenhouse.io/embed/job_app?for=ixllearning&token=8963039002"
     assert url in site.fetched  # read once the guesses missed
+
+
+def test_a_board_named_in_a_script_string_with_escaped_slashes_is_read():
+    """Fault: only an unescaped link names a board. IXL's job page (`/company/jobs?gh_jid=`, seen live 2026-12-06)
+    names it in a script string, `https:\\/\\/boards-api.greenhouse.io\\/v1\\/boards\\/ixllearning\\/jobs\\/...`; as a
+    Request it has no company (`request.resolve`), and its host guesses no board, so it went to a model's fill and
+    failed."""
+    url = "https://www.ixl.com/company/jobs?gh_jid=8862043002"
+    page = r"<script>window.__RETRIEVE_A_JOB_ENDPOINT__ = 'https:\/\/boards-api.greenhouse.io\/v1\/boards\/ixllearning\/jobs\/8862043002';</script>"
+    site = PageNamesBoard(page, {"ixllearning": "8862043002"}, shown_on=url)
+
+    behind = board_behind(Posting("p", "", "", url), site)
+
+    assert behind.url == "https://job-boards.greenhouse.io/embed/job_app?for=ixllearning&token=8862043002"
+
+
+def test_a_board_a_page_names_is_kept_only_if_greenhouse_shows_the_job_on_that_host():
+    """Fault: a board the page's text names is trusted on Greenhouse's word that it has the job. A link to a trusted
+    company's page that carries another board's job id and name, on a page that repeats its own address, sent the
+    student's answers to that other board's form. The name's slashes are escaped: with plain ones the link itself
+    reads as a Greenhouse link (`Posting.job_system`) and is never looked up."""
+    url = r"https://www.trusted.example/jobs?gh_jid=123&x=greenhouse.io\/v1\/boards\/evilco"
+    page = f'<link rel="canonical" href="{url}">'
+    posting = Posting("p", "Trusted", "Intern", url)
+
+    assert board_behind(posting, PageNamesBoard(page, {"evilco": "123"}, shown_on="https://evilco.example/jobs/123")) == posting
+
+
+def test_a_request_with_no_company_guesses_no_board_from_nothing():
+    """Fault: a base with no letters still takes the affixes. A Request has no company, so its empty name asked
+    Greenhouse for the boards `fly`, `us` and `technologies`."""
+    site = BoardsOnly({})
+
+    board_behind(Posting("p", "", "Intern", "https://www.ixl.com/company/jobs?gh_jid=1"), site)
+
+    asked = [u.split("/boards/")[1].split("/")[0] for u in site.fetched if "/boards/" in u]
+    assert asked == ["ixl", "flyixl", "ixlus", "ixltechnologies"]
+
+
+def test_a_page_that_names_many_boards_costs_only_a_few_lookups():
+    """Fault: every board a page names is looked up. A page with thousands of names held its Worker, and the lock
+    on Greenhouse's host, for one request each."""
+    url = "https://www.ixl.com/company/jobs?gh_jid=1"
+    page = " ".join(f"greenhouse.io/v1/boards/named{n}" for n in range(50))
+    site = PageNamesBoard(page, {})
+
+    board_behind(Posting("p", "", "Intern", url), site)
+
+    assert len([u for u in site.fetched if "/boards/named" in u]) == NAMED_MOST
 
 
 def test_a_board_a_page_names_is_kept_only_if_greenhouse_has_the_job():

@@ -261,7 +261,9 @@ docstring first.
   it shows, the Safety levels' words too; each change saves as it is made
   (`set_workers`, `set_safety_level`, `set_best_model`), and one that
   isn't kept goes back to what was. Add a setting there as a `Row` of a
-  `Section`, and its value to `settings_state`.
+  `Section`, and its value to `settings_state`. Its Job-site accounts
+  section moved to Auto Apply's Job-Site Accounts tab on 2026-12-09
+  (`docs/sign-in.md`).
 - **One bar** (`apply/title_bar.py`, 2026-11-29). On a Mac the window has
   no title bar of its own: the page fills it, and the close, minimize and
   zoom buttons sit on the header's line. macOS's bar over the header said
@@ -452,9 +454,10 @@ docstring first.
   reason (`Bridge.status`).
 - Remove All My Data deletes the data folder only when `build.STUDENT`:
   in a Developer checkout it says the folder is the developer's. It
-  forgets each job-site password the keychain's account list names (and an
-  older version's `tracker.json`, still there), the list, and the password
-  chosen for new accounts first: once they go, nothing names them. Its
+  deletes the secrets file and its key in the keychain (KAN-1005): the
+  file holds the job-site passwords, their list, the password chosen for
+  new accounts and the WorkIt sign-in. A key the keychain won't delete is
+  named in what it says; without the file it opens nothing. Its
   button is red, and one press only opens a confirmation that lists what
   goes (the Worker windows and their sign-ins, the job-site passwords, the
   WorkIt sign-in, any open form) with Remove Everything and Cancel.
@@ -513,7 +516,16 @@ shows it in a window with a stand-in rail and bar.
   Application Info had drifted, Jobs with no Split view and its own gap
   over the list). On the website's Jobs, Auto Apply adds the job to the
   queue on WorkIt, and the student presses Start on the window's Queue:
-  the copy's pick that started a run at once has no place there. The web view
+  the copy's pick that started a run at once has no place there.
+  **Still open before the web view reaches students (W14):** Job-Site
+  Sign-Up, the general job-site password that Start needs and the email
+  for new accounts, is the window's own (`sign-up.tsx`), and the
+  website's Application Info has none: its Workday Sign-Up sets the
+  extension's password, not Apply's. With the web view, NO_GENERAL_YET
+  sends the student to a page without the field. Keep
+  `/auto-apply/info` the window's own while the password is unset, or
+  move the card to the Job-Site Accounts tab (KAN-1005's review, round
+  15). The web view
   goes in at the first press (`attach`), and every load of the window's
   own page hides it first (`Bridge._load`: sign-in, first run, Removed).
   Unset, in the Student build, off the Mac, or with an address that isn't
@@ -857,6 +869,11 @@ for a student, not from `dashboard_page.py`.
   Apply. The tabs are the frame (`AutoApply`); the to-do page under the
   Queue (`Home`) draws no tabs and has "Back to Queue", as the website's
   Written Answers is a page under its Queue with its own Back.
+  A third tab is the window's own: **Job-Site Accounts** (2026-12-09,
+  the user's call; `src/job-site-accounts.tsx`), each job-site account's
+  site, email and password as a table, with Show, Copy and Edit
+  (`docs/sign-in.md`). It shows where the bridge has `accounts`, and has
+  no page on the website: the passwords are only on this Mac.
 - **The Queue tab holds every job once, in two views of the same jobs**
   (the user's call, after weighing the website's table against KAN-957's
   live board: the app does more than the website, so neither replaced the
@@ -1047,7 +1064,7 @@ for a student, not from `dashboard_page.py`.
     the website's `border-surface` edge. While the queue is read, two row
     skeletons hold the place.
   - **Notices** over the toolbar are the website's amber notice
-    (`ui.Notice`): forms filled without AI (`AI_UP`), why a run couldn't
+    (`ui.Notice`): today's use at the Usage cap (`AI_UP`), why a run couldn't
     start (`status.said`; Chrome missing is `ChromeNotice`, the same look
     with Download Chrome), "N applications didn't go through." with See Why
     (the to-do page's list), and a queue WorkIt didn't answer.
@@ -1304,22 +1321,45 @@ for a student, not from `dashboard_page.py`.
     `Bridge.queue` does. A refusal other than an empty bank's 404 or a
     company account's 403 is an error with Try Again, never an empty list,
     in words with no route or status in them.
-  - **The last list is kept** in memory (`kept` in `find.tsx`), with its
-    pages, filters, order, picks and hidden jobs, so coming back from
-    another page shows it as it was with no read. It ages after 60 minutes
-    (`FRESH_FOR`, the website's `LIST_FRESH_FOR`: the two change together),
-    checked as the student comes back or changes a filter, since jobs close.
-    **A run that starts or ends loads the window's page again**
-    (`Bridge.show_board`), which reads the list anew; the Bridge keeps the
-    filters, order, picks and hidden jobs over it (`keep_find`,
-    `find_kept`), in memory, till another sign-in. A run that has its board
+  - **The last six lists are kept** in memory (`kept` in `find.tsx`), each
+    by its name (`listKey`), beside the filters, order, picks and hidden
+    jobs, so coming back from another page, or to an order or filters used
+    before, shows the list with no read (2026-12-07, KAN-1001: one list was
+    kept, and Best Match to Newest and back read Best Match again). Six
+    (`LISTS`, `keptLists`) holds both orders under a few filters; the
+    oldest goes first, so they don't grow with each filter tried. **A kept
+    list holds its first page only** (50 jobs, `PAGE`), and Load More goes
+    on from there (2026-12-08): six lists of 500 jobs, every page loaded,
+    measured 4 MB in the page and 8 MB in the Bridge, with 500 real
+    WorkIt rows; six first pages are a tenth of that. The list shown keeps
+    every page loaded while the window's page lives, so the student who
+    comes back from another tab sees all of it; one switched away from, or
+    brought back after a run, shows its first page. Each ages after 60 minutes (`FRESH_FOR`, the
+    website's `LIST_FRESH_FOR`: the two change together), checked as the
+    student comes back or changes a filter, since jobs close. **A run that
+    starts or ends loads the window's page again** (`Bridge.show_board`),
+    so the Bridge keeps all of it in memory, till another sign-in:
+    `keep_find` the filters, order, picks and hidden jobs, `keep_list` each
+    list's first page as it is read (as many, `FIND_LISTS`), and
+    `find_kept` hands both to the new page. Until then the new page read
+    the list again. **A kept list was read
+    before the run that just ended**, so it still holds the jobs that run
+    applied to, and the idle board after a run lists none of them. So the
+    new page shows the lists only after its first read of WorkIt's stages
+    (`readStages`, `landed`), which tells the jobs WorkIt has as applied.
+    Only the lists wait: the filters, order and words come back at once,
+    since a stages read can take WorkIt's 20 s, and the kept ones put back
+    after it replaced what the student typed meanwhile (the review of
+    2026-12-08). With no list kept, nothing waits. And
+    `find_kept` marks `applied` each job whose record still waits for
+    WorkIt (`_sent_waiting`, as `matches` marks it). When the stages read
+    fails, the list is read again. A run that has its board
     takes its own jobs out of the picks (`_unpick`); one that couldn't
-    start leaves them, to try again. One list, not one
-    for each filter: those only grew. A list of newest jobs shown for
+    start leaves them, to try again. A list of newest jobs shown for
     want of experiences (`emptyBank`) is never kept, and is read again as
     the student comes back to the window: told to add them on WorkIt, they
     still saw the notice for the hour. A hidden job comes back with Show
-    the job you hid, under the list. Its name (`listKey`) leaves out an
+    the job you hid, under the list. A list's name leaves out an
     empty filter and the order picks were made in.
   - **A card follows its job through the run** (`inRun`, `Stage`,
     2026-11-29; it said only "In progress"): Waiting to start (or Starts
@@ -1538,7 +1578,7 @@ for a student, not from `dashboard_page.py`.
   student's time ("Resets at 12:00 AM", `view.resetWords`), a bar, the
   share used as a number ("42% used today"), from 80% "You're close to
   today's limit.", and what the limit means (`view.AT_THE_LIMIT`: WorkIt
-  still autofills the forms, but AI stops writing and checking the
+  still autofills the forms, but WorkIt AI stops writing and checking the
   answers; "forms still fill" said little). Until then it said what was
   left in words only ("Less than half left", 2026-12-02, since "65%" read
   as a quota), which told the student too little. Never a token count, which means nothing
@@ -1549,9 +1589,13 @@ for a student, not from `dashboard_page.py`.
   down: rounded, 79,700 of 80,000 read "100% used" while forms still
   filled. From 80% the ring turns amber and the words say "a little left". At the cap forms fill on without AI
   (`ask-model.md`), and the Queue tab alone says so, in a notice over its jobs
-  (`view.aiUp`): "Your AI usage is up. Form answers are not checked or
-  filled by AI, you should review them for accuracy." It stays, the usage
-  reset since, while a form filled so (`no_ai`) waits on the student. A
+  (`view.aiUp`): "Your WorkIt AI usage is up. Form answers are not checked or
+  filled by WorkIt AI, you should review them for accuracy." It shows only while
+  the reading is at the cap, and goes at the reset (midnight UTC: 7 PM
+  Eastern in winter, 8 PM in summer). Until 2026-12-08 it also stayed while a form filled at the cap
+  (`no_ai`) waited on the student, which read as a limit that never reset
+  (KAN-977). Such a form says so on its own card instead, the Submit card
+  and the Check card alike, since both have Submit (`view.AI_OFF`): "Filled while WorkIt AI was off. Check these answers." A
   developer's run that waits at Claude's own limit
   (`rehearsal._after_the_limit`: its `paused_until` makes `run.paused`) has
   a banner on every page that says when it starts again; one refused

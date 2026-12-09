@@ -102,7 +102,7 @@ const content: FeatureContent = {
       // the Tracker keeps each application's sent resume); search, Type and
       // Company filters, Sort; the star marks the primary resume, which
       // Auto Apply attaches when no resume is tailored to that posting
-      // (auto-apply/architecture.md, `pick_resume`). This point replaced
+      // (backend/app/auto_apply/queries.py, `pick_resume`). This point replaced
       // "Too long? Fit it to one page", which moved into the editing point.
       icon: FoldersIcon,
       body: "One list for every resume. Each tailored one shows its job. Search, sort and star your main one.",

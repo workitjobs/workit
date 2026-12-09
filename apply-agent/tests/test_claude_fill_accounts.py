@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import pytest
 from fake_accounts_site import CODE, SEARCH, URL, FakeAccountsSite
-from fakes import FakeClaude
+from fakes import GENERAL, FakeClaude
 from test_employer_accounts import EMAIL, NOW, World
 from test_matches import feed_record
 from test_rehearse import adapters
@@ -135,6 +135,164 @@ def test_a_refused_password_is_a_handoff_and_that_password_is_never_tried_again(
     assert "Incorrect email or password" in rows[0].reason
     assert server.sign_ins == [(EMAIL, False)]  # one try, in all
     assert server.submissions == []
+
+
+def test_a_sign_in_refused_without_saying_the_password_is_wrong_is_tried_again_and_goes_on():
+    """Fault (round 3 of KAN-1005's review): a sign-in page that came back with no word of a wrong password (a slow
+    page, "Something went wrong") marked the site failed, so its right password was never tried again."""
+    world = World(InMemoryKeychain({SITE: "Kept-Pa55word!"}))
+
+    with FakeAccountsSite(world.mailbox, world.keychain, accounts={EMAIL: "Kept-Pa55word!"},
+                          refusals=["Something went wrong. Please try again."]) as server:
+        [row] = run(world, server, acme())
+
+    assert row.status == "submitted", row.reason
+    assert server.sign_ins == [(EMAIL, False), (EMAIL, True)]
+    assert not world.keychain.failed(SITE)
+
+
+@pytest.mark.parametrize("refusals, tries", [
+    ([f"Something went wrong (error {n})." for n in (1, 2, 3)], 3),
+    (["Your account is locked. Try again in 15 minutes."], 1),  # no more tries: each may lengthen the lock
+])
+def test_a_sign_in_still_refused_without_saying_the_password_is_wrong_keeps_it_for_the_next_run(refusals, tries):
+    """Fault (round 4 of KAN-1005's review): each Posting had tries of its own, so a run with many Postings at the
+    site sent many sign-ins, and a lock let the next Posting try at once."""
+    world = World(InMemoryKeychain({SITE: "Kept-Pa55word!"}))
+
+    with FakeAccountsSite(world.mailbox, world.keychain, accounts={EMAIL: "Kept-Pa55word!"},
+                          refusals=refusals) as server:
+        first, second = run(world, server, acme(1), acme(2))
+        later = {row.application_id: row for row in run(world, server, acme(3))}["acme-3"]
+
+    assert [first.status, second.status] == ["handoff", "handoff"]
+    assert all("Apply keeps it and tries it again in the next run" in row.reason for row in (first, second))
+    assert later.status == "submitted", later.reason
+    assert server.sign_ins == [(EMAIL, False)] * tries + [(EMAIL, True)]  # none from the second Posting
+    assert not world.keychain.failed(SITE)
+
+
+def test_an_account_made_before_the_profiles_email_changed_is_signed_in_to_with_its_own():
+    """Fault (round 4 of KAN-1005's review): Claude typed the profile's new email beside the account's password, and
+    the site's "Incorrect email or password" marked a right password failed for good."""
+    world = World(InMemoryKeychain({SITE: "Kept-Pa55word!"}))
+    world.tracker.add_employer_account(EmployerAccount("Acme", SITE, "old@school.edu", NOW.date()))
+
+    with FakeAccountsSite(world.mailbox, world.keychain, accounts={"old@school.edu": "Kept-Pa55word!"}) as server:
+        [row] = run(world, server, acme())
+
+    assert row.status == "submitted", row.reason
+    assert server.sign_ins == [("old@school.edu", True)]
+    assert not world.keychain.failed(SITE)
+
+
+class _StubBox:
+    def __init__(self, value: str = ""):
+        self.value = value
+        self.typed: list[str] = []
+
+    def is_visible(self):
+        return True
+
+    def input_value(self):
+        return self.value
+
+    def fill(self, value):
+        self.typed.append(value)
+
+
+class _StubPage:
+    """An account page with one box of each kind and no browser: AccountPages reads and types, a stub click counts."""
+
+    url = f"https://{SITE}/login"
+
+    def __init__(self, email: str = ""):
+        self.email, self.password = _StubBox(email), _StubBox()
+
+    def locator(self, selector):
+        boxes = [self.password] if selector == "input[type=password]" else [self.email]
+        return type("Boxes", (), {"all": lambda _: boxes})()
+
+    def wait_for_timeout(self, ms):
+        pass
+
+
+def _looks(monkeypatch, keychain, looks: list[dict], accounts_kwargs=None) -> tuple[int, str]:
+    """What Claude says at each look, in order: the sign-ins Apply sent and the Handoff, if any."""
+    from apply.accounts import Accounts, SignIns
+
+    sent = []
+
+    def click(self, page, button, site, guard, clicked):  # plain code's click: one form sent
+        sent.append(site)
+        self._clicked = clicked
+
+    monkeypatch.setattr(account_pages.AccountPages, "_click", click)
+    monkeypatch.setattr(captcha, "carried", lambda page: False)
+    accounts = Accounts(keychain, None, type("Clock", (), {"now": lambda _: NOW})(), EMAIL, "Acme",
+                        **{"run": SignIns(), **(accounts_kwargs or {})})
+    pages = account_pages.AccountPages(accounts, {})
+    try:
+        for said in looks:
+            pages.after(_StubPage(), {"account_button": "Sign In", **said}, None, None, URL)
+    except account_pages.Handoff as handoff:
+        return len(sent), str(handoff)
+    finally:
+        pages.release()  # the site's mail lock, which a sign-in holds until the next look
+    return len(sent), ""
+
+
+SIGN_IN = {"account_page": "sign_in"}
+WRONG = {"account_page": "sign_in", "account_error": "Incorrect email or password."}
+
+
+@pytest.mark.parametrize("looks, sent, said", [
+    # The site cleared its error as the form went and answered late: its words judge the one sign-in sent.
+    ([SIGN_IN, SIGN_IN, WRONG], 1, "won't try that password again"),
+    # A slow page that went on to the form: signed in, nothing counted.
+    ([SIGN_IN, SIGN_IN, {"account_page": "none"}], 1, ""),
+    # Words at once, still shown at the next look: never judged twice, so the next sign-in goes.
+    ([SIGN_IN, {**SIGN_IN, "account_error": "Something went wrong."}, {**SIGN_IN, "account_error": "Something went wrong."}],
+     2, ""),
+])
+def test_a_look_that_sees_no_words_yet_leaves_the_sign_in_to_the_next_look(monkeypatch, looks, sent, said):
+    """Fault (round 5 of KAN-1005's review): after a look with no words, the next look typed the password again
+    without reading the site's late "Incorrect email or password", so each wrong password cost two sign-ins."""
+    got, handoff = _looks(monkeypatch, InMemoryKeychain({SITE: "Old-Pa55word!"}), looks)
+
+    assert got == sent
+    assert (said in handoff) if said else not handoff, handoff
+
+
+@pytest.mark.parametrize("error", ["Email in use", "Password must be 8 to 12 characters"])
+def test_a_create_account_page_that_refuses_a_password_apply_had_keeps_it(monkeypatch, error):
+    """Fault (round 5 of KAN-1005's review): Claude read a listed site's page as a create-account page, Apply typed
+    the password it had there, and the site's refusal forgot that password, which no one else knows."""
+    from datetime import date
+
+    from apply.accounts import SignIns
+
+    keychain = InMemoryKeychain({SITE: "Kept-Pa55word!"})
+    listed = [EmployerAccount("Acme", SITE, "old@school.edu", date(2026, 9, 1))]
+    page = {"account_page": "sign_up", "account_button": "Create Account"}
+
+    got, handoff = _looks(monkeypatch, keychain, [page, {**page, "account_error": error}],
+                          {"run": SignIns(lambda: listed)})
+
+    assert keychain.password(SITE) == "Kept-Pa55word!"
+    assert got == 1 and f"Apply has an account at {SITE}" in handoff
+
+
+def test_a_new_account_the_site_says_exists_already_forgets_its_new_password(monkeypatch):
+    """Fault (round 6 of KAN-1005's review): the random password saved before Create Account stayed saved when the
+    site said the account exists already, so the next run signed in with it and marked the site failed."""
+    keychain = InMemoryKeychain(GENERAL)
+    page = {"account_page": "sign_up", "account_button": "Create Account"}
+
+    got, handoff = _looks(monkeypatch, keychain, [page, {**page, "account_error": "An account already exists"}])
+
+    assert keychain.password(SITE) is None
+    assert got == 1 and "already has an account" in handoff
 
 
 def test_an_account_lisul_made_himself_that_keychain_has_no_password_for_is_a_handoff():

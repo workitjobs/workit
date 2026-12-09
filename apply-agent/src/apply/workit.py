@@ -80,13 +80,13 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from apply import build, locks
 from apply.home import HOME
-from apply.keychain import WORKIT, SystemKeychain
+from apply.keychain import WORKIT, Secrets
 
 if TYPE_CHECKING:
     from apply.adapters import Keychain
 
-# The login's lock (`.lock` beside it), and the file the session was kept in before 2026-11-15; the session is in
-# the keychain now (WORKIT).
+# The login's lock (`.lock` beside it), and the file the session was kept in before 2026-11-15; the refresh token is
+# in the secrets file now (keychain.WORKIT).
 LOGIN = HOME / "workit-login.json"
 # Writes to the Applications Tracker that could not reach WorkIt yet.
 QUEUE = HOME / "workit-queue.json"
@@ -207,10 +207,10 @@ class Account:
 class WorkIt:
     def __init__(self, at: Site | None = None, login: Path = LOGIN, keychain: "Keychain | None" = None):
         """`login` names the lock beside it (`.lock`), and the session file Apply kept there before
-        2026-11-15, deleted at the next save. `keychain` holds the refresh token (the system's by default)."""
+        2026-11-15, deleted at the next save. `keychain` holds the refresh token (the secrets file by default)."""
         self.site = at or site()
         self.login = login
-        self.keychain = keychain or SystemKeychain(WORKIT)
+        self.keychain = keychain or Secrets(WORKIT)
         self._account: Account | None = None  # the signed-in account (`account`)
 
     def logged_in(self) -> bool:
@@ -504,9 +504,8 @@ class WorkIt:
             raise NotLoggedIn(str(error)) from None
 
     def _save(self, session: dict) -> None:
-        """The refresh token goes into the keychain, the access token stays in this process. Windows'
-        Credential Manager keeps at most 2,560 bytes an item, less than an access token can be, and an
-        access token kept nowhere can't be read from the disk."""
+        """The refresh token goes into the secrets file, the access token stays in this process: an access token
+        kept nowhere can't be read from the disk."""
         try:
             self.keychain.save(self.site.auth, session["refresh_token"])
         except RuntimeError as error:

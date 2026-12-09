@@ -102,7 +102,7 @@ builds it.
 | D3 | **The Fill engine is downloaded only, never shipped in the app.** Signed, encrypted, unlocked by a per-launch key, kept only in memory | A copy in the download is a copy for everyone; the app needs WorkIt to run anyway | W7 |
 | D4 | **The Worker extension goes on the Chrome Web Store, unlisted, from WorkIt's existing developer account.** Apply's page code and the Fill engine reach pages through the Debugger API, not `userScripts`; the guards and the fixed page functions are packaged in it, since only a content script reaches a pop-up (measured); it holds no engine. The spike passed and the store package is built (KAN-839, 2026-11-14); no copy goes up until the guards learn their per-run tokens another way (W6) | One click for the student; the store allows outside code only through the Debugger or User Scripts API, and User Scripts is only for the user's own code; the existing account costs no new fee and has a trust history | W6 |
 | D5 | **WorkIt builds the prompts** (2026-11-14; a thin proxy was decided 2026-11-13). The app sends each call's kind and its data; WorkIt builds the system prompt, the prompt and the schema (`backend/app/apply_prompts/`), runs the provider chain and counts tokens. The prompts and answering guides leave the app | A call that carried its own prompt and schema let anyone with an account use WorkIt as a free general model and send schemas that attack the server (W1). A prompt change ships with the merge that deploys the API | W1 |
-| D6 | **A free beta with a Usage cap of 80,000 tokens per student per day**, reset at midnight UTC, always shown in the app. WorkIt can change it without an app update (2026-11-14; it was 3,000,000 a month) | The free tiers limit WorkIt's one key a day, shared by every student and feature: Groq allows 200,000 tokens a day for each model, about 400,000 for our two, so about five students at full use fill it. A monthly cap let one student spend a whole day's share. 80,000 is about thirteen 6,000-token calls, about three forms with essays; on Groq's paid tier it costs under 2 cents a student a day. W13 checks the number | W1 |
+| D6 | **A free beta with a Usage cap of 80,000 tokens per student per day**, reset at midnight UTC, always shown in the app. WorkIt can change it without an app update (2026-11-14; it was 3,000,000 a month). The accounts on `DESKTOP_APP_DEVELOPERS` have no cap (KAN-1048, 2026-12-08): their tokens are counted and kept past the 90-day purge, and their app reads 0% used | The free tiers limit WorkIt's one key a day, shared by every student and feature: Groq allows 200,000 tokens a day for each model, about 400,000 for our two, so about five students at full use fill it. A monthly cap let one student spend a whole day's share. 80,000 is about thirteen 6,000-token calls, about three forms with essays; on Groq's paid tier it costs under 2 cents a student a day. W13 checks the number | W1 |
 | D7 | **The beta uses the providers' free tiers.** Paid tiers come later (F3). One account per provider, owned by the team Gmail with developers as members, as Cloudflare's is; the team does not pool developers' free keys | No paid keys for now. Groq's AI policy forbids use "beyond published parameters, rate limits, or use limitations, including by registering multiple accounts" (checked 2026-11-14); members share their organization's limits | W1, F3 |
 | D8 | **Private details are replaced before a prompt leaves the computer, and put back on the computer**: the exact values the student gave, theirs and their references' (2026-11-15). **Self-ID answers stay out where Apply can tell, by exact value**: the profile's self-ID section is never sent, and a form answer that is exactly one of the student's self-ID answers is left out of every call. One the Fill engine types in the form's own words ("I am not a protected veteran") still goes, until the engine reports which answers it took from a self-ID fact. An essay that states something private is flagged for the student. The app's Privacy Notice says what leaves (section 3.4), in Terms and Privacy, which sign-in links (2026-11-29; it was a first-run screen) | Prompts go to WorkIt and to Groq and Google, and Google's free tier may use prompts to improve its products | W1, W5 |
 | D9 | **No Gmail.** A job site's emailed code becomes a Needs-you item that the student types | Reading Gmail needs an app password (a hard setup) or Google's paid security review | W3 |
@@ -277,7 +277,7 @@ story. The privacy page says this in general terms (KAN-848).
 | What | Where |
 |---|---|
 | The data folder: Records, Traces, the Worker profiles, the seed, the local copy of the student's data | `~/Library/Application Support/WorkIt Auto Apply` (`%LOCALAPPDATA%` on Windows, not the roaming `%APPDATA%`: a Worker profile is a Chrome profile, which Chrome keeps there too; `~/.local/share` on Linux), from `platformdirs` (`home.APP_FOLDER`) |
-| The WorkIt session; Employer account passwords (passwords Apply makes for job-site accounts) | `keyring`: macOS Keychain, Windows Credential Manager, the Secret Service on Linux. The student chooses the job-site password in the Accounts tab (KAN-838), sees each account's with Show password, copies it with Copy password (D35), and can see and change them in Keychain Access |
+| The WorkIt session; Employer account passwords (passwords Apply makes for job-site accounts) | One encrypted file in the data folder (`secrets.bin`, AES-GCM), whose key is the app's one item in the system's keychain through `keyring`: macOS Keychain, Windows Credential Manager, the Secret Service on Linux (KAN-1005, 2026-12-07: an item per password made macOS ask about each when the signer changed, and Credential Manager's 2,560-byte limit failed the account list). The student sets the general job-site password, which every new account starts with, in Auto Apply, under Application Info (mandatory and unset at first: Start runs nothing until it is set, and Apply never makes up a password, 2026-12-09). In Auto Apply, under Job-Site Accounts (the Accounts tab through the window's bridge, KAN-838, KAN-1005), the student sees each account's with Show password, copies it with Copy password (D35), and puts in one they changed on the site with Edit. Each account keeps its own email there too: Edit changes it, and Add lists an account the student has already (2026-12-08). What new accounts are made with, the email (the profile's by default) and the general job-site password, is in Application Info (2026-12-09); Keychain Access shows only the key |
 | The Fill engine | Memory only, for one launch |
 
 WorkIt never holds a student's job-site passwords: a breach would expose
@@ -430,7 +430,7 @@ code carries it out on whichever path the Worker has
 A web page can't drive another site (the same-origin policy), start
 Chrome or pick profiles. The extension path fills in the student's own
 Chrome, in background tabs, with an MV3 service worker that Chrome
-stops when idle (`auto-apply/architecture.md` §10). Apply avoids those
+stops when idle. Apply avoids those
 limits: each form is the active tab of its own Worker's window, Workers
 pass the anti-throttling switches, Python holds the run, and the native
 messaging port keeps the Worker extension's service worker alive. A
@@ -548,7 +548,7 @@ on a developer's Mac.
 | W11 | The student's data | None | Yes | The Answer bank on WorkIt (2026-11-18, redesigned 2026-11-20): steps 1 to 3 built (the backend: `answer_banks`, the whole-bank read with its version, PATCH with `job_id` and its `{version, kept_out}` reply, the one rule at each save with follow-ups and the content checks, `bank_version` on the usage reply), its migration applied (checked 2026-11-28: the shared database is at `c3f9a1d27b6e`, the head); `essays.write` version 2 (`needs_applicant`) built. Apply's step 4 built (2026-11-21): the bank read into memory, the sender and every write, the version checks, the old YAML file's upload in Developer commands, the Tracker's Answers tab removed, ADR 0007 (`apply-agent/docs/adr/`). Step 5 built (2026-11-24): `PATCH .../fill-answers` gone, `fill_answers` dropped (`c3f9a1d27b6e`). Also built 2026-11-24: the Answer Bank on the website and in the app's window, one design; the app's profile from WorkIt (`GET` and `PATCH /apply-app/profile`), so the app has no profile file and no Test Person. Built 2026-11-26: the Story bank and voice from WorkIt (an Essay fact's answer never saved), and a Developer checkout's `apply upload` (`POST /apply-app/profile/upload`, only what WorkIt lacks). The extension is unchanged. Left: the old route, once no Store extension calls it; company briefs are W9's |
 | W12 | One mode: remove Rehearsals and `live_runs` | W0 | No | Not started |
 | W13 | Measure quality and model use | W1 | Yes, for the cap | Not started. Step 2's token count is parked, not merged, on branch `KAN-837-tokens-by-kind` (section W13) |
-| W14 | The website's pages in the window (D36) | W5 | Not decided | Started 2026-12-02 in parallel sessions: the gate (a page loads signed in and can't reach the bridge), the web view's own session, the website's "in the app" mode, and which Safari engine each macOS has. The rail and bar are in `shared-ui` and the window draws them (2026-12-02). The gate, the session and the in-app mode are merged into one branch, and a Developer checkout's `apply app` shows the local website's pages in the window (`APPLY_SITE_VIEW`, signed in through `/login` with the test account until the web view's session ships; `apply-agent/docs/apply-window.md`). Held until the gate passes: the job claim on WorkIt (the app and the extension never fill one job twice), the app's status on the website |
+| W14 | The website's pages in the window (D36) | W5 | Not decided | Started 2026-12-02 in parallel sessions: the gate (a page loads signed in and can't reach the bridge), the web view's own session, the website's "in the app" mode, and which Safari engine each macOS has. The rail and bar are in `shared-ui` and the window draws them (2026-12-02). The gate, the session and the in-app mode are merged into one branch, and a Developer checkout's `apply app` shows the local website's pages in the window (`APPLY_SITE_VIEW`, signed in through `/login` with the test account until the web view's session ships; `apply-agent/docs/apply-window.md`). Held until the gate passes: the job claim on WorkIt (the app and the extension never fill one job twice), the app's status on the website. Open before it ships to students (KAN-1005, 2026-12-09): Job-Site Sign-Up (the general job-site password, which Start needs, and the email for new accounts) is the window's own, and the website's Application Info has none, so with the web view no new student can start a run. Keep `/auto-apply/info` the window's own while the password is unset, or move the card to the Job-Site Accounts tab (`apply-agent/docs/apply-window.md`) |
 
 Every workstream that adds or changes a click path, or touches
 `submit_guard.py`, `plain/guards.py`, `send_click.py` or a guard flag,
@@ -1111,7 +1111,7 @@ built 2026-11-14 except where a row below says what waits.
 
 | Module | macOS part today | Change |
 |---|---|---|
-| `keychain.py` | `security` | Built (KAN-838): `keyring` (Keychain on Mac, Credential Manager on Windows, the Secret Service on Linux) for every caller, `gmail.py` too; `brief.py` never called `security`. Items left in the Student build: Employer account passwords (`apply-ats`) and the WorkIt session (W5). One developer-only `security dump-keychain` stays in `cli._mac_keychain_sites`, the backfill of accounts made before KAN-592 |
+| `keychain.py` | `security` | Built (KAN-838): `keyring` (Keychain on Mac, Credential Manager on Windows, the Secret Service on Linux) for every caller, `gmail.py` too; `brief.py` never called `security`. In the Student build only the secrets file's key is left (KAN-1005): the Employer account passwords and the WorkIt session are in the file. One developer-only `security dump-keychain` stays in `cli._mac_keychain_sites`, the backfill of accounts made before KAN-592 |
 | `workit.py` | Session in `workit-login.json`; sign-in through Chrome's debugging port | Built (W5's sign-in, 2026-11-15): the refresh token in `keyring` (`apply-workit`), the access token in memory; sign-in in the default browser with a one-time code, pasted or through `workit-auto-apply://`: a checkout's window takes the link through a helper applet (`sign_in_link.py`, KAN-883), and the built app will claim it once W8 builds the bundle |
 | `notify.py` | `osascript` notifications, ntfy | Dropped: the window shows notices |
 | `schedule.py`, `cli.py` | `launchctl`, `~/Library/LaunchAgents` | Dropped |
@@ -1412,9 +1412,9 @@ as a Developer checkout's, in place of a Tracker in memory. So the
 Employer accounts outlive a launch (the Accounts tab shows them), a
 submitted job is found as already applied, and the student's own Submit
 from a held form is written to their Applications Tracker on WorkIt with
-the resume the form was given (KAN-544). Remove All My Data (`first_run.remove_all_data`) forgets each
-Employer account's keychain item (`apply-ats`, one per site) before the
-folder goes, and names any the keychain kept.
+the resume the form was given (KAN-544). Remove All My Data (`first_run.remove_all_data`) deletes the
+secrets file and its key in the keychain with the folder (KAN-1005), and
+names a key the keychain kept.
 
 Left from W5:
 - A tile added during a run (`--into`) reloads the page with
@@ -2155,8 +2155,8 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
       goes once the form has it, and no `sent/` copy is made. A form let go
       loses its files at once, and the app sweeps what a crash or an older
       version left as it opens. It keeps no `tracker.json`: its Employer
-      accounts are a keychain item beside their passwords. What stays: the
-      Worker Chrome profiles, the keychain, open forms' working files, and
+      accounts are in the secrets file beside their passwords (KAN-1005). What stays: the
+      Worker Chrome profiles, the secrets file and its key, open forms' working files, and
       caches with no personal data. Remove All My Data's button is red and
       asks first, listing what goes. Measured on the Fill engine's 25
       saved forms, a sent application is 2.4 KB at the median (4.1 KB with
@@ -2430,7 +2430,7 @@ lock, signals, the hosts' wrappers, the seed guide's words), and
 | Starting Chrome in the background | `open -g` | A process with no focus | A background process |
 | Keeping Workers behind | FocusKeeper | The OS (a flashing taskbar button) | The desktop's focus-stealing prevention |
 | Window | pywebview on WKWebView | pywebview on WebView2 | pywebview on GTK or Qt |
-| Secrets | `keyring` on Keychain | `keyring` on Credential Manager | `keyring` on the Secret Service (GNOME Keyring, KWallet) |
+| Secrets | The secrets file; its key through `keyring` on Keychain | The secrets file; its key through `keyring` on Credential Manager | The secrets file; its key through `keyring` on the Secret Service (GNOME Keyring, KWallet) |
 | Signing | Developer ID and notarization | A code-signing certificate, so SmartScreen doesn't warn | To decide with the package |
 | Updates | Sparkle | WinSparkle or similar | To decide with the package (an AppImage, a `.deb`, or both) |
 

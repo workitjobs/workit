@@ -9,7 +9,8 @@ The student approves on the webapp's consent page (/connect/claude), signed
 in with their normal Supabase session: /authorize sends the browser there
 with a request id, and the page's Allow calls `approve` (routers/connector.py),
 which gives the code back to Claude's redirect URI. Why WorkIt's own server
-and not Supabase Auth's OAuth server: auto-apply/architecture.md, 14.2.
+and not Supabase Auth's OAuth server: docs/auth.md, "Claude's sign-in to
+WorkIt".
 
 Tokens are random, not JWTs, and only their sha256 is stored. A connector
 token reaches /mcp only: every other route still takes a Supabase session.

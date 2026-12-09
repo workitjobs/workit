@@ -3,7 +3,7 @@ Job-board links (KAN-376) on real Postgres: auto apply fills only an
 employer's hiring system, never LinkedIn, Indeed or another job board, whose
 terms ban automation. A job-board posting is refused with its reason, unless
 it names the employer's own application link, which is then the form the
-extension opens (auto-apply/architecture.md, "Job boards").
+extension opens.
 """
 
 import pytest

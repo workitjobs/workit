@@ -1,29 +1,33 @@
 // Application Info (Auto Apply's second tab): what WorkIt Auto Apply answers forms with, laid out as the website's
 // (frontend/src/app/(seeker)/auto-apply/info): a menu beside one part at a time, each part its cards. The Answer Bank,
 // which the student edits here, has the Needs you answers under it; the rest a form may need (profile.tsx) is to
-// read. One read (GET /answers); each change answers the new view.
-import { CheckIcon, ChatCenteredTextIcon, FolderSimpleIcon, GraduationCapIcon, IdentificationCardIcon, NotebookIcon, PencilSimpleIcon, PlusIcon, StampIcon, TrashIcon, UserFocusIcon, XIcon, type Icon } from "@phosphor-icons/react";
+// read. One read (GET /answers); each change answers the new view. Job-Site Sign-Up holds the email for new accounts
+// and the general job-site password (sign-up.tsx), read from the bridge (App.accounts) and marked in the menu until set.
+import { CheckIcon, ChatCenteredTextIcon, FolderSimpleIcon, GraduationCapIcon, IdentificationCardIcon, KeyIcon, NotebookIcon, PencilSimpleIcon, PlusIcon, StampIcon, TrashIcon, UserFocusIcon, XIcon, type Icon } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 
 import { Action, Answer, Answers, AnswerBox, Card } from "./answer-card.tsx";
-import type { Bridge } from "./bridge.ts";
+import type { App, Bridge, JobSiteAccounts } from "./bridge.ts";
 import { answerText, parseAnswer, rows, sameQuestion, type BankRow, type BankView } from "./bank.ts";
 import { factCards, type CardKey } from "./facts.ts";
 import { FactCards, NeedsYouAnswers, StockAnswers, StyleCard } from "./profile.tsx";
 import { topOnSwitch } from "./scroll.ts";
+import { SignUp } from "./sign-up.tsx";
 import { Button, cx } from "./ui.tsx";
 
 // The menu, in the website's order (info/sections.ts) with its names and glyphs where it has the same part, then the
 // parts only the window shows (the profile's contact and its experience, which a form asks for too): each profile
 // card's part, and where on WorkIt its facts change. It opens on the first, as the website's does (2026-12-01; the
-// Answer Bank led it until then).
+// Answer Bank led it until then). Job-Site Sign-Up is where the website has Workday Sign-Up, and is the window's own.
 const BANK = "answer-bank";
+const SIGN_UP = "sign-up";
 const PARTS: { key: string; label: string; Icon: Icon; cards: CardKey[]; where: string }[] = [
   { key: "work-authorization", label: "Work Authorization", Icon: StampIcon, cards: ["work-authorization"], where: "Application Info" },
   { key: "self-identification", label: "Self-Identification", Icon: UserFocusIcon, cards: ["self-identification"], where: "Application Info" },
   { key: "application-answers", label: "Application Answers", Icon: ChatCenteredTextIcon, cards: ["application-answers"], where: "Application Info" },
   { key: BANK, label: "Answer Bank", Icon: NotebookIcon, cards: [], where: "" },
   { key: "files", label: "Files & Writing", Icon: FolderSimpleIcon, cards: ["files"], where: "Documents and Application Info" },
+  { key: SIGN_UP, label: "Job-Site Sign-Up", Icon: KeyIcon, cards: [], where: "" },
   { key: "contact", label: "Contact & Links", Icon: IdentificationCardIcon, cards: ["contact"], where: "My Profile" },
   { key: "experience", label: "Education & Work", Icon: GraduationCapIcon, cards: ["education", "experience"], where: "Experiences" },
 ];
@@ -39,11 +43,24 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
     bridge.bank().then(setView, setView).finally(() => setReading(false));
   };
   useEffect(read, [bridge]);
+  // The general job-site password's state, from Settings' accounts: no part while the window keeps no accounts.
+  const [accounts, setAccounts] = useState<{ app: App; view: JobSiteAccounts } | null>(null);
+  const readAccounts = () =>
+    void bridge.app
+      .then(async (app) => {
+        const view = await app.accounts?.();
+        setAccounts(view && typeof view.rule === "string" ? { app, view } : null);
+      })
+      .catch(() => setAccounts(null));
+  useEffect(readAccounts, [bridge]);
 
   const got = view && !(view instanceof Error) ? view : null;
   const cards = factCards(got?.profile);
   const writing = !!got && (!!got.stock?.length || !!got.voice);
-  const parts = PARTS.filter((p) => p.key === BANK || cards.some((c) => p.cards.includes(c.key)) || (p.key === "files" && writing));
+  // Job-Site Sign-Up's password is on this Mac, so its part shows while WorkIt's answers can't be read too. No part
+  // shows till they come or fail: this Mac answers first, so Sign-Up showed alone, then gave way to the first part as
+  // they came, and its box lost what the student typed (round 13 of KAN-1005's review).
+  const parts = view === null ? [] : PARTS.filter((p) => (p.key === SIGN_UP ? !!accounts : !!got && (p.key === BANK || cards.some((c) => p.cards.includes(c.key)) || (p.key === "files" && writing))));
   const part = parts.find((p) => p.key === picked) ?? parts[0];
   const failed = view instanceof Error ? view.message : (got?.bank_note ?? "") || (got?.profile_note ?? "");
   return (
@@ -59,7 +76,7 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
         </div>
       )}
       {view === null && <p className="mt-4 animate-pulse text-ink-meta">Reading your answers…</p>}
-      {got && (
+      {part && (
         <div className="grid grid-cols-[14rem_minmax(0,1fr)] gap-8">
           <nav aria-label="Your answers" className="sticky top-[calc(var(--top-bar)+1.5rem)] self-start">
             <ul className="grid gap-1">
@@ -75,6 +92,11 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
                   >
                     <Icon className="size-4.5 shrink-0" />
                     {label}
+                    {key === SIGN_UP && accounts && !accounts.view.chosen && (
+                      <span title="Required: set your general job-site password" className="ml-auto size-2 shrink-0 rounded-full bg-danger">
+                        <span className="sr-only">(required)</span>
+                      </span>
+                    )}
                   </button>
                 </li>
               ))}
@@ -82,13 +104,16 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
           </nav>
           <div className="min-w-0">
             {/* Kept mounted, only hidden, so an answer being edited survives a look at another part. */}
-            <div hidden={part.key !== BANK}>
-              <div className="grid gap-4">
-                <AnswerBank view={got} onView={setView} bridge={bridge} />
-                <NeedsYouAnswers view={got} onView={setView} bridge={bridge} />
+            {got && (
+              <div hidden={part.key !== BANK}>
+                <div className="grid gap-4">
+                  <AnswerBank view={got} onView={setView} bridge={bridge} />
+                  <NeedsYouAnswers view={got} onView={setView} bridge={bridge} />
+                </div>
               </div>
-            </div>
-            {part.key !== BANK && (
+            )}
+            {part.key === SIGN_UP && accounts && <SignUp app={accounts.app} view={accounts.view} profileEmail={profileEmail(got)} saved={readAccounts} />}
+            {got && part.key !== BANK && part.key !== SIGN_UP && (
               <div key={part.key} className="grid gap-4">
                 <FactCards cards={cards.filter((c) => part.cards.includes(c.key))} />
                 {part.key === "files" && <StockAnswers view={got} />}
@@ -105,7 +130,7 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
 
 const INTRO =
   "Your answers to the short questions forms ask once, such as how you heard about a company. WorkIt fills each one " +
-  "into every later form that asks it, from the extension and from WorkIt Auto Apply. Answers its AI drafted show " +
+  "into every later form that asks it, from the extension and from WorkIt Auto Apply. Answers WorkIt AI drafted show " +
   "Needs Review until you check them.";
 
 const UNDO_FOR = 8_000; // how long a removed answer's Undo stays, as the website's toast does
@@ -114,6 +139,9 @@ const UNDO_FOR = 8_000; // how long a removed answer's Undo stays, as the websit
 // new view (answers_tab.AnswersTab). Edit and Add save the student's own words; Reviewed takes a draft's flag off;
 // Remove deletes at once, with Undo for an answer of their own (a draft is drafted again the next time a form asks). A
 // save WorkIt's rule keeps out says why and keeps the text.
+// The profile's email, which Job-Site Sign-Up shows while the student has chosen no other for new accounts.
+const profileEmail = (got: BankView | null) => got?.profile?.find((s) => s.section === "identity")?.facts.find(([key]) => key === "email")?.[1] || undefined;
+
 function AnswerBank({ view, onView, bridge }: { view: BankView; onView: (view: BankView) => void; bridge: Bridge }) {
   const [editing, setEditing] = useState<string | null>(null); // the question whose box is open; "" for Add
   const [question, setQuestion] = useState("");

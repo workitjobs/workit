@@ -3,7 +3,9 @@ WorkIt Auto Apply's Model route (KAN-723, W1 of
 docs/desktop_application_auto_apply.md; ADR 0005 in apply-agent/docs/adr/):
 the desktop app makes every model call here, and WorkIt holds the provider
 keys, builds the prompts (D5), counts each student's tokens and stops them
-at the daily Usage cap.
+at the daily Usage cap. A developer (DESKTOP_APP_DEVELOPERS) has no cap
+(KAN-1048): their tokens are counted all the same, so the team can see what
+developers spend, but their app always reads 0 used.
 
 POST /apply-app/ask  AskCall {kind, version?, data}
      One of Apply's `ask`s, built on the server: `kind` names it
@@ -32,7 +34,8 @@ ModelAnswer {answer, tokens, usage}.
        429  with Retry-After: the student's calls this minute are at
             APPLY_APP_CALLS_PER_MINUTE (a minute at most), or their tokens
             today are at APPLY_APP_DAILY_TOKENS (Retry-After runs to midnight,
-            UTC; the app pauses its run until then). Nothing goes to a model.
+            UTC; the app fills on without AI until then), never a developer's.
+            Nothing goes to a model.
             The check is before the call, so the last call of a day may pass
             the cap by its own tokens; the answer is never cut short.
        413  too large for every model in the chain.
@@ -50,7 +53,7 @@ POST /apply-app/prompt  AskCall {kind, version?, data} -> BuiltPrompt {size,
             a student never gets a prompt (D5).
        422  as `/ask`.
 GET  /apply-app/usage  UsageNow {used, cap, resets_at, bank_version}: today's
-     tokens, and the version of the student's Answer bank (W11, 0 with none),
+     tokens (0 for a developer, as in ModelAnswer's usage), and the version of the student's Answer bank (W11, 0 with none),
      so the app, which asks before each Application, knows when its copy in
      memory is old, with no request of its own.
 GET  /apply-app/types  The Question types Apply classifies questions and checks
@@ -214,8 +217,12 @@ def _now() -> datetime.datetime:
     return datetime.datetime.now(datetime.UTC)
 
 
-def _usage(used: int, now: datetime.datetime) -> Usage:
-    return Usage(used=used, cap=get_settings().apply_app_daily_tokens, resets_at=model_usage.resets_at(now))
+def _usage(used: int, now: datetime.datetime, account: AuthenticatedAccount) -> Usage:
+    """Today's use as the app reads it. A developer's reads 0: their tokens count in model_usage, but they have no
+    Usage cap (KAN-1048), and their real count would make the app warn that WorkIt AI is off while it answers."""
+    settings = get_settings()
+    shown = 0 if listed(account, settings.developers) else used
+    return Usage(used=shown, cap=settings.apply_app_daily_tokens, resets_at=model_usage.resets_at(now))
 
 
 def _refused(code: int, message: str, wait: float) -> HTTPException:
@@ -228,7 +235,7 @@ async def usage(
     db: AsyncSession = Depends(get_session),
 ) -> UsageNow:
     now = _now()
-    today = _usage(await model_usage.used_today(db, account.id, now), now)
+    today = _usage(await model_usage.used_today(db, account.id, now), now, account)
     return UsageNow(**today.model_dump(), bank_version=await answer_banks.fetch_version(db, account.id) or 0)
 
 
@@ -631,7 +638,7 @@ async def _call(db: AsyncSession, account: AuthenticatedAccount, llm: LLM, messa
         next_minute = now.replace(second=0, microsecond=0) + datetime.timedelta(minutes=1)
         raise _refused(status.HTTP_429_TOO_MANY_REQUESTS, "Too many model calls this minute.",
                        (next_minute - now).total_seconds())
-    if used >= settings.apply_app_daily_tokens:
+    if used >= settings.apply_app_daily_tokens and not listed(account, settings.developers):  # a developer has no cap
         resets = model_usage.resets_at(now)
         raise _refused(status.HTTP_429_TOO_MANY_REQUESTS, "Today's model use is reached; it resets at midnight UTC.",
                        (resets - now).total_seconds())
@@ -658,4 +665,4 @@ async def _call(db: AsyncSession, account: AuthenticatedAccount, llm: LLM, messa
     if failure is not None:
         # Not Scout's message, which names Scout and can say "tomorrow".
         raise _refused(status.HTTP_503_SERVICE_UNAVAILABLE, "No model can answer right now. Try again in a minute.", 60)
-    return ModelAnswer(answer=answer, tokens=spent.total, usage=_usage(used, now))
+    return ModelAnswer(answer=answer, tokens=spent.total, usage=_usage(used, now, account))

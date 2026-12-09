@@ -173,7 +173,7 @@ so it costs no API call.
 
 Here WorkIt is the OAuth **server**: a student's Claude signs in to WorkIt
 to reach the connector at `<api>/mcp`. The API serves the OAuth endpoints
-(`backend/app/connector/oauth.py`; `auto-apply/architecture.md` 14.6), and
+(`backend/app/connector/oauth.py`; `backend/CLAUDE.md`, "The connector"), and
 the student approves on the webapp's `/connect/claude` with their normal
 Supabase session. Signed out, the page sends them to `/login?next=...`,
 and a password sign-in comes back to it; `next` is honoured for that page
@@ -188,6 +188,16 @@ access and refresh token given for them (every client) and any sign-in
 they allowed whose code wasn't traded, so the next `/mcp` call is a 401
 and a refresh fails. Removing the connector in Claude alone leaves
 WorkIt's tokens alive until they expire.
+
+**Why not Supabase Auth's OAuth 2.1 server** (decided 2026-10-25,
+KAN-377): its docs call it beta and free "during the beta period", with
+no price after it (WorkIt's Supabase is on the Free plan); dynamic client
+registration is off until a dashboard setting turns it on on the shared
+project; its tokens are Supabase session JWTs, which every other route
+would also accept, where a connector token should reach the connector
+only; and no test could run it, since the tests' throwaway database has
+no Supabase Auth. API keys pasted into Claude were also dropped:
+Anthropic's connector directory takes OAuth only.
 
 ## WorkIt Auto Apply's sign-in (the desktop app, KAN-723)
 

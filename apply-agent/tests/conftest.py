@@ -43,6 +43,10 @@ import keyring
 from keyring.backends import null
 
 keyring.set_keyring(null.Keyring())
+# And every process a test starts (`apply doctor` in test_apply_home): keyring reads this as it loads. Without it, a
+# Developer checkout's read moved the developer's real `apply-workit` item into a temp folder's secrets file, which
+# pytest then deleted (round 2 of KAN-1005's review).
+os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
 
 # Every Chrome a test starts closes when the test process ends, finished or killed (chrome_reaper): each plain Worker
 # (start_in_background, which every launch goes through), and any Chrome started with a profile of its own through

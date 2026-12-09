@@ -542,8 +542,7 @@ before, and a shorter PR run not yet taken up are in
 `workflows/job-alerts.yml` **no longer carries the real daily schedule.**
 The digest (every opted-in applicant's best new matches, scored by the
 same `fetch_recommended` + `pick_batch` auto apply's own batch uses,
-`auto-apply/architecture.md`'s "Match (built)"/"The batch";
-`backend/app/services/job_alerts.py`) now sends through AWS SES
+`backend/app/auto_apply/rules.py`; `backend/app/services/job_alerts.py`) now sends through AWS SES
 (`backend/app/services/email.py`), authenticated by the sending EC2
 instance's IAM role — a role's credentials never leave that instance, so
 GitHub's runners structurally cannot send the real mail anymore. The live
@@ -600,6 +599,10 @@ skipped and logged as such.
   purge → Run workflow, or `gh workflow run retention-purge.yml`) is always
   a dry run: it logs what it would delete and deletes nothing.
 - **Secret:** `API_DATABASE_URL`, passed as `DATABASE_URL`, the one the scrape already uses.
+  `API_DESKTOP_APP_DEVELOPERS`, passed as `DESKTOP_APP_DEVELOPERS`: the
+  developers whose Model route counts the purge keeps (KAN-1048). Missing,
+  the purge keeps no one's, which is what the privacy policy says of a
+  student.
 - **A failed scheduled run opens an issue** titled "Retention purge failed"
   (or comments on the open one) with the run's link, so the team is told.
   Close it once fixed. GitHub also emails whoever last edited the cron line.
