@@ -13,6 +13,10 @@ import type { App, JobSiteAccounts } from "./bridge.ts";
 import { FieldsForm } from "./settings.tsx";
 import { Button, GLYPH, cx } from "./ui.tsx";
 
+// Every new account gets the same password, where a random one went to each before (round 13 of KAN-1005's review):
+// the form says to keep it for job sites only, so a site that leaks it never opens the student's email.
+export const NOT_REUSED = "Use one you use nowhere else, not your email's: each new job-site account gets a copy.";
+
 export const ABOUT_GENERAL =
   "The default password Auto Apply uses to create each new account on a job site. Change one account's own password in Settings, under Job-site accounts.";
 
@@ -39,7 +43,7 @@ export function GeneralPassword({ app, view, saved }: { app: App; view: JobSiteA
         {open || !set ? (
           <FieldsForm
             fields={[{ label: "General job-site password", type: "password" }]}
-            hint={`It needs ${view.rule}.`}
+            hint={`${NOT_REUSED} It needs ${view.rule}.`}
             cancel={set}
             save={([password]) => app.choose_password!(password)}
             close={(said) => (setOpen(false), said && (setLine(said), saved()))}

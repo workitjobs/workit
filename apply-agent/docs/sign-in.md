@@ -435,7 +435,8 @@ general job-site password.
     read at Start stops no run: a sign-in that needs it says why. The
     same password then goes to every new account, so a site that leaks
     one leaks it for each site made with it; Settings changes one
-    account's own (Change password).
+    account's own (Change password). So its form says to use it nowhere
+    else, not the email's own (`NOT_REUSED`, round 13 of the review).
   - He can change it at any time, with the same field. Only accounts made
     after that use the new one: each site keeps its own copy, which is what
     Apply signs in with.

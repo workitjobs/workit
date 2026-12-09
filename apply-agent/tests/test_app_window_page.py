@@ -523,6 +523,7 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
         menu.get_by_role("button", name=re.compile(r"Job-Site Sign-Up.*required")).click(timeout=5000)
         page.wait_for_selector("text=Not set yet. Auto Apply starts no run until you set it.", timeout=5000)
         page.wait_for_selector("text=with jobs@example.com and this password", timeout=5000)  # the email beside it
+        page.wait_for_selector("text=Use one you use nowhere else, not your email's", timeout=5000)  # round 13
         page.get_by_label("About the general job-site password").hover()
         page.wait_for_selector("text=The default password Auto Apply uses to create each new account on a job site.",
                                timeout=5000)
