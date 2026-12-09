@@ -94,7 +94,13 @@ export function ApplicationAnswers({
     answers.willing_to_relocate != null ||
       !!answers.location_preferences?.length ||
       !!answers.internship_location,
-    !!(answers.address_line1 || answers.postal_code),
+    !!(
+      answers.address_line1 ||
+      answers.address_city ||
+      answers.address_state ||
+      answers.postal_code ||
+      answers.address_country
+    ),
     answers.languages != null,
     answers.age_18_or_over != null ||
       answers.expected_hourly_pay != null ||
@@ -111,7 +117,15 @@ export function ApplicationAnswers({
   // is typed, so a space can be typed. A pay that reads as no figure is
   // `undefined`, which Save refuses.
   const typed = { ...draft };
-  for (const key of ["internship_location", "address_line1", "postal_code", "x_url"] as const) {
+  for (const key of [
+    "internship_location",
+    "address_line1",
+    "address_city",
+    "address_state",
+    "postal_code",
+    "address_country",
+    "x_url",
+  ] as const) {
     typed[key] = typed[key]?.trim() || null;
   }
   const pay = parsePay(payText);
@@ -244,14 +258,36 @@ export function ApplicationAnswers({
               onChange={(e) => set({ address_line1: e.target.value || null })}
             />
             <TextField
+              id="answers-address_city"
+              label="City"
+              autoComplete="address-level2"
+              value={draft.address_city ?? ""}
+              onChange={(e) => set({ address_city: e.target.value || null })}
+            />
+            <TextField
+              id="answers-address_state"
+              label="State"
+              autoComplete="address-level1"
+              value={draft.address_state ?? ""}
+              onChange={(e) => set({ address_state: e.target.value || null })}
+            />
+            <TextField
               id="answers-postal_code"
               label="ZIP Code"
               autoComplete="postal-code"
               value={draft.postal_code ?? ""}
               onChange={(e) => set({ postal_code: e.target.value || null })}
             />
+            <TextField
+              id="answers-address_country"
+              label="Country"
+              autoComplete="country-name"
+              value={draft.address_country ?? ""}
+              onChange={(e) => set({ address_country: e.target.value || null })}
+            />
             <Note>
-              Your city and state come from your location in Contact & Links, on your Profile.
+              A city, state or country you leave empty comes from your location in Contact & Links,
+              on your Profile, when it is written as City, State.
             </Note>
           </Group>
 
