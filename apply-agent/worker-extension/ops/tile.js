@@ -110,10 +110,10 @@ async function filmed(ctx, mine, cast, tab) {
   }
   const next = { tab: tab.id, ...size, url: tab.url || "", since: 0, got: false, at: 0, settled: false, failed: false, handle: null };
   try {
-    next.handle = await screencast.start(tab.id, { quality: stream.settings.quality, maxWidth: size.width, maxHeight: size.height, gap: gapOf(stream.settings) }, (data) => {
+    next.handle = await screencast.start(tab.id, { quality: stream.settings.quality, maxWidth: size.width, maxHeight: size.height, gap: gapOf(stream.settings) }, (data, held) => {
       next.got = true;
       next.at = Date.now();
-      next.settled = false;
+      next.settled = !held; // a frame whose ack went at once is the page's newest picture: nothing to take after it
       if (data === lastSent || stream?.generation !== mine) return;
       lastSent = data;
       ctx.send("tile.frame", { tab: next.tab, url: next.url, data }); // its size is the JPEG's own
@@ -157,7 +157,8 @@ async function streamLoop(ctx, mine) {
         if (cast && !cast.failed) {
           wait = AIM_EVERY; // its frames come by themselves: only look for another tab or size
           // Chrome sends no frame for a paint made while earlier frames waited for their acks, so a page that went
-          // still can show a picture from before it did: once the screencast is quiet, one captureVisibleTab.
+          // still can show a picture from before it did: once the screencast is quiet after such a frame, one
+          // captureVisibleTab. Never after a frame whose ack went at once: a clock's page took one a paint.
           if (cast.got && !cast.settled && Date.now() - cast.at > gapOf(stream.settings) + QUIET) {
             cast.settled = true;
             await shot(ctx, mine, tab);

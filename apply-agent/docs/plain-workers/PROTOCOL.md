@@ -361,7 +361,8 @@ the window's last ask), and one each `interval` for every other form. On a form 
 about twice the CPU and 10 times the data of 2 frames a second (2026-12-09), and a still form costs nothing at
 either. A change of `fast` never starts the screencast again: one started again on its own tab gave no frames
 for seconds. Chrome sends no frame for a paint made while earlier frames waited for their acks, so once no
-frame came for 250 ms past the gap, one `captureVisibleTab` takes the page's last picture. One screencast runs at a time. Every 200 ms `tile.js` looks at the shown tab: another tab or
+frame came for 250 ms past the gap after a frame whose ack had to wait, one `captureVisibleTab` takes the page's
+last picture. A frame whose ack went at once needs none: a page that paints now and then (a clock) took one a paint. One screencast runs at a time. Every 200 ms `tile.js` looks at the shown tab: another tab or
 another size starts a new one, and a shown tab that can't be filmed (a `chrome://` page) stops the
 one before it. A tab where the attach fails (a DevTools window on it), where the debugger leaves,
 or that gives no first frame in 2 s takes `captureVisibleTab`, and its screencast is tried again

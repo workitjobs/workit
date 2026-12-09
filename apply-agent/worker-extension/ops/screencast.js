@@ -31,7 +31,8 @@ onEvent(async (source, method, params) => {
   const cast = current;
   // A frame from another site (cdp.js attaches those) has a session of its own, and no screencast.
   if (method !== "Page.screencastFrame" || !cast || source.tabId !== cast.tab || source.sessionId) return;
-  cast.onFrame(params.data);
+  // Held: its ack must wait its turn. Only then can Chrome drop a paint, since no frame goes out while acks are owed.
+  cast.onFrame(params.data, cast.last + cast.gap > Date.now());
   // Chrome keeps a few frames on their way at once: each ack takes the next free time, GAP after the last one's.
   const at = cast.last = Math.max(Date.now(), cast.last + cast.gap);
   if (at > Date.now()) await sleep(at - Date.now());
@@ -46,7 +47,7 @@ onDetach((tab) => {
   cast.onLost();
 });
 
-// Film `tab` as JPEGs within maxWidth x maxHeight, a frame each `gap` ms at most (GAP at least): `onFrame(base64)` per frame, `onLost()` if the debugger
+// Film `tab` as JPEGs within maxWidth x maxHeight, a frame each `gap` ms at most (GAP at least): `onFrame(base64, held)` per frame, `onLost()` if the debugger
 // leaves the tab. Throws when the debugger can't attach (a chrome:// page, a DevTools window on the tab).
 export const start = (tab, { quality, maxWidth, maxHeight, gap = 0 }, onFrame, onLost) => inTurn(async () => {
   await end(current);

@@ -52,6 +52,9 @@ PAGES = {
     "/ticking": ("<!doctype html><h1 id=n style='font-size: 80px'>0</h1>"
                  "<script>let n = 0; const h = document.getElementById('n');"
                  "(function tick() { h.textContent = ++n; requestAnimationFrame(tick) })()</script>"),
+    # A page that paints once a second, as a clock or a session countdown does.
+    "/clock": ("<!doctype html><h1 id=n style='font-size: 80px'>0</h1>"
+               "<script>let n = 0; setInterval(() => { document.getElementById('n').textContent = ++n }, 1000)</script>"),
     # A page that changes every frame for a second and then stays green: the last paint is the one that counts.
     "/burst": ("<!doctype html><body style='margin: 0; background: rgb(220, 30, 30)'><script>function burst() { let n = 0;"
                "(function tick() { document.body.style.background = ++n < 60 ? `rgb(${n * 4}, 30, 30)` : 'rgb(30, 200, 30)';"
@@ -238,6 +241,19 @@ def test_a_tile_ends_on_the_pages_last_picture(page, frames, site, window):
 
     green = pixel(window, last, width // 2, height // 2)
     assert green[1] > 150 and green[0] < 100, green
+
+
+def test_a_page_that_paints_now_and_then_gets_one_frame_a_paint(page, frames, site):
+    # Fault: the screenshot for a page's last picture is taken after every frame that quiet follows, not only after
+    # one whose ack waited (the only time Chrome drops a paint): a clock's page then costs one captureVisibleTab a
+    # paint with no end, and each paint's picture comes twice. The page's own 1 s clock: a timed scenario.
+    page.goto(f"{site}/clock")
+    frames.wait(0, 0, 15)
+    time.sleep(2)  # the page's first paints, which come close together
+
+    rate = frames_a_second(frames, 6.0)
+
+    assert 0 < rate <= 1.5, f"{rate:.1f} frames a second"
 
 
 def test_the_screencast_lets_the_debugger_go_when_the_tile_stops(page, worker, site):
