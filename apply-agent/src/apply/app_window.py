@@ -689,6 +689,8 @@ class Bridge:
             return {"error": "This window can't start a run."}
         if not links:
             return {"error": "Tick a job in your queue, or paste a job posting's link."}
+        if self._accounts is not None and (why := self._accounts.unready()):  # no general job-site password yet
+            return {"error": why}
         if self._running.is_set():
             self._unpick(links)
             later = self._join(links)
@@ -902,7 +904,7 @@ class Bridge:
         return self._on_accounts(lambda tab: {"said": tab.change(site, password)})
 
     def choose_password(self, password: str) -> dict:
-        """Save the student's password for every new account."""
+        """Save the student's general job-site password, which every new account is made with (Application Info)."""
         return self._on_accounts(lambda tab: {"said": tab.choose(password)})
 
     def choose_email(self, email: str) -> dict:

@@ -1923,10 +1923,10 @@ def test_the_accounts_tab_shows_copies_and_takes_lisuls_password(window):
         assert password not in window.inner_text("#accounts")  # copied, not shown
         window.get_by_role("button", name="Open sign-in page").click()
         window.wait_for_function("() => document.body.innerText.includes('press Sign In there')", timeout=5_000)
-        window.get_by_label("Your password for new accounts").fill("short")
+        window.get_by_label("General job-site password").fill("short")
         window.get_by_role("button", name="Save").click()
         window.wait_for_function("() => document.body.innerText.includes('Use 12 to 16 characters')", timeout=5_000)
-        window.get_by_label("Your password for new accounts").fill("Fake!Chosen7xQ")
+        window.get_by_label("General job-site password").fill("Fake!Chosen7xQ")
         window.get_by_role("button", name="Save").click()
         window.wait_for_function("() => document.body.innerText.includes('accounts made before keep their own')",
                                  timeout=5_000)

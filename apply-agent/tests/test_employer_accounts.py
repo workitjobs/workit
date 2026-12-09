@@ -14,7 +14,7 @@ import pytest
 import yaml
 from conftest import FIXTURES, FORMS
 from fake_workday import STEPS, FakeWorkdayServer, Field
-from fakes import FakeClaude, FakeClock, FakeMailbox, ScriptedUsage
+from fakes import GENERAL, FakeClaude, FakeClock, FakeMailbox, ScriptedUsage
 from test_matches import feed_record
 
 from apply.adapters import Adapters
@@ -56,7 +56,7 @@ class World:
         self.profile = home / "profile.yaml"
         self.clock = FakeClock(NOW)
         self.mailbox = FakeMailbox(self.clock)
-        self.keychain = keychain or InMemoryKeychain()
+        self.keychain = keychain or InMemoryKeychain(GENERAL)
         self.tracker = InMemoryTracker()
         self.notifier = RecordingNotifier()
         self.claude = FakeClaude()

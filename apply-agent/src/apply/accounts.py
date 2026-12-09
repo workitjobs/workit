@@ -1,10 +1,14 @@
 """Lisul's Employer accounts and verification mail, as one Application uses
 them while it signs in. Plain code, zero tokens.
 
-- A new account's password is the one Lisul chose in the Accounts tab
-  (keychain.CHOSEN), else a random one, and either keeps RULE. It is saved
+- A new account's password is Lisul's general job-site password
+  (keychain.CHOSEN), which keeps RULE: he sets it in Auto Apply, under
+  Application Info. Apply never makes one up (2026-12-09, the user's call):
+  with none set, a new account is a Handoff (NO_GENERAL), and the app's
+  Start runs nothing until it is set (AccountsTab.unready). It is saved
   for the site before the sign-up form is sent, so a crash never leaves an
-  account whose password is lost.
+  account whose password is lost. The site keeps its own copy, which
+  Settings changes (AccountsTab.change).
 - A verification code or link is read from Gmail: looked for every few
   seconds for about 10 minutes. Apply never asks the site to send it again
   (no Resend or Send New Code click, anywhere): still nothing goes to Needs
@@ -43,7 +47,6 @@ them while it signs in. Plain code, zero tokens.
 """
 
 import re
-import secrets
 import string
 import threading
 from collections import Counter
@@ -60,7 +63,7 @@ from apply.tracker import EmployerAccount, account_at
 # some job systems take minutes to send it.
 MAIL_WAIT = timedelta(minutes=10)
 MAIL_POLL = timedelta(seconds=5)
-# The rule every new account's password keeps, Lisul's own or a random one: a rule meant to suit almost every job
+# The rule Lisul's general job-site password keeps, so every new account's does: a rule meant to suit almost every job
 # site. Some sites take no more than 16 characters, and some refuse a symbol outside a short list, so the rule keeps
 # to those. A site that refuses it still is a Handoff, which waits in Needs you.
 LENGTHS = range(12, 17)
@@ -114,6 +117,10 @@ NO_RESET = (
     "{site} already has an account for {login}, and {kept} no password for it. Apply resets its password "
     "through Gmail, but {why}. {save}"
 )
+# No general job-site password (keychain.CHOSEN) to make a new account with: Apply never makes one up (2026-12-09).
+# Only a Developer checkout meets it: the app's Start runs nothing until one is set (AccountsTab.unready).
+NO_GENERAL = ("{site} needs a new account, and Apply has no general job-site password to make it with. Set one in "
+              "Auto Apply, under Application Info{where}, then apply to this job again.")
 # A rehearsal (a reopened form's too) never resets a password (KAN-878's review): a reset changes the account
 # Lisul uses, and a rehearsal only fills a form.
 NO_RESET_IN_REHEARSAL = (NEEDS_SIGN_IN + "{site} already has an account for {login}, and {kept} no password for it. "
@@ -243,10 +250,13 @@ class Accounts:
 
     def new_password(self, site: str) -> str:
         """The password for an account about to be made at `site`, already
-        saved for it: the one Lisul chose, else a new random one. The site
-        keeps its own copy, so a password he chooses later is only for later
-        accounts."""
-        password = self._keychain.password(CHOSEN) or _generate()
+        saved for it: Lisul's general job-site password. The site keeps its
+        own copy, so a general password he changes later is only for later
+        accounts. None set is a Handoff (NO_GENERAL): Apply makes up no
+        password, which only Apply would know."""
+        password = self._keychain.password(CHOSEN)
+        if not password:
+            raise Handoff(NO_GENERAL.format(site=site, where="" if build.STUDENT else " (uv run apply app)"))
         self._keychain.save(site, password)
         return password
 
@@ -367,11 +377,3 @@ def broken_rule(password: str) -> str | None:
             or not all(set(password) & set(kind) for kind in _KINDS):
         return f"Use {RULE}."
     return None
-
-
-def _generate() -> str:
-    """A random password that keeps RULE, at its longest."""
-    every = "".join(_KINDS)
-    chars = [secrets.choice(kind) for kind in _KINDS] + [secrets.choice(every) for _ in range(LENGTHS[-1] - len(_KINDS))]
-    secrets.SystemRandom().shuffle(chars)
-    return "".join(chars)

@@ -277,6 +277,22 @@ def test_the_apps_page_loads_no_web_font(board):
 
 
 
+def test_start_runs_nothing_until_the_general_job_site_password_is_set(board):
+    """Fault (2026-12-09, the user's call): the general job-site password is mandatory. A run started with none, and
+    each Posting that needed a new account was handed off (or, before, got a random password only Apply knew)."""
+    from apply.accounts_tab import NO_GENERAL_YET, AccountsTab
+    from apply.keychain import CHOSEN, InMemoryKeychain
+
+    keychain, runs = InMemoryKeychain(), []
+    bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda links, show, jobs: runs.append(links),
+                    accounts=AccountsTab(list, keychain))
+    bridge._window = Window()
+
+    assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"error": NO_GENERAL_YET} and not bridge._running.is_set()
+    keychain.save(CHOSEN, "Fake!Chosen7xQ")
+    assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"started": 1}
+
+
 def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopped(board):
     """Fault: a second run started over the first, a pick from Find jobs during a run refused or dropped instead of
     joining it, the window left on a finished run, or a run that couldn't start (no engine, W7) said nothing."""

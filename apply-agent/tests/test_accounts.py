@@ -1,4 +1,4 @@
-"""Accounts: a new account's password (the one Lisul chose, else a random one, KAN-838), and resetting the
+"""Accounts: a new account's password (Lisul's general job-site password, KAN-838; never a random one), and resetting the
 password of an Employer account Lisul made himself, which Keychain has none for. With a fake Keychain and a fake
 mailbox."""
 
@@ -17,13 +17,12 @@ NOW = datetime(2026, 10, 15, 9, 30)
 
 
 def test_a_reset_password_is_in_keychain_before_the_site_is_asked_for_the_reset():
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain({CHOSEN: CHOSEN_PASSWORD})
     accounts = Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI")
 
     password = accounts.reset_password(SITE)
 
-    assert keychain.password(SITE) == password
-    assert len(password) >= 12
+    assert keychain.password(SITE) == password == CHOSEN_PASSWORD
 
 
 def test_without_gmail_a_code_is_never_waited_for_and_the_handoff_needs_sign_in_saying_why():
@@ -40,7 +39,7 @@ def test_without_gmail_a_code_is_never_waited_for_and_the_handoff_needs_sign_in_
 def test_without_gmail_no_password_is_reset_and_the_handoff_says_why():
     """Fault (round 10 of KAN-1005's review): Create Account's new password, which the site never took ("already
     exists"), kept when no reset could follow: the next Posting there typed it, and the site was marked failed."""
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain({CHOSEN: CHOSEN_PASSWORD})
     accounts = Accounts(keychain, FakeMailbox(set_up=False), FakeClock(NOW), EMAIL, "CACI")
     accounts.new_password(SITE)  # saved before Create Account was sent (workday._create_account)
 
@@ -103,14 +102,17 @@ def test_a_password_chosen_later_is_only_for_later_accounts():
     assert accounts.new_password("xcel.wd1.myworkdayjobs.com") == "Fake@Changed9yR"
 
 
-def test_with_no_chosen_password_each_account_gets_a_random_one_that_keeps_the_rule():
+def test_with_no_general_password_no_account_is_made_and_the_handoff_says_where_to_set_it():
+    """Fault (2026-12-09, the user's call): with no general job-site password, each new account got a random one that
+    only Apply knew."""
     keychain = InMemoryKeychain()
     accounts = Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI")
 
-    made = {accounts.new_password(f"t{n}.wd1.myworkdayjobs.com") for n in range(50)}
+    with pytest.raises(Handoff, match="no general job-site password to make it with. Set one in Auto Apply, under "
+                                      "Application Info"):
+        accounts.new_password(SITE)
 
-    assert len(made) == 50 and all(broken_rule(password) is None for password in made)
-    assert keychain.password(CHOSEN) is None  # Apply never chooses for Lisul
+    assert keychain.password(SITE) is None and keychain.password(CHOSEN) is None  # Apply never chooses for Lisul
 
 
 @pytest.mark.parametrize("password", [

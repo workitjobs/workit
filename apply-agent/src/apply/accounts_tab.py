@@ -1,7 +1,9 @@
 """The Accounts tab of the Apply window (KAN-591): each Employer account Apply made, so Lisul can sign in to it
-himself later, to check an application's status, and the one password he chooses for every new account (KAN-838).
-WorkIt Auto Apply shows the same in Settings, under Job-site accounts (app_window.Bridge.accounts, KAN-1005), with
-no Open sign-in page: its window's Tracker has no rows, so Open had only the site's front page, blank on Workday.
+himself later, to check an application's status, and his general job-site password, which every new account is
+made with (KAN-838; no random one since 2026-12-09). WorkIt Auto Apply shows the accounts in Settings, under Job-site
+accounts (app_window.Bridge.accounts, KAN-1005), with no Open sign-in page: its window's Tracker has no rows, so Open
+had only the site's front page, blank on Workday. Its general password is in Auto Apply, under Application Info, and
+its Start runs nothing until it is set (unready).
 
 A password lives in the secrets file (keychain.Secrets), whose key is in Keychain. Show password sends one account's
 password to the window when he presses it. Copy password does the same, and the window writes it to the clipboard
@@ -30,6 +32,9 @@ from apply.keychain import CHOSEN, NEW_EMAIL
 from apply.tracker import EmployerAccount, account_at
 
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+# Start's answer while no general job-site password is set (AccountsTab.unready).
+NO_GENERAL_YET = ("Set your general job-site password first, in Auto Apply, under Application Info. Auto Apply makes "
+                  "each new job-site account with it.")
 
 
 class AccountsTab:
@@ -123,8 +128,18 @@ class AccountsTab:
             raise Refused("Apply did not save the email. Try again.", 502) from None
         return f"Saved. Apply signs in to {account.company or account.site} with {email} from now on."
 
+    def unready(self) -> str:
+        """Why no run may start yet: no general job-site password, which every new account is made with
+        (Accounts.new_password); "" once one is set. A keychain that can't be read stops no run: a sign-in that needs
+        it says why."""
+        try:
+            return "" if self._keychain.password(CHOSEN) is not None else NO_GENERAL_YET
+        except RuntimeError:
+            return ""
+
     def choose(self, password: object) -> str:
-        """Save the password Lisul chose for every new account. Accounts made before keep their own."""
+        """Save Lisul's general job-site password, which every new account is made with. Accounts made before keep
+        their own."""
         if not isinstance(password, str) or (why := broken_rule(password)):
             raise Refused(why if isinstance(password, str) else "Not a password.", 400)
         try:

@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import pytest
 from fake_accounts_site import CODE, SEARCH, URL, FakeAccountsSite
-from fakes import FakeClaude
+from fakes import GENERAL, FakeClaude
 from test_employer_accounts import EMAIL, NOW, World
 from test_matches import feed_record
 from test_rehearse import adapters
@@ -286,7 +286,7 @@ def test_a_create_account_page_that_refuses_a_password_apply_had_keeps_it(monkey
 def test_a_new_account_the_site_says_exists_already_forgets_its_new_password(monkeypatch):
     """Fault (round 6 of KAN-1005's review): the random password saved before Create Account stayed saved when the
     site said the account exists already, so the next run signed in with it and marked the site failed."""
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     page = {"account_page": "sign_up", "account_button": "Create Account"}
 
     got, handoff = _looks(monkeypatch, keychain, [page, {**page, "account_error": "An account already exists"}])

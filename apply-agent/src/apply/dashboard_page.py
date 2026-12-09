@@ -1098,10 +1098,10 @@ ACCOUNTS_TAB = '<button id="tab-accounts" role="tab">Accounts</button>'
 ACCOUNTS = r"""<div id="accounts" hidden><div class="inbox-wrap">
 <h2>Your accounts on job sites</h2>
 <div class="card chosen">
-<div class="q">Your password for new accounts</div>
+<div class="q">General job-site password</div>
 <p class="help" id="chosen-help"></p>
 <div class="actions"><input id="chosen-password" type="password" autocomplete="new-password"
- aria-label="Your password for new accounts"> <button class="primary" id="chosen-save">Save</button>
+ aria-label="General job-site password"> <button class="primary" id="chosen-save">Save</button>
 <span id="chosen-status" class="status"></span></div>
 </div>
 <p class="help">Apply made these accounts to apply for you. Each password is in one encrypted file on this computer, whose key is in your computer's keychain.</p>
@@ -1166,7 +1166,7 @@ window.loadAccounts = async () => {
   } catch (e) { $('accounts-status').textContent = NOT_ANSWERING; return; }
   $('chosen-help').textContent = view.chosen
     ? `Apply uses it for each new account; accounts made before keep their own. To change it, type a new one: ${view.rule}.`
-    : `None yet, so Apply makes a random one for each account. Choose one: ${view.rule}.`;
+    : `None yet, so Apply makes no new account: it never makes up a password. Set one: ${view.rule}.`;
   $('accounts-list').replaceChildren(...(view.accounts.length ? view.accounts.map(a => {
     const status = make('span', {className: 'status'}), shown = make('code', {className: 'shown'});
     const show = make('button', {className: 'tonal', textContent: 'Show password'});

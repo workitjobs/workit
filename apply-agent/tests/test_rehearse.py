@@ -39,6 +39,7 @@ from fake_rippling import FakeRipplingServer
 from fake_workday import EXPERIENCE_STEPS, STEPS, FakeWorkdayServer
 from fake_workday import Field as WorkdayField
 from fakes import (
+    GENERAL,
     FakeClaude,
     FakeClock,
     FakeJobServer,
@@ -124,7 +125,7 @@ class NeverSubmits:
 
 def adapters(site, claude=None, **more) -> Adapters:
     more = {"tracker": InMemoryTracker(), "mailbox": FakeMailbox(), "usage": ScriptedUsage(), "clock": FakeClock(NOW),
-            **more}
+            "keychain": InMemoryKeychain(GENERAL), **more}
     return Adapters(feed=SimplifyFeed(lambda: b"[]"), site=site, claude=claude or FakeClaude(), **more)
 
 

@@ -163,7 +163,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
 What Apply keeps for the student is in one file in the data folder,
 `secrets.bin` (`keychain.SECRETS`), encrypted with AES-GCM: the WorkIt
 sign-in's refresh token (section `apply-workit`), each Employer account's
-password, the password chosen for new accounts and the list of accounts
+password, the general job-site password and the list of accounts
 the app made (section `apply-ats`), and the sign-in vault's logins
 (section `sign-in vault`). The file holds one JSON object: a section, then
 each site, address or host, then its secret. Its key, 32 random bytes that
@@ -409,22 +409,33 @@ through the WorkIt extension in his own Chrome. Never through a Worker.
 Tracker (`employer_accounts()`), newest first: company, site, login and the
 date Apply made it. Lisul uses it to sign in himself later, for example to
 check an application's status. It is step 1 of the plan for Apply's
-passwords in Lisul's own Chrome (KAN-236). Above the list, he chooses the
-password for new accounts.
+passwords in Lisul's own Chrome (KAN-236). Above the list, he sets the
+general job-site password.
 
-- **Your password for new accounts** (KAN-838). Lisul types one password
-  and presses Save (`POST /accounts/password {password}`,
-  `AccountsTab.choose`). It is saved in the section `apply-ats` under the
-  name `keychain.CHOSEN` ("all job sites"), a name that no site has.
+- **The general job-site password** (KAN-838; named so on 2026-12-09).
+  Lisul types one password and presses Save (`POST /accounts/password
+  {password}`, `AccountsTab.choose`). It is saved in the secrets file
+  under the name `keychain.CHOSEN` ("all job sites"), a name that no site
+  has. In WorkIt Auto Apply it is in Auto Apply, under Application Info,
+  Job-Site Sign-Up (`window/src/general-password.tsx`), not in Settings.
   - It must keep `accounts.RULE`: 12 to 16 characters, with an upper-case
     letter, a lower-case letter, a digit and one of `! @ # $ % *`, and
     nothing else. The rule is meant to suit almost every job site: some
     sites take no more than 16 characters or refuse other symbols. A
     password that breaks it is refused (400) and not saved.
   - `Accounts.new_password(site)` uses it for each new account, and saves a
-    copy for that site before the sign-up form is sent. With none chosen,
-    Apply makes a random password of 16 characters that keeps the same
-    rule. Apply never chooses one for him.
+    copy for that site before the sign-up form is sent.
+  - **It is mandatory, and it starts unset** (2026-12-09, the user's
+    call). Apply never makes up a password: until then, with none chosen,
+    each new account got a random one of 16 characters that only Apply
+    knew. With none set, a new account is a Handoff that says where to set
+    it (`accounts.NO_GENERAL`), and nothing is saved. The app's Start runs
+    nothing until it is set (`AccountsTab.unready`, `Bridge.start`), and
+    Application Info marks its part "Required". A keychain that can't be
+    read at Start stops no run: a sign-in that needs it says why. The
+    same password then goes to every new account, so a site that leaks
+    one leaks it for each site made with it; Settings changes one
+    account's own (Change password).
   - He can change it at any time, with the same field. Only accounts made
     after that use the new one: each site keeps its own copy, which is what
     Apply signs in with.
@@ -487,7 +498,11 @@ password for new accounts.
 The app's window has no port, so the tab reaches its page through the
 bridge (`app_window.Bridge.accounts`, `account_password`,
 `change_password`, `choose_password`, `change_email`, `choose_email`,
-`add_account`), as a section of Settings (`window/src/settings.tsx`).
+`add_account`), as a section of Settings (`window/src/settings.tsx`),
+but for `choose_password`: the general job-site password is set in
+Application Info (`window/src/general-password.tsx`, 2026-12-09), whose
+part shows from `accounts()` alone, so a WorkIt that can't be read never
+keeps the student from setting it.
 `student.app()` builds the `AccountsTab` over `Secrets()`, with the list
 from `KeychainTracker` in the Student build and from `tracker.json` in a
 Developer checkout, and its `put` (`Tracker.put_employer_account`) to
@@ -497,7 +512,9 @@ never a broken call.
 - **Why it is needed.** The passwords are in the secrets file, which
   Keychain Access can't open. Before this section the student had no way
   to see a password Apply made, to fix one, or to choose the password for
-  new accounts, so every account got a random one.
+  new accounts, so every account got a random one. That password is the
+  general job-site password now, in Application Info (above), and
+  mandatory.
 - **No Open sign-in page** (2026-12-08, the user's call). The app's
   window keeps no Tracker rows, so Open knew no posting and opened the
   site's front page, which is blank on Workday (`caci.wd1.myworkdayjobs.com/`
@@ -679,7 +696,8 @@ never a broken call.
   there. A refusal then is a Handoff that keeps that password. Only a
   refused new account forgets its password (`Accounts.refused`): no
   account has it. Before, any refusal forgot it, and with it the only
-  copy of a random password no one else knows. A new account the site
+  copy of a random password no one else knew (no password is random
+  since 2026-12-09, but it may be one the student changed on the site). A new account the site
   says exists already forgets its new password too: the account there
   has another one, so the next run's sign-in with it would fail and mark
   the site (round 6).

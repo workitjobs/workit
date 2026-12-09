@@ -15,7 +15,7 @@ from fake_workday import (
     FakeWorkdayServer,
     Field,
 )
-from fakes import FakeClaude, FakeClock, FakeMailbox
+from fakes import GENERAL, FakeClaude, FakeClock, FakeMailbox
 
 from apply import workday
 from apply.accounts import Accounts
@@ -92,7 +92,7 @@ def fill_all(filler, page, questions, given=ANSWERS):
 
 
 def test_creates_an_account_fills_every_step_reads_it_back_and_stops_before_submit():
-    keychain, created = InMemoryKeychain(), []
+    keychain, created = InMemoryKeychain(GENERAL), []
     accounts = Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI", created.append)
     filler = WorkdayFiller(accounts)
 
@@ -116,7 +116,7 @@ def test_creates_an_account_fills_every_step_reads_it_back_and_stops_before_subm
 def test_a_new_account_that_lingers_on_create_account_goes_on_to_its_first_step_without_signing_in():
     # On a busy machine (the CACI tenant, 2026-11-25), Create Account still showed once the account was made, and the
     # Filler waited for a sign-in form that never came, until the step came and the fill stopped.
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, made_delay=3) as server, OnePage(server) as site:
         questions = filler.question_set(CACI_URL, site)
@@ -137,7 +137,7 @@ def test_a_checkbox_ticked_before_workday_wires_it_is_ticked_again_until_workday
         Field("acceptTermsAndAgreements", "Yes, I have read and consent to the terms and conditions", "checkbox", True),
         Field("disabilityStatus", "Please check one of the boxes below:", "checkboxes", True, statuses),
     ])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
     given = {"Yes, I have read and consent to the terms and conditions": "Yes",
              "Please check one of the boxes below:": [statuses[1]]}
@@ -157,7 +157,7 @@ def test_a_date_is_typed_key_by_key_even_where_it_shows_already():
     # Axiom's Self Identify (live): a date set without keystrokes, or saved on an earlier visit,
     # showed in its spin buttons, but Workday said the field had no value.
     steps = [("Self Identify", [Field("dateSignedOn", "Date", "date", True, format="MM/DD/YYYY")])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -176,7 +176,7 @@ def test_a_date_workday_holds_wrong_as_typed_is_picked_from_its_calendar():
     # NVIDIA's My Experience (live, 2026-11-10, KAN-716): typed 08/2026 showed, held nothing ("The field To is
     # required"); 01/2026 saved as 12/2026. Its Calendar picked the same dates right.
     steps = [("My Experience", [Field("startDate", "From", "date", True), Field("endDate", "To", "date", True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps, dates_need_calendar=True) as server, OnePage(server) as site:
@@ -195,7 +195,7 @@ def test_a_date_workday_holds_wrong_as_typed_is_picked_from_its_calendar():
 def test_a_date_saved_on_an_earlier_visit_is_typed_over_whole():
     # Axiom's My Experience, filled again (live): typed into, saved dates garbled into 1/6202.
     steps = [("My Experience", [Field("startDate", "From", "date", True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -211,7 +211,7 @@ def test_a_date_saved_on_an_earlier_visit_is_typed_over_whole():
 
 
 def test_a_last_step_named_other_than_review_is_where_filling_stops_and_nothing_is_sent():
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, review="Review and Submit") as server, OnePage(server) as site:
@@ -233,7 +233,7 @@ def test_reads_a_dropdowns_options_beside_a_prompt_workday_preset():
               chosen=("United States of America (+1)",)),
         Field("country", "Country", "dropdown", True, ("Canada", "United States of America")),
     ])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -253,7 +253,7 @@ def test_reads_and_fills_a_prompt_whose_search_box_is_bare():
     steps = [("My Information", [
         Field("source", SOURCE, "prompt", True, ("Company Website", "LinkedIn"), bare=True),
     ])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -270,7 +270,7 @@ def test_how_did_you_hear_is_searched_for_its_answer_never_read():
     steps = [("My Information", [
         Field("source", "How Did You Hear About Us?", "prompt", True, ("Company Website", "LinkedIn"), bare=True),
     ])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -285,7 +285,7 @@ def test_how_did_you_hear_is_searched_for_its_answer_never_read():
 def test_fills_a_panel_of_each_repeating_section_per_entry_and_reads_each_back():
     # Snap's My Experience requires Work Experience and Education, each showing
     # one empty panel; its dates are MM/YYYY (or YYYY) spin buttons (seen live).
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=EXPERIENCE_STEPS) as server, OnePage(server) as site:
@@ -315,7 +315,7 @@ def test_fills_a_panel_of_each_repeating_section_per_entry_and_reads_each_back()
 
 def test_entries_filled_again_on_a_later_visit_are_kept():
     # NVIDIA keeps only the entries changed on a visit; typed again unchanged, Cloud Data Pro was dropped (seen live).
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=EXPERIENCE_STEPS, drops_untouched=True) as server, \
@@ -338,7 +338,7 @@ SECTION = "My Experience / Work Experience"  # the section's Question: "Work Exp
 def test_an_entry_review_lacks_reads_back_blank_and_the_next_fill_puts_it_again():
     # NVIDIA's, live 2026-11-10 (KAN-775): Ask went back to My Experience, changed one entry's date and saved; Workday
     # kept only that entry, and Review showed one of the profile's jobs. Verifying read My Experience as it was filled.
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=EXPERIENCE_STEPS, drops_untouched=True) as server, \
@@ -366,7 +366,7 @@ def test_an_entry_review_lacks_reads_back_blank_and_the_next_fill_puts_it_again(
 def test_a_fill_again_over_entries_shown_with_an_extra_one_deletes_only_the_extra():
     # A fill again over the applicant's entries, their dates set from Workday's Calendar (read back blank), and before
     # them a panel holding none of them: only that panel goes, and each entry keeps what the plan doesn't answer.
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
     job = lambda title, company, about: {"jobTitle": title, "companyName": company, "location": "Remote",
                                          "currentlyWorkHere": False, "startDate": "", "endDate": "", "roleDescription": about}
@@ -388,7 +388,7 @@ def test_a_fill_again_over_entries_shown_with_an_extra_one_deletes_only_the_extr
 
 
 def test_extra_panels_that_hold_the_applicants_entries_stop_the_fill_and_none_is_deleted():
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
     hitachi = {"jobTitle": "Intern", "companyName": "Hitachi Rail", "location": "Remote", "currentlyWorkHere": False,
                "startDate": "06/2026", "endDate": "08/2026", "roleDescription": ""}
@@ -411,7 +411,7 @@ def test_a_searched_major_is_the_tenants_own_computer_science_where_it_has_one()
                                                  for f in EDUCATION.fields))
     title, sections = MY_EXPERIENCE
     steps = [STEPS[0], (title, [education if s is EDUCATION else s for s in sections]), *STEPS[2:]]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -434,7 +434,7 @@ def test_a_searched_tree_whose_categories_list_only_their_first_choices_is_searc
     steps = [("My Experience", [field])]
 
     def apply_once():
-        keychain = InMemoryKeychain()
+        keychain = InMemoryKeychain(GENERAL)
         filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
         with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
             [major] = filler.question_set(CACI_URL, site)
@@ -451,7 +451,7 @@ def test_a_search_offering_its_value_twice_in_different_case_picks_the_one_writt
     # Applied Materials' Field of Study search offers both "Computer science" and "Computer Science" (seen live).
     majors = ("Computer and Information Science", "Computer science", "Computer Science", "Computer Science and Engineering")
     steps = [("My Experience", [Field("fieldOfStudy", "Field of Study", "prompt", True, majors, search=True, opens_empty=True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -467,7 +467,7 @@ def test_a_search_offering_its_value_twice_in_different_case_picks_the_one_writt
 def test_continues_an_application_its_worker_profile_already_started():
     # Snap's posting offers Continue Application, not Apply, to a Worker profile
     # that started the application in an earlier rehearsal (seen live).
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, in_progress=True) as server, OnePage(server) as site:
@@ -479,7 +479,7 @@ def test_continues_an_application_its_worker_profile_already_started():
 
 def test_a_posting_workday_no_longer_has_is_closed_not_a_timeout_on_its_apply_button():
     # Fault: `_start` clicks Apply without looking for Workday's "doesn't exist" page (four postings, live 2026-11-25).
-    filler = WorkdayFiller(Accounts(InMemoryKeychain(), FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
+    filler = WorkdayFiller(Accounts(InMemoryKeychain(GENERAL), FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, gone=True) as server, OnePage(server) as site, \
             pytest.raises(Closed, match="The page you are looking for doesn't exist"):
@@ -491,7 +491,7 @@ def test_a_posting_workday_no_longer_has_is_closed_not_a_timeout_on_its_apply_bu
 def test_a_step_workday_wont_leave_is_a_handoff_naming_what_it_wants():
     steps = [("My Information", [Field("legalName--firstName", "First Name", "text", True),
                                  Field("legalName--middleName", "Middle Name", "text", True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -507,7 +507,7 @@ CERTIFY = "I certify that the information provided in this application is true, 
 def test_a_required_attestation_stops_the_form_on_its_step_with_one_ask_and_is_never_ticked():
     steps = [("Voluntary Disclosures", [Field("legalName--firstName", "First Name", "text", True),
                                         Field("certify", CERTIFY, "checkbox", True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -526,7 +526,7 @@ def test_fills_a_follow_up_question_workday_shows_once_its_question_is_answered(
         Field("authorized", "Are you legally authorized to work in the United States?", "dropdown", True, ("Yes", "No")),
         Field("spouse", spouse, "dropdown", True, ("Yes", "No"), shown_if=("authorized", "Yes")),
     ])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -542,7 +542,7 @@ def test_fills_a_follow_up_question_workday_shows_once_its_question_is_answered(
 
 def test_a_step_filled_again_keeps_its_resume_attached_once():
     # RTX's uploader takes several files: an application continued later already had the résumé (seen live).
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain) as server, OnePage(server) as site:
@@ -561,7 +561,7 @@ def test_searches_a_prompt_that_lists_no_items_until_searched():
     steps = [("My Experience", [Field("school", "School or University", "prompt", True,
                                       ("Stony Brook University", "Stony Brook School", "Ohio State University"),
                                       search=True, opens_empty=True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -583,7 +583,7 @@ def test_picks_a_nested_prompts_answer_from_inside_its_category_and_reads_it_bac
                     ("Job Board", ("Indeed", "LinkedIn")),
                     ("Other", ()))),
     ])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -605,7 +605,7 @@ def test_reads_a_nested_prompt_whose_category_holds_a_choice_of_its_own_name():
                     ("Employee Referral", ("Connection In The Company", "Employee Referral")),
                     ("Job Sites", ("Indeed", "LinkedIn")))),
     ])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -627,7 +627,7 @@ def apply_once(tree, answer):
     """One Application's nested Source prompt, on a new Filler: its options,
     readback, what was sent, and how many categories Workday was asked to open."""
     steps = [("My Information", [Field("source", SOURCE, "prompt", True, tree=tree)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
         [source] = filler.question_set(CACI_URL, site)
@@ -671,7 +671,7 @@ def test_picks_a_searched_choice_whose_words_are_split_by_tabs():
     steps = [("My Experience", [Field("school", "School or University", "prompt", True,
                                       ("NY Stony Brook University", "Stony\tBrook\tState\tUniversity", "Stony\tBrook\tUniversity"),
                                       search=True, opens_empty=True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -690,7 +690,7 @@ def test_picks_each_skill_from_workdays_catalog_and_leaves_out_one_it_lacks():
                                        "Docker (Software)", "Dockerfile", "Python (Programming Language)", "Python Numpy",
                                        "Embedded Rust", "GNU Debugger"),
                                       chosen=("Dockerfile", "Python Numpy"), search=True, many=True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -712,7 +712,7 @@ def test_a_skill_whose_search_found_nothing_is_searched_again():
     # Workday's own tenant found Linux on one run and nothing for it on the next (seen live).
     steps = [("My Experience", [Field("skills", "Type to Add Skills", "prompt", False, ("Linux", "Python (Programming Language)"),
                                       search=True, many=True, lost=1)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -727,7 +727,7 @@ def test_reads_the_choices_of_a_dropdown_slow_to_open():
     # NVIDIA's ethnicity list took longer than a prompt's wait to open, and read as having no choices (seen live).
     steps = [("Voluntary Disclosures", [Field("ethnicity", "What is your ethnicity?", "dropdown", True,
                                               ("Asian (Not Hispanic or Latino) (United States of America)", "White"), slow=6)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -741,7 +741,7 @@ def test_the_skills_list_left_open_is_closed_before_save_and_continue():
     steps = [("My Experience", [Field("skills", "Type to Add Skills", "prompt", False, ("Linux", "Python (Programming Language)"),
                                       search=True, many=True)]),
              ("Application Questions", [Field("why", "Why?", "text", False)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -755,7 +755,7 @@ def test_a_save_and_continue_click_workday_lost_is_made_again():
     # Applied Materials disabled the button a moment as its My Experience loaded, and the click was lost (seen live).
     steps = [("My Information", [Field("legalName--firstName", "First Name", "text", True)]),
              ("Application Questions", [Field("why", "Why?", "text", False)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps, dropped_saves=1) as server, OnePage(server) as site:
@@ -770,7 +770,7 @@ def test_a_step_workday_refused_as_missing_picks_it_shows_is_filled_once_more():
     steps = [("Application Questions", [Field("education", "What is your highest level of education?", "dropdown", True,
                                               ("High School or GED", "Bachelor’s degree"))]),
              ("Voluntary Disclosures", [Field("why", "Why?", "text", False)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps, lost_picks=1) as server, OnePage(server) as site:
@@ -787,7 +787,7 @@ def test_workdays_error_page_after_save_and_continue_is_reloaded_and_the_step_fi
     # try again." under its progress bar (live, KAN-758): the fill waited out 30 s and the Application ended.
     steps = [("My Information", [Field("legalName--firstName", "First Name", "text", True)]),
              ("Application Questions", [Field("why", "Why?", "text", False)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps, crashes_on_save=1) as server, OnePage(server) as site:
@@ -801,7 +801,7 @@ def test_workdays_error_page_after_save_and_continue_is_reloaded_and_the_step_fi
 
 def test_workdays_error_page_twice_on_a_step_is_lisuls_with_what_to_do():
     steps = [("My Information", [Field("legalName--firstName", "First Name", "text", True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps, crashes_on_save=2) as server, OnePage(server) as site:
@@ -818,7 +818,7 @@ def test_a_fill_again_goes_back_to_the_changed_step_and_reloads_it_before_fillin
     # Continue with Workday's error page (live, KAN-758). Reloaded, the step comes from Workday's server.
     steps = [("My Information", [Field("legalName--firstName", "First Name", "text", True)]),
              ("Application Questions", [Field("why", "Why?", "text", False)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -837,7 +837,7 @@ def test_a_fill_again_goes_back_to_the_changed_step_and_reloads_it_before_fillin
 def test_an_error_workday_flashes_before_the_next_step_is_no_handoff():
     # Adobe showed "Upload a file ... is required" mid-save, then went on to the next step (seen live).
     steps = [("My Information", [Field("legalName--firstName", "First Name", "text", True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps, flashes_error=True) as server, OnePage(server) as site:
@@ -852,7 +852,7 @@ def test_a_checkbox_confirming_the_statement_above_is_named_by_its_group():
     # Adobe's Terms and Conditions box says only "Check this box to confirm the statement above." (seen live).
     steps = [("Voluntary Disclosures", [Field("acceptTermsAndAgreements", "Check this box to confirm the statement above.",
                                               "checkbox", True, group="Terms and Conditions")])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
@@ -864,7 +864,7 @@ def test_a_checkbox_confirming_the_statement_above_is_named_by_its_group():
 def test_filling_ends_once_the_review_step_has_shown_its_answers():
     # NVIDIA's Review showed a placeholder a moment after its step name, which the record's screenshot caught (seen live).
     steps = [("My Information", [Field("legalName--firstName", "First Name", "text", True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps, review_delay=2) as server, OnePage(server) as site:
@@ -878,7 +878,7 @@ def test_filling_ends_once_the_review_step_has_shown_its_answers():
 
 def test_a_step_workday_failed_to_show_is_reloaded():
     # Salesforce's My Information showed "Something went wrong. Please refresh the page" once (seen live).
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, went_wrong=1) as server, OnePage(server) as site:
@@ -912,7 +912,7 @@ class _TimedOutOn(_StuckOn):
 def _stuck_on_why(rescue_says, filler_class=None):
     steps = [("Application Questions", [Field("why", "Why?", "text", True)]),
              ("Voluntary Disclosures", [Field("next", "Next?", "text", False)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     accounts = Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI")
     claude = FakeClaude(driver=rescue_says)
     filler = (filler_class or _StuckOn)(accounts, Rescue(claude) if rescue_says else None, "Why?")
