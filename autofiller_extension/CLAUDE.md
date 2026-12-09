@@ -1952,7 +1952,8 @@ The same bank holds the **Application answers** (KAN-369, Application
 Info's section of that name): `engineProfile`'s `applicationFacts` gives them as
 `logistics.*` (on-site, 40 h, start and end dates, terms, relocation, ranked
 `location_preferences` one place an area (with its city alone), `referrals` from `referred_at`),
-`identity.home_address` (line 1 and zip over the location's city and state),
+`identity.home_address` (line 1 and zip over the location's city and state;
+"A whole address needs the Profile's location" below),
 `identity.summer_2027_location`, `identity.languages` (spoken and written)
 and `screeners.*` (relatives at a company, a relative who is a public
 official, prior government work, non-compete, pending offers). A screener is
@@ -1973,6 +1974,21 @@ the bank, with no new input: `experience_facts.prior_internships_count`
 (jobs titled intern or co-op; unknown while the bank holds no job) and
 `identity.current_company` (the job held now).
 
+- **A whole address needs the Profile's location** (KAN-1057). Application
+  Info keeps only the street and the ZIP code. The city, state and country
+  of `identity.home_address` come from the Profile's free-text location, as
+  the engine's `homePlace` reads it (the backend's `engine_profile.py`
+  builds the same for WorkIt Auto Apply). A location that is empty, or that
+  `homePlace` does not read ("Brooklyn", "Brooklyn NY" with no comma), gives
+  none of the three, and a one-line Address field then gets "street, ZIP"
+  and no more: Workable's "Include your city, region, and country" field
+  got "<street>, <ZIP>" (2026-12-09). The engine prints only the parts it
+  is given, so the fix for a student is their location written "City, ST".
+  Never fill the gap from the ZIP code here. The engine decides when an
+  Address field gets the whole address (its README: the field's note or
+  help text names a part past the street, and the form has no City or
+  postal code field); that rule is the engine's KAN-1057 change and
+  reaches students when the pointer moves to it.
 - **`work_authorized_us`/`needs_sponsorship` fall back to the onboarding
   "Visa Sponsorship" job-search filter** (`applicant_preferences.visa`,
   KAN-231) when a student hasn't answered KAN-283's questions yet —

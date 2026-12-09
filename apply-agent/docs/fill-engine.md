@@ -252,6 +252,10 @@ version, a master's plan question ("For those of you pursuing a master's degree,
 ...?") reads `education.plans_masters_after_bachelors`, never the degree: the form's N/A for one who
 plans none or is undecided (KAN-786). Address Line 1 under Claude fill's heading-and-help label
 ("Address\n\nPlease enter your home address.: Address Line 1") is the home's line 1 (KAN-787).
+A field labelled only Address gets the whole home address on one line when its note or help text names a
+part past the street (city, state, region, postal code, country) and the form has no City or postal code
+field; else the street line (the engine's `streetAddress`, KAN-1057, from the engine commit that carries
+it). The address prints only the parts the profile holds.
 These were not regressions: engine v0.3.32, v0.3.35 and v0.3.42 planned these labels the same way.
 Each run's Claude fill words the labels in its own way. JPMorgan's "I understand that JPMorgan
 ... will not provide any assistance ... OPT/CPT" is fe#126's (KAN-761).
