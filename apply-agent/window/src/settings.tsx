@@ -390,7 +390,7 @@ function AddAccount({ app, saved }: { app: App; saved: () => void }) {
             { label: "Email on the site", type: "email" },
             { label: "Password on the site", type: "password" },
           ]}
-          hint="Paste a link to any job on the site, then the email and password you sign in there with."
+          hint="Paste the link of a job on the site, from the job's own Workday page. Then type the email and password you sign in there with."
           verb="Add"
           save={([link, email, password]) => app.add_account!(link, email, password)}
           close={(said) => (close(said), said && saved())}

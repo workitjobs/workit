@@ -359,3 +359,21 @@ def test_a_late_wrong_password_answer_to_the_old_email_never_marks_the_email_cha
     assert not keychain.failed(ASML.site)
     after = Accounts(keychain, None, None, "lisul@example.com", run=run)
     assert after.password(ASML.site) == PASSWORD and after.login_at(ASML.site) == "lisul.old@example.com"
+
+
+def test_the_student_build_adds_only_a_workday_account(monkeypatch):
+    """Fault (round 10 of KAN-1005's review): the Student build signs in only on Workday, yet Add took any link and
+    said "Apply signs in to" its host: a careers page that opens Workday was listed under the page's host, and the
+    run at the Workday tenant made a second account. A Developer checkout keeps the host (Claude fill's sign-ins)."""
+    from apply import build
+
+    greenhouse, keychain = "https://job-boards.greenhouse.io/acme/jobs/4001", InMemoryKeychain()
+    app = bridge(AccountsTab(list, keychain, put=lambda account: None))
+    monkeypatch.setattr(build, "STUDENT", True)
+
+    assert "only to Workday" in app.add_account(greenhouse, "me@example.com", PASSWORD)["error"]
+    assert keychain.password("job-boards.greenhouse.io") is None
+    assert "said" in app.add_account("https://acme.wd1.myworkdayjobs.com/en-US/Careers/job/X_R1", "me@example.com",
+                                     PASSWORD)
+    monkeypatch.setattr(build, "STUDENT", False)
+    assert "job-boards.greenhouse.io" in app.add_account(greenhouse, "me@example.com", PASSWORD)["said"]

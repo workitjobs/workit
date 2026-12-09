@@ -539,8 +539,11 @@ never a broken call.
     fixes, as round 7 found for the password.
   - **Add an account you have** (`AccountsTab.add`): a link to any job on
     the site, the email and the password. The site is named as a run
-    names it: the Workday tenant from the engine's `jobOf`, else the
-    link's host. The password is saved first and then the row; a row that
+    names it: the Workday tenant from the engine's `jobOf`, else, in a
+    Developer checkout, the link's host. The Student build signs in only
+    on Workday, so it refuses any other link (round 10 of the review: a
+    company careers page that opens Workday was listed under its own
+    host, and the run at the tenant made a second account). The password is saved first and then the row; a row that
     won't save takes the password back, or a run would type it with the
     email for new accounts. A site with a listed account is refused: its
     own row changes. Without Add, a student who had an account under

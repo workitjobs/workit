@@ -20,7 +20,7 @@ from collections.abc import Callable
 from datetime import date
 from urllib.parse import urlsplit
 
-from apply import captcha, fill_engine
+from apply import build, captcha, fill_engine
 from apply.accounts import RULE, broken_rule
 from apply.adapters import Keychain
 from apply.answers_tab import Refused
@@ -187,7 +187,10 @@ def _email(value: object) -> str:
 
 def _site_of(link: object) -> str:
     """The site an account for a job at `link` is at, as a run names it: a Workday job's tenant (workday.site_of),
-    else the link's host (a Claude fill sign-in page's, account_pages)."""
+    else, in a Developer checkout, the link's host (a Claude fill sign-in page's, account_pages). The Student build
+    signs in only on Workday (its other Fillers take no account), so it takes only a Workday job's link: one on a
+    company's careers page that opens Workday was listed under the page's host, and the run at the tenant made a
+    second account (round 10 of KAN-1005's review)."""
     parts = urlsplit(link.strip()) if isinstance(link, str) else None
     if parts is None or parts.scheme not in ("http", "https") or not parts.hostname:
         raise Refused("Paste a link to a job on that site.", 400)
@@ -195,4 +198,9 @@ def _site_of(link: object) -> str:
         job = fill_engine.job_of(link.strip()) or {}
     except Exception:
         raise Refused("Apply could not read that link. Try again.", 502) from None
-    return job["tenant"] if job.get("site") == "workday" else parts.hostname
+    if job.get("site") == "workday":
+        return job["tenant"]
+    if build.STUDENT:
+        raise Refused("Auto Apply signs in only to Workday job sites. Open the job on Workday, and paste the link of "
+                      "that page.", 400)
+    return parts.hostname
