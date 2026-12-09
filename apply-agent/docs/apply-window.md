@@ -1605,7 +1605,8 @@ for a student, not from `dashboard_page.py`.
   before and after each captcha wait; `tests/test_stop_one.py`): a press under way is
   never cut short, and nothing after it is made. A WorkIt model call under way
   (`/apply-app/ask`), or a wait to try one again, ends at once: the call runs on
-  a helper thread, and the fill drops its answer (`stuck.call`, KAN-988,
+  a helper thread, the fill hangs up its connection so WorkIt asks no more
+  models, and drops whatever comes back (`stuck.call`, KAN-988,
   `docs/ask-model.md`). Every other WorkIt call still runs to its end (the
   tailored resume's read, up to 20 s a call), and so does a Developer
   checkout's `claude -p` call. A new slow call goes through `stuck.call` too. It ends by `stuck.LetGo`, a

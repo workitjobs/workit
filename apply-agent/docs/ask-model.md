@@ -53,11 +53,15 @@ runs on a helper thread** (`stuck.call`, KAN-988), while the fill's thread looks
 student's Stop every second (`stuck.STEP`); the waits before a retry look the same way
 (`stuck.sleep`, `WorkItAsk`'s default sleep). A Stop ends the fill at once and frees its slot,
 so the next job starts. Before, a stopped form held its slot until WorkIt answered: 5 minutes
-a try (`ASK_TIMEOUT`), and 3 more tries when WorkIt was busy or down (about 21 minutes). The
-helper runs on to WorkIt's answer and drops it, and WorkIt still counts the call's tokens:
-nothing tells the server to stop. The helper is a daemon thread, never a pool's, since a pool
-joins its threads as the app quits. Resume still takes effect only once WorkIt answers or the
-call times out.
+a try (`ASK_TIMEOUT`), and 3 more tries when WorkIt was busy or down (about 21 minutes). **The
+Stop also hangs up the call** (`workit.Line`): the fill's thread shuts the connection, the
+helper's wait ends with it, and WorkIt hears the app go. WorkIt then asks no more models for
+that answer; the reply already out when the app hung up is waited for and counts against the
+student's Usage, since the provider charged for it, and a model request never sent costs nothing
+(`backend/CLAUDE.md`, the Model route). Behind Cloudflare, whether the hang-up reaches the
+API's container is not checked yet; if it does not, WorkIt runs its chain as before. The
+helper is a daemon thread, never a pool's, since a pool joins its threads as the app quits.
+Resume still takes effect only once WorkIt answers or the call times out.
 `as_applicant.ask_kind` adds the pronouns and the school to the data, and
 puts the first name back into the answer, since the prompts say `@NAME@`.
 **`workit` is the default** (2026-11-14, `policies.default.yaml`), and

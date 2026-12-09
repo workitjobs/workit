@@ -45,6 +45,7 @@ from apply.home import CODE
 from apply.keychain import GEMINI, GEMINI_HOST, GROQ, GROQ_HOST, SystemKeychain
 from apply.workit import (
     CapReached,
+    Line,
     LoginExpired,
     NotLoggedIn,
     Unreachable,
@@ -476,14 +477,17 @@ class WorkItAsk:
         """WorkIt's answer. Its per-minute limit is waited out once, and WorkIt down or every model busy
         (BUSY_WAITS); its Usage cap raises UsageLimitHit: a rehearsal's form goes on without AI (worker), and a
         live run pauses until the cap resets (midnight UTC). The student's Stop ends the call and each wait at once
-        (stuck.call, stuck.sleep: KAN-988): a stopped form never holds its slot while WorkIt answers."""
+        (stuck.call, stuck.sleep: KAN-988): a stopped form never holds its slot while WorkIt answers, and its call
+        is hung up, so WorkIt asks no more models for it."""
         return self._post("/apply-app/ask", {"kind": kind, "version": VERSIONS.get(kind, 1), "data": data}, kind)
 
     def _post(self, path: str, body: dict, kind: str) -> dict:
         waited, busy = False, list(BUSY_WAITS)
         while True:
             try:
-                reply = stuck.call(lambda: self._workit.call("POST", path, body, timeout=ASK_TIMEOUT))
+                line = Line()  # a Stop hangs it up: WorkIt asks no more models for this answer
+                reply = stuck.call(lambda: self._workit.call("POST", path, body, timeout=ASK_TIMEOUT, line=line),
+                                   line.hang_up)
             except CapReached as capped:
                 wait = capped.until - self._now().timestamp()
                 if not waited and wait <= LONGEST_WAIT:

@@ -7,6 +7,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from fake_workit import FakeWorkIt, Reply
 from fakes import RecordingBoard
 from test_open_slots import (  # noqa: F401 (faked: a fixture)
     Board,
@@ -73,25 +74,27 @@ class StoppedWhen(RecordingBoard):
         return self._stop.is_set()
 
 
-def test_a_stop_while_workit_answers_ends_the_fill_before_the_answer(monkeypatch):
+def test_a_stop_while_workit_answers_ends_the_fill_and_hangs_up_the_call(monkeypatch, tmp_path):
     """Fault: the WorkIt call runs on the fill's own thread, so a stopped form holds its slot, and the next job
-    waits, until WorkIt answers: up to 5 minutes a try (KAN-988)."""
+    waits, until WorkIt answers: up to 5 minutes a try; or the fill lets go but keeps the connection open, so WorkIt
+    never hears of the Stop and asks its next models for an answer no one reads (KAN-988)."""
     monkeypatch.setattr(stuck, "STEP", 0.01)
-    stop, release, answered = threading.Event(), threading.Event(), threading.Event()
+    stop, hung_up = threading.Event(), threading.Event()
 
-    class SlowWorkIt:
-        def call(self, *args, **kwargs):
-            stop.set()  # the student presses Stop while WorkIt's models write
-            release.wait(5)
-            answered.set()
-            return {"answer": {}, "tokens": 0}
+    def models_write(seen, fake):
+        stop.set()  # the student presses Stop while WorkIt's models write
+        seen.connection.settimeout(5)
+        if seen.connection.recv(1) == b"":  # the app hung up: WorkIt asks no more models
+            hung_up.set()
+        return Reply(200, {"answer": {}, "tokens": 0})
 
-    try:
+    with FakeWorkIt() as fake:
+        fake.route("POST", "/apply-app/ask", models_write)
+        client = workit.WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
         with stuck.watching(StoppedWhen(stop), 0), pytest.raises(stuck.LetGo):
-            stuck.Waits(ask_model.WorkItAsk(None, SlowWorkIt())).ask_kind("generic_fill.pick", {})
-        assert not answered.is_set()
-    finally:
-        release.set()  # the dropped call answers now, to no one
+            stuck.Waits(ask_model.WorkItAsk(None, client)).ask_kind("generic_fill.pick", {})
+        assert hung_up.wait(5)
 
 
 def test_a_stop_while_workit_is_busy_asks_it_no_more(monkeypatch):

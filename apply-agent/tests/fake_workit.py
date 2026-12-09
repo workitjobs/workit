@@ -45,6 +45,8 @@ class Seen:
     path: str  # with its query string
     headers: dict[str, str]
     body: object  # the JSON body, or None
+    # The request's socket: a route can wait for the client to hang up (KAN-988).
+    connection: object = field(default=None, compare=False, repr=False)
 
 
 @dataclass
@@ -180,7 +182,7 @@ def _handler(fake: FakeWorkIt) -> type[BaseHTTPRequestHandler]:
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length) if length else b""
             seen = Seen(self.command, self.path, {k.lower(): v for k, v in self.headers.items()},
-                        json.loads(raw) if raw else None)
+                        json.loads(raw) if raw else None, self.connection)
             fake.requests.append(seen)
             handler = fake._routes.get((self.command, urlsplit(self.path).path))
             reply = handler(seen, fake) if handler else Reply(404, {"detail": "Not Found"})

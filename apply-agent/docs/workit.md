@@ -103,6 +103,12 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
   the engine's download over a connection the computer's store trusts. It
   also fails closed: in the Student build, `_pinned` raises for any host
   with no pin, before the request leaves (`test_workit_login.py`).
+- Another thread can hang up a call (`workit.Line`, KAN-988): `_send`
+  opens it through urlopen's own handlers with the same TLS context, but
+  each connection gives its socket to the call's `Line` as it opens, and
+  `hang_up` shuts it both ways. The student's Stop hangs up a model call
+  this way (`docs/ask-model.md`). A route of the fake can wait for a
+  client to hang up on the request's socket (`Seen.connection`).
 
 **Tests.** `tests/fake_workit.py` is a fake WorkIt: one local HTTP server
 that answers as Supabase Auth and WorkIt's API, and records each request

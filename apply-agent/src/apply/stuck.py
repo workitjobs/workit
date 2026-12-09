@@ -125,17 +125,18 @@ def _note_stalls(watch: _Watch, thread: int, traced: tuple | None, done: threadi
 def check() -> None:
     """End the fill here (LetGo) once the student stopped it: asked before each step of a fill and each AI call, so a
     stopped one presses, types and asks nothing more. A press under way is never cut short; a WorkIt model call
-    under way is left to end on its own (`call`)."""
+    under way is hung up (`call`)."""
     watch = _watch()
     if watch and getattr(watch.board, "letting_go", lambda worker: False)(watch.worker):
         raise LetGo
 
 
-def call(work: Callable[[], Any]) -> Any:
+def call(work: Callable[[], Any], hang_up: Callable[[], None] = lambda: None) -> Any:
     """`work()`'s answer, run on a helper thread while this thread looks for the student's Stop every STEP (KAN-988).
-    A Stop ends the fill at once (LetGo) and frees its slot; the helper runs on to WorkIt's answer and drops it. Only
-    the call moves: `check` and the caller's own counts read this thread's state. A daemon thread, never a pool's: a
-    pool joins its threads as the app quits, so a dropped call would hold the quit for up to its timeout."""
+    A Stop ends the fill at once (LetGo) and frees its slot, and `hang_up` closes the call's connection, so WorkIt
+    asks no more models; whatever reaches the helper after that is dropped. Only the call moves: `check` and the
+    caller's own counts read this thread's state. A daemon thread, never a pool's: a pool joins its threads as the
+    app quits, so a dropped call would hold the quit for up to its timeout."""
     out: queue.SimpleQueue[tuple[bool, Any]] = queue.SimpleQueue()
 
     def run() -> None:
@@ -149,7 +150,11 @@ def call(work: Callable[[], Any]) -> Any:
         try:
             done, answer = out.get(timeout=STEP)
         except queue.Empty:
-            check()
+            try:
+                check()
+            except LetGo:
+                hang_up()
+                raise
             continue
         if not done:
             raise answer  # the BaseException `work` raised
@@ -246,7 +251,8 @@ class Waits:
             return self._claude.ask(**call)
 
     def ask_kind(self, kind: str, data: dict) -> dict:
-        # A WorkIt kind (D5) is a wait too. A Stop ends it at once (`call`); Resume still waits for WorkIt's answer.
+        # A WorkIt kind (D5) is a wait too. A Stop ends it at once and hangs it up (`call`); Resume still waits for
+        # WorkIt's answer.
         with waiting():
             return self._claude.ask_kind(kind, data)
 
