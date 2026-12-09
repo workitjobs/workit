@@ -271,7 +271,7 @@ class FakeWorkIt:
     def __init__(self, *replies):
         self.replies, self.calls = list(replies), []
 
-    def call(self, method, path, body=None, timeout=None):
+    def call(self, method, path, body=None, timeout=None, line=None):
         self.calls.append((method, path, body, timeout))
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):

@@ -18,12 +18,14 @@ rehearsal), `doing` (the tile's line), `waiting` (a Claude call) and
 `pressed` (Lisul's press, given once). Outside `watching`, each does nothing.
 """
 
+import queue
 import sys
 import threading
 import time
 import traceback
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from typing import Any
 
 from apply import trace
 
@@ -61,6 +63,7 @@ FIELD_ERROR = r"""() => {
 }"""
 CUT = 160  # characters of the error the tile says
 LOOK_S = 5.0  # how often a stall is looked for, to note it in the trace once (KAN-626)
+STEP = 1.0  # seconds between looks for the student's Stop while a WorkIt call answers or a retry waits (KAN-988)
 FRAMES = 10  # the innermost frames of a stalled thread's stack that the trace keeps
 
 
@@ -121,10 +124,52 @@ def _note_stalls(watch: _Watch, thread: int, traced: tuple | None, done: threadi
 
 def check() -> None:
     """End the fill here (LetGo) once the student stopped it: asked before each step of a fill and each AI call, so a
-    stopped one presses, types and asks nothing more. A press under way is never cut short."""
+    stopped one presses, types and asks nothing more. A press under way is never cut short; a WorkIt model call
+    under way is hung up (`call`)."""
     watch = _watch()
     if watch and getattr(watch.board, "letting_go", lambda worker: False)(watch.worker):
         raise LetGo
+
+
+def call(work: Callable[[], Any], hang_up: Callable[[], None] = lambda: None) -> Any:
+    """`work()`'s answer, run on a helper thread while this thread looks for the student's Stop every STEP (KAN-988).
+    A Stop ends the fill at once (LetGo) and frees its slot, and `hang_up` closes the call's connection, so WorkIt
+    asks no more models; so does anything else that ends the wait (Ctrl-C in a terminal's rehearsal). Whatever
+    reaches the helper after that is dropped. Only the call moves: `check` and the
+    caller's own counts read this thread's state. A daemon thread, never a pool's: a pool joins its threads as the
+    app quits, so a dropped call would hold the quit for up to its timeout."""
+    out: queue.SimpleQueue[tuple[bool, Any]] = queue.SimpleQueue()
+
+    def run() -> None:
+        try:
+            out.put((True, work()))
+        except BaseException as error:  # raised again on the caller's thread, as if it called `work` itself
+            out.put((False, error))
+
+    threading.Thread(target=run, daemon=True, name="workit-call").start()
+    try:
+        while True:
+            try:
+                done, answer = out.get(timeout=STEP)
+                break
+            except queue.Empty:
+                check()
+    except BaseException:  # no one will read the answer
+        hang_up()
+        raise
+    if not done:
+        raise answer  # the BaseException `work` raised
+    return answer
+
+
+def sleep(seconds: float) -> None:
+    """time.sleep, ended at once by the student's Stop (LetGo): a wait before a WorkIt call is tried again, so a
+    stopped form never waits out its 5, 20 and 60 seconds (KAN-988)."""
+    end = time.monotonic() + seconds
+    check()
+    while (left := end - time.monotonic()) > 0:
+        time.sleep(min(STEP, left))
+        check()
 
 
 def doing(what: str) -> None:
@@ -207,7 +252,8 @@ class Waits:
             return self._claude.ask(**call)
 
     def ask_kind(self, kind: str, data: dict) -> dict:
-        # A WorkIt kind (D5) is a wait too. Its HTTP call can't be cut short: Resume takes effect once it answers.
+        # A WorkIt kind (D5) is a wait too. A Stop ends it at once and hangs it up (`call`); Resume still waits for
+        # WorkIt's answer.
         with waiting():
             return self._claude.ask_kind(kind, data)
 

@@ -436,7 +436,14 @@ Find files with a directory listing; these are the rules for where code goes.
   the providers' free tiers with every student (D6), so an uncapped test
   loop can use up the day for everyone. It commits before the
   model call, so no connection is held while the model writes, and adds
-  the tokens after, a failed call's too. It never logs a prompt or an
+  the tokens after, a failed call's too. **When the app hangs up** (the
+  student stopped the form, KAN-988), `_hung_up` hears it from the
+  server's receive channel and sets the chain's `stopped`: no model is
+  asked after that, the reply already out is waited for and counted (a
+  request never sent costs nothing), and the answer is a 499 no one reads.
+  The per-minute count stays taken. Behind Cloudflare, whether the Worker
+  passes the hang-up on to the container is not checked yet; without it
+  the chain runs on as before. It never logs a prompt or an
   answer. It passes the seam the student's identity without the name
   (the name is the app's to replace, D8, by its exact value: the design
   doc's section 3.4), and the seam puts the masked

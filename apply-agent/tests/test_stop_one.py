@@ -7,6 +7,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from fake_workit import FakeWorkIt, Reply
 from fakes import RecordingBoard
 from test_open_slots import (  # noqa: F401 (faked: a fixture)
     Board,
@@ -16,7 +17,7 @@ from test_open_slots import (  # noqa: F401 (faked: a fixture)
     until,
 )
 
-from apply import captcha, fill_engine, stuck, worker
+from apply import ask_model, captcha, fill_engine, stuck, worker, workit
 from apply.claude_fill import ClaudeFill
 from apply.dashboard import Dashboard, NoFrames, Refused
 from apply.generic_fill import GenericFiller
@@ -60,6 +61,81 @@ def test_a_fields_own_recovery_never_takes_a_stop_for_a_failed_field():
     filler._put_value = lambda *a: stuck.check()
     with stuck.watching(Stopped(), 0), pytest.raises(stuck.LetGo):
         filler._fill_one(None, "g1", "School", None, "Stony Brook")
+
+
+class StoppedWhen(RecordingBoard):
+    """The student presses Stop once `stop` is set."""
+
+    def __init__(self, stop: threading.Event):
+        super().__init__()
+        self._stop = stop
+
+    def letting_go(self, worker: int) -> bool:
+        return self._stop.is_set()
+
+
+@pytest.mark.parametrize("https", [True, False], ids=["https", "http"])
+def test_a_stop_while_workit_answers_ends_the_fill_and_hangs_up_the_call(monkeypatch, tmp_path, https):
+    """Fault: the WorkIt call runs on the fill's own thread, so a stopped form holds its slot, and the next job
+    waits, until WorkIt answers: up to 5 minutes a try; or the fill lets go but keeps the connection open, so WorkIt
+    never hears of the Stop and asks its next models for an answer no one reads (KAN-988). Over HTTPS through the
+    pin, as the live API is reached, and over HTTP, as a Developer checkout's local stack is."""
+    monkeypatch.setattr(stuck, "STEP", 0.01)
+    stop, hung_up = threading.Event(), threading.Event()
+
+    def models_write(seen, fake):
+        stop.set()  # the student presses Stop while WorkIt's models write
+        seen.connection.settimeout(5)
+        if seen.connection.recv(1) == b"":  # the app hung up: WorkIt asks no more models
+            hung_up.set()
+        return Reply(200, {"answer": {}, "tokens": 0})
+
+    with FakeWorkIt(https=https) as fake:
+        if https:
+            fake.pinned(monkeypatch)
+        fake.route("POST", "/apply-app/ask", models_write)
+        client = workit.WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        with stuck.watching(StoppedWhen(stop), 0), pytest.raises(stuck.LetGo):
+            stuck.Waits(ask_model.WorkItAsk(None, client)).ask_kind("generic_fill.pick", {})
+        assert hung_up.wait(5)
+
+
+def test_a_wait_on_workit_ended_any_other_way_hangs_up_too(monkeypatch):
+    """Fault: only a Stop hangs up the call, so a wait that ends another way (Ctrl-C in a terminal's rehearsal, an
+    error from the board) leaves WorkIt asking its models for an answer no one reads (KAN-988)."""
+    monkeypatch.setattr(stuck, "STEP", 0.01)
+    release, hung_up = threading.Event(), threading.Event()
+
+    class Interrupted(RecordingBoard):
+        def letting_go(self, worker: int) -> bool:
+            raise KeyboardInterrupt
+
+    try:
+        with stuck.watching(Interrupted(), 0), pytest.raises(KeyboardInterrupt):
+            stuck.call(lambda: release.wait(5), hung_up.set)
+        assert hung_up.is_set()
+    finally:
+        release.set()  # the call the helper waits on answers now, to no one
+
+
+def test_a_stop_while_workit_is_busy_asks_it_no_more(monkeypatch):
+    """Fault: the wait before a retry is deaf to Stop, so a stopped form waits out 5, 20 and 60 s and asks WorkIt
+    again each time (KAN-988)."""
+    monkeypatch.setattr(stuck, "STEP", 0.01)
+    monkeypatch.setattr(ask_model, "BUSY_WAITS", (2,))  # one wait, so the fault fails in 2 s, not 85
+    stop, calls = threading.Event(), []
+
+    class BusyWorkIt:
+        def call(self, *args, **kwargs):
+            calls.append(kwargs)
+            stop.set()  # pressed while WorkIt answers that every model is busy
+            raise workit.Unreachable("api.workitjobs.ai: 503", 503)
+
+    started = time.monotonic()
+    with stuck.watching(StoppedWhen(stop), 0), pytest.raises(stuck.LetGo):
+        stuck.Waits(ask_model.WorkItAsk(None, BusyWorkIt())).ask_kind("generic_fill.pick", {})
+    assert len(calls) == 1 and time.monotonic() - started < 2
 
 
 class CaptchaPage:

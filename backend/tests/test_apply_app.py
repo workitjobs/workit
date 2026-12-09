@@ -8,6 +8,7 @@ spent. The model call itself (moving down the chain, the schema check) is
 tested in ../scout/tests/test_scout.py.
 """
 
+import asyncio
 import datetime
 import json
 import uuid
@@ -178,6 +179,48 @@ async def test_a_failed_call_still_counts_what_it_spent(student, database, scrip
     spent = READ + 2 if status == 502 else 0
     row = await _row(database, student)
     assert (row["input_tokens"] + row["output_tokens"], row["calls"]) == (spent, 1)
+
+
+async def test_a_call_the_app_hangs_up_on_asks_no_more_models_and_counts_the_reply_out(student, database):
+    """Fault: the route never hears the app hang up (the student stopped the form, KAN-988), so the chain asks its
+    next model for an answer no one reads; or the reply that was out as it hung up goes uncounted."""
+    out = asyncio.Event()
+
+    class HungUpOn(ScriptedLLM):
+        async def complete_schema(self, *args, stopped=None, **kwargs):
+            self.stopped = stopped
+            return await super().complete_schema(*args, stopped=stopped, **kwargs)
+
+        async def _complete_schema(self, *args, **kwargs):
+            out.set()  # the first model's request is out: the app hangs up now
+            await asyncio.wait_for(self.stopped.wait(), 5)
+            return await super()._complete_schema(*args, **kwargs)
+
+    fake = HungUpOn(["{}"], [ANSWER])  # the first model's reply fails the schema: the chain would go on
+    fake_models.use(fake)
+    body = json.dumps(CALL).encode()
+    request = [{"type": "http.request", "body": body, "more_body": False}]
+    sent = []
+
+    async def receive():
+        if request:
+            return request.pop()
+        await out.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+             "path": "/apply-app/ask", "raw_path": b"/apply-app/ask", "root_path": "", "query_string": b"",
+             "headers": [(b"host", b"localhost:8000"), (b"content-type", b"application/json"),
+                         (b"content-length", str(len(body)).encode())],
+             "client": ("127.0.0.1", 50000), "server": ("localhost", 8000)}
+    await app(scope, receive, send)  # the whole app, as uvicorn calls it: its middleware wraps `receive` too
+    assert len(fake.prompts) == 1
+    assert sent[0]["status"] == 499
+    row = await _row(database, student)
+    assert (row["input_tokens"] + row["output_tokens"], row["calls"]) == (READ + 2, 1)
 
 
 DRAFTS = {"q1": "I led a team of ten at HackSBU."}

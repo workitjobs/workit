@@ -20,17 +20,23 @@ Later tickets add WorkIt's write routes with `route(method, path, handler)`.
 """
 
 import base64
+import datetime
 import hashlib
+import ipaddress
 import itertools
 import json
+import ssl
+import tempfile
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Self
 from urllib.parse import parse_qs, urlsplit
 
+from apply import workit
 from apply.keychain import InMemoryKeychain
 from apply.workit import Site
 
@@ -45,6 +51,8 @@ class Seen:
     path: str  # with its query string
     headers: dict[str, str]
     body: object  # the JSON body, or None
+    # The request's socket: a route can wait for the client to hang up (KAN-988).
+    connection: object = field(default=None, compare=False, repr=False)
 
 
 @dataclass
@@ -61,7 +69,9 @@ Handler = Callable[[Seen, "FakeWorkIt"], Reply]
 
 class FakeWorkIt:
     def __init__(self, email: str = "test.person@example.com", full_name: str = "Test Person",
-                 account_type: str = "applicant"):
+                 account_type: str = "applicant", https: bool = False):
+        """With `https`, it serves TLS with a certificate of its own, which only `pin` trusts: `pinned` makes it a
+        host Apply reaches through its pin, as WorkIt's live hosts are (D28)."""
         self.account = {"id": "00000000-0000-4000-8000-000000000001", "email": email, "full_name": full_name,
                         "account_type": account_type, "onboarding_completed": True}
         self.requests: list[Seen] = []
@@ -79,7 +89,11 @@ class FakeWorkIt:
             ("POST", "/apply-app/session"): _trade,
         }
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
-        self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
+        self.pin: ssl.SSLContext | None = None
+        if https:
+            served, self.pin = certificate()
+            self._server.socket = served.wrap_socket(self._server.socket, server_side=True)
+        self.url = f"{'https' if https else 'http'}://127.0.0.1:{self._server.server_address[1]}"
         self.site = Site(web=self.url, api=self.url, auth=self.url, anon_key=ANON_KEY)
         self._thread: threading.Thread | None = None
 
@@ -95,6 +109,11 @@ class FakeWorkIt:
         """Close the port: WorkIt can't be reached from now on."""
         self._server.shutdown()
         self._server.server_close()
+
+    def pinned(self, monkeypatch) -> None:
+        """Apply reaches this fake (https) as a pinned host, through `pin` alone, as it reaches the live API."""
+        monkeypatch.setattr(workit, "PINNED", frozenset({"127.0.0.1"}))
+        monkeypatch.setattr(workit, "_pinned_context", lambda: self.pin)
 
     def route(self, method: str, path: str, handler: Handler) -> None:
         """Answer `method path` (no query string) with `handler`."""
@@ -174,13 +193,47 @@ def _trade(seen: Seen, fake: FakeWorkIt) -> Reply:
     return Reply(200, {key: session[key] for key in ("access_token", "refresh_token", "expires_at")})
 
 
+def certificate() -> tuple[ssl.SSLContext, ssl.SSLContext]:
+    """A new self-signed certificate for 127.0.0.1: a server's TLS context with it, and a client's that trusts it
+    alone, as WorkIt's pin trusts only Cloudflare's CAs. Made at run time: the repo keeps no key."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "fake WorkIt")])
+    now = datetime.datetime.now(datetime.UTC)
+    usage = dict.fromkeys(("content_commitment", "key_encipherment", "data_encipherment", "key_agreement",
+                           "crl_sign", "encipher_only", "decipher_only"), False)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(minutes=5)).not_valid_after(now + datetime.timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), False)
+            .add_extension(x509.BasicConstraints(ca=True, path_length=None), True)
+            .add_extension(x509.KeyUsage(digital_signature=True, key_cert_sign=True, **usage), True)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(key.public_key()), False)
+            .sign(key, hashes.SHA256()))
+    pem = cert.public_bytes(serialization.Encoding.PEM).decode()
+    served = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "cert.pem").write_text(pem, encoding="utf-8")
+        (Path(folder) / "key.pem").write_bytes(key.private_bytes(serialization.Encoding.PEM,
+                                                                 serialization.PrivateFormat.PKCS8,
+                                                                 serialization.NoEncryption()))
+        served.load_cert_chain(Path(folder) / "cert.pem", Path(folder) / "key.pem")
+    return served, ssl.create_default_context(cadata=pem)
+
+
 def _handler(fake: FakeWorkIt) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def _answer(self) -> None:
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length) if length else b""
             seen = Seen(self.command, self.path, {k.lower(): v for k, v in self.headers.items()},
-                        json.loads(raw) if raw else None)
+                        json.loads(raw) if raw else None, self.connection)
             fake.requests.append(seen)
             handler = fake._routes.get((self.command, urlsplit(self.path).path))
             reply = handler(seen, fake) if handler else Reply(404, {"detail": "Not Found"})
