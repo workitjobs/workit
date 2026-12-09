@@ -67,6 +67,14 @@ STUDENTS = [
         "answers": {"earliest_start": "2026-06-01"}, "resume": None, "transcript": None, "fill": None,
     },
     {"full_name": "", "email": "x@example.com", "location": "Columbus, Ohio, USA", "bank": None, "answers": {}},
+    {  # A home address of its own: a location the engine can't read, a state by its name, no street.
+        "full_name": "Ada Lovelace", "email": "ada@example.com", "location": "Brooklyn", "bank": None,
+        "answers": {"address_city": "Albany", "address_state": "New York", "address_country": "United States"},
+    },
+    {  # A home in another place than the location: the student's own parts win, and the rest is the location's.
+        "full_name": "Ada Lovelace", "email": "ada@example.com", "location": "Stony Brook, NY", "bank": None,
+        "answers": {"address_line1": "7 Birch Lane", "postal_code": "12207", "address_city": "Albany"},
+    },
 ]
 
 

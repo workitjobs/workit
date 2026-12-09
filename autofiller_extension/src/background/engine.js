@@ -343,6 +343,19 @@ function levelNow(school) {
   return level === "Master's Degree" || level === "Doctorate" ? "Graduate" : null;
 }
 
+/**
+ * The home address (KAN-1057): the student's own city, state and country from Application Info, each else the
+ * location's. A US state is its code, as the engine's `homePlace` gives one; any other region stays as written.
+ */
+function homeAddress(answers, place) {
+  const { address_city: city, address_state: state, address_country: country } = answers;
+  if (!(answers.address_line1 || answers.postal_code || city || state || country)) return undefined;
+  return present({
+    line1: answers.address_line1, zip: answers.postal_code, city: city || place.city,
+    state: (state && (engine.homePlace(`x, ${state}`).state ?? state)) || place.state, country: country || place.country,
+  });
+}
+
 /** The profile's free-text home ("Stony Brook, NY") as the engine's city, state and country; null when it reads none. */
 function home(location) {
   const place = location ? engine.homePlace(location) : {};
@@ -414,9 +427,7 @@ function applicationFacts(answers, place) {
       referrals: list(answers.referred_at),
     }),
     identity: present({
-      home_address: answers.address_line1 || answers.postal_code
-        ? present({ line1: answers.address_line1, zip: answers.postal_code, city: place?.city, state: place?.state, country: place?.country })
-        : undefined,
+      home_address: homeAddress(answers, place ?? {}),
       summer_2027_location: answers.internship_location,
       languages: list(answers.languages)?.map((language) => ({ language, spoken: true, written: true })),
     }),

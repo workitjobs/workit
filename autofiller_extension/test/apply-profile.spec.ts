@@ -188,6 +188,14 @@ test("the Application answers reach the engine, and the school year comes from t
   expect(profile.education.class_year).toBe("3rd Year Undergrad (Junior)");
   expect(profile.education.returning_to_school_after_internship).toBe(true);
 
+  // The home's own city, state and country win over the location's (KAN-1057); a state's name becomes its code.
+  const own = { ...answers, address_city: "Albany", address_state: "New York", address_country: "United States" };
+  expect(engineProfile({ ...STUDENT, location: "Brooklyn", answers: own }, "2026-10-26").identity.home_address)
+    .toEqual({ line1: "1 Example Way", zip: "00000", city: "Albany", state: "NY", country: "United States" });
+  // One own part: the rest is still the location's.
+  expect(engineProfile({ ...STUDENT, location: "Springfield, IL", answers: { ...answers, address_city: "Albany" } }, "2026-10-26")
+    .identity.home_address).toEqual({ line1: "1 Example Way", zip: "00000", city: "Albany", state: "IL", country: "United States" });
+
   // Nothing answered: no fact, never a default.
   const unanswered = engineProfile(STUDENT, "2026-10-26");
   expect(unanswered.screeners ?? {}).toEqual({});

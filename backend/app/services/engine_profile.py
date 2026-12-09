@@ -234,6 +234,20 @@ def _school_year(school: dict | None, answers: dict, today: str) -> dict:
     })
 
 
+def _home_address(answers: dict, place: dict) -> dict | None:
+    """The home address (the extension's `homeAddress`): the student's own city, state and country, each else
+    the location's. A US state is its code, as `home_place` gives one; any other region stays as written."""
+    own = {part: answers.get(f"address_{part}") for part in ("city", "state", "country")}
+    if not (answers.get("address_line1") or answers.get("postal_code") or any(own.values())):
+        return None
+    state = own["state"] and (home_place(f"x, {own['state']}").get("state") or own["state"])
+    return _present({
+        "line1": answers.get("address_line1"), "zip": answers.get("postal_code"),
+        "city": own["city"] or place.get("city"), "state": state or place.get("state"),
+        "country": own["country"] or place.get("country"),
+    })
+
+
 def _application_facts(answers: dict, place: dict | None) -> dict:
     prefs = _list(answers.get("location_preferences"))
     languages = _list(answers.get("languages"))
@@ -250,11 +264,7 @@ def _application_facts(answers: dict, place: dict | None) -> dict:
             "referrals": _list(answers.get("referred_at")),
         }),
         "identity": _present({
-            "home_address": _present({
-                "line1": answers.get("address_line1"), "zip": answers.get("postal_code"),
-                "city": (place or {}).get("city"), "state": (place or {}).get("state"),
-                "country": (place or {}).get("country"),
-            }) if answers.get("address_line1") or answers.get("postal_code") else None,
+            "home_address": _home_address(answers, place or {}),
             "summer_2027_location": answers.get("internship_location"),
             "languages": [{"language": lang, "spoken": True, "written": True} for lang in languages]
             if languages is not None else None,
