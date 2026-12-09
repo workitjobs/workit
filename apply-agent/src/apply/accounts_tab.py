@@ -173,6 +173,17 @@ class AccountsTab:
         read: the page cannot name any other secret."""
         return self._password(self._listed(site))
 
+    def general(self) -> str:
+        """Lisul's general job-site password, for the window to show in Application Info's Job-Site Sign-Up when he
+        presses it. It tells the page nothing Show password doesn't: each account made since holds a copy."""
+        try:
+            password = self._keychain.password(CHOSEN)
+        except RuntimeError:
+            raise Refused("Apply could not read the password. Unlock Keychain and try again.", 502) from None
+        if not password:
+            raise Refused("No general job-site password is set yet.", 404)
+        return password
+
     def open_sign_in(self, site: object) -> str:
         """Open the listed account's sign-in in Lisul's everyday Chrome (never over DevTools): the newest Posting
         of its site in the Tracker, whose page has Sign In in its header, else the site's home."""

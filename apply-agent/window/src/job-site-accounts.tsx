@@ -18,7 +18,7 @@ import { Button, cx } from "./ui.tsx";
 const TH = `px-4 ${TEXT.columnHeader}`;
 const TD = `px-4 py-3 ${TEXT.tableCell}`;
 const FRAME = "overflow-hidden rounded-card border border-border-surface bg-panel shadow-panel";
-const DOTS = "••••••••••••";
+export const DOTS = "••••••••••••";
 
 export function JobSiteAccounts({ app }: { app: App }) {
   const [view, setView] = useState<View | Error | null>(null);

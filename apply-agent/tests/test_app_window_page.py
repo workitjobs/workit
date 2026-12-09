@@ -5,7 +5,7 @@ on a Mac, not in CI."""
 import re
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from test_app_window import JPEG, OneFrame
 
 from apply import app_window, first_run, workit
@@ -437,8 +437,9 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
 
 def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accounts(monkeypatch):
     """Fault (2026-12-09): in Application Info's Job-Site Sign-Up, the email for new accounts not reaching the
-    secrets, or the general job-site password unmarked while unset, with no info icon, out of reach while WorkIt's
-    answers can't be read, kept to no rule, or not reaching the secrets."""
+    secrets or not shown in its box once saved, or the general job-site password unmarked while unset, with no info
+    icon, out of reach while WorkIt's answers can't be read, kept to no rule, not reaching the secrets, in the page
+    before a press, its dots showing nothing when pressed, or its Change opening no form."""
     from apply import dashboard
     from apply.accounts_tab import AccountsTab
     from apply.keychain import CHOSEN, NEW_EMAIL, InMemoryKeychain
@@ -453,7 +454,7 @@ def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accoun
         bridge = Bridge(board, WorkIt(workit.LIVE), accounts=tab)
 
         def call(name, args):
-            if name in ("request", "accounts", "choose_password", "choose_email"):
+            if name in ("request", "accounts", "general_password", "choose_password", "choose_email"):
                 return getattr(bridge, name)(*args)
             return NOTHING.get(name, {})
 
@@ -470,13 +471,13 @@ def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accoun
         menu = page.get_by_label("Your answers")
         menu.get_by_role("button", name=re.compile(r"Job-Site Sign-Up.*required")).click(timeout=5000)
         page.wait_for_selector("text=Not set yet. Auto Apply starts no run until you set it.", timeout=5000)
-        # The email for new accounts, beside it: the profile's until another is chosen.
-        page.wait_for_selector("text=Your profile's email. Choose another", timeout=5000)
-        page.get_by_role("button", name="Use another email").click()
+        # The email for new accounts, beside it: the profile's until another is chosen, then that one in its box.
+        page.wait_for_selector("text=Your profile's email. Change it", timeout=5000)
+        page.get_by_role("button", name="Change").click()  # the email's: the password's is a form while unset
         email = page.get_by_label("Your email for new accounts")
         email.fill("jobs@example.com")
         page.locator("form", has=email).get_by_role("button", name="Save").click()  # the password's form is open too
-        page.wait_for_selector("text=jobs@example.com. Accounts made before keep their own email.", timeout=5000)
+        expect(page.get_by_label("Email for new accounts", exact=True)).to_have_text("jobs@example.com", timeout=5000)
         page.wait_for_selector("text=Use one you use nowhere else, not your email's", timeout=5000)  # round 13
         page.get_by_label("About the general job-site password").hover()
         page.wait_for_selector("text=The default password Auto Apply uses to create each new account on a job site.",
@@ -487,10 +488,28 @@ def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accoun
         page.get_by_label("General job-site password", exact=True).fill("Fake!Chosen7xQ")
         page.get_by_role("button", name="Save").click()
         page.wait_for_selector("text=Apply uses this password for each new account", timeout=5000)
-        page.wait_for_selector("text=Set. Each new account starts with it.", timeout=5000)
         assert menu.get_by_role("button", name="Job-Site Sign-Up", exact=True).count() == 1  # no longer marked
+        # Set, it shows in its box as dots, not in the page, until they or the eye are pressed; Change opens its form.
+        dots = page.get_by_role("button", name="General job-site password, hidden: show it")
+        assert "Fake!Chosen7xQ" not in page.content()
+        dots.click()
+        page.get_by_text("Fake!Chosen7xQ", exact=True).wait_for(timeout=5000)
+        page.get_by_role("button", name="Hide password").click()
+        expect(dots).to_have_text("••••••••••••", timeout=5000)
+        page.get_by_role("button", name="Show password").click()
+        page.get_by_text("Fake!Chosen7xQ", exact=True).wait_for(timeout=5000)
+        page.get_by_role("button", name="Change").nth(1).click()
+        page.get_by_label("General job-site password", exact=True).fill("Fake!Second8yR")
+        page.get_by_role("button", name="Save").click()
+        expect(dots).to_have_text("••••••••••••", timeout=5000)  # never the old one it showed before Change
+        assert "Fake!Chosen7xQ" not in page.content()
+        page.get_by_role("tab", name="Queue").click()  # opened again with a password set: dots, nothing read
+        application_info(page)
+        menu.get_by_role("button", name="Job-Site Sign-Up", exact=True).click(timeout=5000)
+        expect(dots).to_have_text("••••••••••••", timeout=5000)
+        assert "Fake!Second8yR" not in page.content()
         browser.close()
-    assert keychain.password(CHOSEN) == "Fake!Chosen7xQ" and keychain.password(NEW_EMAIL) == "jobs@example.com"
+    assert keychain.password(CHOSEN) == "Fake!Second8yR" and keychain.password(NEW_EMAIL) == "jobs@example.com"
     assert errors == []
 
 
@@ -1806,7 +1825,8 @@ def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_wo
 def test_the_answers_page_shows_job_site_sign_up_only_once_workits_answers_come(monkeypatch, tmp_path):
     """Fault (round 13 of KAN-1005's review): this Mac's accounts answer before WorkIt's answers, so Job-Site Sign-Up
     showed alone with its password box, then gave way to the first part as WorkIt answered, and the box lost what the
-    student had typed. Here WorkIt's answers wait until the test lets them go."""
+    student had typed. Here WorkIt's answers wait until the test lets them go. Once they come, the email box shows the
+    profile's email (2026-12-09): with none, it named no email for new accounts."""
     from apply import dashboard
     from apply.accounts_tab import AccountsTab
     from apply.answer_bank import AnswerBank
@@ -1841,6 +1861,8 @@ def test_the_answers_page_shows_job_site_sign_up_only_once_workits_answers_come(
         menu = page.get_by_label("Your answers")
         menu.get_by_role("button", name=re.compile("Job-Site Sign-Up")).wait_for(timeout=5000)
         assert menu.get_by_role("button").first.get_attribute("aria-current") == "page"  # its first part, as before
+        menu.get_by_role("button", name=re.compile("Job-Site Sign-Up")).click()
+        expect(page.get_by_label("Email for new accounts", exact=True)).to_have_text("test@example.com", timeout=5000)
         browser.close()
 
 

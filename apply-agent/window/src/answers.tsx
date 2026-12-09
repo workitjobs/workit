@@ -112,7 +112,7 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
                 </div>
               </div>
             )}
-            {part.key === SIGN_UP && accounts && <SignUp app={accounts.app} view={accounts.view} saved={readAccounts} />}
+            {part.key === SIGN_UP && accounts && <SignUp app={accounts.app} view={accounts.view} profileEmail={profileEmail(got)} saved={readAccounts} />}
             {got && part.key !== BANK && part.key !== SIGN_UP && (
               <div key={part.key} className="grid gap-4">
                 <FactCards cards={cards.filter((c) => part.cards.includes(c.key))} />
@@ -139,6 +139,9 @@ const UNDO_FOR = 8_000; // how long a removed answer's Undo stays, as the websit
 // new view (answers_tab.AnswersTab). Edit and Add save the student's own words; Reviewed takes a draft's flag off;
 // Remove deletes at once, with Undo for an answer of their own (a draft is drafted again the next time a form asks). A
 // save WorkIt's rule keeps out says why and keeps the text.
+// The profile's email, which Job-Site Sign-Up shows while the student has chosen no other for new accounts.
+const profileEmail = (got: BankView | null) => got?.profile?.find((s) => s.section === "identity")?.facts.find(([key]) => key === "email")?.[1] || undefined;
+
 function AnswerBank({ view, onView, bridge }: { view: BankView; onView: (view: BankView) => void; bridge: Bridge }) {
   const [editing, setEditing] = useState<string | null>(null); // the question whose box is open; "" for Add
   const [question, setQuestion] = useState("");

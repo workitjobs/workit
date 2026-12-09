@@ -257,7 +257,8 @@ def test_change_refuses_the_password_apply_has_now_and_a_new_one_clears_the_fail
 
 def test_the_windows_bridge_gives_the_tabs_view_password_and_refusals():
     """Fault: the bridge's calls not reaching the tab (a list with the passwords in it, a password for a site the list
-    doesn't name, a rule the chosen password skips), or a refusal that breaks the call instead of saying why."""
+    doesn't name, a rule the chosen password skips, the general password not given or given while unset), or a
+    refusal that breaks the call instead of saying why."""
     keychain = InMemoryKeychain({ASML.site: PASSWORD, "evil.wd1.myworkdayjobs.com": PASSWORD})
     app = bridge(AccountsTab(lambda: [ASML], keychain))
 
@@ -266,6 +267,9 @@ def test_the_windows_bridge_gives_the_tabs_view_password_and_refusals():
     assert app.account_password(ASML.site) == {"password": PASSWORD}
     assert PASSWORD not in json.dumps(app.account_password("evil.wd1.myworkdayjobs.com"))
     assert app.choose_password("short1!A") == {"error": f"Use {RULE}."} and keychain.password(CHOSEN) is None
+    assert app.general_password() == {"error": "No general job-site password is set yet."}
+    assert "said" in app.choose_password("Fake!Chosen7xQ")
+    assert app.general_password() == {"password": "Fake!Chosen7xQ"}
     assert "error" in bridge(None).accounts()  # a window given no accounts shows none
 
 

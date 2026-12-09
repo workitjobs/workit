@@ -904,6 +904,10 @@ class Bridge:
         """Save the password the student uses now on the listed account at `site`."""
         return self._on_accounts(lambda tab: {"said": tab.change(site, password)})
 
+    def general_password(self) -> dict:
+        """{password}: the student's general job-site password, for Job-Site Sign-Up's Show password."""
+        return self._on_accounts(lambda tab: {"password": tab.general()})
+
     def choose_password(self, password: str) -> dict:
         """Save the student's general job-site password, which every new account is made with (Application Info)."""
         return self._on_accounts(lambda tab: {"said": tab.choose(password)})

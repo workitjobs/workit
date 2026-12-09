@@ -500,14 +500,20 @@ general job-site password.
 
 The app's window has no port, so the tab reaches its page through the
 bridge (`app_window.Bridge.accounts`, `account_password`,
-`change_password`, `choose_password`, `change_email`, `choose_email`,
-`add_account`), as Auto Apply's Job-Site Accounts tab
+`change_password`, `general_password`, `choose_password`, `change_email`,
+`choose_email`, `add_account`), as Auto Apply's Job-Site Accounts tab
 (`window/src/job-site-accounts.tsx`; a section of Settings until
-2026-12-09), but for `choose_password` and `choose_email`: what each
-new account is made with, the general job-site password and the email
-for new accounts, is set in Application Info (`window/src/sign-up.tsx`,
-2026-12-09), whose
-part shows once WorkIt's answers come or fail, so a WorkIt that can't be
+2026-12-09), but for `general_password`, `choose_password` and
+`choose_email`: what each new account is made with, the general job-site
+password and the email for new accounts, is set in Application Info
+(`window/src/sign-up.tsx`, 2026-12-09). Each shows there in a box with
+Change beside it: the email in use (the profile's, read from WorkIt's
+answers, until another is chosen), and the password as dots until the
+student presses them or the eye (`general_password`,
+`AccountsTab.general`), as a row of the tab does. The general password
+tells the page nothing Show password doesn't: each account made since
+holds a copy. The part
+shows once WorkIt's answers come or fail, so a WorkIt that can't be
 read never keeps the student from setting it. Not before: this Mac
 answers first, and a part shown alone then gave way to the first part,
 with what the student had typed (round 13 of the review).
