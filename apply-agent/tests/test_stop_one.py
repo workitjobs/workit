@@ -74,10 +74,12 @@ class StoppedWhen(RecordingBoard):
         return self._stop.is_set()
 
 
-def test_a_stop_while_workit_answers_ends_the_fill_and_hangs_up_the_call(monkeypatch, tmp_path):
+@pytest.mark.parametrize("https", [True, False], ids=["https", "http"])
+def test_a_stop_while_workit_answers_ends_the_fill_and_hangs_up_the_call(monkeypatch, tmp_path, https):
     """Fault: the WorkIt call runs on the fill's own thread, so a stopped form holds its slot, and the next job
     waits, until WorkIt answers: up to 5 minutes a try; or the fill lets go but keeps the connection open, so WorkIt
-    never hears of the Stop and asks its next models for an answer no one reads (KAN-988)."""
+    never hears of the Stop and asks its next models for an answer no one reads (KAN-988). Over HTTPS through the
+    pin, as the live API is reached, and over HTTP, as a Developer checkout's local stack is."""
     monkeypatch.setattr(stuck, "STEP", 0.01)
     stop, hung_up = threading.Event(), threading.Event()
 
@@ -88,7 +90,9 @@ def test_a_stop_while_workit_answers_ends_the_fill_and_hangs_up_the_call(monkeyp
             hung_up.set()
         return Reply(200, {"answer": {}, "tokens": 0})
 
-    with FakeWorkIt() as fake:
+    with FakeWorkIt(https=https) as fake:
+        if https:
+            fake.pinned(monkeypatch)
         fake.route("POST", "/apply-app/ask", models_write)
         client = workit.WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
         workit.login(client, fake.browser)

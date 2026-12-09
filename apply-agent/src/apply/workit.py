@@ -791,9 +791,11 @@ class Line:
 
 
 def _shut(sock: socket.socket) -> None:
-    """End the connection both ways: WorkIt sees it close, and the thread reading it reads its end."""
+    """End the connection both ways: WorkIt sees it close, and the thread reading it reads its end. The plain socket's
+    shutdown, never SSLSocket's: that one drops the TLS state first, so a send at that moment went out unencrypted,
+    the session's token with it (the adversarial review of KAN-988)."""
     with contextlib.suppress(OSError):
-        sock.shutdown(socket.SHUT_RDWR)
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)
 
 
 class _Kept:

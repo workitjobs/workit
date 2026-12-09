@@ -106,9 +106,12 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
 - Another thread can hang up a call (`workit.Line`, KAN-988): `_send`
   opens it through urlopen's own handlers with the same TLS context, but
   each connection gives its socket to the call's `Line` as it opens, and
-  `hang_up` shuts it both ways. The student's Stop hangs up a model call
-  this way (`docs/ask-model.md`). A route of the fake can wait for a
-  client to hang up on the request's socket (`Seen.connection`).
+  `hang_up` shuts it both ways, a hang-up before it opened as it opens.
+  It shuts the plain socket, never through `SSLSocket.shutdown`, which
+  drops the TLS state first: a send at that moment went out unencrypted.
+  The student's Stop hangs up a model call this way (`docs/ask-model.md`).
+  A route of the fake can wait for a client to hang up on the request's
+  socket (`Seen.connection`).
 
 **Tests.** `tests/fake_workit.py` is a fake WorkIt: one local HTTP server
 that answers as Supabase Auth and WorkIt's API, and records each request
@@ -119,8 +122,12 @@ student on `/app-sign-in`, giving a code bound to the page's challenge.
 `fake.session()` makes a session (`fake.lifetime` seconds),
 `fake.expire()` lets the access tokens expire, `fake.revoke()` signs out
 every session, and `fake.stop()` makes WorkIt unreachable. Add a WorkIt
-route with `fake.route(method, path, handler)`. `test_workit_login.py` needs
-no browser and is in CI.
+route with `fake.route(method, path, handler)`. `FakeWorkIt(https=True)`
+serves TLS with a certificate made at run time, and `fake.pinned(monkeypatch)`
+makes it a pinned host whose pin trusts that certificate alone, so a test
+takes the path the live API's calls take (KAN-988: every test reached the
+new handler over HTTP only, and the pin could be dropped unseen).
+`test_workit_login.py` needs no browser and is in CI.
 
 ## `apply import-sheet`: the Tracker Sheet into the Applications Tracker (KAN-545)
 
