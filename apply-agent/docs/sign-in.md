@@ -505,7 +505,11 @@ never a broken call.
   only shows and saves passwords. The developer's Apply window keeps Open.
 - **Show password, then Copy.** Copy shows only beside a shown password,
   and copies it inside that press (`copyText`: the page is no secure page,
-  so it has no `navigator.clipboard`).
+  so it has no `navigator.clipboard`). A shown password always shows with
+  the account's email, each with its own Copy (2026-12-08, the user's
+  call): the two go together on the site's sign-in page. The developer's
+  Apply window shows them together too, and its Copy password names the
+  email.
 - **Change** (`AccountsTab.change`): the password the student set on the
   site itself (a reset, say), for a listed account only. It needs no
   `RULE`, since the site took it; an empty one is refused, and so is the

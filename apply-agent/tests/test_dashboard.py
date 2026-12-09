@@ -1911,12 +1911,14 @@ def test_the_accounts_tab_shows_copies_and_takes_lisuls_password(window):
         assert "asml.wd3.myworkdayjobs.com" in window.inner_text("#accounts")
         assert password not in window.content()  # not in the page until Lisul asks
         assert "None yet" in window.inner_text("#chosen-help")
-        window.get_by_role("button", name="Show password").click()
-        window.wait_for_function(f"() => document.body.innerText.includes({password!r})", timeout=5_000)
+        window.get_by_role("button", name="Show password").click()  # with the email it signs in with
+        window.wait_for_function(f"() => document.body.innerText.includes('Email: lisul@example.com · Password: {password}')",
+                                 timeout=5_000)
         window.get_by_role("button", name="Hide password").click()
         window.wait_for_function(f"() => !document.body.innerText.includes({password!r})", timeout=5_000)
         window.get_by_role("button", name="Copy password").click()
-        window.wait_for_function("() => document.body.innerText.includes('Copied the password for ASML')", timeout=5_000)
+        window.wait_for_function("() => document.body.innerText.includes('Copied the password for ASML. Its email is "
+                                 "lisul@example.com.')", timeout=5_000)
         assert window.evaluate("navigator.clipboard.readText()") == password
         assert password not in window.inner_text("#accounts")  # copied, not shown
         window.get_by_role("button", name="Open sign-in page").click()

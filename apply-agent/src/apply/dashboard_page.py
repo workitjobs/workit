@@ -1134,17 +1134,19 @@ const copy = async (account, status) => {
     } else {
       await navigator.clipboard.writeText(await asked);
     }
-    say(status, `Copied the password for ${account.company || account.site}.`, true);
+    say(status, `Copied the password for ${account.company || account.site}. Its email is ${account.login}.`, true);
   } catch (err) {
     const refused = await asked.then(() => null, (why) => why);  // the server's no (no password) says why
     say(status, refused ? (refused.message || NOT_ANSWERING)
                         : "This window couldn't copy it: press Show password and copy it from there.", false);
   }
 };
-const toggle = async (site, shown, button, status) => {
+// A password shows with the email it signs in with: the two go together on the site's sign-in page.
+const toggle = async (account, shown, button, status) => {
   if (shown.textContent) { shown.textContent = ''; button.textContent = 'Show password'; return; }
   try {
-    shown.textContent = (await post('/accounts/show', {site})).password;
+    const password = (await post('/accounts/show', {site: account.site})).password;
+    shown.textContent = `Email: ${account.login} · Password: ${password}`;
     button.textContent = 'Hide password';
   } catch (err) { say(status, err.message || NOT_ANSWERING, false); }
 };
@@ -1168,7 +1170,7 @@ window.loadAccounts = async () => {
   $('accounts-list').replaceChildren(...(view.accounts.length ? view.accounts.map(a => {
     const status = make('span', {className: 'status'}), shown = make('code', {className: 'shown'});
     const show = make('button', {className: 'tonal', textContent: 'Show password'});
-    show.onclick = () => toggle(a.site, shown, show, status);
+    show.onclick = () => toggle(a, shown, show, status);
     return make('div', {className: 'card account'},
       make('div', {className: 'q', textContent: a.company || a.site}),
       make('div', {className: 'meta', textContent: `${a.site} · ${a.login} · made ${a.created}`}),

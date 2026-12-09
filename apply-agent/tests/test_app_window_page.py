@@ -479,8 +479,11 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
         assert not page.get_by_role("button", name=re.compile("sign-in page")).count()
         page.get_by_role("button", name="Show password").click()
         page.wait_for_selector("text=Fake-Made-Pw-7x!Q", timeout=5000)
-        page.get_by_role("button", name="Copy", exact=True).click()
-        page.wait_for_selector("text=Copied.", timeout=5000)
+        assert page.get_by_label("email for asml.wd3.myworkdayjobs.com").inner_text() == "lisul@example.com"  # beside it
+        page.get_by_role("button", name="Copy password").click()
+        page.wait_for_selector("text=Copied the password.", timeout=5000)
+        page.get_by_role("button", name="Copy email").click()
+        page.wait_for_selector("text=Copied the email.", timeout=5000)
         page.get_by_role("button", name="Hide").click()
         assert "Fake-Made-Pw-7x!Q" not in page.inner_text("main")
         page.get_by_role("button", name="Change password").click()

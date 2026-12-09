@@ -405,7 +405,7 @@ function AddAccount({ app, saved }: { app: App; saved: () => void }) {
   );
 }
 
-// One account: Show password (then Copy, or Hide), Change password and Change email.
+// One account: Show password (with its email, each with Copy, or Hide), Change password and Change email.
 function JobSiteAccountRow({ app, account, saved }: { app: App; account: JobSiteAccount; saved: () => void }) {
   const [shown, setShown] = useState<string | null>(null);
   const [changing, setChanging] = useState<"password" | "email" | null>(null);
@@ -424,13 +424,22 @@ function JobSiteAccountRow({ app, account, saved }: { app: App; account: JobSite
       under={
         <>
           {shown !== null && (
-            <div className="mt-3 flex items-center gap-2">
-              <code aria-label={`Password for ${account.site}`} className="min-w-0 flex-1 truncate rounded-control bg-surface px-3 py-1.5 font-mono text-label select-text">
-                {shown}
-              </code>
-              <Button size="sm" onClick={() => setLine(copyText(shown) ? "Copied." : "It didn't copy: select the password and copy it yourself.")}>
-                Copy
-              </Button>
+            // The password shows with the email it signs in with: the two go together on the site's sign-in page.
+            <div className="mt-3 grid gap-2">
+              {[
+                ["email", account.login],
+                ["password", shown],
+              ].map(([what, value]) => (
+                <div key={what} className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 text-detail text-ink-meta capitalize">{what}</span>
+                  <code aria-label={`${what} for ${account.site}`} className="min-w-0 flex-1 truncate rounded-control bg-surface px-3 py-1.5 font-mono text-label select-text">
+                    {value}
+                  </code>
+                  <Button size="sm" onClick={() => setLine(copyText(value) ? `Copied the ${what}.` : `It didn't copy: select the ${what} and copy it yourself.`)}>
+                    Copy {what}
+                  </Button>
+                </div>
+              ))}
             </div>
           )}
           {changing === "password" && (
