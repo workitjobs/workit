@@ -264,7 +264,8 @@ function Levels({ state }: { state: SettingsState }) {
 }
 
 // Job-site accounts (KAN-1005): each account Auto Apply made or the student added, its email and password, and the
-// email and password for new accounts. The passwords are in an encrypted file on this Mac (its key in Keychain), so
+// email for new accounts. Their password, the general job-site password, is in Application Info (general-password.tsx,
+// 2026-12-09). The passwords are in an encrypted file on this Mac (its key in Keychain), so
 // this is the student's one way to see one (Show password, then Copy), or to put in one they changed on the site
 // (Change password). Each account signs in with its own email (Change email); Add lists one the student has already,
 // perhaps with another email, so Auto Apply never makes a second account there. No Open sign-in page (2026-12-08, the
@@ -286,7 +287,6 @@ function JobSiteAccountsSection({ app }: { app: App }) {
       {view && !(view instanceof Error) && (
         <>
           <EmailForNewAccounts app={app} email={view.email ?? null} saved={read} />
-          <ForNewAccounts app={app} chosen={view.chosen} rule={view.rule} saved={read} />
           <AddAccount app={app} saved={read} />
           {!view.accounts?.length && <p className="px-4 py-3 text-detail text-ink-meta">Auto Apply has no job-site accounts yet.</p>}
           {view.accounts?.map((account) => (
@@ -348,29 +348,6 @@ function EmailForNewAccounts({ app, email, saved }: { app: App; email: string | 
             Use another email
           </Button>
         </>
-      )}
-    />
-  );
-}
-
-// The password Auto Apply makes each new account with. Accounts made before keep their own.
-function ForNewAccounts({ app, chosen, rule, saved }: { app: App; chosen: boolean; rule: string; saved: () => void }) {
-  return (
-    <FormRow
-      label="Your password for new accounts"
-      note={chosen ? "Auto Apply makes each new account with it. Accounts made before keep their own." : "None chosen: Auto Apply makes a random password for each new account."}
-      form={(close) => (
-        <FieldsForm
-          fields={[{ label: "Your password for new accounts", type: "password" }]}
-          hint={`It needs ${rule}.`}
-          save={([line]) => app.choose_password!(line)}
-          close={(said) => (close(said), said && saved())}
-        />
-      )}
-      buttons={(open) => (
-        <Button size="sm" onClick={open}>
-          {chosen ? "Change" : "Choose"}
-        </Button>
       )}
     />
   );
@@ -484,10 +461,11 @@ function JobSiteAccountRow({ app, account, saved }: { app: App; account: JobSite
 }
 
 // Lines to type and save: a password (hidden as typed, and never one the browser offers), an email, a link. The last
-// sits beside the buttons. `close(said)` once it saved, or with nothing on Cancel; a refusal stays in the form.
+// sits beside the buttons. `close(said)` once it saved, or with nothing on Cancel; a refusal stays in the form. No Cancel
+// (`cancel` false) for a form that stays open until it saves: the general job-site password's, while none is set.
 type Field = { label: string; type: "password" | "email" | "url" };
 const FILLS = { password: "new-password", email: "email", url: "url" } as const;
-function FieldsForm({ fields, hint, verb = "Save", save, close }: { fields: Field[]; hint: string; verb?: string; save: (lines: string[]) => Promise<{ said: string }>; close: (said?: string) => void }) {
+export function FieldsForm({ fields, hint, verb = "Save", cancel = true, save, close }: { fields: Field[]; hint: string; verb?: string; cancel?: boolean; save: (lines: string[]) => Promise<{ said: string }>; close: (said?: string) => void }) {
   const [lines, setLines] = useState(() => fields.map(() => ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -525,9 +503,11 @@ function FieldsForm({ fields, hint, verb = "Save", save, close }: { fields: Fiel
         <Button type="submit" tone="primary" size="sm" disabled={busy || lines.some((line) => !line)}>
           {busy ? "Saving…" : verb}
         </Button>
-        <Button type="button" size="sm" disabled={busy} onClick={() => close()}>
-          Cancel
-        </Button>
+        {cancel && (
+          <Button type="button" size="sm" disabled={busy} onClick={() => close()}>
+            Cancel
+          </Button>
+        )}
       </div>
       {error && (
         <p role="alert" className="text-detail text-danger">

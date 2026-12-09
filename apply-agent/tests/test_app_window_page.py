@@ -440,7 +440,8 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
     the page before Show password, Copy that copies nothing, Change and the chosen password not reaching the secrets
     they save, Change taking the password Apply has now with no word why, or an Open that opens a blank page. Then
     the emails: Change email, the email for new accounts and Add not reaching what they save, or a row that still
-    shows the old email."""
+    shows the old email. Then Application Info's general job-site password (2026-12-09): unmarked while unset, with no
+    info icon, out of reach while WorkIt's answers can't be read, or not reaching the secrets."""
     from datetime import date
 
     from apply import dashboard
@@ -494,14 +495,6 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
         page.get_by_label("Your password for asml.wd3.myworkdayjobs.com").fill("site's own pw")
         page.get_by_role("button", name="Save").click()
         page.wait_for_selector("text=from now on", timeout=5000)
-        # The password for new accounts keeps the rule: one that breaks it stays in its form and says why.
-        page.get_by_role("button", name="Choose").click()
-        page.get_by_label("Your password for new accounts").fill("short1!A")
-        page.get_by_role("button", name="Save").click()
-        page.wait_for_selector("[role=alert] >> text=Use 12", timeout=5000)
-        page.get_by_label("Your password for new accounts").fill("Fake!Chosen7xQ")
-        page.get_by_role("button", name="Save").click()
-        page.wait_for_selector("text=Apply uses this password for each new account", timeout=5000)
         # Change email: the email Apply has now is refused; a new one shows in the row once saved.
         page.get_by_role("button", name="Change email").click()
         page.get_by_label("Your email for asml.wd3.myworkdayjobs.com").fill("lisul@example.com")
@@ -522,6 +515,25 @@ def test_settings_job_site_accounts_shows_copies_and_changes_a_password_only_whe
         page.get_by_label("Password on the site").fill("Fake-Kla-Pw-3x!")
         page.get_by_role("button", name="Add", exact=True).click()
         page.wait_for_selector("text=kla@example.com · kla.wd1.myworkdayjobs.com", timeout=5000)
+        # The general job-site password is in Application Info (2026-12-09), marked required until set, with an info
+        # icon, and kept to the rule. Its part shows with no Answer bank from WorkIt: the password is this Mac's.
+        assert not page.get_by_text("password for new accounts").count()
+        application_info(page)
+        menu = page.get_by_label("Your answers")
+        menu.get_by_role("button", name=re.compile(r"Job-Site Sign-Up.*required")).click(timeout=5000)
+        page.wait_for_selector("text=Not set yet. Auto Apply starts no run until you set it.", timeout=5000)
+        page.wait_for_selector("text=with jobs@example.com and this password", timeout=5000)  # the email beside it
+        page.get_by_label("About the general job-site password").hover()
+        page.wait_for_selector("text=The default password Auto Apply uses to create each new account on a job site.",
+                               timeout=5000)
+        page.get_by_label("General job-site password", exact=True).fill("short1!A")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("[role=alert] >> text=Use 12", timeout=5000)
+        page.get_by_label("General job-site password", exact=True).fill("Fake!Chosen7xQ")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("text=Apply uses this password for each new account", timeout=5000)
+        page.wait_for_selector("text=Set. Each new account starts with it.", timeout=5000)
+        assert menu.get_by_role("button", name="Job-Site Sign-Up", exact=True).count() == 1  # no longer marked
         browser.close()
     assert keychain.password(asml.site) == "site's own pw" and keychain.password(CHOSEN) == "Fake!Chosen7xQ"
     assert keychain.password(NEW_EMAIL) == "jobs@example.com" and keychain.password("kla.wd1.myworkdayjobs.com") == "Fake-Kla-Pw-3x!"
