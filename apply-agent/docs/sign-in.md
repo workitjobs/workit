@@ -430,7 +430,8 @@ general job-site password.
     each new account got a random one of 16 characters that only Apply
     knew. With none set, a new account is a Handoff that says where to set
     it (`accounts.NO_GENERAL`), and nothing is saved. The app's Start runs
-    nothing until it is set (`AccountsTab.unready`, `Bridge.start`), and
+    nothing until it is set (`AccountsTab.unready`, `Bridge.start`; links
+    sent in wait, and the window says why, round 13 of the review), and
     Application Info marks its part "Required". A keychain that can't be
     read at Start stops no run: a sign-in that needs it says why. The
     same password then goes to every new account, so a site that leaks

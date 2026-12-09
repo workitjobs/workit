@@ -277,18 +277,23 @@ def test_the_apps_page_loads_no_web_font(board):
 
 
 
-def test_start_runs_nothing_until_the_general_job_site_password_is_set(board):
+def test_start_runs_nothing_until_the_general_job_site_password_is_set(board, tmp_path):
     """Fault (2026-12-09, the user's call): the general job-site password is mandatory. A run started with none, and
-    each Posting that needed a new account was handed off (or, before, got a random password only Apply knew)."""
+    each Posting that needed a new account was handed off (or, before, got a random password only Apply knew). Links
+    sent in (apply app <link>) waited behind it with no word why (round 13 of KAN-1005's review)."""
     from apply.accounts_tab import NO_GENERAL_YET, AccountsTab
     from apply.keychain import CHOSEN, InMemoryKeychain
 
-    keychain, runs = InMemoryKeychain(), []
-    bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda links, show, jobs: runs.append(links),
+    keychain, runs, inbox = InMemoryKeychain(), [], tmp_path / "inbox"
+    bridge = Bridge(board, WorkIt(workit.LIVE), first_run=Steps(READY), start=lambda links, show, jobs: runs.append(links),
                     accounts=AccountsTab(list, keychain))
     bridge._window = Window()
+    bridge.signed_in = lambda: True
 
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"error": NO_GENERAL_YET} and not bridge._running.is_set()
+    app_window.send_links(["https://jobs.lever.co/acme/2"], inbox)
+    bridge._take_inbox(inbox)
+    assert bridge._waiting == ["https://jobs.lever.co/acme/2"] and bridge.status()["said"].startswith(NO_GENERAL_YET)
     keychain.save(CHOSEN, "Fake!Chosen7xQ")
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"started": 1}
 

@@ -717,8 +717,9 @@ class Bridge:
             return
         links = self._waiting + links
         self._waiting.clear()
-        if links and "error" in self.start(links):
-            self._waiting.extend(links)
+        if links and "error" in (got := self.start(links)):  # no general job-site password yet: the window says so
+            self._waiting.extend(links)  # (round 13 of KAN-1005's review), and they start on the tick after it is set
+            self._said = f"{got['error']} The jobs sent in start once it is set."
 
     def _join(self, links: list[str]) -> int:
         """`links` into the run going, each into its Workers beside its forms (Dashboard.into); one the run won't
