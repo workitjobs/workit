@@ -1771,6 +1771,47 @@ def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_wo
     assert errors == []
 
 
+def test_the_answers_page_shows_job_site_sign_up_only_once_workits_answers_come(monkeypatch, tmp_path):
+    """Fault (round 13 of KAN-1005's review): this Mac's accounts answer before WorkIt's answers, so Job-Site Sign-Up
+    showed alone with its password box, then gave way to the first part as WorkIt answered, and the box lost what the
+    student had typed. Here WorkIt's answers wait until the test lets them go."""
+    from apply import dashboard
+    from apply.accounts_tab import AccountsTab
+    from apply.answer_bank import AnswerBank
+    from apply.answers_tab import AnswersTab
+    from apply.keychain import InMemoryKeychain
+    from apply.profile import ApplicantProfile
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    profile = ApplicantProfile({"identity": {"email": "test@example.com"}}, tmp_path, path=tmp_path / "applicant-profile.yaml")
+    held = """let release; const held = new Promise((r) => (release = r)); window.__release = release;
+    window.pywebview = {api: new Proxy({}, {get: (_, name) => async (...args) => {
+      if (name === 'request' && String(args[1]).startsWith('/answers')) await held;
+      const got = await window.__bridge(name, args);
+      if (name === 'accounts') window.__accountsRead = true;
+      return got;
+    }})};
+    dispatchEvent(new Event('pywebviewready'));"""
+    with Dashboard(0, OneFrame(), AnswersTab(AnswerBank(), profile), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE), accounts=AccountsTab(list, InMemoryKeychain()))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 900, "height": 600})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args)
+                             if name in ("request", "accounts") else NOTHING.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(held)
+        application_info(page)
+        page.wait_for_function("window.__accountsRead", timeout=5000)
+        page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")  # its render
+        assert page.get_by_label("General job-site password", exact=True).count() == 0
+        page.evaluate("window.__release()")
+        menu = page.get_by_label("Your answers")
+        menu.get_by_role("button", name=re.compile("Job-Site Sign-Up")).wait_for(timeout=5000)
+        assert menu.get_by_role("button").first.get_attribute("aria-current") == "page"  # its first part, as before
+        browser.close()
+
+
 def test_the_answers_page_keeps_an_open_edit_hides_self_identification_and_undoes_a_remove(monkeypatch, tmp_path):
     """Fault: a look at another part of the Answers page drops the answer being edited, self-identification shows
     without Show, or a removed answer's Undo doesn't put it back."""

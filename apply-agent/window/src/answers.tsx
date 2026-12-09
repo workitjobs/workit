@@ -57,8 +57,10 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
   const got = view && !(view instanceof Error) ? view : null;
   const cards = factCards(got?.profile);
   const writing = !!got && (!!got.stock?.length || !!got.voice);
-  // Job-Site Sign-Up's password is on this Mac, so its part shows while WorkIt's answers can't be read too.
-  const parts = PARTS.filter((p) => (p.key === SIGN_UP ? !!accounts : !!got && (p.key === BANK || cards.some((c) => p.cards.includes(c.key)) || (p.key === "files" && writing))));
+  // Job-Site Sign-Up's password is on this Mac, so its part shows while WorkIt's answers can't be read too. No part
+  // shows till they come or fail: this Mac answers first, so Sign-Up showed alone, then gave way to the first part as
+  // they came, and its box lost what the student typed (round 13 of KAN-1005's review).
+  const parts = view === null ? [] : PARTS.filter((p) => (p.key === SIGN_UP ? !!accounts : !!got && (p.key === BANK || cards.some((c) => p.cards.includes(c.key)) || (p.key === "files" && writing))));
   const part = parts.find((p) => p.key === picked) ?? parts[0];
   const failed = view instanceof Error ? view.message : (got?.bank_note ?? "") || (got?.profile_note ?? "");
   return (

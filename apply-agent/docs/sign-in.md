@@ -502,8 +502,10 @@ bridge (`app_window.Bridge.accounts`, `account_password`,
 `add_account`), as a section of Settings (`window/src/settings.tsx`),
 but for `choose_password`: the general job-site password is set in
 Application Info (`window/src/general-password.tsx`, 2026-12-09), whose
-part shows from `accounts()` alone, so a WorkIt that can't be read never
-keeps the student from setting it.
+part shows once WorkIt's answers come or fail, so a WorkIt that can't be
+read never keeps the student from setting it. Not before: this Mac
+answers first, and a part shown alone then gave way to the first part,
+with what the student had typed (round 13 of the review).
 `student.app()` builds the `AccountsTab` over `Secrets()`, with the list
 from `KeychainTracker` in the Student build and from `tracker.json` in a
 Developer checkout, and its `put` (`Tracker.put_employer_account`) to
