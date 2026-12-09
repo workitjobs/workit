@@ -8,6 +8,7 @@ is WorkIt's Applications Tracker (../docs/adr/0007)."""
 import dataclasses
 import json
 import os
+import re
 import sys
 import threading
 from collections.abc import Callable
@@ -56,13 +57,29 @@ class Row:
 
 @dataclass(frozen=True)
 class EmployerAccount:
-    """A login on one employer's careers site: one Apply made, or one Lisul added in Job-Site Accounts (an account he had
-    already, KAN-1005). Its password lives only in the secrets file, never in the Tracker."""
+    """A login on one employer's careers site: one Apply made, or one Lisul added in Job-Site Accounts (an account he
+    had already, KAN-1005). Its password lives only in the secrets file, never in the Tracker."""
 
     company: str
     site: str
     login: str
     created: date
+
+
+# A Workday tenant at its shared host, as the Fill engine names it (`wd5.myworkdaysite.com/kla`, from
+# `wd5.myworkdaysite.com/recruiting/kla/...`): its data center, then the tenant.
+_SHARED_WORKDAY = re.compile(r"(wd\d[\w-]*)\.myworkdaysite\.com/([\w-]+)", re.IGNORECASE)
+
+
+def account_site(tenant: str) -> str:
+    """The one name a Workday tenant's Employer account is kept under (2026-12-09, the user's call). Workday serves a
+    tenant at its own host, `kla.wd5.myworkdayjobs.com`, and at the shared `wd5.myworkdaysite.com/recruiting/kla`,
+    which the Fill engine names `wd5.myworkdaysite.com/kla`; both name the first here. Named apart, a run through one
+    host made a second account at a tenant that had one through the other. Every place that names an account's site
+    from a link goes through here: a run (workday.site_of), Add (accounts_tab), the native host and preflight. Any
+    other name (a tenant's own host, a sign-in page's host) is its own. The engine keeps its names for its own state."""
+    shared = _SHARED_WORKDAY.fullmatch(tenant)
+    return f"{shared[2]}.{shared[1]}.myworkdayjobs.com".lower() if shared else tenant
 
 
 def account_at(accounts: list[EmployerAccount], site: object) -> EmployerAccount | None:

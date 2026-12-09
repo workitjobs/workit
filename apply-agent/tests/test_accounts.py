@@ -149,6 +149,19 @@ def test_a_refused_account_forgets_its_password_and_needs_lisul():
                             "takes, then finish the form.")
 
 
+def test_a_workday_tenants_own_host_and_its_shared_host_name_one_account():
+    """Fault (2026-12-09): Workday serves a tenant at its own host and at the shared myworkdaysite.com. A run
+    (workday.site_of) or `apply preflight` that named the two apart made a second account at a tenant that had one
+    through the other host, or said it had no password there. The engine keeps its own name for its own state."""
+    from apply import fill_engine, preflight, workday
+
+    own = "https://kla.wd5.myworkdayjobs.com/en-US/Search/job/Milpitas/Intern_R1"
+    shared = "https://wd5.myworkdaysite.com/recruiting/kla/Search/job/Milpitas/Intern_R1"
+
+    assert {workday.site_of(own), workday.site_of(shared), preflight.site_of(shared)} == {"kla.wd5.myworkdayjobs.com"}
+    assert fill_engine.job_of(shared)["tenant"] == "wd5.myworkdaysite.com/kla"  # the name its dropdown trees are under
+
+
 @pytest.mark.parametrize("student", [False, True])
 def test_a_sign_in_handoff_tells_each_build_where_its_passwords_are(monkeypatch, student):
     """Fault: WorkIt Auto Apply telling a student to run `uv run keyring set`, or to fix a password in a Keychain item

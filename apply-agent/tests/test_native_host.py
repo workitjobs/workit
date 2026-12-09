@@ -52,6 +52,12 @@ def test_a_tenant_with_two_rows_gets_the_newest_accounts_login():
     assert ask({"tenant": CACI, "want": "login"}, tracker=tracker)["login"] == "new@school.edu"
 
 
+def test_a_tenant_asked_by_workdays_shared_host_gets_its_account():
+    """Fault (2026-12-09): the host looked up the engine's name for the shared host (`wd1.myworkdaysite.com/caci`),
+    which no account is kept under, so the extension on that host had no login for a tenant Apply made one at."""
+    assert ask({"tenant": "wd1.myworkdaysite.com/caci", "want": "known"}) == {"company": "CACI", "login": EMAIL}
+
+
 def test_asking_whether_apply_knows_a_tenant_never_gives_its_password():
     assert ask({"tenant": CACI, "want": "known"}) == {"company": "CACI", "login": EMAIL}
 

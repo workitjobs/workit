@@ -608,12 +608,27 @@ never a broken call.
     list's read-and-write holds one lock for the process
     (`tracker._LIST`), never one a tracker: the window once wrote back a
     list without the run's new row (round 10 of the review).
+- **One Workday tenant, one account name, on both of its hosts**
+  (2026-12-09, the user's call; `tracker.account_site`). Workday serves a
+  tenant at its own host, `kla.wd5.myworkdayjobs.com`, and at the shared
+  `wd5.myworkdaysite.com/recruiting/kla`, which the Fill engine names
+  `wd5.myworkdaysite.com/kla`. Apply keeps the account under the first
+  name for both, so an account made through one host is found through
+  the other, and the existing checks stop a second one: a run signs in
+  with it (`account_at`), the per-site lock holds (`making`), and Add
+  refuses it. Every place that names an account's site from a link maps
+  the engine's name: a run (`workday.site_of`), Add (`accounts_tab`), the
+  native host (the extension sends the engine's name) and `apply
+  preflight`. The engine keeps its
+  own name for its own state: its dropdown trees are saved under it. Not
+  checked live that one account signs in at both hosts, and nothing
+  moves accounts saved under the old name: there were none (the user,
+  2026-12-09).
 - **A failed sign-in is kept beside its password** (round 2 of
   KAN-1005's review, the user's design). The site is the name the
   password is saved under: a Workday tenant from the posting's link
-  (`workday.site_of`, as `caci.wd1.myworkdayjobs.com` or
-  `wd5.myworkdaysite.com/kla`), else the sign-in page's host
-  (`account_pages`). When the site refuses the password,
+  (`workday.site_of`, as `caci.wd1.myworkdayjobs.com`, for both of its
+  hosts), else the sign-in page's host (`account_pages`). When the site refuses the password,
   `Accounts.sign_in_failed` adds the site to the section's failed list
   (`keychain.FAILED_SIGN_INS`, `Keychain.mark_failed`), and
   `Accounts.password` hands off while the site is on it. The mark names

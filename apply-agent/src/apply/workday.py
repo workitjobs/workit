@@ -79,6 +79,7 @@ from apply.model import (
     Readback,
     one_line,
 )
+from apply.tracker import account_site
 
 if TYPE_CHECKING:
     from apply.rescue import (
@@ -127,8 +128,9 @@ ENTRIES = re.compile(r"\(entries\)\s*$")  # a repeating section's Question: "Wor
 
 
 def site_of(url: str) -> str:
-    """The Workday tenant a Posting belongs to, which an Employer account is for."""
-    return fill_engine.job_of(url)["tenant"]
+    """The Workday tenant a Posting belongs to, which an Employer account is for, under the one name each tenant's
+    account is kept under (tracker.account_site): the same for its own host and the shared myworkdaysite.com."""
+    return account_site(fill_engine.job_of(url)["tenant"])
 
 
 def names(url: str, site: JobSite) -> tuple[str, str]:
@@ -675,7 +677,8 @@ class WorkdayFiller:
         return result["readback"]
 
     def _engine_state(self) -> dict:
-        return {**self._state, "tenant": site_of(self._url), "trees": _saved_trees()}
+        # The engine's own name for the tenant: its saved dropdown trees are keyed by it (on_page's read-back's too).
+        return {**self._state, "tenant": fill_engine.job_of(self._url)["tenant"], "trees": _saved_trees()}
 
     def _kept(self, result: dict) -> dict:
         """Keep the engine's state from a call's result, saving the trees it read."""

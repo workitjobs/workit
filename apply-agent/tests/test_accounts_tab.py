@@ -19,7 +19,7 @@ from apply.keychain import CHOSEN, InMemoryKeychain
 from apply.tracker import EmployerAccount
 
 ASML = EmployerAccount("ASML", "asml.wd3.myworkdayjobs.com", "lisul@example.com", date(2026, 11, 2))
-KLA = EmployerAccount("KLA", "wd5.myworkdaysite.com/kla", "lisul@example.com", date(2026, 11, 3))
+KLA = EmployerAccount("KLA", "kla.wd5.myworkdayjobs.com", "lisul@example.com", date(2026, 11, 3))
 PASSWORD = "Fake-Keychain-Pw-7x!Q"  # a made-up password in a fake Keychain: never a real one
 
 
@@ -47,7 +47,7 @@ def test_the_tab_lists_every_employer_account_apply_made():
 
     assert status == 200
     assert [(a["company"], a["site"], a["login"], a["created"]) for a in json.loads(body)["accounts"]] == [
-        ("KLA", "wd5.myworkdaysite.com/kla", "lisul@example.com", "2026-11-03"),
+        ("KLA", "kla.wd5.myworkdayjobs.com", "lisul@example.com", "2026-11-03"),
         ("ASML", "asml.wd3.myworkdayjobs.com", "lisul@example.com", "2026-11-02"),
     ]  # newest first
     assert PASSWORD not in body
@@ -93,7 +93,8 @@ def opening(rows):
 
 
 def test_open_sign_in_page_opens_the_accounts_posting_in_lisuls_own_chrome():
-    # Workday's job page has Sign In in its header; the tenant alone names no site path.
+    # Workday's job page has Sign In in its header; the tenant alone names no site path. KLA's Posting is on Workday's
+    # shared host, which names the tenant in its path (tracker.account_site).
     rows = [SimpleNamespace(posting_url="https://boards.greenhouse.io/stripe/jobs/1"),
             SimpleNamespace(posting_url=KLA_POSTING), SimpleNamespace(posting_url=ASML_POSTING)]
     tab, opened = opening(rows)
@@ -111,7 +112,7 @@ def test_an_account_with_no_posting_in_the_tracker_opens_its_site():
     with window(tab) as board:
         call(board, "/accounts/open", {"site": KLA.site})
 
-    assert opened == ["https://wd5.myworkdaysite.com/"]
+    assert opened == ["https://kla.wd5.myworkdayjobs.com/"]
 
 
 def test_only_the_window_may_open_a_sign_in_page_and_only_for_a_listed_account():
@@ -270,9 +271,10 @@ def test_the_windows_bridge_gives_the_tabs_view_password_and_refusals():
 
 def test_an_account_lisul_has_is_added_from_a_job_link_and_signed_in_to_with_its_own_email(tmp_path):
     """Fault (KAN-1005): Add keyed by the link's host, not the Workday tenant a run signs in to (a myworkdaysite.com
-    site is host/<site>), its row kept only in memory (put_employer_account not one of the Tracker file's writes), or
-    its password not saved: a run then made a second account there with the profile's email. A listed site, a bad
-    link or email, or no password is refused, and saves nothing."""
+    link names the tenant in its path), its row kept only in memory (put_employer_account not one of the Tracker
+    file's writes), or its password not saved: a run then made a second account there with the profile's email. A
+    listed site, by either of its Workday hosts (2026-12-09), a bad link or email, or no password is refused, and saves
+    nothing."""
     from apply.accounts import Accounts, SignIns
     from apply.tracker import FileTracker
 
@@ -287,7 +289,9 @@ def test_an_account_lisul_has_is_added_from_a_job_link_and_signed_in_to_with_its
     accounts = Accounts(keychain, None, None, "lisul@example.com", run=run)
     assert accounts.login_at(KLA.site) == "other@example.com" and accounts.password(KLA.site) == PASSWORD
     acme = "https://acme.wd1.myworkdayjobs.com/en-US/Careers/job/Austin/Engineer_R1"
-    for args in ((link, "new@example.com", "Fake-Other-Pw-1!"), ("acme.wd1.myworkdayjobs.com", "a@b.co", "pw"),
+    own_host = "https://kla.wd5.myworkdayjobs.com/en-US/KLA_Careers/job/Milpitas/Engineer_R123"  # the same tenant
+    for args in ((link, "new@example.com", "Fake-Other-Pw-1!"), (own_host, "new@example.com", "Fake-Other-Pw-1!"),
+                 ("acme.wd1.myworkdayjobs.com", "a@b.co", "pw"),
                  (acme, "not an email", "pw"), (acme, "a@b.co", "")):
         assert "error" in app.add_account(*args)
     assert [a.login for a in tracker.employer_accounts()] == ["other@example.com"]

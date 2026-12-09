@@ -12,7 +12,8 @@ What it gives, and to whom:
 - Only the WorkIt extension (EXTENSION_ORIGIN, the ID manifest.json's key
   pins) gets an answer. Chrome checks the host manifest's allowed_origins
   too; this checks again.
-- One request names one tenant (`jobOf(url).tenant`, as `workday.site_of`).
+- One request names one tenant (`jobOf(url).tenant`), read under the name its
+  account is kept under (`tracker.account_site`, as `workday.site_of`).
   The answer is a login only for a tenant in the Tracker's Employer accounts
   list, with a Keychain password, whose password sign-in has not failed.
   Else `{"none": why}`. It never lists passwords.
@@ -35,7 +36,7 @@ from urllib.parse import urlsplit
 
 from apply import chrome_host
 from apply.home import HOME
-from apply.tracker import EmployerAccount, account_at
+from apply.tracker import EmployerAccount, account_at, account_site
 
 NAME = "com.workit.apply_accounts"
 # The WorkIt extension's ID: manifest.json's `key` pins it (autofiller_extension/store/extension-id.mjs). It is the
@@ -70,6 +71,7 @@ def answer(origin: str, request: dict, tracker, keychain) -> dict:
     tenant = request.get("tenant")
     if not isinstance(tenant, str) or not tenant:
         return {"none": "no tenant named"}
+    tenant = account_site(tenant)  # the extension sends the engine's name: the shared host's is another
     account = account_at(tracker.employer_accounts(), tenant)
     if account is None:
         return {"none": "Apply made no account there"}

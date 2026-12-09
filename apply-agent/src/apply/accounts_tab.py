@@ -31,7 +31,7 @@ from apply.adapters import Keychain
 from apply.answers_tab import Refused
 from apply.chrome_finder import NO_CHROME
 from apply.keychain import CHOSEN, NEW_EMAIL
-from apply.tracker import EmployerAccount, account_at
+from apply.tracker import EmployerAccount, account_at, account_site
 
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 # Start's answer while no general job-site password is set (AccountsTab.unready).
@@ -177,12 +177,18 @@ class AccountsTab:
         """Open the listed account's sign-in in Lisul's everyday Chrome (never over DevTools): the newest Posting
         of its site in the Tracker, whose page has Sign In in its header, else the site's home."""
         account = self._listed(site)
-        host = account.site.partition("/")[0]
-        postings = [str(row.posting_url) for row in self._rows() if urlsplit(str(row.posting_url)).hostname == host]
-        if "/" in account.site:  # a myworkdaysite.com tenant: host/<site>, as the engine names it
-            postings = [url for url in postings if (fill_engine.job_of(url) or {}).get("tenant") == account.site]
+
+        def at_site(url: str) -> bool:  # a Posting on the site's own host, or on Workday's shared host for its tenant
+            host = urlsplit(url).hostname or ""
+            if host == account.site:
+                return True
+            if not host.endswith(".myworkdaysite.com"):
+                return False
+            return account_site((fill_engine.job_of(url) or {}).get("tenant") or "") == account.site
+
+        postings = [url for url in map(str, (row.posting_url for row in self._rows())) if at_site(url)]
         try:
-            self._everyday(postings[-1] if postings else f"https://{host}/")
+            self._everyday(postings[-1] if postings else f"https://{account.site}/")
         except FileNotFoundError:
             raise Refused(NO_CHROME, 404) from None
         return f"Opened {account.company or account.site} in your Chrome: press Sign In there, and paste the password."
@@ -217,11 +223,11 @@ def _email(value: object) -> str:
 
 
 def _site_of(link: object) -> str:
-    """The site an account for a job at `link` is at, as a run names it: a Workday job's tenant (workday.site_of),
-    else, in a Developer checkout, the link's host (a Claude fill sign-in page's, account_pages). The Student build
-    signs in only on Workday (its other Fillers take no account), so it takes only a Workday job's link: one on a
-    company's careers page that opens Workday was listed under the page's host, and the run at the tenant made a
-    second account (round 10 of KAN-1005's review)."""
+    """The site an account for a job at `link` is at, as a run names it: a Workday job's tenant, under the one name
+    its account is kept under (workday.site_of, tracker.account_site), else, in a Developer checkout, the link's host
+    (a Claude fill sign-in page's, account_pages). The Student build signs in only on Workday (its other Fillers take
+    no account), so it takes only a Workday job's link: one on a company's careers page that opens Workday was listed
+    under the page's host, and the run at the tenant made a second account (round 10 of KAN-1005's review)."""
     parts = urlsplit(link.strip()) if isinstance(link, str) else None
     if parts is None or parts.scheme not in ("http", "https") or not parts.hostname:
         raise Refused("Paste a link to a job on that site.", 400)
@@ -230,7 +236,7 @@ def _site_of(link: object) -> str:
     except Exception:
         raise Refused("Apply could not read that link. Try again.", 502) from None
     if job.get("site") == "workday":
-        return job["tenant"]
+        return account_site(job["tenant"])
     if build.STUDENT:
         raise Refused("Auto Apply signs in only to Workday job sites. Open the job on Workday, and paste the link of "
                       "that page.", 400)
