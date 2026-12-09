@@ -489,7 +489,7 @@ class WorkdayFiller:
                                   "link it mailed. Verify the account yourself, then sign in and apply yourself.")
                 # Made in an earlier run: its link may be in Gmail still (Zillow's, live).
                 earlier = self._accounts.clock.now() - VERIFY_LOOKBACK
-                if link := self._accounts.mailed_link(MAIL_SEARCH, earlier, (urlsplit(self._url).hostname or "",)):
+                if link := self._accounts.mailed_link(MAIL_SEARCH, earlier, self._tenant_hosts()):
                     return self._open_link(page, link)
                 raise Handoff(f"{NEEDS_SIGN_IN}Workday at {site} said: '{error}' Verify the account through the "
                               "link Workday mailed when Apply made it, then sign in and apply yourself.")
@@ -624,8 +624,13 @@ class WorkdayFiller:
         self._start(page)
 
     def _link_hosts(self) -> tuple[str, ...]:
-        """Where a link mailed for this tenant may go: its own host, or Workday's."""
-        return (urlsplit(self._url).hostname or "", WORKDAY)
+        """Where a link mailed for this tenant may go: its own hosts, or Workday's."""
+        return (*self._tenant_hosts(), WORKDAY)
+
+    def _tenant_hosts(self) -> tuple[str, ...]:
+        """The Posting's host, and its tenant's own (site_of): an account made through one of Workday's two hosts
+        signs in at the other too (2026-12-09), and the link it mailed went to the host it was made at."""
+        return tuple(dict.fromkeys((urlsplit(self._url).hostname or "", site_of(self._url))))
 
     def _google(self, page: Page, button: Locator) -> None:
         button.click()

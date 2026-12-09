@@ -152,7 +152,8 @@ def test_a_refused_account_forgets_its_password_and_needs_lisul():
 def test_a_workday_tenants_own_host_and_its_shared_host_name_one_account():
     """Fault (2026-12-09): Workday serves a tenant at its own host and at the shared myworkdaysite.com. A run
     (workday.site_of) or `apply preflight` that named the two apart made a second account at a tenant that had one
-    through the other host, or said it had no password there. The engine keeps its own name for its own state."""
+    through the other host, or said it had no password there; or a run on the shared host that took no link Workday
+    mailed to the tenant's own host, where the account was made. The engine keeps its own name for its own state."""
     from apply import fill_engine, preflight, workday
 
     own = "https://kla.wd5.myworkdayjobs.com/en-US/Search/job/Milpitas/Intern_R1"
@@ -160,6 +161,9 @@ def test_a_workday_tenants_own_host_and_its_shared_host_name_one_account():
 
     assert {workday.site_of(own), workday.site_of(shared), preflight.site_of(shared)} == {"kla.wd5.myworkdayjobs.com"}
     assert fill_engine.job_of(shared)["tenant"] == "wd5.myworkdaysite.com/kla"  # the name its dropdown trees are under
+    filler = workday.WorkdayFiller(Accounts(InMemoryKeychain(), FakeMailbox(), FakeClock(NOW), EMAIL, "KLA"))
+    filler._url = shared
+    assert filler._link_hosts() == ("wd5.myworkdaysite.com", "kla.wd5.myworkdayjobs.com", workday.WORKDAY)
 
 
 @pytest.mark.parametrize("student", [False, True])
