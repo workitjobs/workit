@@ -216,7 +216,7 @@ def test_the_extensions_tile_is_live_through_the_screencast_and_slow_without_it(
         unwatched = frames_a_second(frames)
         assert until(lambda: watch(frames), True, 5) is True
         rate = frames_a_second(frames, watched=True)
-        assert until(lambda: frames._fast.get(0), False, tile.WATCHED + 3) is False  # no one asks: slow again
+        assert until(lambda: frames._fast.get(0), False, tile.FAST_FOR + 3) is False  # no one asks: slow again
         after = frames_a_second(frames)
         width = jpeg_size(frames.frame(0))[0]
     with PortFrames(1, lambda k: worker.connection, capture="extension", screencast=False) as frames:

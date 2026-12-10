@@ -53,7 +53,7 @@ SETTLE = 0.25  # s around a switch of the filmed window's tab whose frames go to
 KEPT = 1.0  # s of each tab's filmed frames kept, so a switch can take back the ones that showed the next tab
 RETRY = 5.0  # s after a filmed tile fell back to the extension's frames before Apply tries filming it again (KAN-751)
 RETRY_MOST = 60.0  # s: each failed try doubles the wait, up to this
-WATCHED = 3.0  # s a tile stays fast after the window last asked for it alone (the live view asks about once a second)
+FAST_FOR = 3.0  # s a tile stays fast after the window last asked for it alone (the live view asks about once a second)
 
 
 class PortFrames:
@@ -131,12 +131,15 @@ class PortFrames:
 
     def watching(self, worker: int) -> None:
         """The student looks at Worker `worker`'s tile alone now (its live view): its picture comes at the screencast's
-        full rate for the next WATCHED s. Any other tile gets about 2 frames a second, which costs a filling form a
+        full rate for the next FAST_FOR s. Any other tile gets about 2 frames a second, which costs a filling form a
         tenth of the data and half the CPU (measured 2026-12-09)."""
         self._asked_at[worker] = time.monotonic()
 
+    def _wants_fast(self, worker: int) -> bool:
+        return time.monotonic() - self._asked_at.get(worker, float("-inf")) < FAST_FOR
+
     def _start(self, worker: int, connection: Connection, native: bool) -> None:
-        fast = time.monotonic() - self._asked_at.get(worker, float("-inf")) < WATCHED
+        fast = self._wants_fast(worker)
         connection.call("tile.start", timeout=5, **{**self._settings, "native": native, "fast": fast})
         self._fast[worker] = fast
 
@@ -361,8 +364,7 @@ class PortFrames:
         if connection is self._watched.get(worker):
             if connection is not None and worker not in self._foreign:
                 self._refilm(worker, connection)
-                fast = time.monotonic() - self._asked_at.get(worker, float("-inf")) < WATCHED
-                if fast != self._fast.get(worker) and worker not in self._streams:  # a filmed tile's rate is its helper's
+                if self._wants_fast(worker) != self._fast.get(worker) and worker not in self._streams:  # a filmed tile's rate is its helper's
                     self._start(worker, connection, False)
             return
         self._unfilm(worker)

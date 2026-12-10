@@ -428,7 +428,8 @@ def summary(tiles: list[dict], items: list[dict] | None = None) -> str:
 
 class Frames(Protocol):
     """A Worker's frames, input and file requests. A plain Worker's source (apply.plain.tile.PortFrames) also takes
-    `tab=` on frame, wait, input, chooser and forget_chooser: that one form's tab of the Worker, never another (KAN-717)."""
+    `tab=` on frame, wait, input, chooser and forget_chooser: that one form's tab of the Worker, never another (KAN-717),
+    and has `watching(worker)`, which `_Shown.watching` calls for a tile the window shows alone: no other source has it."""
 
     def frame(self, worker: int) -> bytes | None:
         """Worker `worker`'s page, as a JPEG, the latest taken; None before any."""
