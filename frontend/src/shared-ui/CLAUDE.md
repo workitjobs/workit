@@ -46,7 +46,14 @@ window doesn't follow the Mac's dark mode; the base layer, whose
 `* { border-border }` the window lacked, so every table rule drew in
 ink; the hit area; the vendored checkbox, dialog and slider; no scroll
 bounces, which the window lacked until 2026-12-03, so a hard scroll
-bounced its rail and bar). Each app
+bounced its rail and bar). **A scroll box blocks the bounce only on the
+axis it scrolls** (2026-12-09): `overscroll-behavior: none` also stops a
+scroll passing on to the page, and Chrome holds the wheel in a box that has
+it even with nothing to scroll, so a table that scrolls only sideways
+blocked the page's scroll under the pointer on every admin page and on a
+phone's Tracker. Sideways boxes take x alone; a box that scrolls up and
+down at some widths only adds `overscroll-none` at that width, as
+`TABLE_FILL` does (the reasons are in `base.css`). Each app
 imports the three in that order, after `tailwindcss`, `tw-animate-css`
 and `shadcn/tailwind.css`. The website's scrollbars and the marketing
 pages' `font-display` stay in `globals.css`.

@@ -57,6 +57,14 @@ them). Notes the scripts don't say:
   `npm ci` in a `node:22` container before pushing.
 - `typecheck` runs `next typegen` first because `LayoutProps`/`PageProps` are
   generated route types that do not exist on a fresh clone; bare `tsc` fails.
+- **A class added only in a `.ts` or `.tsx` file can miss the dev server's
+  CSS** (2026-12-09): Turbopack builds Tailwind's CSS again when a CSS file
+  in `globals.css`'s imports changes, not when a file Tailwind scans does,
+  and its cache keeps the old CSS through a restart. `@2xl/main:overscroll-none`,
+  added to `fill-page.ts` a moment after an edit to `base.css`, drew
+  nothing until `base.css` changed again. If a new class draws nothing,
+  check the served CSS for it (`fetch` the stylesheet and search) before
+  blaming the class; a real edit to a CSS file in the graph brings it in.
 - **Tests are Node's own runner** (`node --test`), for pure modules only:
   `npm test`, or one file with `node --experimental-strip-types --test
   src/lib/autofill-answers.test.ts`. `npm test` passes the flag itself:
