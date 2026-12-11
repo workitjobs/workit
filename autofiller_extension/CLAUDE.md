@@ -3046,7 +3046,11 @@ Undo after Looks right ×N). Since KAN-775 the engine guesses no box that
 names arbitration (Coinbase's is the student's, Needs you), so that test
 puts its own guessed legal box in the panel to check the batch skips it;
 it had expected Coinbase's box guessed, and failed on every PR that ran
-the extension's tests after the pin moved.
+the extension's tests after the pin moved. Since KAN-1004 (engine
+`2813a10`) the engine ticks a box only when every word of it is a kind of
+consent the student chose, so Coinbase's "may use AI tools" box is the
+student's as well, and the test puts both of its consent boxes in the
+panel.
 
 Both of the extension's surfaces, the popup and the panel, follow
 WorkIt's design system (`frontend/docs/design.md`). **The tokens are
