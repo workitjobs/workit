@@ -305,6 +305,7 @@ test("in the answer box Enter saves, and Shift+Enter or a composer's Enter doesn
   assert.equal(sends({ key: "Enter", shiftKey: false }), true);
   assert.equal(sends({ key: "Enter", shiftKey: true }), false);
   assert.equal(sends({ key: "Enter", shiftKey: false, isComposing: true }), false);
+  assert.equal(sends({ key: "Enter", shiftKey: false, keyCode: 229 }), false); // the Mac's WebKit, after the word is taken
   assert.equal(sends({ key: "a", shiftKey: false }), false);
 });
 

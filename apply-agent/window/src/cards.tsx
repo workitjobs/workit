@@ -265,15 +265,16 @@ const upload = (file: File) =>
 
 export const uploads = (files: FileList | null) => Promise.all([...(files ?? [])].map(upload));
 
-// The answer box grows a row for each line the student starts (Shift+Enter), up to this many, then scrolls.
+// The answer box grows a row for each line the student starts (Shift+Enter), up to this many, then scrolls. Where
+// the web view knows `field-sizing`, the box takes its text's height instead, wrapped lines too, up to its `max-h`.
 const ANSWER_ROWS = 8;
 
 const pickClass = "hover:border-brand hover:bg-brand-tint hover:text-brand-ink";
 const picked = "border-brand bg-brand-tint text-brand-ink";
 
 // A choice is picked, then saved: a click (or 1 to 9) picks, Save (or Enter) sends; in the answer box Shift+Enter starts
-// a new line (`sends`). Nothing goes on one click, since an
-// answer goes into every application that asks, and a slip of the mouse would send the wrong one.
+// a new line (`sends`). Nothing goes on one click, since an answer goes into every application that asks, and a slip
+// of the mouse would send the wrong one.
 function Ask(props: Props & { asked: Asked; answered: () => void }) {
   const { job, bridge, fail, asked, answered } = props;
   const { question, form, options } = asked;
@@ -400,10 +401,10 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
             readOnly={!!busy}
             rows={Math.min(text.split("\n").length, ANSWER_ROWS)}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => sends({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing }) && (e.preventDefault(), save())}
+            onKeyDown={(e) => sends({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode }) && (e.preventDefault(), save())}
             placeholder="Type your answer"
             aria-label={question}
-            className="min-h-11 flex-1 resize-none rounded-control border border-border-surface bg-panel px-3.5 py-2.5 text-body outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+            className="field-sizing-content max-h-52 min-h-11 flex-1 resize-none rounded-control border border-border-surface bg-panel px-3.5 py-2.5 text-body outline-none focus:border-brand focus:ring-1 focus:ring-brand"
           />
           {saveButton}
           {skip}
