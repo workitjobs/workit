@@ -1775,7 +1775,10 @@ for a student, not from `dashboard_page.py`.
   application that asks, so a slip sent the wrong one. Keys
   (`shortcut`): 1 to 9 pick an option, and each option shows its number;
   Enter saves, S is Skip for now; none fires while typing in a box or
-  with Cmd, Ctrl or Alt held.
+  with Cmd, Ctrl or Alt held. **The answer box takes more than one
+  line** (KAN-1064, `sends`): Enter saves and Shift+Enter starts a new
+  line, and the box grows a row per line up to 8. It was a one-line
+  input, so a short answer of two lines could not be typed.
 - **`src/bridge.ts`** is the spec's bridge contract. `routes(token)`:
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
   `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to

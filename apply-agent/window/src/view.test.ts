@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -299,6 +299,13 @@ test("1 to 9 pick an option, Enter saves and S skips the to-do", () => {
   assert.equal(press("s"), "skip");
   assert.equal(press("S"), "skip");
   assert.equal(press("x"), null);
+});
+
+test("in the answer box Enter saves, and Shift+Enter or a composer's Enter doesn't", () => {
+  assert.equal(sends({ key: "Enter", shiftKey: false }), true);
+  assert.equal(sends({ key: "Enter", shiftKey: true }), false);
+  assert.equal(sends({ key: "Enter", shiftKey: false, isComposing: true }), false);
+  assert.equal(sends({ key: "a", shiftKey: false }), false);
 });
 
 test("no shortcut fires while the student types in a box, or with a modifier held", () => {

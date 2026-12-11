@@ -745,3 +745,7 @@ export function shortcut(e: { key: string; tag: string; type?: string; editable?
   if (e.key === "Enter") return e.tag === "BUTTON" ? null : "save";
   return e.key.toLowerCase() === "s" ? "skip" : null;
 }
+
+// In the to-do card's answer box, Enter saves and Shift+Enter starts a new line (KAN-1064), as a chat box does. An
+// Enter that picks a word while the student composes one (an IME) is the composer's.
+export const sends = (e: { key: string; shiftKey: boolean; isComposing?: boolean }) => e.key === "Enter" && !e.shiftKey && !e.isComposing;
