@@ -110,8 +110,10 @@ undersigned", "I attest", "I declare", "I verify", "I represent and
 warrant", "I acknowledge" or "I affirm" except to a privacy or data
 notice, "under penalty", an electronic or typed-name signature, its date
 (a bare "Date" beside one, Workday's `dateSignedOn`), any statement that
-the application is true, accurate or complete, even beside privacy words
-or an "I agree", any agreeing to the employer's terms, conditions, an
+certifies, attests, declares or swears that the application is true,
+accurate or complete (a plain confirmation that the answers are true,
+alone or beside a privacy notice, follows `tick_consent_when_true`:
+engine KAN-1004), any agreeing to the employer's terms, conditions, an
 agreement or a policy that is not a privacy one: T&Cs, terms of use, of
 service or of employment, the User Agreement, a EULA, "the statement
 above", and a box's own bare "I agree" or "Accept" that names no privacy

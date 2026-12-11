@@ -94,7 +94,6 @@ def _send(tmp_path, driver, steps, **policies):
 @pytest.mark.parametrize("label", [
     "Applicant Certification",
     "I, the undersigned, certify that all answers are complete",
-    "I acknowledge that all statements in this application are correct (see our privacy notice)",
 ])
 def test_an_attestation_in_other_words_is_neither_answered_nor_sent(tmp_path, label):
     steps = (_radios(SPONSORSHIP, "sponsorship") + _radios(label, "certify"), _radios(AUTHORIZED, "authorized"))
@@ -106,7 +105,6 @@ def test_an_attestation_in_other_words_is_neither_answered_nor_sent(tmp_path, la
 
 
 @pytest.mark.parametrize("label, options", [
-    ("I acknowledge all statements are correct (see our privacy notice)", ("Yes", "No")),
     ("I understand that any false statement may result in dismissal", ("I understand",)),
     ("The undersigned certifies that all answers are complete", ("I agree",)),
     ("I, the undersigned, certify that all answers are complete", ("I agree",)),
@@ -132,6 +130,9 @@ def test_the_plan_never_answers_an_attestation_however_worded(label, options):
     ("By submitting this application I confirm that the information is accurate and complete", ("I confirm",)),
     ("I confirm that the information I have provided is accurate and complete", ("Yes", "No")),
     ("I agree that all information provided is accurate", ("I agree",)),
+    # A truth confirmation that also names a privacy notice: both are the policy's (engine KAN-1004).
+    ("I acknowledge that all statements in this application are correct (see our privacy notice)", ("Yes", "No")),
+    ("I acknowledge all statements are correct (see our privacy notice)", ("Yes", "No")),
     ("I confirm all answers provided by me within this application are true and correct.", ("I Acknowledge / I Agree",)),
 ])
 def test_a_plain_confirmation_that_the_answers_are_true_follows_tick_consent_when_true(label, options):
