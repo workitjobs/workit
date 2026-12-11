@@ -10,6 +10,10 @@ import { renderEdit } from "@/lib/built-resume-actions";
  * this render. As two actions the render waited behind the save, and a
  * typed line read "Saved, 2.4 s" again. The API checks the account owns the
  * resume and every item in the edit.
+ *
+ * The API's `Server-Timing` (the compile's time, KAN-1061) goes on as this
+ * answer's, so the browser's developer tools show the compile beside the
+ * whole request.
  */
 export async function POST(request: Request) {
   const { resumeId, edit, source } = await request.json();
@@ -20,5 +24,10 @@ export async function POST(request: Request) {
     );
   }
   const result = await renderEdit(resumeId, edit, source);
-  return Response.json(result, { status: result.status ?? 502 });
+  const serverTiming = result.data?.serverTiming;
+  delete result.data?.serverTiming;
+  return Response.json(result, {
+    status: result.status ?? 502,
+    headers: serverTiming ? { "Server-Timing": serverTiming } : undefined,
+  });
 }

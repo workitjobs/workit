@@ -53,6 +53,9 @@ GET    /applicants/{id}/built-resumes/{rid}/render -> RenderResponse
        the template's font cannot draw, for the warning before download, and
        a box per line for the editor's click targets (schemas: RenderBox).
        The editor's Download PDF takes this file and keeps nothing (KAN-267).
+       ?bookmarks=false for a page only the editor shows (its first page,
+       Tailor's review): one TeX pass, no PDF outline (KAN-1061).
+       Server-Timing names the compile's time, as POST .../render does.
        503 {detail} when Tectonic is missing or the compile fails.
 GET    /applicants/{id}/built-resumes/{rid}/choices -> ChoicesResponse
        The resume's choice rows (KAN-218): what shows, in what order, the
@@ -77,7 +80,8 @@ POST   /applicants/{id}/built-resumes/{rid}/render EditRender -> EditRendered
        no database: the token is checked by its signature alone
        (deps.token_applicant), and nothing of the resume is read. Answers
        the render and what the edit changed in the copy (`choices`,
-       `entry`; the header is `render.identity`). 422 for text the save
+       `entry`; the header is `render.identity`), and the compile's time
+       as `Server-Timing: compile;dur=<ms>` (KAN-1061). 422 for text the save
        would refuse or an unknown template, 404 for an item outside the
        copy, 503 like render.
 PUT    /applicants/{id}/built-resumes/{rid}/lines  LineSave -> LineSaved
@@ -134,6 +138,7 @@ import asyncio
 import base64
 import dataclasses
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator
 
@@ -388,6 +393,11 @@ async def set_default(
 @router.get("/{resume_id}/render", response_model=RenderResponse)
 async def render_pdf(
     resume_id: uuid.UUID,
+    response: Response,
+    # The editor's first page needs no outline: pdf.js draws pages and lists
+    # no bookmarks, and its second pass ran the first load past the browser
+    # side's 10 s read limit on production (KAN-1061). Download keeps it
+    bookmarks: bool = True,
     applicant_id: uuid.UUID = Depends(owned_applicant),
     session: AsyncSession = Depends(get_session),
 ) -> RenderResponse:
@@ -397,7 +407,7 @@ async def render_pdf(
         raise HTTPException(404, "Resume not found")
     identity = await _identity(session, applicant_id)
     page = service.page_of(resume)
-    rendered = await _render(view, identity, resume.template, page)
+    rendered = await _render(view, identity, resume.template, page, bookmarks=bookmarks, timing=response)
     return _render_response(rendered, resume.name, identity, resume.template, page)
 
 
@@ -419,13 +429,22 @@ async def _render(
     tries: int = 1,
     *,
     bookmarks: bool = True,
+    timing: Response | None = None,
 ) -> Rendered:
     # `bookmarks` False for a PDF only the editor's page shows (an edit, a
-    # fit): one TeX pass, no outline (resume_render.compile_document). GET
-    # .../render keeps it, since Download and the first page read it
+    # fit, its first page): one TeX pass, no outline
+    # (resume_render.compile_document). Download keeps it.
+    # `timing` gets a Server-Timing entry with the compile's time (about
+    # 1 ms when `_compiled` had it), which the browser's developer tools show
+    # beside the request's whole time: production's compile was 4 to 6 s of
+    # an edit and could not be read apart from it (KAN-1061)
     for attempt in range(1, tries + 1):
         try:
-            return await asyncio.to_thread(render, view, identity, template, page, bookmarks=bookmarks)
+            started = time.perf_counter()
+            rendered = await asyncio.to_thread(render, view, identity, template, page, bookmarks=bookmarks)
+            if timing is not None:
+                timing.headers.append("Server-Timing", f"compile;dur={(time.perf_counter() - started) * 1000:.0f}")
+            return rendered
         except TectonicUnavailable as exc:
             if attempt == tries:
                 logger.error("resume render failed: %s", exc)
@@ -574,6 +593,7 @@ async def save_page_settings(
 async def render_edit(
     body: EditRender,
     resume_id: uuid.UUID,
+    response: Response,
     applicant_id: uuid.UUID = Depends(token_applicant),
 ) -> EditRendered:
     # The editor's edit, rendered and never saved (KAN-391): made in memory
@@ -615,7 +635,8 @@ async def render_edit(
         raise HTTPException(404, "Resume or bank item not found")
     page = resume_render.PageSettings(**(body.page or source.page_settings).model_dump())
     try:
-        rendered = await _render(build_view(held, after), identity, source.template, page, bookmarks=False)
+        rendered = await _render(build_view(held, after), identity, source.template, page, bookmarks=False,
+                                 timing=response)
     except ValueError:
         raise HTTPException(422, "Unknown template")
     response = _render_response(rendered, "", identity, source.template, page)

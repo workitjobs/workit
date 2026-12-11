@@ -67,7 +67,7 @@ export default async function TailorPage({
     : (resumes.data?.find((r) => r.id === requestedId && r.job_posting_id === job.id) ?? tailored);
 
   if (resume) {
-    const rendered = renderResumePdf(resume.id);
+    const rendered = renderResumePdf(resume.id, { bookmarks: false });
     const [bank, choices, { profile, error: profileError }, stage, applied] = await Promise.all([
       getBank(resume.id),
       getChoices(resume.id),

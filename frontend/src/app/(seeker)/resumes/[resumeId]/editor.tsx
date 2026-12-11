@@ -1068,7 +1068,7 @@ export function Editor({
         const current = begin();
         const bankRead = await getBank(resumeId);
         const choicesRead = await getChoices(resumeId);
-        const pdf = await renderResumePdf(resumeId);
+        const pdf = await renderResumePdf(resumeId, { bookmarks: false });
         unanswered.current.clear();
         wordings.current.clear();
         onTheirWay.current.clear();
