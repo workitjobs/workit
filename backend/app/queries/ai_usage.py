@@ -4,9 +4,11 @@ AI WorkIt used in a period, on which models, and how much each model has
 left.
 
 - `ai_calls` (services/ai_calls.py): every try at a model the API made, and
-  the feed import's keyword pass, by hour (UTC), feature, provider, model
-  and account, with its tokens. The calls per day, each feature's and each
-  model's calls and tokens, and the heaviest accounts come from it. It is
+  the feed import's keyword pass, by hour, feature, provider, model and
+  account, with its tokens. The calls per day (Eastern days,
+  `admin_days.py`; an hour falls wholly in one, since the zone's offset is
+  whole hours), each feature's and each model's calls and tokens, and the
+  heaviest accounts come from it. It is
   kept 90 days, the longest period the page asks for.
 - `ai_model_limits`: the rate-limit headers each model's provider sent
   last, and when it last refused a call. Groq sends its limits on every
@@ -17,7 +19,8 @@ left.
   the same key are not in that count; Groq's own numbers include them.
 - `ai_usage_counters`' pool row for `parsing`: today's AI readings against
   their share of the daily pool, the one feature limit a student meets
-  today (services/usage.py).
+  today (services/usage.py). Its day is the limits' UTC day, which ends at
+  7 PM ET (8 PM in summer), not the page's Eastern one.
 
 A call is a try: one model asked once. A model that refuses and the next
 one in the chain that answers are two calls, so the page sees each model's
@@ -32,13 +35,14 @@ from collections import defaultdict
 from collections.abc import Mapping
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import BigInteger, Date, String, cast, func, or_, select
+from sqlalchemy import BigInteger, String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models.ai_calls import AI_Call, AI_Model_Limit
 from app.models.ai_usage import AI_Usage_Counter
 from app.models.profiles import Applicant_Profile
+from app.queries import admin_days
 from app.queries.scrape_health import KEEP_SECONDS
 from app.services.usage import Feature, limits
 
@@ -144,8 +148,8 @@ async def _upload(db: AsyncSession, today: datetime.date) -> dict:
 
 
 async def _days(db: AsyncSession, since: datetime.datetime) -> list[dict]:
-    """The calls per UTC day and feature."""
-    day = cast(func.timezone("UTC", C.hour), Date).label("day")
+    """The calls per Eastern day and feature."""
+    day = admin_days.day_of(C.hour).label("day")
     rows = await db.execute(
         select(day, C.feature, _sum(TRIES))
         .where(C.hour >= since).group_by(day, C.feature).order_by(day, C.feature)
@@ -250,12 +254,12 @@ async def _accounts(db: AsyncSession, since: datetime.datetime, developers: list
 async def _read(db: AsyncSession, days: int) -> dict:
     settings = get_settings()
     now = datetime.datetime.now(datetime.UTC)
-    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    since = today - datetime.timedelta(days=days - 1)
+    today = admin_days.period_start(1, now)
+    since = admin_days.period_start(days, now)
     features, models = await _features_and_models(db, since, today, now)
     return {
         "read_at": now,
-        "upload": await _upload(db, today.date()),
+        "upload": await _upload(db, admin_days.limit_day(now)),
         "mac_cap": settings.apply_app_daily_tokens,
         "days": await _days(db, since),
         "features": features,
@@ -274,13 +278,13 @@ def forget() -> None:
 
 
 async def ai_usage(db: AsyncSession, *, days: int) -> dict:
-    """The AI Usage page's numbers for the last `days` whole UTC days, today
+    """The AI Usage page's numbers for the last `days` Eastern days, today
     included, kept for KEEP_SECONDS so many opens cost one read (backend
     CLAUDE.md: every admin read added after Scrape Health is kept so):
 
     - `upload`: today's AI readings, their share of the pool, a student's cap;
     - `mac_cap`: the tokens a student may use a day in the Mac app;
-    - `days`: the calls per UTC day and feature;
+    - `days`: the calls per Eastern day and feature;
     - `features`: each feature's calls, tokens, cost on a paid plan and models;
     - `models`: each model's provider, features, calls, refusals and failures,
       tokens, cost, today's calls and refusals, its last refusal, and its

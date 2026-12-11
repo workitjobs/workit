@@ -22,7 +22,7 @@ const READERS = [
 ];
 
 const COLUMNS = [
-  { key: "at", label: "Time (UTC)", numeric: false },
+  { key: "at", label: "Time (ET)", numeric: false },
   { key: "account", label: "Account", numeric: false },
   { key: "route", label: "Route", numeric: false },
   { key: "read_by", label: "Read By", numeric: false },

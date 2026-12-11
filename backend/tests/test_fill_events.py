@@ -18,6 +18,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.deps import get_current_account
 from app.main import app
+from app.queries import admin_days
 from app.schemas.auth import AccountType, AuthenticatedAccount
 from app.services import retention
 
@@ -132,7 +133,8 @@ async def test_events_past_the_retention_period_are_deleted(accounts, database):
 
 
 async def test_fill_health_is_per_system_per_day_for_admins_only(accounts, database):
-    day = datetime.datetime.now(datetime.UTC).replace(hour=12, minute=0, second=0, microsecond=0)
+    # Noon today, Eastern: the page counts Eastern days (admin_days.py)
+    day = admin_days.period_start(1, datetime.datetime.now(datetime.UTC)) + datetime.timedelta(hours=12)
     # Greenhouse today: three fills, two with no failed field.
     await _seed(database, day, failed=0, errors={}, fields=10, needs_you=1)
     await _seed(database, day, failed=0, errors={}, fields=10, needs_you=0)
@@ -148,7 +150,7 @@ async def test_fill_health_is_per_system_per_day_for_admins_only(accounts, datab
 
     greenhouse = next(r for r in answer["rows"] if r["job_system"] == "greenhouse")
     assert greenhouse == {
-        "day": day.date().isoformat(), "job_system": "greenhouse", "fills": 3, "clean_share": pytest.approx(2 / 3),
+        "day": admin_days.today(day).isoformat(), "job_system": "greenhouse", "fills": 3, "clean_share": pytest.approx(2 / 3),
         "needs_you_rate": pytest.approx(4 / 30), "top_errors": [{"name": "Readback", "count": 2}, {"name": "FillError", "count": 1}],
     }
     workday = next(r for r in answer["rows"] if r["job_system"] == "workday")

@@ -297,7 +297,10 @@ module docstring has the steps.
   Count back from the start of a day, never back from "now" by hours: one
   row seeded an hour before "yesterday, this time" landed on the day before
   whenever CI ran between 00:00 and 01:00 UTC, and the Resume Reading test
-  failed (2026-12-06).
+  failed (2026-12-06). An admin read's day is an Eastern one, so seed from
+  `admin_days.period_start` and name a day with `admin_days.today`; a day
+  less 24 hours is two Eastern days back once a year, the evening the
+  clocks go forward.
 - **The import's database half is barely tested.** Only its clearing of
   cached keywords (`tests/test_keyword_match.py`, which runs `import_feed`
   on `get_engine()`, the pattern for more) and its closes and their reasons
@@ -742,7 +745,7 @@ Find files with a directory listing; these are the rules for where code goes.
   **Kept 90 days**: KAN-482's daily purge deletes older rows
   (`services/retention.py` RETENTION's `fill_events` rule). Admins read
   `GET /admin/fill-health?days=&engine_version=`: per job system per day
-  (UTC), fills (a Workday walk once: events with `final_step` false don't
+  (Eastern, below), fills (a Workday walk once: events with `final_step` false don't
   count), `clean_share` (pages, i.e. events, with no failed field),
   `needs_you_rate` (needs-you fields over all fields less those skipped by
   choice) and the top 3 error names, plus the
@@ -751,7 +754,7 @@ Find files with a directory listing; these are the rules for where code goes.
 - **Resume reading for admins** (KAN-953, `routers/resume_reading.py` over
   `queries/resume_readings.py`'s `reading_health`): `GET
   /admin/resume-reading?days=` behind `get_admin`, as `/admin/fill-health`.
-  For the last `days` days (UTC), today included, it answers the reading
+  For the last `days` days (Eastern, below), today included, it answers the reading
   log's rows as counts: per day by reader, why the parser's reading was
   saved (most first), the model readings' median time, each model that
   replied with its readings, median time and tokens, today's AI readings
@@ -777,6 +780,21 @@ Find files with a directory listing; these are the rules for where code goes.
   run was copied in by hand from KAN-900's notes; the scoring command does
   not write the file yet (KAN-954). Tests:
   `tests/test_resume_reading_health.py`.
+- **Every admin read counts Eastern days** (2026-12-11, the user's call,
+  in place of UTC; `queries/admin_days.py`): a day starts at midnight in
+  New York, `America/New_York`, so "today" on an admin page is the team's
+  today. A read groups by `admin_days.day_of(column)` (on `timestamptz`
+  columns only: a column without a zone would be read as Eastern) and
+  starts a period at `admin_days.period_start(days, now)`, midnight
+  counted back by date, so a clock change moves no day's start. **The
+  students' daily limits keep their UTC day** (`services/usage.py`,
+  `services/daily_caps.py`): a read that shows a limit's count (Resume
+  Reading's and AI Usage's AI readings today) reads it on
+  `admin_days.limit_day(now)`, and the pages say the limit resets at
+  7 PM ET (8 PM in summer). Moving the limits to Eastern days too would
+  make "today" mean one thing to students and admins; that is still open.
+  `app.scripts.reading_report` (`readings_by_day`) still counts UTC days.
+  Tests: `tests/test_admin_days.py`.
 - **AI use for admins** (KAN-439, `routers/ai_usage.py` over
   `queries/ai_usage.py`): `GET /admin/ai-usage?days=` (1 to 90, 14 by
   default) behind `get_admin`, as `/admin/fill-health`. It answers the
@@ -843,7 +861,7 @@ Find files with a directory listing; these are the rules for where code goes.
   time: a worker that stopped leaves its tasks pending, which no finished
   read shows), the enabled boards per hiring system with how many were
   ever read,
-  per day (UTC) per hiring system the board reads done and failed with
+  per day (Eastern, below) per hiring system the board reads done and failed with
   their mean seconds and the jobs first seen, up to 25 failing boards
   with their last error, and the window's failed reads by reason
   (`error_groups`: the error's text before its first ": ", with the

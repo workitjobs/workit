@@ -30,7 +30,9 @@ import { featureName, OTHER } from "@/lib/ai-usage";
 export type AiFeature = {
   key: string;
   name: string;
-  /** What the feature is, behind the "?" after its name. */
+  /** What it does in a few words, under its name in the Features card and on its tile's hover in Models. */
+  line: string;
+  /** What the feature is, in full. */
   help: string;
   /** Its mark, before its name in every card. */
   Icon: ComponentType<{ className?: string }>;
@@ -44,6 +46,7 @@ export const AI_FEATURES: readonly AiFeature[] = [
   {
     key: "parsing",
     name: featureName("parsing"),
+    line: "Reads an uploaded resume",
     help: "The AI reads an uploaded resume into the student's Experiences. Only AI readings count. After the day's limit, the rule-based parser reads uploads, and they do not count.",
     Icon: UploadIcon,
     color: "var(--color-chart-1)",
@@ -51,6 +54,7 @@ export const AI_FEATURES: readonly AiFeature[] = [
   {
     key: "tailor",
     name: featureName("tailor"),
+    line: "Rewrites a resume for one job",
     help: "The AI rewrites a resume's bullets for one job posting. Each Tailor run is one call.",
     Icon: TailorIcon,
     color: "var(--color-chart-2)",
@@ -58,6 +62,7 @@ export const AI_FEATURES: readonly AiFeature[] = [
   {
     key: "keywords",
     name: featureName("keywords"),
+    line: "Finds a posting's keywords",
     help: "The AI reads a job posting's keywords once: the job import reads each new posting, and Tailor reads one the import missed. After that, every student uses the saved keywords for free.",
     Icon: ListMagnifyingGlassIcon,
     color: "var(--color-chart-3)",
@@ -65,6 +70,7 @@ export const AI_FEATURES: readonly AiFeature[] = [
   {
     key: "mac",
     name: featureName("mac"),
+    line: "Fills forms in WorkIt Auto Apply",
     help: "WorkIt Auto Apply, the Mac app, asks WorkIt's server to write and check answers. No student can download it yet, so these calls are the team's tests.",
     Icon: LightningRoundedIcon,
     color: "var(--color-chart-5)",
@@ -81,6 +87,7 @@ export function featureOf(key: string): AiFeature {
     AI_FEATURES.find((f) => f.key === key) ?? {
       key,
       name: featureName(key === OTHER ? null : key),
+      line: key === OTHER ? "Calls that named no feature" : "Hidden on the website",
       help:
         key === OTHER
           ? "AI calls that named no feature. A model call added without its feature= lands here."
@@ -99,11 +106,11 @@ export const AI_HELP = {
     "The text a model reads and writes, counted in pieces of about four letters. Free plans limit tokens each minute and each day.",
   cost: "What these tokens would cost at each model's paid price. WorkIt pays nothing today: every call uses a free plan.",
   uploadToday:
-    "AI readings today, against the pool that all students share each day. When the pool is used up, the rule-based parser reads uploads until midnight UTC.",
+    "AI readings today, against the pool that all students share each day. When the pool is used up, the rule-based parser reads uploads until it resets at 7 PM ET (8 PM in summer).",
   // One tip for the table, none per column (the user's call, 2026-12-09):
   // a column's own name says what it holds, and a tip on each read as noise.
   features:
-    "Every AI feature a student can use, and the Mac app, in the period you picked. Cost on a Paid Plan is what the tokens would cost at each model's paid price; WorkIt pays nothing today. Limit is the most one student can use a day.",
+    "Every AI feature a student can use, and the Mac app, in the period you picked. Paid Cost is what the tokens would cost at each model's paid price; WorkIt pays nothing today. Limit a Student is the most one student can use a day.",
   models:
     "Each model WorkIt called in the period, the features that called it, and its limits now. Groq sends its limits with every answer, so they are as of the model's last call. Gemini sends none: its daily limit comes from the MODEL_LIMITS setting, counted from today's calls. Refused Today counts the calls a provider turned away for a limit; WorkIt then asks the next model.",
   accounts:

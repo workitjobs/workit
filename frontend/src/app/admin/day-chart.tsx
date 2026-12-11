@@ -61,7 +61,7 @@ export function DayChart({
   values,
   unit,
   caption,
-  note = "Days in UTC",
+  note = "Days in ET",
   className,
 }: {
   section: AdminSection;

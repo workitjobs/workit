@@ -17,7 +17,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.deps import get_current_account
 from app.main import app
-from app.queries import ai_usage
+from app.queries import admin_days, ai_usage
 from app.queries.ai_usage import day_bounds, from_headers
 from app.schemas.auth import AccountType, AuthenticatedAccount
 from app.services.usage import Feature, limits
@@ -25,15 +25,17 @@ from app.services.usage import Feature, limits
 pytestmark = pytest.mark.anyio
 
 ADMIN = "dev@example.com"
-# Rows are seeded from the start of a UTC day, never back from now by hours,
-# so each stays on its day whatever hour the test runs (backend CLAUDE.md).
-TODAY = datetime.datetime.now(datetime.UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+# Rows are seeded from the start of an Eastern day, the page's day, never
+# back from now by hours, so each stays on its day whatever hour the test
+# runs (backend CLAUDE.md).
+NOW = datetime.datetime.now(datetime.UTC)
 GROQ, GEMINI = "api.groq.com", "generativelanguage.googleapis.com"
 BIG, SMALL, FLASH = "openai/gpt-oss-120b", "openai/gpt-oss-20b", "gemini-3.5-flash-lite"
 
 
 def _ago(days: int, hour: int = 0) -> datetime.datetime:
-    return TODAY - datetime.timedelta(days=days) + datetime.timedelta(hours=hour)
+    """`hour` hours into the Eastern day `days` days before today."""
+    return admin_days.period_start(days + 1, NOW) + datetime.timedelta(hours=hour)
 
 
 @pytest.fixture(autouse=True)
@@ -98,9 +100,9 @@ async def test_ai_usage_reads_the_call_log_by_day_feature_model_and_account(data
     settings = get_settings()
     monkeypatch.setattr(settings, "workit_admins", ADMIN)
     monkeypatch.setattr(settings, "model_prices", json.dumps({BIG: [0.15, 0.60]}))
-    # UTC, so the day this limit counts from is the same day the rows are seeded on
+    # Eastern, so the day this limit counts from is the same day the rows are seeded on
     monkeypatch.setattr(settings, "model_limits", json.dumps(
-        {FLASH: {"requests_per_day": 1000, "day_starts_in": "UTC"}}))
+        {FLASH: {"requests_per_day": 1000, "day_starts_in": admin_days.ZONE}}))
     now = datetime.datetime.now(datetime.UTC)
     async with database() as s:
         student, developer = await _student(s), await _student(s, "builder@example.com")
@@ -123,9 +125,9 @@ async def test_ai_usage_reads_the_call_log_by_day_feature_model_and_account(data
             "x-ratelimit-limit-requests": "1000", "x-ratelimit-remaining-requests": "986",
             "x-ratelimit-reset-requests": "1m0s", "x-ratelimit-limit-tokens": "8000",
             "x-ratelimit-remaining-tokens": "7000", "x-ratelimit-reset-tokens": "50s"}, now, now)
-        # Resume Upload's pool today
+        # Resume Upload's pool today: the limits' own day, a UTC one
         await s.execute(text("INSERT INTO ai_usage_counters (account_id, feature, day, count)"
-                             " VALUES (NULL, 'parsing', :d, 9)"), {"d": TODAY.date()})
+                             " VALUES (NULL, 'parsing', :d, 9)"), {"d": admin_days.limit_day(now)})
         await s.commit()
 
     res = await _get("/admin/ai-usage?days=7")
@@ -135,7 +137,9 @@ async def test_ai_usage_reads_the_call_log_by_day_feature_model_and_account(data
     cap, pool = limits(Feature.PARSING)
     assert answer["upload"] == {"today": 9, "pool": pool, "cap": cap}
     assert answer["mac_cap"] == settings.apply_app_daily_tokens
-    yesterday, today = _ago(1).date().isoformat(), TODAY.date().isoformat()
+    # The page's days are Eastern ones
+    today = admin_days.today(NOW)
+    yesterday, today = (today - datetime.timedelta(days=1)).isoformat(), today.isoformat()
     assert answer["days"] == [
         {"day": yesterday, "feature": "keywords", "calls": 5},
         {"day": yesterday, "feature": "parsing", "calls": 7},
@@ -166,13 +170,13 @@ async def test_ai_usage_reads_the_call_log_by_day_feature_model_and_account(data
         ("requests", "day", 1000, 986, "provider"), ("tokens", "minute", 8000, 7000, "provider")]
     assert all(x["full_at"] for x in big["limits"])
 
-    # Gemini sends no headers: today's answered and failed calls against MODEL_LIMITS, full again at midnight
+    # Gemini sends no headers: today's answered and failed calls against MODEL_LIMITS, full again at its midnight
     flash = models[FLASH]
     assert (flash["calls"], flash["refused"], flash["refused_today"], flash["cost"]) == (10, 1, 1, None)
     [day] = flash["limits"]
     assert (day["unit"], day["per"], day["limit"], day["left"], day["source"], day["read_at"]) == (
         "requests", "day", 1000, 998, "settings", None)
-    assert day["full_at"].startswith((TODAY + datetime.timedelta(days=1)).date().isoformat())
+    assert datetime.datetime.fromisoformat(day["full_at"]) == day_bounds(admin_days.ZONE, now)[1]
     # A model with no headers and no MODEL_LIMITS entry shows no limit
     assert models[SMALL]["limits"] == []
 

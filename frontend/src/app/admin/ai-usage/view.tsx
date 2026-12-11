@@ -1,3 +1,4 @@
+import { easternDay } from "@/lib/admin-time";
 import { type AiUsage, callsByDay, featureKeys, statusOf, totals } from "@/lib/ai-usage";
 import { cn } from "@/lib/cn";
 import { datesOf, rangeOf, type Window } from "@/lib/scrape-status";
@@ -29,8 +30,8 @@ export function AiUsageView({
   /** The address the period's links go to; a local preview passes its own. */
   path?: string;
 }) {
-  /** The newest day the page shows: the day (UTC) the API's answer was read. */
-  const today = usage.read_at.slice(0, 10);
+  /** The newest day the page shows: the Eastern day the API's answer was read. */
+  const today = easternDay(usage.read_at);
   const dates = datesOf(window, today);
   const status = statusOf(usage);
   const keys = featureKeys(usage);

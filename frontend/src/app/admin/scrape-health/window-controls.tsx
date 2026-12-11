@@ -3,7 +3,7 @@ import { SPANS, type Window, windowHref } from "@/lib/scrape-status";
 
 /**
  * An admin page's one time control (KAN-879): the period, which is how many
- * days the whole page shows, ending today (UTC). Each period is a link, so
+ * days the whole page shows, ending today (Eastern Time). Each period is a link, so
  * the address holds it (`?days=`): a reload, Back and a shared link keep it,
  * and every part of the page shows the same days.
  *

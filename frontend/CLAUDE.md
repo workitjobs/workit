@@ -5201,8 +5201,22 @@ rendered: it is an employer page's markup). `lib/fill-reports.ts` is the
 pure half (shapes, the list's query, `node --test`), `fill-report-queries.ts`
 the server-only reads, `fill-report-actions.ts` the triage.
 
+**Every admin page counts its days and prints its times in Eastern Time**
+(2026-12-11, the user's call, in place of UTC): `lib/admin-time.ts` holds
+the zone, `America/New_York`, written "ET" (never "EST", which is wrong
+half the year), and the API counts the same days
+(`backend/app/queries/admin_days.py`). A page's last day is the Eastern day
+of the API's `read_at` (`easternDay`), never `read_at.slice(0, 10)`, which is
+the UTC day and is a day ahead after 7 PM. `when` prints a time with no
+zone; a table puts "(ET)" in its column's heading, a time on its own uses
+`whenET`, and a chart's note says "Days in ET". **The students' daily
+limits still count UTC days** (`backend/app/services/usage.py`), so a page
+that says when one resets says it with `limitReset` ("7 PM ET", 8 PM in
+summer), and a limit's count ("AI Readings Today") is the limit's own UTC
+day, not the page's Eastern one.
+
 `/admin/fill-health` (fill numbers, KAN-476) is the same kind of page: per
-job system per day (UTC), the extension's fills, the share with no failed
+job system per Eastern day, the extension's fills, the share with no failed
 field, the needs-you rate and the top error names, filtered by days and
 engine version, from `GET /admin/fill-health` under the same
 `WORKIT_ADMINS` gate (403 → the 404). A job system that breaks shows as its
@@ -5236,9 +5250,12 @@ sums and the limit wording; `node --test`). Its read is `getAiUsage` in
 page drawn from one answer), `parts.tsx` (the summary, Features and Models
 cards), `calls-chart.tsx` and the client accounts table. Five blocks, each
 the page's width, in the order the user picked from a preview on made-up
-numbers (2026-12-09): the summary (AI Calls, Tokens, Cost on a Paid Plan,
-Resume Upload Today "of" its pool), AI Calls per Day by feature, Features,
-Models and Accounts. **A call is a try**: a model that refuses and the
+numbers (2026-12-09): the summary (AI Calls, Tokens, Paid Cost, Resume
+Upload Today "of" its pool), AI Calls per Day by feature, Features, Models
+and Accounts. **A paid cost is "Paid Cost" everywhere** (2026-12-11, the
+user's pick; it was "Cost on a Paid Plan", a header three times wider than
+its values), written by `paidCost`: "<$0.01" for a cost that rounds to
+nothing, where Resume Reading's `dollars` writes "$0.0040". **A call is a try**: a model that refuses and the
 next model that answers are two calls, and the Calls help says so.
 - **Features always lists the four a student can meet**
   (`KNOWN`: Resume Upload, Tailor, Job Posting Keywords, Mac App AI), with
@@ -5254,16 +5271,39 @@ next model that answers are two calls, and the Calls help says so.
   the glossary's name for the 12-of-18 count) and Mac App AI (never "Auto
   Apply", which also means the Chrome extension, and that uses no AI).
   Each card is named in `features.ts` and `lib/ai-usage.ts`'s `NAMES`
-  together.
-- **Models lists each model the period called**, its provider by host
+  together. A row is the feature's tile (its icon on its own tint), its
+  name over one line (`line` in `features.ts`), Calls, Tokens with a bar,
+  Paid Cost and Limit a Student; the tile says the feature in full
+  (`help`) on hover.
+- **Models lists each model the period called**: the provider's logo
+  (`providerSite`, through Brandfetch as job logos are) and the model's
+  name as people say it (`modelName`, the id on hover) over its provider
   (`providerName`: Groq, Google Gemini, Ollama on This Computer), the
-  features that called it, its calls and tokens, its Limits Now (one line
-  each, "986 of 1,000 requests a day", the number amber at a fifth or less
-  and red at none, "Full again" a day's limit's reset, and "As of" the
-  time the provider said so) and Refused Today with the last refusal's
-  time. A model with no limit shows Not known: Gemini's come only from the
-  API's `MODEL_LIMITS`. A Groq limit is as of that model's last call, so
-  a quiet model's numbers are old, and the card's help says so.
+  features that called it as tiles named on hover, its calls and tokens,
+  Requests a Day and Tokens a Minute ("967 of 1K left" over a bar of what
+  is left, green, amber at a fifth or less of a day's and red at none, and
+  "Full again" a day's limit's reset) and Refused Today with the last
+  refusal's time. The card's action says when the limits were read
+  (`limitsReadAt`). A model with no day's limit shows Not known: Gemini's
+  come only from the API's `MODEL_LIMITS`. A Groq limit is as of that
+  model's last call, so a quiet model's numbers are old, and the card's
+  help says so. A new model gets its name in `MODEL_NAMES`, or shows its
+  id.
+- **The Features and Models tables are grids** (2026-12-11, the user's
+  pick of two directions drawn in the page; the rules are in `parts.tsx`'s
+  comment): every column hugs its content and the spare width is shared
+  equally between them (a table gave it all to the names' column, then to
+  a bar), each row a subgrid with table roles, every bar 128px in both
+  tables at every width, every cell's first line on one 18px line, numbers
+  right-aligned and only a column of icons alone centred. A narrow window
+  scrolls the table inside its card.
+- **Every hover on an admin page is one white card** (`HoverNote` in
+  `admin/help-tip.tsx`, which `HelpTip`'s "?" draws too): it opens after
+  120ms and a click pins it. A `Tip` waits 600ms, and the Models card's
+  feature tiles showed nothing to a passing pointer (the user's catch,
+  2026-12-11). **Still open:** the Accounts table keeps the first tables'
+  look (bare icons in Most Used), and Resume Reading's Models card has no
+  logos or display names.
 - **Only the cards and the summary's numbers have a "?"** (the user's
   call, 2026-12-09): a column's name says what it holds, and a help line
   that restates a title ("the AI calls per day") is cut. Each card's `?`
@@ -5517,7 +5557,7 @@ file in `admin/scrape-health/`:
 
 - **The title row and the one time control** (`window-controls.tsx`, on
   every admin page): the period (7, 14, 30 or 90 days), ending today
-  (UTC). Each period is a link, so **the address holds the window**
+  (Eastern Time). Each period is a link, so **the address holds the window**
   (`?days=`, read by `lib/scrape-status.ts`'s `windowOf`): a reload, Back
   and a shared link keep it, and the numbers, the chart and the table all
   show the same days. **One setting, one control: the period, and no
@@ -5530,7 +5570,7 @@ file in `admin/scrape-health/`:
   into two unequal rows on a phone. Without them it is 288px, stays on
   the title row down to 768px, and takes the page's width below sm. The
   days in view are written once, on the chart's axis (its header says only
-  "Days in UTC" since KAN-1010: it also wrote the range, the axis's dates
+  "Days in ET" (UTC until 2026-12-11) since KAN-1010: it also wrote the range, the axis's dates
   again); a day's own numbers are its column's tooltip. An old address's `back` is ignored.
   Never bring a second time control back: before the arrows went, their
   own switch, Move By (Week or Month), went for the same reason

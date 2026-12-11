@@ -28,7 +28,7 @@ export function Key({ swatch, children }: { swatch: string; children: string }) 
 export type Series = { label: string; swatch: string };
 
 /**
- * A count per day (UTC) for an admin page's window, as stacked columns
+ * A count per Eastern day for an admin page's window, as stacked columns
  * (KAN-879; shared by Scrape Health and Resume Reading since KAN-953, and AI
  * Usage since KAN-439): each
  * series stacked on the one before it, on one axis whose top follows the
@@ -54,7 +54,7 @@ export function DayColumns({
   values,
   says,
   caption,
-  note = "Days in UTC",
+  note = "Days in ET",
   help,
   plotClassName = "min-h-56",
   className,

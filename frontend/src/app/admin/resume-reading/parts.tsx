@@ -94,7 +94,7 @@ const SERIES: readonly Series[] = [
   { label: "Rule-Based Parser", swatch: "bg-warning-fill" },
 ];
 
-/** Readings per day (UTC) by reader, on the admin pages' shared chart. */
+/** Readings per Eastern day by reader, on the admin pages' shared chart. */
 export function PerDay({
   days,
   dates,

@@ -28,7 +28,7 @@ const NEEDS_YOU = [
 ];
 
 const COLUMNS = [
-  { key: "day", label: "Day (UTC)", numeric: false },
+  { key: "day", label: "Day (ET)", numeric: false },
   { key: "job_system", label: "Job System", numeric: false },
   { key: "fills", label: "Fills", numeric: true },
   { key: "clean_share", label: "No Failed Field", numeric: true },
@@ -37,7 +37,7 @@ const COLUMNS = [
 type SortKey = (typeof COLUMNS)[number]["key"];
 
 /**
- * Fill Health's table (KAN-879): the window's fills per day (UTC) per job
+ * Fill Health's table (KAN-879): the window's fills per Eastern day per job
  * system, as Scrape Health's Board Reads is. Job System, Needs You Rate and
  * Errors filter the rows the page already holds, so a pick asks nothing.
  * Engine Version is the API's own filter (it changes every number), so its

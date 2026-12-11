@@ -10,10 +10,12 @@
  * call a model refused and the next model then answered is two calls.
  */
 
-/** Resume Upload's AI readings today (UTC), against the pool every student shares and one student's cap. */
+import { limitReset } from "./admin-time.ts";
+
+/** Resume Upload's AI readings today (the limits' UTC day, `admin-time.ts`), against the pool every student shares and one student's cap. */
 export type Upload = { today: number; pool: number; cap: number };
 
-/** One feature's calls on one day (UTC). A null feature is a call that named none. */
+/** One feature's calls on one Eastern day. A null feature is a call that named none. */
 export type CallDay = { day: string; feature: string | null; calls: number };
 
 export type FeatureUse = {
@@ -134,6 +136,25 @@ export function providerName(host: string): string {
   return PROVIDERS[host] ?? host;
 }
 
+/** Each provider's own site, whose logo stands for it. */
+const PROVIDER_SITES: Record<string, string> = {
+  "api.groq.com": "groq.com",
+  "generativelanguage.googleapis.com": "gemini.google.com",
+};
+
+/** The site whose logo stands for a provider; null for one with none (Ollama), which shows its initial. */
+export const providerSite = (host: string): string | null => PROVIDER_SITES[host] ?? null;
+
+/** Each model as people say it. The model's id stays on the page, on hover. */
+const MODEL_NAMES: Record<string, string> = {
+  "openai/gpt-oss-120b": "GPT-OSS 120B",
+  "openai/gpt-oss-20b": "GPT-OSS 20B",
+  "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
+};
+
+/** A model's name; one the page does not know shows as its id. */
+export const modelName = (model: string): string => MODEL_NAMES[model] ?? model;
+
 /** Names in a sentence: "A", "A and B", "A, B and C". */
 export function listed(names: string[]): string {
   return names.length < 2
@@ -210,11 +231,28 @@ export function callsByDay(days: CallDay[], keys: string[]): Record<string, numb
   return by;
 }
 
-/** The most one student can use of a feature in a day (UTC), in words. */
-export function limitOf(key: string, usage: AiUsage): string {
-  if (key === "parsing") return `${whole(usage.upload.cap)} a day`;
-  if (key === "mac") return `${whole(usage.mac_cap)} tokens a day`;
-  return "None";
+/** The most one student can use of a feature in a day (a UTC day), in words; null for a feature with no limit. */
+export function limitOf(key: string, usage: AiUsage): string | null {
+  const { cap } = usage.upload;
+  if (key === "parsing") return `${whole(cap)} ${cap === 1 ? "reading" : "readings"} a day`;
+  if (key === "mac") return `${compact(usage.mac_cap)} tokens a day`;
+  return null;
+}
+
+/** A cost at the paid price: "$0.76", "<$0.01" for a cost that rounds to nothing, "–" for none. */
+export function paidCost(cost: number | null): string {
+  if (cost === null) return "–";
+  return cost > 0 && cost < 0.01 ? "<$0.01" : `$${cost.toFixed(2)}`;
+}
+
+/** A model's limit of one kind ("requests" a "day"), if the provider sent one. */
+export const limitBy = (m: ModelUse, unit: Limit["unit"], per: string): Limit | undefined =>
+  m.limits.find((l) => l.unit === unit && l.per === per);
+
+/** When the providers last sent their limits: the newest time any limit was read. */
+export function limitsReadAt(usage: AiUsage): string | null {
+  const times = usage.models.flatMap((m) => m.limits.map((l) => l.read_at ?? ""));
+  return times.reduce((a, b) => (b > a ? b : a), "") || null;
 }
 
 /** A limit in words: "986 of 1,000 requests a day". */
@@ -244,7 +282,7 @@ export type Status = {
  * The page's one answer: is there AI left today?
  *
  * - RED when Resume Upload's pool is used up: no upload gets an AI reading
- *   until midnight UTC.
+ *   until the limits reset, at UTC midnight, said as 7 PM ET (`limitReset`).
  * - AMBER when that pool is at `NEAR` or more, a model's daily limit has a
  *   fifth or less left, or a provider refused a call today (WorkIt then
  *   asks the next model, so no student saw it fail, but a limit was hit).
@@ -259,7 +297,7 @@ export function statusOf(usage: AiUsage): Status {
     return {
       level: "red",
       title: "AI Readings Used Up",
-      reason: "No upload gets an AI reading until midnight UTC. The rule-based parser reads them.",
+      reason: `No upload gets an AI reading until ${limitReset(usage.read_at)}. The rule-based parser reads them.`,
     };
   }
   const reasons: string[] = [];
