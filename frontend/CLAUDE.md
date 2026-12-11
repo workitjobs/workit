@@ -4023,7 +4023,13 @@ selling line that says what the product does** and "See how", a
   `updateChoices` (writes only; `?read_back=false`). **The render goes through a route
   handler, `app/api/resume-edit`**, never a server action: Next runs one
   client's actions one at a time, and as two actions the render waited
-  behind the save. Renders run one at a time (`enqueue`); a page setting
+  behind the save. It passes the API's `Server-Timing` (the compile's
+  time, KAN-1061) on as its own header, so the Network panel shows an
+  edit's compile beside its whole wait. **The page's first PDF and a
+  reload ask `renderResumePdf(id, { bookmarks: false })`**, one TeX pass
+  as an edit's (KAN-1061; Tailor's review too): its second pass ran the
+  first load past the 10 s read limit on production. Download and any PDF
+  a student keeps leave it out. Renders run one at a time (`enqueue`); a page setting
   or a choice change with another of its kind next in the queue skips its
   compile (KAN-919, `../docs/live_page.md`), and each carries
   the editor's copy of the bank, choices, printed header, template and

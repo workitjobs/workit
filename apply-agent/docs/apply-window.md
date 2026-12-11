@@ -1763,7 +1763,8 @@ for a student, not from `dashboard_page.py`.
 - **Questions.** A question to-do asks its job's questions one at a time;
   once one is answered the next shows at once, before Apply's next state
   drops the answered one. `asking` picks each question's form from
-  `choices`: up to four options as buttons, more as a list, a
+  `choices`: up to four options as buttons, more as a dropdown (KAN-1062: a
+  long list of buttons filled the card), a
   pick-all-that-apply as boxes to tick (sent joined by "; " in the form's
   order, `answerOf`, as today's window sends them), a file as a file
   picker (sent in `/answer`'s `file` field), else a box pre-filled with
@@ -1775,7 +1776,13 @@ for a student, not from `dashboard_page.py`.
   application that asks, so a slip sent the wrong one. Keys
   (`shortcut`): 1 to 9 pick an option, and each option shows its number;
   Enter saves, S is Skip for now; none fires while typing in a box or
-  with Cmd, Ctrl or Alt held.
+  with Cmd, Ctrl or Alt held. **The answer box takes more than one
+  line** (KAN-1064, `sends`): Enter saves and Shift+Enter starts a new
+  line, and the box grows a row per line up to 8 (to its text's height,
+  wrapped lines too, where the web view knows `field-sizing`). The Enter
+  that takes an IME's word never saves: the Mac's WebKit sends it with
+  `isComposing` false and `keyCode` 229. It was a one-line
+  input, so a short answer of two lines could not be typed.
 - **`src/bridge.ts`** is the spec's bridge contract. `routes(token)`:
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
   `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to

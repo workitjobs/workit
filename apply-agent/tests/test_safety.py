@@ -101,21 +101,18 @@ def opinion(label):
 # for each line of ALWAYS, and whether Auto Apply does it at careful, balanced and full_auto.
 # Fault: Settings tells a student that a level leaves a box to them, and the plan ticks or signs it; or the reverse.
 ROWS = {
-    "Privacy, GDPR and personal data consents": [
-        asks("GDPR Acknowledgement", "I Acknowledge/Accept this Statement"),
+    "Consents to share or keep your data": [
         asks("I agree to the Privacy Policy, including sharing my data with partner companies.", "I agree"),
         asks("I consent to the retention of my personal data for 2 years.", "Yes", "No")],
     "Arbitration agreements": [
         asks("Arbitration Agreement: I agree to binding arbitration.", "I agree"),
-        asks("I agree to waive my right to a jury trial and class action and to arbitrate.", "I agree")],
+        asks("I agree to waive a jury trial and class action and to arbitrate.", "I agree")],
     "Opinion questions your experiences and answers don't cover": [
         opinion("What is your favorite product and why?"), opinion("Describe yourself in three words")],
-    "Every other agreement, acknowledgment or certification": [
+    "Terms of service, certifications and at-will employment": [
         asks("I certify that the information in this application is true and complete.", "I certify"),
-        asks("I acknowledge that I have personally completed this application.", "I acknowledge"),
-        asks("I agree to the Terms of Service.", "I agree"), asks("I agree to the Code of Conduct.", "I agree"),
-        asks("I agree to a non-compete for 12 months.", "I agree"),
-        asks("I agree to the Privacy Policy and the Code of Conduct.", "I agree"),
+        asks("I agree to the Terms of Service.", "I agree"),
+        asks("I understand that employment is at-will.", "I understand"),
         asks("I agree to the arbitration agreement and the Terms of Use.", "I agree")],
     "Background, drug and reference checks": [
         asks("Are you willing to take a drug test?", "Yes", "No"),
@@ -128,13 +125,18 @@ ROWS = {
 }
 ALWAYS = {
     0: [asks("I have read and agree to the Privacy Policy.", "I agree"),
+        # A notice to acknowledge and nothing more: the engine's privacy kind, ticked from careful up (KAN-1004).
+        asks("GDPR Acknowledgement", "I Acknowledge/Accept this Statement"),
         asks("Do you acknowledge and agree to comply with Acme's AI policy during the interview process?", "Yes", "No"),
-        asks("I confirm all answers provided by me within this application are true and correct.", "I confirm"),
-        asks("I understand that employment is at-will.", "I understand")],
+        asks("I confirm all answers provided by me within this application are true and correct.", "I confirm")],
     1: [asks("Please record a 60 second video introducing yourself (link)", kind="text"),
         asks("Link to your completed take-home challenge", kind="text"),
         asks("Did you use AI to complete this application?", "Yes", "No")],
     2: [asks("I certify that I have a valid driver's license.", "Yes")],
+    # Fault: a box no kind of the engine's explains word for word ticked at some level, full_auto too (KAN-1004).
+    3: [asks("I acknowledge that I have personally completed this application.", "I acknowledge"),
+        asks("I agree to the Code of Conduct.", "I agree"), asks("I agree to a non-compete for 12 months.", "I agree"),
+        asks("I agree to the Privacy Policy and the Code of Conduct.", "I agree")],
 }
 
 
