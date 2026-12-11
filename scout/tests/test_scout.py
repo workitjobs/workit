@@ -422,6 +422,38 @@ def test_an_answer_that_fits_no_endpoint_is_rejected_with_what_it_cost():
     assert raised.value.spent.output_tokens == 4
 
 
+class StoppedDuring(ScriptedLLM):
+    """The caller stops the call while its first request is out: the app hung up (KAN-988)."""
+
+    def __init__(self, *scripts):
+        super().__init__(*scripts)
+        self.stopped = asyncio.Event()
+
+    async def _complete_schema(self, *args, **kwargs):
+        self.stopped.set()
+        return await super()._complete_schema(*args, **kwargs)
+
+
+OUTSIDE = '{"choice": "two"}'
+
+
+@pytest.mark.parametrize(("scripts", "cost"), [
+    (([OUTSIDE], ['{"choice": 1}']), len(OUTSIDE)),  # the next endpoint is never asked
+    ((server_error(), ['{"choice": 1}']), 0),  # nor a busy one again
+    (([OUTSIDE],), len(OUTSIDE)),  # the last endpoint's reply, out at the stop, failed: still a stop
+])
+def test_a_stopped_schema_call_waits_for_the_reply_out_and_asks_no_more(scripts, cost):
+    """Fault: a request goes out after the stop (the next endpoint, or a busy one asked again), so WorkIt pays for
+    an answer no one reads; or the reply that was out at the stop goes uncounted, though the provider charged it;
+    or a stop during the last request is reported as that reply's failure (a 502 the route logs as InvalidReply)."""
+    fake = StoppedDuring(*scripts)
+    messages = [{"role": "user", "content": "pick one"}]
+    with pytest.raises(llm_module.Stopped) as raised:
+        asyncio.run(fake.complete_schema(messages, CHOICE, identity=Identity(), stopped=fake.stopped))
+    assert len(fake.prompts) == 1
+    assert raised.value.spent.output_tokens == cost
+
+
 def test_a_schema_call_moves_on_at_a_429_or_a_400_and_stops_at_a_wrong_key():
     assert ask_schema(ScriptedLLM(rate_limited(), ['{"choice": null}']))[0] == {"choice": None}
     # A 400 refuses the request (its schema, or Groq's json_validate_failed).
