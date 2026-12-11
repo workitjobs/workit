@@ -458,7 +458,7 @@ async def test_application_info_lists_what_fills_from_the_apps_answers_and_remov
 async def test_a_needs_you_fact_a_website_field_holds_is_saved_in_that_field(student):
     """A fact the app's Needs you saves goes where the website shows it. Fault: it stayed in fill_profile (Application
     Info's field showed nothing), a field the student answered was written over, or one typed answer took a field it
-    isn't (a city in Address Line 1)."""
+    isn't (a city in Address Line 1). The home's city has its own field since KAN-1057."""
     async with _api() as api:
         saved = await api.patch("/apply-app/profile", json={"facts": {
             "logistics.willing_to_relocate_for_summer": True, "identity.pronouns": "she/her",
@@ -470,11 +470,10 @@ async def test_a_needs_you_fact_a_website_field_holds_is_saved_in_that_field(stu
 
     assert saved.status_code == 204, saved.text
     assert (answers["willing_to_relocate"], answers["pronouns"]) == ("yes", "she_her")
-    assert answers["address_line1"] is None
+    assert (answers["address_line1"], answers["address_city"]) == (None, "Boston")
     assert profile["linkedin_url"] == "https://linkedin.com/in/sam"  # as My Profile's own save keeps a link
     assert profile["phone_number"] == "631-555-0142"  # the student's own, never written over
-    assert listed["facts"] == [{"key": "identity.home_address.city", "value": "Boston"},
-                               {"key": "screeners.made_up_fact", "value": True}]
+    assert listed["facts"] == [{"key": "screeners.made_up_fact", "value": True}]  # the one no field holds
 
 
 async def test_a_profile_over_the_answer_cap_can_still_remove_one(student, database):
