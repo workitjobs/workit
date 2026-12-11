@@ -1,117 +1,137 @@
 /**
  * AI use for admins (KAN-439), the /admin/ai-usage page's pure half: the
  * shape GET /admin/ai-usage answers (backend app/routers/ai_usage.py), what
- * each feature is called, the page's status rule and its sums. The read is
- * in ./fill-report-queries.ts.
+ * each feature and provider is called, the page's status rule and its sums.
+ * The read is in ./fill-report-queries.ts; each feature's icon and colour
+ * are in app/admin/ai-usage/features.ts.
+ *
+ * Every number but Resume Upload's pool comes from the AI call log
+ * (`ai_calls`): each try at a model, by hour, feature, model and account. A
+ * call a model refused and the next model then answered is two calls.
  */
 
-import { ASK_SCOUT_LIVE, FILL_WITH_SCOUT_LIVE } from "../components/scout/live.ts";
+/** Resume Upload's AI readings today (UTC), against the pool every student shares and one student's cap. */
+export type Upload = { today: number; pool: number; cap: number };
 
-/** One AI feature (backend services/usage.py's Feature) against its two daily limits. */
-export type FeatureToday = {
-  feature: string;
-  /** Uses a student may make a day. */
-  cap: number;
-  /** Uses every student together may make a day: the feature's share of the daily pool. */
-  pool: number;
-  /** Every student's uses today (UTC). */
-  today: number;
+/** One feature's calls on one day (UTC). A null feature is a call that named none. */
+export type CallDay = { day: string; feature: string | null; calls: number };
+
+export type FeatureUse = {
+  feature: string | null;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  /** The tokens at each model's paid price (MODEL_PRICES), in dollars; null when no model it used has one. */
+  cost: number | null;
+  /** The models it called, most calls first. */
+  models: string[];
+};
+
+/** One of a model's limits now. */
+export type Limit = {
+  unit: "requests" | "tokens";
+  /** The limit's window ("day", "minute"); null when the provider does not say. */
+  per: string | null;
+  limit: number;
+  left: number;
+  /** When the limit is full again; null when it is full now or the provider does not say. */
+  full_at: string | null;
+  /** When the provider sent it, with its last answer; null for a limit from MODEL_LIMITS. */
+  read_at: string | null;
+  /** `provider`: from its rate-limit headers (Groq). `settings`: MODEL_LIMITS, counted from today's calls (Gemini). */
+  source: "provider" | "settings";
+};
+
+export type ModelUse = {
+  /** The endpoint's host: "api.groq.com". */
+  provider: string;
+  model: string;
+  /** The features that called it. */
+  features: (string | null)[];
+  calls: number;
+  /** Calls the provider turned away for a limit (a 429). */
+  refused: number;
+  failed: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost: number | null;
+  calls_today: number;
+  refused_today: number;
+  /** The newest refusal, at any time. */
+  refused_at: string | null;
+  limits: Limit[];
 };
 
 export type AccountUse = {
   /** The account id: the one thing on the page that names a student. */
   account: string;
-  /** On DESKTOP_APP_DEVELOPERS: no Usage cap on the Model route. */
+  /** On DESKTOP_APP_DEVELOPERS: the Mac App AI cap never stops it. */
   developer: boolean;
+  calls: number;
   input_tokens: number;
   output_tokens: number;
-  calls: number;
-  feature_uses: number;
+  /** The feature it called most. */
+  top_feature: string | null;
 };
 
 export type AiUsage = {
   read_at: string;
-  /** Uses every student together may make a day, all features (AI_DAILY_POOL). */
-  daily_pool: number;
-  /** The days the feature counts are kept: a longer period's feature cards show these days only. */
-  features_kept: number;
-  features: FeatureToday[];
-  /** Each day and feature with a use. */
-  feature_days: { day: string; feature: string; uses: number }[];
-  /** WorkIt Auto Apply's Model route. */
-  model_route: {
-    /** Tokens a student may use a day (the Usage cap). */
-    cap: number;
-    /** Students, developers aside, whose tokens today reached the cap. */
-    at_cap_today: number;
-    days: { day: string; student_tokens: number; developer_tokens: number; calls: number }[];
-  };
+  upload: Upload;
+  /** Tokens one student may use a day through the Mac app (APPLY_APP_DAILY_TOKENS). */
+  mac_cap: number;
+  days: CallDay[];
+  /** Most calls first. */
+  features: FeatureUse[];
+  /** Most calls first. */
+  models: ModelUse[];
   /** The period's heaviest accounts, most tokens first. */
   accounts: AccountUse[];
 };
 
+/** The key the page gives a call that named no feature. */
+export const OTHER = "other";
+
+/** A feature's key on the page: its own, or OTHER for none. */
+export const keyOf = (feature: string | null) => feature ?? OTHER;
+
 /**
- * What each feature is called on the page: the user's picks (2026-12-09),
- * each naming what a student does or what the AI makes. `parsing` is
- * Resume Upload, but counts only the uploads the AI read: one after the
- * day's AI use is read by the rule-based parser and is not in it. `tailor`
- * is Job Posting Keywords: it counts a posting's keywords read by the AI
- * (one read serves every student); Tailor's own runs are not counted
- * (KAN-319). "Keyword match" stays the glossary's name for the 12-of-18
- * count that plain code makes from them.
+ * Every feature a student can use, then the Mac app, in the order a student
+ * meets them: the page always lists these, with or without calls. The
+ * backend's keys (each call site's `feature=`): `tailor` is Tailor's
+ * rewrite, `keywords` every reading of a posting's keywords (Tailor's and
+ * the feed import's alike), `parsing` the AI reading of an upload.
  */
-const FEATURES: Record<string, string> = {
+export const KNOWN = ["parsing", "tailor", "keywords", "mac"] as const;
+
+/** What each feature is called. Scout, Intake and the Editor Assistant are hidden on the website, so they show only when called. */
+const NAMES: Record<string, string> = {
+  parsing: "Resume Upload",
+  tailor: "Tailor",
+  keywords: "Job Posting Keywords",
+  mac: "Mac App AI",
   scout: "Scout",
   intake: "Intake",
-  tailor: "Job Posting Keywords",
-  parsing: "Resume Upload",
   assistant: "Editor Assistant",
+  [OTHER]: "Other",
 };
-
-/**
- * Whether a student can reach each feature on the website today. The page
- * shows only these: the API counts all five, but a feature with no way in
- * can only ever show 0 (2026-12-09, the user's call). Read from the
- * switches that hide a feature, so a feature comes back on the page when
- * its switch turns on:
- *
- * - Scout and the Editor Assistant: `ASK_SCOUT_LIVE` (the assistant lives in
- *   Scout's panel and is off with it).
- * - Intake: `FILL_WITH_SCOUT_LIVE`.
- * - Job Posting Keywords: no switch. Only `GET .../built-resumes/{rid}/keyword-match`
- *   counts it, and no screen on main calls that route; the Tailor screen's
- *   match counts nothing (KAN-319). KAN-939's Report calls it, on its own
- *   branch: set `tailor` to true when that merges. When KAN-319's counting
- *   returns, `tailor` counts Tailor runs too: name it Tailor below then.
- * - Resume Upload: every upload reads with the AI first (ADR 0007).
- */
-export const REACHABLE: Record<string, boolean> = {
-  scout: ASK_SCOUT_LIVE,
-  intake: FILL_WITH_SCOUT_LIVE,
-  tailor: false,
-  parsing: true,
-  assistant: ASK_SCOUT_LIVE,
-};
-
-/**
- * The answer cut to the features a student can reach: their pools today and
- * their days. A feature the page does not know yet stays, since a new one is
- * more likely live than not. The accounts' feature uses stay whole, since
- * the API sums them per account; a hidden feature's use there came from a
- * call no screen makes.
- */
-export function reachableOnly(usage: AiUsage, reachable = REACHABLE): AiUsage {
-  const shown = (feature: string) => reachable[feature] ?? true;
-  return {
-    ...usage,
-    features: usage.features.filter((f) => shown(f.feature)),
-    feature_days: usage.feature_days.filter((d) => shown(d.feature)),
-  };
-}
 
 /** A feature's name; one the page does not know yet shows as its key. */
-export function featureName(feature: string): string {
-  return FEATURES[feature] ?? feature;
+export function featureName(feature: string | null): string {
+  const key = keyOf(feature);
+  return NAMES[key] ?? key;
+}
+
+/** Each provider's name, by its host. */
+const PROVIDERS: Record<string, string> = {
+  "api.groq.com": "Groq",
+  "generativelanguage.googleapis.com": "Google Gemini",
+  localhost: "Ollama on This Computer",
+  "127.0.0.1": "Ollama on This Computer",
+};
+
+/** A provider's name; one the page does not know shows as its host. */
+export function providerName(host: string): string {
+  return PROVIDERS[host] ?? host;
 }
 
 /** Names in a sentence: "A", "A and B", "A, B and C". */
@@ -129,72 +149,89 @@ const compactFormat = new Intl.NumberFormat("en-US", {
 /** A large count, short: "1.2M", "80K", "950". */
 export const compact = (n: number) => compactFormat.format(n);
 
-/** The share of a feature's pool used today, 0 to 1 and past it; 0 for a feature with no pool. */
-export function poolShare(f: FeatureToday): number {
-  return f.pool > 0 ? f.today / f.pool : 0;
+const whole = (n: number) => n.toLocaleString("en-US");
+
+/** The period's sums. `cost` is null when no feature has one: no model it used has a price. */
+export function totals(usage: AiUsage): { calls: number; tokens: number; cost: number | null } {
+  let calls = 0;
+  let tokens = 0;
+  let cost: number | null = null;
+  for (const f of usage.features) {
+    calls += f.calls;
+    tokens += f.input_tokens + f.output_tokens;
+    if (f.cost !== null) cost = (cost ?? 0) + f.cost;
+  }
+  return { calls, tokens, cost };
 }
 
-/** The share of a pool used from which it needs a look. */
-export const NEAR = 0.8;
-
-/** The feature whose pool is most used today; null when no pool has a use. */
-export function busiestPool(features: FeatureToday[]): FeatureToday | null {
-  let top: FeatureToday | null = null;
-  for (const f of features) if (poolShare(f) > (top ? poolShare(top) : 0)) top = f;
-  return top;
+/**
+ * The features the page shows, in order: every one of KNOWN, then any
+ * other the period called, by most calls, a call that named none last.
+ */
+export function featureKeys(usage: AiUsage): string[] {
+  const keys: string[] = [...KNOWN];
+  const others = [...usage.features]
+    .sort((a, b) => b.calls - a.calls)
+    .map((f) => keyOf(f.feature))
+    .filter((k) => !keys.includes(k) && k !== OTHER);
+  keys.push(...others);
+  if (usage.features.some((f) => f.feature === null)) keys.push(OTHER);
+  return keys;
 }
 
-/** The period's sums: feature uses, and the Model route's tokens by who used them and its calls. */
-export function periodTotals(usage: AiUsage): {
-  uses: number;
-  studentTokens: number;
-  developerTokens: number;
-  calls: number;
-} {
-  const days = usage.model_route.days;
-  return {
-    uses: usage.feature_days.reduce((sum, d) => sum + d.uses, 0),
-    studentTokens: days.reduce((sum, d) => sum + d.student_tokens, 0),
-    developerTokens: days.reduce((sum, d) => sum + d.developer_tokens, 0),
-    calls: days.reduce((sum, d) => sum + d.calls, 0),
-  };
+/** Each feature's row, in `featureKeys`' order; a feature with no calls is a row of zeros. */
+export function featureRows(usage: AiUsage): (FeatureUse & { key: string })[] {
+  const by = new Map(usage.features.map((f) => [keyOf(f.feature), f]));
+  return featureKeys(usage).map((key) => {
+    const found = by.get(key);
+    return found
+      ? { ...found, key }
+      : {
+          key,
+          feature: key === OTHER ? null : key,
+          calls: 0,
+          input_tokens: 0,
+          output_tokens: 0,
+          cost: null,
+          models: [],
+        };
+  });
 }
 
-/** Each feature's uses in the period and its busiest day; a feature with no use is left out. */
-export function perFeature(
-  days: AiUsage["feature_days"],
-): Map<string, { uses: number; busiest: { day: string; uses: number } }> {
-  const by = new Map<string, { uses: number; busiest: { day: string; uses: number } }>();
+/** Each day's calls, in the order of `keys` (the chart's series). */
+export function callsByDay(days: CallDay[], keys: string[]): Record<string, number[]> {
+  const by: Record<string, number[]> = {};
   for (const d of days) {
-    const seen = by.get(d.feature);
-    if (!seen) by.set(d.feature, { uses: d.uses, busiest: { day: d.day, uses: d.uses } });
-    else {
-      seen.uses += d.uses;
-      if (d.uses > seen.busiest.uses) seen.busiest = { day: d.day, uses: d.uses };
-    }
+    const at = keys.indexOf(keyOf(d.feature));
+    if (at < 0) continue;
+    by[d.day] ??= keys.map(() => 0);
+    by[d.day][at] += d.calls;
   }
   return by;
 }
 
-/** Each day's feature uses, as the day's total and as the features that day, most first. */
-export function usesByDay(days: AiUsage["feature_days"]): {
-  totals: Map<string, number[]>;
-  features: Map<string, { feature: string; uses: number }[]>;
-} {
-  const totals = new Map<string, number[]>();
-  const features = new Map<string, { feature: string; uses: number }[]>();
-  for (const d of days) {
-    totals.set(d.day, [(totals.get(d.day)?.[0] ?? 0) + d.uses]);
-    features.set(d.day, [...(features.get(d.day) ?? []), { feature: d.feature, uses: d.uses }]);
-  }
-  for (const list of features.values()) list.sort((a, b) => b.uses - a.uses);
-  return { totals, features };
+/** The most one student can use of a feature in a day (UTC), in words. */
+export function limitOf(key: string, usage: AiUsage): string {
+  if (key === "parsing") return `${whole(usage.upload.cap)} a day`;
+  if (key === "mac") return `${whole(usage.mac_cap)} tokens a day`;
+  return "None";
 }
 
-/** Each day's Model route tokens: the students', then the developers'. */
-export function tokensByDay(days: AiUsage["model_route"]["days"]): Map<string, number[]> {
-  return new Map(days.map((d) => [d.day, [d.student_tokens, d.developer_tokens]]));
+/** A limit in words: "986 of 1,000 requests a day". */
+export function limitWords(l: Limit): string {
+  return `${whole(l.left)} of ${whole(l.limit)} ${l.unit}${l.per ? ` a ${l.per}` : ""}`;
 }
+
+/** The share of a limit left, 0 to 1. */
+export function leftShare(l: Limit): number {
+  return l.limit > 0 ? Math.max(l.left, 0) / l.limit : 1;
+}
+
+/** The share used from which a limit needs a look. */
+export const NEAR = 0.8;
+
+/** A limit that needs a look: one counted by the day with a fifth or less left. A minute's limit is full again within the minute. */
+export const isLow = (l: Limit) => l.per === "day" && leftShare(l) <= 1 - NEAR;
 
 export type Status = {
   /** `none`: no AI use in the period, so there is nothing to judge. */
@@ -203,49 +240,49 @@ export type Status = {
   reason: string;
 };
 
-const percent = (share: number) => `${Math.round(share * 100)}%`;
-
 /**
- * The page's one answer: is there AI left for students today?
+ * The page's one answer: is there AI left today?
  *
- * - RED when a feature's pool is used up today: no student can use that
- *   feature until midnight UTC, whatever their own cap says.
- * - AMBER when a pool is at `NEAR` or more, or a student (developers aside)
- *   reached the Mac App AI cap (the Model route's): that student's WorkIt
- *   Auto Apply answers no more until midnight UTC.
+ * - RED when Resume Upload's pool is used up: no upload gets an AI reading
+ *   until midnight UTC.
+ * - AMBER when that pool is at `NEAR` or more, a model's daily limit has a
+ *   fifth or less left, or a provider refused a call today (WorkIt then
+ *   asks the next model, so no student saw it fail, but a limit was hit).
  * - GREEN otherwise.
  */
 export function statusOf(usage: AiUsage): Status {
-  const { uses, studentTokens, developerTokens } = periodTotals(usage);
-  if (uses + studentTokens + developerTokens === 0) {
+  const { upload } = usage;
+  if (totals(usage).calls === 0 && upload.today === 0) {
     return { level: "none", title: "No AI Use", reason: "No one used AI in this period." };
   }
-  const withPool = usage.features.filter((f) => f.pool > 0);
-  const full = withPool.filter((f) => f.today >= f.pool);
-  if (full.length > 0) {
+  if (upload.pool > 0 && upload.today >= upload.pool) {
     return {
       level: "red",
-      title: "Pool Used Up",
-      reason: `No student can use ${listed(full.map((f) => featureName(f.feature)))} until midnight UTC.`,
+      title: "AI Readings Used Up",
+      reason: "No upload gets an AI reading until midnight UTC. The rule-based parser reads them.",
     };
   }
   const reasons: string[] = [];
-  const near = withPool.filter((f) => poolShare(f) >= NEAR);
-  if (near.length === 1) {
-    const [f] = near;
-    reasons.push(`${featureName(f.feature)} has used ${percent(poolShare(f))} of its pool today.`);
-  } else if (near.length > 1) {
-    const names = listed(near.map((f) => featureName(f.feature)));
-    reasons.push(`${names} have used ${percent(NEAR)} or more of their pools today.`);
-  }
-  const atCap = usage.model_route.at_cap_today;
-  if (atCap > 0) {
+  if (upload.pool > 0 && upload.today / upload.pool >= NEAR) {
     reasons.push(
-      `${atCap} ${atCap === 1 ? "student" : "students"} reached the Mac App AI cap today.`,
+      `Resume Upload has used ${whole(upload.today)} of its ${whole(upload.pool)} AI readings today.`,
     );
   }
-  if (reasons.length > 0) {
-    return { level: "amber", title: "Needs Attention", reason: reasons.join(" ") };
+  for (const m of usage.models) {
+    for (const l of m.limits.filter(isLow)) {
+      reasons.push(`${m.model} has ${limitWords(l)} left.`);
+    }
   }
-  return { level: "green", title: "Healthy", reason: "Every pool has room today." };
+  const refused = usage.models.filter((m) => m.refused_today > 0);
+  if (refused.length === 1) {
+    const [m] = refused;
+    const calls = m.refused_today === 1 ? "1 call" : `${whole(m.refused_today)} calls`;
+    reasons.push(`${providerName(m.provider)} refused ${calls} to ${m.model} today.`);
+  } else if (refused.length > 1) {
+    reasons.push(`Providers refused calls to ${listed(refused.map((m) => m.model))} today.`);
+  }
+  if (reasons.length > 0) {
+    return { level: "amber", title: "Near a Limit", reason: reasons.join(" ") };
+  }
+  return { level: "green", title: "Healthy", reason: "Every limit has room today." };
 }

@@ -9,12 +9,11 @@ import { AiUsageView } from "./view";
 export const metadata: Metadata = { title: "AI Usage" };
 
 /**
- * AI use for admins (KAN-439): how much of each AI feature's daily pool
- * students used, and the tokens WorkIt Auto Apply's Model route spent, from
- * the two tables that count them (backend queries/ai_usage.py). It answers
- * one question first, whether students can still use AI today
- * (lib/ai-usage.ts's `statusOf`), then gives the detail in one scroll
- * (./view.tsx).
+ * AI use for admins (KAN-439): every call WorkIt made to a model in the
+ * period, by feature, by model and by account, and each model's limits now,
+ * from the AI call log (backend queries/ai_usage.py). It answers one
+ * question first, whether there is AI left today (lib/ai-usage.ts's
+ * `statusOf`), then gives the detail in one scroll (./view.tsx).
  *
  * The period in the title row sets the days, held in the address. The API
  * keeps each period's answer 10 minutes, as Scrape Health's. Only WorkIt's

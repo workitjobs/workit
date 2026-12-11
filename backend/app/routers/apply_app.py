@@ -650,7 +650,7 @@ async def _call(db: AsyncSession, account: AuthenticatedAccount, llm: LLM, messa
 
     failure: ScoutUnavailable | None = None
     try:
-        answer, spent = await llm.complete_schema(messages, schema, identity=identity)
+        answer, spent = await llm.complete_schema(messages, schema, identity=identity, feature="mac")
     except ScoutUnavailable as e:
         failure, spent = e, e.spent
 

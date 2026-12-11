@@ -50,10 +50,9 @@ export const READING_SECTIONS = {
 
 export const AI_USAGE_SECTIONS = {
   status: { id: "status", label: "Status" },
-  usesPerDay: { id: "uses-per-day", label: "Feature Uses per Day" },
-  pools: { id: "pools-today", label: "Pools Today" },
+  callsPerDay: { id: "calls-per-day", label: "AI Calls per Day" },
   features: { id: "features", label: "Features" },
-  tokensPerDay: { id: "tokens-per-day", label: "Mac App AI Tokens per Day" },
+  models: { id: "models", label: "Models" },
   accounts: { id: "accounts", label: "Accounts" },
 } as const satisfies Record<string, AdminSection>;
 

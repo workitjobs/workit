@@ -2,8 +2,8 @@
  * Scout's two off switches. Both are off, so **no AI chat reaches a student
  * today**: not Scout's job questions, not intake on Experiences, not the
  * resume editor's assistant. Their API routes stay, and nothing on the
- * website calls them. The AI Usage admin page (lib/ai-usage.ts, `REACHABLE`)
- * reads both, so a feature shows there only while a student can reach it.
+ * website calls them. The AI Usage admin page lists their features only
+ * when a model call names them (lib/ai-usage.ts, `featureKeys`).
  *
  * Their own module, not ./scout-buttons.tsx: server components read them,
  * and a value a server component imports from a "use client" file arrives

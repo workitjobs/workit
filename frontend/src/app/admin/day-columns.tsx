@@ -55,6 +55,7 @@ export function DayColumns({
   says,
   caption,
   note = "Days in UTC",
+  help,
   plotClassName = "min-h-56",
   className,
 }: {
@@ -71,6 +72,8 @@ export function DayColumns({
   caption: string;
   /** The note at the title's right: which days these are. AI Usage's feature cards say they stop at the 30 kept. */
   note?: string;
+  /** What the chart shows, behind a "?" after its title. */
+  help?: string;
   /** The least height of the columns' area. A page whose chart is not its main thing passes a shorter one. */
   plotClassName?: string;
   className?: string;
@@ -85,6 +88,7 @@ export function DayColumns({
   return (
     <Panel
       section={section}
+      help={help}
       className={className}
       action={<span className="text-note text-ink-meta">{note}</span>}
     >

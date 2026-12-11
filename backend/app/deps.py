@@ -39,6 +39,7 @@ from app.models.profiles import Applicant_Profile, Company_Membership
 from app.queries.accounts import copy_sign_in_email
 from app.schemas.auth import AccountType, AuthenticatedAccount, VerifiedIdentity
 from app.security import decode_access_token
+from app.services.ai_calls import signed_in
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +131,8 @@ async def get_current_account(
             await db.rollback()
             logger.warning("Couldn't copy the new sign-in email of account %s", account_id)
 
+    # The AI call log names the account a model call was made for (KAN-439).
+    signed_in.set(account.id)
     return account
 
 

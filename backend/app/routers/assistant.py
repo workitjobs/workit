@@ -62,7 +62,7 @@ async def ask(
 
     identity = await load_identity(session, account)
     try:
-        reading = await llm.complete_json(assistant.prompt(body.message, line), AssistantReading, identity=identity)
+        reading = await llm.complete_json(assistant.prompt(body.message, line), AssistantReading, identity=identity, feature="assistant")
     except ScoutUnavailable as exc:
         raise HTTPException(503, AI.failure(exc)) from exc
     answer = assistant.answer(reading, line, [s.name for s in bank.skills])

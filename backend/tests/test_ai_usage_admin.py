@@ -1,12 +1,13 @@
 """
-AI use for admins (KAN-439): GET /admin/ai-usage reads the feature counters'
-pool rows and WorkIt Auto Apply's Model route use for a period: each feature
-against its limits today, uses per day, tokens per day with the developers'
-apart, the students at the Usage cap today and the heaviest accounts.
-Admins only, and kept for 10 minutes per period.
+AI use for admins (KAN-439): GET /admin/ai-usage reads the AI call log for a
+period (calls per day, each feature's and each model's calls, tokens and
+cost, and the heaviest accounts), each model's limits from its provider's
+headers or MODEL_LIMITS, and Resume Upload's AI readings today against
+their pool. Admins only, and kept for 10 minutes per period.
 """
 
 import datetime
+import json
 import uuid
 
 import httpx
@@ -17,18 +18,22 @@ from app.config import get_settings
 from app.deps import get_current_account
 from app.main import app
 from app.queries import ai_usage
+from app.queries.ai_usage import day_bounds, from_headers
 from app.schemas.auth import AccountType, AuthenticatedAccount
 from app.services.usage import Feature, limits
 
 pytestmark = pytest.mark.anyio
 
 ADMIN = "dev@example.com"
-TODAY = datetime.datetime.now(datetime.UTC).date()
-YESTERDAY = TODAY - datetime.timedelta(days=1)
+# Rows are seeded from the start of a UTC day, never back from now by hours,
+# so each stays on its day whatever hour the test runs (backend CLAUDE.md).
+TODAY = datetime.datetime.now(datetime.UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+GROQ, GEMINI = "api.groq.com", "generativelanguage.googleapis.com"
+BIG, SMALL, FLASH = "openai/gpt-oss-120b", "openai/gpt-oss-20b", "gemini-3.5-flash-lite"
 
 
-def _ago(days: int) -> datetime.date:
-    return TODAY - datetime.timedelta(days=days)
+def _ago(days: int, hour: int = 0) -> datetime.datetime:
+    return TODAY - datetime.timedelta(days=days) + datetime.timedelta(hours=hour)
 
 
 @pytest.fixture(autouse=True)
@@ -63,20 +68,22 @@ async def _student(session, email: str | None = None) -> uuid.UUID:
     return applicant_id
 
 
-async def _uses(session, feature: str, day: datetime.date, count: int, account: uuid.UUID | None = None) -> None:
+async def _calls(session, hour: datetime.datetime, feature: str | None, provider: str, model: str, *,
+                 account: uuid.UUID | None = None, answered: int = 0, refused: int = 0, failed: int = 0,
+                 read: int = 0, written: int = 0) -> None:
     await session.execute(
-        text("INSERT INTO ai_usage_counters (account_id, feature, day, count) VALUES (:a, :f, :d, :c)"),
-        {"a": account, "f": feature, "d": day, "c": count},
+        text("INSERT INTO ai_calls (hour, feature, provider, model, account_id, answered, refused, failed,"
+             " input_tokens, output_tokens) VALUES (:h, :f, :p, :m, :a, :an, :r, :fa, :i, :o)"),
+        {"h": hour, "f": feature, "p": provider, "m": model, "a": account, "an": answered, "r": refused,
+         "fa": failed, "i": read, "o": written},
     )
 
 
-async def _tokens(session, applicant: uuid.UUID, day: datetime.date, read: int, written: int, calls: int) -> None:
+async def _limits(session, provider: str, model: str, headers: dict, read_at, refused_at=None) -> None:
     await session.execute(
-        text(
-            "INSERT INTO model_usage (applicant_id, day, input_tokens, output_tokens, calls, minute, minute_calls)"
-            " VALUES (:a, :d, :r, :w, :c, now(), 0)"
-        ),
-        {"a": applicant, "d": day, "r": read, "w": written, "c": calls},
+        text("INSERT INTO ai_model_limits (provider, model, headers, read_at, refused_at)"
+             " VALUES (:p, :m, CAST(:h AS jsonb), :r, :x)"),
+        {"p": provider, "m": model, "h": json.dumps(headers), "r": read_at, "x": refused_at},
     )
 
 
@@ -87,82 +94,101 @@ async def test_ai_usage_is_for_admins_only(database, monkeypatch):
     assert (await _get("/admin/ai-usage?days=0")).status_code == 422
 
 
-async def test_ai_usage_counts_the_pool_rows_and_the_model_route(database, monkeypatch):
+async def test_ai_usage_reads_the_call_log_by_day_feature_model_and_account(database, monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "workit_admins", ADMIN)
-    monkeypatch.setattr(settings, "apply_app_daily_tokens", 1000)
+    monkeypatch.setattr(settings, "model_prices", json.dumps({BIG: [0.15, 0.60]}))
+    # UTC, so the day this limit counts from is the same day the rows are seeded on
+    monkeypatch.setattr(settings, "model_limits", json.dumps(
+        {FLASH: {"requests_per_day": 1000, "day_starts_in": "UTC"}}))
+    now = datetime.datetime.now(datetime.UTC)
     async with database() as s:
-        at_cap = await _student(s)
-        under = await _student(s)
-        developer = await _student(s, "builder@example.com")
-        by_id = await _student(s)
-        monkeypatch.setattr(settings, "desktop_app_developers", f"Builder@example.com, {by_id}")
-
-        # The pool rows: today, yesterday, inside 30 days, and past the 30 the table keeps
-        await _uses(s, "tailor", TODAY, 40)
-        await _uses(s, "intake", TODAY, 5)
-        await _uses(s, "tailor", YESTERDAY, 3)
-        await _uses(s, "tailor", _ago(20), 6)
-        await _uses(s, "tailor", _ago(40), 9)
-        # Accounts' own rows: never added to the day's totals, which are the pool's
-        await _uses(s, "tailor", TODAY, 2, at_cap)
-        await _uses(s, "intake", YESTERDAY, 1, under)
-
-        # The Model route: a student at the cap, one under it, and two developers over it
-        await _tokens(s, at_cap, TODAY, 600, 500, 3)
-        await _tokens(s, under, YESTERDAY, 100, 50, 1)
-        await _tokens(s, developer, TODAY, 5000, 1000, 10)
-        await _tokens(s, by_id, TODAY, 900, 300, 2)
-        # Before the period
-        await _tokens(s, under, _ago(10), 70, 30, 1)
+        student, developer = await _student(s), await _student(s, "builder@example.com")
+        monkeypatch.setattr(settings, "desktop_app_developers", "Builder@example.com")
+        # Gemini refused a reading and Groq's 120b answered it; a failed try costs no tokens
+        await _calls(s, _ago(0), "parsing", GEMINI, FLASH, account=student, answered=2, refused=1, read=8000,
+                     written=1000)
+        await _calls(s, _ago(0, 1), "parsing", GROQ, BIG, account=student, answered=1, read=4000, written=500)
+        await _calls(s, _ago(1), "tailor", GROQ, BIG, account=student, answered=3, failed=1, read=9000,
+                     written=3000)
+        # The feed import's keyword pass names no account
+        await _calls(s, _ago(1), "keywords", GROQ, SMALL, answered=5, read=2000, written=200)
+        await _calls(s, _ago(0), "mac", GROQ, BIG, account=developer, answered=10, read=50_000, written=10_000)
+        # Yesterday's Gemini calls are not today's in its day
+        await _calls(s, _ago(1), "parsing", GEMINI, FLASH, answered=7)
+        # Before a week's period
+        await _calls(s, _ago(10), "tailor", GROQ, BIG, account=student, answered=40, read=1, written=1)
+        # Groq's last headers for its 120b: read now, its requests full again in a minute
+        await _limits(s, GROQ, BIG, {
+            "x-ratelimit-limit-requests": "1000", "x-ratelimit-remaining-requests": "986",
+            "x-ratelimit-reset-requests": "1m0s", "x-ratelimit-limit-tokens": "8000",
+            "x-ratelimit-remaining-tokens": "7000", "x-ratelimit-reset-tokens": "50s"}, now, now)
+        # Resume Upload's pool today
+        await s.execute(text("INSERT INTO ai_usage_counters (account_id, feature, day, count)"
+                             " VALUES (NULL, 'parsing', :d, 9)"), {"d": TODAY.date()})
         await s.commit()
 
     res = await _get("/admin/ai-usage?days=7")
     assert res.status_code == 200, res.text
     answer = res.json()
 
-    assert (answer["daily_pool"], answer["features_kept"]) == (settings.ai_daily_pool, 30)
-    # Every feature in services/usage.py's order, with the limits uses_left holds students to
+    cap, pool = limits(Feature.PARSING)
+    assert answer["upload"] == {"today": 9, "pool": pool, "cap": cap}
+    assert answer["mac_cap"] == settings.apply_app_daily_tokens
+    yesterday, today = _ago(1).date().isoformat(), TODAY.date().isoformat()
+    assert answer["days"] == [
+        {"day": yesterday, "feature": "keywords", "calls": 5},
+        {"day": yesterday, "feature": "parsing", "calls": 7},
+        {"day": yesterday, "feature": "tailor", "calls": 4},
+        {"day": today, "feature": "mac", "calls": 10},
+        {"day": today, "feature": "parsing", "calls": 4},
+    ]
+
+    # Most calls first; a cost only from the model with a price
     assert answer["features"] == [
-        {"feature": f.value, "cap": limits(f)[0], "pool": limits(f)[1], "today": {"tailor": 40, "intake": 5}.get(f, 0)}
-        for f in Feature
-    ]
-    assert answer["feature_days"] == [
-        {"day": YESTERDAY.isoformat(), "feature": "tailor", "uses": 3},
-        {"day": TODAY.isoformat(), "feature": "intake", "uses": 5},
-        {"day": TODAY.isoformat(), "feature": "tailor", "uses": 40},
-    ]
-
-    route = answer["model_route"]
-    # 1,100 tokens reach a 1,000 cap; the developers' 6,000 and 1,200 never count
-    assert (route["cap"], route["at_cap_today"]) == (1000, 1)
-    assert route["days"] == [
-        {"day": YESTERDAY.isoformat(), "student_tokens": 150, "developer_tokens": 0, "calls": 1},
-        {"day": TODAY.isoformat(), "student_tokens": 1100, "developer_tokens": 7200, "calls": 15},
+        {"feature": "parsing", "calls": 11, "input_tokens": 12_000, "output_tokens": 1500,
+         "cost": pytest.approx((4000 * 0.15 + 500 * 0.60) / 1e6), "models": [FLASH, BIG]},
+        {"feature": "mac", "calls": 10, "input_tokens": 50_000, "output_tokens": 10_000,
+         "cost": pytest.approx((50_000 * 0.15 + 10_000 * 0.60) / 1e6), "models": [BIG]},
+        {"feature": "keywords", "calls": 5, "input_tokens": 2000, "output_tokens": 200, "cost": None,
+         "models": [SMALL]},
+        {"feature": "tailor", "calls": 4, "input_tokens": 9000, "output_tokens": 3000,
+         "cost": pytest.approx((9000 * 0.15 + 3000 * 0.60) / 1e6), "models": [BIG]},
     ]
 
-    # Most tokens first; a developer is found by sign-in email (any case) or by account id
+    models = {m["model"]: m for m in answer["models"]}
+    assert [m["model"] for m in answer["models"]] == [BIG, FLASH, SMALL]
+    big = models[BIG]
+    assert (big["provider"], big["features"], big["calls"], big["failed"], big["calls_today"]) == (
+        GROQ, ["mac", "parsing", "tailor"], 15, 1, 11)
+    assert big["refused_at"] is not None
+    assert [(x["unit"], x["per"], x["limit"], x["left"], x["source"]) for x in big["limits"]] == [
+        ("requests", "day", 1000, 986, "provider"), ("tokens", "minute", 8000, 7000, "provider")]
+    assert all(x["full_at"] for x in big["limits"])
+
+    # Gemini sends no headers: today's answered and failed calls against MODEL_LIMITS, full again at midnight
+    flash = models[FLASH]
+    assert (flash["calls"], flash["refused"], flash["refused_today"], flash["cost"]) == (10, 1, 1, None)
+    [day] = flash["limits"]
+    assert (day["unit"], day["per"], day["limit"], day["left"], day["source"], day["read_at"]) == (
+        "requests", "day", 1000, 998, "settings", None)
+    assert day["full_at"].startswith((TODAY + datetime.timedelta(days=1)).date().isoformat())
+    # A model with no headers and no MODEL_LIMITS entry shows no limit
+    assert models[SMALL]["limits"] == []
+
+    # Most tokens first; a developer by sign-in email in any case; the import's calls name no account
     assert answer["accounts"] == [
-        {"account": str(developer), "developer": True, "input_tokens": 5000, "output_tokens": 1000, "calls": 10,
-         "feature_uses": 0},
-        {"account": str(by_id), "developer": True, "input_tokens": 900, "output_tokens": 300, "calls": 2,
-         "feature_uses": 0},
-        {"account": str(at_cap), "developer": False, "input_tokens": 600, "output_tokens": 500, "calls": 3,
-         "feature_uses": 2},
-        {"account": str(under), "developer": False, "input_tokens": 100, "output_tokens": 50, "calls": 1,
-         "feature_uses": 1},
+        {"account": str(developer), "developer": True, "calls": 10, "input_tokens": 50_000,
+         "output_tokens": 10_000, "top_feature": "mac"},
+        {"account": str(student), "developer": False, "calls": 8, "input_tokens": 21_000,
+         "output_tokens": 4500, "top_feature": "parsing"},
     ]
     # Counts and account ids only: nothing of a student but the id
     assert "Jordan" not in res.text and "example.com" not in res.text
 
-    # A period past the 30 kept days shows those 30: the row 20 days back, never the one 40 back
-    long = (await _get("/admin/ai-usage?days=90")).json()
-    assert [(d["day"], d["uses"]) for d in long["feature_days"] if d["feature"] == "tailor"] == [
-        (_ago(20).isoformat(), 6), (YESTERDAY.isoformat(), 3), (TODAY.isoformat(), 40),
-    ]
-    assert long["model_route"]["days"][0] == {
-        "day": _ago(10).isoformat(), "student_tokens": 100, "developer_tokens": 0, "calls": 1,
-    }
+    # A longer period reaches the calls ten days back
+    long = (await _get("/admin/ai-usage?days=30")).json()
+    assert next(f for f in long["features"] if f["feature"] == "tailor")["calls"] == 44
 
 
 async def test_ai_usage_lists_only_the_heaviest_accounts(database, monkeypatch):
@@ -170,12 +196,8 @@ async def test_ai_usage_lists_only_the_heaviest_accounts(database, monkeypatch):
     monkeypatch.setattr(ai_usage, "ACCOUNTS", 2)
     async with database() as s:
         light, heavy, middle = [await _student(s) for _ in range(3)]
-        await _tokens(s, light, TODAY, 10, 0, 1)
-        await _tokens(s, heavy, TODAY, 900, 0, 1)
-        await _tokens(s, middle, TODAY, 500, 0, 1)
-        # Feature uses alone rank after any tokens
-        uses_only = await _student(s)
-        await _uses(s, "intake", TODAY, 9, uses_only)
+        for account, tokens in ((light, 10), (heavy, 900), (middle, 500)):
+            await _calls(s, _ago(0), "tailor", GROQ, BIG, account=account, answered=1, read=tokens)
         await s.commit()
     accounts = (await _get("/admin/ai-usage")).json()["accounts"]
     assert [a["account"] for a in accounts] == [str(heavy), str(middle)]
@@ -185,18 +207,63 @@ async def test_ai_usage_is_kept_for_ten_minutes_per_period(database, monkeypatch
     monkeypatch.setattr(get_settings(), "workit_admins", ADMIN)
     first = (await _get("/admin/ai-usage")).json()
     async with database() as s:
-        await _uses(s, "tailor", TODAY, 12)
+        await _calls(s, _ago(0), "tailor", GROQ, BIG, answered=12)
         await s.commit()
     # The kept answer, until it is dropped
     assert (await _get("/admin/ai-usage")).json() == first
     ai_usage.forget()
     again = (await _get("/admin/ai-usage")).json()
-    assert next(f for f in again["features"] if f["feature"] == "tailor")["today"] == 12
+    assert again["features"][0]["calls"] == 12
 
 
 async def test_ai_usage_with_no_use_is_empty_not_an_error(database, monkeypatch):
     monkeypatch.setattr(get_settings(), "workit_admins", ADMIN)
     answer = (await _get("/admin/ai-usage")).json()
-    assert [f["today"] for f in answer["features"]] == [0] * len(Feature)
-    assert (answer["feature_days"], answer["model_route"]["days"], answer["accounts"]) == ([], [], [])
-    assert answer["model_route"]["at_cap_today"] == 0
+    assert answer["upload"]["today"] == 0
+    assert (answer["days"], answer["features"], answer["models"], answer["accounts"]) == ([], [], [], [])
+
+
+READ = datetime.datetime(2026, 12, 9, 15, 0, tzinfo=datetime.UTC)
+GROQ_HEADERS = {
+    "x-ratelimit-limit-requests": "1000", "x-ratelimit-remaining-requests": "940",
+    "x-ratelimit-reset-requests": "1h26m24s", "x-ratelimit-limit-tokens": "8000",
+    "x-ratelimit-remaining-tokens": "2500", "x-ratelimit-reset-tokens": "41.25s",
+}
+
+
+def test_groqs_headers_say_what_is_left_and_when_it_is_full_again():
+    soon = READ + datetime.timedelta(seconds=30)
+    requests, tokens = from_headers(GROQ, GROQ_HEADERS, READ, soon)
+    assert requests == {"unit": "requests", "per": "day", "limit": 1000, "left": 940,
+                        "full_at": READ + datetime.timedelta(hours=1, minutes=26, seconds=24), "read_at": READ,
+                        "source": "provider"}
+    assert (tokens["per"], tokens["left"], tokens["full_at"]) == (
+        "minute", 2500, READ + datetime.timedelta(seconds=41.25))
+
+
+def test_a_limit_past_its_reset_shows_full():
+    later = READ + datetime.timedelta(minutes=5)
+    requests, tokens = from_headers(GROQ, GROQ_HEADERS, READ, later)
+    assert requests["left"] == 940 and requests["full_at"] is not None
+    assert (tokens["left"], tokens["full_at"]) == (8000, None)
+
+
+def test_headers_of_another_shape_name_no_window_and_skip_what_they_lack():
+    headers = {"x-ratelimit-limit-requests": "60", "x-ratelimit-remaining-requests": "59",
+               "x-ratelimit-reset-requests": "soon", "x-ratelimit-limit-tokens": "lots"}
+    [requests] = from_headers("api.example.com", headers, READ, READ)
+    assert (requests["per"], requests["left"], requests["full_at"]) == (None, 59, None)
+    assert from_headers(GROQ, {"retry-after": "7"}, READ, READ) == []
+
+
+def test_a_day_in_another_zone_starts_at_its_own_midnight():
+    # Midnight Pacific is 08:00 UTC in December and 07:00 UTC in July
+    assert day_bounds("America/Los_Angeles", READ) == (
+        datetime.datetime(2026, 12, 9, 8, tzinfo=datetime.UTC),
+        datetime.datetime(2026, 12, 10, 8, tzinfo=datetime.UTC))
+    early = datetime.datetime(2026, 7, 1, 3, tzinfo=datetime.UTC)
+    assert day_bounds("America/Los_Angeles", early)[0] == datetime.datetime(2026, 6, 30, 7, tzinfo=datetime.UTC)
+    # The day the clocks go back is 25 hours long
+    fall = datetime.datetime(2026, 11, 1, 12, tzinfo=datetime.UTC)
+    start, end = day_bounds("America/Los_Angeles", fall)
+    assert end - start == datetime.timedelta(hours=25)

@@ -1,29 +1,36 @@
 """
-AI use for admins (KAN-439): how much AI WorkIt used, from the two tables
-that count it (queries/ai_usage.py), for the page at /admin/ai-usage.
+AI use for admins (KAN-439): how much AI WorkIt used, on which models, and
+what each model has left (queries/ai_usage.py), for the page at
+/admin/ai-usage.
 
 GET /admin/ai-usage  ?days=1..90 (default 14)
     The last `days` whole days (UTC), today included. Kept in memory for 10
     minutes per `days`, as /admin/scrape-health, so `read_at` says when it
-    was read.
-    `daily_pool`: the day's uses for every student together (AI_DAILY_POOL).
-    `features_kept`: the days the feature counts are kept (30); a longer
-    period's `feature_days` and feature uses cover those days only.
-    `features`: each AI feature (services/usage.py's Feature) with its cap
-    for each student, its share of the pool, and its uses today.
-    `feature_days`: per day and feature with a use, the uses (the pool row).
-    `model_route`: WorkIt Auto Apply's Model route: the Usage cap in tokens
-    a student a day, how many students (developers aside) reached it today,
-    and per day with a call the students' tokens, the developers' tokens
-    (DESKTOP_APP_DEVELOPERS, who have no cap) and the calls.
-    `accounts`: the 100 heaviest accounts of the period, most Model route
-    tokens first, then most feature uses: the account id, whether it is a
-    developer's, the tokens read and written, the calls and the feature uses.
+    was read. A call is one model asked once (services/ai_calls.py), so a
+    refusal and the next model's answer are two.
+    `upload`: Resume Upload's AI readings today against their share of the
+    daily pool, and a student's cap a day.
+    `mac_cap`: the tokens a student may use a day in the Mac app.
+    `days`: per UTC day and feature with a call, the calls.
+    `features`: per feature (null: a call that named none), its calls,
+    tokens read and written, what they would cost at MODEL_PRICES (null
+    when no model it used has a price) and the models it used.
+    `models`: per provider and model, the features that used it, its calls,
+    refusals and failures, tokens, cost, today's calls and refusals, when
+    it last refused, and `limits`: per limit, its unit (requests or tokens),
+    its window (day, minute, or null when the provider's is not known), the
+    limit, what is left, when it is full again (null once it is), when the
+    provider said so (`read_at`) and the source: `provider` (its headers)
+    or `settings` (MODEL_LIMITS, for a provider that sends none).
+    `accounts`: the 100 accounts that used the most tokens: the account id,
+    whether it is a developer's (DESKTOP_APP_DEVELOPERS), its calls, tokens
+    and the feature it called most.
     Counts and account ids only: no email or name leaves it.
     Admins only (WORKIT_ADMINS, 403 to anyone else), as /admin/fill-health.
 """
 
 import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -37,48 +44,69 @@ from app.schemas.auth import AuthenticatedAccount
 router = APIRouter(tags=["ai-usage"])
 
 
-class FeatureToday(BaseModel):
-    feature: str
-    cap: int
-    pool: int
+class Upload(BaseModel):
     today: int
+    pool: int
+    cap: int
 
 
-class FeatureDay(BaseModel):
+class CallDay(BaseModel):
     day: str
-    feature: str
-    uses: int
-
-
-class RouteDay(BaseModel):
-    day: str
-    student_tokens: int
-    developer_tokens: int
+    feature: str | None
     calls: int
 
 
-class ModelRoute(BaseModel):
-    cap: int
-    at_cap_today: int
-    days: list[RouteDay]
+class FeatureUse(BaseModel):
+    feature: str | None
+    calls: int
+    input_tokens: int
+    output_tokens: int
+    cost: float | None
+    models: list[str]
+
+
+class Limit(BaseModel):
+    unit: Literal["requests", "tokens"]
+    per: str | None
+    limit: int
+    left: int
+    full_at: datetime.datetime | None
+    read_at: datetime.datetime | None
+    source: Literal["provider", "settings"]
+
+
+class ModelUse(BaseModel):
+    provider: str
+    model: str
+    features: list[str | None]
+    calls: int
+    refused: int
+    failed: int
+    input_tokens: int
+    output_tokens: int
+    cost: float | None
+    calls_today: int
+    refused_today: int
+    refused_at: datetime.datetime | None
+    limits: list[Limit]
 
 
 class AccountUse(BaseModel):
     account: str
     developer: bool
+    calls: int
     input_tokens: int
     output_tokens: int
-    calls: int
-    feature_uses: int
+    top_feature: str | None
 
 
 class AiUsage(BaseModel):
     read_at: datetime.datetime
-    daily_pool: int
-    features_kept: int
-    features: list[FeatureToday]
-    feature_days: list[FeatureDay]
-    model_route: ModelRoute
+    upload: Upload
+    mac_cap: int
+    days: list[CallDay]
+    features: list[FeatureUse]
+    models: list[ModelUse]
     accounts: list[AccountUse]
 
 

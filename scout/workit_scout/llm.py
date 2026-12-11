@@ -11,9 +11,10 @@ of this package.
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from dataclasses import dataclass
-from typing import Any, TypeVar
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from typing import Any, Literal, TypeVar
 
 from jsonschema import Draft202012Validator
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI, RateLimitError
@@ -76,6 +77,66 @@ class Answered:
 
     model: str | None = None
     spent: Spent = Spent()
+
+
+Outcome = Literal["answered", "refused", "failed"]
+
+
+@dataclass(frozen=True)
+class Try:
+    """
+    One endpoint asked once for a call, for a caller that records model use
+    (the API's AI Usage page, KAN-439): which model, for which feature, how
+    it went, what it cost and what its provider said about its limits.
+    `answered` is any reply, one that failed its schema or was cut off
+    included, since it cost tokens; `refused` is a 429, the provider's
+    limit; `failed` is anything else (a 5xx after its tries, a stall, no
+    connection, a request too large, a wrong key). A streamed reply
+    (`stream`) reports no tokens and no limits: its provider sends them
+    only at the end, or not at all.
+    """
+
+    endpoint: Endpoint
+    feature: str | None
+    outcome: Outcome
+    spent: Spent = Spent()
+    #: The provider's rate-limit headers, as it sent them, names in lower
+    #: case: Groq's `x-ratelimit-*` on every answer and `retry-after` on a
+    #: 429. Gemini's compatibility endpoint sends none.
+    limits: Mapping[str, str] = field(default_factory=dict)
+
+
+#: Told of every `Try`, in order, as the call goes. A failure in it is
+#: logged and never fails the call.
+Report = Callable[[Try], Awaitable[None]]
+
+
+def _limits(headers: Mapping[str, str]) -> dict[str, str]:
+    return {
+        name.lower(): value
+        for name, value in headers.items()
+        if name.lower().startswith("x-ratelimit-") or name.lower() == "retry-after"
+    }
+
+
+# The limits the answer being read carried. `_complete_schema` fills it, so
+# a test double that overrides that method keeps its two-value return; the
+# chain loop sets a fresh dict for each try and reads it after.
+_heard: ContextVar[dict[str, str] | None] = ContextVar("heard", default=None)
+
+
+def _hear(headers: Mapping[str, str]) -> None:
+    """Keeps an answer's rate-limit headers for the try's report."""
+    if (heard := _heard.get()) is not None:
+        heard.update(_limits(headers))
+
+
+def _outcome(exc: Exception) -> Outcome:
+    return "refused" if isinstance(exc, RateLimitError) else "failed"
+
+
+def _limits_of(exc: Exception) -> dict[str, str]:
+    return _limits(exc.response.headers) if isinstance(exc, APIStatusError) else {}
 
 
 class ScoutUnavailable(Exception):
@@ -195,7 +256,7 @@ class LLM:
     #: entry a try: two more tries, a second and then two seconds later.
     BUSY_PAUSES: tuple[float, ...] = (1.0, 2.0)
 
-    def __init__(self, endpoints: Sequence[Endpoint]):
+    def __init__(self, endpoints: Sequence[Endpoint], report: Report | None = None):
         if not endpoints:
             raise ValueError("The endpoint chain is empty.")
         # Building a client opens no connection, so all are made up front.
@@ -213,10 +274,29 @@ class LLM:
             )
             for endpoint in endpoints
         ]
+        self._report = report
 
     @classmethod
-    def from_settings(cls, s: ScoutSettings, size: Size | None = None) -> "LLM":
-        return cls(s.chain(size))
+    def from_settings(
+        cls, s: ScoutSettings, size: Size | None = None, report: Report | None = None
+    ) -> "LLM":
+        return cls(s.chain(size), report)
+
+    async def _tell(
+        self,
+        endpoint: Endpoint,
+        feature: str | None,
+        outcome: Outcome,
+        spent: Spent = Spent(),
+        limits: Mapping[str, str] | None = None,
+    ) -> None:
+        """Reports one try. Recording must never cost the student the call."""
+        if self._report is None:
+            return
+        try:
+            await self._report(Try(endpoint, feature, outcome, spent, dict(limits or {})))
+        except Exception:
+            logger.warning("Couldn't record a call to %s", endpoint.model, exc_info=True)
 
     async def _paused(self, endpoint: Endpoint, exc: Exception, tries: int) -> bool:
         """Whether to ask `endpoint` again after its `tries`th failure,
@@ -242,7 +322,7 @@ class LLM:
                     raise
 
     async def stream(
-        self, messages: Sequence[Message], *, identity: Identity
+        self, messages: Sequence[Message], *, identity: Identity, feature: str | None = None
     ) -> AsyncIterator[str]:
         messages = _deidentified(messages, identity)
         failure = OFFLINE
@@ -255,6 +335,7 @@ class LLM:
                     async for delta in self._complete(client, endpoint, messages):
                         started = True
                         yield delta
+                    await self._tell(endpoint, feature, "answered")
                     return
                 except (APIConnectionError, APIStatusError) as exc:
                     # Before any text only: once some has reached the user,
@@ -262,6 +343,7 @@ class LLM:
                     if not started and await self._paused(endpoint, exc, tries):
                         continue
                     _log_failure(endpoint, exc)
+                    await self._tell(endpoint, feature, _outcome(exc), limits=_limits_of(exc))
                     if started:
                         raise ScoutUnavailable(CUT_OFF) from exc
                     if not _worth_another_try(exc):
@@ -279,6 +361,7 @@ class LLM:
         max_tokens: int | None = None,
         wait: float | None = None,
         answered: Answered | None = None,
+        feature: str | None = None,
     ) -> T:
         """
         One whole reply, not streamed, as JSON checked against `schema`. Nothing
@@ -290,11 +373,14 @@ class LLM:
         answered by then is given up and the next is asked, as at a 503.
         Unset, an endpoint is waited for as long as the client allows.
         `answered`, when given, is filled with the model that replied and the
-        reply's tokens, before the reply is checked.
+        reply's tokens, before the reply is checked. `feature` names what the
+        call is for in each `Try` reported.
         """
         messages = _deidentified(messages, identity)
         failure = OFFLINE
         for endpoint, client in self._endpoints:
+            heard: dict[str, str] = {}
+            hearing = _heard.set(heard)
             try:
                 # `wait` covers the tries after a 5xx too: it is the
                 # endpoint's whole time.
@@ -308,13 +394,21 @@ class LLM:
                 # A stalled provider is treated as a down one: the next may
                 # answer at once, and the caller is waiting on the reply.
                 _log_failure(endpoint, exc)
+                await self._tell(endpoint, feature, "failed")
                 continue
             except (APIConnectionError, APIStatusError) as exc:
                 _log_failure(endpoint, exc)
+                await self._tell(endpoint, feature, _outcome(exc), limits=_limits_of(exc))
                 if not _worth_another_try(exc):
                     raise ScoutUnavailable(OFFLINE) from exc
                 failure = _user_message(exc)
                 continue
+            except ReplyCutOff as cut:
+                await self._tell(endpoint, feature, "answered", cut.spent, heard)
+                raise
+            finally:
+                _heard.reset(hearing)
+            await self._tell(endpoint, feature, "answered", spent, heard)
             if answered is not None:
                 answered.model, answered.spent = endpoint.model, spent
             try:
@@ -330,6 +424,7 @@ class LLM:
         schema: dict[str, Any],
         *,
         identity: Identity,
+        feature: str | None = None,
     ) -> tuple[Any, Spent]:
         """
         `complete_json` for a caller whose schema is JSON Schema data, not a
@@ -356,16 +451,20 @@ class LLM:
         failure = OFFLINE
         spent = Spent()
         for endpoint, client in self._endpoints:
+            heard: dict[str, str] = {}
+            hearing = _heard.set(heard)
             try:
                 text, used = await self._again(
                     endpoint, self._complete_schema, client, endpoint, messages, "answer", schema
                 )
             except ReplyCutOff as cut:
+                await self._tell(endpoint, feature, "answered", cut.spent, heard)
                 spent += cut.spent
                 failure = INVALID
                 continue
             except (APIConnectionError, APIStatusError) as exc:
                 _log_failure(endpoint, exc)
+                await self._tell(endpoint, feature, _outcome(exc), limits=_limits_of(exc))
                 if _worth_another_try(exc):
                     failure = _user_message(exc)
                 elif isinstance(exc, APIStatusError) and exc.status_code in (400, 422):
@@ -373,6 +472,9 @@ class LLM:
                 else:
                     raise _with(ScoutUnavailable(OFFLINE), spent) from exc
                 continue
+            finally:
+                _heard.reset(hearing)
+            await self._tell(endpoint, feature, "answered", used, heard)
             spent += used
             try:
                 answer = json.loads(mask.put_back(text, _in_json_string))
@@ -419,7 +521,8 @@ class LLM:
         limit = {"max_tokens": max_tokens} if max_tokens else {}
         # Not strict: providers disagree on which schemas strict mode accepts,
         # and the caller's check is what decides anyway.
-        response = await client.chat.completions.create(
+        # The raw response, for its rate-limit headers (`_hear`).
+        raw = await client.chat.completions.with_raw_response.create(
             model=endpoint.model,
             messages=list(messages),
             response_format={
@@ -429,6 +532,8 @@ class LLM:
             **_effort(endpoint),
             **limit,
         )
+        _hear(raw.headers)
+        response = raw.parse()
         choice = response.choices[0]
         if choice.finish_reason == "length":
             _log_failure(endpoint, ReplyCutOff(TOO_LONG))

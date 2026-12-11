@@ -3,64 +3,102 @@ import { test } from "node:test";
 
 import {
   type AiUsage,
-  busiestPool,
+  callsByDay,
   compact,
-  type FeatureToday,
+  featureKeys,
   featureName,
+  featureRows,
+  type Limit,
+  limitOf,
+  limitWords,
   listed,
-  perFeature,
-  periodTotals,
-  poolShare,
-  reachableOnly,
+  type ModelUse,
+  providerName,
   statusOf,
-  tokensByDay,
-  usesByDay,
+  totals,
 } from "./ai-usage.ts";
 
-const feature = (over: Partial<FeatureToday> = {}): FeatureToday => ({
-  feature: "tailor",
-  cap: 2,
-  pool: 400,
-  today: 0,
+const limit = (over: Partial<Limit> = {}): Limit => ({
+  unit: "requests",
+  per: "day",
+  limit: 1000,
+  left: 900,
+  full_at: "2026-12-10T08:00:00Z",
+  read_at: "2026-12-09T15:00:00Z",
+  source: "provider",
+  ...over,
+});
+
+const model = (over: Partial<ModelUse> = {}): ModelUse => ({
+  provider: "api.groq.com",
+  model: "openai/gpt-oss-120b",
+  features: ["tailor"],
+  calls: 40,
+  refused: 0,
+  failed: 0,
+  input_tokens: 30_000,
+  output_tokens: 9000,
+  cost: 0.01,
+  calls_today: 4,
+  refused_today: 0,
+  refused_at: null,
+  limits: [limit()],
   ...over,
 });
 
 const usage = (over: Partial<AiUsage> = {}): AiUsage => ({
   read_at: "2026-12-09T15:00:00Z",
-  daily_pool: 1000,
-  features_kept: 30,
+  upload: { today: 9, pool: 100, cap: 1 },
+  mac_cap: 80_000,
+  days: [
+    { day: "2026-12-08", feature: "tailor", calls: 30 },
+    { day: "2026-12-09", feature: "tailor", calls: 10 },
+    { day: "2026-12-09", feature: "parsing", calls: 9 },
+    { day: "2026-12-09", feature: null, calls: 2 },
+  ],
   features: [
-    feature({ feature: "scout", cap: 3, pool: 200, today: 12 }),
-    feature({ feature: "intake", cap: 15, pool: 300, today: 40 }),
-    feature({ feature: "tailor", cap: 2, pool: 400, today: 84 }),
-    feature({ feature: "parsing", cap: 1, pool: 100, today: 9 }),
-    feature({ feature: "assistant", cap: 10, pool: 100, today: 0 }),
+    {
+      feature: "tailor",
+      calls: 40,
+      input_tokens: 30_000,
+      output_tokens: 9000,
+      cost: 0.01,
+      models: ["openai/gpt-oss-120b"],
+    },
+    {
+      feature: "parsing",
+      calls: 9,
+      input_tokens: 20_000,
+      output_tokens: 4000,
+      cost: null,
+      models: ["gemini-3.5-flash-lite"],
+    },
+    { feature: null, calls: 2, input_tokens: 100, output_tokens: 10, cost: 0.002, models: [] },
   ],
-  feature_days: [
-    { day: "2026-12-08", feature: "tailor", uses: 70 },
-    { day: "2026-12-09", feature: "intake", uses: 40 },
-    { day: "2026-12-09", feature: "tailor", uses: 84 },
-  ],
-  model_route: {
-    cap: 80_000,
-    at_cap_today: 0,
-    days: [{ day: "2026-12-09", student_tokens: 120_000, developer_tokens: 900_000, calls: 61 }],
-  },
+  models: [model()],
   accounts: [],
   ...over,
 });
 
-test("a feature's name is the glossary's, and an unknown one shows as its key", () => {
-  assert.equal(featureName("tailor"), "Job Posting Keywords");
+test("a feature's name, a call that named none, and one the page does not know", () => {
   assert.equal(featureName("parsing"), "Resume Upload");
+  assert.equal(featureName("tailor"), "Tailor");
+  assert.equal(featureName("keywords"), "Job Posting Keywords");
+  assert.equal(featureName(null), "Other");
   assert.equal(featureName("summaries"), "summaries");
+});
+
+test("a provider is named by its host, and an unknown one shows its host", () => {
+  assert.equal(providerName("api.groq.com"), "Groq");
+  assert.equal(providerName("generativelanguage.googleapis.com"), "Google Gemini");
+  assert.equal(providerName("api.example.com"), "api.example.com");
 });
 
 test("names read as a sentence", () => {
   assert.equal(listed([]), "");
-  assert.equal(listed(["Scout"]), "Scout");
-  assert.equal(listed(["Scout", "Intake"]), "Scout and Intake");
-  assert.equal(listed(["Scout", "Intake", "Keyword Match"]), "Scout, Intake and Keyword Match");
+  assert.equal(listed(["A"]), "A");
+  assert.equal(listed(["A", "B"]), "A and B");
+  assert.equal(listed(["A", "B", "C"]), "A, B and C");
 });
 
 test("large counts are short", () => {
@@ -69,158 +107,107 @@ test("large counts are short", () => {
   assert.equal(compact(1_234_567), "1.2M");
 });
 
-test("a pool's share is its uses over its size, and a feature with no pool has none", () => {
-  assert.equal(poolShare(feature({ today: 84 })), 0.21);
-  assert.equal(poolShare(feature({ pool: 0, today: 5 })), 0);
+test("the period's sums, and a cost only from the features that have one", () => {
+  assert.deepEqual(totals(usage()), { calls: 51, tokens: 63_110, cost: 0.012 });
+  const unpriced = usage().features.map((f) => ({ ...f, cost: null }));
+  assert.equal(totals(usage({ features: unpriced })).cost, null);
 });
 
-test("the busiest pool is the most used share, not the most uses", () => {
-  // Intake's 40 of 300 is 13%; Resume Upload's 9 of 100 is 9%; Job Posting Keywords' 84 of 400 is 21%
-  assert.equal(busiestPool(usage().features)?.feature, "tailor");
+test("the four features always show, then others by calls, a call that named none last", () => {
+  const scout = { ...usage().features[0], feature: "scout", calls: 3 };
+  const intake = { ...usage().features[0], feature: "intake", calls: 7 };
+  const keys = featureKeys(usage({ features: [...usage().features, scout, intake] }));
+  assert.deepEqual(keys, ["parsing", "tailor", "keywords", "mac", "intake", "scout", "other"]);
+  assert.deepEqual(featureKeys(usage({ features: [] })), ["parsing", "tailor", "keywords", "mac"]);
+});
+
+test("a feature with no calls is a row of zeros", () => {
+  const rows = featureRows(usage());
+  assert.deepEqual(
+    rows.map((r) => [r.key, r.calls]),
+    [
+      ["parsing", 9],
+      ["tailor", 40],
+      ["keywords", 0],
+      ["mac", 0],
+      ["other", 2],
+    ],
+  );
+  assert.equal(rows[2].cost, null);
+});
+
+test("each day's calls line up with the chart's series", () => {
+  const keys = ["parsing", "tailor", "other"];
+  assert.deepEqual(callsByDay(usage().days, keys), {
+    "2026-12-08": [0, 30, 0],
+    "2026-12-09": [9, 10, 2],
+  });
+});
+
+test("a feature's limit for one student comes from the answer", () => {
+  assert.equal(limitOf("parsing", usage()), "1 a day");
+  assert.equal(limitOf("mac", usage()), "80,000 tokens a day");
+  assert.equal(limitOf("tailor", usage()), "None");
+});
+
+test("a limit in words", () => {
+  assert.equal(limitWords(limit({ left: 986 })), "986 of 1,000 requests a day");
   assert.equal(
-    busiestPool([feature({ today: 100 }), feature({ feature: "parsing", pool: 100, today: 60 })])
-      ?.feature,
-    "parsing",
+    limitWords(limit({ unit: "tokens", per: "minute", limit: 8000, left: 7000 })),
+    "7,000 of 8,000 tokens a minute",
   );
-  assert.equal(busiestPool([feature(), feature({ feature: "scout" })]), null);
+  assert.equal(limitWords(limit({ per: null, limit: 60, left: 59 })), "59 of 60 requests");
 });
 
-test("the period's sums", () => {
-  assert.deepEqual(periodTotals(usage()), {
-    uses: 194,
-    studentTokens: 120_000,
-    developerTokens: 900_000,
-    calls: 61,
+test("no call and no reading in the period is no status", () => {
+  const quiet = usage({
+    days: [],
+    features: [],
+    models: [],
+    upload: { today: 0, pool: 100, cap: 1 },
   });
+  assert.equal(statusOf(quiet).level, "none");
 });
 
-test("each feature's uses and busiest day", () => {
-  const by = perFeature(usage().feature_days);
-  assert.deepEqual(by.get("tailor"), { uses: 154, busiest: { day: "2026-12-09", uses: 84 } });
-  assert.deepEqual(by.get("intake"), { uses: 40, busiest: { day: "2026-12-09", uses: 40 } });
-  assert.equal(by.has("scout"), false);
-});
-
-test("each day's uses, as a total and by feature, most first", () => {
-  const { totals, features } = usesByDay(usage().feature_days);
-  assert.deepEqual(totals.get("2026-12-09"), [124]);
-  assert.deepEqual(totals.get("2026-12-08"), [70]);
-  assert.deepEqual(features.get("2026-12-09"), [
-    { feature: "tailor", uses: 84 },
-    { feature: "intake", uses: 40 },
-  ]);
-});
-
-test("each day's tokens keep the students' apart from the developers'", () => {
-  assert.deepEqual(tokensByDay(usage().model_route.days).get("2026-12-09"), [120_000, 900_000]);
-});
-
-test("a period with no use has nothing to judge", () => {
-  const empty = usage({
-    feature_days: [],
-    model_route: { cap: 80_000, at_cap_today: 0, days: [] },
-  });
-  assert.equal(statusOf(empty).level, "none");
-});
-
-test("a developer's tokens alone are still use", () => {
-  const developersOnly = usage({
-    feature_days: [],
-    model_route: {
-      cap: 80_000,
-      at_cap_today: 0,
-      days: [{ day: "2026-12-09", student_tokens: 0, developer_tokens: 5_000, calls: 2 }],
-    },
-  });
-  assert.equal(statusOf(developersOnly).level, "green");
-});
-
-test("every pool with room is green", () => {
-  assert.deepEqual(statusOf(usage()), {
-    level: "green",
-    title: "Healthy",
-    reason: "Every pool has room today.",
-  });
-});
-
-test("a used-up pool is red and names the feature", () => {
-  const status = statusOf(
-    usage({
-      features: [
-        feature({ today: 400 }),
-        feature({ feature: "parsing", pool: 100, today: 101 }),
-        feature({ feature: "scout", pool: 200, today: 190 }),
-      ],
-    }),
-  );
+test("a used-up upload pool is red", () => {
+  const status = statusOf(usage({ upload: { today: 100, pool: 100, cap: 1 } }));
   assert.equal(status.level, "red");
-  assert.equal(
-    status.reason,
-    "No student can use Job Posting Keywords and Resume Upload until midnight UTC.",
-  );
+  assert.match(status.reason, /rule-based parser/);
 });
 
-test("a feature with no pool is never used up", () => {
-  assert.equal(statusOf(usage({ features: [feature({ pool: 0, today: 0 })] })).level, "green");
-});
+test("a pool at 80%, a low daily limit or a refusal today is amber", () => {
+  assert.equal(statusOf(usage({ upload: { today: 80, pool: 100, cap: 1 } })).level, "amber");
 
-test("a pool at 80% or more is amber", () => {
-  const one = statusOf(usage({ features: [feature({ today: 336 })] }));
-  assert.equal(one.level, "amber");
-  assert.equal(one.reason, "Job Posting Keywords has used 84% of its pool today.");
+  const low = statusOf(usage({ models: [model({ limits: [limit({ left: 150 })] })] }));
+  assert.equal(low.level, "amber");
+  assert.equal(low.reason, "openai/gpt-oss-120b has 150 of 1,000 requests a day left.");
+
+  const refused = statusOf(usage({ models: [model({ refused_today: 3 })] }));
+  assert.equal(refused.reason, "Groq refused 3 calls to openai/gpt-oss-120b today.");
+
   const two = statusOf(
     usage({
-      features: [feature({ today: 320 }), feature({ feature: "intake", pool: 300, today: 299 })],
+      models: [
+        model({ refused_today: 1 }),
+        model({ model: "gemini-3.5-flash-lite", refused_today: 2 }),
+      ],
     }),
   );
   assert.equal(
     two.reason,
-    "Job Posting Keywords and Intake have used 80% or more of their pools today.",
-  );
-  assert.equal(statusOf(usage({ features: [feature({ today: 319 })] })).level, "green");
-});
-
-test("a student at the Mac App AI cap is amber, said with the pools'", () => {
-  const route = { ...usage().model_route, at_cap_today: 2 };
-  const status = statusOf(usage({ model_route: route, features: [feature({ today: 336 })] }));
-  assert.equal(status.level, "amber");
-  assert.equal(
-    status.reason,
-    "Job Posting Keywords has used 84% of its pool today. 2 students reached the Mac App AI cap today.",
-  );
-  const one = statusOf(usage({ model_route: { ...route, at_cap_today: 1 } }));
-  assert.equal(one.reason, "1 student reached the Mac App AI cap today.");
-});
-
-const HIDDEN = { scout: false, intake: false, tailor: false, parsing: true, assistant: false };
-
-test("the page keeps only the features a student can reach, today and by day", () => {
-  const cut = reachableOnly(
-    usage({
-      feature_days: [
-        { day: "2026-12-09", feature: "intake", uses: 40 },
-        { day: "2026-12-09", feature: "parsing", uses: 9 },
-      ],
-    }),
-    HIDDEN,
-  );
-  assert.deepEqual(
-    cut.features.map((f) => f.feature),
-    ["parsing"],
-  );
-  assert.deepEqual(cut.feature_days, [{ day: "2026-12-09", feature: "parsing", uses: 9 }]);
-});
-
-test("a feature the page does not know yet stays", () => {
-  const cut = reachableOnly(usage({ features: [feature({ feature: "summaries" })] }), HIDDEN);
-  assert.deepEqual(
-    cut.features.map((f) => f.feature),
-    ["summaries"],
+    "Providers refused calls to openai/gpt-oss-120b and gemini-3.5-flash-lite today.",
   );
 });
 
-test("a hidden feature's used-up pool never turns the page red", () => {
-  const full = usage({ features: [feature({ feature: "intake", pool: 300, today: 300 })] });
-  assert.equal(statusOf(full).level, "red");
-  assert.equal(statusOf(reachableOnly(full, HIDDEN)).level, "green");
+test("a minute's limit running low is not a status: it is full again within the minute", () => {
+  const minute = limit({ unit: "tokens", per: "minute", limit: 8000, left: 100 });
+  assert.equal(statusOf(usage({ models: [model({ limits: [minute] })] })).level, "green");
+});
+
+test("room everywhere is green", () => {
+  assert.deepEqual(statusOf(usage()), {
+    level: "green",
+    title: "Healthy",
+    reason: "Every limit has room today.",
+  });
 });

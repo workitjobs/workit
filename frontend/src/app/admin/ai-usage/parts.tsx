@@ -1,78 +1,76 @@
-import {
-  ChatCircleTextIcon,
-  ChatsIcon,
-  ClockCounterClockwiseIcon,
-  CoinsIcon,
-  GaugeIcon,
-  HandPalmIcon,
-  ListMagnifyingGlassIcon,
-  MagicWandIcon,
-  QuestionIcon,
-  UserIcon,
-  UsersThreeIcon,
-} from "@phosphor-icons/react/ssr";
+import { CoinsIcon, CurrencyDollarIcon, FileArrowUpIcon } from "@phosphor-icons/react/ssr";
 import type { ComponentType } from "react";
 
 import { SparkleIcon } from "@/components/icons";
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/shadcn/table";
+import { Badge } from "@/components/ui/badge";
+import { TEXT } from "@/components/ui/text-roles";
+import {
   type AiUsage,
-  busiestPool,
   compact,
-  featureName,
-  NEAR,
-  perFeature,
-  periodTotals,
-  poolShare,
+  featureRows,
+  isLow,
+  keyOf,
+  type Limit,
+  leftShare,
+  limitOf,
+  type ModelUse,
+  providerName,
   type Status,
-  tokensByDay,
-  usesByDay,
+  totals,
 } from "@/lib/ai-usage";
 import { cn } from "@/lib/cn";
+import { dollars } from "@/lib/resume-reading";
 
-import { DayColumns, type Series } from "../day-columns";
-import { count } from "../format";
+import { count, when } from "../format";
+import { HelpTip } from "../help-tip";
 import { AI_USAGE_SECTIONS } from "../pages";
-import { Panel, TD, TH } from "../panel";
+import { Panel } from "../panel";
 import { Summary } from "../summary";
+import { AI_HELP, featureOf } from "./features";
 
 /**
- * The AI Usage page's cards (KAN-439), drawn as Resume Reading's are
- * (frontend/CLAUDE.md, Admin pages): the summary card first, then two
- * mirrored rows of a chart beside a card, then the accounts.
+ * The AI Usage page's cards (KAN-439), the layout the user picked on
+ * 2026-12-09 from a preview on made-up numbers: the summary card, then
+ * (in ./view.tsx) the calls per day, the features, the models and the
+ * accounts, each the page's width.
  *
- * Colour says a state, never a series alone: a pool's bar is grey with room,
- * amber from 80% and red when used up (no student can use the feature), and
- * the developers' tokens are grey, since they are by design (no cap).
+ * The tables draw with the Tracker's header and cell type (applications/
+ * list.tsx) on the site's own table parts, as the Accounts table does, and
+ * scroll inside their card on a narrow screen (`min-w-280`) rather than
+ * crush their columns. Only the cards and the summary's numbers have a
+ * "?": a column's own name says what it holds (the user's call).
  */
 
-type Glyph = ComponentType<{
-  size?: number;
-  className?: string;
-  weight?: "fill" | "regular";
-  "aria-hidden"?: boolean;
-}>;
+const TH = cn("px-4", TEXT.columnHeader);
+const TD = cn("px-4 py-3", TEXT.tableCell);
+const NUMBER = cn(TD, "text-right tabular-nums");
 
-/** One glyph per feature, so the lists scan by shape. */
-const FEATURE_ICON: Record<string, Glyph> = {
-  scout: ChatCircleTextIcon,
-  intake: ChatsIcon,
-  tailor: ListMagnifyingGlassIcon,
-  parsing: SparkleIcon,
-  assistant: MagicWandIcon,
-};
+/** A header cell, right-aligned for a number column. */
+function Head({ label, numeric }: { label: string; numeric?: boolean }) {
+  return <TableHead className={cn(TH, numeric && "text-right")}>{label}</TableHead>;
+}
 
-const iconOf = (feature: string) => FEATURE_ICON[feature] ?? QuestionIcon;
+/** A feature's icon in its colour, the key to its bars in the chart. */
+function Mark({ Icon, color }: { Icon: ComponentType<{ className?: string }>; color: string }) {
+  return (
+    <span className="inline-flex shrink-0" style={{ color }}>
+      <Icon className="size-4" />
+    </span>
+  );
+}
 
-/**
- * The page's summary card: its answer, then the busiest pool first, since
- * whether students can still use AI today is what the page is opened for.
- * A period with no use draws the line alone, as Resume Reading's does.
- */
+/** The page's summary card: its answer, then the period's calls, tokens and cost, and today's Resume Upload pool. */
 export function Now({ status, usage }: { status: Status; usage: AiUsage }) {
-  const totals = periodTotals(usage);
-  const busiest = busiestPool(usage.features);
-  const share = busiest ? poolShare(busiest) : 0;
-  const atCap = usage.model_route.at_cap_today;
+  const sums = totals(usage);
+  const { upload } = usage;
   return (
     <Summary
       id={AI_USAGE_SECTIONS.status.id}
@@ -84,227 +82,210 @@ export function Now({ status, usage }: { status: Status; usage: AiUsage }) {
           ? undefined
           : [
               {
-                label: "Busiest Pool Today",
-                value: busiest ? `${Math.round(share * 100)}%` : "–",
-                unit: busiest ? featureName(busiest.feature) : undefined,
-                Icon: GaugeIcon,
-                // A used-up pool is the page's one failure: no student can use the feature.
-                danger: share >= 1,
+                label: "AI Calls",
+                value: count(sums.calls),
+                Icon: SparkleIcon,
+                help: AI_HELP.calls,
               },
-              { label: "Feature Uses", value: count(totals.uses), Icon: SparkleIcon },
               {
-                label: "Mac App AI",
-                value: compact(totals.studentTokens + totals.developerTokens),
-                unit: "tokens",
+                label: "Tokens",
+                value: compact(sums.tokens),
                 Icon: CoinsIcon,
+                help: AI_HELP.tokens,
               },
               {
-                label: "At the Cap Today",
-                value: count(atCap),
-                unit: atCap === 1 ? "student" : "students",
-                Icon: HandPalmIcon,
+                label: "Cost on a Paid Plan",
+                value: sums.cost === null ? "–" : dollars(sums.cost),
+                Icon: CurrencyDollarIcon,
+                help: AI_HELP.cost,
+              },
+              {
+                label: "Resume Upload Today",
+                value: count(upload.today),
+                unit: `of ${count(upload.pool)}`,
+                Icon: FileArrowUpIcon,
+                // A used-up pool is the page's one failure: no upload gets an AI reading.
+                danger: upload.pool > 0 && upload.today >= upload.pool,
+                help: AI_HELP.uploadToday,
               },
             ]
       }
-      facts={[
-        { label: "Daily Pool", value: `${count(usage.daily_pool)} uses`, Icon: UsersThreeIcon },
-        {
-          label: "Mac App AI Cap",
-          value: `${count(usage.model_route.cap)} tokens a student`,
-          Icon: UserIcon,
-        },
-        {
-          label: "Feature Uses Kept",
-          value: `${usage.features_kept} days`,
-          Icon: ClockCounterClockwiseIcon,
-        },
-      ]}
     />
   );
 }
 
-/** The feature cards' note: their days stop at the kept ones when the period is longer. */
-const keptNote = (usage: AiUsage, cut: boolean) =>
-  cut ? `Last ${usage.features_kept} days, in UTC` : undefined;
-
-/** One series: the card's title names it, so the chart draws no key. */
-const USES: readonly Series[] = [{ label: "Feature Uses", swatch: "bg-brand" }];
-
-/** Every feature's uses per day (UTC), one column a day; its tip names each feature's share. */
-export function UsesPerDay({
-  usage,
-  dates,
-  cut,
-  className,
-}: {
-  usage: AiUsage;
-  /** The days shown, YYYY-MM-DD, oldest first: the period, cut to the kept days. */
-  dates: string[];
-  /** Whether the period is longer than the days the counts are kept. */
-  cut: boolean;
-  className?: string;
-}) {
-  const { totals, features } = usesByDay(usage.feature_days);
-  const all = periodTotals(usage).uses;
+/** Every feature over the period, the four a student can use always and any other the period called. */
+export function Features({ usage }: { usage: AiUsage }) {
   return (
-    <DayColumns
-      section={AI_USAGE_SECTIONS.usesPerDay}
-      dates={dates}
-      series={USES}
-      values={totals}
-      says={(_, date) =>
-        (features.get(date) ?? [])
-          .map((f) => `${featureName(f.feature)} (${count(f.uses)})`)
-          .join(", ")
-      }
-      caption={`${count(all)} feature uses`}
-      note={keptNote(usage, cut)}
-      plotClassName="min-h-40"
-      className={className}
-    />
-  );
-}
-
-/**
- * Each feature's pool today: a glyph, the feature, its uses of its pool and
- * a bar for the share, drawn as Resume Reading's reasons are. The bar is
- * the pool, not the largest row: a pool's room is what an admin reads it
- * for.
- */
-export function Pools({ usage, className }: { usage: AiUsage; className?: string }) {
-  return (
-    <Panel section={AI_USAGE_SECTIONS.pools} className={className} bodyClassName="px-5 py-2">
-      <ul>
-        {usage.features.map((f) => {
-          const Icon = iconOf(f.feature);
-          const share = poolShare(f);
-          const full = f.pool > 0 && share >= 1;
-          return (
-            <li key={f.feature} className="border-border-subtle border-b py-2.5 last:border-b-0">
-              <div className="flex items-center gap-3">
-                <Icon
-                  size={18}
-                  aria-hidden
-                  // A class as well as `size`: the AI mark (SparkleIcon) takes no `size` and drew at 14px.
-                  className={cn("size-[18px] shrink-0", full ? "text-danger" : "text-ink-meta")}
-                />
-                <p className="text-body text-ink min-w-0 flex-1 font-medium">
-                  {featureName(f.feature)}
-                </p>
-                <p className="text-body text-ink-meta tabular-nums">
-                  <span className="text-ink">{count(f.today)}</span> of {count(f.pool)}
-                </p>
-              </div>
-              {/* Starts under the label: the glyph's 18px and the row's 12px gap. */}
-              <span className="bg-well mt-1.5 ml-[30px] block h-1 overflow-hidden rounded-full">
-                <span
-                  className={cn(
-                    "block h-full rounded-full",
-                    full ? "bg-danger" : share >= NEAR ? "bg-warning-fill" : "bg-ink-subtle",
+    <Panel section={AI_USAGE_SECTIONS.features} help={AI_HELP.features} bodyClassName="p-0">
+      <Table className="min-w-280 table-fixed">
+        <colgroup>
+          <col />
+          <col className="w-28" />
+          <col className="w-28" />
+          <col className="w-44" />
+          <col className="w-64" />
+          <col className="w-44" />
+        </colgroup>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <Head label="Feature" />
+            <Head label="Calls" numeric />
+            <Head label="Tokens" numeric />
+            <Head label="Cost on a Paid Plan" numeric />
+            <Head label="Models" />
+            <Head label="Limit" />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {featureRows(usage).map((row) => {
+            const f = featureOf(row.key);
+            return (
+              <TableRow key={row.key} className="border-border-subtle">
+                <TableCell className={TD}>
+                  <span className="flex items-center gap-2.5">
+                    <Mark Icon={f.Icon} color={f.color} />
+                    <span className="font-semibold">{f.name}</span>
+                    <HelpTip about={f.name} text={f.help} />
+                    {f.note && (
+                      <Badge variant="tag" tone="inert">
+                        {f.note}
+                      </Badge>
+                    )}
+                  </span>
+                </TableCell>
+                <TableCell className={NUMBER}>{count(row.calls)}</TableCell>
+                <TableCell className={NUMBER}>
+                  {compact(row.input_tokens + row.output_tokens)}
+                </TableCell>
+                <TableCell className={NUMBER}>
+                  {row.cost === null ? "–" : dollars(row.cost)}
+                </TableCell>
+                <TableCell className={cn(TD, "[overflow-wrap:anywhere] whitespace-normal")}>
+                  {row.models.length > 0 ? (
+                    row.models.join(", ")
+                  ) : (
+                    <span className="text-ink-meta">–</span>
                   )}
-                  style={{ width: `${Math.min(share, 1) * 100}%` }}
-                />
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+                </TableCell>
+                <TableCell className={TD}>{limitOf(row.key, usage)}</TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
     </Panel>
   );
 }
 
 /**
- * Each feature over the period: its uses, the most in one day (to hold
- * against its pool), and a student's cap. Today's pool is in Pools Today,
- * so it is not said again here.
+ * A model's limits now, one line each: what is left, and, for a limit by
+ * the day, when it is full again. A minute's limit says no time: it is full
+ * again within the minute. The number turns amber with a fifth or less of
+ * a day's limit left and red at none, as the status does (`isLow`).
  */
-export function Features({
-  usage,
-  cut,
-  className,
-}: {
-  usage: AiUsage;
-  cut: boolean;
-  className?: string;
-}) {
-  const by = perFeature(usage.feature_days);
-  const head = cn(TH, "text-right font-normal whitespace-nowrap");
-  const cell = cn(TD, "text-right tabular-nums");
-  const note = keptNote(usage, cut);
+function Limits({ limits }: { limits: Limit[] }) {
+  if (limits.length === 0) return <span className="text-ink-meta">Not known</span>;
+  const read = limits.find((l) => l.read_at)?.read_at;
   return (
-    <Panel
-      section={AI_USAGE_SECTIONS.features}
-      className={className}
-      bodyClassName="p-0"
-      action={note && <span className="text-note text-ink-meta">{note}</span>}
-    >
-      <div className="overflow-x-auto">
-        <table className="text-body w-full border-collapse text-left">
-          <thead>
-            <tr className="border-border-subtle border-b">
-              <th className={cn(TH, "font-normal")}>Feature</th>
-              <th className={head}>Uses</th>
-              <th className={head}>Peak</th>
-              <th className={head}>Cap</th>
-            </tr>
-          </thead>
-          <tbody>
-            {usage.features.map((f) => {
-              const used = by.get(f.feature);
-              return (
-                <tr
-                  key={f.feature}
-                  className="border-border-subtle text-ink border-b last:border-b-0"
-                >
-                  <td className={cn(TD, "font-medium whitespace-nowrap")}>
-                    {featureName(f.feature)}
-                  </td>
-                  <td className={cell}>{count(used?.uses ?? 0)}</td>
-                  <td className={cell}>{used ? count(used.busiest.uses) : "–"}</td>
-                  <td className={cell}>{count(f.cap)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-note text-ink-meta border-border-subtle border-t px-5 py-3">
-        Peak is the most uses in one day. Cap is the uses one student may make a day.
-      </p>
+    <div className="flex flex-col gap-1.5">
+      {limits.map((l) => (
+        <div key={`${l.unit}:${l.per}`}>
+          <p>
+            <span
+              className={cn(
+                "font-semibold tabular-nums",
+                isLow(l) ? (leftShare(l) === 0 ? "text-danger" : "text-warning") : "text-ink",
+              )}
+            >
+              {count(l.left)}
+            </span>{" "}
+            of {count(l.limit)} {l.unit}
+            {l.per && ` a ${l.per}`}
+          </p>
+          {l.full_at && l.per !== "minute" && (
+            <p className="text-note text-ink-meta">Full again {when(l.full_at)}</p>
+          )}
+        </div>
+      ))}
+      {read && <p className="text-note text-ink-meta">As of {when(read)}</p>}
+    </div>
+  );
+}
+
+/** Each model the period called: who serves it, what called it, and its limits now. */
+export function Models({ usage }: { usage: AiUsage }) {
+  return (
+    <Panel section={AI_USAGE_SECTIONS.models} help={AI_HELP.models} bodyClassName="p-0">
+      {usage.models.length === 0 ? (
+        <p className="text-body text-ink-muted p-5">No model was called in this period.</p>
+      ) : (
+        <Table className="min-w-280 table-fixed">
+          <colgroup>
+            <col />
+            <col className="w-60" />
+            <col className="w-24" />
+            <col className="w-24" />
+            <col className="w-72" />
+            <col className="w-36" />
+          </colgroup>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <Head label="Model" />
+              <Head label="Features" />
+              <Head label="Calls" numeric />
+              <Head label="Tokens" numeric />
+              <Head label="Limits Now" />
+              <Head label="Refused Today" numeric />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {usage.models.map((m) => (
+              <ModelRow key={`${m.provider}:${m.model}`} model={m} />
+            ))}
+          </TableBody>
+        </Table>
+      )}
     </Panel>
   );
 }
 
-/** Students' tokens in brand under the developers' in grey: a developer has no cap, by design. */
-const TOKENS: readonly Series[] = [
-  { label: "Students", swatch: "bg-brand" },
-  { label: "Developers", swatch: "bg-ink-subtle" },
-];
-
-/** WorkIt Auto Apply's Model route: tokens per day (UTC), the students' apart from the developers'. */
-export function TokensPerDay({
-  usage,
-  dates,
-  className,
-}: {
-  usage: AiUsage;
-  dates: string[];
-  className?: string;
-}) {
-  const { studentTokens, developerTokens } = periodTotals(usage);
-  const calls = new Map(usage.model_route.days.map((d) => [d.day, d.calls]));
+function ModelRow({ model: m }: { model: ModelUse }) {
+  const top = cn(TD, "align-top");
   return (
-    <DayColumns
-      section={AI_USAGE_SECTIONS.tokensPerDay}
-      dates={dates}
-      series={TOKENS}
-      values={tokensByDay(usage.model_route.days)}
-      says={([s, d], date) =>
-        `${count(s)} tokens by students, ${count(d)} by developers, ${count(calls.get(date) ?? 0)} calls`
-      }
-      caption={`${count(studentTokens)} tokens by students and ${count(developerTokens)} by developers`}
-      plotClassName="min-h-40"
-      className={className}
-    />
+    <TableRow className="border-border-subtle">
+      <TableCell className={cn(top, "[overflow-wrap:anywhere] whitespace-normal")}>
+        <p className="font-semibold">{m.model}</p>
+        <p className="text-note text-ink-meta">{providerName(m.provider)}</p>
+      </TableCell>
+      <TableCell className={cn(top, "whitespace-normal")}>
+        <ul className="flex flex-col gap-1">
+          {m.features.map((feature) => {
+            const f = featureOf(keyOf(feature));
+            return (
+              <li key={f.key} className="flex items-center gap-2">
+                <Mark Icon={f.Icon} color={f.color} />
+                {f.name}
+              </li>
+            );
+          })}
+        </ul>
+      </TableCell>
+      <TableCell className={cn(NUMBER, "align-top")}>{count(m.calls)}</TableCell>
+      <TableCell className={cn(NUMBER, "align-top")}>
+        {compact(m.input_tokens + m.output_tokens)}
+      </TableCell>
+      <TableCell className={cn(top, "whitespace-normal")}>
+        <Limits limits={m.limits} />
+      </TableCell>
+      <TableCell className={cn(NUMBER, "align-top")}>
+        <p className={cn(m.refused_today > 0 && "text-warning font-semibold")}>
+          {count(m.refused_today)}
+        </p>
+        {m.refused_today > 0 && m.refused_at && (
+          <p className="text-note text-ink-meta">Last {when(m.refused_at)}</p>
+        )}
+      </TableCell>
+    </TableRow>
   );
 }

@@ -5214,37 +5214,60 @@ holds the page (the read), `view.tsx` (the page drawn from one answer),
 never resume text. Each period is one read of the API (a median cannot be
 cut from a longer period's answer, as Scrape Health cuts its days).
 
-`/admin/ai-usage` (how much AI students and WorkIt Auto Apply used,
-KAN-439) is the same kind of page, from `GET /admin/ai-usage` under the
-same `WORKIT_ADMINS` gate (403 → the 404). Its question is whether students
-can still use AI today: red when a feature's daily pool is used up, amber
-when a pool is at 80% (`NEAR`) or a student reached the Mac App AI cap
-(the Model route's daily tokens), green otherwise (`statusOf` in `lib/ai-usage.ts`, its
-pure half with the feature names and the sums; `node --test`). Its read is
-`getAiUsage` in `fill-report-queries.ts`, and `ai-usage/` holds the page,
-`view.tsx`, `parts.tsx` and the client accounts table. **It shows only the
-features a student can reach** (`REACHABLE` and `reachableOnly`, 2026-12-09,
-the user's call): the API counts all five, but Scout, the Editor Assistant
-and Intake are behind Scout's switches (`components/scout/live.ts`, read
-there, so a feature comes back when its switch turns on) and Job Posting
-Keywords' route (the keyword match) has no caller on main, so four rows
-could only ever show 0. Today the feature cards hold Resume Upload alone.
-The status reads the same cut, so a hidden feature never turns the page
-red. **Each row is named for what a student does or what the AI makes**
-(`FEATURES`, the user's picks, 2026-12-09), since "AI Reading", "Keyword
-Match" and "Model Route Tokens" told an admin nothing: Resume Upload
-(it counts only the uploads the AI read, so an upload after the day's AI
-use, read by the rule-based parser alone, is not in it), Job Posting
-Keywords (one AI read of a posting serves every student; "keyword match"
-stays the glossary's name for the 12-of-18 count) and Mac App AI (the Model
-route's tokens; never "Auto Apply", which also means the Chrome extension,
-and that uses no AI). **At the Cap Today
-is not red**: a student at the cap is the cap working, not a failure. The
-API keeps feature uses 30 days and Model-route tokens 90, so in a longer
-period the two feature cards show the last 30 days and say so (`DayColumns`'
-`note`), and the accounts table names the cut. Developers' tokens are the
-grey series and a grey Developer label, since the cap never stops them.
-The account id cell is `admin/account-id.tsx`, shared with Resume Reading.
+`/admin/ai-usage` (every call WorkIt made to a model, KAN-439) is the
+same kind of page, from `GET /admin/ai-usage` under the same
+`WORKIT_ADMINS` gate (403 → the 404), which reads the API's AI call log
+(`backend/CLAUDE.md`, "AI use for admins"). Its question is whether there
+is AI left today: red when Resume Upload's AI readings are used up (every
+upload then gets the rule-based parser alone), amber when they are at 80%
+(`NEAR`), a model has a fifth or less of a day's limit left (`isLow`) or a
+provider refused a call today, green otherwise (`statusOf` in
+`lib/ai-usage.ts`, its pure half with the feature and provider names, the
+sums and the limit wording; `node --test`). Its read is `getAiUsage` in
+`fill-report-queries.ts`, and `ai-usage/` holds the page, `view.tsx` (the
+page drawn from one answer), `parts.tsx` (the summary, Features and Models
+cards), `calls-chart.tsx` and the client accounts table. Five blocks, each
+the page's width, in the order the user picked from a preview on made-up
+numbers (2026-12-09): the summary (AI Calls, Tokens, Cost on a Paid Plan,
+Resume Upload Today "of" its pool), AI Calls per Day by feature, Features,
+Models and Accounts. **A call is a try**: a model that refuses and the
+next model that answers are two calls, and the Calls help says so.
+- **Features always lists the four a student can meet**
+  (`KNOWN`: Resume Upload, Tailor, Job Posting Keywords, Mac App AI), with
+  a zero row for one no one called; a feature hidden on the website
+  (Scout, Intake, Editor Assistant) shows only when the period called it,
+  and a call with no feature is Other, last. `featureOf` in
+  `ai-usage/features.ts` gives any key a name, help, icon and colour, a
+  grey sparkle for a key it does not know, so a new backend feature shows
+  before the page learns its name. **The feature names are the user's
+  picks** (2026-12-09), since "AI Reading", "Keyword Match" and "Model
+  Route Tokens" told an admin nothing: Resume Upload, Job Posting Keywords
+  (one AI read of a posting serves every student; "keyword match" stays
+  the glossary's name for the 12-of-18 count) and Mac App AI (never "Auto
+  Apply", which also means the Chrome extension, and that uses no AI).
+  Each card is named in `features.ts` and `lib/ai-usage.ts`'s `NAMES`
+  together.
+- **Models lists each model the period called**, its provider by host
+  (`providerName`: Groq, Google Gemini, Ollama on This Computer), the
+  features that called it, its calls and tokens, its Limits Now (one line
+  each, "986 of 1,000 requests a day", the number amber at a fifth or less
+  and red at none, "Full again" a day's limit's reset, and "As of" the
+  time the provider said so) and Refused Today with the last refusal's
+  time. A model with no limit shows Not known: Gemini's come only from the
+  API's `MODEL_LIMITS`. A Groq limit is as of that model's last call, so
+  a quiet model's numbers are old, and the card's help says so.
+- **Only the cards and the summary's numbers have a "?"** (the user's
+  call, 2026-12-09): a column's name says what it holds, and a help line
+  that restates a title ("the AI calls per day") is cut. Each card's `?`
+  is `Panel`'s `help`; the chart's, `DayColumns`' `help`.
+- The account id cell is `admin/account-id.tsx`, shared with Resume
+  Reading; a developer gets a grey Developer label. A server page cannot
+  pass icon components to a client one, so `CallsChart` takes the feature
+  keys and looks each up with `featureOf` itself.
+- **The local preview** (`ai-usage/preview/`, kept out of git by
+  `.git/info/exclude`) draws the real `AiUsageView` from a made-up answer,
+  `?state=green|amber|red|empty`, so the page can be checked before the
+  migration is on the local database.
 
 **Resume Reading is the admin pages' newer look, from a design review
 (2026-11-27, the user's call), and the rules it left hold for any new admin

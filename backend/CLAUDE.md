@@ -779,32 +779,62 @@ Find files with a directory listing; these are the rules for where code goes.
   `tests/test_resume_reading_health.py`.
 - **AI use for admins** (KAN-439, `routers/ai_usage.py` over
   `queries/ai_usage.py`): `GET /admin/ai-usage?days=` (1 to 90, 14 by
-  default) behind `get_admin`, as `/admin/fill-health`. It reads two tables
-  that already count AI use, with no table or migration of its own:
-  `ai_usage_counters`' pool rows (the NULL account, every student's uses of
-  a feature on a day) for each feature's uses per day and today's against
-  its pool, and `model_usage` for WorkIt Auto Apply's Model route, tokens
-  and calls per day split into students and developers, and the students at
-  the daily token cap today. **A developer is matched as the retention purge
-  matches one** (`DESKTOP_APP_DEVELOPERS`, by lower-cased email or account
-  id): the cap never refuses them, so they never count as at the cap. **The
-  limits come from `services/usage.py`'s `limits`**, the same sum
-  `uses_left` enforces, never a copy. **The feature days stop at 30**
-  (`FEATURES_KEPT`, read from the `ai_usage_counters` rule in `RETENTION`):
-  a 90-day period answers 30 days of features and 90 of the Model route,
-  and the page says so. The 100 heaviest accounts (`ACCOUNTS`) go out by
-  id, tokens first, with their feature uses; **nothing of a student but the
-  account id leaves it**, and the test checks the answer for a name and an
-  email. The answer is kept 10 minutes per `days` (`KEEP_SECONDS`,
-  `forget()`), as every admin read since Scrape Health. **It answers all
-  five features; the page shows only those a student can reach**
-  (`REACHABLE` in `frontend/src/lib/ai-usage.ts`, read from the website's
-  switches), today the AI reading alone. **Not recorded, so
-  not shown:** the five features' tokens (their counters count uses), the
-  model that answered a Model-route call, Tailor runs (KAN-319 stopped
-  counting them; `tailor` is Keyword Match), the import's keyword
-  extraction and embeddings. Each needs a new table. Tests:
-  `tests/test_ai_usage_admin.py`.
+  default) behind `get_admin`, as `/admin/fill-health`. It answers the
+  period's calls per day by feature, each feature's and each model's calls,
+  tokens and cost (`MODEL_PRICES`, as Resume Reading), each model's limits
+  now, the 100 heaviest accounts (`ACCOUNTS`) and today's AI readings
+  against their pool (`ai_usage_counters`' `parsing` pool row, the one
+  feature limit a student meets today). **It reads the AI call log**
+  (`ai_calls` and `ai_model_limits`, migration `cbc1516aedd3`;
+  `app/models/CLAUDE.md`), which records every try at a model the API
+  makes:
+  - **Scout's `LLM` reports each try** (`../scout/CLAUDE.md`, "Each try is
+    reported"), and `services/models.py` hands it `services/ai_calls.py`'s
+    `record` for all three sizes, so **a call site only names its feature**
+    (`feature="tailor"` on `complete_json`, `complete_schema` or `stream`).
+    A new model feature names itself, or its calls show as Other on the
+    page; the names are the page's keys (`frontend/src/lib/ai-usage.ts`).
+    The feed import's and a company job's keyword passes go through
+    `keywords.read`, so they count as `keywords` with no account.
+  - **The account comes from `signed_in`**, a ContextVar that
+    `deps.get_current_account` sets, since a model call sits several calls
+    under its route and passing the account down would touch each layer. A
+    route that reads only the token (`get_signed_in_applicant_id`) or a
+    script records no account.
+  - **The recorder writes in a session of its own and never fails the
+    call**: a try comes in the middle of a route's transaction, which the
+    record must neither commit nor be rolled back with, and a write that
+    fails or takes past `WRITE_SECONDS` (3) is logged and dropped. So the
+    API deploys safely before the migration (its calls go uncounted), but
+    the page's read fails until the migration is applied: apply it first.
+  - **A call is a try**: a model that refuses and the next one in the chain
+    that answers are two calls, each on its own model's row, counted as
+    answered, refused (a 429, the provider's limit) or failed. Only an
+    answer has tokens.
+  - **Limits**: Groq sends `x-ratelimit-*` on every answer (requests a day,
+    tokens a minute, and when each is full again), kept as sent in
+    `ai_model_limits` with the time read; a limit whose reset time has
+    passed is full again (`from_headers`). Gemini sends none, so
+    `MODEL_LIMITS` (`Settings.daily_limits`, `../docs/secrets.md`) gives
+    its requests a day and the zone its day starts in, and the page counts
+    its calls since that zone's midnight from `ai_calls`, which is kept by
+    the hour for this (`day_bounds`, tested on both clock changes).
+    **Never write a limit into `MODEL_LIMITS` that AI Studio's page does
+    not show**: the page would say a model has room it lacks. A laptop or
+    an Apply checkout on the same key is not in WorkIt's count; Groq's own
+    numbers include it.
+  **A developer is matched as the retention purge matches one**
+  (`DESKTOP_APP_DEVELOPERS`, by lower-cased email or account id) and marked
+  on their account row. **Nothing of a student but the account id leaves
+  it**, and the test checks the answer for a name and an email. Every sum
+  is cast to `BigInteger` (`_sum`): Postgres sums a bigint as a numeric,
+  which reached `_cost` as a `Decimal` and failed against a float. The
+  answer is kept 10 minutes per `days` (`KEEP_SECONDS`, `forget()`), as
+  every admin read since Scrape Health. **Not recorded:** embeddings (no
+  chat model) and WorkIt Auto Apply's own calls from a Developer checkout
+  with `ask_model: claude`. The Model route's cap still counts in
+  `model_usage`; `ai_calls` only shows its calls as `mac`. Tests:
+  `tests/test_ai_usage_admin.py`, `tests/test_ai_calls.py`.
 - **The scraper's health for admins** (KAN-879, `routers/scrape_health.py`
   over `queries/scrape_health.py`): `GET /admin/scrape-health?days=`
   behind `get_admin`, as `/admin/fill-health`. It answers the enabled

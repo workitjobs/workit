@@ -85,6 +85,12 @@ RETENTION: tuple[Rule, ...] = (
     # parser's, the time and counts, no resume text. 90 days shows how often
     # the model fails (KAN-806); the account's delete cascades it sooner.
     Rule("resume_readings", "created_at", 90),
+    # The AI call log (KAN-439): each hour's model calls by feature, model
+    # and account, with their tokens, no prompt or reply. 90 days, as the
+    # reading log; the account's delete cascades its rows sooner.
+    # ai_model_limits has no rule on purpose: one row per model, the latest
+    # limits its provider sent, naming no account.
+    Rule("ai_calls", "hour", 90),
     # apply_reports (KAN-837, WorkIt Auto Apply's Send report) has no rule on
     # purpose: the privacy policy says a report is kept until its problem is
     # fixed, and the team then deletes it (DELETE /admin/apply-reports/{id}).
