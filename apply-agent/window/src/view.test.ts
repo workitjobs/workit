@@ -254,13 +254,13 @@ test("a question with no options is a box, pre-filled with the answer the form r
   assert.deepEqual(asking(source, []), { question: "When can you start?", form: "text", options: [], optional: false, planned: "June 2027" });
 });
 
-test("each kind of choice gets its own form: up to four buttons, a list beyond, boxes to tick, a file picker", () => {
+test("each kind of choice gets its own form: up to four buttons, a dropdown beyond, boxes to tick, a file picker", () => {
   const four = ["Yes", "No", "Maybe", "Later"];
   const six = ["LinkedIn", "Handshake", "A friend", "Career fair", "WorkIt", "Other"];
   const cases: [Shown["choices"], string, string[]][] = [
     [{ q: { kind: "single", options: four } }, "buttons", four],
     [{ q: { options: ["Yes", "No"] } }, "buttons", ["Yes", "No"]],
-    [{ q: { kind: "single", options: six } }, "list", six],
+    [{ q: { kind: "single", options: six } }, "dropdown", six],
     [{ q: { kind: "multi_select", options: ["NYC", "SF"] } }, "checks", ["NYC", "SF"]],
     [{ q: { kind: "file", options: [] } }, "file", []],
     [{ q: { kind: "single", options: [] } }, "text", []],
