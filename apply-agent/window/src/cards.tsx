@@ -341,7 +341,10 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
               Select an answer
             </option>
             {options.map((option) => (
-              <option key={option}>{option}</option>
+              // Its own value: with none, the browser gives the text with its spaces collapsed, which matches no option.
+              <option key={option} value={option}>
+                {option}
+              </option>
             ))}
           </Select>
         </div>
@@ -357,7 +360,7 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
           ))}
         </div>
       )}
-      {(form === "buttons" || form === "dropdown" ||form === "checks") && (
+      {(form === "buttons" || form === "dropdown" || form === "checks") && (
         <div className="mt-4 flex gap-2">
           {saveButton}
           {skip}
