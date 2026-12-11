@@ -1763,7 +1763,8 @@ for a student, not from `dashboard_page.py`.
 - **Questions.** A question to-do asks its job's questions one at a time;
   once one is answered the next shows at once, before Apply's next state
   drops the answered one. `asking` picks each question's form from
-  `choices`: up to four options as buttons, more as a list, a
+  `choices`: up to four options as buttons, more as a dropdown (KAN-1062: a
+  long list of buttons filled the card), a
   pick-all-that-apply as boxes to tick (sent joined by "; " in the form's
   order, `answerOf`, as today's window sends them), a file as a file
   picker (sent in `/answer`'s `file` field), else a box pre-filled with

@@ -701,9 +701,9 @@ export function queueNote(queue: Queued[] | Error | null): string {
   return queue?.length === 0 ? "Your Auto Apply queue on WorkIt is empty. Add jobs to it on WorkIt, or paste a job's link below." : "";
 }
 
-// How a question is answered on the card: buttons for a few options, a list beyond, boxes to tick for
+// How a question is answered on the card: buttons for a few options, a dropdown beyond, boxes to tick for
 // pick-all-that-apply, a file picker, or a box to type in.
-export type Form = "buttons" | "list" | "checks" | "file" | "text";
+export type Form = "buttons" | "dropdown" | "checks" | "file" | "text";
 
 export type Asked = { question: string; form: Form; options: string[]; optional: boolean; planned: string };
 
@@ -714,7 +714,7 @@ export function asking(source: Shown, done: string[]): Asked | undefined {
   const choice = source.choices?.[question];
   const options = choice?.kind === "file" ? [] : (choice?.options ?? []);
   const form: Form =
-    choice?.kind === "file" ? "file" : !options.length ? "text" : choice?.kind === "multi_select" ? "checks" : options.length > 4 ? "list" : "buttons";
+    choice?.kind === "file" ? "file" : !options.length ? "text" : choice?.kind === "multi_select" ? "checks" : options.length > 4 ? "dropdown" : "buttons";
   return { question, form, options, optional: source.required?.[question] === false, planned: source.planned?.[question] ?? "" };
 }
 

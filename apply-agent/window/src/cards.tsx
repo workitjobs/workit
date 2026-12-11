@@ -5,7 +5,7 @@ import { createContext, type ReactNode, type RefObject, use, useEffect, useRef, 
 import type { App, Bridge, Upload } from "./bridge.ts";
 import { Report } from "./report.tsx";
 import { said } from "./words.ts";
-import { Button, Logo, cx, pressed } from "./ui.tsx";
+import { Button, Logo, Select, cx, pressed } from "./ui.tsx";
 import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, AI_OFF, answerOf, asking, changes, checks, clip, fileIn, filledIn, openLabel, reuse, submitNotes, toCheck, wantedFields } from "./view.ts";
 
 // `look` opens a form's live view (live.tsx), in a window that has one: Fix here, over a form held for the student.
@@ -295,13 +295,13 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
   keys.current = { pick, save };
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      const key = pressed(e, options.length);
+      const key = pressed(e, form === "dropdown" ? 0 : options.length); // a dropdown shows no numbers to press
       if (key === "save") (e.preventDefault(), keys.current.save());
       else if (key && key !== "skip") keys.current.pick(options[key.pick]);
     };
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
-  }, [options]);
+  }, [options, form]);
   const skip = asked.optional && (
     <Button tone="quiet" size="lg" disabled={!!busy} onClick={() => send("", "skip")}>
       {busy === "skip" ? "Skipping…" : "Skip"}
@@ -334,14 +334,19 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
           ))}
         </div>
       )}
-      {form === "list" && (
-        <div className="mt-5 grid gap-1.5">
-          {options.map((option, i) => (
-            <Button key={option} aria-pressed={picks.includes(option)} disabled={!!busy} onClick={() => pick(option)} className={cx("h-10 justify-start", picks.includes(option) ? picked : pickClass)}>
-              {key(i)}
-              {option}
-            </Button>
-          ))}
+      {form === "dropdown" && (
+        <div className="mt-5 grid">
+          <Select aria-label={question} value={picks[0] ?? ""} disabled={!!busy} onChange={(e) => pick(e.target.value)} className="h-11 w-full text-body">
+            <option value="" disabled>
+              Select an answer
+            </option>
+            {options.map((option) => (
+              // Its own value: with none, the browser gives the text with its spaces collapsed, which matches no option.
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </Select>
         </div>
       )}
       {form === "checks" && (
@@ -355,7 +360,7 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
           ))}
         </div>
       )}
-      {(form === "buttons" || form === "list" || form === "checks") && (
+      {(form === "buttons" || form === "dropdown" || form === "checks") && (
         <div className="mt-4 flex gap-2">
           {saveButton}
           {skip}
