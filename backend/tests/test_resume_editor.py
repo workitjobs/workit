@@ -4,6 +4,7 @@ read and changed through the API on real Postgres, read back from the Word
 download (no Tectonic needed) or the render (skips without Tectonic).
 """
 
+import re
 import uuid
 
 import httpx
@@ -922,6 +923,19 @@ async def test_a_render_reads_no_database(student):
     assert res.status_code == 200, res.text
     assert _box(res.json()["render"], "title", intern)["text"] == "Engineering Intern"
     assert res.json()["render"]["template"] == "jakes"
+
+
+async def test_a_render_names_its_compile_time(student):
+    # Server-Timing (KAN-1061): the compile apart from the whole request,
+    # which /api/resume-edit passes on to the browser
+    _tectonic_or_skip()
+    client, me = student
+    await _fill_bank(client, me)
+    resume_id = await _generate(client, me)
+    intern = _entry(await _bank(client, me), "Software Intern")["id"]
+    res = await _render_line(client, me, resume_id, intern, "title", "Engineering Intern")
+    assert res.status_code == 200, res.text
+    assert re.fullmatch(r"compile;dur=\d+", res.headers["server-timing"])
 
 
 async def test_a_render_of_an_unknown_template_answers_422(student):

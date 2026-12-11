@@ -13,7 +13,10 @@ uses the `tectonic` on PATH. Until 2026-11-05 only Linux downloaded; a Mac
 needed `brew install tectonic` and Windows had no way at all, so every new
 Windows worktree showed "This Resume Isn't Loading Right Now". Warming
 compiles the fixed resume once with the network on, which fetches every
-package and font file it uses (~40 MB).
+package and font file it uses (~40 MB). Then it trims the bundle's index
+and font map to the files the cache holds (`trim`, KAN-1061), which every
+compile reads whole: run it again in an older checkout to get the faster
+compile.
 """
 
 import argparse
@@ -85,6 +88,56 @@ def install() -> None:
     binary.chmod(0o755)
 
 
+#: Read whole on every compile, though a compile can use only what the cache
+#: holds (renders run `--only-cached`): the bundle's index of every file it
+#: has (134,980 names, 5 MB; the cache holds 366) and xdvipdfmx's font map
+#: (38,046 fonts, 4.3 MB; the cache holds 6 font files). Reading them was
+#: about 40% of an edit's compile on a 1/4 CPU (KAN-1061, 2026-12-11).
+FONT_MAP = "pdftex.map"
+# The bundle's own two lines, which name no file a document reads
+INDEX_HEADER = ("SVNREV", "GITHASH")
+
+
+def untrim(cache: Path) -> None:
+    """Delete what trim() cut, so an online compile downloads it whole
+    again: a warm-up that needs a new file or font must find it listed."""
+    for index in cache.glob("bundles/data/*.index"):
+        (index.with_suffix("") / FONT_MAP).unlink(missing_ok=True)
+        index.unlink()
+
+
+def trim(cache: Path) -> None:
+    """Cut each bundle's index and font map to the lines for files the
+    cache holds. Lossless: a compile offline cannot read a file the cache
+    lacks, listed or not, so every page compiles to the same bytes (16 of
+    16 warm documents, 2026-12-11)."""
+    for index in cache.glob("bundles/data/*.index"):
+        files = index.with_suffix("")
+        held = {f.name for f in files.iterdir()}
+        # An index line is "<name> <offset> <length>"
+        listed = held | set(INDEX_HEADER)
+        lines = index.read_text(encoding="utf-8").splitlines()
+        _write_lines(index, [line for line in lines if line.rsplit(" ", 2)[0] in listed], "utf-8")
+        font_map = files / FONT_MAP
+        if not font_map.exists():
+            continue
+        # A font's line: its TFM name first, then the files it needs
+        # (`<cmsy10.pfb`, `<[8r.enc`). Kept when the cache holds its TFM or
+        # any file it names.
+        kept = []
+        for line in font_map.read_text(encoding="latin-1").splitlines():
+            words = line.split()
+            if words and (f"{words[0]}.tfm" in held or any(word.lstrip("<[") in held for word in words)):
+                kept.append(line)
+        _write_lines(font_map, kept, "latin-1")
+
+
+def _write_lines(path: Path, lines: list[str], encoding: str) -> None:
+    # "\n" on Windows too: text mode there would write "\r\n", which
+    # Tectonic's index reader was never checked against
+    path.write_text("".join(f"{line}\n" for line in lines), encoding=encoding, newline="\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="compile once, offline, from the cache")
@@ -93,8 +146,10 @@ def main(argv: list[str] | None = None) -> int:
     if not args.check:
         install()
         cache.mkdir(parents=True, exist_ok=True)
+        untrim(cache)
         for tex in warm_documents():
             compile_pdf(tex, cache=cache, offline=False)
+        trim(cache)
     for tex in warm_documents():
         compile_pdf(tex, cache=cache, offline=True)
     size = sum(f.stat().st_size for f in VENDOR.rglob("*") if f.is_file()) / 1e6

@@ -258,9 +258,16 @@ export async function setDefaultBuiltResume(resumeId: string): Promise<{ error: 
   return revalidatingResumes(call(`/${id(resumeId)}/default`, { method: "PUT" }));
 }
 
-/** The PDF, for the editor's preview and its Download PDF. Kept nowhere. */
-export async function renderResumePdf(resumeId: string): Promise<Result<RenderedPdf>> {
-  return call<RenderedPdf>(`/${id(resumeId)}/render`);
+/** The PDF, for the editor's preview and its Download PDF. Kept nowhere.
+ *  `bookmarks: false` for a page only the editor draws (its first page,
+ *  Tailor's review): one TeX pass and no PDF outline, which pdf.js never
+ *  shows (KAN-1061). A file the student keeps or opens in a PDF viewer
+ *  keeps the outline. */
+export async function renderResumePdf(
+  resumeId: string,
+  { bookmarks = true }: { bookmarks?: boolean } = {},
+): Promise<Result<RenderedPdf>> {
+  return call<RenderedPdf>(`/${id(resumeId)}/render${bookmarks ? "" : "?bookmarks=false"}`);
 }
 
 /** A file to save, base64, under the name it saves as. */
@@ -389,11 +396,17 @@ export async function renderEdit(
     | { changes: ChoicesUpdate }
     | { page: PageSettings },
   source?: ResumeCopy,
-): Promise<Result<EditRendered>> {
-  return call<EditRendered>(`/${id(resumeId)}/render`, {
-    method: "POST",
-    body: JSON.stringify({ ...edit, source }),
-  });
+): Promise<Result<EditRendered & { serverTiming?: string }>> {
+  return call(
+    `/${id(resumeId)}/render`,
+    { method: "POST", body: JSON.stringify({ ...edit, source }) },
+    // The API's compile time (KAN-1061), for /api/resume-edit to pass on as
+    // its own header: the browser never sees the API's
+    async (res) => ({
+      ...((await res.json()) as EditRendered),
+      serverTiming: res.headers.get("server-timing") ?? undefined,
+    }),
+  );
 }
 
 /** What a typed line's save wrote that the editor cannot know: a bullet's

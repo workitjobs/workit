@@ -197,7 +197,13 @@ Still open for step 1:
   more. Undo and Redo with kept PDFs still wait for any render ahead of
   them in the queue. `/health/db?timing=true` showed three bands the same
   day, about 12, 47 and 75 ms, against the 8 to 30 ms expected from ENAM, so
-  the three Containers may not be alike.
+  the three Containers may not be alike. **Now measurable** (KAN-1061):
+  each render answers `Server-Timing: compile;dur=<ms>`, which an edit's
+  request shows in the browser's Network panel. The same change trimmed
+  the two cache files every compile read whole (about 40% of its CPU:
+  0.9 s an edit in a container held to 1/4 CPU, from 1.5 s) and made the
+  editor's first page one TeX pass
+  (`backend/app/services/resume_render/CLAUDE.md`).
 
 ## Step 2, under consideration: edit in place on a page Typst draws
 
