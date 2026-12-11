@@ -4,14 +4,15 @@ PortFrames is the Apply window's frame source (dashboard.Frames) for plain Worke
 CdpFrames is for CDP ones. With Screen Recording permission, Apply films each Worker's own
 window with ScreenCaptureKit (apply.plain.window_capture, KAN-635): 30 frames a second at the
 screen's pixel scale, the extension only saying which window and tab are shown (`tile.shown`).
-Without it, each Worker's extension streams its shown tab as `tile.frame` events
-(captureVisibleTab, about 2 frames a second, only when the picture changed), and the tile says
+Without it, and off the Mac, each Worker's extension streams its shown tab as `tile.frame` events
+(its debugger's screencast, up to 20 frames a second at the tab's CSS size; captureVisibleTab, about 2, on a tab
+the debugger can't film; only when the picture changed), and on the Mac the tile says
 how to turn the permission on (`notice`). A filmed tile never stays blank (KAN-643): with no
 filmed frame within FIRST_FRAME s of `tile.start` (an extension too old to send `tile.shown`, a
 helper never aimed), or none for STALLED s after the extension said its picture moved, Apply
 stops filming it and the extension's frames show. Then it tries filming again after RETRY s, doubling up to
 RETRY_MOST (KAN-751): a page's title and the one macOS lists for its window may disagree for a while (a sign-in's
-redirects), and one such stretch must not keep the tile at 2 frames a second for the whole run. A try that fails
+redirects), and one such stretch must not keep the tile on the extension's frames for the whole run. A try that fails
 falls back again; the tile keeps its last frame meanwhile. An extension from before KAN-717 sends `tile.shown`
 with no tab title, and a window can't be filmed without one: its tile takes the extension's frames at once, with no
 retries, and says so (UNTITLED, KAN-764). A tile whose extension is older than Apply
@@ -52,6 +53,7 @@ SETTLE = 0.25  # s around a switch of the filmed window's tab whose frames go to
 KEPT = 1.0  # s of each tab's filmed frames kept, so a switch can take back the ones that showed the next tab
 RETRY = 5.0  # s after a filmed tile fell back to the extension's frames before Apply tries filming it again (KAN-751)
 RETRY_MOST = 60.0  # s: each failed try doubles the wait, up to this
+FAST_FOR = 3.0  # s a tile stays fast after the window last asked for it alone (the live view asks about once a second)
 
 
 class PortFrames:
@@ -78,7 +80,7 @@ class PortFrames:
         self._filmed: dict[int, dict[str, float]] = {}  # worker -> when filming began, its last frame, last tile.shown
         self._retry: dict[int, tuple[float, float]] = {}  # worker, fallen back -> (when to film again, the wait after)
         self._untitled: set[int] = set()  # Workers whose extension's `tile.shown` has no title: never filmed (KAN-764)
-        self._settings = settings  # tile.start's: interval ms, quality, maxWidth, maxHeight
+        self._settings = settings  # tile.start's: interval ms, quality, maxWidth, maxHeight, screencast
         self._frames: dict[int, tuple[bytes, int]] = {}  # worker -> (latest frame, its number)
         self._tabs: dict[int, int] = {}  # worker -> the tab its latest frame shows
         # (worker, tab) -> that tab's own frames, [(when, frame)], newest last, and its number: a tile showing one
@@ -92,6 +94,8 @@ class PortFrames:
         self._shown_at: dict[tuple[int, int], float] = {}
         self._gone: set[tuple[int, int]] = set()
         self._watched: dict[int, Connection] = {}
+        self._asked_at: dict[int, float] = {}  # worker -> when the window last asked for its tile alone (watching)
+        self._fast: dict[int, bool] = {}  # worker -> whether its last tile.start asked for the fast picture
         # (worker, tab) -> {mode, tab, frame} of the file input that tab's page asked for: a file picked on a tile goes
         # only to its own tab's (KAN-717), newest last
         self._choosers: dict[tuple[int, int | None], dict] = {}
@@ -124,6 +128,20 @@ class PortFrames:
     def notice(self, worker: int) -> str:
         """The tile's one line about how it is filmed: how to turn on Screen Recording, or ""."""
         return self._notes.get(worker, "")
+
+    def watching(self, worker: int) -> None:
+        """The student looks at Worker `worker`'s tile alone now (its live view): its picture comes at the screencast's
+        full rate for the next FAST_FOR s. Any other tile gets about 2 frames a second, which costs a filling form a
+        tenth of the data and half the CPU (measured 2026-12-09)."""
+        self._asked_at[worker] = time.monotonic()
+
+    def _wants_fast(self, worker: int) -> bool:
+        return time.monotonic() - self._asked_at.get(worker, float("-inf")) < FAST_FOR
+
+    def _start(self, worker: int, connection: Connection, native: bool) -> None:
+        fast = self._wants_fast(worker)
+        connection.call("tile.start", timeout=5, **{**self._settings, "native": native, "fast": fast})
+        self._fast[worker] = fast
 
     # --- dashboard.Frames
 
@@ -346,6 +364,8 @@ class PortFrames:
         if connection is self._watched.get(worker):
             if connection is not None and worker not in self._foreign:
                 self._refilm(worker, connection)
+                if self._wants_fast(worker) != self._fast.get(worker) and worker not in self._streams:  # a filmed tile's rate is its helper's
+                    self._start(worker, connection, False)
             return
         self._unfilm(worker)
         self._retry.pop(worker, None)
@@ -375,7 +395,7 @@ class PortFrames:
         native = self._film(worker, connection)
         if getattr(connection, "stale", False):
             self._notes[worker] = OUT_OF_DATE  # bridge logged it; the tile still shows the frames it can
-        connection.call("tile.start", timeout=5, **{**self._settings, "native": native})
+        self._start(worker, connection, native)
         self._watched[worker] = connection
 
     def _refilm(self, worker: int, connection: Connection) -> None:
@@ -388,21 +408,21 @@ class PortFrames:
                 if worker in self._untitled:  # no try could film it: none till a new Connection (KAN-764)
                     self._notes[worker] = UNTITLED
                     print(f"Plain Worker {worker + 1}'s tile: {why}; showing the extension's frames.", file=sys.stderr)
-                    connection.call("tile.start", timeout=5, **{**self._settings, "native": False})
+                    self._start(worker, connection, False)
                     return
                 wait = self._retry.get(worker, (0.0, RETRY))[1]
                 if worker not in self._retry and why != "the helper ended":
                     print(f"Plain Worker {worker + 1}'s tile: {why}; showing the extension's frames, "
                           f"filming again in {wait:.0f} s.", file=sys.stderr)
                 self._retry[worker] = (now + wait, min(wait * 2, RETRY_MOST))
-                connection.call("tile.start", timeout=5, **{**self._settings, "native": False})
+                self._start(worker, connection, False)
             elif worker in self._retry and self._filmed.get(worker, {}).get("frame"):
                 self._retry.pop(worker)
                 print(f"Plain Worker {worker + 1}'s tile: filmed again.", file=sys.stderr)
             return
         if worker in self._retry and now >= self._retry[worker][0]:
             if self._film(worker, connection):
-                connection.call("tile.start", timeout=5, **{**self._settings, "native": True})
+                self._start(worker, connection, True)
             else:  # can't be filmed now (its Chrome can't be told): the extension's frames, and a later try
                 wait = self._retry[worker][1]
                 self._retry[worker] = (now + wait, min(wait * 2, RETRY_MOST))
@@ -452,6 +472,10 @@ class EitherFrames:
 
     def wait(self, worker: int, after: int, timeout: float, tab: int | None = None) -> tuple[bytes | None, int]:
         return self._port.wait(worker, after, timeout, tab) if self._plain(worker) else self._cdp.wait(worker, after, timeout)
+
+    def watching(self, worker: int) -> None:
+        if self._plain(worker):
+            self._port.watching(worker)
 
     def input(self, worker: int, event: dict, tab: int | None = None) -> dict | None:
         return self._port.input(worker, event, tab) if self._plain(worker) else self._cdp.input(worker, event)

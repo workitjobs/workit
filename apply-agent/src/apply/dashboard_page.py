@@ -1098,13 +1098,13 @@ ACCOUNTS_TAB = '<button id="tab-accounts" role="tab">Accounts</button>'
 ACCOUNTS = r"""<div id="accounts" hidden><div class="inbox-wrap">
 <h2>Your accounts on job sites</h2>
 <div class="card chosen">
-<div class="q">Your password for new accounts</div>
+<div class="q">General job-site password</div>
 <p class="help" id="chosen-help"></p>
 <div class="actions"><input id="chosen-password" type="password" autocomplete="new-password"
- aria-label="Your password for new accounts"> <button class="primary" id="chosen-save">Save</button>
+ aria-label="General job-site password"> <button class="primary" id="chosen-save">Save</button>
 <span id="chosen-status" class="status"></span></div>
 </div>
-<p class="help">Apply made these accounts to apply for you. Each password is in your computer's keychain.</p>
+<p class="help">Apply made these accounts to apply for you. Each password is in one encrypted file on this computer, whose key is in your computer's keychain.</p>
 <div id="accounts-list"></div><span id="accounts-status" class="status"></span>
 </div></div>
 <script>
@@ -1134,17 +1134,19 @@ const copy = async (account, status) => {
     } else {
       await navigator.clipboard.writeText(await asked);
     }
-    say(status, `Copied the password for ${account.company || account.site}.`, true);
+    say(status, `Copied the password for ${account.company || account.site}. Its email is ${account.login}.`, true);
   } catch (err) {
     const refused = await asked.then(() => null, (why) => why);  // the server's no (no password) says why
     say(status, refused ? (refused.message || NOT_ANSWERING)
                         : "This window couldn't copy it: press Show password and copy it from there.", false);
   }
 };
-const toggle = async (site, shown, button, status) => {
+// A password shows with the email it signs in with: the two go together on the site's sign-in page.
+const toggle = async (account, shown, button, status) => {
   if (shown.textContent) { shown.textContent = ''; button.textContent = 'Show password'; return; }
   try {
-    shown.textContent = (await post('/accounts/show', {site})).password;
+    const password = (await post('/accounts/show', {site: account.site})).password;
+    shown.textContent = `Email: ${account.login} · Password: ${password}`;
     button.textContent = 'Hide password';
   } catch (err) { say(status, err.message || NOT_ANSWERING, false); }
 };
@@ -1162,13 +1164,15 @@ window.loadAccounts = async () => {
     if (!reply.ok) throw new Error();
     view = await reply.json();
   } catch (e) { $('accounts-status').textContent = NOT_ANSWERING; return; }
-  $('chosen-help').textContent = view.chosen
+  // Each new account gets a copy, so the help says to use it nowhere else (round 13 of KAN-1005's review).
+  $('chosen-help').textContent = (view.chosen
     ? `Apply uses it for each new account; accounts made before keep their own. To change it, type a new one: ${view.rule}.`
-    : `None yet, so Apply makes a random one for each account. Choose one: ${view.rule}.`;
+    : `None yet, so Apply makes no new account: it never makes up a password. Set one: ${view.rule}.`)
+    + " Use one you use nowhere else, not your email's: each new job-site account gets a copy.";
   $('accounts-list').replaceChildren(...(view.accounts.length ? view.accounts.map(a => {
     const status = make('span', {className: 'status'}), shown = make('code', {className: 'shown'});
     const show = make('button', {className: 'tonal', textContent: 'Show password'});
-    show.onclick = () => toggle(a.site, shown, show, status);
+    show.onclick = () => toggle(a, shown, show, status);
     return make('div', {className: 'card account'},
       make('div', {className: 'q', textContent: a.company || a.site}),
       make('div', {className: 'meta', textContent: `${a.site} · ${a.login} · made ${a.created}`}),

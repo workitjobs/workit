@@ -14,7 +14,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from apply.dashboard import Dashboard, jpeg_size
-from apply.plain import demo, window_capture
+from apply.plain import demo, tile, window_capture
 from apply.plain.bridge import PortTimeoutError
 from apply.plain.launcher import PlainWorkers, chrome_for_testing
 from apply.plain.page import PortPage
@@ -52,6 +52,13 @@ PAGES = {
     "/ticking": ("<!doctype html><h1 id=n style='font-size: 80px'>0</h1>"
                  "<script>let n = 0; const h = document.getElementById('n');"
                  "(function tick() { h.textContent = ++n; requestAnimationFrame(tick) })()</script>"),
+    # A page that paints once a second, as a clock or a session countdown does.
+    "/clock": ("<!doctype html><h1 id=n style='font-size: 80px'>0</h1>"
+               "<script>let n = 0; setInterval(() => { document.getElementById('n').textContent = ++n }, 1000)</script>"),
+    # A page that changes every frame for a second and then stays green: the last paint is the one that counts.
+    "/burst": ("<!doctype html><body style='margin: 0; background: rgb(220, 30, 30)'><script>function burst() { let n = 0;"
+               "(function tick() { document.body.style.background = ++n < 60 ? `rgb(${n * 4}, 30, 30)` : 'rgb(30, 200, 30)';"
+               "if (n < 60) requestAnimationFrame(tick) })() }</script>"),
 }
 
 FILMED = window_capture.mode() == "native" and window_capture.allowed()
@@ -102,7 +109,7 @@ def page(worker) -> PortPage:
 
 @pytest.fixture
 def frames(worker):
-    """The tile from the extension's frames (captureVisibleTab), as without Screen Recording."""
+    """The tile from the extension's frames (its screencast), as off the Mac and without Screen Recording."""
     with PortFrames(1, lambda k: worker.connection, capture="extension") as frames:
         yield frames
 
@@ -162,11 +169,15 @@ def test_a_covered_workers_tile_gets_live_frames_of_its_page(page, frames, site,
     # The Worker started with `open -g`: behind Lisul's front app, never activated, so its window is covered.
     page.goto(f"{site}/colour")
     first, seen = frames.wait(0, 0, 15)
+    while (after := frames.wait(0, seen, 1))[1] != seen:  # the screencast also shows the page before its first paint
+        first, seen = after
     behind = page.evaluate("() => [document.hasFocus(), document.visibilityState]")
     page.evaluate("() => { document.body.style.background = 'rgb(30, 30, 220)'; document.getElementById('h').textContent = 'Step 2' }")
     later, moved = frames.wait(0, seen, 10)
+    while (after := frames.wait(0, moved, 2))[1] != moved:  # the change's frames, and the one taken once it is quiet
+        later, moved = after
     # Frames come only when the picture changed: nothing new on an unchanged page.
-    time.sleep(1.5)
+    time.sleep(3)
     _, still = frames.wait(0, moved, 0)
 
     assert behind == [False, "visible"]  # not the front window, still painting
@@ -178,12 +189,88 @@ def test_a_covered_workers_tile_gets_live_frames_of_its_page(page, frames, site,
     assert red[0] > 150 and red[2] < 100 and blue[2] > 150 and blue[0] < 100  # the new blue, not a stale red
 
 
-def frames_a_second(frames, seconds: float = 3.0) -> float:
+def frames_a_second(frames, seconds: float = 3.0, watched: bool = False) -> float:
     start = frames.wait(0, 0, 0)[1]
     began = time.monotonic()
     while time.monotonic() - began < seconds:
+        if watched:
+            frames.watching(0)
         frames.wait(0, frames.wait(0, 0, 0)[1], 1)
     return (frames.wait(0, 0, 0)[1] - start) / (time.monotonic() - began)
+
+
+def watch(frames) -> bool:
+    """Ask for tile 0 alone, as the window's live view does; whether its Worker sends the fast picture yet."""
+    frames.watching(0)
+    return frames._fast.get(0, False)
+
+
+def test_the_extensions_tile_is_live_through_the_screencast_and_slow_without_it(page, worker, site):
+    # Fault: tile.js's streamLoop never starts the screencast (or its ack never goes), so every OS but the Mac
+    # shows captureVisibleTab's 2 frames a second. The second half is the fallback, still there for a tab the
+    # debugger can't film. And a tile no one watches comes at the slow rate: a second fault is a screencast that
+    # sends every form's picture at the full rate, watched or not (10 times the data, measured 2026-12-09).
+    page.goto(f"{site}/ticking")
+    with PortFrames(1, lambda k: worker.connection, capture="extension") as frames:
+        frames.wait(0, 0, 15)
+        unwatched = frames_a_second(frames)
+        assert until(lambda: watch(frames), True, 5) is True
+        rate = frames_a_second(frames, watched=True)
+        assert until(lambda: frames._fast.get(0), False, tile.FAST_FOR + 3) is False  # no one asks: slow again
+        after = frames_a_second(frames)
+        width = jpeg_size(frames.frame(0))[0]
+    with PortFrames(1, lambda k: worker.connection, capture="extension", screencast=False) as frames:
+        frames.wait(0, 0, 15)
+        slow = frames_a_second(frames)
+
+    assert 0 < unwatched <= 4, f"{unwatched:.1f} frames a second"  # 2, and the few Chrome had on their way at the start
+    assert rate >= 10, f"{rate:.1f} frames a second"
+    assert 0 < after <= 4, f"{after:.1f} frames a second"  # a tile opened once went back to the slow rate
+    assert abs(width - page.viewport_size["width"]) <= 1  # CSS size, as captureVisibleTab's frames
+    assert 0 < slow <= 2.5, f"{slow:.1f} frames a second"
+
+
+def test_a_tile_ends_on_the_pages_last_picture(page, frames, site, window):
+    # Fault: the screencast holds its acks while the page paints its last change, and Chrome sends no frame
+    # after it: the tile of a form that went still shows a picture from before it did. On a tile no one
+    # watches, whose acks wait longest (a watched one passed with the fault in, 2026-12-09).
+    page.goto(f"{site}/burst")
+    seen = frames.wait(0, 0, 15)[1]
+    page.evaluate("() => burst()")
+    last = frames.wait(0, seen, 10)[0]
+    while (after := frames.wait(0, seen, 2))[1] != seen:  # until no newer frame comes
+        last, seen = after
+    width, height = jpeg_size(last)
+
+    green = pixel(window, last, width // 2, height // 2)
+    assert green[1] > 150 and green[0] < 100, green
+
+
+def test_a_page_that_paints_now_and_then_gets_one_frame_a_paint(page, frames, site):
+    # Fault: the screenshot for a page's last picture is taken after every frame that quiet follows, not only after
+    # one whose ack waited (the only time Chrome drops a paint): a clock's page then costs one captureVisibleTab a
+    # paint with no end, and each paint's picture comes twice. The page's own 1 s clock: a timed scenario.
+    page.goto(f"{site}/clock")
+    frames.wait(0, 0, 15)
+    time.sleep(2)  # the page's first paints, which come close together
+
+    rate = frames_a_second(frames, 6.0)
+
+    assert 0 < rate <= 1.5, f"{rate:.1f} frames a second"
+
+
+def test_the_screencast_lets_the_debugger_go_when_the_tile_stops(page, worker, site):
+    # Fault: tile.stop (which a closed connection to Apply also runs) leaves the screencast on and the debugger
+    # attached to the form's tab, with no time limit. The wait is debug.js's own 4 s idle time: a timed scenario.
+    page.goto(f"{site}/ticking")
+    attached = lambda: worker.connection.call("cdp.status", tab=page.tab)["debugger"]
+    with PortFrames(1, lambda k: worker.connection, capture="extension") as frames:
+        frames.wait(0, 0, 15)
+        frames_a_second(frames, 1.0)  # the screencast runs
+        during = attached()
+
+    assert during is True
+    assert until(attached, False, 10) is False
 
 
 def test_a_filmed_tile_is_live_at_the_screens_full_scale(page, filmed, site, worker):
@@ -206,8 +293,8 @@ def test_without_screen_recording_the_tile_falls_back_and_says_where_to_turn_it_
         line = until(lambda: board.state()["tiles"][0].get("capture", ""), frames.notice(0), 5)
 
         assert frames.native == {} and frame.startswith(b"\xff\xd8")
-        assert jpeg_size(frame)[0] == page.viewport_size["width"]  # the extension's frame, at CSS size
-        assert window_capture.SETTINGS in line and line.startswith("Live tile off: turn on ")
+        assert abs(jpeg_size(frame)[0] - page.viewport_size["width"]) <= 1  # the extension's frame, at CSS size
+        assert window_capture.SETTINGS in line and line.startswith("Sharper live tile: turn on ")
 
 
 class Retina:
@@ -254,7 +341,8 @@ def test_a_click_in_the_tile_reaches_the_element_under_it_at_any_frame_scale(pag
             window.mouse.click(frame["x"] + frame["width"] * x, frame["y"] + frame["height"] * y)
             clicked.append(until(lambda: page.title(), name, 5))
 
-        assert size == ((css[0] * 2, css[1] * 2) if retina else tuple(css))
+        # The screencast keeps the picture's shape: on a scaled Windows screen its frame is a pixel off the CSS size.
+        assert (size == (css[0] * 2, css[1] * 2)) if retina else (max(abs(size[0] - css[0]), abs(size[1] - css[1])) <= 1)
         assert frames.native == ({0: True} if retina else {})
         assert clicked == ["br", "tl", "bl", "tr"]
 

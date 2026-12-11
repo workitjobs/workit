@@ -20,7 +20,12 @@ from playwright.sync_api import Route, sync_playwright
 from apply import answering, brief, fill_engine, gates, submit_guard
 from apply.adapters import Drive, UsageReading
 from apply.gmail import MailedCode, on_hosts, speaks_of_reset
+from apply.keychain import CHOSEN
 from apply.model import Question
+
+# Lisul's general job-site password (keychain.CHOSEN), made up: every new account is made with it, and with none Apply
+# makes no account (Accounts.new_password). A fake keychain a test makes an account with starts with it.
+GENERAL = {CHOSEN: "Fake!General7xQ"}
 
 # Greenhouse loads reCAPTCHA Enterprise and asks it for a token at submit.
 # Ashby's GraphQL endpoint, and the query its page (and the engine) reads a Question set with.

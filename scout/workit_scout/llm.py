@@ -160,6 +160,11 @@ class RequestTooLarge(ScoutUnavailable):
     """The last endpoint tried found the request too large to read."""
 
 
+class Stopped(ScoutUnavailable):
+    """The caller stopped a `complete_schema` call (its `stopped`) before
+    another request went out: no one reads the answer (KAN-988)."""
+
+
 # How providers word "too large" on a 400: OpenAI and Groq send the code
 # `context_length_exceeded`, Gemini says the input token count exceeds the
 # maximum. Groq answers a request over its tokens-a-minute limit with 413.
@@ -425,6 +430,7 @@ class LLM:
         *,
         identity: Identity,
         feature: str | None = None,
+        stopped: asyncio.Event | None = None,
     ) -> tuple[Any, Spent]:
         """
         `complete_json` for a caller whose schema is JSON Schema data, not a
@@ -438,6 +444,12 @@ class LLM:
         endpoint raises `InvalidReply`. Returns the answer and the tokens
         every endpoint tried spent; a failure carries them as `spent`.
 
+        Once `stopped` is set (the app hung up, KAN-988), no request goes
+        out: not the next endpoint, and not a busy one asked again. The
+        call raises `Stopped` with what it spent. A request already out is
+        never cut short: its reply is waited for and counted, since the
+        provider charges for it.
+
         Identity data goes to the model as placeholders (`Masked`) and comes
         back in the answer as its values, since the caller types the answer
         into forms. The answer is checked with the values back in, so what
@@ -450,13 +462,21 @@ class LLM:
         check = Draft202012Validator(schema, registry=Registry())
         failure = OFFLINE
         spent = Spent()
+
+        async def ask(*args: Any) -> tuple[str, Spent]:
+            if stopped is not None and stopped.is_set():
+                raise Stopped()
+            return await self._complete_schema(*args)
+
         for endpoint, client in self._endpoints:
             heard: dict[str, str] = {}
             hearing = _heard.set(heard)
             try:
                 text, used = await self._again(
-                    endpoint, self._complete_schema, client, endpoint, messages, "answer", schema
+                    endpoint, ask, client, endpoint, messages, "answer", schema
                 )
+            except Stopped as stop:
+                raise _with(stop, spent)
             except ReplyCutOff as cut:
                 await self._tell(endpoint, feature, "answered", cut.spent, heard)
                 spent += cut.spent
@@ -492,6 +512,8 @@ class LLM:
                 failure = INVALID
                 continue
             return answer, spent
+        if stopped is not None and stopped.is_set():  # the last reply, out at the stop, failed: no one reads it
+            raise _with(Stopped(), spent)
         raise _with(InvalidReply(INVALID) if failure == INVALID else _unavailable(failure), spent)
 
     async def _complete_json(

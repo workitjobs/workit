@@ -120,9 +120,9 @@ fixed values, so the release rule (below) holds whatever the fix.
 
 ## 6. Smaller work
 
-- **The tile through the debugger.** `Page.startScreencast` in place of
-  `captureVisibleTab` (about 2 frames a second) and the Swift helper, which W4
-  removes.
+- **Drop the Swift helper.** The tile's screencast is built (`guide.md`,
+  "Frames: the screencast"), at the tab's CSS size. The Mac still films the
+  window with the Swift helper, at the screen's pixel scale; W4 removes it.
 - **Frames with the same URL.** `cdp.js` finds a frame by its URL and its
   parent's, and two same-URL siblings answer `Ambiguous`. Find a mapping that
   can't be ambiguous before a Filler depends on page code in such a frame.

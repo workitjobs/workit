@@ -343,6 +343,23 @@ function levelNow(school) {
   return level === "Master's Degree" || level === "Doctorate" ? "Graduate" : null;
 }
 
+/**
+ * The home address (KAN-1057). The student's own city, state and country from Application Info are one place: with
+ * any of them given, none comes from the location, which may be another place ("Albany" would get Stony Brook's
+ * state). With none given, all three are the location's. The own state and country are read as the engine's
+ * `homePlace` reads a location's: a US state is its code and brings its country, "U.S." is United States, and a
+ * region abroad ("Georgia" in Georgia) stays as written. The backend's `_home_address` is the same; a test there
+ * (test_engine_profile.py) compares the two.
+ */
+function homeAddress(answers, place) {
+  const { address_line1: line1, postal_code: zip, address_city: city, address_state: state, address_country: country } = answers;
+  if (!(line1 || zip || city || state || country)) return undefined;
+  if (!(city || state || country)) return present({ line1, zip, city: place.city, state: place.state, country: place.country });
+  // ponytail: `homePlace` wants a city before a state, so it gets a stand-in one.
+  const read = engine.homePlace([state && "x", state, country].filter(Boolean).join(", "));
+  return present({ line1, zip, city, state: read.state || state, country: read.country || country });
+}
+
 /** The profile's free-text home ("Stony Brook, NY") as the engine's city, state and country; null when it reads none. */
 function home(location) {
   const place = location ? engine.homePlace(location) : {};
@@ -414,9 +431,7 @@ function applicationFacts(answers, place) {
       referrals: list(answers.referred_at),
     }),
     identity: present({
-      home_address: answers.address_line1 || answers.postal_code
-        ? present({ line1: answers.address_line1, zip: answers.postal_code, city: place?.city, state: place?.state, country: place?.country })
-        : undefined,
+      home_address: homeAddress(answers, place ?? {}),
       summer_2027_location: answers.internship_location,
       languages: list(answers.languages)?.map((language) => ({ language, spoken: true, written: true })),
     }),

@@ -32,7 +32,8 @@ each has a "declined" answer, which is an answer to fill in, unlike None.
 The Application answers (My Profile's section of that name, KAN-369) are the
 facts screening questions ask: on-site and full-time availability, the start
 window (dates as YYYY-MM-DD, terms as "summer 2027"), relocation and where
-the student would work, street address and postal code, languages, and the
+the student would work, the home address (street, city, state, postal code,
+country), languages, and the
 screener facts. A screener fact is always the student's own answer, never a
 default: an empty list ("relatives_at": []) is their "none", unlike None.
 Then age 18 or over, pay (an expected hourly figure and whether a posting's
@@ -121,9 +122,15 @@ class AutofillAnswers(BaseModel):
     willing_to_relocate: YesNo | None = None
     location_preferences: list[Short] | None = None
     internship_location: Short | None = None
-    # address (the city and state are the profile's location)
+    # home address. The city, state and country are one place: only with
+    # all three unanswered are they read from the profile's location
+    # (services/engine_profile.py), which is where the student lives now
+    # and may be another place, or unreadable.
     address_line1: Short | None = None
+    address_city: Short | None = None
+    address_state: Short | None = None
     postal_code: Short | None = None
+    address_country: Short | None = None
     # the languages they speak and write fluently, English among them
     languages: list[Short] | None = None
     # screener facts: the companies where a relative works or an employee

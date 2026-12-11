@@ -234,6 +234,25 @@ def _school_year(school: dict | None, answers: dict, today: str) -> dict:
     })
 
 
+def _home_address(answers: dict, place: dict) -> dict | None:
+    """The home address (the extension's `homeAddress`). The student's own city, state and country are one place:
+    with any of them given, none comes from the location, which may be another place ("Albany" would get Stony
+    Brook's state). With none given, all three are the location's. The own state and country are read as
+    `home_place` reads a location's: a US state is its code and brings its country, "U.S." is United States,
+    and a region abroad ("Georgia" in Georgia) stays as written."""
+    city, state, country = (answers.get(f"address_{part}") for part in ("city", "state", "country"))
+    if city or state or country:
+        # ponytail: `home_place` wants a city before a state, so it gets a stand-in one.
+        read = home_place(", ".join(filter(None, [state and "x", state, country])))
+        place = {"city": city, "state": read.get("state") or state, "country": read.get("country") or country}
+    elif not (answers.get("address_line1") or answers.get("postal_code")):
+        return None
+    return _present({
+        "line1": answers.get("address_line1"), "zip": answers.get("postal_code"),
+        "city": place.get("city"), "state": place.get("state"), "country": place.get("country"),
+    })
+
+
 def _application_facts(answers: dict, place: dict | None) -> dict:
     prefs = _list(answers.get("location_preferences"))
     languages = _list(answers.get("languages"))
@@ -250,11 +269,7 @@ def _application_facts(answers: dict, place: dict | None) -> dict:
             "referrals": _list(answers.get("referred_at")),
         }),
         "identity": _present({
-            "home_address": _present({
-                "line1": answers.get("address_line1"), "zip": answers.get("postal_code"),
-                "city": (place or {}).get("city"), "state": (place or {}).get("state"),
-                "country": (place or {}).get("country"),
-            }) if answers.get("address_line1") or answers.get("postal_code") else None,
+            "home_address": _home_address(answers, place or {}),
             "summer_2027_location": answers.get("internship_location"),
             "languages": [{"language": lang, "spoken": True, "written": True} for lang in languages]
             if languages is not None else None,

@@ -137,6 +137,39 @@ def test_the_student_build_sends_nothing_to_a_host_with_no_pin(tmp_path, monkeyp
         assert len(fake.requests) == seen  # refused before any request left
 
 
+def test_a_pinned_host_is_reached_through_its_pin_and_never_past_it(tmp_path, monkeypatch):
+    """Fault: a call to a pinned host goes out without the pinned TLS context (the computer's store, or no check at
+    all), so a proxy the computer trusts could read the session (D28). Every call opens its connection through
+    Apply's own handler (`workit._Handler`, KAN-988), which must hand the pin on."""
+    from fake_workit import certificate
+
+    with FakeWorkIt(https=True) as fake:
+        fake.pinned(monkeypatch)
+        client = logged_in(fake, tmp_path)
+        assert client.me().email  # through the pin, which trusts this fake's certificate alone
+        _, other = certificate()
+        monkeypatch.setattr(workit, "_pinned_context", lambda: other)  # a pin this server's certificate doesn't meet
+        seen = len(fake.requests)
+        with pytest.raises(workit.Unreachable):
+            client.me()
+        assert len(fake.requests) == seen
+
+
+def test_a_call_hung_up_before_its_connection_opens_sends_nothing(tmp_path, monkeypatch):
+    """Fault: a Stop that comes before the call's connection opens (a slow connect, or the second try after a refused
+    token) is lost: the request goes out all the same, and WorkIt asks its models for an answer no one reads
+    (KAN-988)."""
+    with FakeWorkIt(https=True) as fake:
+        fake.pinned(monkeypatch)
+        client = logged_in(fake, tmp_path)
+        client.me()
+        seen, line = len(fake.requests), workit.Line()
+        line.hang_up()
+        with pytest.raises(workit.Unreachable):
+            client.call("GET", "/auth/me", line=line)
+        assert len(fake.requests) == seen
+
+
 def test_login_signs_in_by_the_pages_link_with_no_code_to_paste(tmp_path, monkeypatch):
     """Fault: `apply login` asked for the code to paste, which WorkIt's page shows to its admins only, so each
     developer had to be added to WORKIT_ADMINS by hand, though the sign-in helper can take the page's link."""

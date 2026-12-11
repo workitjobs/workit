@@ -182,6 +182,13 @@ take); a 401, 403 or 404 still stops it. The call returns the tokens it spent (`
 outside the API again. Identity data is masked and put back (`Masked`, under
 "Identity data never reaches a model"), so the answer holds real values.
 Logs name the endpoint and the failed check, never the answer's text.
+`stopped=` takes an `asyncio.Event` the caller sets when no one will
+read the answer (the app hung up, KAN-988): from then on no request goes
+out, the next endpoint's or a busy one's again, and the call raises
+`Stopped` with what it spent, also when the last reply, out at the stop,
+failed. A request already out is never cut short:
+its reply is waited for and counted, since the provider charges for it,
+and a request never sent costs nothing.
 
 ## How a failure behaves
 
@@ -350,7 +357,7 @@ a dead endpoint and a request too large, a 5xx asked again after each pause
 (never a 429, a dead endpoint or a 5xx mid-reply), no move on misconfiguration or mid-reply, the structured call
 (checked object, chain, an endpoint slower than its `wait`, rejected
 replies, no identity data, a reply cut off at its cap), `complete_schema` (an answer outside the schema moves on and
-still costs, a 400 moves on, its tokens, no remote `$ref` fetched, an
+still costs, a 400 moves on, its tokens, a stop that asks no more and counts the reply out, no remote `$ref` fetched, an
 answer too deep to read, a failure log without the error's body;
 ScriptedLLM costs a token a character), the request body (a JSON schema, never `tool_choice`,
 `max_tokens` only when asked), the chain read from env, the reply cap

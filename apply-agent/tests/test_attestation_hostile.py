@@ -9,7 +9,7 @@ import pytest
 from conftest import APPLY, FIXTURES, FORMS
 from fake_jobvite import FakeJobviteServer
 from fake_workday import FakeWorkdayServer, Field
-from fakes import FakeClaude, FakeClock, FakeMailbox
+from fakes import GENERAL, FakeClaude, FakeClock, FakeMailbox
 from test_claude_fill import (
     AUTHORIZED,
     SPONSORSHIP,
@@ -227,7 +227,7 @@ def test_control_the_same_form_without_the_approval_does_stop(tmp_path):
 def _workday():
     steps = [("Voluntary Disclosures", [Field("legalName--firstName", "First Name", "text", True),
                                         Field("certify", CERTIFY, "checkbox", True)])]
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
     return FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps), filler
 

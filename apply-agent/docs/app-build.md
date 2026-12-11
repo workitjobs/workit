@@ -80,9 +80,12 @@ source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
   it ignores the `APPLY_WORKIT_*` variables (`docs/workit.md`), so test a
   local API from source (`uv run apply app`). `uv run apply window` doesn't
   answer it: drive it by hand.
-- **Its WorkIt session** is the Keychain item `apply-workit`, which a
-  checkout uses too. Signing out in one signs out the other. The first time,
-  macOS may ask whether the app may use the item: Always Allow.
+- **Its WorkIt session** is in its own data folder's secrets file
+  (`docs/sign-in.md`, KAN-1005), so a checkout's login is another one:
+  signing out in one leaves the other signed in. The file's key is the
+  app's one Keychain item, `WorkIt Auto Apply`. When the app's signer
+  changes (an ad-hoc build after another, or a new Team ID), macOS may ask
+  once whether the app may use that item: Always Allow.
 - **First run** asks, one step at a time: Google Chrome, Screen Recording,
   then the Worker setup (`docs/apply-window.md`).
   Workers on Chrome for Testing (`plain_chrome: testing`) need no Worker

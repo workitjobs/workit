@@ -97,7 +97,7 @@ What a student's WorkIt account pays for: Free, which sends at most 2 Applicatio
 _Avoid_: tier, account type, license
 
 **Tracker**:
-Apply's own working state, one row per Application, in a file in the data folder (`tracker.json`); WorkIt Auto Apply keeps its rows in memory for the run and its Employer accounts in the keychain, with no file. It keeps each Application's status, the Holds Lisul approves and the Missing facts he answers in the Apply window. It also keeps the Requests and the Employer accounts. It is not the record of what he applied to: WorkIt's Applications Tracker is the record. Each new status is also written there: submitted as Applied with the resume sent, handoff, missing fact and held as Needs you (never as Queued: on WorkIt, Queued is the batch apply queue that the extension fills). The Google Sheet that held it before, the **Tracker Sheet**, is retired. Apply only reads it, one time, to copy its rows in and to import its submitted rows into WorkIt.
+Apply's own working state, one row per Application, in a file in the data folder (`tracker.json`); WorkIt Auto Apply keeps its rows in memory for the run and its Employer accounts in the secrets file, with no Tracker file. It keeps each Application's status, the Holds Lisul approves and the Missing facts he answers in the Apply window. It also keeps the Requests and the Employer accounts. It is not the record of what he applied to: WorkIt's Applications Tracker is the record. Each new status is also written there: submitted as Applied with the resume sent, handoff, missing fact and held as Needs you (never as Queued: on WorkIt, Queued is the batch apply queue that the extension fills). The Google Sheet that held it before, the **Tracker Sheet**, is retired. Apply only reads it, one time, to copy its rows in and to import its submitted rows into WorkIt.
 _Avoid_: ledger, log, dashboard
 
 **Waiting write**:
@@ -105,7 +105,7 @@ A write to WorkIt's Applications Tracker that could not reach WorkIt (no answer,
 _Avoid_: retry queue, outbox
 
 **WorkIt client**:
-The one module in Apply that calls WorkIt's API, as the student that `apply login` signed in. Its login is kept in the system's keychain.
+The one module in Apply that calls WorkIt's API, as the student that `apply login` signed in. Its login is kept in the secrets file.
 _Avoid_: API wrapper, WorkIt SDK
 
 **Top 500**:
@@ -299,8 +299,12 @@ The last part of the Pre-submit check, in rehearsals and runs alike: Apply reads
 _Avoid_: validation, QA, double-check
 
 **Employer account**:
-A login the system creates for Lisul on one employer's careers site when that site requires one and offers no Sign in with Google. On Workday, the system creates one even when the site offers Sign in with Google, unless Lisul's policies say `workday_sign_in: google`. Its password is the one Lisul chose in the Accounts tab, or a random one when he chose none. Each account keeps its own copy in the system's keychain: macOS Keychain, or Windows Credential Manager. The Accounts tab of the Apply window lists each one. Show password shows its password, and Copy password puts it on the clipboard for 60 s. Open sign-in page opens the site in Lisul's own Chrome. The Tracker lists the account, also one that a Rehearsal made.
+A login the system creates for Lisul on one employer's careers site when that site requires one and offers no Sign in with Google. On Workday, the system creates one even when the site offers Sign in with Google, unless Lisul's policies say `workday_sign_in: google`. One Workday account covers its tenant at both hosts: the tenant's own and the shared myworkdaysite.com. Its password starts as Lisul's general job-site password, which he must set. The system never makes one up. WorkIt Auto Apply holds it in Application Info, under Job-Site Sign-Up, and starts no run until it is set. Each account keeps its own copy in the secrets file. The Accounts tab of the Apply window lists each one. WorkIt Auto Apply shows the same list in Auto Apply, under Job-Site Accounts, without Open sign-in page. Show password shows its password, and Copy password puts it on the clipboard. Change saves a password that Lisul set on the site himself. Open sign-in page opens the site in Lisul's own Chrome. The Tracker lists the account, also one that a Rehearsal made. Each account signs in with its own email. A new account uses the email Lisul chose for new accounts in Application Info, else the profile's email. In Job-Site Accounts, Add lists an account Lisul has already, perhaps with another email, and Change email fixes an account's email.
 _Avoid_: ATS account, candidate account
+
+**Secrets file**:
+The one file in the data folder that holds what Apply keeps secret for Lisul: the WorkIt sign-in, each Employer account's password, the password he chose for new accounts, and the vault's logins. It is encrypted. Its key is the only item Apply puts in the system's keychain, and each data folder has its own key. A developer's own keys stay keychain items of their own.
+_Avoid_: password file, vault (the vault is one part of it)
 
 **Not eligible**:
 The end state of an Application Lisul would honestly fail, for example a Master's-only role or a graduation window he misses. A Screener on the form finds it, or, before any form opens, the Posting's own required qualifications (one that asks for current graduate study). It is never submitted.

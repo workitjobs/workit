@@ -261,7 +261,9 @@ docstring first.
   it shows, the Safety levels' words too; each change saves as it is made
   (`set_workers`, `set_safety_level`, `set_best_model`), and one that
   isn't kept goes back to what was. Add a setting there as a `Row` of a
-  `Section`, and its value to `settings_state`.
+  `Section`, and its value to `settings_state`. Its Job-site accounts
+  section moved to Auto Apply's Job-Site Accounts tab on 2026-12-09
+  (`docs/sign-in.md`).
 - **One bar** (`apply/title_bar.py`, 2026-11-29). On a Mac the window has
   no title bar of its own: the page fills it, and the close, minimize and
   zoom buttons sit on the header's line. macOS's bar over the header said
@@ -452,9 +454,10 @@ docstring first.
   reason (`Bridge.status`).
 - Remove All My Data deletes the data folder only when `build.STUDENT`:
   in a Developer checkout it says the folder is the developer's. It
-  forgets each job-site password the keychain's account list names (and an
-  older version's `tracker.json`, still there), the list, and the password
-  chosen for new accounts first: once they go, nothing names them. Its
+  deletes the secrets file and its key in the keychain (KAN-1005): the
+  file holds the job-site passwords, their list, the password chosen for
+  new accounts and the WorkIt sign-in. A key the keychain won't delete is
+  named in what it says; without the file it opens nothing. Its
   button is red, and one press only opens a confirmation that lists what
   goes (the Worker windows and their sign-ins, the job-site passwords, the
   WorkIt sign-in, any open form) with Remove Everything and Cancel.
@@ -513,7 +516,16 @@ shows it in a window with a stand-in rail and bar.
   Application Info had drifted, Jobs with no Split view and its own gap
   over the list). On the website's Jobs, Auto Apply adds the job to the
   queue on WorkIt, and the student presses Start on the window's Queue:
-  the copy's pick that started a run at once has no place there. The web view
+  the copy's pick that started a run at once has no place there.
+  **Still open before the web view reaches students (W14):** Job-Site
+  Sign-Up, the general job-site password that Start needs and the email
+  for new accounts, is the window's own (`sign-up.tsx`), and the
+  website's Application Info has none: its Workday Sign-Up sets the
+  extension's password, not Apply's. With the web view, NO_GENERAL_YET
+  sends the student to a page without the field. Keep
+  `/auto-apply/info` the window's own while the password is unset, or
+  move the card to the Job-Site Accounts tab (KAN-1005's review, round
+  15). The web view
   goes in at the first press (`attach`), and every load of the window's
   own page hides it first (`Bridge._load`: sign-in, first run, Removed).
   Unset, in the Student build, off the Mac, or with an address that isn't
@@ -857,6 +869,11 @@ for a student, not from `dashboard_page.py`.
   Apply. The tabs are the frame (`AutoApply`); the to-do page under the
   Queue (`Home`) draws no tabs and has "Back to Queue", as the website's
   Written Answers is a page under its Queue with its own Back.
+  A third tab is the window's own: **Job-Site Accounts** (2026-12-09,
+  the user's call; `src/job-site-accounts.tsx`), each job-site account's
+  site, email and password as a table, with Show, Copy and Edit
+  (`docs/sign-in.md`). It shows where the bridge has `accounts`, and has
+  no page on the website: the passwords are only on this Mac.
 - **The Queue tab holds every job once, in two views of the same jobs**
   (the user's call, after weighing the website's table against KAN-957's
   live board: the app does more than the website, so neither replaced the
@@ -1602,8 +1619,14 @@ for a student, not from `dashboard_page.py`.
   leaves the window at once and ends at its next step (`stuck.check`,
   asked as the fill says what it does, before each Fill engine call, each
   field and Next of the generic Filler, each of Claude fill's sessions, and
-  before and after each captcha wait; `tests/test_stop_one.py`): a press or an AI call under way is
-  never cut short, and nothing after it is made. It ends by `stuck.LetGo`, a
+  before and after each captcha wait; `tests/test_stop_one.py`): a press under way is
+  never cut short, and nothing after it is made. A WorkIt model call under way
+  (`/apply-app/ask`), or a wait to try one again, ends at once: the call runs on
+  a helper thread, the fill hangs up its connection so WorkIt asks no more
+  models, and drops whatever comes back (`stuck.call`, KAN-988,
+  `docs/ask-model.md`). Every other WorkIt call still runs to its end (the
+  tailored resume's read, up to 20 s a call), and so does a Developer
+  checkout's `claude -p` call. A new slow call goes through `stuck.call` too. It ends by `stuck.LetGo`, a
   BaseException, so no step's recovery takes it for a failed field;
   `_rehearse` keeps no Record and files no Repair of it, and `hold()` lets
   its page go before it lifts any guard. Each job waiting to start

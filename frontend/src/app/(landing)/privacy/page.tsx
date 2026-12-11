@@ -181,12 +181,12 @@ export default function PrivacyPage() {
         <li>
           <strong>What stays on your Mac.</strong> The profiles of its Chrome windows with their
           sign-ins to job sites. Your WorkIt sign-in, and the job-site accounts it makes for you
-          with their passwords, are kept in the macOS Keychain; WorkIt never receives your job-site
-          passwords. While a form is open, the app also keeps its record (the answers and a
-          screenshot), its step-by-step log and the files it gives the form; they are deleted once
-          WorkIt has what you sent, or once you let the form go. If WorkIt can&apos;t be reached
-          when you submit, the app keeps that application&apos;s questions and answers until it
-          sends them.
+          with their passwords, are kept in one encrypted file on your Mac, whose key is in the
+          macOS Keychain; WorkIt never receives your job-site passwords. While a form is open, the
+          app also keeps its record (the answers and a screenshot), its step-by-step log and the
+          files it gives the form; they are deleted once WorkIt has what you sent, or once you let
+          the form go. If WorkIt can&apos;t be reached when you submit, the app keeps that
+          application&apos;s questions and answers until it sends them.
         </li>
         <li>
           <strong>What the app sends to WorkIt.</strong> What each of its AI calls needs, with your
@@ -265,7 +265,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Stopping it.</strong> &ldquo;Remove all my data&rdquo; in the app&apos;s settings
-          deletes everything the app keeps on your Mac, its Keychain items included. What the app
+          deletes everything the app keeps on your Mac, its Keychain item included. What the app
           sent to WorkIt is part of your WorkIt account, which you can delete as below.
         </li>
       </ul>

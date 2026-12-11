@@ -32,6 +32,8 @@
 /workday-trees.json
 /sheet-id
 /workit-login.*
+/secrets.*
+/secrets-unreadable*
 /tracker.*
 /workit-queue.*
 /open-forms.*
