@@ -103,6 +103,33 @@ def test_the_tiles_get_only_frames_newer_than_they_have(board, monkeypatch):
     assert bridge.frames({"0": 3}) == []
 
 
+def test_only_the_tile_the_window_asks_for_alone_is_watched(monkeypatch):
+    """Fault: the live view's ask for its one tile never reaches the frame source (a dropped argument, a wrong name
+    behind `_Shown`'s getattr), so a plain Worker sends its form's picture at the slow rate while the student watches;
+    or the Queue's ask for every tile marks them all, and every form is sent at the full rate; or the developer's
+    board, which shows every tile live, marks none in the window with no port."""
+    class Watched(OneFrame):
+        def __init__(self):
+            self.asked = []
+
+        def watching(self, worker):
+            self.asked.append(worker)
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", no_server)
+    monkeypatch.setattr(app_window, "FRAMES_WAIT", 0.05)
+    source = Watched()
+    with Dashboard(1, source, serve=False) as board:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        bridge.frames({})
+        every = list(source.asked)
+        bridge.frames({}, 0)
+        alone = list(source.asked)
+        source.asked.clear()
+        bridge.frames({}, None, True)
+
+    assert every == [] and set(alone) == {0} and set(source.asked) == {0}
+
+
 def test_only_a_file_a_tile_lists_opens(board, tmp_path):
     """Fault: any path the page names opens on the computer."""
     sent = tmp_path / "resume.pdf"

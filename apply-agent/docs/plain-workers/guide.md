@@ -114,8 +114,10 @@ permission):
     old extension) goes in untrusted, as before.
   - The submit guard and its network rules stand behind all of it.
 - **Attached briefly.** The debugger is on a tab only while input goes in, and off 4 s after the
-  last, unless `ops/cdp.js` keeps the tab for its early scripts (KAN-839; the one attachment per
-  tab is `ops/debug.js`'s, shared by both). Workers start with `--silent-debugger-extension-api`, so Chrome shows no "started
+  last, unless `ops/cdp.js` keeps the tab for its early scripts (KAN-839) or `ops/screencast.js`
+  keeps the shown tab for the tile's picture (below, "Frames: the screencast"; the one attachment per
+  tab is `ops/debug.js`'s, shared by all three). So once text went in, the shown tab's focus emulation
+  stays on while its tile streams. Workers start with `--silent-debugger-extension-api`, so Chrome shows no "started
   debugging this browser" bar; that switch covers any extension's debugger in the Worker's
   Chrome, never Lisul's own Chrome. No CDP port opens, `Runtime` is never on, and
   `navigator.webdriver` stays false. A page can see `document.hasFocus()` true while attached,
@@ -231,12 +233,36 @@ them. `apply.plain.tile.PortFrames` is their frame source for the same
   1626 for a 1280 x 813 viewport). By window ID: nothing is focused, raised or
   moved, and a covered window still streams. Measured live: 29.6 fps through the
   window's `/frames` (`FRAME_GAP` now allows about 60).
-- **Frames: without the permission.** The worker extension captures the shown
-  tab with `captureVisibleTab`, at most every 500 ms (Chrome's quota is about
-  two a second per browser, and only the debugger API gets past it; a plain
-  Worker's debugger sends only text and choice clicks, "Trusted text and choices" above), JPEG quality 88, at the tab's CSS size, sent only when the picture
-  changed: about 2 fps. The tile shows one line (`PortFrames.notice`, the
-  caption's `capture`): "Live tile off: turn on <app> in System Settings >
+- **Frames: the screencast (off the Mac, and without the permission).** The
+  worker extension films the shown tab through its debugger
+  (`ops/screencast.js`, `Page.startScreencast`): JPEG quality 88, at the tab's
+  CSS size, a frame each time the tab paints: at most 20 a second for the
+  form the student watches alone (the live view, Watch or Fix), and about 2 a
+  second for every other form (`fast` in `tile.start`, from
+  `PortFrames.watching`). On a form being filled, 20 a second cost about
+  twice the CPU of 2 a second and 10 times the data (2026-12-09: 62 to 82%
+  of a core against 30 to 36%, 31 to 82 MB a minute against 3 to 8); a still
+  form costs nothing at either rate, where `captureVisibleTab` took 21% of a
+  core to learn that nothing changed. Measured on
+  Windows, 2026-12-06, on a page that changes every frame: 20.9 fps (55 with
+  no limit), against 1.1 to 1.6 from `captureVisibleTab`. In a rehearsal of
+  two Lever postings there, the window's `/frames` carried up to 20 frames in
+  a second while a form filled. The debugger then
+  sends three more commands (start, ack, stop), which read the picture only:
+  no input, no page code, no domain turned on. It stays attached to the shown
+  tab while the tile streams, as it already does for a form's early scripts;
+  Workers show no debugging bar (`--silent-debugger-extension-api`). It leaves
+  when the tile stops, and when Apply's connection closes (a quit, a crash):
+  no screencast runs for no one. A frame can be 1 pixel off the CSS size on a
+  scaled screen, since Chrome keeps the picture's shape. A tab the
+  debugger can't film (a DevTools window on it, no first frame in 2 s) takes
+  the next path, and its screencast is tried again 10 s later. Protocol: `PROTOCOL.md`, "The tile's screencast".
+- **Frames: `captureVisibleTab`, the fallback.** With `screencast: false` in
+  `tile.start`, or on a tab the screencast gave nothing for, the extension
+  captures the shown tab at most every 500 ms (Chrome's quota is about
+  two a second per browser), JPEG quality 88, at the tab's CSS size, sent only when the picture
+  changed: about 2 fps. On a Mac without the permission, the tile shows one line (`PortFrames.notice`, the
+  caption's `capture`): "Sharper live tile: turn on <app> in System Settings >
   Privacy & Security > Screen & System Audio Recording, then quit and reopen
   <app>". macOS gives the permission to the app at the top of Apply's process
   chain (Terminal, iTerm, Paradev, Apply.app). Apply only looks
