@@ -39,11 +39,12 @@ def test_reads_the_question_set_from_the_form_api(perry):
 def test_asks_each_repeating_section_as_the_planner_reads_one(perry):
     questions = WorkableFiller().question_set(PERRY_URL, perry)
 
-    assert Question("experience", "Work Experience (entries)", "text", False) in questions
+    # Its options are the counts the Question set has fields for (KAN-1056): the plan counts no entry it can't answer.
+    assert Question("experience", "Work Experience (entries)", "text", False, ("1", "2", "3")) in questions
     assert Question("experience.1.title", "Work Experience 1 / Title", "text") in questions
     assert Question("experience.3.start_date", "Work Experience 3 / Start date, up to this month (MM/YYYY)", "text") in questions
     assert Question("experience.2.current", "Work Experience 2 / I currently work here", "select", False, ("Yes", "No")) in questions
-    assert Question("education", "Education (entries)", "text", False) in questions
+    assert Question("education", "Education (entries)", "text", False, ("1", "2", "3")) in questions
     assert Question("education.1.school", "Education 1 / School", "text") in questions
     assert Question("education.1.end_date", "Education 1 / End date, up to this month (MM/YYYY)", "text") in questions
 
