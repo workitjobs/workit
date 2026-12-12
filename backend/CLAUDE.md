@@ -297,7 +297,10 @@ module docstring has the steps.
   Count back from the start of a day, never back from "now" by hours: one
   row seeded an hour before "yesterday, this time" landed on the day before
   whenever CI ran between 00:00 and 01:00 UTC, and the Resume Reading test
-  failed (2026-12-06).
+  failed (2026-12-06). An admin read's day is an Eastern one, so seed from
+  `admin_days.period_start` and name a day with `admin_days.today`; a day
+  less 24 hours is two Eastern days back once a year, the evening the
+  clocks go forward.
 - **The import's database half is barely tested.** Only its clearing of
   cached keywords (`tests/test_keyword_match.py`, which runs `import_feed`
   on `get_engine()`, the pattern for more) and its closes and their reasons
@@ -749,7 +752,7 @@ Find files with a directory listing; these are the rules for where code goes.
   **Kept 90 days**: KAN-482's daily purge deletes older rows
   (`services/retention.py` RETENTION's `fill_events` rule). Admins read
   `GET /admin/fill-health?days=&engine_version=`: per job system per day
-  (UTC), fills (a Workday walk once: events with `final_step` false don't
+  (Eastern, below), fills (a Workday walk once: events with `final_step` false don't
   count), `clean_share` (pages, i.e. events, with no failed field),
   `needs_you_rate` (needs-you fields over all fields less those skipped by
   choice) and the top 3 error names, plus the
@@ -758,7 +761,7 @@ Find files with a directory listing; these are the rules for where code goes.
 - **Resume reading for admins** (KAN-953, `routers/resume_reading.py` over
   `queries/resume_readings.py`'s `reading_health`): `GET
   /admin/resume-reading?days=` behind `get_admin`, as `/admin/fill-health`.
-  For the last `days` days (UTC), today included, it answers the reading
+  For the last `days` days (Eastern, below), today included, it answers the reading
   log's rows as counts: per day by reader, why the parser's reading was
   saved (most first), the model readings' median time, each model that
   replied with its readings, median time and tokens, today's AI readings
@@ -784,6 +787,79 @@ Find files with a directory listing; these are the rules for where code goes.
   run was copied in by hand from KAN-900's notes; the scoring command does
   not write the file yet (KAN-954). Tests:
   `tests/test_resume_reading_health.py`.
+- **Every admin read counts Eastern days** (2026-12-11, the user's call,
+  in place of UTC; `queries/admin_days.py`): a day starts at midnight in
+  New York, `America/New_York`, so "today" on an admin page is the team's
+  today. A read groups by `admin_days.day_of(column)` (on `timestamptz`
+  columns only: a column without a zone would be read as Eastern) and
+  starts a period at `admin_days.period_start(days, now)`, midnight
+  counted back by date, so a clock change moves no day's start. **The
+  students' daily limits keep their UTC day** (`services/usage.py`,
+  `services/daily_caps.py`): a read that shows a limit's count (Resume
+  Reading's and AI Usage's AI readings today) reads it on
+  `admin_days.limit_day(now)`, and the pages say the limit resets at
+  7 PM ET (8 PM in summer). Moving the limits to Eastern days too would
+  make "today" mean one thing to students and admins; that is still open.
+  `app.scripts.reading_report` (`readings_by_day`) still counts UTC days.
+  Tests: `tests/test_admin_days.py`.
+- **AI use for admins** (KAN-439, `routers/ai_usage.py` over
+  `queries/ai_usage.py`): `GET /admin/ai-usage?days=` (1 to 90, 14 by
+  default) behind `get_admin`, as `/admin/fill-health`. It answers the
+  period's calls per day by feature, each feature's and each model's calls,
+  tokens and cost (`MODEL_PRICES`, as Resume Reading), each model's limits
+  now, the 100 heaviest accounts (`ACCOUNTS`) and today's AI readings
+  against their pool (`ai_usage_counters`' `parsing` pool row, the one
+  feature limit a student meets today). **It reads the AI call log**
+  (`ai_calls` and `ai_model_limits`, migration `cbc1516aedd3`;
+  `app/models/CLAUDE.md`), which records every try at a model the API
+  makes:
+  - **Scout's `LLM` reports each try** (`../scout/CLAUDE.md`, "Each try is
+    reported"), and `services/models.py` hands it `services/ai_calls.py`'s
+    `record` for all three sizes, so **a call site only names its feature**
+    (`feature="tailor"` on `complete_json`, `complete_schema` or `stream`).
+    A new model feature names itself, or its calls show as Other on the
+    page; the names are the page's keys (`frontend/src/lib/ai-usage.ts`).
+    The feed import's and a company job's keyword passes go through
+    `keywords.read`, so they count as `keywords` with no account.
+  - **The account comes from `signed_in`**, a ContextVar that
+    `deps.get_current_account` sets, since a model call sits several calls
+    under its route and passing the account down would touch each layer. A
+    route that reads only the token (`get_signed_in_applicant_id`) or a
+    script records no account.
+  - **The recorder writes in a session of its own and never fails the
+    call**: a try comes in the middle of a route's transaction, which the
+    record must neither commit nor be rolled back with, and a write that
+    fails or takes past `WRITE_SECONDS` (3) is logged and dropped. So the
+    API deploys safely before the migration (its calls go uncounted), but
+    the page's read fails until the migration is applied: apply it first.
+  - **A call is a try**: a model that refuses and the next one in the chain
+    that answers are two calls, each on its own model's row, counted as
+    answered, refused (a 429, the provider's limit) or failed. Only an
+    answer has tokens.
+  - **Limits**: Groq sends `x-ratelimit-*` on every answer (requests a day,
+    tokens a minute, and when each is full again), kept as sent in
+    `ai_model_limits` with the time read; a limit whose reset time has
+    passed is full again (`from_headers`). Gemini sends none, so
+    `MODEL_LIMITS` (`Settings.daily_limits`, `../docs/secrets.md`) gives
+    its requests a day and the zone its day starts in, and the page counts
+    its calls since that zone's midnight from `ai_calls`, which is kept by
+    the hour for this (`day_bounds`, tested on both clock changes).
+    **Never write a limit into `MODEL_LIMITS` that AI Studio's page does
+    not show**: the page would say a model has room it lacks. A laptop or
+    an Apply checkout on the same key is not in WorkIt's count; Groq's own
+    numbers include it.
+  **A developer is matched as the retention purge matches one**
+  (`DESKTOP_APP_DEVELOPERS`, by lower-cased email or account id) and marked
+  on their account row. **Nothing of a student but the account id leaves
+  it**, and the test checks the answer for a name and an email. Every sum
+  is cast to `BigInteger` (`_sum`): Postgres sums a bigint as a numeric,
+  which reached `_cost` as a `Decimal` and failed against a float. The
+  answer is kept 10 minutes per `days` (`KEEP_SECONDS`, `forget()`), as
+  every admin read since Scrape Health. **Not recorded:** embeddings (no
+  chat model) and WorkIt Auto Apply's own calls from a Developer checkout
+  with `ask_model: claude`. The Model route's cap still counts in
+  `model_usage`; `ai_calls` only shows its calls as `mac`. Tests:
+  `tests/test_ai_usage_admin.py`, `tests/test_ai_calls.py`.
 - **The scraper's health for admins** (KAN-879, `routers/scrape_health.py`
   over `queries/scrape_health.py`): `GET /admin/scrape-health?days=`
   behind `get_admin`, as `/admin/fill-health`. It answers the enabled
@@ -792,7 +868,7 @@ Find files with a directory listing; these are the rules for where code goes.
   time: a worker that stopped leaves its tasks pending, which no finished
   read shows), the enabled boards per hiring system with how many were
   ever read,
-  per day (UTC) per hiring system the board reads done and failed with
+  per day (Eastern, below) per hiring system the board reads done and failed with
   their mean seconds and the jobs first seen, up to 25 failing boards
   with their last error, and the window's failed reads by reason
   (`error_groups`: the error's text before its first ": ", with the
@@ -1639,8 +1715,18 @@ Find files with a directory listing; these are the rules for where code goes.
   account, per feature and day). Never count in memory: a restart or a second
   container instance resets it. Check-then-count can overshoot by one under
   concurrent requests, on purpose; it errs toward the student.
+  **Only the AI reading reaches a student today** (checked 2026-12-09):
+  the website hides Scout and the editor assistant (`ASK_SCOUT_LIVE`) and
+  intake (`FILL_WITH_SCOUT_LIVE`), both in
+  `frontend/src/components/scout/live.ts`, and no screen on main calls
+  the keyword match route. Their routes, caps and counters stay, so a
+  route here can look live when no student can reach it: **check those
+  switches and the route's callers in `frontend/` before calling a model
+  feature live.**
 - **Intake** (KAN-213) is `routers/intake.py` (`POST /intake/turn`) over
-  `services/intake.py`, which holds its frozen system prompt. It uses
+  `services/intake.py`, which holds its frozen system prompt. **Hidden on
+  the website since 2026-11-07** (`FILL_WITH_SCOUT_LIVE`, KAN-732): no
+  screen opens it, and the route stays for its return. It uses
   Scout's model chain (`get_llm`) and `LLM.complete_json` with the bank's
   entry schema (`schemas/intake.py`'s `IntakeDraft` is `EntryCreate` with an
   optional title), and stores nothing said: the browser sends this entry's
@@ -1758,7 +1844,9 @@ Find files with a directory listing; these are the rules for where code goes.
   "PhD" are requirements, not skills. Bare "Master" stays a skill ("Scrum
   Master"), and so does "360-degree".
 - **The keyword match** (KAN-215) is `GET .../built-resumes/{rid}/keyword-match`
-  over `services/keywords.py`: a job posting's keywords, extracted once by
+  over `services/keywords.py` (**no screen on main calls it**: KAN-939's
+  Report does, on its own branch, and Tailor reads keywords through its own
+  routes): a job posting's keywords, extracted once by
   the model and cached on the posting with a hash of its title and the
   description's job part (`job_part`), all the model read, and
   the pure count of those the built resume view shows (text and skills,
@@ -1903,7 +1991,9 @@ Find files with a directory listing; these are the rules for where code goes.
     them together. The keyword match in `routers/built_resumes.py` still
     spends `TAILOR` uses.
 - **The editor assistant** (KAN-221) is `routers/assistant.py` (`POST
-  .../built-resumes/{rid}/assistant`) over `services/assistant.py`. The
+  .../built-resumes/{rid}/assistant`) over `services/assistant.py`.
+  **Hidden on the website with Ask Scout** (`ASK_SCOUT_LIVE`, since
+  2026-11-02): it lives in Scout's panel, so no student reaches it. The
   model only **reads** the student's message into one action (fit, hide,
   move_up, move_down, shorter, none); the editor applies it through the
   choices PATCH or Fit, so the route saves nothing but the count. **Every

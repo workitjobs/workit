@@ -26,7 +26,7 @@ const RESULTS = [
 
 type Row = ScrapeHealth["days"][number];
 const COLUMNS = [
-  { key: "day", label: "Day (UTC)", numeric: false },
+  { key: "day", label: "Day (ET)", numeric: false },
   { key: "ats", label: "Hiring System", numeric: false },
   { key: "done", label: "Done", numeric: true },
   { key: "failed", label: "Failed", numeric: true },
@@ -50,7 +50,7 @@ type SortKey = (typeof COLUMNS)[number]["key"];
  * until Show All opens the rest. Bars, never a donut: 13 systems are
  * compared, and a donut's slices cannot be.
  *
- * BOARD READS: the window's reads per day (UTC) per hiring system, filtered
+ * BOARD READS: the window's reads per Eastern day per hiring system, filtered
  * by hiring system and by whether a row has failed reads, and sorted by any
  * column. The rows are the page's own, so nothing here asks the API.
  */

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.jobs import Job_Post
 from app.models.scraper import Job_Source, Scraper_Schedule, Scraper_Task
+from app.queries import admin_days
 
 # A board unread this long is stale: the worker reads every enabled board daily at least.
 STALE_AFTER = datetime.timedelta(days=2)
@@ -61,10 +62,10 @@ async def systems(db: AsyncSession) -> list[dict]:
 
 
 async def daily_reads(db: AsyncSession, *, days: int) -> list[dict]:
-    '''the last `days` days by day (UTC) and hiring system, newest day first: board reads done and
+    '''the last `days` days by day (Eastern, admin_days.py) and hiring system, newest day first: board reads done and
     failed, their mean seconds from start to finish, and the jobs first seen on its boards'''
     since = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=days)
-    task_day = func.date(func.timezone("UTC", T.finished_at)).label("day")
+    task_day = admin_days.day_of(T.finished_at).label("day")
     reads = (await db.execute(
         select(
             task_day, S.ats,
@@ -75,7 +76,7 @@ async def daily_reads(db: AsyncSession, *, days: int) -> list[dict]:
         ).join(S, S.id == T.schedule_id)
         .where(T.finished_at >= since).group_by(task_day, S.ats)
     )).all()
-    seen_day = func.date(func.timezone("UTC", J.first_seen_at)).label("day")
+    seen_day = admin_days.day_of(J.first_seen_at).label("day")
     new = (await db.execute(
         select(seen_day, S.ats, func.count(J.apply_url.distinct()).label("new_jobs"))
         .join(S, S.id == J.schedule_id)

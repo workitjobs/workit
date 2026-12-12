@@ -6,6 +6,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -170,6 +171,34 @@ class Settings(BaseSettings):
             return {str(model): (float(pair[0]), float(pair[1])) for model, pair in raw.items()}
         except (ValueError, TypeError, IndexError, KeyError, AttributeError):
             return {}
+
+    # What a model allows a day where its provider sends no rate-limit headers (KAN-439), for the admins'
+    # AI Usage page: JSON, a model's name as SCOUT_* names it to its requests a day and the time zone its
+    # day starts in, as {"gemini-3.5-flash-lite": {"requests_per_day": 1000, "day_starts_in":
+    # "America/Los_Angeles"}}. Gemini's OpenAI-compatible endpoint sends none, and its day starts at
+    # midnight Pacific; the numbers are on AI Studio's rate-limit page. Groq sends its limits on every
+    # answer, so it needs none here. Unset, or a model not named: the page shows its calls and no limit.
+    model_limits: str = ""
+
+    @property
+    def daily_limits(self) -> dict[str, tuple[int, str]]:
+        '''MODEL_LIMITS parsed for its one reader (queries/ai_usage.py): a model's name to its requests a
+        day and its day's time zone. An entry that is not that shape, or names no real zone, is left out,
+        never an error: the page is the admins' own.'''
+        try:
+            raw = json.loads(self.model_limits or "{}")
+            entries = raw.items()
+        except (ValueError, AttributeError):
+            return {}
+        kept: dict[str, tuple[int, str]] = {}
+        for model, entry in entries:
+            try:
+                zone = str(entry.get("day_starts_in", "UTC"))
+                ZoneInfo(zone)
+                kept[str(model)] = (int(entry["requests_per_day"]), zone)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                continue
+        return kept
 
     # Per-account daily caps on the extension's writes (KAN-478, app/services/daily_caps.py): one
     # account in a loop can't fill the database. Past one, the route answers 429. Days are UTC.

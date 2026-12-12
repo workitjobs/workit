@@ -443,6 +443,35 @@ change here must keep:
   before the deploy, since every reading writes a row and answers 500
   without it.
 
+## The AI call log — `ai_calls.py` (KAN-439)
+
+- **`ai_calls`: one row per hour (UTC), feature, provider, model and
+  account**, adding each try at a model the API makes
+  (`services/ai_calls.py`'s `record`; `backend/CLAUDE.md`, "AI use for
+  admins"): `answered`, `refused` (a 429) and `failed`, and the answers'
+  `input_tokens` and `output_tokens`. `provider` is the endpoint's host
+  (`api.groq.com`), so one model on two providers is two rows. A NULL
+  account is a call no one signed in made (the feed import's keywords); a
+  NULL feature, one its caller did not name. **By the hour, not the day**:
+  Gemini's day starts at midnight Pacific, and the page counts its calls
+  from that hour. The unique key is `NULLS NOT DISTINCT`, so the NULL
+  account and the NULL feature are one row an hour too and the upsert
+  finds them, as `ai_usage_counters`. CASCADE from `auth.users`. Kept 90
+  days (`services/retention.py`), the longest period the page asks for.
+- **`ai_model_limits`: one row per provider and model**, the rate-limit
+  headers its last answer or refusal carried, as sent (`headers`, JSONB,
+  names in lower case), when they were read (`read_at`) and its last 429
+  (`refused_at`). Gemini's endpoint sends no headers, so its row has only
+  `refused_at`. Names no account, so it has no retention rule: it is one
+  row a model, overwritten.
+- **Never a prompt, a reply or a student's words**: counts, model names
+  and the provider's own headers. Written only by
+  `queries/ai_calls.py`'s `add_try`, in single upserts, in a session of
+  its own, so a try never joins the route's transaction. Migration
+  `cbc1516aedd3` (RLS on, no policies), two new tables: apply it before
+  the deploy. The recorder only logs while they are missing, but the admin
+  page's read answers 500.
+
 ## Student documents — `documents.py` (KAN-369)
 
 - **One file per student and kind** (`student_documents`, PK

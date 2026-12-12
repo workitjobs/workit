@@ -15,6 +15,9 @@ A feature asks for a size, never a model by name (`workit_scout.settings`):
   whichever path reads them first: the keyword match, Tailor, a company
   job's save and the feed import.
 
+Each records every try it makes in the AI call log (`services/ai_calls.py`,
+KAN-439), so a call needs only to name its feature (`feature=`).
+
 Each is a FastAPI dependency, so a test swaps it with
 `app.dependency_overrides`; a route takes the one it needs and passes it on.
 Each is built on first use and kept, so the API starts whether or not a model
@@ -27,6 +30,7 @@ from workit_scout.llm import LLM
 from workit_scout.settings import ScoutSettings
 
 from app.config import ENV_FILE
+from app.services.ai_calls import record
 
 
 @lru_cache
@@ -37,14 +41,14 @@ def get_scout_settings() -> ScoutSettings:
 
 @lru_cache
 def get_llm() -> LLM:
-    return LLM.from_settings(get_scout_settings())
+    return LLM.from_settings(get_scout_settings(), report=record)
 
 
 @lru_cache
 def get_large_llm() -> LLM:
-    return LLM.from_settings(get_scout_settings(), "large")
+    return LLM.from_settings(get_scout_settings(), "large", report=record)
 
 
 @lru_cache
 def get_small_llm() -> LLM:
-    return LLM.from_settings(get_scout_settings(), "small")
+    return LLM.from_settings(get_scout_settings(), "small", report=record)

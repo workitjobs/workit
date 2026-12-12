@@ -14,15 +14,16 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.deps import get_current_account
 from app.main import app
-from app.queries import scrape_health
+from app.queries import admin_days, scrape_health
 from app.schemas.auth import AccountType, AuthenticatedAccount
 
 pytestmark = pytest.mark.anyio
 
 ADMIN = "dev@example.com"
 NOW = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
-# Earlier than NOW and on the same UTC day, so a test of one day's counts holds just after midnight.
-EARLIER = NOW.replace(hour=0, minute=0, second=0)
+# Earlier than NOW and on the same Eastern day, the page's day, so a test of
+# one day's counts holds just after midnight.
+EARLIER = admin_days.period_start(1, NOW)
 
 
 def _as(email: str) -> None:
@@ -86,7 +87,7 @@ async def test_scrape_health_counts_boards_reads_and_failures_for_admins_only(da
     assert boards.pop("oldest_pending_at") is not None
     assert boards == {"boards": 3, "failing": 1, "resting": 1, "stale": 1, "pending": 2, "claimed": 0}
     assert [(r["ats"], r["boards"], r["read"]) for r in answer["systems"]] == [("greenhouse", 2, 2), ("lever", 1, 1)]
-    today = {r["ats"]: r for r in answer["days"] if r["day"] == NOW.date().isoformat()}
+    today = {r["ats"]: r for r in answer["days"] if r["day"] == admin_days.today(NOW).isoformat()}
     assert today["greenhouse"]["done"] == 2
     assert today["greenhouse"]["failed"] == 2
     assert today["greenhouse"]["mean_seconds"] == pytest.approx(15)

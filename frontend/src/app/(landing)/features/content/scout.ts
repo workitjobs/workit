@@ -2,7 +2,7 @@
  * The Scout page. Every line is a product claim, checked against Scout as
  * built (scout/CLAUDE.md, frontend/docs/screens.md, Experience Bank): Fill
  * With Scout is the one way in today, since Ask Scout is greyed out
- * (ASK_SCOUT_LIVE in components/scout/scout-buttons.tsx), so the page is
+ * (ASK_SCOUT_LIVE in components/scout/live.ts), so the page is
  * about filling the bank, and questions about a job posting are only named
  * as not here yet. Identity fields become placeholders on every model call
  * (scout/ identity.py). Bring the job questions back here when the flag

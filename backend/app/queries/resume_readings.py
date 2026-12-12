@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ai_usage import AI_Usage_Counter
 from app.models.resume_readings import Resume_Reading
+from app.queries import admin_days
 
 
 async def readings_by_day(db: AsyncSession, *, days: int, now: datetime.datetime | None = None) -> list[dict]:
@@ -69,7 +70,7 @@ async def reading_health(
     prices: dict[str, tuple[float, float]],
     now: datetime.datetime | None = None,
 ) -> dict:
-    """The Resume Reading page's numbers for the last `days` days (UTC), today
+    """The Resume Reading page's numbers for the last `days` Eastern days, today
     included: the readings per day by reader, why the parser's reading was
     saved (most first, with each reason's newest time), the model readings'
     median time, each model that replied (its readings, median time, tokens
@@ -77,12 +78,10 @@ async def reading_health(
     the log held the name), today's AI readings against `cap`, and the newest
     RECENT readings. Counts, times and account ids only, as the log holds."""
     now = now or datetime.datetime.now(datetime.UTC)
-    today = now.astimezone(datetime.UTC).date()
-    since = datetime.datetime.combine(
-        today - datetime.timedelta(days=days - 1), datetime.time.min, tzinfo=datetime.UTC)
+    since = admin_days.period_start(days, now)
     R = Resume_Reading
     shown = R.created_at >= since
-    day = func.date(func.timezone("UTC", R.created_at)).label("day")
+    day = admin_days.day_of(R.created_at).label("day")
     median_ms = func.percentile_cont(0.5).within_group(R.duration_ms)
 
     per_day: dict[datetime.date, dict[str, int]] = {}
@@ -116,7 +115,8 @@ async def reading_health(
     used = (await db.execute(
         select(AI_Usage_Counter.count).where(
             AI_Usage_Counter.feature == "parsing",
-            AI_Usage_Counter.day == today,
+            # The limit's own day, UTC, not the page's Eastern one (admin_days.py)
+            AI_Usage_Counter.day == admin_days.limit_day(now),
             AI_Usage_Counter.account_id.is_(None),
         )
     )).scalar_one_or_none()

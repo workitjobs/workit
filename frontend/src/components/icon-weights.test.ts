@@ -24,7 +24,13 @@ const DEFS = fileURLToPath(
  */
 const INDIRECT: Record<string, string[] | { glyphs: string[]; weights: string[] }> = {
   // ADMIN_PAGES' glyphs (app/admin/pages.ts): fill on the open page.
-  "app/admin/admin-shell.tsx <Icon>": ["Pulse", "Heartbeat", "FileMagnifyingGlass", "BugBeetle"],
+  "app/admin/admin-shell.tsx <Icon>": [
+    "Pulse",
+    "Heartbeat",
+    "FileMagnifyingGlass",
+    "Gauge",
+    "BugBeetle",
+  ],
   // Up or down, by the column's sort.
   "app/admin/sort-heads.tsx <Caret>": ["CaretUp", "CaretDown"],
   // The summary's own glyph: Pause, from scrape-health/status-line.tsx.

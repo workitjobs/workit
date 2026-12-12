@@ -4,11 +4,18 @@ import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react/ssr";
 
 import { cn } from "@/lib/cn";
 
+import { HelpTip } from "./help-tip";
 import { TH } from "./panel";
 
 /** The column an admin table is sorted by, and whether largest comes first. */
 export type Sort<K extends string> = { key: K; down: boolean };
-export type SortColumn<K extends string> = { key: K; label: string; numeric: boolean };
+export type SortColumn<K extends string> = {
+  key: K;
+  label: string;
+  numeric: boolean;
+  /** What the column holds, behind a "?" after its label. */
+  help?: string;
+};
 
 /** The order `sort` asks for. A null value sorts as the smallest. */
 export function bySort<K extends string>(sort: Sort<K>) {
@@ -55,6 +62,11 @@ export function SortHeads<K extends string>({
           {c.label}
           <Caret size={12} weight="bold" aria-hidden className={sorted ? undefined : "opacity-0"} />
         </button>
+        {c.help && (
+          <span className="ml-1 inline-flex align-middle">
+            <HelpTip about={c.label} text={c.help} />
+          </span>
+        )}
       </th>
     );
   });

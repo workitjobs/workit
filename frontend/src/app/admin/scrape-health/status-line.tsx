@@ -15,7 +15,7 @@ import {
 import type { ScrapeHealth } from "@/lib/fill-health";
 import type { Status } from "@/lib/scrape-status";
 
-import { count, when } from "../format";
+import { count, whenET } from "../format";
 import { SCRAPE_SECTIONS } from "../pages";
 import { Summary } from "../summary";
 
@@ -23,8 +23,8 @@ import { Summary } from "../summary";
 const percent = (part: number, whole: number) =>
   whole === 0 ? "–" : `${((part / whole) * 100).toFixed(1)}%`;
 
-/** A time in UTC, or the word for none. */
-const at = (iso: string | null, none: string) => (iso ? `${when(iso)} UTC` : none);
+/** A time in Eastern Time, or the word for none. */
+const at = (iso: string | null, none: string) => (iso ? whenET(iso) : none);
 
 /**
  * Scrape Health's summary card (KAN-879, redrawn in KAN-1010): whether the

@@ -16,6 +16,7 @@ from sqlalchemy import text
 from app.config import Settings, get_settings
 from app.deps import get_current_account
 from app.main import app
+from app.queries import admin_days
 from app.queries.resume_readings import _cost
 from app.routers.resume_reading import ScoringRun
 from app.schemas.auth import AccountType, AuthenticatedAccount
@@ -25,8 +26,9 @@ pytestmark = pytest.mark.anyio
 
 ADMIN = "dev@example.com"
 NOW = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
-# Earlier than NOW and on the same UTC day, so a day's counts hold just after midnight.
-EARLIER = NOW.replace(hour=0, minute=0, second=0)
+# Earlier than NOW and on the same Eastern day, the page's day, so a day's
+# counts hold just after midnight.
+EARLIER = admin_days.period_start(1, NOW)
 GEMINI, GPT = "gemini-3.5-flash-lite", "openai/gpt-oss-20b"
 
 
@@ -111,7 +113,9 @@ async def test_resume_reading_counts_the_log_for_admins_only(database, monkeypat
     settings = get_settings()
     monkeypatch.setattr(settings, "workit_admins", ADMIN)
     monkeypatch.setattr(settings, "model_prices", json.dumps({GEMINI: [1.0, 2.0]}))
-    yesterday = NOW - datetime.timedelta(days=1)
+    # Noon yesterday, Eastern: NOW less a day is two days back once a year,
+    # after 11 PM on the day the clocks go forward
+    yesterday = admin_days.period_start(2, NOW) + datetime.timedelta(hours=12)
     async with database() as s:
         student = await _student(s)
         # Today: two model readings, one by each model, and two the parser made
@@ -124,10 +128,10 @@ async def test_resume_reading_counts_the_log_for_admins_only(database, monkeypat
         # Yesterday: a model reading from before the log held the model's name, and a timeout
         await _reading(s, student, at=yesterday, ms=6000)
         await _reading(s, student, at=yesterday, read_by="parser", reason="timeout", ms=20000)
-        # The start of yesterday, never an hour before `yesterday`: run between
-        # 00:00 and 01:00 UTC, that put it on the day before and split the days
-        # (CI, 2026-12-06 00:45 UTC)
-        await _reading(s, student, at=yesterday.replace(hour=0, minute=0, second=0), read_by="parser",
+        # The start of yesterday, never an hour before NOW less a day: run
+        # between 00:00 and 01:00, that put it on the day before and split
+        # the days (CI, 2026-12-06 00:45 UTC)
+        await _reading(s, student, at=admin_days.period_start(2, NOW), read_by="parser",
                        reason="timeout", ms=20000)
         # Before the period asked for
         await _reading(s, student, at=NOW - datetime.timedelta(days=30), model=GEMINI, read=9, written=9)
@@ -135,7 +139,7 @@ async def test_resume_reading_counts_the_log_for_admins_only(database, monkeypat
         await s.execute(text(
             "INSERT INTO ai_usage_counters (account_id, feature, day, count) VALUES"
             " (NULL, 'parsing', :day, 7), (:a, 'parsing', :day, 1), (NULL, 'tailor', :day, 40)"
-        ), {"day": NOW.date(), "a": student})
+        ), {"day": admin_days.limit_day(NOW), "a": student})
         await s.commit()
 
     try:
@@ -151,9 +155,11 @@ async def test_resume_reading_counts_the_log_for_admins_only(database, monkeypat
         app.dependency_overrides.pop(get_current_account, None)
 
     assert answer["today"] == {"used": 7, "cap": int(settings.ai_daily_pool * settings.ai_parsing_share)}
+    # The page's days are Eastern ones; the limit's count above is its own UTC day
+    today = admin_days.today(NOW)
     assert answer["days"] == [
-        {"day": yesterday.date().isoformat(), "ai": 1, "parser": 2},
-        {"day": NOW.date().isoformat(), "ai": 2, "parser": 2},
+        {"day": (today - datetime.timedelta(days=1)).isoformat(), "ai": 1, "parser": 2},
+        {"day": today.isoformat(), "ai": 2, "parser": 2},
     ]
     # Most first, then by name
     assert [(r["reason"], r["readings"]) for r in answer["reasons"]] == [

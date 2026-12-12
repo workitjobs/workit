@@ -70,4 +70,4 @@ export const DESK_FIT = "@4xl/main:h-(--fit-height)";
 // A scroll bar that takes room (Windows) keeps it at every zoom, so Fit
 // Width's room (`usePageZoom`) never changes as the pages' height does
 export const DESK_SCROLL =
-  "@4xl/main:min-h-0 @4xl/main:flex-1 @4xl/main:overflow-x-hidden @4xl/main:overflow-y-auto @4xl/main:[scrollbar-gutter:stable]";
+  "@4xl/main:min-h-0 @4xl/main:flex-1 @4xl/main:overflow-x-hidden @4xl/main:overflow-y-auto @4xl/main:overscroll-none @4xl/main:[scrollbar-gutter:stable]";

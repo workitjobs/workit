@@ -8,7 +8,7 @@ const DONE: readonly Series[] = [{ label: "Done", swatch: "bg-brand" }];
 const FAILED: readonly Series[] = [{ label: "Failed", swatch: "bg-danger" }];
 
 /**
- * Board reads per day (UTC) for the page's period (KAN-879), on the admin
+ * Board reads per Eastern day for the page's period (KAN-879), on the admin
  * pages' shared chart (`../day-columns.tsx`), as two charts side by side:
  * the reads done, and the failed reads on an axis of their own. The Board
  * Reads table is the table view.
