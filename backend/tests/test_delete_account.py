@@ -187,3 +187,19 @@ async def test_a_folder_longer_than_a_page_is_removed_whole(supabase, monkeypatc
 
     assert res.status_code == 204
     assert supabase.buckets["Resume"].files == set()
+
+
+async def test_the_ai_calls_are_kept_before_the_auth_user_goes(supabase, monkeypatch):
+    # Before: the cascade would take them (services/ai_calls.forget_account).
+    steps = []
+
+    async def forget(account_id):
+        steps.append(("forget", str(account_id)))
+    monkeypatch.setattr("app.routers.auth.forget_account", forget)
+    supabase.delete_user = lambda user_id: steps.append(("delete", user_id))
+    applicant_id = uuid.uuid4()
+
+    res = await _delete(applicant_id)
+
+    assert res.status_code == 204
+    assert steps == [("forget", str(applicant_id)), ("delete", str(applicant_id))]

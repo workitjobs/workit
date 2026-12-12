@@ -132,6 +132,11 @@ jobs:
           # hosted default chain stays as its fallback.
           SCOUT_ENDPOINTS_SMALL: '[{"base_url": "http://localhost:11434/v1", "model": "qwen3.5:9b", "reasoning_effort": "none"}]'
           SCOUT_ENDPOINTS: ${{ secrets.API_SCOUT_ENDPOINTS }}
+          # The keyword pass's calls go into the admins' AI call log
+          # (KAN-439): its fallback is the deployed API's chain and shares its
+          # limits. A laptop's API leaves it off (backend/app/config.py), and
+          # so does a PR's run, which is the PR's code.
+          RECORD_AI_CALLS: ${{ github.event_name != 'pull_request' && 'true' || 'false' }}
           DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '--dry-run' || '' }}
         run: |
           if [ -z "$DATABASE_URL" ]; then

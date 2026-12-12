@@ -30,8 +30,9 @@ from urllib.parse import urlsplit
 
 from workit_scout.llm import Try
 
+from app.config import get_settings
 from app.db import get_sessionmaker
-from app.queries.ai_calls import add_try
+from app.queries.ai_calls import add_try, fold_account
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,9 @@ signed_in: ContextVar[uuid.UUID | None] = ContextVar("signed_in", default=None)
 # Long enough for a write through Supabase's pooler, short enough that a
 # stuck database never eats the upload reading's 20 seconds.
 WRITE_SECONDS = 3.0
+
+# Delete Account waits on this once, so it gets longer than a try's write.
+FOLD_SECONDS = 10.0
 
 # The columns' sizes (models/ai_calls.py): a long name is clipped, never an error.
 PROVIDER_LENGTH = 80
@@ -70,9 +74,30 @@ async def _write(tried: Try, account_id: uuid.UUID | None) -> None:
 
 
 async def record(tried: Try) -> None:
-    """Scout's `Report`: one try into the call log."""
+    """Scout's `Report`: one try into the call log, in the deployed API
+    only (`RECORD_AI_CALLS`), since a laptop writes to the same database."""
+    if not get_settings().record_ai_calls:
+        return
     try:
         await asyncio.wait_for(_write(tried, signed_in.get()), WRITE_SECONDS)
     except Exception as exc:
         # The error's type only: enough to see a missing table or a timeout.
         logger.warning("Couldn't record a call to %s: %s", tried.endpoint.model, type(exc).__name__)
+
+
+async def forget_account(account_id: uuid.UUID) -> None:
+    """Before Delete Account deletes the auth user: the account's calls
+    move onto the rows with no account (`fold_account`), so the page's past
+    days keep them and the id goes with the account. Without it, the
+    cascade took them, and a week's totals dropped when a student left. It
+    never stops the deletion: a failure is logged, and the cascade then
+    takes the calls, as it does for an account deleted in Supabase's
+    dashboard."""
+    async def fold() -> None:
+        async with get_sessionmaker()() as db:
+            await fold_account(db, account_id)
+            await db.commit()
+    try:
+        await asyncio.wait_for(fold(), FOLD_SECONDS)
+    except Exception as exc:
+        logger.warning("Couldn't keep a deleted account's calls: %s", type(exc).__name__)

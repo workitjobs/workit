@@ -456,8 +456,12 @@ change here must keep:
   Gemini's day starts at midnight Pacific, and the page counts its calls
   from that hour. The unique key is `NULLS NOT DISTINCT`, so the NULL
   account and the NULL feature are one row an hour too and the upsert
-  finds them, as `ai_usage_counters`. CASCADE from `auth.users`. Kept 90
-  days (`services/retention.py`), the longest period the page asks for.
+  finds them, as `ai_usage_counters`. CASCADE from `auth.users`, but
+  Delete Account first moves an account's rows onto the NULL account's
+  (`fold_account`), so the totals keep them and only the id goes; the
+  cascade then finds none. Kept 90 days (`services/retention.py`), the
+  longest period the page asks for. Written by the deployed API and the
+  scheduled import only (`RECORD_AI_CALLS`), never a laptop's API.
 - **`ai_model_limits`: one row per provider and model**, the rate-limit
   headers its last answer or refusal carried, as sent (`headers`, JSONB,
   names in lower case), when they were read (`read_at`) and its last 429
@@ -466,8 +470,9 @@ change here must keep:
   row a model, overwritten.
 - **Never a prompt, a reply or a student's words**: counts, model names
   and the provider's own headers. Written only by
-  `queries/ai_calls.py`'s `add_try`, in single upserts, in a session of
-  its own, so a try never joins the route's transaction. Migration
+  `queries/ai_calls.py` (`add_try`, and `fold_account` at Delete Account),
+  in single upserts, in a session of its own, so a try never joins the
+  route's transaction. Migration
   `cbc1516aedd3` (RLS on, no policies), two new tables: apply it before
   the deploy. The recorder only logs while they are missing, but the admin
   page's read answers 500.

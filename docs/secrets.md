@@ -165,8 +165,10 @@ workflow.
 
 Not in this folder: `DIRECT_URL` (**never**: migrations stay a local step),
 `EMBEDDING_PROVIDER` (**never**: the deployed API makes no embeddings),
-`CONNECTOR_API_URL` and `CONNECTOR_WEB_URL` (**never**: they are `vars` in
-`wrangler.jsonc`, and a var and a secret cannot share a name),
+`CONNECTOR_API_URL`, `CONNECTOR_WEB_URL` and `RECORD_AI_CALLS` (**never**:
+they are `vars` in `wrangler.jsonc`, and a var and a secret cannot share a
+name; `RECORD_AI_CALLS` must also stay out of `/root_env`, or every laptop
+writes its model calls into the admins' AI call log, KAN-439),
 `GEMINI_API_KEY` (only the embeddings code reads it, and only with
 `EMBEDDING_PROVIDER=gemini`; Scout's Gemini key sits inside the chains),
 `SCOUT_DAILY_TURNS` (ignored since KAN-210), and the one-model `SCOUT_API_KEY`,

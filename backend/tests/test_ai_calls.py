@@ -18,6 +18,7 @@ from workit_scout.settings import Endpoint
 from workit_scout.testing import ScriptedLLM, endpoint
 
 from app import deps
+from app.config import get_settings
 from app.main import app
 from app.schemas.auth import AccountType, AuthenticatedAccount
 from app.services import ai_calls, bank_import, keywords, models
@@ -28,6 +29,12 @@ pytestmark = pytest.mark.anyio
 
 GROQ = Endpoint("https://api.groq.com/openai/v1", "openai/gpt-oss-20b")
 LIMITS = {"x-ratelimit-remaining-requests": "998", "x-ratelimit-reset-requests": "1m26.4s"}
+
+
+@pytest.fixture(autouse=True)
+def _recording(monkeypatch):
+    """The log on, as in the deployed API (RECORD_AI_CALLS); off is tested below."""
+    monkeypatch.setattr(get_settings(), "record_ai_calls", True)
 
 
 async def _student(database) -> AuthenticatedAccount:
@@ -83,6 +90,14 @@ async def test_each_try_adds_to_its_hours_row_by_feature_model_and_account(datab
          "account_id": None, "answered": 0, "refused": 0, "failed": 1,
          "input_tokens": 0, "output_tokens": 0, "on_the_hour": True},
     ]
+
+
+async def test_a_laptops_api_records_nothing(database, monkeypatch):
+    # Off by default: only the deployed API sets RECORD_AI_CALLS, since a laptop uses the same database.
+    monkeypatch.setattr(get_settings(), "record_ai_calls", False)
+    await _as(None, Try(GROQ, "tailor", "refused", limits=LIMITS))
+    assert await _calls(database) == []
+    assert await _limits(database) == []
 
 
 async def test_the_latest_limits_replace_the_last_and_a_refusal_is_dated(database):
@@ -173,3 +188,40 @@ async def test_the_mac_apps_call_is_logged_with_its_student(database):
     [row] = await _calls(database)
     assert (row["feature"], row["account_id"], row["answered"]) == ("mac", student.id, 1)
     assert row["input_tokens"] > 0 and row["output_tokens"] == len('{"team": "Payments"}')
+
+
+async def test_a_deleted_accounts_calls_stay_in_the_totals_with_no_account(database):
+    student = await _student(database)
+    await _as(student.id, Try(GROQ, "tailor", "answered", Spent(100, 10)), Try(GROQ, "parsing", "refused"))
+    # The import's row in the same hour: the student's tailor call joins it, never a second row.
+    await _as(None, Try(GROQ, "tailor", "answered", Spent(1, 1)))
+
+    await ai_calls.forget_account(student.id)
+    # What Supabase then does with the auth user: the cascade finds none of its rows left.
+    async with database() as session:
+        await session.execute(text("DELETE FROM auth.users WHERE id = :id"), {"id": student.id})
+        await session.commit()
+
+    rows = {row["feature"]: row for row in await _calls(database)}
+    assert {row["account_id"] for row in rows.values()} == {None}
+    assert (rows["tailor"]["answered"], rows["tailor"]["input_tokens"], rows["tailor"]["output_tokens"]) == (2, 101, 11)
+    assert rows["parsing"]["refused"] == 1
+
+
+async def test_keeping_a_deleted_accounts_calls_never_stops_the_deletion(monkeypatch, caplog):
+    async def broken(*_, **__):
+        raise RuntimeError("no such table")
+    monkeypatch.setattr(ai_calls, "fold_account", broken)
+    await ai_calls.forget_account(uuid.uuid4())
+    assert "Couldn't keep a deleted account's calls: RuntimeError" in caplog.text
+
+
+async def test_a_company_jobs_keyword_pass_names_no_account(database):
+    from app.routers import company_jobs
+
+    async def run() -> uuid.UUID | None:
+        # The member who saved, as the request leaves it for its background task.
+        signed_in.set(uuid.uuid4())
+        await company_jobs._fill_keywords(uuid.uuid4(), ScriptedLLM([]))
+        return signed_in.get()
+    assert await asyncio.create_task(run()) is None

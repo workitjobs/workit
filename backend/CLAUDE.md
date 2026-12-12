@@ -811,8 +811,15 @@ Find files with a directory listing; these are the rules for where code goes.
   against their pool (`ai_usage_counters`' `parsing` pool row, the one
   feature limit a student meets today). **It reads the AI call log**
   (`ai_calls` and `ai_model_limits`, migration `cbc1516aedd3`;
-  `app/models/CLAUDE.md`), which records every try at a model the API
-  makes:
+  `app/models/CLAUDE.md`), which records every try at a model the
+  deployed API makes:
+  - **Only the deployed API and the scheduled import record**
+    (`RECORD_AI_CALLS`, off by default; `cloudflare/wrangler.jsonc`'s vars
+    and `scrape.yml` turn it on). A laptop's API writes to the production
+    database too (`../docs/secrets.md`), so with the log on everywhere a
+    teammate testing Tailor 30 times showed as 30 students' Tailor calls
+    (2026-12-12, before it shipped). A laptop's calls on the same key are
+    still in Groq's own limits, never in WorkIt's counts.
   - **Scout's `LLM` reports each try** (`../scout/CLAUDE.md`, "Each try is
     reported"), and `services/models.py` hands it `services/ai_calls.py`'s
     `record` for all three sizes, so **a call site only names its feature**
@@ -820,7 +827,10 @@ Find files with a directory listing; these are the rules for where code goes.
     A new model feature names itself, or its calls show as Other on the
     page; the names are the page's keys (`frontend/src/lib/ai-usage.ts`).
     The feed import's and a company job's keyword passes go through
-    `keywords.read`, so they count as `keywords` with no account.
+    `keywords.read`, so they count as `keywords` with no account. A company
+    job's pass runs as the save's background task, in the request's
+    context, so `_fill_keywords` clears `signed_in` first: it named the
+    member who saved.
   - **The account comes from `signed_in`**, a ContextVar that
     `deps.get_current_account` sets, since a model call sits several calls
     under its route and passing the account down would touch each layer. A
@@ -836,6 +846,14 @@ Find files with a directory listing; these are the rules for where code goes.
     that answers are two calls, each on its own model's row, counted as
     answered, refused (a 429, the provider's limit) or failed. Only an
     answer has tokens.
+  - **A deleted account's calls stay in the totals with no account**:
+    Delete Account calls `services/ai_calls.forget_account` before it
+    deletes the auth user, which moves the account's rows onto the rows
+    with no account (`queries/ai_calls.fold_account`, one upsert) and
+    deletes its own. Without it the cascade took them, and a past week's
+    totals dropped when a student left. It never stops the deletion; on a
+    failure, or an account deleted in Supabase's dashboard, the cascade
+    takes them as before.
   - **Limits**: Groq sends `x-ratelimit-*` on every answer (requests a day,
     tokens a minute, and when each is full again), kept as sent in
     `ai_model_limits` with the time read; a limit whose reset time has

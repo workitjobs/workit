@@ -509,6 +509,11 @@ before, and a shorter PR run not yet taken up are in
   one, because GitHub passes a missing secret as `""`, which Scout's
   settings refuse as a list. No `SCOUT_ENDPOINTS_SMALL` or `GEMINI_API_KEY`
   secret is read here, and the repo holds neither (2026-11-20).
+  **`RECORD_AI_CALLS` is on for every run but a PR's** (KAN-439): the
+  keyword pass's calls go into the admins' AI call log, since its fallback
+  is the deployed API's chain and shares its limits. The API leaves the log
+  off unless told (`backend/app/config.py`), so a laptop records nothing;
+  a PR's run is the PR's code, so it records nothing either.
 - **`EMBEDDING_PROVIDER: ollama`**: the import embeds jobs on the
   computer's Ollama with the code's default model, `qwen3-embedding:4b`, the
   one model every vector comes from (the computer's bank job embeds the

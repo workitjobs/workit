@@ -3,9 +3,10 @@ The admins' AI Usage page (KAN-439), behind `GET /admin/ai-usage`: how much
 AI WorkIt used in a period, on which models, and how much each model has
 left.
 
-- `ai_calls` (services/ai_calls.py): every try at a model the API made, and
-  the feed import's keyword pass, by hour, feature, provider, model and
-  account, with its tokens. The calls per day (Eastern days,
+- `ai_calls` (services/ai_calls.py): every try at a model the deployed API
+  made, and the scheduled import's keyword pass (`RECORD_AI_CALLS`; never a
+  laptop's), by hour, feature, provider, model and account, with its
+  tokens. The calls per day (Eastern days,
   `admin_days.py`; an hour falls wholly in one, since the zone's offset is
   whole hours), each feature's and each model's calls and tokens, and the
   heaviest accounts come from it. It is

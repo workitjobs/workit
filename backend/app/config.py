@@ -172,6 +172,13 @@ class Settings(BaseSettings):
         except (ValueError, TypeError, IndexError, KeyError, AttributeError):
             return {}
 
+    # Whether this API writes its model calls into the AI call log (KAN-439, services/ai_calls.py). On
+    # only in the deployed API (cloudflare/wrangler.jsonc's vars): a laptop's API uses the production
+    # database too (docs/secrets.md), so with it on, a teammate's testing showed on the admins' AI Usage
+    # page as students' use. Off, a laptop's calls are not counted, though Groq's own limits still
+    # include the ones on the same key.
+    record_ai_calls: bool = False
+
     # What a model allows a day where its provider sends no rate-limit headers (KAN-439), for the admins'
     # AI Usage page: JSON, a model's name as SCOUT_* names it to its requests a day and the time zone its
     # day starts in, as {"gemini-3.5-flash-lite": {"requests_per_day": 1000, "day_starts_in":
