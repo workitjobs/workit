@@ -3495,7 +3495,9 @@ selling line that says what the product does** and "See how", a
   job's 768px pane leaves** (320px to 544px, 2026-11-09), so the pane holds
   the job's 736px column and no empty strip; each list card shows its score
   as a small tile (`MatchScoreTile`), as the large card does, without the
-  reasons; a card under 26rem shows the ring alone under Save and lets its
+  reasons, and names the band alone ("Excellent", `matchBand`: the whole
+  tier ran past the 88px tile, 2026-12-13), with the pay as a neutral tag
+  (`docs/screens.md`, the compact card); a card under 26rem shows the ring alone under Save and lets its
   title take three lines (`MatchScoreRing`, KAN-917), since at the 320px list
   (a 1180px window) the tile left the title about 64px ("Business Develop…").
   The card is its own `@container/card` with the grid inside it: a container's

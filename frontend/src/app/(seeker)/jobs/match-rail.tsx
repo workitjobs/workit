@@ -1,6 +1,6 @@
 import { CheckIcon } from "@/components/icons";
 import { cn } from "@/lib/cn";
-import { matchColor, matchTier } from "@/lib/match";
+import { matchBand, matchColor, matchTier } from "@/lib/match";
 
 import type { Highlight } from "./data";
 
@@ -291,8 +291,13 @@ export function MatchScoreTile({ score, className }: { score: number; className?
       )}
     >
       <MatchRing score={score} small />
+      {/* The band alone, "Excellent" (2026-12-13): "Excellent Match" is
+          92px at this size, so it ran 2px past each side of the 88px tile.
+          The ring says it is a match; the screen reader's label keeps the
+          whole tier. A wider tile was turned down: it took 20px from the
+          title, which is short of room at 1280px. */}
       <p aria-hidden="true" className="text-note text-ink font-semibold whitespace-nowrap">
-        {matchTier(score)}
+        {matchBand(score)}
       </p>
     </div>
   );

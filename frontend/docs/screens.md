@@ -271,10 +271,21 @@ then), and a job opens alone with Back.
 of text starts beside it: the title (two lines at most), the company, one
 grey line of place, work style and job type, then a footer of the pay, with
 the age ("7d ago") in plain grey in the row's right corner, where the user
-found it easiest to find. Save sits alone in the top right of the text. The
+found it easiest to find. **The pay is a neutral tag** (`<Badge
+variant="tag">`, 2026-12-13, the user's pick of four drawn on the list): as
+plain 13px ink it matched the company line and read as a stray footer. Green
+was one of the four and turned down: a fact about the job takes no colour,
+and green is an Excellent match and the Offer stage. The tag's fill is the
+open row's tint, so on the open row it is white (`bg-panel`). Save sits
+alone in the top right of the text. The
 score is a small tile down the card's right side (`MatchScoreTile`,
 `jobs/match-rail.tsx`), the large card's tile in small: a 48px ring over its
-tier on `bg-well`, no reasons, which the open job shows beside the list.
+band on `bg-well`, no reasons, which the open job shows beside the list.
+**The tile names the band alone, "Excellent"** (`matchBand`, 2026-12-13):
+"Excellent Match" is 92px at 12px semibold and ran 2px past each side of
+the 88px tile; the ring says it is a match, and the screen reader's label
+keeps the whole tier. A 112px tile kept the full name but took 20px from
+the title, which is short of room at 1280px.
 Several places read as a count ("3 locations"), the whole list in the
 tooltip, so a long list never pushes the work style and type off the line.
 Each line is one line, cut short with a tooltip; the pay gives way before

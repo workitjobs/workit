@@ -1,6 +1,7 @@
 import IntentLink from "@/components/intent-link";
 
 import { CompanyLogo } from "@/components/company-logo";
+import { Badge } from "@/components/ui/badge";
 import { jobLogo } from "@/lib/job-logo";
 import { cn } from "@/lib/cn";
 
@@ -51,8 +52,9 @@ function stated(...facts: unknown[]): string[] {
  * line's height; "Internship" took a row of its own; and the post date was a
  * green pill that outshouted the match. The date is plain grey now, the least
  * a student scans for. Ink says what a student scans for (the title, the
- * company, the pay), grey the rest. Each line is one line, cut short with its
- * whole text in a tooltip; a fact the posting does not state closes up.
+ * company), grey the rest, and the pay is a neutral tag (2026-12-13). Each
+ * line is one line, cut short with its whole text in a tooltip; a fact the
+ * posting does not state closes up.
  *
  * In the split view each card is edged in `border-surface`, the open one in
  * brand over its tint (jobs-rail.tsx). Tailor, Auto Apply and Apply Now sit on
@@ -139,10 +141,19 @@ export function CompactJobCard({
           </p>
         )}
         <div className="text-label col-start-2 col-end-4 mt-2.5 flex min-w-0 items-center gap-2">
+          {/* The pay is a tag (2026-12-13, the user's pick of four drawn
+              on this list): as plain 13px ink it was the company line's
+              twin and read as a stray footer. A fact about the job, so the
+              neutral tag the Badge gives a salary, never a colour: green is
+              an Excellent match and an offer (frontend/docs/design.md, "A
+              kind is not a status"). The open row is the tag's own tint,
+              so there it is white. */}
           {pay && (
-            <span title={pay} className="text-ink min-w-0 truncate font-medium">
-              {pay}
-            </span>
+            <Badge variant="tag" className={cn("min-w-0 shrink", current && "@4xl/main:bg-panel")}>
+              <span title={pay} className="truncate">
+                {pay}
+              </span>
+            </Badge>
           )}
           {/* The age in the row's right corner, where it is easy to find; it
             never shrinks, and a long pay gives way to it instead. The clock
