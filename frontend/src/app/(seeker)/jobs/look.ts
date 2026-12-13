@@ -1,7 +1,7 @@
 /**
  * A TRIAL, NOT A SETTING: the Jobs page's split view in two looks, so the
  * team can compare them on one page (2026-12-13, after a side-by-side with
- * Glassdoor's split view). "current" is the page as it is; "new" draws three
+ * Glassdoor's split view). "current" is the page as it is; "new" draws two
  * changes on top of it, each a `new-look:` class (`globals.css`) beside the
  * class it overrides:
  *
@@ -9,9 +9,9 @@
  *      (./compact-job-card.tsx): it read as barely heavier than the company.
  *   2. The split view's list is flat rows under hairlines, not a stack of
  *      edged cards (./jobs-rail.tsx, SPLIT_LIST and SPLIT_ROW).
- *   3. The open job's buttons sit under its facts, Auto Apply first
- *      (./[jobId]/job-page.tsx), and the pinned bar shows them only once
- *      those have scrolled away (./[jobId]/action-bar.tsx).
+ *
+ * A third, the job's buttons under its facts, was tried and dropped: the
+ * user wanted them fixed in the bar at the top (2026-12-13).
  *
  * The switch is drawn in development only (./look-switch.tsx). Once the
  * team picks, the losing classes, this file, the switch and the cookie go.

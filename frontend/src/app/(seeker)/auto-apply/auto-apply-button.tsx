@@ -2,7 +2,7 @@
 
 import { AppWindowIcon } from "@phosphor-icons/react/ssr";
 import { LightningRoundedIcon } from "@/components/custom-icons";
-import { useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import { CheckIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { openNextApplication, showRunTab, useBrowserJobs } from "@/lib/autofill-
 import { appMessages } from "@/lib/workit-app";
 
 import { hasApplied } from "../applied";
-import { readStageChanges, rememberStage, subscribeStageChanges } from "../jobs/shown-list";
+import { rememberStage } from "../jobs/shown-list";
 import { dequeueJob, queueJob, type ApplicationStage, type RunStage } from "./actions";
 import { openedNote } from "./opened-note";
 
@@ -20,13 +20,6 @@ import { openedNote } from "./opened-note";
  *  toggle's hover, the combined Apply button's menu (../jobs/
  *  apply-split-button.tsx) and Up Next's ⋯ and pick bar (KAN-818). */
 export const REMOVE_FROM_QUEUE = "Remove From Queue";
-
-/** A job's application as the button reads it: none for a saved job, and
- *  Applied for a stage after applied (interviewing, offer, rejected;
- *  KAN-413), since the button only says whether auto apply has it. */
-function runStage(stage: ApplicationStage | null): RunStage | null {
-  return hasApplied(stage) ? "applied" : stage === "saved" ? null : stage;
-}
 
 /** What the button says once the job posting has an application. */
 const STAGE_LABEL: Record<RunStage, string> = {
@@ -102,24 +95,11 @@ export function useAutoApply({
   stage: ApplicationStage | null;
 }) {
   const toast = useToast();
-  const [stage, setStage] = useState<RunStage | null>(runStage(initial));
-  // Another button for this job set its stage after this one was drawn: it
-  // follows, as Save does (../jobs/save-job-button.tsx). The job's page
-  // can draw two of these, under its facts and in its bar (the Jobs page
-  // trial's new look, ../jobs/look.ts), and one queued the job while the
-  // other still offered Auto Apply. Changes from before the draw are left
-  // to the server's stage, which is newer.
-  const [drawnAt] = useState(() => Date.now());
-  const change = useSyncExternalStore(
-    subscribeStageChanges,
-    () => readStageChanges()?.[jobId],
-    () => undefined,
+  // A stage after applied (interviewing, offer, rejected; KAN-413) reads
+  // as Applied here: the button only says whether auto apply has it.
+  const [stage, setStage] = useState<RunStage | null>(
+    hasApplied(initial) ? "applied" : initial === "saved" ? null : initial,
   );
-  const [followed, setFollowed] = useState(change);
-  if (followed !== change) {
-    setFollowed(change);
-    if (change && change.at > drawnAt) setStage(runStage(change.stage));
-  }
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   // One click at a time: `disabled={pending}` lands a render late, so a

@@ -48,10 +48,6 @@ type JobDetailHeaderProps = {
    *  job-view.tsx), not a card of its own: the panel is the card, and the
    *  rail stands beside the whole header, from the company line down. */
   inPanel?: boolean;
-  /** Under the facts, in a seeker's job panel (`inPanel`) only: the job's
-   *  buttons in the Jobs page trial's new look
-   *  (app/(seeker)/jobs/look.ts), which draws them by the job they act on. */
-  below?: ReactNode;
 };
 
 /**
@@ -97,7 +93,6 @@ export function JobDetailHeader({
   rail,
   titleAs: Title = "h1",
   inPanel = false,
-  below,
 }: JobDetailHeaderProps) {
   const timing =
     showDeadline && posting.closesAt ? (
@@ -186,7 +181,6 @@ export function JobDetailHeader({
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           {top}
           <div className="border-border-subtle border-t pt-4">{facts}</div>
-          {below}
         </div>
         {rail}
       </header>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 
@@ -47,34 +47,21 @@ export function JobActionBar({
 }) {
   const barRef = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
-  const [shown, setShown] = useState(true);
 
-  const check = useCallback(() => {
+  useEffect(() => {
     const bar = barRef.current;
     const scroller = bar?.closest("[data-job-scroller], main");
     if (!bar || !scroller) return;
     // Stuck once the page has scrolled and the bar sits at its sticky top,
     // counted from inside the <main>'s border (clientTop), as the feed's is.
-    const offset =
-      bar.getBoundingClientRect().top - (scroller.getBoundingClientRect().top + scroller.clientTop);
-    setStuck(
-      scroller.scrollTop > 0 && getComputedStyle(bar).position === "sticky" && offset <= 0.5,
-    );
-    // The Jobs page trial's new look (../look.ts) draws the job's buttons
-    // under its facts as well (./job-page.tsx): the bar's own show only
-    // once those have scrolled under it. Where they are not drawn
-    // (`display: none`, so no offsetParent), the bar's always show.
-    const own = scroller.querySelector<HTMLElement>("[data-header-actions]");
-    setShown(
-      !own ||
-        own.offsetParent === null ||
-        own.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom,
-    );
-  }, []);
-
-  useEffect(() => {
-    const scroller = barRef.current?.closest("[data-job-scroller], main");
-    if (!scroller) return;
+    const check = () => {
+      const offset =
+        bar.getBoundingClientRect().top -
+        (scroller.getBoundingClientRect().top + scroller.clientTop);
+      setStuck(
+        scroller.scrollTop > 0 && getComputedStyle(bar).position === "sticky" && offset <= 0.5,
+      );
+    };
     check();
     scroller.addEventListener("scroll", check, { passive: true });
     window.addEventListener("resize", check);
@@ -82,17 +69,12 @@ export function JobActionBar({
       scroller.removeEventListener("scroll", check);
       window.removeEventListener("resize", check);
     };
-  }, [check]);
-
-  // Again after each draw: the split view's pane keeps this bar while
-  // another job's header comes in under it.
-  useEffect(() => check());
+  }, []);
 
   return (
     <div
       ref={barRef}
       data-stuck={stuck || undefined}
-      data-shown={shown || undefined}
       className={cn(
         "bg-app in-data-split:@4xl/main:bg-panel relative z-10 -mt-6 mb-3 flex flex-wrap items-center justify-between gap-2 pt-6 pb-3 md:sticky md:top-0",
         "after:bg-border-subtle after:absolute after:inset-x-0 after:bottom-0 after:h-px after:opacity-0 after:transition-opacity after:duration-200 data-stuck:after:opacity-100",
@@ -104,12 +86,6 @@ export function JobActionBar({
         // lighter rule inside the edged panel read as a different line
         // (2026-11-03). A narrow window wraps it taller.
         "in-data-split:@4xl/main:after:bg-border-surface in-data-split:@4xl/main:-mx-4! in-data-split:@4xl/main:mb-5 in-data-split:@4xl/main:px-4! in-data-split:@4xl/main:pt-3 in-data-split:@4xl/main:after:opacity-100",
-        // The trial's new look in the pane: the bar takes no room (its 60px
-        // less the page's 24px top padding, as -mb-9), so the job's panel
-        // starts at the pane's top, and it lies over the panel, unseen,
-        // until its buttons show.
-        "new-look:in-data-split:@4xl/main:-mb-9 transition-[opacity,visibility] duration-150",
-        "new-look:in-data-split:@4xl/main:not-data-shown:invisible new-look:in-data-split:@4xl/main:not-data-shown:opacity-0",
       )}
     >
       {/* The split view's list is Back's list, already on screen. */}

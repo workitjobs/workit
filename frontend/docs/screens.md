@@ -530,7 +530,12 @@ alone until 2026-11-10, which left a hole under them); its logo never
 shrinks. The Company tab's pane sits in the same panel. Its facts use the card's `JobFacts`: two rows of three fixed slots,
 two columns under 448px, with unstated facts leaving their slots empty, at
 the Jobs page card's size (14px values, 16px glyphs; 12px until 2026-11-10
-read as fine print beside the 16px description).
+read as fine print beside the 16px description). **The three columns are as
+wide as their facts** (2026-12-13): beside the match tile the facts have
+about 464px, and as equal thirds of 144px "San Francisco, CA" took two lines
+and made the header 20px taller, while "Full-Time" used 85px and an unstated
+salary none. On 12 jobs of the split view no fact wraps now. The cost: the
+second and third columns start at a different place on each job.
 Ask Scout, an icon beside Save (KAN-519), asks about the role; it is not
 drawn while `ASK_SCOUT_LIVE` is off (2026-11-09; it stood faded as "Coming
 Soon" until then), and Not Interested is not drawn while

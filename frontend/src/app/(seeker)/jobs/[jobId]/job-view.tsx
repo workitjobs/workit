@@ -158,17 +158,7 @@ export async function loadJobView(
  *  not fit): wrapped in this order, the bar took three rows and the one
  *  primary action was the last thing found.
  *  `data-phone-first` tells the bar to give the actions a row of their own. */
-export function JobViewActions({
-  view,
-  job,
-  primaryFirst = false,
-}: {
-  view: JobView;
-  job: JobListing;
-  /** Apply first at every width, as under the job's facts in the Jobs
-   *  page trial's new look (../look.ts): the one filled button leads. */
-  primaryFirst?: boolean;
-}) {
+export function JobViewActions({ view, job }: { view: JobView; job: JobListing }) {
   const { stage, applied, tailored } = view;
   return (
     <>
@@ -200,10 +190,7 @@ export function JobViewActions({
           stage={stage}
           canMarkApplied={applied != null}
           applied={applied?.appliedAt != null}
-          className={cn(
-            "max-md:order-first max-md:basis-full max-md:*:first:grow",
-            primaryFirst && "order-first",
-          )}
+          className="max-md:order-first max-md:basis-full max-md:*:first:grow"
         />
       ) : (
         <ApplyButton
@@ -213,10 +200,7 @@ export function JobViewActions({
           canMarkApplied={applied != null}
           applied={applied?.appliedAt != null}
           showsSent
-          className={cn(
-            "shrink-0 max-md:order-first max-md:basis-full",
-            primaryFirst && "order-first",
-          )}
+          className="shrink-0 max-md:order-first max-md:basis-full"
         />
       )}
     </>
@@ -266,14 +250,11 @@ export function JobCardActions({
 export function JobViewHeader({
   job,
   actions,
-  below,
   titleAs,
   match = null,
 }: {
   job: JobListing;
   actions?: ReactNode;
-  /** Under the facts: the job's buttons in the trial's new look. */
-  below?: ReactNode;
   titleAs?: "h1" | "h2";
   match?: { score: number; highlights: Highlight[] } | null;
 }) {
@@ -282,7 +263,6 @@ export function JobViewHeader({
       posting={toPosting(job)}
       titleAs={titleAs}
       inPanel
-      below={below}
       rail={
         match && (
           <MatchRail

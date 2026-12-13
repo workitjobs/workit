@@ -72,18 +72,6 @@ export async function JobPage({
             <JobViewHeader
               job={job}
               actions={<JobCardActions view={view} job={job} notInterested />}
-              below={
-                // The trial's new look (../look.ts), in the split view's
-                // pane only: the buttons by the job they act on, Auto Apply
-                // first. The bar above holds a second copy and shows it once
-                // this one has scrolled away (./action-bar.tsx).
-                <div
-                  data-header-actions
-                  className="new-look:in-data-split:@4xl/main:flex hidden flex-wrap items-center gap-2"
-                >
-                  <JobViewActions view={view} job={job} primaryFirst />
-                </div>
-              }
               titleAs={listed ? "h2" : "h1"}
               match={view.match}
             />
