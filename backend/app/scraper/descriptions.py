@@ -161,6 +161,7 @@ async def fetch_descriptions(
     resolver: LocationResolver | None = None,
     role_resolver: RoleResolver | None = None,
     touched: list[uuid.UUID] | None = None,
+    dry_run: bool = False,
 ) -> None:
     """Phase 2: fetch descriptions for kept postings that lack a current one.
 
@@ -168,7 +169,8 @@ async def fetch_descriptions(
     in the order and shares the module's docstring gives. Fetches pages in
     threads, one lane per hiring system, and batch-commits every
     DESCRIPTION_BATCH_SIZE. The jobs whose rows change join *touched*, for
-    their vectors."""
+    their vectors. `descriptions_due` counts the pages picked; a *dry_run*
+    stops there."""
     rows = (
         await conn.execute(
             _STALE_QUERY,
@@ -180,8 +182,9 @@ async def fetch_descriptions(
             },
         )
     ).all()
+    summary["descriptions_due"] = len(rows)
 
-    if not rows:
+    if not rows or dry_run:
         return
 
     logger.info("Phase 2: %d descriptions to fetch", len(rows))

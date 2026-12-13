@@ -1,8 +1,12 @@
 name: Scrape jobs
 
-# Scrapes every job board in scraper/boards.csv and imports the shortlist into
-# Supabase's job_postings, every three hours. Root CLAUDE.md's CI section explains
-# the schedule, the secret it needs and how it fails.
+# Scrapes every job board in scraper/boards.csv and writes the shortlist into
+# Supabase's job_postings, every three hours. Two ways (KAN-1066): the scraper
+# package then the feed import, or the backend's scraper worker, which reads
+# and writes the boards itself. The repo variable SCRAPER picks one ("worker",
+# else the scrape), so switching back is a setting, not a commit.
+# .github/CLAUDE.md's "Scheduled scrape and import" explains the schedule, the
+# secret it needs, how it fails and how to switch.
 on:
   schedule:
     # Off the hour: GitHub delays, and under load drops, runs scheduled on it.
@@ -14,7 +18,16 @@ on:
         type: boolean
         default: false
       dry_run:
-        description: "Import with --dry-run: report what would change, write nothing"
+        description: "Dry run: report what would change, write nothing"
+        type: boolean
+        default: false
+      scraper:
+        description: "Which way: as the SCRAPER variable says, the scrape and import, or the worker"
+        type: choice
+        options: ["as set", scrape, worker]
+        default: "as set"
+      backfill:
+        description: "Worker only: copy jobs.json's postings and sites in first (once, at the switch)"
         type: boolean
         default: false
   # A change to the scraper, the import or this file runs the whole path once,
@@ -26,6 +39,9 @@ on:
       - "scraper/**"
       - "backend/app/scripts/import_jobs.py"
       - "backend/app/schemas/jobs.py"
+      - "backend/app/scraper/**"
+      - "backend/app/scripts/scrape_worker.py"
+      - "backend/app/scripts/backfill_worker_store.py"
 
 # One run at a time: two imports at once would race on the same rows, and two
 # scrapes would double the load on every board.
@@ -55,6 +71,10 @@ jobs:
     # run would have written everything and still shown as failed.
     env:
       PYTHONUTF8: "1"
+      # Which way this run scrapes (KAN-1066): a manual run's input, else the
+      # repo variable, else the scrape and import. A PR run follows the
+      # variable, so it proves the way that runs on the schedule.
+      SCRAPER: ${{ (inputs.scraper && inputs.scraper != 'as set' && inputs.scraper) || vars.SCRAPER || 'scrape' }}
     # A cancelled run saves no store, so the next one repeats its work: every
     # scheduled run from 2026-10-28 to 10-29 hit 30 minutes reading posting pages
     # and none imported. The scraper now stops starting page reads 20 minutes in
@@ -65,6 +85,13 @@ jobs:
     # stuck run holds the next one back until it is cut off.
     timeout-minutes: 90
     steps:
+      - name: Check the way
+        run: |
+          case "$SCRAPER" in
+            scrape|worker) echo "Scraping with: $SCRAPER" ;;
+            *) echo "::error::SCRAPER is '$SCRAPER'; set it to worker or scrape."; exit 1 ;;
+          esac
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -74,7 +101,9 @@ jobs:
       # jobs.json is the scraper's memory: first-seen dates, each posting's page,
       # which boards were read when. Without it a run re-reads every Greenhouse
       # page and counts nothing as new. Restore the newest one.
+      # The worker's backfill reads it too.
       - name: Restore the scraper's store
+        if: env.SCRAPER == 'scrape' || inputs.backfill
         uses: actions/cache/restore@v4
         with:
           path: scraper/jobs.json
@@ -87,6 +116,7 @@ jobs:
       # cancelled runs of 2026-10-30 printed lines in batches and lost their last
       # minutes, so the log looked silent where the scraper was still reading.
       - name: Scrape
+        if: env.SCRAPER == 'scrape'
         working-directory: scraper
         # `python`, not `python3`: setup-python names it so on every OS, and
         # Windows has no python3.
@@ -95,12 +125,14 @@ jobs:
       # Saved only after a scrape that finished, so a crashed run can't hand the
       # next one a half-written store.
       - name: Save the scraper's store
+        if: env.SCRAPER == 'scrape'
         uses: actions/cache/save@v4
         with:
           path: scraper/jobs.json
           key: scraper-store-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Keep the feed and page for a week
+        if: env.SCRAPER == 'scrape'
         uses: actions/upload-artifact@v4
         with:
           name: scrape-${{ github.run_id }}
@@ -117,7 +149,9 @@ jobs:
         working-directory: backend
         run: uv sync --locked
 
-      - name: Import into Supabase
+      # The import, or the worker's cycle: one step, so both read the same
+      # secrets and settings.
+      - name: Write to Supabase
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.API_DATABASE_URL }}
@@ -138,6 +172,8 @@ jobs:
           # so does a PR's run, which is the PR's code.
           RECORD_AI_CALLS: ${{ github.event_name != 'pull_request' && 'true' || 'false' }}
           DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '--dry-run' || '' }}
+          FULL: ${{ inputs.full && '--full' || '' }}
+          BACKFILL: ${{ inputs.backfill && 'true' || '' }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "::error::The API_DATABASE_URL secret is not set: Infisical's workit-prod/api sync writes it (docs/secrets.md)."
@@ -151,6 +187,28 @@ jobs:
           if [ -z "$SCOUT_ENDPOINTS_SMALL" ] && [ -z "$SCOUT_ENDPOINTS" ]; then
             echo "::warning::No SCOUT_ENDPOINTS_SMALL or SCOUT_ENDPOINTS secret; this run extracts no keywords."
           fi
-          # import_jobs retries its own transaction when the connection
-          # drops, and never the keyword pass after it (paid Scout calls).
-          uv run python -m app.scripts.import_jobs ../scraper/feed.json ${DRY_RUN:+"$DRY_RUN"}
+          if [ "$SCRAPER" = worker ]; then
+            if [ -n "$BACKFILL" ]; then
+              uv run python -m app.scripts.backfill_worker_store ../scraper/jobs.json ${DRY_RUN:+"$DRY_RUN"}
+            fi
+            # The worker exits 1 only when the cycle failed as a whole; its
+            # metrics.json and the run page's table are written either way.
+            uv run python -u -m app.scripts.scrape_worker ${FULL:+"$FULL"} ${DRY_RUN:+"$DRY_RUN"} \
+              --metrics ../worker-run/metrics.json --report "$GITHUB_STEP_SUMMARY"
+          else
+            # import_jobs retries its own transaction when the connection
+            # drops, and never the keyword pass after it (paid Scout calls).
+            uv run python -m app.scripts.import_jobs ../scraper/feed.json ${DRY_RUN:+"$DRY_RUN"}
+          fi
+
+      # Named as the scrape's artifact and holding its metrics.json, which the
+      # company-websites job reads (`boards_without_domain`), with the cycle's
+      # summary beside it. Kept after a failed cycle too, to measure it.
+      - name: Keep the worker's metrics for a week
+        if: ${{ !cancelled() && env.SCRAPER == 'worker' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: scrape-${{ github.run_id }}
+          path: worker-run/
+          if-no-files-found: warn
+          retention-days: 7

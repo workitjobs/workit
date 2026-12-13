@@ -51,6 +51,7 @@ from app.scraper.schedules import (
     advance_reads,
     bulk_record_failure,
     bulk_record_missing,
+    lease_held,
     release_lease,
     renew_lease,
     select_due_from_rows,
@@ -147,6 +148,7 @@ async def _reader(
     executor: Executor | None = None,
     deadline: float | None = None,
     deferred: list | None = None,
+    read_sites: bool = True,
 ) -> None:
     """Take boards from *queue*, read them over the network, put _Read results
     on *results*.  Runs until it gets None from the queue (sentinel).
@@ -154,7 +156,8 @@ async def _reader(
     Past *deadline* (`time.monotonic`) it starts no board: each one left joins
     *deferred* with no result, so its schedule stays as it was and the board is
     due, and first in its lane, next cycle. A board started in time is read
-    whole, as the scrape's lanes read one (`__main__._lane`)."""
+    whole, as the scrape's lanes read one (`__main__._lane`). With
+    *read_sites* False (a dry run) no board's site is read."""
     loop = asyncio.get_running_loop()
     while True:
         schedule = await queue.get()
@@ -282,7 +285,7 @@ async def _reader(
         # A board with a job on the page needs its logo and website, read
         # once (rows.read_site). A failure there never fails the board.
         site = None
-        if jobs:
+        if jobs and read_sites:
             try:
                 site = await loop.run_in_executor(
                     executor,
@@ -336,12 +339,15 @@ async def _write_batch(
     *,
     resolver: LocationResolver,
     role_resolver: RoleResolver,
-    lease_id: uuid.UUID,
+    lease_id: uuid.UUID | None,
     holder: str,
     touched: list[uuid.UUID],
+    dry_run: bool = False,
 ) -> bool:
     """Write one batch of board results in a single transaction (D7).
-    The jobs it inserts or changes join *touched*, for their vectors.
+    The jobs it inserts or changes join *touched*, for their vectors. A dry
+    run writes the batch and rolls it back, with no lease to renew, so its
+    summary counts what a cycle would write.
 
     Returns True on success, False if the lease was lost (H2) or the
     transaction failed."""
@@ -463,8 +469,8 @@ async def _write_batch(
             })
         await bulk_log_tasks(conn, task_rows)
 
-        # 5. Renew cycle lease (H2).
-        if not await renew_lease(conn, lease_id, holder):
+        # 5. Renew cycle lease (H2). A dry run holds none.
+        if not dry_run and not await renew_lease(conn, lease_id, holder):
             logger.error("Lease lost: another process took it; aborting batch")
             await conn.rollback()
             # Restore pre-batch counts (same as the except handler).
@@ -477,8 +483,11 @@ async def _write_batch(
             del touched[_touched_before:]
             return False
 
-        # 6. Commit.
-        await conn.commit()
+        # 6. Commit, or roll back a dry run's batch.
+        if dry_run:
+            await conn.rollback()
+        else:
+            await conn.commit()
         return True
 
     except Exception:
@@ -532,9 +541,10 @@ async def _writer(
     *,
     resolver: LocationResolver,
     role_resolver: RoleResolver,
-    lease_id: uuid.UUID,
+    lease_id: uuid.UUID | None,
     holder: str,
     touched: list[uuid.UUID],
+    dry_run: bool = False,
 ) -> None:
     """Collect reader results, batch them and write each batch (D7).
 
@@ -556,6 +566,7 @@ async def _writer(
             lease_id=lease_id,
             holder=holder,
             touched=touched,
+            dry_run=dry_run,
         )
         batch = []
         batch_start = time.monotonic()
@@ -640,7 +651,13 @@ async def run_cycle(
     """One full worker cycle.  Returns a summary dict.
 
     Takes an *engine* (not a connection) because readers use no database and
-    the writer opens its own connection."""
+    the writer opens its own connection.
+
+    A *dry_run* reads every due board as a cycle does, writes each batch and
+    rolls it back, and writes nothing else: no new board from boards.csv, no
+    lease (it stops if a cycle holds one), no site or page read, no closure
+    (those follow the batches it undid) and no vector. Its summary counts what the
+    cycle would write, and how many pages are due."""
     if workers < 1:
         raise ValueError(f"workers must be >= 1, got {workers}")
 
@@ -654,6 +671,7 @@ async def run_cycle(
         "boards_failed": 0,
         "boards_changed": 0,
         "jobs_scraped": 0,
+        "descriptions_due": 0,
         "descriptions_fetched": 0,
         "descriptions_failed": 0,
         "descriptions_held": 0,
@@ -662,19 +680,33 @@ async def run_cycle(
         "jobs_embedded": 0,
         "jobs_given_keywords": 0,
         "boards_deferred": {},
+        "jobs_changed": 0,
+        "errors": [],
+        "seconds": {},
         "dry_run": dry_run,
     }
+    began = time.monotonic()
     # The jobs this cycle inserted or changed: each needs a vector and keywords.
     touched: list[uuid.UUID] = []
 
     async with engine.connect() as conn:
-        # 1. Catalog diff + schedule read + db_now (D6, H4).
-        all_rows, new_count, db_now = await sync_catalog_diff(conn)
+        # 1. Catalog diff + schedule read + db_now (D6, H4). A dry run adds
+        #    no board: `synced` counts the ones it would add.
+        all_rows, new_count, db_now = await sync_catalog_diff(
+            conn, write=not dry_run
+        )
         summary["synced"] = new_count
 
-        # 2. Take cycle lease (D5).
-        lease_id = await take_lease(conn, holder)
-        if lease_id is None:
+        # 2. Take cycle lease (D5). A dry run takes none, but stops when a
+        #    cycle holds it: its batches would wait on that cycle's rows.
+        lease_id = None
+        if dry_run:
+            held = await lease_held(conn)
+            await conn.rollback()
+        else:
+            lease_id = await take_lease(conn, holder)
+            held = lease_id is None
+        if held:
             logger.warning("Another cycle is running; exiting")
             await conn.rollback()
             summary["lease_held"] = True
@@ -683,15 +715,11 @@ async def run_cycle(
 
         # 3. Select due schedules (D6).
         due = select_due_from_rows(all_rows, db_now, full=full)
-
+        summary["due_count"] = len(due)
         if dry_run:
-            await release_lease(conn, lease_id, holder)
-            await conn.commit()
             logger.info(
-                "Dry run: would process %d boards; nothing was written", len(due)
+                "Dry run: reading %d boards; every write is rolled back", len(due)
             )
-            summary["due_count"] = len(due)
-            return summary
 
     # From here the lease is held. Everything runs inside try/finally so
     # the lease is released even when _build_resolvers or the read/write
@@ -736,6 +764,7 @@ async def run_cycle(
                         executor=executor,
                         deadline=deadline,
                         deferred=deferred,
+                        read_sites=not dry_run,
                     )
                 )
                 for _ in range(readers)
@@ -752,6 +781,7 @@ async def run_cycle(
                     lease_id=lease_id,
                     holder=holder,
                     touched=touched,
+                    dry_run=dry_run,
                 )
             )
 
@@ -799,12 +829,17 @@ async def run_cycle(
             summary["boards_changed"] = (
                 summary["boards_ok"] - summary["boards_unchanged"]
             )
+        summary["seconds"]["boards"] = round(time.monotonic() - began, 1)
 
         # 6. Description enrichment (phase 2).
         #    Renew the lease first: phase 1 may have taken long enough for
         #    it to expire, and another worker could have taken it.
+        pages_began = time.monotonic()
         async with engine.connect() as conn:
-            if not summary.get("lease_lost"):
+            if dry_run:
+                await fetch_descriptions(conn, summary, dry_run=True)
+                await conn.rollback()
+            elif not summary.get("lease_lost"):
                 if not await renew_lease(conn, lease_id, holder):
                     await conn.rollback()
                     summary["lease_lost"] = True
@@ -822,15 +857,19 @@ async def run_cycle(
                         )
                     except Exception:
                         await conn.rollback()
+                        summary["errors"].append("pages")
                         logger.exception(
                             "Description enrichment failed; continuing to closures"
                         )
+            summary["seconds"]["pages"] = round(time.monotonic() - pages_began, 1)
 
             # 7. Closure detection.  Always run when the lease is ours:
             #    a job removed in cycle N needs closures in cycle N+1 even
             #    when every board fingerprint-matches (advance_reads still
             #    moved the timestamps that make the job stale).
-            if summary.get("lease_lost"):
+            if dry_run:
+                logger.info("Dry run: closures follow the writes it undid; skipped")
+            elif summary.get("lease_lost"):
                 logger.warning(
                     "Skipping closures: lease was lost mid-cycle"
                 )
@@ -842,24 +881,29 @@ async def run_cycle(
 
     finally:
         # 8. Release cycle lease (always, even on crash).
-        async with engine.connect() as conn:
-            try:
-                await release_lease(conn, lease_id, holder)
-                await conn.commit()
-            except Exception:
-                logger.exception("Failed to release lease; it will expire")
+        if lease_id is not None:
+            async with engine.connect() as conn:
+                try:
+                    await release_lease(conn, lease_id, holder)
+                    await conn.commit()
+                except Exception:
+                    logger.exception("Failed to release lease; it will expire")
 
     # What 429s did to this cycle's pace (fetch.slowed): each host that
     # answered one, and the gap its requests kept by the end.
     summary["slowed_hosts"] = fetch.slowed()
+    summary["jobs_changed"] = len(set(touched))
 
     # 9. Vectors and Tailor's keywords for this cycle's new and changed jobs,
     #    after the lease is released, as the scheduled import does after its
     #    commit (app/scripts/import_jobs.py): never retried, each pass commits
     #    its own batches, and a failure here undoes nothing written above.
-    if touched:
+    if touched and not dry_run:
+        vectors_began = time.monotonic()
         await _embed_and_read_keywords(engine, touched, summary)
+        summary["seconds"]["vectors"] = round(time.monotonic() - vectors_began, 1)
 
+    summary["seconds"]["total"] = round(time.monotonic() - began, 1)
     return summary
 
 

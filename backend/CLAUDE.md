@@ -110,11 +110,42 @@ another copy of its requisition leads, `filtered_out` when the shortlist no
 longer keeps it (a new title, `unkept` in `_write_batch`, or its page). It
 stayed published: still listed, it was never gone from its board.
 Tests: `tests/test_scraper_rows.py`. **Still open**: the worker never
-closes for `board_gone`; `scrape_worker` exits 1 when
-any board failed and its dry run reads nothing (stage 3, before
-`scrape.yml` runs it); and a board's postings and site start empty, so the
-first cycle reads every site and holds every job the scrape wrote until
-its page is read again, unless `jobs.json` is copied in first.
+closes for `board_gone`.
+
+**`scrape.yml` runs the worker when the repo variable `SCRAPER` is
+`worker`** (KAN-1066; the switch, the fallback and what a run keeps are in
+`../.github/CLAUDE.md`, "Scheduled scrape and import"). For it, the command
+(`app/scripts/scrape_worker.py`):
+- **exits 1 only when the cycle failed as a whole** (`failure`): more than
+  half the boards read failed, the lease was lost, or phase 2 crashed
+  (`errors`). It exited 1 when any board failed, and some fail every
+  cycle, so every scheduled run would have shown red. A held lease is no
+  failure: another cycle is doing the work.
+- **has a dry run that reads**: every due board is read and each batch
+  written and rolled back, so the summary counts what a cycle would write
+  (`jobs_changed`) and the pages due (`descriptions_due`); it adds no
+  board from `boards.csv` (`synced` counts them), takes no lease (it stops
+  while a cycle holds one, `lease_held`), reads no company site or page and
+  closes nothing, since those follow the writes it undid (before the
+  backfill, a dry run would read some 5,000 sites to throw them away). It stopped before reading,
+  after writing `boards.csv`'s new boards and the lease: a PR's dry run
+  would have put the PR's boards in production.
+- **writes `--metrics`**, the summary beside `boards_without_domain` read
+  from the database (the scrape's `feed.without_domain`), the file the
+  company-websites job reads, **and `--report`**, the cycle as a Markdown
+  table for the run's page. The summary times each part (`seconds`).
+
+**The scrape's store is copied in once, at the switch**
+(`app/scripts/backfill_worker_store.py`): each posting `jobs.json` may
+keep, page and all, into `job_sources` (a row added where the worker never
+listed it), and each board's logo, website and address into
+`scraper_schedules.site`, filling only what is empty, in one transaction.
+Without it the columns start empty, so the first cycles read every
+company's site again and hold every job the scrape wrote until its page is
+read again (`_with_pages_kept`): about 39,000 pages at 1,100 a cycle. It
+refuses once the worker keeps a posting of its own (newer than the store)
+or while a cycle holds the lease. Tests: the store's section of
+`tests/test_scraper_rows.py`.
 
 **The catalog sync upserts in batches of `SYNC_BATCH` (1,000) boards**
 (`app/scraper/schedules.py`), in the cycle's one transaction. asyncpg takes
@@ -149,7 +180,11 @@ overrides the default.
 **A cycle lease** (`scraper_cycle_leases`, D5) prevents two workers from
 running at the same time: `take_lease` at the start, `renew_lease` inside
 each batch (checks `holder`), `release_lease` at the end. A second cycle
-that cannot take the lease exits immediately with `lease_held: true`.
+that cannot take the lease exits immediately with `lease_held: true`. A
+dry run takes none and checks it (`lease_held`). The table has one row, as
+the migration seeds it: `take_lease` takes every free row and
+`release_lease` frees its own, so a second free row stays held after a
+cycle (the tests' `_seed_cycle_lease` once added one).
 
 **Unchanged boards** (D2): when the computed fingerprint matches the stored
 one, the board's kept jobs are identical. `import_feed` and
@@ -242,7 +277,8 @@ uv run python -m app.scripts.import_apply_profile <applicant_id> [<apply_dir>]  
 uv run python -m app.scripts.label_resume_headings  label data/resume_heading_candidates.txt's resume headings once with Groq into app/utils/learned_headings.json (--dry-run lists them; review the diff; app/utils/CLAUDE.md, Learned headings)
 uv run python -m app.scripts.purge_old_data  delete rows past app/services/retention.py's periods, KAN-482 (--dry-run counts, deletes nothing; daily in CI)
 uv run python -m app.scripts.clock_check     how far production's API clock is from this computer's, from /health's server_time, KAN-1027 (--url for another API, --samples; reads only)
-uv run python -m app.scripts.scrape_worker   one scraper worker cycle: sync catalog, take lease, read boards, batch-write results (--dry-run shows what it would do; --full bypasses quiet board stagger and fingerprint rest; --workers N overrides the 4 parallel reader tasks)
+uv run python -m app.scripts.scrape_worker   one scraper worker cycle: sync catalog, take lease, read boards, batch-write results (--dry-run reads every due board and rolls back every write; --full bypasses quiet board stagger and fingerprint rest; --workers N overrides the 4 readers per hiring system; --metrics FILE, --report FILE; exits 1 only when the cycle failed as a whole; writes the shared database: scrape.yml or the user runs it, never Claude)
+uv run python -m app.scripts.backfill_worker_store ../scraper/jobs.json  copy the scrape's store into the worker's empty postings and sites, once, at the switch to the worker, KAN-1066 (--dry-run rolls back; refuses, exit 2, once the worker keeps postings; scrape.yml's `backfill` input runs it; never Claude)
 uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>]  minify a Fill engine build (needs `npm ci --prefix autofiller_extension/store` once), put its copyright notice first, sign it and put it last in the ApplyEngine bucket for WorkIt Auto Apply, KAN-836 (`publish-engine.yml` runs it on each merge that moves the engine pointer; --min-app defaults to app/scripts/engine_min_app.txt; --dry-run uploads nothing; `make-key <file>` makes the signing key once; writes Storage: CI or the user runs it, never Claude)
 uv run python -m app.scripts.embed_banks     the bank job, KAN-726: listen and embed stale banks until stopped (--once sweeps once); the team computer only, with EMBEDDING_PROVIDER=ollama (app/services/matching/CLAUDE.md); it runs from its own checkout there, so a merge reaches it only after "After a merge to main" in docs/scraper_gh_action/plan.md
 python3 scripts/fetch_tectonic.py              Tectonic + warm, trimmed cache into vendor/ (resume PDFs; once per checkout, again for KAN-1061's faster compile)

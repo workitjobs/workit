@@ -127,7 +127,8 @@ added, the full description, and a reliable signal when a job posting closes.
 
 ## 3. Scraping
 
-`.github/workflows/scrape.yml` runs the scraper and then the import **every 3
+`.github/workflows/scrape.yml` runs the scraper and then the import, or the
+backend worker in their place (3.3), **every 3
 hours, at 17 minutes past** (off the hour, since GitHub delays runs scheduled
 on it). A run takes about 15 minutes: 12 of them are Workday's share, and the
 other hiring systems finish inside it (about 3 minutes without Workday).
@@ -158,9 +159,12 @@ on the computer.
 
 The **backend worker** (`backend/app/scraper/worker.py`, KAN-733) runs the
 same scraper as a library and publishes directly to the database through
-`import_feed`, with no feed file. It is to replace the scheduled scrape
-(KAN-1066); until `scrape.yml` runs it, the scheduled scrape writes
-`job_postings`. **Each row is built by the scrape's own code**
+`import_feed`, with no feed file. It replaces the scheduled scrape
+(KAN-1066): `scrape.yml` runs it in place of the scraper and the import when
+the repo variable `SCRAPER` is `worker`, and setting it back runs the old
+way again (`.github/CLAUDE.md`, "Scheduled scrape and import"). At the
+switch, one run copies the scrape's `jobs.json` into the worker's columns,
+so the worker starts with every page and logo the scrape already read. **Each row is built by the scrape's own code**
 (`store.carry`, `shortlist.pick`, `feed.row`), so a job's row is the same
 whichever path wrote it: what the scrape keeps in `jobs.json`, the worker
 keeps in `job_sources.posting` (each kept posting with its page) and

@@ -3,6 +3,7 @@
 "Tests against real Postgres"). No test here reads a real board or site, or
 asks a model."""
 
+import datetime
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -12,10 +13,12 @@ from workit_scraper import logos, providers
 from workit_scraper.board_read import BoardRead, ReadStatus
 from workit_scraper.details import Facts, Pay
 from workit_scraper.providers import Job, Page
+from workit_scraper.store import RunStats, Store, save
 
 from app.db import get_engine
 from app.scraper import descriptions, rows, schedules, worker
 from app.scraper.closures import touch_unchanged_sources
+from app.scripts import backfill_worker_store as backfill
 from app.scripts import import_jobs
 from tests.test_closures import URL_A, URL_B, _seed_schedule
 from tests.test_closures import _seed_source as _seed_listed
@@ -345,3 +348,122 @@ async def test_a_job_retitled_out_of_the_shortlist_closes_as_filtered_out(
     job = await _job(retitled.apply_url)
     assert (job.status, job.closed_reason) == ("closed", "filtered_out")
     assert (await _job(kept.apply_url)).status == "published"
+
+
+# ---------------------------------------------------------------------------
+# The scrape's store copied in at the switch (app/scripts/backfill_worker_store.py)
+# ---------------------------------------------------------------------------
+
+
+FIRST_SEEN = "2026-11-01T00:00:00+00:00"
+PAGE = Page(
+    providers.PAGE_VERSION, "From the store.", Facts(pay=Pay("USD", 40.0, 50.0, "hour"))
+)
+
+
+def _store(*jobs, **maps) -> Store:
+    return Store(
+        scraped_at="2026-12-13T00:00:00+00:00",
+        stats=RunStats(),
+        jobs=list(jobs),
+        boards={},
+        logos=maps.get("logos", {KEY: LOGO}),
+        websites=maps.get("websites", {KEY: "acme.example"}),
+        addresses=maps.get("addresses", {}),
+    )
+
+
+def test_it_copies_only_what_the_shortlist_may_keep_once_per_board_and_url():
+    kept = replace(_listed(1), page=PAGE, first_seen_at=FIRST_SEEN)
+    senior = _listed(2, "Senior Staff Engineer")
+    store = _store(kept, senior, replace(kept, external_id="1b"), addresses={"lever/x": None})
+
+    found = backfill.postings(store)
+
+    assert [p["url"] for p in found] == [kept.apply_url]
+    assert found[0]["version"] == providers.PAGE_VERSION
+    assert found[0]["first"] == datetime.datetime(2026, 11, 1, tzinfo=datetime.UTC)
+    assert backfill.sites(store) == {
+        KEY: {"logo": LOGO, "website": "acme.example", "logo_version": 1},
+        "lever/x": {"address": None, "logo_version": 1},
+    }
+
+
+async def test_after_the_backfill_a_job_the_scrape_wrote_is_written_with_its_page(
+    database, board, monkeypatch
+):
+    """Without the backfill, the first cycle holds a job the scrape wrote
+    until phase 2 reads its page again (`_with_pages_kept`), and reads every
+    board's site again. With it, the cycle carries the store's page onto the
+    fresh list: a new title lands at once, with the description and pay kept,
+    and no site is read."""
+    stored = replace(_listed(1), page=PAGE, first_seen_at=FIRST_SEEN)
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, board.csv)
+        await rows.publish(conn, [stored], {})  # the scrape's row
+
+    async with get_engine().begin() as conn:
+        counts = await backfill.backfill(conn, _store(stored))
+    assert counts == {
+        "postings_in_store": 1, "sources_filled": 0, "sources_added": 1,
+        "with_page": 1, "sites": 1,
+    }
+
+    monkeypatch.setattr(logos, "fetch", lambda *args: pytest.fail("read a site"))
+    board.jobs = [_listed(1, "Software Engineer Intern")]
+    await _cycle(board)
+
+    job = await _job(stored.apply_url)
+    assert job.title == "Software Engineer Intern"
+    assert job.description == "From the store."
+    assert (job.salary_min, job.company_logo_url) == (40.0, LOGO)
+    async with get_engine().connect() as conn:
+        source = (await conn.execute(text("SELECT * FROM job_sources"))).one()
+    assert source.description_version == providers.PAGE_VERSION
+    assert source.posting["page"]["description"] == "From the store."
+    assert source.first_seen_at == datetime.datetime(2026, 11, 1, tzinfo=datetime.UTC)
+
+
+async def test_it_fills_an_empty_source_and_keeps_its_earlier_dates(database, board):
+    stored = replace(_listed(1), page=PAGE, first_seen_at=FIRST_SEEN)
+    board.jobs = [_listed(1)]
+    await _cycle(board)  # a worker cycle before the switch: posting kept
+    async with get_engine().begin() as conn:
+        await conn.execute(text("UPDATE job_sources SET posting = NULL"))
+        await conn.execute(text("UPDATE scraper_schedules SET site = NULL"))
+        counts = await backfill.backfill(conn, _store(stored))
+        source = (await conn.execute(text("SELECT * FROM job_sources"))).one()
+    assert (counts["sources_filled"], counts["sources_added"]) == (1, 0)
+    assert source.posting["page"]["description"] == "From the store."
+    assert source.first_seen_at == datetime.datetime(2026, 11, 1, tzinfo=datetime.UTC)
+
+
+async def test_it_refuses_once_the_worker_keeps_postings_of_its_own(database, board):
+    """The store is the last scrape's; the worker's postings are newer."""
+    board.jobs = [_listed(1)]
+    await _cycle(board)
+    stored = replace(_listed(1), page=PAGE)
+
+    async with get_engine().connect() as conn:
+        with pytest.raises(backfill.Refused, match="already keeps postings"):
+            await backfill.backfill(conn, _store(stored))
+        await conn.rollback()
+        posting = await conn.scalar(text("SELECT posting FROM job_sources"))
+    assert posting.get("page") is None
+
+
+async def test_the_command_writes_nothing_in_a_dry_run(database, board, tmp_path, capsys):
+    stored = replace(_listed(1), page=PAGE)
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, board.csv)
+    path = tmp_path / "jobs.json"
+    save(_store(stored), path)
+
+    assert await backfill.main(path, dry_run=True) == 0
+    assert '"sources_added": 1' in capsys.readouterr().out
+    async with get_engine().connect() as conn:
+        written = await conn.scalar(text("SELECT count(*) FROM job_sources"))
+    assert written == 0
+    assert await backfill.main(tmp_path / "none.json") == 2
