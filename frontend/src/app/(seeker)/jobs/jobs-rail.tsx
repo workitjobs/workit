@@ -500,13 +500,20 @@ function JobsRail({
 let railScroll: { query: string; top: number } | null = null;
 
 /** The split view's list from @4xl/main: a stack of cards 8px apart in the
- *  panel, 12px in from its edges. */
-const SPLIT_LIST =
-  "@4xl/main:flex @4xl/main:flex-col @4xl/main:gap-2 @4xl/main:px-3 @4xl/main:pt-3";
+ *  panel, 12px in from its edges. In the trial's new look (./look.ts), flat
+ *  rows across the column, with nothing between them but SPLIT_ROW's rule. */
+const SPLIT_LIST = cn(
+  "@4xl/main:flex @4xl/main:flex-col @4xl/main:gap-2 @4xl/main:px-3 @4xl/main:pt-3",
+  "new-look:@4xl/main:gap-0 new-look:@4xl/main:px-0 new-look:@4xl/main:pt-0",
+);
 
-/** One row in it: a card edged as the Cards view's are, the open job in brand. */
-const SPLIT_ROW =
-  "@4xl/main:bg-panel @4xl/main:rounded-card @4xl/main:border-border-surface @4xl/main:data-open:border-brand @4xl/main:overflow-hidden @4xl/main:border";
+/** One row in it: a card edged as the Cards view's are, the open job in brand.
+ *  In the new look, a hairline under each row and no other edge: the open
+ *  job is its tint alone (./compact-job-card.tsx), as a picked table row is. */
+const SPLIT_ROW = cn(
+  "@4xl/main:bg-panel @4xl/main:rounded-card @4xl/main:border-border-surface @4xl/main:data-open:border-brand @4xl/main:overflow-hidden @4xl/main:border",
+  "new-look:@4xl/main:border-border-subtle new-look:@4xl/main:data-open:border-border-subtle new-look:@4xl/main:rounded-none new-look:@4xl/main:border-x-0 new-look:@4xl/main:border-t-0",
+);
 
 /** What the list was: Best Match, a search's results, or the newest roles. */
 function listTitle({ source, query }: ShownList): string {

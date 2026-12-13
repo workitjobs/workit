@@ -3288,7 +3288,12 @@ selling line that says what the product does** and "See how", a
   on the next render. **Every button that changes a stage calls
   `rememberStage`**: Save and its Undo, Did You Apply?'s Yes, Auto Apply and
   its dequeue, and the dequeue's Undo. One that skips it leaves the job on the rail and its other
-  buttons stale. Save says where the job went: "Saved to your Tracker."
+  buttons stale. **`useAutoApply` follows those changes too**
+  (`auto-apply/auto-apply-button.tsx`, 2026-12-13): a change made after
+  the button was drawn sets its state, so two copies of one job's Auto
+  Apply (the split view's new look draws one in the job's header and one
+  in its bar) agree. A change older than the button is already in the
+  stage the server gave it, so it is not laid over again. Save says where the job went: "Saved to your Tracker."
   with View and Undo, two buttons side by side (the toast's
   `actions`). **A toast is the inverted surface** (`bg-inverse` and
   `text-on-inverse`, its buttons and cross the `inverse` variants) and stays
@@ -3532,6 +3537,33 @@ selling line that says what the product does** and "See how", a
   was a list alone named List View (`listOnly`), half a 1440px window empty,
   and a job opened from it dropped the list; the switch now says Split View
   on both pages.
+- **The split view's new look is on trial** (2026-12-13, after the user
+  set it beside Glassdoor's; `jobs/look.ts`). A Look switch at the
+  window's bottom right (`jobs/look-switch.tsx`, drawn only under
+  `next dev`) sets the cookie `workit-jobs-look`; `jobs/layout.tsx` puts
+  `data-look` on a `display: contents` wrapper, and the `new-look:`
+  variant (`globals.css`) scopes each change to it, so production always
+  draws the current look. The new look makes three changes:
+  - **The list card's title is 600** (`font-semibold`), the weight
+    `docs/design.md` gives a title; at `font-medium` (450) it read as
+    barely heavier than the company under it.
+  - **The list is flat**: rows split by `border-subtle` hairlines, with no
+    box and no gap, and the open row shown by its brand tint alone
+    (`SPLIT_LIST`, `SPLIT_ROW`). Kept, this reverses the boxed cards of
+    2026-11-03 above. The list heading still has no rule, though a row
+    now slides under it with no edge: a rule there crosses the column edge
+    in a "+" with the job bar's rule, which `docs/design.md` bans.
+  - **The job's buttons sit under its title and facts**, Auto Apply first
+    (`below` on `JobDetailHeader`, `primaryFirst` on `JobViewActions`). The
+    pinned bar (`jobs/[jobId]/action-bar.tsx`) stays, so a student can
+    still apply from anywhere in a long posting (KAN-246), but it shows its
+    buttons only once the header's row (`data-header-actions`) has scrolled
+    above it, and it overlays the pane (`-mb-9`: the bar is 60px and the
+    page's top padding 24px), so the job starts where it did. The split
+    view only: the job's own page and the application's page keep the bar.
+  To keep the new look, make its `new-look:` classes the plain ones and
+  delete the switch, the cookie and the variant; to drop it, delete those
+  classes, the `look` files, `below` and `primaryFirst`.
 - **The Cards view is 1008px wide at most** (`max-w-feed`, 2026-11-09): a
   944px card at every window from there, its match rail 240px (sized to
   its short labels; 288px left the tile mostly empty) beside a 704px body

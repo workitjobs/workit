@@ -100,7 +100,10 @@ export function CompactJobCard({
           src={jobLogo(job)}
           className="text-label rounded-control row-span-2 size-10 self-start"
         />
-        <h3 className="text-subtitle text-ink line-clamp-2 font-medium @max-[26rem]/card:line-clamp-3">
+        {/* The trial's new look (./look.ts) sets it at 600, as
+            `text-subtitle` and frontend/docs/design.md have a job's title:
+            at 450 it read as barely heavier than the company under it. */}
+        <h3 className="text-subtitle text-ink new-look:font-semibold line-clamp-2 font-medium @max-[26rem]/card:line-clamp-3">
           <IntentLink
             href={`/jobs/${encodeURIComponent(job.id)}`}
             title={job.title}
