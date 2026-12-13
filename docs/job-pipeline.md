@@ -158,8 +158,13 @@ on the computer.
 
 The **backend worker** (`backend/app/scraper/worker.py`, KAN-733) runs the
 same scraper as a library and publishes directly to the database through
-`import_feed`, with no feed file. It is the production path; the CLI scraper
-above is for development and offline testing.
+`import_feed`, with no feed file. It is to replace the scheduled scrape
+(KAN-1066); until `scrape.yml` runs it, the scheduled scrape writes
+`job_postings`. **Each row is built by the scrape's own code**
+(`store.carry`, `shortlist.pick`, `feed.row`), so a job's row is the same
+whichever path wrote it: what the scrape keeps in `jobs.json`, the worker
+keeps in `job_sources.posting` (each kept posting with its page) and
+`scraper_schedules.site` (each board's logo and website).
 
 | | CLI scraper | Backend worker |
 |---|---|---|
@@ -172,9 +177,11 @@ above is for development and offline testing.
 boards from an in-memory queue, read them over the network through
 `asyncio.to_thread` (no database), compare fingerprints in memory and put
 results on a results queue. One writer task collects results, batches them
-(50 boards or 60 seconds) and writes each batch in one transaction:
-`import_feed` for changed boards, `update_sources` for changed boards, bulk
-schedule updates for all boards, and a task-log INSERT. A cycle lease
+(50 boards or 60 seconds) and writes each batch in one transaction: the
+changed boards' rows, built from their kept postings with the pages stored
+for them, `update_sources` for changed boards, bulk schedule updates for
+all boards, and a task-log INSERT. A board's logo and website are read once,
+in the reader, paced with its board reads. A cycle lease
 prevents two workers from running at the same time. When a board's
 fingerprint matches its stored one, `import_feed` and `update_sources` are
 skipped (the main disk I/O saving), but `advance_reads` still runs so the
@@ -183,16 +190,19 @@ inline (Lever, Ashby, Recruitee) stamp them during phase 1.
 
 **Phase 2**, after all boards finish, fetches description pages for postings
 that need them: up to 500 per cycle, ordered by board and first-seen time,
-in 8 threads. A description is enrichment only: it updates the posting's
-page-derived fields (description, salary, job type, work style, experience
-level, start term, sponsorship) but never filters a posting out. Version
+in 8 threads. A description is enrichment only: the page is stored with
+the posting and the board's rows are built again, so its description, pay
+and other facts reach the job, but it never filters a posting out. After
+the lease is released, the cycle's new and changed jobs get their match
+vectors and Tailor's keywords, as the scheduled import gives its own. Version
 tracking on `job_sources.description_version` means only new or stale
 descriptions are fetched, and a failure is retried only on the next
 `PAGE_VERSION` bump.
 
 **Closure detection** runs globally after phase 2. A job stale on every
 enabled board (two complete reads without it, tracked in `job_sources`) is
-closed with reason `gone_from_board`.
+closed with reason `gone_from_board`. A board whose list has not changed
+marks only the jobs it still lists as seen.
 
 **A company's logo is read once per company job board**, from the board's own
 page: the image the company uploaded there, or else the icon of the company's

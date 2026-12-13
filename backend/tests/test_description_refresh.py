@@ -1,5 +1,8 @@
-"""Description enrichment preserves listing facts and board checkpoint isolation."""
+"""Description enrichment (phase 2): a page is read for the posting as stored,
+stored with it, and the board's rows are written again from what is stored
+(KAN-1066)."""
 
+import json
 from dataclasses import replace
 from datetime import UTC
 from types import SimpleNamespace
@@ -8,11 +11,11 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from sqlalchemy import text
 from workit_scraper import providers
-from workit_scraper.details import Facts
+from workit_scraper.details import Facts, Pay
 from workit_scraper.providers import Job, Page
 
 from app.db import get_engine
-from app.scraper import descriptions, worker
+from app.scraper import descriptions, rows, worker
 from app.scraper.closures import update_sources
 from tests.test_closures import URL_A, URL_B, _seed_posting, _seed_schedule
 
@@ -24,15 +27,12 @@ pytestmark = pytest.mark.anyio
     [("remote", "Remote"), ("hybrid", "Hybrid"), ("onsite", "On site")],
 )
 def test_description_provider_receives_listing_work_style(monkeypatch, style, expected):
-    row = SimpleNamespace(
-        ats="rippling",
-        token="acme",
-        company="Acme",
-        external_id="1",
-        title="Intern",
-        apply_url=URL_A,
-        work_style=style,
+    """A page is read with what the list said (Rippling's work model), from the
+    posting as stored, not from the row the job page shows."""
+    posting = rows.posting_json(
+        replace(Job("rippling", "acme", "Acme", "1", "Intern", URL_A), work_style=expected)
     )
+    row = SimpleNamespace(ats="rippling", token="acme", external_id="1", posting=posting)
     describe = Mock(side_effect=lambda job: job)
     monkeypatch.setattr(providers, "describe", describe)
     robots = Mock()
@@ -76,7 +76,8 @@ async def test_phase_two_failure_rolls_back_before_closures(monkeypatch):
 
 
 def test_robots_failure_is_recorded_as_one_failed_description():
-    row = SimpleNamespace(ats="greenhouse", token="acme", external_id="1")
+    posting = rows.posting_json(Job("greenhouse", "acme", "Acme", "1", "Intern", URL_A))
+    row = SimpleNamespace(ats="greenhouse", token="acme", external_id="1", posting=posting)
     robots = Mock()
     robots.allows.side_effect = RuntimeError("robots unavailable")
     assert descriptions._describe_one(row, robots) == (row, None, "robots unavailable")
@@ -90,7 +91,7 @@ async def test_description_batches_include_partial_tail(monkeypatch):
     monkeypatch.setattr(
         descriptions, "_describe_one", lambda row, robots: (row, None, "failed")
     )
-    commit = AsyncMock(side_effect=lambda connection, batch: (0, len(batch)))
+    commit = AsyncMock(side_effect=lambda connection, batch, **kwargs: (0, len(batch)))
     monkeypatch.setattr(descriptions, "commit_description_batch", commit)
     summary = {"descriptions_fetched": 0, "descriptions_failed": 0}
 
@@ -120,59 +121,103 @@ async def test_stale_candidates_deduplicate_before_cap(database):
             await _seed_posting(conn, url)
         for board in boards:
             await update_sources(conn, board, [(URL_A, "a"), (URL_B, "b")])
-        rows = (
+        await conn.execute(text("UPDATE job_sources SET posting = '{}'::jsonb"))
+        found = (
             await conn.execute(
                 descriptions._STALE_QUERY, {"version": providers.PAGE_VERSION, "cap": 2, "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS}
             )
         ).all()
-        assert {row.apply_url for row in rows} == {URL_A, URL_B}
+        assert {row.apply_url for row in found} == {URL_A, URL_B}
 
 
-async def test_description_update_preserves_work_style_and_other_board(database):
+async def test_a_posting_not_stored_gets_no_page_read(database):
+    """Phase 2 reads pages only for the postings the shortlist may keep, which
+    phase 1 stores (`job_sources.posting`); the rest of a board's list has none."""
+    async with get_engine().begin() as conn:
+        board = await _seed_schedule(conn)
+        await _seed_posting(conn, URL_A)
+        await update_sources(conn, board, [(URL_A, "a")])
+        found = (
+            await conn.execute(
+                descriptions._STALE_QUERY,
+                {"version": providers.PAGE_VERSION, "cap": 5, "max_attempts": 3},
+            )
+        ).all()
+        assert found == []
+
+
+async def _store(conn, board, job):
+    """`job` listed on `board` and written as phase 1 writes it."""
+    await rows.publish(conn, [job], {})
+    await conn.execute(
+        text(
+            "INSERT INTO job_sources (schedule_id, apply_url, external_id, posting)"
+            " VALUES (:sid, :url, :eid, CAST(:posting AS jsonb))"
+        ),
+        {
+            "sid": board,
+            "url": job.apply_url,
+            "eid": job.external_id,
+            "posting": json.dumps(rows.posting_json(job)),
+        },
+    )
+
+
+def _intern(page: Page | None = None) -> Job:
+    return replace(
+        Job("greenhouse", "acme", "Acme", "a", "Software Engineering Intern", URL_A,
+            location="New York, NY"),
+        page=page,
+    )
+
+
+async def test_a_page_read_rebuilds_the_row_and_stamps_only_its_board(database):
+    """The page's description and pay reach the job's row through the scrape's
+    own row code: an intern stays a student's internship (no page fact makes it
+    new grad), and the other board listing the job keeps its own stamp."""
     async with get_engine().connect() as conn:
         board = await _seed_schedule(conn)
         other = await _seed_schedule(conn)
-        await _seed_posting(conn, URL_A)
-        await conn.execute(
-            text(
-                "UPDATE job_postings SET work_style = 'remote' WHERE apply_url = :url"
-            ),
-            {"url": URL_A},
-        )
-        for sid in (board, other):
-            await update_sources(conn, sid, [(URL_A, "a")])
+        await _store(conn, board, _intern())
+        await update_sources(conn, other, [(URL_A, "a")])
+        await conn.commit()
         row = SimpleNamespace(apply_url=URL_A, schedule_id=board)
-        job = Job("greenhouse", "acme", "Acme", "a", "Intern", URL_A)
-        job = replace(
-            job, page=Page(providers.PAGE_VERSION, "Fresh description", Facts())
+        page = Page(
+            providers.PAGE_VERSION,
+            "Fresh description",
+            Facts(pay=Pay("USD", 40.0, 50.0, "hour"), job_type="full_time"),
         )
 
-        assert await descriptions.commit_description_batch(conn, [(row, job, None)]) == (
-            1,
-            0,
-        )
+        assert await descriptions.commit_description_batch(
+            conn, [(row, _intern(page), None)]
+        ) == (1, 0)
 
         posting = (
             await conn.execute(
                 text(
-                    "SELECT description, work_style, salary_currency, salary_period "
-                    "FROM job_postings WHERE apply_url = :url"
+                    "SELECT description, experience_level, job_type, salary_min,"
+                    " salary_max, salary_period FROM job_postings WHERE apply_url = :url"
                 ),
                 {"url": URL_A},
             )
         ).one()
         assert posting.description == "Fresh description"
-        assert posting.work_style == "remote"
-        assert posting.salary_currency == "USD"
-        assert posting.salary_period == "year"
-        stamps = dict(
+        assert posting.experience_level == "student"
+        assert posting.job_type == "internship"
+        assert (posting.salary_min, posting.salary_max) == (40, 50)
+        assert posting.salary_period == "hour"
+        stored = dict(
             (
                 await conn.execute(
                     text("SELECT schedule_id, description_version FROM job_sources")
                 )
             ).all()
         )
-        assert stamps == {board: providers.PAGE_VERSION, other: None}
+        assert stored == {board: providers.PAGE_VERSION, other: None}
+        kept = await conn.scalar(
+            text("SELECT posting FROM job_sources WHERE schedule_id = :sid"), {"sid": board}
+        )
+        assert rows.stored_job(kept, None).page == page
 
 
 async def test_inline_upsert_stamps_newer_versions_and_preserves_other_stamps(database):
@@ -217,27 +262,28 @@ async def test_description_refresh_invalidates_only_changed_caches(
 ):
     async with get_engine().connect() as conn:
         board = await _seed_schedule(conn)
-        await _seed_posting(conn, URL_A)
-        await update_sources(conn, board, [(URL_A, "a")])
+        old_page = (
+            Page(providers.PAGE_VERSION - 1, old_description, Facts())
+            if old_description
+            else None
+        )
+        await _store(conn, board, _intern(old_page))
         vector = "[" + ",".join(["1"] * 768) + "]"
         await conn.execute(
             text("""
                 UPDATE job_postings
-                SET description = :description,
-                    embedding = CAST(:vector AS extensions.vector),
+                SET embedding = CAST(:vector AS extensions.vector),
                     keywords = '[{"keyword": "Python", "kind": "skill"}]'::jsonb,
                     keywords_hash = 'cached-hash'
                 WHERE apply_url = :url
             """),
-            {"description": old_description, "vector": vector, "url": URL_A},
+            {"vector": vector, "url": URL_A},
         )
+        await conn.commit()
         row = SimpleNamespace(apply_url=URL_A, schedule_id=board)
-        job = replace(
-            Job("greenhouse", "acme", "Acme", "a", "Intern", URL_A),
-            page=Page(providers.PAGE_VERSION, "Fresh description", Facts()),
-        )
+        page = Page(providers.PAGE_VERSION, "Fresh description", Facts())
 
-        await descriptions.commit_description_batch(conn, [(row, job, None)])
+        await descriptions.commit_description_batch(conn, [(row, _intern(page), None)])
 
         cached = (
             await conn.execute(

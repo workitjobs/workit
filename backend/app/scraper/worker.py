@@ -6,9 +6,13 @@ Architecture (plan rev 2):
   network via to_thread, compare fingerprints in memory and put results on a
   results queue.  No database access.
 - 1 writer task collects results, batches them (BATCH_BOARDS or BATCH_SECONDS)
-  and writes each batch in one transaction: import_feed for changed boards,
-  update_sources, bulk schedule updates and a task-log INSERT.
+  and writes each batch in one transaction: each changed board's kept postings
+  with their stored pages carried, built into rows by the scraper's own code
+  (rows.py, KAN-1066) and written by import_feed; update_sources, bulk
+  schedule updates and a task-log INSERT.
 - A cycle lease (D5) prevents two workers from running at the same time.
+- After the lease is released, the cycle's new and changed jobs get their
+  vectors and Tailor's keywords, as the scheduled import gives its own.
 """
 
 from __future__ import annotations
@@ -20,29 +24,24 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
-from workit_scraper import providers
 from workit_scraper.board_read import BoardRead, ReadStatus, read_board
 from workit_scraper.polite import Robots
 from workit_scraper.providers import PROVIDERS, Board, Job
 from workit_scraper.scheduling import fingerprint as compute_fingerprint
-from workit_scraper.shortlist import classify
 
 from app.models.job_roles import Job_Role
 from app.models.locations import Country, State
-from app.schemas.jobs import JobListing
+from app.models.scraper import Scraper_Schedule
+from app.scraper import rows
 from app.scraper.closures import (
     bulk_update_sources,
     detect_and_close,
     touch_unchanged_sources,
 )
-from app.scraper.descriptions import (
-    _experience_level,
-    _job_type,
-    _work_style,
-    fetch_descriptions,
-)
+from app.scraper.descriptions import fetch_descriptions
 from app.scraper.schedules import (
     advance_fingerprint,
     advance_reads,
@@ -59,6 +58,8 @@ from app.services.location_resolver import LocationResolver
 from app.services.role_resolver import RoleResolver
 
 logger = logging.getLogger(__name__)
+
+_schedules = Scraper_Schedule.__table__
 
 
 # A board returning more listings than this is treated as failed.
@@ -89,9 +90,11 @@ class _Read:
 
     schedule: object  # the schedule row from the initial SELECT
     status: str  # "done", "failed", or "missing"
-    listings: list[JobListing] = field(default_factory=list)
+    # The postings the shortlist may keep, as listed now (`rows.may_keep`).
+    kept: list[Job] = field(default_factory=list)
     all_postings: list[tuple[str, str]] = field(default_factory=list)
-    inline_urls: list[str] = field(default_factory=list)
+    # The board's site with what it lacked read now; None when nothing was.
+    site: dict | None = None
     boards_s: float = 0.0
     fingerprint: str | None = None
     unchanged: bool = False
@@ -106,9 +109,10 @@ class _Read:
 
 
 def read_board_listing(board: Board, robots: Robots | None = None) -> tuple[BoardRead, list[Job], float]:
-    """Read one board's listing and filter by title only (phase 1).
+    """Read one board's listing and keep what the shortlist may keep (phase 1):
+    by its title, or by a description its list sent (`rows.may_keep`).
 
-    Descriptions are fetched separately in phase 2.  Blocking: run in a
+    Pages a list does not send are read in phase 2.  Blocking: run in a
     thread.  Returns ``(result, kept_jobs, boards_s)``."""
     if robots is None:
         robots = Robots()
@@ -117,40 +121,8 @@ def read_board_listing(board: Board, robots: Robots | None = None) -> tuple[Boar
     boards_s = time.monotonic() - t0
     if result.status is not ReadStatus.OK:
         return result, [], boards_s
-    kept = [job for job in result.jobs if classify(job.title)]
+    kept = [job for job in result.jobs if rows.may_keep(job)]
     return result, kept, boards_s
-
-
-def job_to_listing(job, company: str) -> JobListing:
-    """Convert a provider's Job object into a JobListing for import_feed."""
-    facts = job.page.facts if job.page else None
-    pay = facts.pay if facts else None
-
-    return JobListing(
-        id=job.apply_url,
-        title=job.title,
-        company=company,
-        apply_url=job.apply_url,
-        experience_level=_experience_level(facts),
-        work_style=_work_style(job, facts),
-        location=job.location,
-        location_label=None,
-        posted_at=job.posted_at,
-        logo_url=None,
-        company_domain=None,
-        description=job.page.description if job.page else None,
-        job_type=_job_type(facts),
-        salary=None,
-        salary_min=pay.low if pay else None,
-        salary_max=pay.high if pay else None,
-        salary_currency=pay.currency if pay else None,
-        salary_period=pay.period if pay else None,
-        min_years_experience=facts.min_years if facts else None,
-        start_term=facts.start_term if facts else None,
-        sponsorship=facts.sponsorship if facts else None,
-    )
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -255,9 +227,8 @@ async def _reader(
             continue
 
         # Oversized board guard.
-        listings = [job_to_listing(job, schedule.company) for job in jobs]
-        if len(listings) > MAX_BOARD_LISTINGS:
-            error = f"oversized: {len(listings)} listings (max {MAX_BOARD_LISTINGS})"
+        if len(jobs) > MAX_BOARD_LISTINGS:
+            error = f"oversized: {len(jobs)} listings (max {MAX_BOARD_LISTINGS})"
             logger.warning("Board %s/%s: %s", schedule.ats, schedule.token, error)
             await results.put(_Read(
                 schedule=schedule,
@@ -283,21 +254,34 @@ async def _reader(
             and fp == schedule.fingerprint
         )
 
-        inline_urls = [
-            job.apply_url
-            for job in jobs
-            if job.page and job.page.version == providers.PAGE_VERSION
-        ]
-
         all_postings = [(job.apply_url, job.external_id) for job in result.jobs]
 
+        # A board with a job on the page needs its logo and website, read
+        # once (rows.read_site). A failure there never fails the board.
+        site = None
+        if jobs:
+            try:
+                site = await asyncio.to_thread(
+                    rows.read_site,
+                    schedule.ats,
+                    schedule.token,
+                    schedule.company,
+                    schedule.site,
+                    robots,
+                )
+            except Exception:
+                logger.warning(
+                    "Board %s/%s: its site could not be read",
+                    schedule.ats, schedule.token, exc_info=True,
+                )
+
         logger.info(
-            "Board %s/%s: %d of %d postings kept (%d inline), %.1fs%s",
+            "Board %s/%s: %d of %d postings kept (%d with a page), %.1fs%s",
             schedule.ats,
             schedule.token,
             len(jobs),
             len(result.jobs),
-            len(inline_urls),
+            sum(1 for job in jobs if job.page),
             boards_s,
             " [unchanged]" if unchanged else "",
         )
@@ -305,9 +289,9 @@ async def _reader(
         await results.put(_Read(
             schedule=schedule,
             status="done",
-            listings=[] if unchanged else listings,
+            kept=[] if unchanged else jobs,
             all_postings=[] if unchanged else all_postings,
-            inline_urls=[] if unchanged else inline_urls,
+            site=site,
             boards_s=boards_s,
             fingerprint=fp,
             unchanged=unchanged,
@@ -330,8 +314,10 @@ async def _write_batch(
     role_resolver: RoleResolver,
     lease_id: uuid.UUID,
     holder: str,
+    touched: list[uuid.UUID],
 ) -> bool:
     """Write one batch of board results in a single transaction (D7).
+    The jobs it inserts or changes join *touched*, for their vectors.
 
     Returns True on success, False if the lease was lost (H2) or the
     transaction failed."""
@@ -343,45 +329,58 @@ async def _write_batch(
     _failed_before = summary["boards_failed"]
     _scraped_before = summary["jobs_scraped"]
 
+    _touched_before = len(touched)
+
     try:
-        # 1. import_feed for changed boards only (D2).
+        # 1. Changed boards only (D2): each kept posting gets back the page
+        #    stored for it (rows.carry), and their rows are built and written
+        #    as the scheduled scrape builds them (rows.publish, KAN-1066).
         changed = [r for r in batch if r.status == "done" and not r.unchanged]
-        if changed:
-            all_listings: list[JobListing] = []
-            for r in changed:
-                all_listings.extend(r.listings)
+        before = await rows.stored_postings(conn, [r.schedule.id for r in changed])
+        now = datetime.datetime.now(tz=datetime.UTC).isoformat()
+        kept = {
+            r.schedule.id: [rows.carry(job, before, now) for job in r.kept]
+            for r in changed
+        }
+        sites = {
+            f"{r.schedule.ats}/{r.schedule.token}": r.site or r.schedule.site or {}
+            for r in changed
+        }
+        touched.extend(
+            await rows.publish(
+                conn,
+                [job for jobs in kept.values() for job in jobs],
+                sites,
+                resolver=resolver,
+                role_resolver=role_resolver,
+            )
+        )
 
-            if all_listings:
-                # Deduplicate by apply_url (H6): keep the listing with more data
-                # (description_version set > unset, i.e. has description).
-                seen: dict[str, JobListing] = {}
-                for listing in all_listings:
-                    existing = seen.get(listing.apply_url)
-                    if existing is None or (listing.description and not existing.description):
-                        seen[listing.apply_url] = listing
-                all_listings = list(seen.values())
-
-                from app.scripts.import_jobs import import_feed
-
-                await import_feed(
-                    conn,
-                    all_listings,
-                    close_missing=False,
-                    resolver=resolver,
-                    role_resolver=role_resolver,
-                )
-
-        # 2. update_sources for changed boards only (D2), one INSERT for all.
+        # 2. update_sources for changed boards only (D2), one INSERT for all:
+        #    every listed posting, and each kept one stored with its page.
         source_boards = [
             (
                 r.schedule.id,
                 r.all_postings,
-                {url: providers.PAGE_VERSION for url in r.inline_urls},
+                {job.apply_url: job.page.version for job in kept[r.schedule.id] if job.page},
+                {job.apply_url: rows.posting_json(job) for job in kept[r.schedule.id]},
             )
             for r in changed
             if r.all_postings
         ]
         await bulk_update_sources(conn, source_boards)
+
+        # 2c. Each board's site read now (rows.read_site), changed or not.
+        sites_read = [
+            {"b_id": r.schedule.id, "b_site": r.site} for r in batch if r.site is not None
+        ]
+        if sites_read:
+            await conn.execute(
+                update(_schedules)
+                .where(_schedules.c.id == bindparam("b_id"))
+                .values(site=bindparam("b_site", type_=JSONB)),
+                sites_read,
+            )
 
         # 2b. Touch last_seen_at for unchanged boards.
         unchanged = [r for r in batch if r.status == "done" and r.unchanged]
@@ -403,7 +402,7 @@ async def _write_batch(
                 summary["boards_ok"] += 1
                 if r.unchanged:
                     summary["boards_unchanged"] += 1
-                summary["jobs_scraped"] += len(r.listings)
+                summary["jobs_scraped"] += len(r.kept)
             elif r.status == "missing":
                 missing_boards.append((r.schedule.id, r.schedule.missing_at))
                 summary["boards_missing"] += 1
@@ -442,6 +441,7 @@ async def _write_batch(
             summary["boards_failed"] = _failed_before + len(batch)
             summary["jobs_scraped"] = _scraped_before
             summary["lease_lost"] = True
+            del touched[_touched_before:]
             return False
 
         # 6. Commit.
@@ -465,6 +465,7 @@ async def _write_batch(
         summary["boards_missing"] = _missing_before
         summary["boards_failed"] = _failed_before + len(batch)
         summary["jobs_scraped"] = _scraped_before
+        del touched[_touched_before:]
         return False
 
 
@@ -500,6 +501,7 @@ async def _writer(
     role_resolver: RoleResolver,
     lease_id: uuid.UUID,
     holder: str,
+    touched: list[uuid.UUID],
 ) -> None:
     """Collect reader results, batch them and write each batch (D7).
 
@@ -520,6 +522,7 @@ async def _writer(
             role_resolver=role_resolver,
             lease_id=lease_id,
             holder=holder,
+            touched=touched,
         )
         batch = []
         batch_start = time.monotonic()
@@ -607,8 +610,12 @@ async def run_cycle(
         "descriptions_fetched": 0,
         "descriptions_failed": 0,
         "jobs_closed": 0,
+        "jobs_embedded": 0,
+        "jobs_given_keywords": 0,
         "dry_run": dry_run,
     }
+    # The jobs this cycle inserted or changed: each needs a vector and keywords.
+    touched: list[uuid.UUID] = []
 
     async with engine.connect() as conn:
         # 1. Catalog diff + schedule read + db_now (D6, H4).
@@ -672,6 +679,7 @@ async def run_cycle(
                     role_resolver=role_resolver,
                     lease_id=lease_id,
                     holder=holder,
+                    touched=touched,
                 )
             )
 
@@ -722,7 +730,14 @@ async def run_cycle(
                 else:
                     await conn.commit()
                     try:
-                        await fetch_descriptions(conn, summary, robots=robots)
+                        await fetch_descriptions(
+                            conn,
+                            summary,
+                            robots=robots,
+                            resolver=resolver,
+                            role_resolver=role_resolver,
+                            touched=touched,
+                        )
                     except Exception:
                         await conn.rollback()
                         logger.exception(
@@ -752,6 +767,39 @@ async def run_cycle(
             except Exception:
                 logger.exception("Failed to release lease; it will expire")
 
+    # 9. Vectors and Tailor's keywords for this cycle's new and changed jobs,
+    #    after the lease is released, as the scheduled import does after its
+    #    commit (app/scripts/import_jobs.py): never retried, each pass commits
+    #    its own batches, and a failure here undoes nothing written above.
+    if touched:
+        await _embed_and_read_keywords(engine, touched, summary)
+
     return summary
+
+
+async def _embed_and_read_keywords(
+    engine: AsyncEngine, touched: list[uuid.UUID], summary: dict
+) -> None:
+    """The scheduled import's two passes after its commit, on this cycle's
+    jobs only: the backlog is the backfills' (import_jobs.py's docstring)."""
+    from app.scripts.import_jobs import (
+        KEYWORDS_PER_RUN,
+        _embed_jobs,
+        _extract_keywords,
+    )
+    from app.services.models import get_small_llm
+
+    ids = list(dict.fromkeys(touched))
+    async with engine.connect() as conn:
+        try:
+            summary["jobs_embedded"] = await _embed_jobs(conn, ids=ids)
+        except Exception:
+            logger.warning("Embedding failed after the cycle committed", exc_info=True)
+        try:
+            summary["jobs_given_keywords"] = await _extract_keywords(
+                conn, get_small_llm(), limit=KEYWORDS_PER_RUN, ids=ids
+            )
+        except Exception:
+            logger.warning("Keyword extraction failed after the cycle committed", exc_info=True)
 
 

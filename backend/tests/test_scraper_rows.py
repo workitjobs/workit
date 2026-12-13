@@ -1,0 +1,264 @@
+"""The worker writes each job's row with the scheduled scrape's own code
+(app/scraper/rows.py, KAN-1066). Against real Postgres (backend/CLAUDE.md,
+"Tests against real Postgres"). No test here reads a real board or site, or
+asks a model."""
+
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import text
+from workit_scraper import logos, providers
+from workit_scraper.board_read import BoardRead, ReadStatus
+from workit_scraper.details import Facts, Pay
+from workit_scraper.providers import Job, Page
+
+from app.db import get_engine
+from app.scraper import descriptions, rows, schedules, worker
+from app.scraper.closures import touch_unchanged_sources
+from app.scripts import import_jobs
+from tests.test_closures import URL_A, URL_B, _seed_schedule
+from tests.test_closures import _seed_source as _seed_listed
+from tests.test_scrape_worker import _seed_cycle_lease
+
+pytestmark = pytest.mark.anyio
+
+KEY = "greenhouse/acme"
+LOGO = "https://acme.example/logo.png"
+
+
+def _listed(number: int, title: str = "Software Engineering Intern") -> Job:
+    return Job(
+        "greenhouse", "acme", "Acme", str(number), title,
+        f"https://job-boards.greenhouse.io/acme/jobs/{number}", location="New York, NY",
+    )
+
+
+# ---------------------------------------------------------------------------
+# The site read (no database)
+# ---------------------------------------------------------------------------
+
+
+def test_a_board_never_read_has_its_logo_and_website_read_once(monkeypatch):
+    calls = []
+
+    def fetch(boards, robots):
+        calls.append((boards, robots))
+        return {KEY: LOGO}, {KEY: "https://acme.example"}
+
+    monkeypatch.setattr(logos, "fetch", fetch)
+    robots = object()
+
+    site = rows.read_site("greenhouse", "acme", "Acme", None, robots)
+
+    assert calls == [([("greenhouse", "acme", "Acme")], robots)]
+    assert site == {
+        "logo": LOGO, "website": "https://acme.example", "logo_version": logos.VERSION
+    }
+    # Read once: the next cycle finds it and reads nothing.
+    assert rows.read_site("greenhouse", "acme", "Acme", site, robots) is None
+    assert len(calls) == 1
+
+
+def test_a_board_whose_page_could_not_be_read_is_tried_again(monkeypatch):
+    monkeypatch.setattr(logos, "fetch", lambda boards, robots: ({}, {}))
+    site = rows.read_site("greenhouse", "acme", "Acme", None, object())
+    assert site == {"logo_version": logos.VERSION}
+    assert logos.needs_read(KEY, *rows.site_maps({KEY: site})[:2])
+
+
+def test_a_newer_logo_reader_reads_a_board_with_no_logo_again(monkeypatch):
+    monkeypatch.setattr(logos, "fetch", lambda boards, robots: ({KEY: LOGO}, {}))
+    old = {"logo": None, "logo_version": logos.VERSION - 1}
+    assert rows.read_site("greenhouse", "acme", "Acme", old, object())["logo"] == LOGO
+
+
+def test_the_feed_row_is_the_scrapes_own():
+    """An intern is a student's internship whatever its page states, and its
+    logo and domain come from the board's site."""
+    page = Page(providers.PAGE_VERSION, "About the role.", Facts(job_type="full_time"))
+    [listing] = rows.listings(
+        [replace(_listed(1), page=page)],
+        {KEY: {"logo": LOGO, "website": "https://www.acme.com"}},
+    )
+    assert listing.experience_level == "student"
+    assert listing.job_type == "internship"
+    assert listing.logo_url == LOGO
+    assert listing.company_domain == "acme.com"
+    assert listing.description == "About the role."
+
+
+def test_only_postings_the_shortlist_may_keep_are_kept():
+    assert rows.may_keep(_listed(1))
+    assert not rows.may_keep(_listed(2, "Senior Account Executive"))
+
+
+# ---------------------------------------------------------------------------
+# Cycles against the database
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def board(tmp_path, monkeypatch):
+    """One Greenhouse board, whose list the test sets in `board.jobs`; no page
+    or site is read and no model asked. The cycle's vector and keyword passes
+    run, with the import's two functions replaced: what each was asked for is
+    in `board.embedded` and `board.keywords`."""
+    path = tmp_path / "boards.csv"
+    path.write_text("ats,token,company\ngreenhouse,acme,Acme\n", encoding="utf-8")
+    monkeypatch.setattr(schedules, "BOARDS_CSV", path)
+    state = SimpleNamespace(jobs=[], embedded=[], keywords=[], csv=path)
+
+    def read(board, robots=None):
+        kept = [job for job in state.jobs if rows.may_keep(job)]
+        return BoardRead(ReadStatus.OK, jobs=list(state.jobs)), kept, 0.1
+
+    async def no_pages(conn, summary, **kwargs):
+        pass
+
+    async def embed(conn, *, limit=None, ids=None):
+        state.embedded.append(list(ids))
+        return len(ids)
+
+    async def read_keywords(conn, llm, *, limit, ids=None):
+        state.keywords.append((limit, list(ids)))
+        return 0
+
+    monkeypatch.setattr(worker, "read_board_listing", read)
+    monkeypatch.setattr(worker, "fetch_descriptions", no_pages)
+    monkeypatch.setattr(logos, "fetch", lambda boards, robots: ({KEY: LOGO}, {}))
+    monkeypatch.setattr(import_jobs, "_embed_jobs", embed)
+    monkeypatch.setattr(import_jobs, "_extract_keywords", read_keywords)
+    monkeypatch.setattr("app.services.models.get_small_llm", lambda: None)
+    return state
+
+
+async def _cycle(board) -> dict:
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, board.csv)
+    return await worker.run_cycle(get_engine())
+
+
+async def _job(url: str):
+    async with get_engine().connect() as conn:
+        return (
+            await conn.execute(
+                text("SELECT * FROM job_postings WHERE apply_url = :url"), {"url": url}
+            )
+        ).one()
+
+
+async def test_a_pageless_list_keeps_the_page_read_before(database, board):
+    """Greenhouse's list sends no description: a later read of the board keeps
+    the description and pay phase 2 read, as the scrape's store keeps them.
+    Rebuilt from the list alone, they were lost on every change to the board."""
+    first = _listed(1)
+    board.jobs = [first]
+    summary = await _cycle(board)
+    assert summary["boards_ok"] == 1
+    job = await _job(first.apply_url)
+    assert job.description is None
+    assert job.company_logo_url == LOGO
+    assert (job.experience_level, job.job_type) == ("student", "internship")
+
+    # Phase 2 reads its page.
+    async with get_engine().connect() as conn:
+        sid = await conn.scalar(text("SELECT id FROM scraper_schedules"))
+        page = Page(
+            providers.PAGE_VERSION, "The page's description.",
+            Facts(pay=Pay("USD", 40.0, 50.0, "hour")),
+        )
+        await descriptions.commit_description_batch(
+            conn,
+            [(SimpleNamespace(apply_url=first.apply_url, schedule_id=sid),
+              replace(first, page=page), None)],
+        )
+
+    # The board changes (a second posting), and its list still has no page.
+    board.jobs = [first, _listed(2, "New Grad Software Engineer")]
+    await _cycle(board)
+
+    job = await _job(first.apply_url)
+    assert job.description == "The page's description."
+    assert (job.salary_min, job.salary_max, job.salary_period) == (40, 50, "hour")
+    assert job.company_logo_url == LOGO
+    second = await _job(_listed(2).apply_url)
+    assert (second.experience_level, second.status) == ("new_grad", "published")
+    # Each cycle's new and changed jobs got their vectors and keywords asked for.
+    assert set(await _urls(board.embedded[-1])) == {_listed(2).apply_url}
+
+
+async def _urls(ids) -> list[str]:
+    async with get_engine().connect() as conn:
+        return list(
+            await conn.scalars(
+                text("SELECT apply_url FROM job_postings WHERE id = ANY(:ids)"),
+                {"ids": list(ids)},
+            )
+        )
+
+
+async def test_a_job_the_scrape_wrote_waits_for_its_page(database, board):
+    """A job the scheduled scrape wrote from its store, with a description,
+    is not overwritten by a list with no page while its posting has none
+    stored: it waits for phase 2."""
+    first = _listed(1)
+    async with get_engine().begin() as conn:
+        await rows.publish(
+            conn,
+            [replace(first, page=Page(providers.PAGE_VERSION, "From the store.", Facts()))],
+            {},
+        )
+    board.jobs = [first]
+    await _cycle(board)
+    assert (await _job(first.apply_url)).description == "From the store."
+    async with get_engine().connect() as conn:
+        stored = await conn.scalar(text("SELECT posting FROM job_sources"))
+    assert stored is not None and stored.get("page") is None
+
+
+async def test_a_job_the_board_dropped_closes_while_the_board_stays_unchanged(
+    database, board
+):
+    """Two reads without a job close it, even when the board then stays the
+    same: the touch for an unchanged board no longer marks every job it ever
+    listed as seen."""
+    kept, dropped = _listed(1), _listed(2, "Data Science Intern")
+    board.jobs = [kept, dropped]
+    await _cycle(board)
+    board.jobs = [kept]
+    await _cycle(board)  # changed: the second read without it
+    summary = await _cycle(board)  # unchanged: the touch
+    assert summary["jobs_closed"] == 1
+    assert (await _job(dropped.apply_url)).status == "closed"
+    assert (await _job(kept.apply_url)).status == "published"
+
+
+async def test_the_touch_skips_a_posting_the_last_read_did_not_list(database):
+    async with get_engine().begin() as conn:
+        sid = await _seed_schedule(conn)
+        await _seed_listed(conn, sid, URL_A)
+        await _seed_listed(conn, sid, URL_B, stale=True)
+        await touch_unchanged_sources(conn, [sid])
+        stale = await conn.scalar(
+            text(
+                "SELECT last_seen_at < now() - interval '1 hour' FROM job_sources"
+                " WHERE apply_url = :url"
+            ),
+            {"url": URL_B},
+        )
+    assert stale is True
+
+
+async def test_a_cycle_gives_its_jobs_vectors_and_keywords(database, board):
+    """As the scheduled import does after its commit: the cycle's own new and
+    changed jobs only, and at most KEYWORDS_PER_RUN model calls."""
+    board.jobs = [_listed(1)]
+    summary = await _cycle(board)
+    assert await _urls(board.embedded[0]) == [_listed(1).apply_url]
+    assert board.keywords == [(import_jobs.KEYWORDS_PER_RUN, board.embedded[0])]
+    assert summary["jobs_embedded"] == 1
+
+    await _cycle(board)  # unchanged: nothing new to embed
+    assert len(board.embedded) == 1

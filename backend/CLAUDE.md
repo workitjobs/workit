@@ -20,30 +20,78 @@ package: a library with no database or HTTP of its own, handed everything by
 `asyncio.to_thread` and publishes directly through `import_feed`. The
 scraper stays stdlib-only; the backend uses it as a library. Three tables
 (`scraper_schedules`, `scraper_tasks`, `job_sources`) track board catalogs,
-task leasing and which boards list which jobs.
+task leasing and which boards list which jobs. **It is a copy, as Scout's
+is, rebuilt on the next `uv run` after a change** (`cache-keys` in
+`../scraper/pyproject.toml`, KAN-1066): without them the copy kept the
+scraper as it was when the venv was built, so a long-lived checkout such
+as the team computer's ran old scraper code, and it left out
+`learned_headings.json`, so the worker filed fewer page headings than a
+scrape run. `checked_websites.csv` sits beside the package, not in it, so
+`app/scraper/rows.py` reads it from the repo, as `schedules.py` reads
+`boards.csv`, and the image copies both.
 
 ### Scraper cycle phases
 
 **The cycle runs in two phases** (KAN-733). Phase 1 reads each board's
-listing, filters by `classify(title)` alone (no page fetches) and publishes
-through `import_feed`. Providers that return descriptions inline (Lever,
+listing, keeps what the shortlist may keep (`rows.may_keep`: by title, or by
+a description the list sent; no page fetches) and publishes through
+`import_feed` (rows.py, below). Providers that return descriptions inline (Lever,
 Ashby, Recruitee) stamp `description_version` on their `job_sources` rows
 during phase 1 (`update_sources`). Phase 2, after all boards,
 fetches description pages only for postings whose `description_version` is
 NULL or below `PAGE_VERSION`: at most `MAX_DESCRIPTIONS_PER_CYCLE` (500) per
 cycle, ordered by `schedule_id` then `first_seen_at`, in 8 threads
-(`DESCRIPTION_WORKERS`) with a shared `Robots` instance. Each success
-updates the posting's page-derived fields (description, salary, job_type,
-work_style, experience_level, start_term, sponsorship) on `job_postings` and
-stamps the source; a failure increments `description_attempts` without
+(`DESCRIPTION_WORKERS`) with a shared `Robots` instance, and only for a
+posting stored in `job_sources.posting` (one the shortlist may keep). Each
+success stores the page with the posting, stamps the source and writes
+every row of its board again from the stored postings (`rows.republish`);
+a failure increments `description_attempts` without
 stamping `description_version`, so the posting is retried on the next cycle
 up to `MAX_DESCRIPTION_ATTEMPTS` (3) times before it gives up. Results commit in batches of 50
 (`DESCRIPTION_BATCH_SIZE`). Enrichment failures roll back the active batch
-and still allow closure detection. Preserve listing work style when rebuilding
-provider jobs, and retain stored currency/period when absent from a page: both
-salary columns are non-null, so clearing either aborts the entire batch.
-Description is pure enrichment: it never filters
+and still allow closure detection. A page is read for the posting as
+stored, so it has what the list said (Rippling's work model, a Workday
+posting's places). Description is pure enrichment: it never filters
 a posting out.
+
+### Each row is the scheduled scrape's own (KAN-1066)
+
+**The worker builds a job's row with the scrape's own code**
+(`app/scraper/rows.py`): `store.carry` puts each posting's stored page
+back on the fresh listing, `shortlist.pick` makes the roles across the
+batch's boards and `feed.row` writes each, the same three calls
+`__main__.py` makes before `feed.json`. It once built rows from
+`job_postings`' columns and the bare listing, which lost what only a page
+or the whole board gives. Before, on a board's next change: a Greenhouse
+or Workday job lost its description, pay, work style and places, since
+its list sends no page; an intern whose page said full time became new
+grad; no job had a logo or website; Workday's exact date, a job's places
+from its page's offices, the company's work style and one row for a
+Workday job on two careers sites were all gone. **What the store kept, two
+columns keep** (`44bba7e46be1`): `job_sources.posting`, each kept
+posting as the store writes it (`Job.to_row`, its page included; NULL for
+one the shortlist cannot keep, so phase 2 reads no page for it), and
+`scraper_schedules.site`, the board's `logo`, `website`, `address` and
+`logo_version` as the store's maps hold them, a key present once read.
+**A board's site is read once**, in the reader's thread with the cycle's
+`Robots` (`rows.read_site`: `logos.fetch`, then `check_addresses` for a
+board with no domain yet), so it is paced with the board reads; a failure
+there never fails the board. **A job the scheduled scrape wrote waits for
+its page**: a Greenhouse or Workday posting with no stored page whose row
+already has a description or pay is not written from its bare list
+(`_with_pages_kept`); phase 2 reads its page and writes its board. **Each
+cycle's new and changed jobs get their vectors and keywords** after the
+lease is released (`_embed_and_read_keywords`: the import's `_embed_jobs`
+and `_extract_keywords` with `KEYWORDS_PER_RUN`, on the cycle's own ids);
+without them a job the worker wrote never reached matching or Tailor.
+Tests: `tests/test_scraper_rows.py`. **Still open**: `pick` runs per
+batch of 50 boards, so a Workday job on two careers sites in two batches
+is two rows (stage 2); the worker closes only for `gone_from_board`, never
+`filtered_out`, `replaced` or `board_gone`; `scrape_worker` exits 1 when
+any board failed and its dry run reads nothing (stage 3, before
+`scrape.yml` runs it); and a board's postings and site start empty, so the
+first cycle reads every site and holds every job the scrape wrote until
+its page is read again, unless `jobs.json` is copied in first.
 
 **The catalog sync upserts in batches of `SYNC_BATCH` (1,000) boards**
 (`app/scraper/schedules.py`), in the cycle's one transaction. asyncpg takes
@@ -60,8 +108,9 @@ async reader tasks pull boards from an `asyncio.Queue`, read them over the
 network via `to_thread` (no database), compare fingerprints in memory and
 put results on a results queue. One writer task collects results, batches
 them (`BATCH_BOARDS` = 50 or `BATCH_SECONDS` = 60) and writes each batch
-in one transaction: `import_feed` for changed boards (deduplicated by
-`apply_url`), `update_sources` for changed boards, bulk schedule updates
+in one transaction: the changed boards' rows (`rows.publish`, whose
+`pick` merges a posting two boards list), `update_sources` for changed
+boards with each kept posting stored, each board's site read, bulk schedule updates
 (`advance_reads` for all boards, `advance_fingerprint`, failures, missing),
 a task-log INSERT via `bulk_log_tasks`, and a lease renewal. `--workers N`
 overrides the default.
@@ -98,7 +147,12 @@ so no concurrent transaction can change the row set between the check and
 the close. `job_sources` drives closure detection (KAN-619): a job stale on
 every enabled board (two complete reads without it,
 `last_seen_at < prior_read_at`) and supported by no other enabled board is
-closed with reason `gone_from_board`; a surge guard (the feed import's
+closed with reason `gone_from_board`. **An unchanged board touches only
+the postings its last read listed** (`touch_unchanged_sources`:
+`last_seen_at` at or after its `last_read_at`). It touched every row the
+board ever listed, so a job the board dropped looked listed again after
+each unchanged read and never closed while the board stayed the same
+(KAN-1066). A surge guard (the feed import's
 `_MASS_CLOSE_SHARE` and `_MASS_CLOSE_FLOOR`, imported, not copied) refuses
 mass closures. Tests: `tests/test_closures.py`.
 

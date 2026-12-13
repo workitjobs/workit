@@ -3,6 +3,7 @@
 board: the provider read is replaced."""
 
 import datetime
+import json
 import time
 from types import SimpleNamespace
 
@@ -88,6 +89,21 @@ def test_sanitize_error_preserves_safe_messages():
     assert tasks._sanitize_error(raw) == raw
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """No test here reads a board's site or asks a model: a cycle's site read
+    (rows.read_site) and its vectors and keywords are replaced. Tests of those
+    are in test_scraper_rows.py."""
+    from app.scraper import rows
+
+    monkeypatch.setattr(rows, "read_site", lambda *args: None)
+
+    async def no_vectors(engine, touched, summary):
+        summary["touched_ids"] = list(touched)
+
+    monkeypatch.setattr(worker, "_embed_and_read_keywords", no_vectors)
+
+
 @pytest.fixture
 def boards_csv(tmp_path):
     path = tmp_path / "boards.csv"
@@ -168,7 +184,7 @@ async def _seed_cycle_lease(conn):
 
 
 async def test_a_dry_run_writes_nothing(database, boards_csv, monkeypatch):
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
@@ -193,7 +209,7 @@ async def test_boards_are_read_and_published(database, boards_csv, monkeypatch):
     """One board is read, published and its schedule advanced."""
     from workit_scraper.board_read import BoardRead, ReadStatus
 
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
@@ -228,7 +244,7 @@ async def test_unchanged_board_skips_import_but_advances_reads(database, boards_
     advance_reads still runs (D2: two-read closure rule preserved)."""
     from workit_scraper.board_read import BoardRead, ReadStatus
 
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
@@ -293,7 +309,7 @@ async def test_parallel_workers_read_all_boards(database, tmp_path, monkeypatch)
         encoding="utf-8",
     )
 
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
 
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
@@ -325,7 +341,7 @@ async def test_parallel_workers_read_all_boards(database, tmp_path, monkeypatch)
 
 async def test_lease_prevents_concurrent_cycles(database, boards_csv, monkeypatch):
     """A second cycle cannot take the lease while the first holds it (D5)."""
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
@@ -350,7 +366,7 @@ async def test_lease_lost_mid_batch_rolls_back(database, boards_csv, monkeypatch
     counts as failed, and no task-log or schedule change is committed."""
     from workit_scraper.board_read import BoardRead, ReadStatus
 
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
@@ -556,12 +572,17 @@ async def _seed_source(conn, boards_csv):
         ),
         {"url": apply_url},
     )
+    from workit_scraper.providers import Job
+
+    from app.scraper import rows
+
+    posting = rows.posting_json(Job("greenhouse", "acme", "Acme", "1", "SWE Intern", apply_url))
     await conn.execute(
         text(
-            "INSERT INTO job_sources (schedule_id, apply_url, external_id)"
-            " VALUES (:sid, :url, '1')"
+            "INSERT INTO job_sources (schedule_id, apply_url, external_id, posting)"
+            " VALUES (:sid, :url, '1', CAST(:posting AS jsonb))"
         ),
-        {"sid": schedule.id, "url": apply_url},
+        {"sid": schedule.id, "url": apply_url, "posting": json.dumps(posting)},
     )
     await conn.commit()
     return schedule.id, apply_url
