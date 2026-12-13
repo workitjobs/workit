@@ -880,7 +880,7 @@ export function OnboardingForm({
         // The resume made takes the whole width: an editor in half a screen
         // had no room for its page and its panel (./made-review)
         className={cn(
-          "bg-panel flex min-h-svh w-full flex-col lg:h-svh lg:min-h-0 lg:[scrollbar-gutter:stable] lg:overflow-y-auto",
+          "bg-panel flex min-h-svh w-full flex-col lg:h-svh lg:min-h-0 lg:[scrollbar-gutter:stable] lg:overflow-y-auto lg:overscroll-none",
           !madeHere && "lg:w-1/2",
         )}
       >

@@ -1,6 +1,7 @@
 import {
   BugBeetleIcon,
   FileMagnifyingGlassIcon,
+  GaugeIcon,
   HeartbeatIcon,
   PulseIcon,
 } from "@phosphor-icons/react/ssr";
@@ -47,6 +48,14 @@ export const READING_SECTIONS = {
   readings: { id: "recent-readings", label: "Recent Readings" },
 } as const satisfies Record<string, AdminSection>;
 
+export const AI_USAGE_SECTIONS = {
+  status: { id: "status", label: "Status" },
+  callsPerDay: { id: "calls-per-day", label: "AI Calls per Day" },
+  features: { id: "features", label: "Features" },
+  models: { id: "models", label: "Models" },
+  accounts: { id: "accounts", label: "Accounts" },
+} as const satisfies Record<string, AdminSection>;
+
 export const REPORT_SECTIONS = {
   summary: { id: "summary", label: "Summary" },
   groups: { id: "groups", label: "Groups" },
@@ -69,6 +78,11 @@ export const ADMIN_PAGES = [
     href: "/admin/resume-reading",
     label: "Resume Reading",
     icon: FileMagnifyingGlassIcon,
+  },
+  {
+    href: "/admin/ai-usage",
+    label: "AI Usage",
+    icon: GaugeIcon,
   },
   {
     href: "/admin/fill-reports",

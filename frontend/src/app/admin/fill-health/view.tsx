@@ -10,7 +10,7 @@ import { FillOpening } from "./opening";
 /**
  * Fill Health as drawn from one answer (KAN-1010), so a sample answer draws
  * the same page for a design review with no API. `today` is the newest day
- * it shows (UTC), YYYY-MM-DD.
+ * it shows (Eastern), YYYY-MM-DD.
  */
 export function FillView({
   data,

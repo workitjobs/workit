@@ -6,6 +6,12 @@ package, `workit_scout`, that the API installs. The route that serves it is
 `backend/app/routers/scout.py`, the wire format is `workit_scout/schemas.py`,
 and the panel is `frontend/src/components/scout/`.
 
+**No student reaches Scout today.** The website hides Ask Scout (2026-11-02)
+and Fill With Scout, intake's way in (2026-11-07), with two switches in
+`frontend/src/components/scout/live.ts`, and the resume editor's assistant
+is off with Ask Scout. This package, its routes and their daily counts stay,
+ready for the switches to turn on: read them before describing Scout as live.
+
 ## Why it is a package of its own
 
 So Scout's brain can be found, read and reused apart from the API — a nightly
@@ -215,6 +221,31 @@ length is exceeded (`_too_large`). Gemini reads far more than Groq's free
 tier, so it can answer what Groq refused. When the last endpoint tried
 refused it as too large, the call raises `RequestTooLarge`. Every failure reaches the panel as one
 `error` event with a message written for the user, on a 200 response.
+
+### Each try is reported
+
+**`LLM` tells its `report` of every endpoint it asks** (KAN-439), for the
+API's AI call log (`backend/app/services/ai_calls.py`): one `Try` per ask,
+in order, with the endpoint, the `feature` its caller named, the outcome
+(`answered`, `refused` for a 429, `failed` for anything else) and, for an
+answer, its tokens and the provider's rate-limit headers. A retry after a
+5xx is the same try; a move down the chain is a new one. Every call takes
+`feature=` and passes it through untouched: Scout knows no feature names,
+the API's page does. **A report never costs the student the call**: an
+exception in it is logged and dropped. `LLM()` with no `report` records
+nothing, so Scout's own tests and the scripts run as before.
+
+- **Headers come from the raw response, through `_heard`**: the SDK's
+  `with_raw_response` gives them, and `_complete_schema` puts them in a
+  ContextVar the chain loop sets afresh for each try and reads after. A
+  ContextVar, not a third return value, so a test double that overrides
+  `_complete_schema` keeps its two-value return.
+- **A streamed reply reports no tokens and no limits**: its provider sends
+  them only at the end, or not at all, so `stream`'s tries carry the
+  outcome only.
+- `ScriptedLLM` takes `report=` and `limits=` the same way, so a test
+  checks what a route records without a provider (`tests/test_scout.py`,
+  `backend/tests/test_ai_calls.py`).
 
 ## What Scout knows, and where it comes from
 

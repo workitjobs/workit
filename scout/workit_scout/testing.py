@@ -5,9 +5,9 @@ Lives in the package rather than in either test folder so both can use the
 same one: the API's route tests need a model as much as Scout's do.
 """
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 
-from workit_scout.llm import LLM, Message, Spent
+from workit_scout.llm import LLM, Message, Report, Spent, _hear
 from workit_scout.settings import Endpoint
 
 Script = list[str | Exception] | Exception
@@ -24,13 +24,18 @@ class ScriptedLLM(LLM):
     its scripted pieces of reply in order, raising any exception it reaches —
     so a script can fail before a reply or halfway through one. An endpoint
     is asked again after a 5xx as a real one is, with no pause, so its script
-    runs again and fails the same way.
+    runs again and fails the same way. `report` is told of each try, as a
+    real chain's is, and every structured reply carries `limits` as its
+    provider's rate-limit headers.
     """
 
     BUSY_PAUSES = (0.0, 0.0)
 
-    def __init__(self, *scripts: Script):
-        super().__init__([endpoint(n) for n in range(len(scripts))])
+    def __init__(
+        self, *scripts: Script, report: Report | None = None, limits: Mapping[str, str] = {}
+    ):
+        super().__init__([endpoint(n) for n in range(len(scripts))], report)
+        self.limits = dict(limits)
         self._scripts = {endpoint(n): script for n, script in enumerate(scripts)}
         #: Every prompt sent, in order, as the model would have received it.
         self.prompts: list[list[Message]] = []
@@ -60,4 +65,5 @@ class ScriptedLLM(LLM):
         text = "".join(
             [piece async for piece in self._complete(client, endpoint, messages)]
         )
+        _hear(self.limits)
         return text, Spent(sum(len(m["content"]) for m in messages), len(text))

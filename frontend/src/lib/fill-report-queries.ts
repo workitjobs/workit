@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { AiUsage } from "@/lib/ai-usage";
 import { apiGet } from "@/lib/api";
 import type { FillHealth, ScrapeHealth } from "@/lib/fill-health";
 import {
@@ -75,4 +76,9 @@ export function getScrapeHealth(days: number): Promise<Read<ScrapeHealth>> {
 /** Who read each uploaded resume (KAN-953): GET /admin/resume-reading for the last `days` days. */
 export function getResumeReading(days: number): Promise<Read<ReadingHealth>> {
   return read(`/admin/resume-reading?days=${days}`);
+}
+
+/** AI use (KAN-439): GET /admin/ai-usage for the last `days` days. */
+export function getAiUsage(days: number): Promise<Read<AiUsage>> {
+  return read(`/admin/ai-usage?days=${days}`);
 }

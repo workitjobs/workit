@@ -673,7 +673,9 @@ async def _call(request: Request, db: AsyncSession, account: AuthenticatedAccoun
     hung_up = asyncio.create_task(_hung_up(request, stopped))
     failure: ScoutUnavailable | None = None
     try:
-        answer, spent = await llm.complete_schema(messages, schema, identity=identity, stopped=stopped)
+        answer, spent = await llm.complete_schema(
+            messages, schema, identity=identity, feature="mac", stopped=stopped
+        )
     except ScoutUnavailable as e:
         failure, spent = e, e.spent
     finally:

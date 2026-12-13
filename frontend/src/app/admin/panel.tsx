@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { cn } from "@/lib/cn";
 
+import { HelpTip } from "./help-tip";
 import { type AdminSection, SECTION_TARGET } from "./pages";
 
 /**
@@ -26,6 +27,7 @@ import { type AdminSection, SECTION_TARGET } from "./pages";
 export function Panel({
   section,
   action,
+  help,
   children,
   className,
   bodyClassName,
@@ -33,6 +35,8 @@ export function Panel({
   section: AdminSection;
   /** A note or a control for this card alone, at the title's right. */
   action?: ReactNode;
+  /** What the card shows, behind a "?" after its title. */
+  help?: string;
   children: ReactNode;
   className?: string;
   bodyClassName?: string;
@@ -49,7 +53,14 @@ export function Panel({
     >
       <div className="border-border-subtle border-b px-5 py-4">
         <SectionHeading id={titleId} action={action}>
-          {section.label}
+          {help ? (
+            <span className="inline-flex items-center gap-1.5">
+              {section.label}
+              <HelpTip about={section.label} text={help} />
+            </span>
+          ) : (
+            section.label
+          )}
         </SectionHeading>
       </div>
       <div className={cn("flex-1 p-5", bodyClassName)}>{children}</div>

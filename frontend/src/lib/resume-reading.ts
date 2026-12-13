@@ -5,6 +5,8 @@
  * page's status rule and its sums. The read is in ./fill-report-queries.ts.
  */
 
+import { limitReset } from "./admin-time.ts";
+
 export type RecentReading = {
   at: string;
   /** The student's account id: the one thing on the page that names a student. */
@@ -46,7 +48,7 @@ export type ScoringRun = {
 
 export type ReadingHealth = {
   read_at: string;
-  /** Every student's AI readings today (UTC), and the day's limit. */
+  /** Every student's AI readings today (the limit's UTC day, `admin-time.ts`), and the day's limit. */
   today: { used: number; cap: number };
   /** Each day with a reading: how many the model read and how many the rule-based parser read. */
   days: { day: string; ai: number; parser: number }[];
@@ -136,8 +138,9 @@ export type Status = {
  *
  * - RED when the newest `LATEST` readings that asked a model all failed: no
  *   model is answering now, whatever the period's sums say.
- * - AMBER when today's limit is reached (every upload until midnight UTC
- *   gets the rule-based parser's reading), or a model failed on more than
+ * - AMBER when today's limit is reached (every upload until the limit
+ *   resets, at UTC midnight, said as 7 PM ET, gets the rule-based parser's
+ *   reading), or a model failed on more than
  *   `FAULT_SHARE` of the period's readings that asked one.
  * - GREEN otherwise.
  *
@@ -165,8 +168,7 @@ export function statusOf(health: ReadingHealth): Status {
     return {
       level: "amber",
       title: "Needs Attention",
-      reason:
-        "Today's limit is reached. Every upload gets the rule-based parser's reading until midnight UTC.",
+      reason: `Today's limit is reached. Every upload gets the rule-based parser's reading until ${limitReset(health.read_at)}.`,
     };
   }
   const failed = faults(health.reasons);

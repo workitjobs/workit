@@ -1,8 +1,9 @@
+import { easternDay } from "@/lib/admin-time";
 import { cn } from "@/lib/cn";
 import type { ScrapeHealth } from "@/lib/fill-health";
 import { datesOf, statusOf, type Window } from "@/lib/scrape-status";
 
-import { when } from "../format";
+import { whenET } from "../format";
 import { ADMIN_FRAME } from "../panel";
 import { NeedsAttention } from "./needs-attention";
 import { ReadsChart } from "./reads-chart";
@@ -30,8 +31,8 @@ export function ScrapeView({
   /** The address the period links open: the page's own, or a local preview's. */
   path?: string;
 }) {
-  /** The newest day the page can show: the day (UTC) the API's answer was read. */
-  const today = all.read_at.slice(0, 10);
+  /** The newest day the page can show: the Eastern day the API's answer was read. */
+  const today = easternDay(all.read_at);
   const dates = datesOf(window, today);
   /** The answer cut to the page's window, for the numbers, the chart and the table. */
   const rows = all.days.filter((r) => r.day >= dates[0] && r.day <= dates[dates.length - 1]);
@@ -43,7 +44,7 @@ export function ScrapeView({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-heading text-ink">Scrape Health</h1>
-          <p className="text-note text-ink-meta mt-1">Updated {when(all.read_at)} UTC</p>
+          <p className="text-note text-ink-meta mt-1">Updated {whenET(all.read_at)}</p>
         </div>
         <WindowControls window={window} path={path} />
       </div>

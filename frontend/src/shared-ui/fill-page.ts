@@ -48,7 +48,7 @@ export function useFillPage(on = true, below = 0) {
  * reaches its end.
  */
 export const TABLE_FILL =
-  "@2xl/main:max-h-[max(20rem,var(--fill-height,100svh))] @2xl/main:overflow-y-auto";
+  "@2xl/main:max-h-[max(20rem,var(--fill-height,100svh))] @2xl/main:overflow-y-auto @2xl/main:overscroll-none";
 
 /**
  * A page table's heading cell, held at the top of its scroll box while the

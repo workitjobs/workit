@@ -266,6 +266,28 @@ async def test_resume_readings_past_90_days_are_deleted(database):
         assert (await session.scalars(text("SELECT route FROM resume_readings"))).all() == ["preview"]
 
 
+async def test_the_ai_call_log_past_90_days_is_deleted(database):
+    period = datetime.timedelta(days=90)
+    async with database() as session:
+        for model, hour in (("old", NOW - period - MINUTE), ("kept", NOW - period + MINUTE)):
+            await session.execute(
+                text(
+                    "INSERT INTO ai_calls (hour, feature, provider, model, answered)"
+                    " VALUES (:hour, 'parsing', 'api.groq.com', :model, 1)"
+                ),
+                {"hour": hour, "model": model},
+            )
+        await session.commit()
+
+    async with database() as session:
+        counts = await purge(session, now=NOW)
+        await session.commit()
+
+    assert counts["ai_calls"] == 1
+    async with database() as session:
+        assert (await session.scalars(text("SELECT model FROM ai_calls"))).all() == ["kept"]
+
+
 async def test_rules_tokens_past_a_day_and_rules_fetches_past_90_days_are_deleted(database):
     async with database() as session:
         account_id = await _account(session)
