@@ -339,6 +339,120 @@ async def test_parallel_workers_read_all_boards(database, tmp_path, monkeypatch)
     assert done == 4
 
 
+def test_each_hiring_system_is_its_own_lane_least_recently_read_first():
+    """KAN-1066: boards go into one lane per hiring system, the one read
+    longest ago first and a board never read before all others."""
+    day = datetime.datetime(2026, 12, 1, tzinfo=datetime.UTC)
+
+    def row(ats, token, days_ago):
+        read = None if days_ago is None else day - datetime.timedelta(days=days_ago)
+        return SimpleNamespace(ats=ats, token=token, last_read_at=read)
+
+    lanes = worker._lanes([
+        row("workday", "a.wd1/x", 1),
+        row("greenhouse", "g", 3),
+        row("workday", "b.wd5/y", None),
+        row("workday", "c.wd3/z", 5),
+    ])
+    assert list(lanes) == ["workday", "greenhouse"]
+    assert [r.token for r in lanes["workday"]] == ["b.wd5/y", "c.wd3/z", "a.wd1/x"]
+
+
+def _lane_boards(tmp_path):
+    csv = tmp_path / "boards.csv"
+    csv.write_text(
+        "ats,token,company\n"
+        "workday,acme.wd5/careers,Acme\n"
+        "workday,globex.wd1/jobs,Globex\n"
+        "greenhouse,a,A\n"
+        "greenhouse,b,B\n"
+        "greenhouse,c,C\n",
+        encoding="utf-8",
+    )
+    return csv
+
+
+async def test_a_slow_lane_keeps_no_reader_from_another(database, tmp_path, monkeypatch):
+    """KAN-1066: Workday's slow reads hold up only Workday's lane. With one
+    reader shared by both, Greenhouse's boards waited behind each one."""
+    from workit_scraper.board_read import BoardRead, ReadStatus
+
+    csv = _lane_boards(tmp_path)
+
+    async def skip_descriptions(conn, summary, **kwargs):
+        pass
+
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(schedules, "BOARDS_CSV", csv)
+    done: list[str] = []
+
+    def fake_read(board, robots=None):
+        if board.ats == "workday":
+            time.sleep(0.4)
+        done.append(board.ats)
+        return BoardRead(ReadStatus.OK, jobs=[]), [], 0.1
+
+    monkeypatch.setattr(worker, "read_board_listing", fake_read)
+
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, csv)
+
+    summary = await worker.run_cycle(get_engine(), workers=1)
+
+    assert summary["boards_ok"] == 5
+    assert done[:3] == ["greenhouse"] * 3
+
+
+async def test_a_lane_out_of_time_leaves_its_boards_due(database, tmp_path, monkeypatch):
+    """KAN-1066: a lane past its budget (`Provider.budget_s`) starts no board.
+    Each one left keeps its schedule as it was, so it is due next cycle, and
+    the other lanes read on."""
+    import dataclasses
+
+    from workit_scraper.board_read import BoardRead, ReadStatus
+
+    csv = _lane_boards(tmp_path)
+
+    async def skip_descriptions(conn, summary, **kwargs):
+        pass
+
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(schedules, "BOARDS_CSV", csv)
+    providers = dict(worker.PROVIDERS)
+    providers["workday"] = dataclasses.replace(providers["workday"], budget_s=-1)
+    monkeypatch.setattr(worker, "PROVIDERS", providers)
+    read: list[str] = []
+
+    def fake_read(board, robots=None):
+        read.append(board.ats)
+        return BoardRead(ReadStatus.OK, jobs=[]), [], 0.1
+
+    monkeypatch.setattr(worker, "read_board_listing", fake_read)
+
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, csv)
+
+    summary = await worker.run_cycle(get_engine(), workers=4)
+
+    assert read == ["greenhouse"] * 3
+    assert summary["boards_ok"] == 3
+    assert summary["boards_failed"] == 0
+    assert summary["boards_deferred"] == {"workday": 2}
+    async with get_engine().connect() as conn:
+        workday = (await conn.execute(text(
+            "SELECT last_read_at, consecutive_failures FROM scraper_schedules"
+            " WHERE ats = 'workday'"
+        ))).all()
+        logged = await conn.scalar(text(
+            "SELECT count(*) FROM scraper_tasks t JOIN scraper_schedules s"
+            " ON s.id = t.schedule_id WHERE s.ats = 'workday'"
+        ))
+    assert workday == [(None, 0), (None, 0)]
+    assert logged == 0
+
+
 async def test_lease_prevents_concurrent_cycles(database, boards_csv, monkeypatch):
     """A second cycle cannot take the lease while the first holds it (D5)."""
     async def skip_descriptions(conn, summary, **kwargs):
@@ -640,6 +754,7 @@ async def test_description_gives_up_after_max_attempts(database, boards_csv):
                 {
                     "version": providers.PAGE_VERSION,
                     "cap": 100,
+                    "workday_cap": 100,
                     "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS,
                 },
             )
@@ -718,6 +833,7 @@ async def test_version_bump_retries_despite_max_attempts(database, boards_csv):
                 {
                     "version": providers.PAGE_VERSION,
                     "cap": 100,
+                    "workday_cap": 100,
                     "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS,
                 },
             )

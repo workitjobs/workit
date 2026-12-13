@@ -39,15 +39,30 @@ a description the list sent; no page fetches) and publishes through
 Ashby, Recruitee) stamp `description_version` on their `job_sources` rows
 during phase 1 (`update_sources`). Phase 2, after all boards,
 fetches description pages only for postings whose `description_version` is
-NULL or below `PAGE_VERSION`: at most `MAX_DESCRIPTIONS_PER_CYCLE` (500) per
-cycle, ordered by `schedule_id` then `first_seen_at`, in 8 threads
-(`DESCRIPTION_WORKERS`) with a shared `Robots` instance, and only for a
-posting stored in `job_sources.posting` (one the shortlist may keep). Each
+NULL or below `PAGE_VERSION`, and only for a posting stored in
+`job_sources.posting` (one the shortlist may keep). **Which pages first**
+(KAN-1066): jobs in the US (a `job_locations` row with `US`), then jobs with
+no known place, then the rest, newest first in each (`posted_at`, else
+`first_seen_at`); before, the oldest board's oldest postings went first.
+**Workday has its own share**: `WORKDAY_PAGES_PER_CYCLE` (600, ten minutes
+at the one record a second a slowed Workday allows) beside
+`MAX_DESCRIPTIONS_PER_CYCLE` (500) for every other system together, so its
+backlog (19,566 Workday postings with no page in December 2026) never takes
+their turn. **Each hiring system reads in its own threads**
+(`DESCRIPTION_WORKERS`, 8 a system) with the cycle's shared `Robots`: in one
+pool of 8, Workday pages waiting out their pace held every thread. **No page
+read starts `PAGES_SECONDS` (10 minutes) after phase 2 starts**, so phase 2
+and the closures fit the 30-minute lease it renews as it starts; the rest
+wait for the next cycle, first in line. Each
 success stores the page with the posting, stamps the source and writes
 every row of its board again from the stored postings (`rows.republish`);
 a failure increments `description_attempts` without
 stamping `description_version`, so the posting is retried on the next cycle
-up to `MAX_DESCRIPTION_ATTEMPTS` (3) times before it gives up. Results commit in batches of 50
+up to `MAX_DESCRIPTION_ATTEMPTS` (3) times before it gives up. **A 429, or a
+page the cycle had no time for, uses no try** (`HELD`, `NOT_READ`): a 429
+says the host is busy, not that the page is broken, and three of them gave
+a Workday page up for good. The summary counts them
+(`descriptions_held`, `descriptions_left`). Results commit in batches of 50
 (`DESCRIPTION_BATCH_SIZE`). Enrichment failures roll back the active batch
 and still allow closure detection. A page is read for the posting as
 stored, so it has what the list said (Rippling's work model, a Workday
@@ -84,10 +99,18 @@ cycle's new and changed jobs get their vectors and keywords** after the
 lease is released (`_embed_and_read_keywords`: the import's `_embed_jobs`
 and `_extract_keywords` with `KEYWORDS_PER_RUN`, on the cycle's own ids);
 without them a job the worker wrote never reached matching or Tailor.
-Tests: `tests/test_scraper_rows.py`. **Still open**: `pick` runs per
-batch of 50 boards, so a Workday job on two careers sites in two batches
-is two rows (stage 2); the worker closes only for `gone_from_board`, never
-`filtered_out`, `replaced` or `board_gone`; `scrape_worker` exits 1 when
+**One job per Workday requisition across batches**: a run picks every
+board at once, the worker 50 at a time, so a job on two of a company's
+careers sites in two batches was two rows. Now a batch's Workday postings
+are picked with the stored copies of their requisitions on the tenant's
+other sites (`rows._copies_elsewhere`), and the students' site leads as in
+the scrape. **A listed job the pick does not show closes as the scrape's
+import closes it** (`rows.unshown`, `feed.closings`' rule): `replaced` when
+another copy of its requisition leads, `filtered_out` when the shortlist no
+longer keeps it (a new title, `unkept` in `_write_batch`, or its page). It
+stayed published: still listed, it was never gone from its board.
+Tests: `tests/test_scraper_rows.py`. **Still open**: the worker never
+closes for `board_gone`; `scrape_worker` exits 1 when
 any board failed and its dry run reads nothing (stage 3, before
 `scrape.yml` runs it); and a board's postings and site start empty, so the
 first cycle reads every site and holds every job the scrape wrote until
@@ -103,10 +126,18 @@ board. Tests: `tests/test_scrape_worker.py` syncs 4,200 boards.
 
 ### Reader/writer architecture and batch writes
 
-**Phase 1 uses a reader/writer split** (KAN-945): `BOARD_WORKERS` (4)
-async reader tasks pull boards from an `asyncio.Queue`, read them over the
-network via `to_thread` (no database), compare fingerprints in memory and
-put results on a results queue. One writer task collects results, batches
+**Phase 1 uses a reader/writer split** (KAN-945). **Each hiring system is
+its own lane** (KAN-1066, as the scrape's `__main__._lane`): its own queue
+of due boards, least recently read first (`worker._lanes`), and up to
+`BOARD_WORKERS` (4) async reader tasks that read them over the network in
+a shared thread pool (no database), compare fingerprints in memory and
+put results on a results queue. In one queue for every system, a Workday
+hold or Lever's one-second Crawl-delay kept all four readers from
+Greenhouse. **A lane with a budget starts no board once it has run out**
+(`Provider.budget_s`: Workday, Oracle, Eightfold and Jibe have 12 minutes);
+each board left keeps its schedule as it was, so it is due, and first in
+its lane, next cycle (`boards_deferred` in the summary). A board started in
+time is read whole. One writer task collects results, batches
 them (`BATCH_BOARDS` = 50 or `BATCH_SECONDS` = 60) and writes each batch
 in one transaction: the changed boards' rows (`rows.publish`, whose
 `pick` merges a posting two boards list), `update_sources` for changed

@@ -4,7 +4,7 @@ Usage:
     uv run python -m app.scripts.scrape_worker              # one cycle
     uv run python -m app.scripts.scrape_worker --dry-run    # show what would happen
     uv run python -m app.scripts.scrape_worker --full       # bypass stagger + fingerprint rest
-    uv run python -m app.scripts.scrape_worker --workers 8  # override parallel board workers
+    uv run python -m app.scripts.scrape_worker --workers 8  # readers per hiring system
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--workers", type=int, default=BOARD_WORKERS, choices=range(1, 65),
         metavar="N",
-        help=f"Parallel board workers (default: {BOARD_WORKERS})",
+        help=f"Readers per hiring system (default: {BOARD_WORKERS})",
     )
     args = parser.parse_args()
     asyncio.run(main(dry_run=args.dry_run, full=args.full, workers=args.workers))

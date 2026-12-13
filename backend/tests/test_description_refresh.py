@@ -84,7 +84,7 @@ def test_robots_failure_is_recorded_as_one_failed_description():
 
 
 async def test_description_batches_include_partial_tail(monkeypatch):
-    rows = list(range(5))
+    rows = [SimpleNamespace(ats="greenhouse", n=n) for n in range(5)]
     conn = AsyncMock()
     conn.execute.return_value = SimpleNamespace(all=lambda: rows)
     monkeypatch.setattr(descriptions, "DESCRIPTION_BATCH_SIZE", 2)
@@ -99,7 +99,7 @@ async def test_description_batches_include_partial_tail(monkeypatch):
 
     batches = [call.args[1] for call in commit.await_args_list]
     assert [len(batch) for batch in batches] == [2, 2, 1]
-    assert sorted(result[0] for batch in batches for result in batch) == rows
+    assert sorted(result[0].n for batch in batches for result in batch) == list(range(5))
     assert summary["descriptions_failed"] == 5
 
 
@@ -124,7 +124,9 @@ async def test_stale_candidates_deduplicate_before_cap(database):
         await conn.execute(text("UPDATE job_sources SET posting = '{}'::jsonb"))
         found = (
             await conn.execute(
-                descriptions._STALE_QUERY, {"version": providers.PAGE_VERSION, "cap": 2, "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS}
+                descriptions._STALE_QUERY,
+                {"version": providers.PAGE_VERSION, "cap": 2, "workday_cap": 2,
+                 "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS},
             )
         ).all()
         assert {row.apply_url for row in found} == {URL_A, URL_B}
@@ -140,10 +142,129 @@ async def test_a_posting_not_stored_gets_no_page_read(database):
         found = (
             await conn.execute(
                 descriptions._STALE_QUERY,
-                {"version": providers.PAGE_VERSION, "cap": 5, "max_attempts": 3},
+                {"version": providers.PAGE_VERSION, "cap": 5, "workday_cap": 5, "max_attempts": 3},
             )
         ).all()
         assert found == []
+
+
+def _too_many(url: str):
+    import urllib.error
+
+    return urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)
+
+
+def test_a_429_is_held_not_failed(monkeypatch):
+    """KAN-1066: a page answered 429 is HELD: the host is busy, the page is not
+    broken, so it uses no try (three 429s gave a page up for good)."""
+    posting = rows.posting_json(Job("workday", "acme.wd5/x", "Acme", "1", "Intern", URL_A))
+    row = SimpleNamespace(ats="workday", token="acme.wd5/x", external_id="1", posting=posting)
+    monkeypatch.setattr(providers, "describe", Mock(side_effect=_too_many(URL_A)))
+    robots = Mock()
+    robots.allows.return_value = True
+    assert descriptions._describe_one(row, robots) == (row, None, descriptions.HELD)
+
+
+@pytest.mark.parametrize("error", [descriptions.HELD, descriptions.NOT_READ])
+async def test_a_page_held_or_left_uses_no_try(error):
+    conn = AsyncMock()
+    row = SimpleNamespace(apply_url=URL_A, schedule_id="board")
+    assert await descriptions.commit_description_batch(conn, [(row, None, error)]) == (0, 0)
+    conn.execute.assert_not_awaited()
+
+
+async def test_no_page_read_starts_after_the_time_limit(monkeypatch):
+    rows_ = [SimpleNamespace(ats="workday", n=n) for n in range(3)]
+    conn = AsyncMock()
+    conn.execute.return_value = SimpleNamespace(all=lambda: rows_)
+    monkeypatch.setattr(descriptions, "PAGES_SECONDS", -1)
+    describe = Mock()
+    monkeypatch.setattr(descriptions, "_describe_one", describe)
+    commit = AsyncMock(side_effect=lambda connection, batch, **kwargs: (0, 0))
+    monkeypatch.setattr(descriptions, "commit_description_batch", commit)
+    summary = {"descriptions_fetched": 0, "descriptions_failed": 0}
+
+    await descriptions.fetch_descriptions(conn, summary)
+
+    describe.assert_not_called()
+    assert summary["descriptions_left"] == 3
+    assert [error for *_, error in commit.await_args.args[1]] == [descriptions.NOT_READ] * 3
+
+
+async def test_a_slowed_lane_keeps_no_thread_from_another(monkeypatch):
+    """KAN-1066: each hiring system reads its pages in its own threads, so a
+    Workday page waiting out its pace holds up only Workday's."""
+    import threading
+    import time
+
+    lanes = [SimpleNamespace(ats="workday", n=n) for n in range(8)]
+    lanes += [SimpleNamespace(ats="greenhouse", n=n) for n in range(3)]
+    conn = AsyncMock()
+    conn.execute.return_value = SimpleNamespace(all=lambda: lanes)
+    done: list[str] = []
+    lock = threading.Lock()
+
+    def describe(row, robots):
+        if row.ats == "workday":
+            time.sleep(0.3)
+        with lock:
+            done.append(row.ats)
+        return row, None, descriptions.HELD
+
+    monkeypatch.setattr(descriptions, "_describe_one", describe)
+    monkeypatch.setattr(
+        descriptions, "commit_description_batch",
+        AsyncMock(side_effect=lambda connection, batch, **kwargs: (0, 0)),
+    )
+    summary = {"descriptions_fetched": 0, "descriptions_failed": 0}
+
+    await descriptions.fetch_descriptions(conn, summary)
+
+    assert done[:3] == ["greenhouse"] * 3
+    assert summary["descriptions_held"] == 11
+
+
+async def test_pages_go_us_first_newest_first_with_workdays_own_share(database):
+    """KAN-1066: jobs in the US, then with no known place, then elsewhere,
+    newest first; Workday takes its own share and every other system the rest."""
+    async with get_engine().begin() as conn:
+        boards = {}
+        for ats in ("greenhouse", "workday"):
+            boards[ats] = await conn.scalar(text(
+                "INSERT INTO scraper_schedules (ats, token, company)"
+                " VALUES (:ats, :ats, 'Acme') RETURNING id"
+            ), {"ats": ats})
+        seeds = [
+            # (url, board, days ago, country or None)
+            ("https://g/us-old", "greenhouse", 10, "US"),
+            ("https://g/us-new", "greenhouse", 1, "US"),
+            ("https://g/none", "greenhouse", 0, None),
+            ("https://g/abroad", "greenhouse", 0, "ZZ"),
+            ("https://w/0", "workday", 0, "US"),
+            ("https://w/2", "workday", 2, "US"),
+            ("https://w/5", "workday", 5, "US"),
+        ]
+        for url, ats, days, country in seeds:
+            job = await conn.scalar(text(
+                "INSERT INTO job_postings (apply_url, title, company_name, status,"
+                " added_by_student, posted_at) VALUES (:url, 'Intern', 'Acme',"
+                " 'published', FALSE, now() - make_interval(days => :days)) RETURNING id"
+            ), {"url": url, "days": days})
+            if country:
+                await conn.execute(text(
+                    "INSERT INTO job_locations (job_id, country) VALUES (:job, :country)"
+                ), {"job": job, "country": country})
+            await conn.execute(text(
+                "INSERT INTO job_sources (schedule_id, apply_url, external_id, posting)"
+                " VALUES (:sid, :url, :url, '{}'::jsonb)"
+            ), {"sid": boards[ats], "url": url})
+        found = (await conn.execute(descriptions._STALE_QUERY, {
+            "version": providers.PAGE_VERSION, "cap": 3, "workday_cap": 2,
+            "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS,
+        })).all()
+    assert [row.apply_url for row in found] == [
+        "https://w/0", "https://g/us-new", "https://w/2", "https://g/us-old", "https://g/none",
+    ]
 
 
 async def _store(conn, board, job):

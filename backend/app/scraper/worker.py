@@ -2,9 +2,12 @@
 results, enrich descriptions and close stale jobs.
 
 Architecture (plan rev 2):
-- 4 async reader tasks pull boards from an asyncio.Queue, read them over the
-  network via to_thread, compare fingerprints in memory and put results on a
-  results queue.  No database access.
+- Each hiring system is its own lane (KAN-1066): its own queue of due boards,
+  least recently read first, and up to BOARD_WORKERS reader tasks that read
+  them over the network in threads, compare fingerprints in memory and put
+  results on a results queue.  No database access.  A lane with a budget
+  (`Provider.budget_s`: Workday's 12 minutes) starts no board once it has run
+  out; the rest stay due, first in line next cycle.
 - 1 writer task collects results, batches them (BATCH_BOARDS or BATCH_SECONDS)
   and writes each batch in one transaction: each changed board's kept postings
   with their stored pages carried, built into rows by the scraper's own code
@@ -22,6 +25,7 @@ import datetime
 import logging
 import time
 import uuid
+from concurrent.futures import Executor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from sqlalchemy import bindparam, select, update
@@ -29,7 +33,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from workit_scraper.board_read import BoardRead, ReadStatus, read_board
 from workit_scraper.polite import Robots
-from workit_scraper.providers import PROVIDERS, Board, Job
+from workit_scraper.providers import PROVIDERS, Board, Job, fetch
 from workit_scraper.scheduling import fingerprint as compute_fingerprint
 
 from app.models.job_roles import Job_Role
@@ -65,7 +69,12 @@ _schedules = Scraper_Schedule.__table__
 # A board returning more listings than this is treated as failed.
 MAX_BOARD_LISTINGS = 5000
 
+# Readers per hiring system's lane (`_lanes`), as the scrape's MAX_IN_FLIGHT is
+# per lane. One shared queue of four let a Workday hold, or Lever's one-second
+# Crawl-delay, keep every reader from Greenhouse.
 BOARD_WORKERS = 4
+# Threads the lanes' readers share, at most.
+MAX_READ_THREADS = 64
 
 # Batch writer (D7).
 BATCH_BOARDS = 50
@@ -134,13 +143,27 @@ async def _reader(
     queue: asyncio.Queue,
     results: asyncio.Queue,
     robots: Robots,
+    *,
+    executor: Executor | None = None,
+    deadline: float | None = None,
+    deferred: list | None = None,
 ) -> None:
     """Take boards from *queue*, read them over the network, put _Read results
-    on *results*.  Runs until it gets None from the queue (sentinel)."""
+    on *results*.  Runs until it gets None from the queue (sentinel).
+
+    Past *deadline* (`time.monotonic`) it starts no board: each one left joins
+    *deferred* with no result, so its schedule stays as it was and the board is
+    due, and first in its lane, next cycle. A board started in time is read
+    whole, as the scrape's lanes read one (`__main__._lane`)."""
+    loop = asyncio.get_running_loop()
     while True:
         schedule = await queue.get()
         if schedule is None:
             break
+        if deadline is not None and time.monotonic() > deadline:
+            if deferred is not None:
+                deferred.append(schedule)
+            continue
 
         started_at = datetime.datetime.now(tz=datetime.UTC)
         provider = PROVIDERS.get(schedule.ats)
@@ -161,8 +184,8 @@ async def _reader(
         result = jobs = boards_s = error = None
         for attempt in range(2):
             try:
-                result, jobs, boards_s = await asyncio.to_thread(
-                    read_board_listing, board, robots
+                result, jobs, boards_s = await loop.run_in_executor(
+                    executor, read_board_listing, board, robots
                 )
                 error = None
             except Exception as exc:
@@ -261,7 +284,8 @@ async def _reader(
         site = None
         if jobs:
             try:
-                site = await asyncio.to_thread(
+                site = await loop.run_in_executor(
+                    executor,
                     rows.read_site,
                     schedule.ats,
                     schedule.token,
@@ -346,6 +370,14 @@ async def _write_batch(
             f"{r.schedule.ats}/{r.schedule.token}": r.site or r.schedule.site or {}
             for r in changed
         }
+        # Listed now and stored before, but no longer kept: its new title
+        # left the shortlist, and the scrape closes it as filtered out.
+        stored = {job.apply_url for job in before.values()}
+        still = {job.apply_url for jobs in kept.values() for job in jobs}
+        unkept = {
+            url for r in changed for url, _ in r.all_postings
+            if url in stored and url not in still
+        }
         touched.extend(
             await rows.publish(
                 conn,
@@ -353,6 +385,7 @@ async def _write_batch(
                 sites,
                 resolver=resolver,
                 role_resolver=role_resolver,
+                unkept=unkept,
             )
         )
 
@@ -583,6 +616,20 @@ async def _build_resolvers(
 # ---------------------------------------------------------------------------
 
 
+def _lanes(due: list) -> dict[str, list]:
+    """The due boards by hiring system, each lane least recently read first (a
+    board never read before all others), as the scrape orders `Store.to_read`:
+    a lane that runs out of time leaves its most recently read boards, which
+    are first in line next cycle."""
+    lanes: dict[str, list] = {}
+    for schedule in due:
+        lanes.setdefault(schedule.ats, []).append(schedule)
+    never = datetime.datetime.min.replace(tzinfo=datetime.UTC)
+    for boards in lanes.values():
+        boards.sort(key=lambda row: (row.last_read_at or never, row.token))
+    return lanes
+
+
 async def run_cycle(
     engine: AsyncEngine,
     *,
@@ -609,9 +656,12 @@ async def run_cycle(
         "jobs_scraped": 0,
         "descriptions_fetched": 0,
         "descriptions_failed": 0,
+        "descriptions_held": 0,
+        "descriptions_left": 0,
         "jobs_closed": 0,
         "jobs_embedded": 0,
         "jobs_given_keywords": 0,
+        "boards_deferred": {},
         "dry_run": dry_run,
     }
     # The jobs this cycle inserted or changed: each needs a vector and keywords.
@@ -652,22 +702,44 @@ async def run_cycle(
             resolver, role_resolver = await _build_resolvers(conn)
             await conn.commit()
 
-        # 5. Read boards in parallel (D4, D8), write batches (D7).
-        input_queue: asyncio.Queue = asyncio.Queue()
+        # 5. Read boards in parallel, one lane per hiring system (D4, D8,
+        #    KAN-1066), write batches (D7).
         results_queue: asyncio.Queue = asyncio.Queue(maxsize=BATCH_BOARDS * 2)
-
-        for schedule in due:
-            input_queue.put_nowait(schedule)
-        # Sentinel per reader so each one stops.
-        for _ in range(workers):
-            input_queue.put_nowait(None)
-
         robots = Robots()
-
-        reader_tasks = [
-            asyncio.create_task(_reader(input_queue, results_queue, robots))
-            for _ in range(workers)
-        ]
+        lanes = _lanes(due)
+        queues: list[asyncio.Queue] = []
+        reader_tasks = []
+        deferred: list = []
+        started = time.monotonic()
+        executor = ThreadPoolExecutor(
+            max(1, min(MAX_READ_THREADS, workers * len(lanes))),
+            thread_name_prefix="board-reader",
+        )
+        for ats, boards in lanes.items():
+            lane: asyncio.Queue = asyncio.Queue()
+            for schedule in boards:
+                lane.put_nowait(schedule)
+            readers = min(workers, len(boards))
+            # Sentinel per reader so each one stops.
+            for _ in range(readers):
+                lane.put_nowait(None)
+            queues.append(lane)
+            provider = PROVIDERS.get(ats)
+            budget = provider.budget_s if provider else None
+            deadline = started + budget if budget is not None else None
+            reader_tasks += [
+                asyncio.create_task(
+                    _reader(
+                        lane,
+                        results_queue,
+                        robots,
+                        executor=executor,
+                        deadline=deadline,
+                        deferred=deferred,
+                    )
+                )
+                for _ in range(readers)
+            ]
 
         async with engine.connect() as write_conn:
             writer_task = asyncio.create_task(
@@ -693,11 +765,21 @@ async def run_cycle(
                 if isinstance(exc, BaseException):
                     logger.error("Reader crashed: %s", exc)
 
+            executor.shutdown(wait=False)
+            for schedule in deferred:
+                by_lane = summary["boards_deferred"]
+                by_lane[schedule.ats] = by_lane.get(schedule.ats, 0) + 1
+            if deferred:
+                logger.info(
+                    "Out of time, left for the next cycle: %s", summary["boards_deferred"]
+                )
             drained = 0
-            while not input_queue.empty():
-                item = input_queue.get_nowait()
-                if item is None:
-                    continue  # skip sentinels
+            unread = []
+            for lane in queues:
+                while not lane.empty():
+                    if (item := lane.get_nowait()) is not None:  # not a sentinel
+                        unread.append(item)
+            for item in unread:
                 await results_queue.put(_Read(
                     schedule=item,
                     status="failed",
@@ -766,6 +848,10 @@ async def run_cycle(
                 await conn.commit()
             except Exception:
                 logger.exception("Failed to release lease; it will expire")
+
+    # What 429s did to this cycle's pace (fetch.slowed): each host that
+    # answered one, and the gap its requests kept by the end.
+    summary["slowed_hosts"] = fetch.slowed()
 
     # 9. Vectors and Tailor's keywords for this cycle's new and changed jobs,
     #    after the lease is released, as the scheduled import does after its

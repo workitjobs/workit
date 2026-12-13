@@ -10,6 +10,13 @@ is the same whichever path wrote it: its level and job type from its title,
 its work style from the company's other postings, its places from a page's
 offices, its exact Workday date, one row for a Workday job on two careers
 sites. Rebuilding those from job_postings' columns lost each of them.
+
+A run picks every board at once; the worker writes boards in batches. So a
+batch's Workday postings are picked together with the stored copies on the
+same company's other careers sites (`_copies_elsewhere`), and a listed posting
+the pick does not show closes as the scrape's import closes it (`unshown`):
+`replaced` when another copy of its requisition leads, `filtered_out` when the
+shortlist no longer keeps it (its new title, or what its page says).
 """
 
 from __future__ import annotations
@@ -27,7 +34,7 @@ from sqlalchemy.types import Text
 from workit_scraper import feed, logos, store
 from workit_scraper.polite import Robots
 from workit_scraper.providers import PROVIDERS, Job
-from workit_scraper.shortlist import classify_with_description, pick
+from workit_scraper.shortlist import Role, classify_with_description, pick
 
 from app.models.jobs import Job_Post
 from app.schemas.jobs import JobListing
@@ -95,12 +102,51 @@ def listings(jobs: Iterable[Job], sites: Sites) -> list[JobListing]:
     """The feed rows for these postings, newest first, as `feed.write` writes
     them. `jobs` are every kept posting of the boards being written, so the
     roles are picked across them as one run picks them."""
+    return _rows(pick(list(jobs), is_new=lambda job: False), sites)
+
+
+def _rows(roles: list[Role], sites: Sites) -> list[JobListing]:
     logo_of, website_of, address_of = site_maps(sites)
-    roles = pick(list(jobs), is_new=lambda job: False)
     return [
         JobListing.model_validate(feed.row(role, logo_of, website_of, address_of))
         for role in roles
     ]
+
+
+def unshown(
+    jobs: Iterable[Job], roles: list[Role], unkept: Iterable[str] = ()
+) -> dict[str, str]:
+    """Why each listed posting the pick does not show is closed, by apply URL,
+    as `feed.closings` says it for a listed posting: `replaced` when its title
+    is still kept (another copy of its requisition leads), else `filtered_out`
+    (its page made it a job the shortlist does not keep). `unkept` are the
+    URLs listed now whose stored posting the shortlist no longer keeps by its
+    new title: `filtered_out` too."""
+    shown = {role.apply_url for role in roles}
+    found: dict[str, str] = {
+        url: "filtered_out" for url in unkept if url not in shown
+    }
+    for job in jobs:
+        if job.apply_url in shown:
+            continue
+        why = (
+            "replaced"
+            if classify_with_description(job.title, job.description)
+            else "filtered_out"
+        )
+        if job.apply_url not in found or feed.REASONS.index(why) < feed.REASONS.index(
+            found[job.apply_url]
+        ):
+            found[job.apply_url] = why
+    return found
+
+
+def _tenant(job: Job) -> str | None:
+    """A Workday posting's tenant, where its requisition number is unique, when
+    its record was read and stated one (`shortlist._requisition`)."""
+    if job.ats == "workday" and job.page and job.page.requisition:
+        return job.token.split("/")[0]
+    return None
 
 
 def read_site(
@@ -162,6 +208,34 @@ _LISTED = text("""\
 """)
 
 
+# The kept postings listed on a Workday tenant's careers sites, for the
+# copies of a requisition on a site another batch writes.
+_TENANTS = text("""\
+    SELECT js.posting, js.first_seen_at, ss.ats, ss.token, ss.site
+    FROM job_sources js
+    JOIN scraper_schedules ss ON ss.id = js.schedule_id
+    WHERE ss.ats = 'workday'
+      AND split_part(ss.token, '/', 1) = ANY(:tenants)
+      AND js.posting IS NOT NULL
+      AND ss.enabled
+      AND (ss.last_read_at IS NULL OR js.last_seen_at >= ss.last_read_at)
+""")
+
+_CLOSE = text("""\
+    UPDATE job_postings jp
+    SET status = 'closed',
+        closes_at = LEAST(COALESCE(jp.closes_at, now()), now()),
+        closed_reason = v.reason,
+        updated_at = now(),
+        embedding = NULL
+    FROM unnest(CAST(:urls AS text[]), CAST(:reasons AS text[])) AS v(url, reason)
+    WHERE jp.apply_url = v.url
+      AND jp.company_id IS NULL
+      AND jp.status = 'published'
+      AND jp.added_by_student = FALSE
+""")
+
+
 async def stored_postings(conn: AsyncConnection, schedule_ids: list[uuid.UUID]) -> dict[str, Job]:
     """Each stored posting of these boards, by its key, to carry pages from."""
     if not schedule_ids:
@@ -203,6 +277,33 @@ async def _with_pages_kept(conn: AsyncConnection, jobs: list[Job]) -> list[Job]:
     return [job for job in jobs if job.apply_url not in held]
 
 
+async def _copies_elsewhere(
+    conn: AsyncConnection, jobs: list[Job], sites: Sites
+) -> tuple[list[Job], Sites]:
+    """The stored postings on the other careers sites of these Workday
+    postings' tenants that are copies of one of their requisitions, and those
+    sites. `sites` names the boards being written, whose stored postings
+    `jobs` replace."""
+    wanted = {
+        (job.company, tenant, job.page.requisition)
+        for job in jobs
+        if (tenant := _tenant(job)) and job.page
+    }
+    if not wanted:
+        return [], {}
+    copies: list[Job] = []
+    their_sites: Sites = {}
+    for row in await conn.execute(_TENANTS, {"tenants": sorted({t for _, t, _ in wanted})}):
+        key = f"{row.ats}/{row.token}"
+        if key in sites:
+            continue
+        job = stored_job(row.posting, row.first_seen_at)
+        if (tenant := _tenant(job)) and (job.company, tenant, job.page.requisition) in wanted:
+            copies.append(job)
+            their_sites[key] = row.site or {}
+    return copies, their_sites
+
+
 async def publish(
     conn: AsyncConnection,
     jobs: list[Job],
@@ -210,20 +311,37 @@ async def publish(
     *,
     resolver: LocationResolver | None = None,
     role_resolver: RoleResolver | None = None,
+    unkept: Iterable[str] = (),
 ) -> list[uuid.UUID]:
-    """Write these kept postings' rows through `import_feed`, closing nothing:
-    a job missing from them is evidence of nothing (closures.py closes).
-    Returns the jobs it inserted or changed, which need a vector and keywords."""
+    """Write these kept postings' rows through `import_feed`, with the copies
+    of their Workday requisitions on boards another batch writes
+    (`_copies_elsewhere`), and close each listed posting the pick does not
+    show, *unkept* among them (`unshown`). A job missing from them is
+    evidence of nothing (closures.py closes those). Returns the jobs it
+    inserted or changed, which need a vector and keywords."""
     # Imported here: import_jobs imports this package's constants.
     from app.scripts.import_jobs import import_feed
 
-    found = listings(await _with_pages_kept(conn, jobs), sites)
-    if not found:
-        return []
-    report = await import_feed(
-        conn, found, close_missing=False, resolver=resolver, role_resolver=role_resolver
-    )
-    return list(report.touched)
+    ready = await _with_pages_kept(conn, jobs)
+    copies, their_sites = await _copies_elsewhere(conn, ready, sites)
+    ready += copies
+    roles = pick(ready, is_new=lambda job: False)
+    closing = unshown(ready, roles, unkept)
+    touched: list[uuid.UUID] = []
+    if roles:
+        report = await import_feed(
+            conn,
+            _rows(roles, {**their_sites, **sites}),
+            close_missing=False,
+            resolver=resolver,
+            role_resolver=role_resolver,
+        )
+        touched = list(report.touched)
+    if closing:
+        await conn.execute(
+            _CLOSE, {"urls": list(closing), "reasons": list(closing.values())}
+        )
+    return touched
 
 
 async def republish(

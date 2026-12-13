@@ -5,6 +5,16 @@ stored page is missing or older than PAGE_VERSION, store each page with its
 posting (`job_sources.posting`), stamp job_sources, and write the rows of
 their boards again from the stored postings (`rows.republish`), so a page
 reaches a job's row through the same code as the scheduled scrape (KAN-1066).
+
+Which pages first (KAN-1066): jobs in the US, then jobs with no known place,
+then the rest, newest first in each, since students here search for US jobs
+and a new posting is the one they have not seen. Workday has its own share
+(WORKDAY_PAGES_PER_CYCLE) beside every other system's (MAX_DESCRIPTIONS_PER_
+CYCLE), so its backlog never takes the others' turn. Each hiring system reads
+in its own lane of threads, so a slowed host waits alone, and no page read
+starts after PAGES_SECONDS. A page not read in time, or answered with a 429,
+uses no try (MAX_DESCRIPTION_ATTEMPTS): a 429 says the host is busy, not that
+the page is broken, and three of them gave a page up for good.
 """
 
 from __future__ import annotations
@@ -12,6 +22,8 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import logging
+import time
+import urllib.error
 import uuid
 
 from sqlalchemy import bindparam, func, text, update
@@ -31,15 +43,37 @@ logger = logging.getLogger(__name__)
 _sources = Job_Source.__table__
 
 
+# Page reads a cycle for every hiring system but Workday, together.
 MAX_DESCRIPTIONS_PER_CYCLE = 500
+# Workday's own: ten minutes at one record a second, its pace once a 429 has
+# slowed it (`fetch.SLOW_GAP_FIRST`).
+WORKDAY_PAGES_PER_CYCLE = 600
 DESCRIPTION_BATCH_SIZE = 50
+# Threads per hiring system's lane.
 DESCRIPTION_WORKERS = 8
 MAX_DESCRIPTION_ATTEMPTS = 3
+# No page read starts this long after phase 2 starts; the rest wait for the
+# next cycle, first in line. Phase 2 runs on a lease renewed as it starts
+# (30 minutes), which must cover it and the closures after it.
+PAGES_SECONDS = 10 * 60
+
+# Why a page was not read that uses no try: its host answered 429, or the
+# cycle ran out of time before it started.
+HELD = "held: 429"
+NOT_READ = "not read: out of time"
 
 _STALE_QUERY = text("""\
     WITH candidates AS (
         SELECT js.apply_url, js.external_id, js.schedule_id,
-               ss.ats, ss.token, ss.company, js.posting, js.first_seen_at,
+               ss.ats, ss.token, ss.company, js.posting,
+               COALESCE(jp.posted_at, js.first_seen_at) AS newest,
+               CASE
+                   WHEN EXISTS (SELECT 1 FROM job_locations jl
+                                WHERE jl.job_id = jp.id AND jl.country = 'US') THEN 0
+                   WHEN NOT EXISTS (SELECT 1 FROM job_locations jl
+                                    WHERE jl.job_id = jp.id) THEN 1
+                   ELSE 2
+               END AS place,
                ROW_NUMBER() OVER (
                    PARTITION BY js.apply_url
                    ORDER BY js.schedule_id, js.first_seen_at
@@ -56,12 +90,20 @@ _STALE_QUERY = text("""\
           AND jp.company_id IS NULL
           AND jp.added_by_student = FALSE
     )
+    , ranked AS (
+        SELECT *, ROW_NUMBER() OVER (
+                   PARTITION BY ats = 'workday'
+                   ORDER BY place, newest DESC NULLS LAST, apply_url
+               ) AS turn
+        FROM candidates
+        WHERE rn = 1
+    )
     SELECT apply_url, external_id, schedule_id,
            ats, token, company, posting
-    FROM candidates
-    WHERE rn = 1
-    ORDER BY schedule_id, first_seen_at
-    LIMIT :cap
+    FROM ranked
+    WHERE turn <= CASE WHEN ats = 'workday' THEN CAST(:workday_cap AS integer)
+                       ELSE CAST(:cap AS integer) END
+    ORDER BY place, newest DESC NULLS LAST, apply_url
 """)
 
 # A page read: the posting stored with its page, stamped with its version.
@@ -94,7 +136,7 @@ def _describe_one(row, robots: Robots) -> tuple[object, Job | None, str | None]:
     read with what its list said: Rippling's work model, a Workday posting's
     places.  Returns ``(row, described_job | None, error | None)``.  A
     provider with no ``job_url`` (inline descriptions) returns
-    ``(row, None, None)``."""
+    ``(row, None, None)``; a 429 returns HELD, which uses no try."""
     provider = PROVIDERS.get(row.ats)
     if not provider or not provider.job_url:
         return row, None, None
@@ -105,6 +147,8 @@ def _describe_one(row, robots: Robots) -> tuple[object, Job | None, str | None]:
             return row, None, "robots"
         robots.pace(url)
         return row, providers.describe(job), None
+    except urllib.error.HTTPError as exc:
+        return row, None, HELD if exc.code == 429 else str(exc)[:200]
     except Exception as exc:
         return row, None, str(exc)[:200]
 
@@ -121,15 +165,17 @@ async def fetch_descriptions(
     """Phase 2: fetch descriptions for kept postings that lack a current one.
 
     Queries job_sources for rows whose description_version is NULL or stale,
-    ordered by schedule_id and first_seen_at.
-    Fetches pages in threads, batch-commits every DESCRIPTION_BATCH_SIZE.
-    The jobs whose rows change join *touched*, for their vectors."""
+    in the order and shares the module's docstring gives. Fetches pages in
+    threads, one lane per hiring system, and batch-commits every
+    DESCRIPTION_BATCH_SIZE. The jobs whose rows change join *touched*, for
+    their vectors."""
     rows = (
         await conn.execute(
             _STALE_QUERY,
             {
                 "version": providers.PAGE_VERSION,
                 "cap": MAX_DESCRIPTIONS_PER_CYCLE,
+                "workday_cap": WORKDAY_PAGES_PER_CYCLE,
                 "max_attempts": MAX_DESCRIPTION_ATTEMPTS,
             },
         )
@@ -141,11 +187,39 @@ async def fetch_descriptions(
     logger.info("Phase 2: %d descriptions to fetch", len(rows))
     if robots is None:
         robots = Robots()
-    loop = asyncio.get_running_loop()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=DESCRIPTION_WORKERS) as pool:
-        results = await asyncio.gather(
-            *(loop.run_in_executor(pool, _describe_one, row, robots) for row in rows)
+    until = time.monotonic() + PAGES_SECONDS
+
+    def read(row):
+        if time.monotonic() > until:
+            return row, None, NOT_READ
+        return _describe_one(row, robots)
+
+    lanes: dict[str, list] = {}
+    for row in rows:
+        lanes.setdefault(row.ats, []).append(row)
+    pools = [
+        concurrent.futures.ThreadPoolExecutor(
+            max_workers=min(DESCRIPTION_WORKERS, len(lane)),
+            thread_name_prefix=f"pages-{ats}",
         )
+        for ats, lane in lanes.items()
+    ]
+    loop = asyncio.get_running_loop()
+    try:
+        results = await asyncio.gather(
+            *(
+                loop.run_in_executor(pool, read, row)
+                for pool, lane in zip(pools, lanes.values(), strict=True)
+                for row in lane
+            )
+        )
+    finally:
+        for pool in pools:
+            pool.shutdown(wait=False)
+    held = sum(1 for *_, error in results if error == HELD)
+    left = sum(1 for *_, error in results if error == NOT_READ)
+    summary["descriptions_held"] = summary.get("descriptions_held", 0) + held
+    summary["descriptions_left"] = summary.get("descriptions_left", 0) + left
     for offset in range(0, len(results), DESCRIPTION_BATCH_SIZE):
         fetched, failed = await commit_description_batch(
             conn,
@@ -157,9 +231,11 @@ async def fetch_descriptions(
         summary["descriptions_fetched"] += fetched
         summary["descriptions_failed"] += failed
     logger.info(
-        "Phase 2 done: %d fetched, %d failed",
+        "Phase 2 done: %d fetched, %d failed, %d held by a 429, %d left for the next cycle",
         summary["descriptions_fetched"],
         summary["descriptions_failed"],
+        held,
+        left,
     )
 
 
@@ -175,7 +251,8 @@ async def commit_description_batch(
     ``(fetched_count, failed_count)``.
 
     Each page is stored with its posting and stamped; each failure adds an
-    attempt.  Then every row of the boards whose pages were read is written
+    attempt, but a 429 or a read the cycle had no time for (HELD, NOT_READ)
+    adds none and leaves the posting as it was.  Then every row of the boards whose pages were read is written
     again from the stored postings (`rows.republish`): a page can change more
     than its own job's description, such as the company's work style for its
     other jobs, or which of a Workday job's careers sites leads."""
@@ -183,6 +260,8 @@ async def commit_description_batch(
     fail_urls: list[str] = []
     fail_sids: list = []
     for row, described, error in batch:
+        if error in (HELD, NOT_READ):
+            continue
         if described and described.page:
             read.append({
                 "b_url": row.apply_url,

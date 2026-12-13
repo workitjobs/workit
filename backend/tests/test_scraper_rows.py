@@ -262,3 +262,86 @@ async def test_a_cycle_gives_its_jobs_vectors_and_keywords(database, board):
 
     await _cycle(board)  # unchanged: nothing new to embed
     assert len(board.embedded) == 1
+
+
+# ---------------------------------------------------------------------------
+# One job per requisition across batches, and the scrape's close reasons
+# ---------------------------------------------------------------------------
+
+
+def _copy(site: str, path: str, requisition: str | None = "R-1") -> Job:
+    """A Workday posting on Acme's careers site `site`, its record read."""
+    page = Page(providers.PAGE_VERSION, "Build things.", Facts(), requisition=requisition)
+    return Job(
+        "workday", f"acme.wd5/{site}", "Acme", f"/job/{path}", "Software Engineering Intern",
+        f"https://acme.wd5.myworkdayjobs.com/{site}/job/{path}", page=page,
+    )
+
+
+def test_a_copy_that_does_not_lead_is_replaced_and_a_dropped_title_filtered_out():
+    ext, uni = _copy("ext", "R-1-1"), _copy("uni", "R-1-3")
+    roles = rows.pick([ext, uni], is_new=lambda job: False)
+    assert [role.apply_url for role in roles] == [uni.apply_url]
+    assert rows.unshown([ext, uni], roles, unkept=[URL_A]) == {
+        ext.apply_url: "replaced",
+        URL_A: "filtered_out",
+    }
+
+
+async def test_a_workday_job_on_two_careers_sites_is_one_job_across_batches(
+    database, tmp_path, monkeypatch
+):
+    """KAN-1066: the scrape picks every board at once and shows one job per
+    requisition, on its students' site. The worker writes boards in batches:
+    each site in a batch of its own wrote two jobs for one. Now the second
+    batch picks with the first site's stored copy, and that copy closes."""
+    path = tmp_path / "boards.csv"
+    path.write_text(
+        "ats,token,company\nworkday,acme.wd5/ext,Acme\nworkday,acme.wd5/uni,Acme\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(schedules, "BOARDS_CSV", path)
+    ext, uni = _copy("ext", "R-1-1"), _copy("uni", "R-1-3")
+
+    def read(board, robots=None):
+        job = ext if board.token.endswith("/ext") else uni
+        return BoardRead(ReadStatus.OK, jobs=[job]), [job], 0.1
+
+    async def no_pages(conn, summary, **kwargs):
+        pass
+
+    async def nothing(*args, **kwargs):
+        pass
+
+    monkeypatch.setattr(worker, "read_board_listing", read)
+    monkeypatch.setattr(worker, "fetch_descriptions", no_pages)
+    monkeypatch.setattr(worker, "_embed_and_read_keywords", nothing)
+    monkeypatch.setattr(rows, "read_site", lambda *args: None)
+    monkeypatch.setattr(worker, "BATCH_BOARDS", 1)
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, path)
+
+    # One reader: ext's batch is written before uni's is read.
+    summary = await worker.run_cycle(get_engine(), workers=1)
+
+    assert summary["boards_ok"] == 2
+    assert (await _job(uni.apply_url)).status == "published"
+    replaced = await _job(ext.apply_url)
+    assert (replaced.status, replaced.closed_reason) == ("closed", "replaced")
+
+
+async def test_a_job_retitled_out_of_the_shortlist_closes_as_filtered_out(
+    database, board
+):
+    """A listed job whose new title the shortlist does not keep closes, as the
+    scrape's import closes it. It stayed published: still listed, it was never
+    gone from its board."""
+    retitled, kept = _listed(1), _listed(2, "Data Science Intern")
+    board.jobs = [retitled, kept]
+    await _cycle(board)
+    board.jobs = [replace(retitled, title="Senior Software Engineer"), kept]
+    await _cycle(board)
+    job = await _job(retitled.apply_url)
+    assert (job.status, job.closed_reason) == ("closed", "filtered_out")
+    assert (await _job(kept.apply_url)).status == "published"
