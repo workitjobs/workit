@@ -1010,8 +1010,22 @@ removes the wrong ones before merging; the rules and why are in
 `scraper/docs/logos.md`, "Wikidata proposals".
 
 - **Like discovery, it needs "Allow GitHub Actions to create and approve pull
-  requests"**, and its PR, opened with `github.token`, starts no CI until a
-  person pushes to the branch.
+  requests"** (Settings, Actions, General, Workflow permissions; a repo admin
+  turns it on), and its PR, opened with `github.token`, starts no CI until a
+  person pushes to the branch. With the setting off, each run from
+  2026-11-12 to 2026-11-16 pushed its rows to the branch and then failed at
+  `gh pr create`, so no one saw them. A run that fails there keeps its rows
+  on the branch, and the next run opens the PR once the setting is on.
+- **Main's changes to the review files never stop it** (KAN-1068). From
+  2026-11-17 to 2026-12-14 every run failed at its merge of main: teammates'
+  PRs (KAN-881, KAN-871) added checked rows at the end of
+  `checked_websites.csv`, where the branch had added its own, and git cannot
+  order two sets of rows added at one place. `domain_pr.merge_main` now
+  settles a conflict in the two review files row by row: main's file, less
+  the rows the branch removed, then the branch's rows for boards main does
+  not hold yet (a person's row on main wins), and the two ledgers joined. A
+  conflict in any other file still stops the run. So teammates may add
+  checked rows on main at any time.
 - **A PR closed without merging pauses it**: its ledger never reached main, so
   every board in it would be proposed again. Reopen it, remove the rows you
   reject and merge it, ledger included.
