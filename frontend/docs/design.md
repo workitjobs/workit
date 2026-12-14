@@ -1309,7 +1309,15 @@ runs up through the lavender corner; the split view's list heading and the job's
 the panel, and the list's edge starts under it (2026-12-14; until then the
 heading had no rule and the bar's stopped at the list's edge). Each had a rule
 lined up with its neighbour's "as one line across", and each crossed a column's
-edge in a "+" that the user found busy. A table's grid (the calendar's week)
+edge in a "+" that the user found busy. **Two rules that meet are drawn the
+same way, as borders** (2026-12-14): at a browser zoom under 100% Chrome draws
+a 1px border as one device pixel but a 1px box (an `after:h-px` rule) as two,
+so the job bar's box rule read twice as thick as the list heading's border it
+runs on from. Two rules that run on as one line also share a set height
+(`h-15` on the heading, `min-h-15` on the bar, which wraps on a narrow
+window): a bar summed from its padding and a button came out 1px short at 80%
+zoom, its rule a step above the heading's. A box rule is kept only where it stands alone, for the fade a
+border cannot do (a bar's rule that shows once the page scrolls). A table's grid (the calendar's week)
 is the exception.
 
 **A purple edge is solid brand, and only on what is on or selected**
