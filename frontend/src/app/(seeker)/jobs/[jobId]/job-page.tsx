@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { cn } from "@/lib/cn";
+import { jobLogo } from "@/lib/job-logo";
 
 import { SEEKER_GUTTER } from "../../gutter";
 import { ListingsError } from "../listing-card";
@@ -19,6 +20,7 @@ import {
   type FromList,
 } from "./job-view";
 import { BackToJobs } from "./page-actions";
+import { RememberViewed } from "./remember-viewed";
 
 /**
  * One job's page, as /jobs/[jobId] draws it (./page.tsx says what each part
@@ -58,6 +60,11 @@ export async function JobPage({
   // own page (/applications/[jobId]) draws too.
   return (
     <div className={cn(JOB_PAGE_WIDTH, SEEKER_GUTTER)}>
+      {/* Recently Viewed (../recently-viewed.ts): a job the student opened,
+          never the list's first, which the split view opens by itself. */}
+      {!listed && (
+        <RememberViewed id={job.id} title={job.title} company={job.company} logo={jobLogo(job)} />
+      )}
       {/* Back and the job's actions, held at the top while the description
           scrolls under them (./action-bar). */}
       <JobActionBar>

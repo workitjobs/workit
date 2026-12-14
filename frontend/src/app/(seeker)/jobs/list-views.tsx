@@ -18,6 +18,7 @@ import { useFilterOptions, useListData } from "./list-data";
 import type { JobListing, SearchFact } from "./listings";
 import { openJob } from "./open-job";
 import { RememberShownList } from "./remember-shown-list";
+import { SearchToolkit } from "./search-toolkit";
 import type { JobsView } from "./view";
 import { useJobsView } from "./view-store";
 
@@ -78,25 +79,29 @@ export function JobsListFrame({
     // 1376px it reached in the 1440px dashboard column, where its facts sat
     // far apart (2026-11-09). It starts at the page's left edge, under the
     // top bar's title (KAN-1069): centred, it stood far right of the title
-    // on a wide screen or a laptop zoomed out.
-    <div className={cn("max-w-feed w-full flex-1 py-6", SEEKER_GUTTER)}>
-      {extras}
-      {/* One transition for a filter change, so the feed dims the moment the
+    // on a wide screen or a laptop zoomed out. The Search toolkit (a draft,
+    // ./search-toolkit.tsx) stands beside it where a full card still fits.
+    <div className="flex w-full flex-1">
+      <div className={cn("max-w-feed w-full min-w-0 flex-1 py-6", SEEKER_GUTTER)}>
+        {extras}
+        {/* One transition for a filter change, so the feed dims the moment the
           row starts it (./feed-transition). */}
-      <FeedTransition>
-        {/* The search and filters stay put while the list scrolls. */}
-        <FeedHeader top={<JobsTopRow view={drawnView} />}>
-          <JobFilters
-            locations={options.locations}
-            facets={options.facets}
-            filters={filters}
-            sort={sort}
-          />
-        </FeedHeader>
-        {/* An empty bank's prompt to fill or import (./bank-prompt). */}
-        {bankPrompt}
-        <PendingFeed>{children}</PendingFeed>
-      </FeedTransition>
+        <FeedTransition>
+          {/* The search and filters stay put while the list scrolls. */}
+          <FeedHeader top={<JobsTopRow view={drawnView} />}>
+            <JobFilters
+              locations={options.locations}
+              facets={options.facets}
+              filters={filters}
+              sort={sort}
+            />
+          </FeedHeader>
+          {/* An empty bank's prompt to fill or import (./bank-prompt). */}
+          {bankPrompt}
+          <PendingFeed>{children}</PendingFeed>
+        </FeedTransition>
+      </div>
+      <SearchToolkit />
     </div>
   );
 }
