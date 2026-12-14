@@ -50,16 +50,17 @@ export type JobView = Awaited<ReturnType<typeof loadJobView>>;
  *  its 240px match tile as the card's body beside its rail. It was `max-w-job` (800px) from
  *  2026-11-09 to keep the description's lines short, which left the page
  *  208px narrower than the cards (the user's call to match them), and the
- *  1440px dashboard column before that. In the split view's pane the page
- *  takes the pane, so the bar's rule meets the list's edge, and JOB_COLUMN
- *  holds the content under the bar to 736px. The job page and the
- *  application's own page share it, so the two stay identical. */
+ *  1440px dashboard column before that. It starts at the page's left edge,
+ *  under the top bar's title, as the Cards view does (KAN-1069; it was
+ *  centred, so on a wide screen the title stood far left of it). In the
+ *  split view's pane the page takes the pane, so the bar's rule meets the
+ *  list's edge, and the job's panel fills the pane (KAN-1069; it stopped at
+ *  736px, which left empty space beside it once the split view filled the
+ *  width): only the description keeps a line of about 90 characters
+ *  (./description.tsx). The job page and the application's own page share
+ *  it, so the two stay identical. */
 export const JOB_PAGE_WIDTH =
-  "max-w-feed mx-auto w-full flex-1 py-6 in-data-split:@4xl/main:max-w-none in-data-split:@4xl/main:px-4!";
-
-/** The job's content under its action bar: 736px in the split view's pane
- *  (see JOB_PAGE_WIDTH); on its own page the page is already that wide. */
-export const JOB_COLUMN = "in-data-split:@4xl/main:max-w-[46rem]";
+  "max-w-feed w-full flex-1 py-6 in-data-split:@4xl/main:max-w-none in-data-split:@4xl/main:px-4!";
 
 /** What the application page already knows about its job from the
  *  tracker's row: its stage and when it was applied. Null when the row is

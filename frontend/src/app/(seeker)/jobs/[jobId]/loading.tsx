@@ -3,7 +3,7 @@ import { cn } from "@/lib/cn";
 
 import { SEEKER_GUTTER } from "../../gutter";
 import { JobActionBar } from "./action-bar";
-import { JOB_COLUMN, JOB_PAGE_WIDTH, JobHeaderSkeleton, JobPanel } from "./job-view";
+import { JOB_PAGE_WIDTH, JobHeaderSkeleton, JobPanel } from "./job-view";
 
 /**
  * A job posting's page while its reads land (KAN-368): the page waits on
@@ -75,7 +75,7 @@ function TabsSkeleton() {
  *  About the Role with a rule between them, as JobViewBody draws them. */
 function JobPageSkeleton() {
   return (
-    <div role="status" className={JOB_COLUMN}>
+    <div role="status">
       <span className="sr-only">Loading the job posting</span>
       <JobPanel header={<JobHeaderSkeleton />} tabs={<TabsSkeleton />}>
         <div aria-hidden="true" className="divide-border-subtle flex flex-col divide-y">

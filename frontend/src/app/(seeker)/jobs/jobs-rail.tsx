@@ -130,11 +130,11 @@ export function JobsRailFrame({ view, children }: { view: JobsView; children: Re
         className={cn(
           "flex flex-1 flex-col",
           split && "@4xl/main:h-[calc(100svh-4rem)] @4xl/main:flex-none @4xl/main:overflow-hidden",
-          // At most the list's widest (34rem) beside the job's pane (48rem),
-          // in the page's 2rem gutters, centred as the Cards view's column is:
-          // past that the pane only grew a strip of empty space beside the
-          // job's column (2026-11-09).
-          split && "@4xl/main:mx-auto @4xl/main:w-full @4xl/main:max-w-[86rem]",
+          // The whole width beside the rail, as every seeker page takes, so
+          // the panel's edges are the bar's title and account (KAN-1069). It
+          // stopped at 86rem and centred from 2026-11-09, the list's widest
+          // (34rem) beside the job's pane (48rem), since past that the pane
+          // only grew empty space beside the job's column.
         )}
       >
         {split && (
