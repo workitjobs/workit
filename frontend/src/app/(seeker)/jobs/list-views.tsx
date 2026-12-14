@@ -82,7 +82,12 @@ export function JobsListFrame({
     // on a wide screen or a laptop zoomed out. The Search toolkit (a draft,
     // ./search-toolkit.tsx) stands beside it where a full card still fits.
     <div className="flex w-full flex-1">
-      <div className={cn("max-w-feed w-full min-w-0 flex-1 py-6", SEEKER_GUTTER)}>
+      <div
+        className={cn(
+          "max-w-feed w-full min-w-0 flex-1 py-6 @min-[83rem]/main:max-w-none",
+          SEEKER_GUTTER,
+        )}
+      >
         {extras}
         {/* One transition for a filter change, so the feed dims the moment the
           row starts it (./feed-transition). */}

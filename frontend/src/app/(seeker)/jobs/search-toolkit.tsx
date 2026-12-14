@@ -66,7 +66,7 @@ export function SearchToolkit() {
   return (
     <aside
       aria-label="Search Tools"
-      className="sticky top-0 hidden w-72 shrink-0 self-start py-6 @min-[83rem]/main:block"
+      className="sticky top-0 hidden w-80 shrink-0 self-start py-6 pr-8 @min-[83rem]/main:block"
     >
       <div className="flex flex-col gap-4">
         <PasteLink />

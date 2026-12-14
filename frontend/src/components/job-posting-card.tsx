@@ -426,7 +426,13 @@ export function JobPostingCard({
           <JobFactGrid
             job={job}
             size="md"
-            className={cn("border-border-subtle mt-3 border-t pt-3", actions && "mb-3")}
+            // Each column stops at 16rem, so on a wide card (the Card View
+            // beside the Search toolkit at 80% zoom, 1410px) the facts stay
+            // one group instead of drifting 300px apart (a draft, 2026-12-14).
+            className={cn(
+              "border-border-subtle mt-3 border-t pt-3 @md:grid-cols-[repeat(3,minmax(0,16rem))]",
+              actions && "mb-3",
+            )}
           />
 
           {actions && (
