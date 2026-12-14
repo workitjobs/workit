@@ -1305,8 +1305,9 @@ colours.
 row's rule, one of them stops at the other. The rail's logo header has no
 rule, so the rail's edge runs the window's height and the top bar's rule stops
 at it; the company bar rules only its second cell from md, so the panel's edge
-runs up through the lavender corner; the split view's list heading has no
-rule, so the job's action bar rule stops at the list's edge. Each had a rule
+runs up through the lavender corner; the split view's list heading and the job's action bar share one rule across
+the panel, and the list's edge starts under it (2026-12-14; until then the
+heading had no rule and the bar's stopped at the list's edge). Each had a rule
 lined up with its neighbour's "as one line across", and each crossed a column's
 edge in a "+" that the user found busy. A table's grid (the calendar's week)
 is the exception.

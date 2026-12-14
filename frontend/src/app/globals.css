@@ -6,10 +6,6 @@
 @import "../shared-ui/shadcn-roles.css";
 @import "../shared-ui/base.css";
 
-/* A trial of two looks for the Jobs page's split view, read from `data-look`
-   on its root (app/(seeker)/jobs/look.ts). Goes with the trial. */
-@custom-variant new-look (&:where([data-look="new"] *));
-
 /*
  * The landing page's colour scale (app/(landing)/, the page at /). The page
  * came from the team's marketing site, whose components are written against

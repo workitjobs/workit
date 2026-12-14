@@ -2892,7 +2892,8 @@ selling line that says what the product does** and "See how", a
   "+": a column's edge and a row's rule never both run through the point
   where they meet (`docs/design.md`, Components); the rail's logo header, the
   company bar's corner and the split view's list heading each crossed one
-  until 2026-11-03. The seeker top bar's rule and the rail's edge are
+  until 2026-11-03. The list heading has its rule again since 2026-12-14,
+  with the list's edge starting under it. The seeker top bar's rule and the rail's edge are
   `border-surface`, as the cards are (2026-11-09); the company shell keeps its lavender
   `rail-border`. A "·" between facts is round: Inter's own is (the "Round
   Dot" face that borrowed Georgia's for Jakarta's square one went with the
@@ -3549,29 +3550,24 @@ selling line that says what the product does** and "See how", a
   was a list alone named List View (`listOnly`), half a 1440px window empty,
   and a job opened from it dropped the list; the switch now says Split View
   on both pages.
-- **The split view's new look is on trial** (2026-12-13, after the user
-  set it beside Glassdoor's; `jobs/look.ts`). A Look switch at the
-  window's bottom right (`jobs/look-switch.tsx`, drawn only under
-  `next dev`) sets the cookie `workit-jobs-look`; `jobs/layout.tsx` puts
-  `data-look` on a `display: contents` wrapper, and the `new-look:`
-  variant (`globals.css`) scopes each change to it, so production always
-  draws the current look. The new look makes two changes:
-  - **The list card's title is 600** (`font-semibold`), the weight
-    `docs/design.md` gives a title; at `font-medium` (450) it read as
-    barely heavier than the company under it.
-  - **The list is flat**: rows split by `border-subtle` hairlines, with no
-    box and no gap, and the open row shown by its brand tint alone
-    (`SPLIT_LIST`, `SPLIT_ROW`). Kept, this reverses the boxed cards of
-    2026-11-03 above. The list heading still has no rule, though a row
-    now slides under it with no edge: a rule there crosses the column edge
-    in a "+" with the job bar's rule, which `docs/design.md` bans.
-  **The job's buttons stay in the pinned bar** (the user's call,
-  2026-12-13): the trial first moved them under the job's title and
-  facts, Auto Apply first, and showed the bar's copy only once those
-  scrolled away; the user wanted them fixed at the top, where they were.
-  To keep the new look, make its `new-look:` classes the plain ones and
-  delete the switch, the cookie and the variant; to drop it, delete those
-  classes and the `look` files.
+- **The split view's list after a trial of two looks** (2026-12-13 to
+  2026-12-14, after the user set it beside Glassdoor's): a switch drawn
+  under `next dev` showed a "new" look beside the current one, and the
+  user kept one change from each. **The list's cards stay edged and
+  rounded** (`SPLIT_LIST`, `SPLIT_ROW`): flat rows under hairlines lost,
+  since the edged cards are the Cards view's own. **The list card's title
+  is 600**, the weight `text-subtitle` and `docs/design.md` give a title;
+  at `font-medium` (450) it read as barely heavier than the company under
+  it. **The list heading has a rule** (the user's ask, 2026-12-14): it
+  runs on as the job bar's rule, so the two read as one band across the
+  panel, and the cards scroll under an edge, where they were cut off with
+  no line. The list's edge is the scroller's, so it starts under that
+  rule and the rules meet in a T, never a "+" (`docs/design.md`). **The
+  job's buttons stay in the pinned bar** (the user's call, 2026-12-13):
+  the trial first moved them under the job's title and facts, Auto Apply
+  first, and showed the bar's copy only once those scrolled away; the
+  user wanted them fixed at the top, where they were. The switch, its
+  cookie and the `new-look` variant are gone.
 - **The Cards view is 1008px wide at most** (`max-w-feed`, 2026-11-09): a
   944px card at every window from there, its match rail 240px (sized to
   its short labels; 288px left the tile mostly empty) beside a 704px body

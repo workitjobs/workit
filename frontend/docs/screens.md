@@ -309,10 +309,13 @@ taking what the job's 768px pane leaves, 320px to 544px
 never wider than the job's 736px column and its gutters: the list grew
 instead of the pane gaining a strip of empty space. **From `@4xl/main` it is
 one panel, rounded at the top, that runs off the foot of the window** in the page's gutters, with no bottom edge (after
-Simplify's, 2026-11-02): the list and the job share its edge, a rule runs
-under the job's action bar and stops at the list's edge, the list's heading
-beside it at the same 60px with no rule of its own (a rule under both ran as one
-line and crossed the list's edge in a "+", 2026-11-03), and the job's card
+Simplify's, 2026-11-02): the list and the job share its edge, and one rule
+runs under the list's heading and the job's action bar, both 60px, as one band
+across the panel, with the list's edge starting under it (2026-12-14, the
+user's ask: the cards scrolled under the heading with no edge, and the bar's
+rule alone, stopping at the list's edge, left the heading loose; from
+2026-11-03 the heading had no rule, since a rule under both crossed the list's
+edge in a "+", which a list edge starting under the rule avoids), and the job's card
 is drawn flat inside it (`JOB_CARD_IN_PANEL`). On /jobs the job's title is an
 h2 under the bar's "Jobs" h1 (KAN-560: both were h1); on the job's own address
 the bar is a plain line and the title is the h1. The header above it has no rule: a
