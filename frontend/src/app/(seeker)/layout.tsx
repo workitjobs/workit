@@ -84,8 +84,10 @@ import {
  * a bare ink glyph in a 40px box (./bar.ts), the photo's height. The toggle
  * is a bare glyph that takes the same fill on hover.
  *
- * THE TITLE LINES UP WITH THE PAGE UNDER IT: the bar's own padding plus its
- * wrapper's matches SEEKER_GUTTER from md. The job search left the bar for the
+ * THE BAR SHARES THE PAGE'S EDGES (KAN-1069): it takes SEEKER_GUTTER, so the
+ * title starts where the page's content starts and the account's name ends
+ * where it ends, at every width, and pages fill the width beside the rail.
+ * It keeps the page's scroll bar room too (BAR_SCROLL_ROOM, below). The job search left the bar for the
  * Jobs page on 2026-11-02 (./search/job-search.tsx): it showed on every page.
  * The bell steps out below sm, where the bar has room for the toggle, the mark,
  * the title and the photo and little else.
@@ -117,6 +119,16 @@ import {
  *  in on a laptop, so it waits for this. Set it to true to bring the button
  *  back. */
 const SCOUT_LAUNCHER_LIVE = false;
+
+/** The page's scroll bar room on the bar (KAN-1069). The page keeps room for
+ *  its scroll bar whether or not it scrolls (SHELL_PAGE's `scrollbar-gutter`;
+ *  8px where the pointer is fine, globals.css), and without the same room the
+ *  account's name ended 8px past the page's right edge. The bar takes the
+ *  page's own rule, so the two rooms are one width in every browser: the
+ *  scroll bar rules in globals.css reach both. `scrollbar-gutter` needs the
+ *  overflow set; the bar's menus and tooltips open in portals, so the clip
+ *  cuts none of them. */
+const BAR_SCROLL_ROOM = "overflow-hidden [scrollbar-gutter:stable]";
 
 export default async function AppLayout({
   children,
@@ -206,6 +218,7 @@ export default async function AppLayout({
           <div className="sr-only">{title}</div>
         ) : (
           <TopBar
+            className={BAR_SCROLL_ROOM}
             /* The rail is always open from md, so the toggle only opens the
                phone's sheet. Named here, since shadcn's own name is "Toggle
                Sidebar". No logo beside it: the sheet's header shows the logo,

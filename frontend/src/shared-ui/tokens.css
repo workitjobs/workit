@@ -278,12 +278,16 @@
   /* App layout ----------------------------------------------------------- */
   /* The company shell's and the design kit's page column. */
   --container-app: 64rem; /* 1024px — 928px content + 48px padding each side */
-  /* Every seeker page's cap (2026-10-27): Home's since KAN-173, and every
-   * other seeker page's once the rail left the 1024px pages centred between
-   * wide empty margins. A block of prose keeps its own measure (About the
-   * Role's 68ch), since text past about 80 characters a line is hard to
-   * follow. */
-  --container-dashboard: 90rem; /* 1440px */
+  /* The page frame's width: none, so every page in the shell fills the
+   * space beside the rail at any width or zoom, as Jobright's do, and the
+   * top bar, which takes the same gutter, lines up with it (KAN-1069,
+   * 2026-12-14). It was 1440px from 2026-10-27 (Home's since KAN-173): on a
+   * wide screen, or a laptop zoomed out, the grey beside the page grew and
+   * the full-width bar no longer lined up with the page. Text keeps its own
+   * measure (--measure-prose, 68ch; a form's --measure-form), since text
+   * past about 80 characters a line is hard to follow. To bring a cap back,
+   * set it here: every page's frame reads this one value. */
+  --container-dashboard: none;
   --container-feed: 63rem; /* 1008px: the Jobs page's Cards view and a job's own page (2026-11-10), a 944px card inside the gutters (2026-11-09): a 240px match rail, sized to its short labels, beside a 704px body, room for its six actions and the note at the row's left end ("Auto Apply ready") on one line */
 
   /* The seeker Dashboard's tiles (KAN-173): white on the white page panel,

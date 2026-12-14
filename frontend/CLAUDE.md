@@ -2708,10 +2708,25 @@ selling line that says what the product does** and "See how", a
   and press only the fills move; the icon stays still (KAN-426), since a
   2px icon nudge on top of the gliding fill read as the row jumping. The panel
   never moves the page, so there is no pin, no peek and no `--panel-gain`
-  on the seeker side. **Every seeker page stops at `max-w-dashboard`**
-  (1440px) inside `SEEKER_GUTTER`, so all start at Home's left edge; the
-  Applications Tracker alone has no cap. At `max-w-app` (1024px) they sat
-  centred between wide empty margins beside the rail. **A job's page is the
+  on the seeker side. **Every seeker page fills the width beside the rail**
+  inside `SEEKER_GUTTER`, and the top bar takes the same gutter, so the
+  title starts where the page starts and the account's name ends where it
+  ends (KAN-1069, 2026-12-14, after Jobright's): `max-w-dashboard` is
+  `none` (`shared-ui/tokens.css`), and `SEEKER_GUTTER` is
+  `shared-ui/gutter.ts`'s `PAGE_GUTTER`, which the bar reads too, so the two
+  cannot drift. Until then pages stopped at 1440px and centred under a bar
+  that ran the full width: on a wide screen, or a laptop zoomed out to 80%,
+  grey grew beside the page and the title and the photo sat far outside its
+  edges. The bar keeps the page's scroll bar room too (`BAR_SCROLL_ROOM` in
+  `(seeker)/layout.tsx`), or the name ended 8px past the page's edge; and the
+  account's pill hangs its padding into the gutter (`lg:-mr-4`), so at rest
+  its words end on the page's edge. **Text keeps its own measure**
+  (`--measure-prose`, `--measure-form`), never the page's width. At
+  `max-w-app` (1024px), before 2026-10-27, pages sat centred between wide
+  empty margins beside the rail. **Still centred:** the Jobs page's Split
+  View (86rem, `jobs-rail.tsx`) and Cards view and a posting's own page
+  (`max-w-feed`), so on a wide screen the title stands left of their
+  column. **A job's page is the
   exception: it takes the Cards view's column and its card's shape**
   (`max-w-feed`, `JOB_PAGE_WIDTH` in `jobs/[jobId]/job-view.tsx`,
   2026-11-10), shared with the application's own page: the action bar and
@@ -2737,7 +2752,7 @@ selling line that says what the product does** and "See how", a
   "Berkeley" broke inside the word. Every page outside the Jobs page and a
   posting's own page (Home, Tracker, Auto Apply, Documents, Experiences,
   Profile, Tailor) is a workspace of tables, grids or columns and keeps
-  `max-w-dashboard`.
+  `max-w-dashboard`, which since KAN-1069 is no cap.
   The user found the floating panels wasted room, and the 256px panel that
   opened over the page on hover a flaw. A height worked out from the
   shell's chrome (the job rail's `100svh-4rem`) changes with it. A sidebar
@@ -2861,7 +2876,8 @@ selling line that says what the product does** and "See how", a
   confusing; the darker `border-control` is for a field or a state. Rules inside a card and boxes nested in one stay
   `border-subtle` (#e8e8e8): darkening that token darkened them as well,
   and every card read as a heavy box. The top bar and sidebar stay white. The company
-  shell took the same ground, the same 1440px column and gutter
+  shell took the same ground, the same page frame and gutter (no cap since
+  KAN-1069)
   (`company/frame.ts`) and the title in its bar (`company/bar-title.tsx`) in
   KAN-582 (`docs/design.md`, The two shells); its docked, pinned panel
   still differs. A sticky bar on the ground is `bg-app`, not `bg-panel`,
@@ -5480,8 +5496,8 @@ sees it. Never add a `not-found.tsx` under `app/admin/`: it would draw the
 404 inside the sidebar and show a student that the admin pages exist.
 
 **An admin page follows `docs/design.md` as a seeker page does**: the
-page's frame (`ADMIN_FRAME` in `admin/panel.tsx`: `max-w-dashboard`, the
-gutters, 24px under the top), flat white cards 16px apart on the white
+page's frame (`ADMIN_FRAME` in `admin/panel.tsx`: `max-w-dashboard`, which
+fills the width since KAN-1069, the seeker's gutter, 24px under the top), flat white cards 16px apart on the white
 ground, type tokens only, and WorkIt's own parts (`SectionHeading` through
 `Panel`, `SegmentedLinks`, `SelectField`, `Tip`). Colour marks
 a state or what acts, never rank: red is a failure only, and violet is a
