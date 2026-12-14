@@ -20,6 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base, BaseModel
@@ -67,6 +68,10 @@ class Scraper_Schedule(BaseModel):
     has_kept: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    # The board's logo, website and address, as the scraper's store keeps
+    # them (`logos`, `websites`, `addresses`): a missing key was never read
+    # (KAN-1066, app/scraper/rows.py).
+    site: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class Scraper_Task(Base):
@@ -175,3 +180,7 @@ class Job_Source(Base):
         DateTime(timezone=True),
         server_default=text("now()"),
     )
+    # The posting as the scraper's store keeps it (`Job.to_row`), page and
+    # all, for one the shortlist may keep; NULL for the rest. The next read
+    # of a list with no descriptions carries its page from here (KAN-1066).
+    posting: Mapped[dict | None] = mapped_column(JSONB)

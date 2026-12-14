@@ -2,18 +2,30 @@
 
 Usage:
     uv run python -m app.scripts.scrape_worker              # one cycle
-    uv run python -m app.scripts.scrape_worker --dry-run    # show what would happen
+    uv run python -m app.scripts.scrape_worker --dry-run    # read every board, write nothing
     uv run python -m app.scripts.scrape_worker --full       # bypass stagger + fingerprint rest
-    uv run python -m app.scripts.scrape_worker --workers 8  # override parallel board workers
+    uv run python -m app.scripts.scrape_worker --workers 8  # readers per hiring system
+    uv run python -m app.scripts.scrape_worker --metrics metrics.json --report summary.md
+
+Prints the cycle's summary as JSON. Exits 1 only when the cycle as a whole
+failed (`failure`): a few boards failing is every cycle's lot, and a run that
+went red for them said nothing. scrape.yml runs it (KAN-1066) with
+`--metrics`, the file the company-websites job reads, and `--report`, the
+run's page in GitHub's Actions tab.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import datetime
 import json
 import logging
 import sys
+from pathlib import Path
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db import get_engine
 from app.scraper.worker import BOARD_WORKERS, run_cycle
@@ -23,20 +35,120 @@ logging.basicConfig(
     format="%(asctime)s %(name)s %(levelname)s %(message)s",
 )
 
+# The boards whose published jobs have no `company_domain`, most jobs first:
+# the scrape's `feed.without_domain`, read from the database. `tried` says the
+# board's own address was checked and did not prove a website.
+_WITHOUT_DOMAIN = text("""\
+    SELECT ss.ats || '/' || ss.token AS board, ss.company,
+           count(DISTINCT jp.id) AS roles,
+           COALESCE(ss.site ? 'address', FALSE) AS tried
+    FROM job_postings jp
+    JOIN job_sources js ON js.apply_url = jp.apply_url
+    JOIN scraper_schedules ss ON ss.id = js.schedule_id
+    WHERE jp.status = 'published'
+      AND jp.company_id IS NULL
+      AND jp.added_by_student = FALSE
+      AND jp.company_domain IS NULL
+    GROUP BY ss.ats, ss.token, ss.company, ss.site
+    ORDER BY roles DESC, board
+""")
 
-async def main(*, dry_run: bool = False, full: bool = False, workers: int = BOARD_WORKERS) -> None:
+
+def failure(summary: dict) -> str | None:
+    """Why the cycle failed, or None. A held lease is no failure: another
+    cycle is doing the work."""
+    if summary.get("lease_lost"):
+        return "the cycle lease was lost; the batches after it were not written"
+    if summary.get("errors"):
+        return f"{', '.join(summary['errors'])} failed; the log has the error"
+    read = summary["boards_ok"] + summary["boards_missing"] + summary["boards_failed"]
+    if read and summary["boards_failed"] * 2 > read:
+        return f"{summary['boards_failed']} of {read} boards failed"
+    return None
+
+
+async def boards_without_domain(engine: AsyncEngine) -> list[dict]:
+    async with engine.connect() as conn:
+        rows = (await conn.execute(_WITHOUT_DOMAIN)).mappings().all()
+        await conn.rollback()
+    return [dict(row) for row in rows]
+
+
+def report(summary: dict) -> str:
+    """The cycle in a short Markdown table, for the run's page."""
+    title = "Scraper worker cycle" + (" (dry run: nothing written)" if summary["dry_run"] else "")
+    if summary.get("lease_held"):
+        return f"### {title}\n\nAnother cycle held the lease, so this one read nothing.\n"
+    seconds = summary.get("seconds", {})
+    deferred = ", ".join(f"{ats} {n}" for ats, n in summary["boards_deferred"].items())
+    slowed = ", ".join(f"{host} ({gap:g} s apart)" for host, gap in summary.get("slowed_hosts", {}).items())
+    rows = [
+        ("Boards due", summary.get("due_count", 0)),
+        ("Boards read", f"{summary['boards_ok']} ({summary['boards_changed']} changed)"),
+        ("Boards failed, missing", f"{summary['boards_failed']}, {summary['boards_missing']}"),
+        ("Boards left for the next cycle", deferred or "none"),
+        ("New boards from boards.csv", summary["synced"]),
+        ("Jobs listed and kept", summary["jobs_scraped"]),
+        ("Jobs added or changed", summary["jobs_changed"]),
+        ("Pages due, read, failed", ", ".join(str(summary[f"descriptions_{part}"]) for part in ("due", "fetched", "failed"))),
+        (
+            "Pages held by a 429, left for lack of time",
+            f"{summary['descriptions_held']}, {summary['descriptions_left']}",
+        ),
+        ("Jobs closed", summary["jobs_closed"]),
+        ("Vectors, keywords", f"{summary['jobs_embedded']}, {summary['jobs_given_keywords']}"),
+        ("Hosts slowed by a 429", slowed or "none"),
+        (
+            "Minutes: boards, pages, vectors, total",
+            ", ".join(
+                f"{seconds[part] / 60:.1f}" if part in seconds else "-"
+                for part in ("boards", "pages", "vectors", "total")
+            ),
+        ),
+    ]
+    lines = [f"### {title}", "", "| | |", "|---|---|"]
+    lines += [f"| {name} | {value} |" for name, value in rows]
+    if why := failure(summary):
+        lines += ["", f"**Failed:** {why}."]
+    return "\n".join(lines) + "\n"
+
+
+async def main(
+    *,
+    dry_run: bool = False,
+    full: bool = False,
+    workers: int = BOARD_WORKERS,
+    metrics: Path | None = None,
+    report_to: Path | None = None,
+) -> int:
     engine = get_engine()
-    summary = await run_cycle(engine, dry_run=dry_run, full=full, workers=workers)
-    await engine.dispose()
-    print(json.dumps(summary, indent=2))
-    if summary.get("boards_failed"):
-        sys.exit(1)
+    try:
+        summary = await run_cycle(engine, dry_run=dry_run, full=full, workers=workers)
+        print(json.dumps(summary, indent=2, default=str))
+        if metrics is not None:
+            payload = {
+                "scraped_at": datetime.datetime.now(tz=datetime.UTC).isoformat(),
+                "worker": summary,
+                "boards_without_domain": await boards_without_domain(engine),
+            }
+            metrics.parent.mkdir(parents=True, exist_ok=True)
+            metrics.write_text(json.dumps(payload, indent=1, default=str) + "\n", encoding="utf-8")
+    finally:
+        await engine.dispose()
+    if report_to is not None:
+        with report_to.open("a", encoding="utf-8") as out:
+            out.write(report(summary))
+    if why := failure(summary):
+        print(f"The cycle failed: {why}.", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run one scraper worker cycle")
     parser.add_argument(
-        "--dry-run", action="store_true", help="Show what would happen without scraping"
+        "--dry-run", action="store_true",
+        help="Read every due board and roll back every write",
     )
     parser.add_argument(
         "--full", action="store_true", help="Bypass quiet board stagger and fingerprint rest"
@@ -44,7 +156,18 @@ if __name__ == "__main__":
     parser.add_argument(
         "--workers", type=int, default=BOARD_WORKERS, choices=range(1, 65),
         metavar="N",
-        help=f"Parallel board workers (default: {BOARD_WORKERS})",
+        help=f"Readers per hiring system (default: {BOARD_WORKERS})",
+    )
+    parser.add_argument(
+        "--metrics", type=Path,
+        help="Write the summary and the boards without a website to this JSON file",
+    )
+    parser.add_argument(
+        "--report", type=Path,
+        help="Append the summary as a Markdown table to this file",
     )
     args = parser.parse_args()
-    asyncio.run(main(dry_run=args.dry_run, full=args.full, workers=args.workers))
+    sys.exit(asyncio.run(main(
+        dry_run=args.dry_run, full=args.full, workers=args.workers,
+        metrics=args.metrics, report_to=args.report,
+    )))

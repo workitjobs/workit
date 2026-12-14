@@ -24,9 +24,10 @@ WORKDIR /app/backend
 # Dependencies first, so a code-only change reuses this layer
 COPY scout/pyproject.toml /app/scout/
 COPY scout/workit_scout /app/scout/workit_scout
-# The scraper package (KAN-605) and its board catalog, which
-# app/scraper/schedules.py reads at /app/scraper/boards.csv
-COPY scraper/pyproject.toml scraper/boards.csv /app/scraper/
+# The scraper package (KAN-605), its board catalog, which
+# app/scraper/schedules.py reads at /app/scraper/boards.csv, and its checked
+# websites, which app/scraper/rows.py reads beside it (KAN-1066)
+COPY scraper/pyproject.toml scraper/boards.csv scraper/checked_websites.csv /app/scraper/
 COPY scraper/workit_scraper /app/scraper/workit_scraper
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project

@@ -20,30 +20,132 @@ package: a library with no database or HTTP of its own, handed everything by
 `asyncio.to_thread` and publishes directly through `import_feed`. The
 scraper stays stdlib-only; the backend uses it as a library. Three tables
 (`scraper_schedules`, `scraper_tasks`, `job_sources`) track board catalogs,
-task leasing and which boards list which jobs.
+task leasing and which boards list which jobs. **It is a copy, as Scout's
+is, rebuilt on the next `uv run` after a change** (`cache-keys` in
+`../scraper/pyproject.toml`, KAN-1066): without them the copy kept the
+scraper as it was when the venv was built, so a long-lived checkout such
+as the team computer's ran old scraper code, and it left out
+`learned_headings.json`, so the worker filed fewer page headings than a
+scrape run. `checked_websites.csv` sits beside the package, not in it, so
+`app/scraper/rows.py` reads it from the repo, as `schedules.py` reads
+`boards.csv`, and the image copies both.
 
 ### Scraper cycle phases
 
 **The cycle runs in two phases** (KAN-733). Phase 1 reads each board's
-listing, filters by `classify(title)` alone (no page fetches) and publishes
-through `import_feed`. Providers that return descriptions inline (Lever,
+listing, keeps what the shortlist may keep (`rows.may_keep`: by title, or by
+a description the list sent; no page fetches) and publishes through
+`import_feed` (rows.py, below). Providers that return descriptions inline (Lever,
 Ashby, Recruitee) stamp `description_version` on their `job_sources` rows
 during phase 1 (`update_sources`). Phase 2, after all boards,
 fetches description pages only for postings whose `description_version` is
-NULL or below `PAGE_VERSION`: at most `MAX_DESCRIPTIONS_PER_CYCLE` (500) per
-cycle, ordered by `schedule_id` then `first_seen_at`, in 8 threads
-(`DESCRIPTION_WORKERS`) with a shared `Robots` instance. Each success
-updates the posting's page-derived fields (description, salary, job_type,
-work_style, experience_level, start_term, sponsorship) on `job_postings` and
-stamps the source; a failure increments `description_attempts` without
+NULL or below `PAGE_VERSION`, and only for a posting stored in
+`job_sources.posting` (one the shortlist may keep). **Which pages first**
+(KAN-1066): jobs in the US (a `job_locations` row with `US`), then jobs with
+no known place, then the rest, newest first in each (`posted_at`, else
+`first_seen_at`); before, the oldest board's oldest postings went first.
+**Workday has its own share**: `WORKDAY_PAGES_PER_CYCLE` (600, ten minutes
+at the one record a second a slowed Workday allows) beside
+`MAX_DESCRIPTIONS_PER_CYCLE` (500) for every other system together, so its
+backlog (19,566 Workday postings with no page in December 2026) never takes
+their turn. **Each hiring system reads in its own threads**
+(`DESCRIPTION_WORKERS`, 8 a system) with the cycle's shared `Robots`: in one
+pool of 8, Workday pages waiting out their pace held every thread. **No page
+read starts `PAGES_SECONDS` (10 minutes) after phase 2 starts**, so phase 2
+and the closures fit the 30-minute lease it renews as it starts; the rest
+wait for the next cycle, first in line. Each
+success stores the page with the posting, stamps the source and writes
+every row of its board again from the stored postings (`rows.republish`);
+a failure increments `description_attempts` without
 stamping `description_version`, so the posting is retried on the next cycle
-up to `MAX_DESCRIPTION_ATTEMPTS` (3) times before it gives up. Results commit in batches of 50
+up to `MAX_DESCRIPTION_ATTEMPTS` (3) times before it gives up. **A 429, or a
+page the cycle had no time for, uses no try** (`HELD`, `NOT_READ`): a 429
+says the host is busy, not that the page is broken, and three of them gave
+a Workday page up for good. The summary counts them
+(`descriptions_held`, `descriptions_left`). Results commit in batches of 50
 (`DESCRIPTION_BATCH_SIZE`). Enrichment failures roll back the active batch
-and still allow closure detection. Preserve listing work style when rebuilding
-provider jobs, and retain stored currency/period when absent from a page: both
-salary columns are non-null, so clearing either aborts the entire batch.
-Description is pure enrichment: it never filters
+and still allow closure detection. A page is read for the posting as
+stored, so it has what the list said (Rippling's work model, a Workday
+posting's places). Description is pure enrichment: it never filters
 a posting out.
+
+### Each row is the scheduled scrape's own (KAN-1066)
+
+**The worker builds a job's row with the scrape's own code**
+(`app/scraper/rows.py`): `store.carry` puts each posting's stored page
+back on the fresh listing, `shortlist.pick` makes the roles across the
+batch's boards and `feed.row` writes each, the same three calls
+`__main__.py` makes before `feed.json`. It once built rows from
+`job_postings`' columns and the bare listing, which lost what only a page
+or the whole board gives. Before, on a board's next change: a Greenhouse
+or Workday job lost its description, pay, work style and places, since
+its list sends no page; an intern whose page said full time became new
+grad; no job had a logo or website; Workday's exact date, a job's places
+from its page's offices, the company's work style and one row for a
+Workday job on two careers sites were all gone. **What the store kept, two
+columns keep** (`44bba7e46be1`): `job_sources.posting`, each kept
+posting as the store writes it (`Job.to_row`, its page included; NULL for
+one the shortlist cannot keep, so phase 2 reads no page for it), and
+`scraper_schedules.site`, the board's `logo`, `website`, `address` and
+`logo_version` as the store's maps hold them, a key present once read.
+**A board's site is read once**, in the reader's thread with the cycle's
+`Robots` (`rows.read_site`: `logos.fetch`, then `check_addresses` for a
+board with no domain yet), so it is paced with the board reads; a failure
+there never fails the board. **A job the scheduled scrape wrote waits for
+its page**: a Greenhouse or Workday posting with no stored page whose row
+already has a description or pay is not written from its bare list
+(`_with_pages_kept`); phase 2 reads its page and writes its board. **Each
+cycle's new and changed jobs get their vectors and keywords** after the
+lease is released (`_embed_and_read_keywords`: the import's `_embed_jobs`
+and `_extract_keywords` with `KEYWORDS_PER_RUN`, on the cycle's own ids);
+without them a job the worker wrote never reached matching or Tailor.
+**One job per Workday requisition across batches**: a run picks every
+board at once, the worker 50 at a time, so a job on two of a company's
+careers sites in two batches was two rows. Now a batch's Workday postings
+are picked with the stored copies of their requisitions on the tenant's
+other sites (`rows._copies_elsewhere`), and the students' site leads as in
+the scrape. **A listed job the pick does not show closes as the scrape's
+import closes it** (`rows.unshown`, `feed.closings`' rule): `replaced` when
+another copy of its requisition leads, `filtered_out` when the shortlist no
+longer keeps it (a new title, `unkept` in `_write_batch`, or its page). It
+stayed published: still listed, it was never gone from its board.
+Tests: `tests/test_scraper_rows.py`. **Still open**: the worker never
+closes for `board_gone`.
+
+**`scrape.yml` runs the worker when the repo variable `SCRAPER` is
+`worker`** (KAN-1066; the switch, the fallback and what a run keeps are in
+`../.github/CLAUDE.md`, "Scheduled scrape and import"). For it, the command
+(`app/scripts/scrape_worker.py`):
+- **exits 1 only when the cycle failed as a whole** (`failure`): more than
+  half the boards read failed, the lease was lost, or phase 2 crashed
+  (`errors`). It exited 1 when any board failed, and some fail every
+  cycle, so every scheduled run would have shown red. A held lease is no
+  failure: another cycle is doing the work.
+- **has a dry run that reads**: every due board is read and each batch
+  written and rolled back, so the summary counts what a cycle would write
+  (`jobs_changed`) and the pages due (`descriptions_due`); it adds no
+  board from `boards.csv` (`synced` counts them), takes no lease (it stops
+  while a cycle holds one, `lease_held`), reads no company site or page and
+  closes nothing, since those follow the writes it undid (before the
+  backfill, a dry run would read some 5,000 sites to throw them away). It stopped before reading,
+  after writing `boards.csv`'s new boards and the lease: a PR's dry run
+  would have put the PR's boards in production.
+- **writes `--metrics`**, the summary beside `boards_without_domain` read
+  from the database (the scrape's `feed.without_domain`), the file the
+  company-websites job reads, **and `--report`**, the cycle as a Markdown
+  table for the run's page. The summary times each part (`seconds`).
+
+**The scrape's store is copied in once, at the switch**
+(`app/scripts/backfill_worker_store.py`): each posting `jobs.json` may
+keep, page and all, into `job_sources` (a row added where the worker never
+listed it), and each board's logo, website and address into
+`scraper_schedules.site`, filling only what is empty, in one transaction.
+Without it the columns start empty, so the first cycles read every
+company's site again and hold every job the scrape wrote until its page is
+read again (`_with_pages_kept`): about 39,000 pages at 1,100 a cycle. It
+refuses once the worker keeps a posting of its own (newer than the store)
+or while a cycle holds the lease. Tests: the store's section of
+`tests/test_scraper_rows.py`.
 
 **The catalog sync upserts in batches of `SYNC_BATCH` (1,000) boards**
 (`app/scraper/schedules.py`), in the cycle's one transaction. asyncpg takes
@@ -55,13 +157,22 @@ board. Tests: `tests/test_scrape_worker.py` syncs 4,200 boards.
 
 ### Reader/writer architecture and batch writes
 
-**Phase 1 uses a reader/writer split** (KAN-945): `BOARD_WORKERS` (4)
-async reader tasks pull boards from an `asyncio.Queue`, read them over the
-network via `to_thread` (no database), compare fingerprints in memory and
-put results on a results queue. One writer task collects results, batches
+**Phase 1 uses a reader/writer split** (KAN-945). **Each hiring system is
+its own lane** (KAN-1066, as the scrape's `__main__._lane`): its own queue
+of due boards, least recently read first (`worker._lanes`), and up to
+`BOARD_WORKERS` (4) async reader tasks that read them over the network in
+a shared thread pool (no database), compare fingerprints in memory and
+put results on a results queue. In one queue for every system, a Workday
+hold or Lever's one-second Crawl-delay kept all four readers from
+Greenhouse. **A lane with a budget starts no board once it has run out**
+(`Provider.budget_s`: Workday, Oracle, Eightfold and Jibe have 12 minutes);
+each board left keeps its schedule as it was, so it is due, and first in
+its lane, next cycle (`boards_deferred` in the summary). A board started in
+time is read whole. One writer task collects results, batches
 them (`BATCH_BOARDS` = 50 or `BATCH_SECONDS` = 60) and writes each batch
-in one transaction: `import_feed` for changed boards (deduplicated by
-`apply_url`), `update_sources` for changed boards, bulk schedule updates
+in one transaction: the changed boards' rows (`rows.publish`, whose
+`pick` merges a posting two boards list), `update_sources` for changed
+boards with each kept posting stored, each board's site read, bulk schedule updates
 (`advance_reads` for all boards, `advance_fingerprint`, failures, missing),
 a task-log INSERT via `bulk_log_tasks`, and a lease renewal. `--workers N`
 overrides the default.
@@ -69,7 +180,11 @@ overrides the default.
 **A cycle lease** (`scraper_cycle_leases`, D5) prevents two workers from
 running at the same time: `take_lease` at the start, `renew_lease` inside
 each batch (checks `holder`), `release_lease` at the end. A second cycle
-that cannot take the lease exits immediately with `lease_held: true`.
+that cannot take the lease exits immediately with `lease_held: true`. A
+dry run takes none and checks it (`lease_held`). The table has one row, as
+the migration seeds it: `take_lease` takes every free row and
+`release_lease` frees its own, so a second free row stays held after a
+cycle (the tests' `_seed_cycle_lease` once added one).
 
 **Unchanged boards** (D2): when the computed fingerprint matches the stored
 one, the board's kept jobs are identical. `import_feed` and
@@ -98,7 +213,12 @@ so no concurrent transaction can change the row set between the check and
 the close. `job_sources` drives closure detection (KAN-619): a job stale on
 every enabled board (two complete reads without it,
 `last_seen_at < prior_read_at`) and supported by no other enabled board is
-closed with reason `gone_from_board`; a surge guard (the feed import's
+closed with reason `gone_from_board`. **An unchanged board touches only
+the postings its last read listed** (`touch_unchanged_sources`:
+`last_seen_at` at or after its `last_read_at`). It touched every row the
+board ever listed, so a job the board dropped looked listed again after
+each unchanged read and never closed while the board stayed the same
+(KAN-1066). A surge guard (the feed import's
 `_MASS_CLOSE_SHARE` and `_MASS_CLOSE_FLOOR`, imported, not copied) refuses
 mass closures. Tests: `tests/test_closures.py`.
 
@@ -157,7 +277,8 @@ uv run python -m app.scripts.import_apply_profile <applicant_id> [<apply_dir>]  
 uv run python -m app.scripts.label_resume_headings  label data/resume_heading_candidates.txt's resume headings once with Groq into app/utils/learned_headings.json (--dry-run lists them; review the diff; app/utils/CLAUDE.md, Learned headings)
 uv run python -m app.scripts.purge_old_data  delete rows past app/services/retention.py's periods, KAN-482 (--dry-run counts, deletes nothing; daily in CI)
 uv run python -m app.scripts.clock_check     how far production's API clock is from this computer's, from /health's server_time, KAN-1027 (--url for another API, --samples; reads only)
-uv run python -m app.scripts.scrape_worker   one scraper worker cycle: sync catalog, take lease, read boards, batch-write results (--dry-run shows what it would do; --full bypasses quiet board stagger and fingerprint rest; --workers N overrides the 4 parallel reader tasks)
+uv run python -m app.scripts.scrape_worker   one scraper worker cycle: sync catalog, take lease, read boards, batch-write results (--dry-run reads every due board and rolls back every write; --full bypasses quiet board stagger and fingerprint rest; --workers N overrides the 4 readers per hiring system; --metrics FILE, --report FILE; exits 1 only when the cycle failed as a whole; writes the shared database: scrape.yml or the user runs it, never Claude)
+uv run python -m app.scripts.backfill_worker_store ../scraper/jobs.json  copy the scrape's store into the worker's empty postings and sites, once, at the switch to the worker, KAN-1066 (--dry-run rolls back; refuses, exit 2, once the worker keeps postings; scrape.yml's `backfill` input runs it; never Claude)
 uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>]  minify a Fill engine build (needs `npm ci --prefix autofiller_extension/store` once), put its copyright notice first, sign it and put it last in the ApplyEngine bucket for WorkIt Auto Apply, KAN-836 (`publish-engine.yml` runs it on each merge that moves the engine pointer; --min-app defaults to app/scripts/engine_min_app.txt; --dry-run uploads nothing; `make-key <file>` makes the signing key once; writes Storage: CI or the user runs it, never Claude)
 uv run python -m app.scripts.embed_banks     the bank job, KAN-726: listen and embed stale banks until stopped (--once sweeps once); the team computer only, with EMBEDDING_PROVIDER=ollama (app/services/matching/CLAUDE.md); it runs from its own checkout there, so a merge reaches it only after "After a merge to main" in docs/scraper_gh_action/plan.md
 python3 scripts/fetch_tectonic.py              Tectonic + warm, trimmed cache into vendor/ (resume PDFs; once per checkout, again for KAN-1061's faster compile)
