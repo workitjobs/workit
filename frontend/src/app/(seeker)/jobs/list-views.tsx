@@ -76,8 +76,10 @@ export function JobsListFrame({
     // a card is the same 944px at every width from there: its 240px match
     // rail beside a body wide enough for its actions on one row, never the
     // 1376px it reached in the 1440px dashboard column, where its facts sat
-    // far apart (2026-11-09).
-    <div className={cn("max-w-feed mx-auto w-full flex-1 py-6", SEEKER_GUTTER)}>
+    // far apart (2026-11-09). It starts at the page's left edge, under the
+    // top bar's title (KAN-1069): centred, it stood far right of the title
+    // on a wide screen or a laptop zoomed out.
+    <div className={cn("max-w-feed w-full flex-1 py-6", SEEKER_GUTTER)}>
       {extras}
       {/* One transition for a filter change, so the feed dims the moment the
           row starts it (./feed-transition). */}

@@ -292,11 +292,14 @@ outshouted the match.
 scrollbar always takes room, and that 8px left the open job's tint short of the
 column's edge. The wheel and trackpad still scroll it.
 
-**The split view is at most 86rem wide, centred** (2026-11-09), the list
-taking what the job's 768px pane leaves, 320px to 544px
-(`clamp(20rem, 100% - 48rem, 34rem)` in `jobs-rail.tsx`), so the pane is
-never wider than the job's 736px column and its gutters: the list grew
-instead of the pane gaining a strip of empty space. **From `@4xl/main` it is
+**The split view fills the width beside the rail** (KAN-1069, 2026-12-14;
+it was at most 86rem wide and centred from 2026-11-09), so its panel's edges
+are the top bar's title and account. The list takes what the job's 768px
+pane leaves, 320px to 544px (`clamp(20rem, 100% - 48rem, 34rem)` in
+`jobs-rail.tsx`), and the pane the rest: the job's panel fills it, and only
+its description stops at 736px, about 90 characters a line
+(`description.tsx`), where the whole job stopped until the split view
+filled the width. **From `@4xl/main` it is
 one panel, rounded at the top, that runs off the foot of the window** in the page's gutters, with no bottom edge (after
 Simplify's, 2026-11-02): the list and the job share its edge, a rule runs
 under the job's action bar and stops at the list's edge, the list's heading

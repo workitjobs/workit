@@ -283,9 +283,11 @@
    * top bar, which takes the same gutter, lines up with it (KAN-1069,
    * 2026-12-14). It was 1440px from 2026-10-27 (Home's since KAN-173): on a
    * wide screen, or a laptop zoomed out, the grey beside the page grew and
-   * the full-width bar no longer lined up with the page. Text keeps its own
-   * measure (--measure-prose, 68ch; a form's --measure-form), since text
-   * past about 80 characters a line is hard to follow. To bring a cap back,
+   * the full-width bar no longer lined up with the page. A block of text
+   * keeps a readable width of its own (Experiences' rows, a job's
+   * description), since text past about 90 characters a line is hard to
+   * follow; --measure-prose (68ch) and --measure-form (48rem) are settled
+   * but not tokens yet (frontend/docs/design.md). To bring a cap back,
    * set it here: every page's frame reads this one value. */
   --container-dashboard: none;
   --container-feed: 63rem; /* 1008px: the Jobs page's Cards view and a job's own page (2026-11-10), a 944px card inside the gutters (2026-11-09): a 240px match rail, sized to its short labels, beside a 704px body, room for its six actions and the note at the row's left end ("Auto Apply ready") on one line */

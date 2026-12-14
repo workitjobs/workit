@@ -330,14 +330,18 @@ export function JobDescription({
   );
   const draw = (block: Block, i: number) =>
     drawBlock(block, i, { sectioned, company, fullPosting });
-  // NO MEASURE OF ITS OWN (2026-11-09): the job's content is one column
-  // (JOB_COLUMN, ./job-view.tsx), and the text fills it at 16px, about 90
-  // characters a line. It stopped at 46ch of 14px text from KAN-569 (64 to
-  // 71 characters) while the facts and Key Requirements above it ran the
-  // pane's whole width, so it read as cut short; the user chose one width
-  // for every block. 16px because a line that long needs the larger size.
+  // ITS OWN MEASURE IN THE SPLIT VIEW ONLY: 736px of 16px text, about 90
+  // characters a line (KAN-1069). The split view fills the width now, and
+  // the job's panel fills its pane (./job-view.tsx, JOB_PAGE_WIDTH), so
+  // only the description stops, since a line past about 90 characters is
+  // hard to follow; the header and Key Requirements, short lines, run the
+  // pane. From 2026-11-09 the whole job stopped at 736px there (the user
+  // chose one width for every block, since 46ch of 14px text under the
+  // full-width facts read as cut short). On its own page the page is 944px
+  // and the text fills it. 16px because a line that long needs the larger
+  // size.
   return (
-    <div className="mt-3 flex flex-col gap-3 text-base">
+    <div className="mt-3 flex flex-col gap-3 text-base in-data-split:@4xl/main:max-w-[46rem]">
       {blocks.map(draw)}
       {extras.length > 0 && (
         <details className="group border-border rounded-control mt-3 border">

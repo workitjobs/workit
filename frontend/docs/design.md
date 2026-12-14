@@ -704,7 +704,9 @@ about 90 characters a line is hard to follow: a wider page never means
 longer lines of text. **The rule for a page's
 width** (2026-11-10): the Jobs page and a posting's own page, which read one
 posting at a time, take the Cards view's column (`max-w-feed`, 944px of
-content); every other seeker page is a workspace of tables, grids or
+content), started at the page's left edge under the bar's title, its spare
+room on the right (KAN-1069: centred, it stood far right of the title on a
+wide screen); every other seeker page is a workspace of tables, grids or
 columns (Home, Tracker, Auto Apply, Documents, Experiences, Profile,
 Tailor) and takes `max-w-dashboard`. **A job's page is one white panel**
 (`JobPanel`, after Jobright's): the header beside the match tile, then

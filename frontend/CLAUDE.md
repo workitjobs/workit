@@ -2720,13 +2720,16 @@ selling line that says what the product does** and "See how", a
   edges. The bar keeps the page's scroll bar room too (`BAR_SCROLL_ROOM` in
   `(seeker)/layout.tsx`), or the name ended 8px past the page's edge; and the
   account's pill hangs its padding into the gutter (`lg:-mr-4`), so at rest
-  its words end on the page's edge. **Text keeps its own measure**
-  (`--measure-prose`, `--measure-form`), never the page's width. At
+  its words end on the page's edge. **A block of text keeps a readable
+  width of its own** (Experiences' rows, a job's description), never the
+  page's: `--measure-prose` and `--measure-form` are settled but not tokens
+  yet (`docs/design.md`). At
   `max-w-app` (1024px), before 2026-10-27, pages sat centred between wide
-  empty margins beside the rail. **Still centred:** the Jobs page's Split
-  View (86rem, `jobs-rail.tsx`) and Cards view and a posting's own page
-  (`max-w-feed`), so on a wide screen the title stands left of their
-  column. **A job's page is the
+  empty margins beside the rail. **The Jobs page follows the same edges**
+  (the user's picks, 2026-12-14): the Split View fills the width too (it
+  stopped at 86rem, centred), and the Cards view and a posting's own page
+  keep their 1008px column (`max-w-feed`) but start it at the page's left
+  edge, under the title, with the spare room on the right. **A job's page is the
   exception: it takes the Cards view's column and its card's shape**
   (`max-w-feed`, `JOB_PAGE_WIDTH` in `jobs/[jobId]/job-view.tsx`,
   2026-11-10), shared with the application's own page: the action bar and
@@ -2742,8 +2745,11 @@ selling line that says what the product does** and "See how", a
   under the facts beside the taller rail; the user found the page not
   thought out. It was one 800px column (`max-w-job`, 2026-11-09) before,
   208px narrower than the card the student had just clicked. In the split
-  view's pane the panel is flat, the bar takes the pane, the content under
-  it stops at 736px (`JOB_COLUMN`), and the tile shows there too
+  view's pane the panel is flat, the bar takes the pane, the panel fills
+  the pane and only the description stops at 736px, about 90 characters
+  (`description.tsx`, KAN-1069: the whole job stopped there, `JOB_COLUMN`,
+  until the split view filled the width and left empty space beside it),
+  and the tile shows there too
   (2026-11-10; it was hidden, since the list card beside it has a score,
   but that small tile has no reasons and the open job read as unscored).
   **The facts beside the tile are their own `@container`**
@@ -3507,9 +3513,10 @@ selling line that says what the product does** and "See how", a
   the open one in brand (`SPLIT_ROW` in `jobs/jobs-rail.tsx`, 2026-11-03).
   The panel's edge, the list's edge and the rule under the job's action bar
   are all `border-surface` (2026-11-09); rules inside the job's own content stay light.
-  **The split view is at most 86rem, centred, and its list takes what the
-  job's 768px pane leaves** (320px to 544px, 2026-11-09), so the pane holds
-  the job's 736px column and no empty strip; each list card shows its score
+  **The split view fills the width beside the rail** (KAN-1069; at most
+  86rem, centred, from 2026-11-09), **and its list takes what the job's
+  768px pane leaves**, 320px to 544px, the pane the rest: the job's panel
+  fills it, its description held to 736px; each list card shows its score
   as a small tile (`MatchScoreTile`), as the large card does, without the
   reasons; a card under 26rem shows the ring alone under Save and lets its
   title take three lines (`MatchScoreRing`, KAN-917), since at the 320px list
