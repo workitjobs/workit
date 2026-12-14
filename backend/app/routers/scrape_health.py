@@ -5,9 +5,9 @@ read from the worker's own tables (queries/scrape_health.py).
 GET /admin/scrape-health  ?days=1..90 (default 14)
     Kept in memory for 10 minutes per `days` (queries KEEP_SECONDS), so
     many opens cost one read; `read_at` says when it was read.
-    `last_import_at`: the newest job posting write, the trace of the
-    scheduled feed import (scrape.yml), which the worker has not replaced
-    yet.
+    `last_import_at`: the newest job posting write, the trace of
+    scrape.yml's last write: the feed import, or the worker's cycle once
+    the SCRAPER variable says `worker` (KAN-1066).
     `boards`: enabled boards now, how many are failing (a failed read since
     their last good one), resting (rest_until ahead) and stale (unread for
     2 days or never read), and the backlog: tasks

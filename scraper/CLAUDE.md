@@ -21,9 +21,21 @@ full run takes about 10 minutes. `--offline` re-renders in seconds from
 `jobs.json` with no network, but finds no new facts (see Card facts).
 
 **The backend installs this package as `workit-scraper`** (`backend/pyproject.toml`,
-`[tool.uv.sources]`), so `app/scraper/worker.py` calls provider readers through
-`asyncio.to_thread`. The scraper stays stdlib-only; the backend uses it as a
+`[tool.uv.sources]`), so `app/scraper/worker.py` calls provider readers in
+threads. The scraper stays stdlib-only; the backend uses it as a
 library. A change to a provider's reader signature would break the worker.
+**The worker builds rows with `store.carry`, `shortlist.pick` and
+`feed.row`** (`backend/app/scraper/rows.py`, KAN-1066), closes with
+`feed.REASONS`' names, groups a Workday requisition by `Page.requisition`
+as `shortlist._requisition` does, gives each lane `Provider.budget_s`,
+reports `fetch.slowed()`, and reads logos
+through `logos.fetch` and `logos.check_addresses` with its own `Robots`
+(their `robots` argument), so a change to those signatures, or to what
+`Job.to_row` writes, is a change to the worker too. It installs a copy:
+`cache-keys` rebuild it after an edit, `package-data` ships the package's
+JSON files, and `checked_websites.csv`, outside the package, is read from
+the repo (`logos.load_checked`; the copy's `CHECKED_WEBSITES` starts
+empty). A data file the package reads goes inside `workit_scraper/`.
 
 ## How it fits together
 
@@ -457,6 +469,17 @@ including `build_boards.py`'s fetches from GitHub.
   success after the hold starts the next one at a second again. The request
   that got it is retried once, after the hold. A 5xx holds no one: it is one
   server failing, not a host asking us to slow down.
+- **After its first 429 a host stays slow for the rest of the run**
+  (`fetch._slow_down`, `_space`, KAN-1066): its requests go one at a time,
+  `SLOW_GAP_FIRST` (1 second) apart, the gap doubling with each later hold to
+  `SLOW_GAP_LONGEST` (4 seconds), whichever thread sends them; a success
+  never speeds it up again, and the next run starts at full speed. Before,
+  the end of each hold let every request that waited go at once at full
+  speed (0.1 seconds apart), which met the next 429 and stopped again: one
+  scheduled run held Workday 95 times and failed 25 of its boards on a 429.
+  `fetch.slowed()` names each slowed host and its gap, for a run's summary.
+  This is pacing, not a way around a block: the slow pace asks less of the
+  host, never more.
 - `web.get` (and `web.post`, for Workday) refuses a cross-origin redirect:
   robots.txt was checked for the origin we asked for.
 
@@ -712,9 +735,9 @@ catalog entries are not retroactively verified by the new process.
 ## `feed.json` is the backend's only view of us
 
 Every run, `--offline` included, writes `feed.json` from the same roles as the
-page. The backend's `app/scripts/import_jobs.py` loads it into `job_postings`;
-the backend imports none of this package. So **`feed.row()` is the whole
-contract**: its fields match `backend/app/schemas/jobs.py`, a field is added in
+page. The backend's `app/scripts/import_jobs.py` loads it into `job_postings`,
+and the backend's worker calls `feed.row()` itself (KAN-1066). So
+**`feed.row()` is the whole contract**: its fields match `backend/app/schemas/jobs.py`, a field is added in
 both or neither, and a new column needs its migration.
 
 `description` has a format too: the kept sections under `sections.KEPT`'s
