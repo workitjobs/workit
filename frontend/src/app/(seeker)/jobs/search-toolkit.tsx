@@ -1,16 +1,17 @@
 "use client";
 
-import { BellRingingIcon, LinkSimpleIcon } from "@phosphor-icons/react/ssr";
+import { BellRingingIcon, LinkSimpleIcon, ToolboxIcon } from "@phosphor-icons/react/ssr";
 import { formatDistanceToNowStrict } from "date-fns";
 import Link from "next/link";
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 
 import { CompanyLogo } from "@/components/company-logo";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/shadcn/popover";
 import { ArrowRightIcon, BellIcon, PlusIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
 import { SectionHeading } from "@/components/ui/section-heading";
+import { cn } from "@/lib/cn";
 
 import { readViewed, readViewedOnServer, subscribeViewed } from "./recently-viewed";
 
@@ -18,11 +19,12 @@ import { readViewed, readViewedOnServer, subscribeViewed } from "./recently-view
  * THE SEARCH TOOLKIT, A DRAFT (2026-12-14, the user's pick of five groups):
  * a column beside the Card View's cards with the three moves of a search,
  * bring a job in (a pasted link), run a search again (saved searches, with
- * alerts) and go back to a job (Recently Viewed). It shows only where it
- * fits beside a full 944px card, from 83rem of main (the feed's 1008px, the
- * column's 288px and a 32px gutter after it), so it never narrows a card,
- * which is why the right column of 2026-11-09 was taken out
- * (docs/auto_apply_in_jobs.md). The split view has no column.
+ * alerts) and go back to a job (Recently Viewed). It stands at the page's
+ * right edge in both views, from a 1280px window up (`SHOWN`), and the cards,
+ * the list and the job narrow to make its room (the user's call: "Try to
+ * always have the column"). Below that a Tools button in the top row opens
+ * the same tools. The right column of 2026-11-09 was taken out because it
+ * narrowed the cards (docs/auto_apply_in_jobs.md); this one does on purpose.
  *
  * What is real here: Recently Viewed, kept in this browser
  * (./recently-viewed.ts). What is not: the paste box reads no link, and
@@ -62,22 +64,99 @@ const SAMPLES: SavedSearch[] = [
   },
 ];
 
-export function SearchToolkit() {
+type Placement = "cards" | "split";
+
+/** The column shows from 74rem of <main> (1184px, a 1280px window), in
+ *  both views: the split view's panel then has 832px for the list's
+ *  narrowest (320px) and a job of 512px, and the Card View's card is 840px.
+ *  Its panels are 256px: at 288px a 1512px window left the list 422px, 21px
+ *  short of the width where a list card keeps its grey score box.
+ *  Narrower, the job's pane fell under 480px and the column hides for the
+ *  Tools button. jobs-rail.tsx narrows the list at the same width, and
+ *  list-views.tsx lets the cards grow; change the three together. */
+const COLUMN: Record<Placement, string> = {
+  cards: "sticky top-0 self-start py-6",
+  // Level with the split header's search, 16px under the bar.
+  split: "overflow-y-auto pt-4 pb-6",
+};
+
+export function SearchToolkit({ placement }: { placement: Placement }) {
   return (
     <aside
       aria-label="Search Tools"
-      className="sticky top-0 hidden w-80 shrink-0 self-start py-6 pr-8 @min-[83rem]/main:block"
+      className={cn("hidden w-72 shrink-0 pr-8 @min-[74rem]/main:block", COLUMN[placement])}
     >
       <div className="flex flex-col gap-4">
-        <PasteLink />
-        <SavedSearches />
-        <RecentlyViewed />
+        <ToolPanels framed />
       </div>
     </aside>
   );
 }
 
-function PasteLink() {
+/** The column's tools behind one round button in the top row, beside the
+ *  view switch, where the column does not fit: the All Filters button's look
+ *  (ui/filter-actions.tsx), opening a popover with the three tools under one
+ *  edge, divided by rules, as the bell's list is. */
+export function SearchToolsButton() {
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <IconButton
+            label="Search Tools"
+            variant="soft"
+            className="size-9 shrink-0 @min-[74rem]/main:hidden"
+          >
+            <ToolboxIcon className="size-4" />
+          </IconButton>
+        }
+      />
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        className="max-h-[min(40rem,var(--available-height))] w-80 gap-0 overflow-y-auto p-0"
+      >
+        <div className="divide-border-subtle flex flex-col divide-y">
+          <ToolPanels framed={false} />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ToolPanels({ framed }: { framed: boolean }) {
+  return (
+    <>
+      <PasteLink framed={framed} />
+      <SavedSearches framed={framed} />
+      <RecentlyViewed framed={framed} />
+    </>
+  );
+}
+
+/** A tool's box: a card in the column, a plain stretch of the popover. */
+function ToolSection({
+  framed,
+  labelledBy,
+  children,
+}: {
+  framed: boolean;
+  labelledBy: string;
+  children: ReactNode;
+}) {
+  return framed ? (
+    <Card as="section" aria-labelledby={labelledBy}>
+      {children}
+    </Card>
+  ) : (
+    <section aria-labelledby={labelledBy} className="p-4">
+      {children}
+    </section>
+  );
+}
+
+function PasteLink({ framed }: { framed: boolean }) {
+  const id = useId();
   const [link, setLink] = useState("");
   const [sent, setSent] = useState(false);
   const valid = /^https?:\/\/\S+\.\S+/.test(link.trim());
@@ -88,15 +167,15 @@ function PasteLink() {
   }
 
   return (
-    <Card as="section" aria-labelledby="paste-job">
-      <SectionHeading id="paste-job">Add a Job by Link</SectionHeading>
+    <ToolSection framed={framed} labelledBy={id}>
+      <SectionHeading id={id}>Add a Job by Link</SectionHeading>
       <p className="text-note text-ink-meta mt-1">
         Found a job somewhere else? Paste its link to save it and see your match.
       </p>
       {/* The page's search pill (ui/search-field.tsx), with its glyph a link
           and a round submit at its end, filled once the text is a link. */}
       <form onSubmit={submit} className="group/paste relative mt-3">
-        <label htmlFor="paste-job-link" className="sr-only">
+        <label htmlFor={`${id}-link`} className="sr-only">
           Job Link
         </label>
         <LinkSimpleIcon
@@ -104,7 +183,7 @@ function PasteLink() {
           className="text-ink-meta group-focus-within/paste:text-ink pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 transition-colors duration-150"
         />
         <input
-          id="paste-job-link"
+          id={`${id}-link`}
           type="url"
           inputMode="url"
           autoComplete="off"
@@ -130,11 +209,12 @@ function PasteLink() {
           Draft: adding a job from a link isn&rsquo;t built yet.
         </p>
       )}
-    </Card>
+    </ToolSection>
   );
 }
 
-function SavedSearches() {
+function SavedSearches({ framed }: { framed: boolean }) {
+  const id = useId();
   const [searches, setSearches] = useState(SAMPLES);
 
   function saveCurrent() {
@@ -159,13 +239,15 @@ function SavedSearches() {
   }
 
   return (
-    <Card as="section" aria-labelledby="saved-searches">
+    <ToolSection framed={framed} labelledBy={id}>
       <SectionHeading
-        id="saved-searches"
+        id={id}
         action={
-          <Button variant="section" size="section" onClick={saveCurrent}>
-            <PlusIcon /> Save Search
-          </Button>
+          // The Experiences headings' plus (bank-screen.tsx): in the 256px
+          // column the words "Save Search" pushed the title to two lines.
+          <IconButton place="heading" label="Save This Search" onClick={saveCurrent}>
+            <PlusIcon aria-hidden />
+          </IconButton>
         }
       >
         Saved Searches
@@ -208,16 +290,17 @@ function SavedSearches() {
           </li>
         ))}
       </ul>
-    </Card>
+    </ToolSection>
   );
 }
 
-function RecentlyViewed() {
+function RecentlyViewed({ framed }: { framed: boolean }) {
+  const id = useId();
   const jobs = useSyncExternalStore(subscribeViewed, readViewed, readViewedOnServer);
 
   return (
-    <Card as="section" aria-labelledby="recently-viewed">
-      <SectionHeading id="recently-viewed">Recently Viewed</SectionHeading>
+    <ToolSection framed={framed} labelledBy={id}>
+      <SectionHeading id={id}>Recently Viewed</SectionHeading>
       {jobs.length === 0 ? (
         <p className="text-note text-ink-meta mt-1">
           Jobs you open show up here, so you can find them again.
@@ -249,6 +332,6 @@ function RecentlyViewed() {
           ))}
         </ul>
       )}
-    </Card>
+    </ToolSection>
   );
 }

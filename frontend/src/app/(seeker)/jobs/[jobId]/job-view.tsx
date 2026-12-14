@@ -297,39 +297,40 @@ export function JobViewHeader({
  *  own size and the page under it holds still. */
 export function JobHeaderSkeleton() {
   return (
-    <div
-      aria-hidden="true"
-      className="@container flex flex-col gap-4 @xl:flex-row @xl:items-stretch @xl:gap-6"
-    >
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <Skeleton className="rounded-control size-10 shrink-0" />
-            <Skeleton className="h-4 w-48" />
-          </div>
-          {/* The title's 32px lines: two below 448px of card, where nearly
+    // Its own container, as JobDetailHeader's (job-detail-header.tsx), so the
+    // row and the tile's width read one width.
+    <div aria-hidden="true" className="@container">
+      <div className="@container flex flex-col gap-4 @xl:flex-row @xl:items-stretch @xl:gap-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <div>
+            <div className="flex items-center gap-3">
+              <Skeleton className="rounded-control size-10 shrink-0" />
+              <Skeleton className="h-4 w-48" />
+            </div>
+            {/* The title's 32px lines: two below 448px of card, where nearly
               every title wraps, one above. */}
-          <div className="mt-2 flex h-8 items-center">
-            <Skeleton className="h-6 w-3/4" />
+            <div className="mt-2 flex h-8 items-center">
+              <Skeleton className="h-6 w-3/4" />
+            </div>
+            <div className="flex h-8 items-center @md:hidden">
+              <Skeleton className="h-6 w-1/2" />
+            </div>
           </div>
-          <div className="flex h-8 items-center @md:hidden">
-            <Skeleton className="h-6 w-1/2" />
+          <div className="border-border-subtle grid grid-cols-2 gap-x-4 gap-y-2.5 border-t pt-4 @md:grid-cols-3">
+            {Array.from({ length: 6 }, (_, i) => (
+              <Skeleton key={i} className="h-5 w-4/5" />
+            ))}
           </div>
         </div>
-        <div className="border-border-subtle grid grid-cols-2 gap-x-4 gap-y-2.5 border-t pt-4 @md:grid-cols-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-5 w-4/5" />
-          ))}
-        </div>
-      </div>
-      {/* The match tile as MatchRail draws it in the panel: 240px beside the
+        {/* The match tile as MatchRail draws it in the panel: 240px beside the
           header from @xl, at least its height with two reasons (194px; 218px
           with three), and below @xl a row under the facts, its 48px ring
           beside the tier and two reasons (about 88px, worked out from its
           parts, not measured). Stretched to the text alone, it was 163px,
           and the tabs dropped 30 to 55px as the page landed; hidden below
           @xl, the row pushed them down as it landed (2026-12-14). */}
-      <Skeleton className="rounded-card h-22 shrink-0 @xl:h-auto @xl:min-h-48.5 @xl:w-60" />
+        <Skeleton className="rounded-card h-22 shrink-0 @xl:h-auto @xl:min-h-48.5 @xl:w-60" />
+      </div>
     </div>
   );
 }

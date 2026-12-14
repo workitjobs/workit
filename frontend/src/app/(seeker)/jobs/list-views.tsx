@@ -80,11 +80,12 @@ export function JobsListFrame({
     // far apart (2026-11-09). It starts at the page's left edge, under the
     // top bar's title (KAN-1069): centred, it stood far right of the title
     // on a wide screen or a laptop zoomed out. The Search toolkit (a draft,
-    // ./search-toolkit.tsx) stands beside it where a full card still fits.
+    // ./search-toolkit.tsx) stands beside it from a 1280px window, and the
+    // cards grow into the room between.
     <div className="flex w-full flex-1">
       <div
         className={cn(
-          "max-w-feed w-full min-w-0 flex-1 py-6 @min-[83rem]/main:max-w-none",
+          "max-w-feed w-full min-w-0 flex-1 py-6 @min-[74rem]/main:max-w-none",
           SEEKER_GUTTER,
         )}
       >
@@ -106,7 +107,7 @@ export function JobsListFrame({
           <PendingFeed>{children}</PendingFeed>
         </FeedTransition>
       </div>
-      <SearchToolkit />
+      <SearchToolkit placement="cards" />
     </div>
   );
 }

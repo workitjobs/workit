@@ -175,15 +175,24 @@ export function JobDetailHeader({
   // company line to the facts, and stretches to its height (2026-11-10):
   // beside the facts alone, a 200px rail left a 150px hole under two rows
   // of facts.
+  //
+  // Its own wrapper is the container its row reads, so the header turns to a
+  // row at 576px of its own width, as the rail inside it takes its 240px
+  // column shape (MatchRail reads the header). The row read the nearest
+  // container above, the page's main, so in a pane under 576px (the split
+  // view beside the Search toolkit, 2026-12-14) the rail stood beside the
+  // facts in its narrow shape, a wide row with the ring at its left.
   if (inPanel) {
     return (
-      <header className="@container flex flex-col gap-4 @xl:flex-row @xl:items-stretch @xl:gap-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
-          {top}
-          <div className="border-border-subtle border-t pt-4">{facts}</div>
-        </div>
-        {rail}
-      </header>
+      <div className="@container">
+        <header className="@container flex flex-col gap-4 @xl:flex-row @xl:items-stretch @xl:gap-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            {top}
+            <div className="border-border-subtle border-t pt-4">{facts}</div>
+          </div>
+          {rail}
+        </header>
+      </div>
     );
   }
 

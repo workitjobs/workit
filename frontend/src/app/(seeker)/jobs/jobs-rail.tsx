@@ -42,6 +42,7 @@ import { isFresh, readShownList, rememberList, subscribe, type ShownList } from 
 import { StillLoading } from "./still-loading";
 import type { JobsView } from "./view";
 import { useJobsView } from "./view-store";
+import { SearchToolkit } from "./search-toolkit";
 
 /** A job posting's own page, /jobs/<id>; not its Tailor page under it. */
 const JOB_PAGE = /^\/jobs\/([^/]+)$/;
@@ -128,7 +129,7 @@ export function JobsRailFrame({ view, children }: { view: JobsView; children: Re
       <div
         data-split={split || undefined}
         className={cn(
-          "flex flex-1 flex-col",
+          "flex flex-1",
           split && "@4xl/main:h-[calc(100svh-4rem)] @4xl/main:flex-none @4xl/main:overflow-hidden",
           // The whole width beside the rail, as every seeker page takes, so
           // the panel's edges are the bar's title and account (KAN-1069). It
@@ -137,79 +138,84 @@ export function JobsRailFrame({ view, children }: { view: JobsView; children: Re
           // only grew empty space beside the job's column.
         )}
       >
-        {split && (
-          <FeedHeader
-            flush
-            top={
-              words ? (
-                <SearchTopRow
-                  view={view}
-                  query={onList ? undefined : words}
-                  count={
-                    searched ? <ResultCount count={searched.count} /> : <ResultCountSkeleton />
-                  }
-                />
-              ) : (
-                <JobsTopRow view={view} />
-              )
-            }
-            below={
-              searched?.facts && (
-                <SearchFacts facts={searched.facts} filters={filters} className="mt-3" />
-              )
-            }
-            className={cn("@4xl/main:shrink-0", !onList && "hidden @4xl/main:block")}
-          >
-            <JobFilters
-              locations={options.locations}
-              facets={options.facets}
-              filters={filters}
-              sort={words ? undefined : sort}
-              list={
-                onList
-                  ? undefined
-                  : words
-                    ? { path: "/search", query: list?.query ?? "" }
-                    : { path: "/jobs", query: sortHref(sort, filters).slice("/jobs".length) }
+        {/* The header and the panel, with the Search toolkit (a draft,
+            ./search-toolkit.tsx) beside them where it fits. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {split && (
+            <FeedHeader
+              flush
+              top={
+                words ? (
+                  <SearchTopRow
+                    view={view}
+                    query={onList ? undefined : words}
+                    count={
+                      searched ? <ResultCount count={searched.count} /> : <ResultCountSkeleton />
+                    }
+                  />
+                ) : (
+                  <JobsTopRow view={view} />
+                )
               }
-            />
-          </FeedHeader>
-        )}
-        {/* The split view from @4xl/main is one rounded panel, in the page's
+              below={
+                searched?.facts && (
+                  <SearchFacts facts={searched.facts} filters={filters} className="mt-3" />
+                )
+              }
+              className={cn("@4xl/main:shrink-0", !onList && "hidden @4xl/main:block")}
+            >
+              <JobFilters
+                locations={options.locations}
+                facets={options.facets}
+                filters={filters}
+                sort={words ? undefined : sort}
+                list={
+                  onList
+                    ? undefined
+                    : words
+                      ? { path: "/search", query: list?.query ?? "" }
+                      : { path: "/jobs", query: sortHref(sort, filters).slice("/jobs".length) }
+                }
+              />
+            </FeedHeader>
+          )}
+          {/* The split view from @4xl/main is one rounded panel, in the page's
             gutters, after Simplify's: the list and the job share its edge, and
             nothing but the panel divides the filters from them. It runs off the
             foot of the window, open, so the two columns get every pixel. */}
-        <PendingFeed
-          className={cn(
-            "flex min-h-0 flex-1 flex-col @4xl/main:flex-row",
-            split &&
-              "@4xl/main:bg-panel @4xl/main:border-border-surface @4xl/main:rounded-t-card @4xl/main:mx-6 @4xl/main:overflow-hidden @4xl/main:border @4xl/main:border-b-0 lg:@4xl/main:mx-8",
-          )}
-        >
-          <JobsRail
-            list={list}
-            currentId={jobId ? decodeURIComponent(jobId) : undefined}
-            split={split}
-            onList={onList}
-            wanted={wanted}
-            scoring={wanted != null && !words && sort === "match"}
-          />
-          <div
-            ref={pane}
-            data-job-scroller={split || undefined}
-            // `relative` so an absolute child is placed in the pane and
-            // scrolls with it. Without it a screen-reader-only label in the
-            // description, "(opens in a new tab)", was placed against
-            // <main>, past the frame's overflow-hidden, and the whole page
-            // scrolled into blank space below the split view (2026-11-09).
+          <PendingFeed
             className={cn(
-              "relative flex min-w-0 flex-1 flex-col",
-              split && "@4xl/main:min-h-0 @4xl/main:overflow-y-auto @4xl/main:overscroll-none",
+              "flex min-h-0 flex-1 flex-col @4xl/main:flex-row",
+              split &&
+                "@4xl/main:bg-panel @4xl/main:border-border-surface @4xl/main:rounded-t-card @4xl/main:mx-6 @4xl/main:overflow-hidden @4xl/main:border @4xl/main:border-b-0 lg:@4xl/main:mx-8",
             )}
           >
-            {children}
-          </div>
-        </PendingFeed>
+            <JobsRail
+              list={list}
+              currentId={jobId ? decodeURIComponent(jobId) : undefined}
+              split={split}
+              onList={onList}
+              wanted={wanted}
+              scoring={wanted != null && !words && sort === "match"}
+            />
+            <div
+              ref={pane}
+              data-job-scroller={split || undefined}
+              // `relative` so an absolute child is placed in the pane and
+              // scrolls with it. Without it a screen-reader-only label in the
+              // description, "(opens in a new tab)", was placed against
+              // <main>, past the frame's overflow-hidden, and the whole page
+              // scrolled into blank space below the split view (2026-11-09).
+              className={cn(
+                "relative flex min-w-0 flex-1 flex-col",
+                split && "@4xl/main:min-h-0 @4xl/main:overflow-y-auto @4xl/main:overscroll-none",
+              )}
+            >
+              {children}
+            </div>
+          </PendingFeed>
+        </div>
+        <SearchToolkit placement="split" />
       </div>
     </FeedTransition>
   );
@@ -370,6 +376,13 @@ function JobsRail({
         // At 30cqw up to 26rem the pane kept a strip of empty space beside
         // the job's column, and the cards were narrower than they needed be.
         "shrink-0 flex-col @4xl/main:w-[clamp(20rem,calc(100%_-_48rem),34rem)]",
+        // Beside the Search toolkit (a draft, ./search-toolkit.tsx), which
+        // shows from 74rem of main: the job keeps 38.5rem (616px, so its
+        // header is 576px, where the 240px match tile stands beside the
+        // facts), and the list takes the rest, 320px to 544px. On a 1512px
+        // window the list is then 446px, its cards 419px, past the 416px
+        // where a card keeps its grey score box.
+        "@min-[74rem]/main:w-[clamp(20rem,calc(100%_-_38.5rem),34rem)]",
         // Beside a job with no panel, the list's edge runs its whole height.
         // In the split view's panel it is the scroller's (below), so it starts
         // under the heading's rule.
