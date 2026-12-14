@@ -95,20 +95,13 @@ export function CompactJobCard({
       )}
     >
       {/* The grid inside the card, since a container's own classes cannot
-          ask its width.
-          ONE HEIGHT IN THE SPLIT VIEW'S PANEL (2026-12-14, the user's catch):
-          the score's tile stretches down the card, so cards of four heights
-          (a one- or two-line title, with or without pay) drew tiles of four
-          sizes, 90 to 116px. Where the tile shows, every card keeps the room
-          of the tallest: 9rem, the padding (1.75) plus two title lines
-          (2.75), the company (1.125), the place line (1.5) and the foot
-          (1.875, the pay tag's 1.25 under its margin). The title still stops
-          at two lines. The spare room is the last row's (`1fr`), above the
-          foot, so the title and the company stay together and the foot sits
-          level with the tile's. In the list alone, below @4xl/main, most
-          titles fit one line, so the room would be empty there; under 26rem
-          the ring does not stretch. */}
-      <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] grid-rows-[auto_auto_auto_1fr] gap-x-3 px-4 py-3.5 @max-[26rem]/card:grid-cols-[2.5rem_minmax(0,1fr)_auto] @4xl/main:@min-[26rem]/card:min-h-36">
+          ask its width. Each card takes its own height and the score's tile
+          keeps one size (2026-12-14, the user's call): stretched down the
+          card, the tile drew four sizes, 90 to 116px, which showed every
+          difference in height; holding every card at the tallest's height
+          instead made a list of one-line titles 22px a card taller, most of
+          it empty. */}
+      <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] gap-x-3 px-4 py-3.5 @max-[26rem]/card:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
         <CompanyLogo
           name={job.company}
           src={jobLogo(job)}
@@ -152,9 +145,9 @@ export function CompactJobCard({
             {meta}
           </p>
         )}
-        {/* The foot is the last row's, at its end, and always the pay tag's
-            height (1.25rem), so a card without pay is no shorter. */}
-        <div className="text-label col-start-2 col-end-4 row-start-4 mt-2.5 flex min-h-5 min-w-0 items-center gap-2 self-end">
+        {/* The foot is the fourth row, always the pay tag's height
+            (1.25rem), so a card without pay is no shorter. */}
+        <div className="text-label col-start-2 col-end-4 row-start-4 mt-2.5 flex min-h-5 min-w-0 items-center gap-2">
           {/* The pay is a tag (2026-12-13, the user's pick of four drawn
               on this list): as plain 13px ink it was the company line's
               twin and read as a stray footer. A fact about the job, so the
@@ -179,13 +172,15 @@ export function CompactJobCard({
           )}
         </div>
         {/* The score in its own column, a small tile as on the large card,
-          down the card's whole height; on a narrow card its ring alone,
-          under Save. */}
+          one size on every card at the card's top: 5.875rem, the four rows
+          of a card with a one-line title (22 + 18 + 24 + 30px), so there it
+          runs the card's whole height and on a two-line card it stops 22px
+          short. On a narrow card its ring alone, under Save. */}
         {job.match != null && (
           <>
             <MatchScoreTile
               score={job.match}
-              className="col-start-4 row-span-4 row-start-1 ml-1 w-[5.5rem] self-stretch @max-[26rem]/card:hidden"
+              className="col-start-4 row-span-4 row-start-1 ml-1 h-23.5 w-[5.5rem] self-start @max-[26rem]/card:hidden"
             />
             <MatchScoreRing
               score={job.match}
