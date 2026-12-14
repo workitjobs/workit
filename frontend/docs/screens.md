@@ -33,6 +33,25 @@ transition (`ClearFeedFilters` in jobs/filters.tsx). A
 blank panel between; do not bring it back. Load More pages whichever order drew the list (`FeedList`'s
 `source`).
 
+**The Search toolkit is a draft, in review** (2026-12-14,
+`jobs/search-toolkit.tsx`): a column at the page's right edge, in the Cards
+view and the split view, with Add a Job by Link, Saved Searches and Recently
+Viewed. It shows from 74rem of main (a 1280px window); below that a Tools
+button beside the view switch opens the same three in a popover. The cards,
+the split view's list and the job narrow to make its room: the job keeps
+38.5rem (its header 576px, where the 240px match tile stands beside the
+facts) and the list takes the rest, 320px to 544px. Its panels are 256px:
+at 288px a 1512px window left the list 21px short of the width where a list
+card keeps its grey score box. **Only Recently Viewed is real** (the last
+five jobs opened, kept in the browser, `jobs/recently-viewed.ts`; the job
+the split view opens by itself is not recorded). The paste box reads no
+link and the saved searches are samples with made-up counts, so **it must
+not merge until both read real data** (KAN-996 is the paste link's ticket).
+**A job's header reads its own width** (`JobDetailHeader` in a panel): its
+row switch read the page's main while the match tile inside read the
+header, so in a pane under 576px the tile stood beside the facts in its
+narrow shape, a wide row with the ring at its left.
+
 **A saved or applied job is not on the Jobs page** (KAN-217): it is on the
 Tracker. The API leaves out every tracked stage (`GET /jobs`,
 `/search`'s and Best Match's reads), and the browser drops a job the moment
