@@ -172,6 +172,11 @@ jobs:
           # so does a PR's run, which is the PR's code.
           RECORD_AI_CALLS: ${{ github.event_name != 'pull_request' && 'true' || 'false' }}
           DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '--dry-run' || '' }}
+          # A PR run starts from an empty store (the runner's cache is the
+          # team computer's, which a Linux runner cannot read), so its feed
+          # is partial and the import's guard refuses it. Its import is a
+          # dry run that rolls back, so it may pass the guard (.github/CLAUDE.md).
+          MASS_CLOSE: ${{ github.event_name == 'pull_request' && '--allow-mass-close' || '' }}
           FULL: ${{ inputs.full && '--full' || '' }}
           BACKFILL: ${{ inputs.backfill && 'true' || '' }}
         run: |
@@ -198,7 +203,7 @@ jobs:
           else
             # import_jobs retries its own transaction when the connection
             # drops, and never the keyword pass after it (paid Scout calls).
-            uv run python -m app.scripts.import_jobs ../scraper/feed.json ${DRY_RUN:+"$DRY_RUN"}
+            uv run python -m app.scripts.import_jobs ../scraper/feed.json ${DRY_RUN:+"$DRY_RUN"} ${MASS_CLOSE:+"$MASS_CLOSE"}
           fi
 
       # Named as the scrape's artifact and holding its metrics.json, which the

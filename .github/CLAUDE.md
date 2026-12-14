@@ -519,7 +519,15 @@ API at exact times (`scraper/docs/coverage.md`, "Later").
 team computer with Ollama, picked by its `workit-scraper` label; PR runs
 stay on `ubuntu-latest`, since the repo is public and a PR run executes the
 PR's code. With no such runner online, a scheduled run waits in the queue
-and none runs. The job runs bash on both (a Windows runner needs Git for
+and none runs. **A PR run starts from an empty store and passes
+`--allow-mass-close`**: the store's cache is written by the Windows
+computer, and a Linux runner cannot restore it (`enableCrossOsArchive` is
+off), so a PR run reads every board from scratch, runs out of time with
+about a third left, and its feed would close half the live jobs. The
+import's guard refused it ("This feed would close 21561 of 39365", PR 853,
+2026-12-14), so a PR run of the old way failed for that alone. A PR
+run's import is a dry run, which rolls back, so passing the guard there
+writes nothing; scheduled and manual runs keep the guard. The job runs bash on both (a Windows runner needs Git for
 Windows' bash on its PATH) and calls `python`, not `python3`, which Windows
 lacks. A Windows runner also needs the machine's PowerShell policy at
 `RemoteSigned`: Windows' default blocks `setup-python`'s installer script,
