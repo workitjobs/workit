@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { cn } from "@/lib/cn";
 
+import { SEEKER_GUTTER } from "../(seeker)/gutter";
 import { HelpTip } from "./help-tip";
 import { type AdminSection, SECTION_TARGET } from "./pages";
 
@@ -73,5 +74,6 @@ export const TH = "text-label text-ink-meta px-5 py-3";
 /** A table body cell in an admin card. */
 export const TD = "px-5 py-3";
 
-/** The admin pages' frame: WorkIt's page width and gutters, 24px under the top. */
-export const ADMIN_FRAME = "max-w-dashboard mx-auto w-full px-4 py-6 sm:px-6 lg:px-8";
+/** The admin pages' frame: WorkIt's page width and the seeker's gutter, 24px
+ *  under the top. */
+export const ADMIN_FRAME = cn("max-w-dashboard mx-auto w-full py-6", SEEKER_GUTTER);

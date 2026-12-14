@@ -26,7 +26,10 @@ website's rail and top bar): the rail (`app-sidebar.tsx` on shadcn's
 `sidebar.tsx`, with `sheet.tsx`, `separator.tsx`, `use-mobile.ts` and
 `hover-sidebar.tsx`), `shell.tsx` (the rail's rows, `seekerRail`; the bar,
 `TopBar`, `BAR_TITLE` and `BAR_ICON`; the account chip; `RailCount`; the
-frame's classes), the bell (`notifications-menu.tsx`,
+frame's classes), the page's gutter (`gutter.ts`, `PAGE_GUTTER`: the bar
+takes the gutter every website page takes, so its title and account line
+up with the page's edges, KAN-1069; the website reads it as
+`SEEKER_GUTTER`), the bell (`notifications-menu.tsx`,
 `notifications-bell.tsx`, `notification-items.ts`, `notification-groups.ts`,
 on `popover.tsx` and `badge.tsx`), the account menu (`account-menu.tsx`,
 with `avatar.tsx` and `logo.tsx`) and Home's title, the greeting

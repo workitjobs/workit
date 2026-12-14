@@ -130,11 +130,14 @@ export function AccountMenu({
          * wide block that opens a menu, so from lg, where the name and email
          * show, it fills as a pill on hover to read as a control rather than
          * a label. Below lg it is the photo alone, like the company bar's
-         * avatar. */
+         * avatar. The pill's right padding hangs into the bar's gutter
+         * (lg:-mr-4), so at rest the name and email end at the page's right
+         * edge, as the title starts at its left (KAN-1069); only the hover
+         * fill reaches past it. */
         className={cn(
           "focus-visible:ring-brand-ring flex cursor-pointer items-center rounded-full focus-visible:ring-2 focus-visible:outline-none",
           children &&
-            "lg:hover:bg-hover min-w-0 gap-3 text-left transition-colors lg:py-1 lg:pr-4 lg:pl-1",
+            "lg:hover:bg-hover min-w-0 gap-3 text-left transition-colors lg:-mr-4 lg:py-1 lg:pr-4 lg:pl-1",
         )}
       >
         {children ??
