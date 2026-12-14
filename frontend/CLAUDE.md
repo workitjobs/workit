@@ -2953,8 +2953,23 @@ selling line that says what the product does** and "See how", a
   About the Role among the bars stood out as the one finished thing on the
   page. Draw the title as `SectionHeadingSkeleton` (`ui/section-heading.tsx`)
   and name the section with `aria-label`. What stays real is what works or
-  stays the same while it waits: the top bar's title, Back, tabs, filters, the
-  Tailor steps, and a sentence that says what a long wait is doing.
+  stays the same while it waits: the top bar's title, Back, the tabs that head
+  a page (Documents'), filters, the Tailor steps, and a sentence that says
+  what a long wait is doing. **Tabs inside a panel that is loading are bars
+  with it** (2026-12-14, the user's catch): the job's Overview and Company,
+  live under a header of bars, read as the one finished thing on the page,
+  as About the Role had; the application page's tabs were a bar already.
+  **Every match tile loads as one bar of the tile's size** (the job header's,
+  the split view's list rows', the Cards view's), never a ring and lines
+  drawn inside it. **A skeleton follows its card in the same change**: the
+  Cards view's still drew six buttons and the white match rail of early
+  November a month after Save moved up and the rail became a grey tile, and
+  the list rows had no score tile, so the right column popped in as it
+  landed. Check a skeleton by holding the read (a short delay in the page's
+  loader, taken out after) and measuring each bar against what replaces it:
+  on 2026-12-14 the rows and the cards moved 0px, and the job's tile and
+  tabs 0px on a job with two match reasons (a tile with three is 24px
+  taller).
   **A page with child routes keeps its page and `loading.tsx` in a route
   group** (`resumes/(list)`, `auto-apply/(queue)`, the company's
   `jobs/(list)` and `jobs/[jobId]/(detail)`; KAN-561): a `loading.tsx` wraps

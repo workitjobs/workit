@@ -521,27 +521,52 @@ function listTitle({ source, query }: ShownList): string {
   return new URLSearchParams(query).get("q") ? "Search Results" : "Newest Jobs";
 }
 
+/**
+ * The list while it loads: six rows in the compact card's own grid
+ * (./compact-job-card.tsx), each line a bar at its line's height (the title,
+ * the company, the place, the age at the foot's right) and the score's tile
+ * down the right as one bar, its ring alone on a card under 26rem, as the
+ * card draws it. Inside the same white card below @4xl/main. Until
+ * 2026-12-14 a row was four stacked bars with no tile, so the list's right
+ * column popped in as it landed. The pay tag, Not Interested and Save have
+ * no bar: a pay shows on some rows only, and a 16px glyph as a bar reads as
+ * noise.
+ */
 function RailSkeleton({ split }: { split: boolean }) {
   return (
-    <ul
-      aria-hidden="true"
-      className={cn(
-        split
-          ? ["max-@4xl/main:divide-border-subtle max-@4xl/main:divide-y", SPLIT_LIST]
-          : "divide-border-subtle border-border-subtle divide-y border-y",
-      )}
-    >
-      {Array.from({ length: 6 }, (_, i) => (
-        <li key={i} className={cn("flex gap-3 px-3.5 py-4", split && SPLIT_ROW)}>
-          <Skeleton className="rounded-control size-10 shrink-0" />
-          <span className="flex flex-1 flex-col gap-2 pt-0.5">
-            <Skeleton className="h-3 w-2/5" />
-            <Skeleton className="h-3.5 w-4/5" />
-            <Skeleton className="h-3 w-3/5" />
-            <Skeleton className="h-3 w-1/2" />
-          </span>
-        </li>
-      ))}
-    </ul>
+    <Card padding="none" className="mx-4 overflow-hidden @4xl/main:contents">
+      <ul
+        aria-hidden="true"
+        className={cn(
+          split
+            ? ["max-@4xl/main:divide-border-subtle max-@4xl/main:divide-y", SPLIT_LIST]
+            : "divide-border-subtle border-border-subtle divide-y border-y",
+        )}
+      >
+        {Array.from({ length: 6 }, (_, i) => (
+          <li key={i} className={cn(split && SPLIT_ROW)}>
+            <div className="@container/card">
+              <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 px-4 py-3.5">
+                <Skeleton className="rounded-control row-span-2 size-10 self-start" />
+                <div className="flex h-5.5 items-center">
+                  <Skeleton className="h-4 w-4/5" />
+                </div>
+                <Skeleton className="rounded-card col-start-3 row-span-4 row-start-1 ml-1 w-[5.5rem] self-stretch @max-[26rem]/card:hidden" />
+                <Skeleton className="col-start-3 row-span-2 row-start-2 mt-1 hidden size-12 rounded-full @max-[26rem]/card:block" />
+                <div className="col-start-2 flex h-4.5 items-center">
+                  <Skeleton className="h-3 w-2/5" />
+                </div>
+                <div className="col-start-2 mt-1.5 flex h-4.5 items-center">
+                  <Skeleton className="h-3 w-3/5" />
+                </div>
+                <div className="col-start-2 mt-2.5 flex h-5 items-center justify-end">
+                  <Skeleton className="h-3 w-8" />
+                </div>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
