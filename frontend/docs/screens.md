@@ -289,7 +289,19 @@ the title, which is short of room at 1280px.
 Several places read as a count ("3 locations"), the whole list in the
 tooltip, so a long list never pushes the work style and type off the line.
 Each line is one line, cut short with a tooltip; the pay gives way before
-the age does. **Under 26rem of card the score is its ring alone** (KAN-917,
+the age does. **In the split view's panel every card is one height where its
+tile shows** (2026-12-14, the user's catch): the tile stretches down its card,
+so cards of four heights (a title of one or two lines, with or without pay,
+118 to 144px at a 517px card) drew tiles of four sizes, 90 to 116px. Each card
+keeps the room of the tallest (`min-h-36`, the sum is in the card's comment),
+the title still stops at two lines with the rest in its tooltip and the open
+job, and the spare room sits above the foot, so the title and company stay
+together and the foot lines up with the tile's foot. The foot is always the
+pay tag's height, so a card without pay is no shorter. A title cut at one line
+was turned down: 42 of 50 titles take two lines, and what sets near-identical
+roles apart ("(Dublin)", "Spring/Summer 2027") sits at the end. Below
+`@4xl/main` (the list alone) and under 26rem of card (the ring, which does
+not stretch) cards keep their own heights. **Under 26rem of card the score is its ring alone** (KAN-917,
 `MatchScoreRing`), under Save, with the company and place stopping beside it,
 and the title may take three lines: at a 1180px window the list sits at its
 320px floor, and beside the tile and Save a title had about 64px ("Business
