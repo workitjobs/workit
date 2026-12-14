@@ -96,11 +96,13 @@ export function CompactJobCard({
     >
       {/* The grid inside the card, since a container's own classes cannot
           ask its width. Each card takes its own height and the score's tile
-          keeps one size (2026-12-14, the user's call): stretched down the
-          card, the tile drew four sizes, 90 to 116px, which showed every
-          difference in height; holding every card at the tallest's height
-          instead made a list of one-line titles 22px a card taller, most of
-          it empty. */}
+          runs its whole height, so the tile's foot always sits level with the
+          age (2026-12-14, the user's call). The foot row is always the pay
+          tag's height, so cards and tiles come in two heights, by the title's
+          lines, where pay made four. Turned down the same day: every card at
+          the tallest's height (a list of one-line titles grew 22px a card,
+          most of it empty) and a tile of one size at the card's top (its foot
+          met the age on some cards and not on others). */}
       <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] gap-x-3 px-4 py-3.5 @max-[26rem]/card:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
         <CompanyLogo
           name={job.company}
@@ -172,15 +174,13 @@ export function CompactJobCard({
           )}
         </div>
         {/* The score in its own column, a small tile as on the large card,
-          one size on every card at the card's top: 5.875rem, the four rows
-          of a card with a one-line title (22 + 18 + 24 + 30px), so there it
-          runs the card's whole height and on a two-line card it stops 22px
-          short. On a narrow card its ring alone, under Save. */}
+          down the card's whole height, its foot level with the age; on a
+          narrow card its ring alone, under Save. */}
         {job.match != null && (
           <>
             <MatchScoreTile
               score={job.match}
-              className="col-start-4 row-span-4 row-start-1 ml-1 h-23.5 w-[5.5rem] self-start @max-[26rem]/card:hidden"
+              className="col-start-4 row-span-4 row-start-1 ml-1 w-[5.5rem] self-stretch @max-[26rem]/card:hidden"
             />
             <MatchScoreRing
               score={job.match}

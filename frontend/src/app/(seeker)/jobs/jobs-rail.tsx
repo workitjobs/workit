@@ -554,7 +554,7 @@ function RailSkeleton({ split }: { split: boolean }) {
                 <div className="flex h-5.5 items-center">
                   <Skeleton className="h-4 w-4/5" />
                 </div>
-                <Skeleton className="rounded-card col-start-3 row-span-4 row-start-1 ml-1 h-23.5 w-[5.5rem] self-start @max-[26rem]/card:hidden" />
+                <Skeleton className="rounded-card col-start-3 row-span-4 row-start-1 ml-1 w-[5.5rem] self-stretch @max-[26rem]/card:hidden" />
                 <Skeleton className="col-start-3 row-span-2 row-start-2 mt-1 hidden size-12 rounded-full @max-[26rem]/card:block" />
                 <div className="col-start-2 flex h-4.5 items-center">
                   <Skeleton className="h-3 w-2/5" />
