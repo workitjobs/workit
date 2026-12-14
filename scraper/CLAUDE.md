@@ -790,7 +790,10 @@ removes is never proposed again. It is the one part of this package that does
 not go through `polite.Robots`: Wikidata's robots.txt disallows `/w/` to
 crawlers, while Wikimedia's API etiquette welcomes a named script that asks
 one thing at a time and honours `maxlag`. It never runs inside the scrape.
-Read `docs/logos.md`, "Wikidata proposals", before changing a rule.
+Read `docs/logos.md`, "Wikidata proposals", before changing a rule. **Its
+merge of main settles a conflict in the review files row by row**
+(`merge_main`, KAN-1068): rows that teammates add to the CSV on main once
+stopped every run for four weeks (`../.github/CLAUDE.md`, Company websites).
 
 ## The page
 
