@@ -22,7 +22,11 @@ export async function AutoApplySection() {
       <SectionHeading as="h3" id="auto-apply">
         Auto Apply
       </SectionHeading>
-      <p className="text-body text-ink-meta">Choose what WorkIt Auto Apply writes for you.</p>
+      {/* It names the Mac app: on the website "Auto Apply" is also the queue the Chrome
+          extension fills, and the extension never reads this switch. */}
+      <p className="text-body text-ink-meta">
+        Choose what WorkIt Auto Apply, the Mac app, writes for you.
+      </p>
       <ul className="divide-border-subtle flex flex-col divide-y">
         <li className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
           <div className="min-w-0 flex-1">

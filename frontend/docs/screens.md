@@ -5468,7 +5468,11 @@ not it scrolls.
   Applying, which reads and saves this field through the same profile
   routes (`apply-agent/docs/apply-window.md`), so the two always show one
   choice. The Chrome extension does not read it: its written answers come
-  from the student's own Claude, which spends no Usage.
+  from the student's own Claude, which spends no Usage. So the section's
+  line names the Mac app ("Choose what WorkIt Auto Apply, the Mac app,
+  writes for you."): on the website, "Auto Apply" also names the queue the
+  extension fills, and a student who uses only the extension turned the
+  switch on and got no letters (the review of KAN-1075).
 
 The company side's `/company/settings` is still a placeholder.
 
