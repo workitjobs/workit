@@ -29,6 +29,10 @@ export type ApplicantProfile = {
   /** KAN-298: the Settings opt-in for the daily job-match digest (bell and
    *  email alike). Off until the student turns it on. */
   job_alerts_enabled: boolean;
+  /** KAN-1075: Settings' Optional Cover Letters. WorkIt Auto Apply writes a
+   *  letter where a form only offers one when this is on; a form that
+   *  requires one always gets one. Off until the student turns it on. */
+  optional_cover_letters: boolean;
 };
 
 export async function getProfile(): Promise<{

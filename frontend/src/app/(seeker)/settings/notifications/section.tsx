@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { getProfile } from "@/lib/profile-actions";
 
-import { JobAlertsSwitch } from "./job-alerts-switch";
+import { ProfileSwitch } from "../profile-switch";
 
 /** The alerts still waiting on their own feature, disabled and marked Coming
  *  Soon (KAN-326): nothing stores or sends them yet. New Matches is live
@@ -45,7 +45,14 @@ export async function NotificationsSection() {
               Email me when new job postings fit my job preferences.
             </p>
           </div>
-          <JobAlertsSwitch initialEnabled={profile?.job_alerts_enabled ?? false} />
+          {/* One flag gates both the bell and the daily email (KAN-298): to the
+              student the feature is one "alerts" idea, not two. */}
+          <ProfileSwitch
+            field="job_alerts_enabled"
+            initialEnabled={profile?.job_alerts_enabled ?? false}
+            labelledBy="new-matches-label"
+            describedBy="new-matches-line"
+          />
         </li>
         {COMING_SOON.map(({ key, title, line }) => (
           <li key={key} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">

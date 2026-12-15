@@ -185,6 +185,8 @@ a password or an SSN. WorkIt shows them on that application's page.</li>
 <li>Your answers to the questions the app asks you, kept with your WorkIt profile. An answer for one application's
 essay goes only into the AI calls that write its essays, and is not kept.</li>
 <li>The short answers its AI drafts for your Answer bank, marked for your review.</li>
+<li>Whether to write optional cover letters, when you change it in Settings. WorkIt's own Settings shows the same
+choice.</li>
 <li>One application's record and log, only when you press Send Report.</li>
 </ul></details></dd></div>
 <div><dt>AI: Groq and Google (Gemini)</dt><dd>The AI prompts, sent by WorkIt with WorkIt's own key. They hold the job
@@ -838,6 +840,29 @@ class Bridge:
             return {"safety": first_run.set_safety_level(level)}
         except ValueError as error:
             return {"error": str(error)}
+
+    def cover_letters(self) -> dict:
+        """Settings' Write optional cover letters (KAN-1075): the student's choice, kept on WorkIt, not in app.json, so
+        the website's Settings shows the same one (GET .../profile's `optional_cover_letters`). A Start reads it as
+        the Fill engine's cover_letter policy (GET /apply-app/profile). A call of its own, so a slow WorkIt never holds
+        back the rest of Settings. {on} or {error}."""
+        try:
+            profile = self._client.call("GET", f"/applicants/{self._client.applicant_id()}/profile")
+        except workit.WorkItError:
+            return {"error": "WorkIt didn't answer, so this setting can't show. Open Settings again in a moment."}
+        return {"on": profile.get("optional_cover_letters") is True}
+
+    def set_cover_letters(self, on: bool) -> dict:
+        """Write optional cover letters on or off, on WorkIt, as the website's Settings saves it (PATCH .../profile).
+        {on}, as WorkIt kept it, or {error}."""
+        if not isinstance(on, bool):
+            return {"error": "That setting can't be changed."}
+        try:
+            profile = self._client.call("PATCH", f"/applicants/{self._client.applicant_id()}/profile",
+                                        {"optional_cover_letters": on})
+        except workit.WorkItError:
+            return {"error": "WorkIt couldn't save that setting. Try again in a moment."}
+        return {"on": profile.get("optional_cover_letters") is True}
 
     # Terms and Privacy (the connect screen's and the student page's Settings), signed in or not.
 
