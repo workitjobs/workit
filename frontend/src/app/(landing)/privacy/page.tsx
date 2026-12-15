@@ -199,7 +199,8 @@ export default function PrivacyPage() {
           its questions and the answers the form sent (never a password or an SSN, but any
           self-identification answers it asked, such as gender or disability, are among them), which
           WorkIt shows on that application&apos;s page; your Auto Apply queue, as the Chrome
-          extension does; the searches and filters you use in Find jobs; and, only when you send a
+          extension does; the searches and filters you use in Find jobs; whether to write optional
+          cover letters, when you change it in the app&apos;s Settings; and, only when you send a
           report from the app&apos;s &ldquo;Report a problem&rdquo; form, what you write there and,
           if you choose to include them, one application&apos;s record and its step-by-step log,
           with your personal details hidden in the log. If you allow it, we may email you about your

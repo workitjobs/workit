@@ -263,7 +263,19 @@ docstring first.
   isn't kept goes back to what was. Add a setting there as a `Row` of a
   `Section`, and its value to `settings_state`. Its Job-site accounts
   section moved to Auto Apply's Job-Site Accounts tab on 2026-12-09
-  (`docs/sign-in.md`).
+  (`docs/sign-in.md`). **One row's value is on WorkIt, not in
+  `app.json`:** Write optional cover letters (KAN-1075), the website's
+  Settings' Optional Cover Letters, so the two show one choice. It has
+  calls of its own, `Bridge.cover_letters` and `set_cover_letters` (the
+  profile's GET and PATCH), never `settings_state`, which every page reads
+  for the rail's Mode: a slow or down WorkIt would hold back or break it.
+  The row reads as Settings opens, shows WorkIt's reason when it can't, and
+  takes back a change WorkIt refused. **Its box is off while a save runs,
+  and the row shows the value WorkIt's reply names**: pywebview runs each
+  bridge call on a thread of its own, so two quick clicks sent two saves at
+  once, and WorkIt could keep the first while the row showed the second (the
+  review of KAN-1075). A Start sends it to the Fill engine
+  as `cover_letter` (`docs/workit.md`).
 - **One bar** (`apply/title_bar.py`, 2026-11-29). On a Mac the window has
   no title bar of its own: the page fills it, and the close, minimize and
   zoom buttons sit on the header's line. macOS's bar over the header said

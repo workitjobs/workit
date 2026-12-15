@@ -5310,7 +5310,7 @@ buttons. Signed out, the page goes to `/login?next=...` first.
 
 ## Settings (`/settings`)
 
-KAN-326. **Settings is always a modal** (KAN-364): five sections, each
+KAN-326. **Settings is always a modal** (KAN-364): six sections, each
 with its own address, `/settings/<section>`; bare `/settings` opens
 Personal Details. **From the account menu (the bar's photo) it opens over
 the current page** (`(seeker)/@modal/(.)settings`, an intercepting route),
@@ -5452,6 +5452,27 @@ not it scrolls.
   country). The pickers' options come from `role-options.ts`, which
   onboarding reads too, so the two offer the same roles, places and start
   dates. No other screen edits saved preferences.
+- **Auto Apply** (`/settings/auto-apply`, KAN-1075): how WorkIt Auto
+  Apply, the Mac app, fills forms. One row, **Optional Cover Letters**,
+  with a switch (`settings/profile-switch.tsx`, the one New Matches uses:
+  it saves at once through the profile PATCH and rolls back on failure),
+  off for every account. On, the app writes a cover letter where a form
+  only offers one; off, only where a form requires one, which it always
+  does. The API sends it to the app as the Fill engine's `cover_letter`
+  policy (`backend/CLAUDE.md`, "WorkIt Auto Apply's profile is
+  WorkIt's"). **Off by default because of cost** (KAN-774): one optional
+  letter used 60,112 of a form's 86,742 tokens, three quarters of a day's
+  80,000-token Usage cap, so the row's line says a letter uses a large
+  part of today's AI, the window's own words for the cap. **The app's own
+  Settings has the same switch**, "Write optional cover letters", under
+  Applying, which reads and saves this field through the same profile
+  routes (`apply-agent/docs/apply-window.md`), so the two always show one
+  choice. The Chrome extension does not read it: its written answers come
+  from the student's own Claude, which spends no Usage. So the section's
+  line names the Mac app ("Choose what WorkIt Auto Apply, the Mac app,
+  writes for you."): on the website, "Auto Apply" also names the queue the
+  extension fills, and a student who uses only the extension turned the
+  switch on and got no letters (the review of KAN-1075).
 
 The company side's `/company/settings` is still a placeholder.
 
