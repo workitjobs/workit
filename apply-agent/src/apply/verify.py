@@ -58,7 +58,7 @@ PRONOUNS = {"he": ("he", "him", "his", "himself"), "she": ("she", "her", "hers",
             "they": ("they", "them", "their", "theirs", "themselves")}
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 MY_NAME = re.compile(r"\bmy name is ([A-Z][a-z]+)")
-FIRST_PERSON = re.compile(r"\b(?:I|me|my|mine|myself)\b", re.IGNORECASE)
+FIRST_PERSON = re.compile(r"\bI\b(?!/)|(?i:\b(?:me|my|mine|myself)\b)")  # never the I of "I/O"
 PROSE = 12  # words: a name, an address or a list in a text area is shorter than a sentence answer
 SIGN_OFF = re.compile(r"(?:Sincerely|Best|Regards|Best regards|Thank you|Thanks),?\s*\n\s*([A-Z][\w'-]+(?: [A-Z][\w'-]+)+)\s*$")
 GRADUATION = re.compile(r"graduat", re.IGNORECASE)

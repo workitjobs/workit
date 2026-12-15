@@ -178,6 +178,14 @@ def test_an_answer_written_about_the_applicant_in_the_third_person_is_flagged(pe
     assert flag.kind == verify.PRONOUN and "third person" in flag.why
 
 
+def test_the_i_of_i_o_is_not_the_applicant_saying_i(person, tmp_path):
+    essay = "Test Person wrote the I/O layer of the schedule checker at Hitachi Rail for its train dispatchers."
+
+    [flag] = verified(person, tmp_path, why=essay).flags
+
+    assert "third person" in flag.why
+
+
 def test_a_name_or_an_address_in_a_text_area_is_not_called_third_person(person, tmp_path):
     # A text area that holds a bare fact names the applicant with no "I", and is no sentence about them.
     assert verified(person, tmp_path, why="Test Person\n12 Main St\nSpringfield, IL 62701").verified
