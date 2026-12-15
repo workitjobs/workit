@@ -13,7 +13,8 @@ transaction:
 
 1. `fill_profile`: the profile, but `files` (its resume and transcript come
    as WorkIt's own rows, step 5);
-2. `fill_policies`: only the policies the engine reads (ENGINE_POLICIES);
+2. `fill_policies`: only the policies the engine reads (ENGINE_POLICIES),
+   `tick` among them (KAN-1037: the kinds of box the engine may tick);
    Apply's run settings (caps, limits, schedules) stay Apply's;
 3. the Answer bank (`answer_banks`, W11): every answered entry of
    answer-bank.yaml, the student's own as theirs and Claude's drafts
@@ -82,7 +83,7 @@ PROFILE, POLICIES, ANSWERS = "applicant-profile.yaml", "policies.yaml", "answer-
 # The policies the Fill engine reads (fill-engine src/rules.ts, planner.ts).
 ENGINE_POLICIES = (
     "compensation", "cover_letter", "cover_letter_never", "defense_roles", "high_stakes_job_systems", "how_heard",
-    "marketing_opt_in", "sms_opt_in", "target_role_wordings", "tick_consent_when_true", "us_roles_only",
+    "target_role_wordings", "tick", "us_roles_only",
 )
 US = {"united states", "united states of america", "usa", "us"}
 

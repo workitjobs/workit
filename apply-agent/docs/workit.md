@@ -408,7 +408,10 @@ the app fills as the extension does. The policies lie over the app's own,
 and an empty one never wipes Apply's (`high_stakes_job_systems: [ashby]`
 stays). "How did you hear about us?" stays Apply's, "Company careers
 page": WorkIt's answer, "WorkIt", is the extension's alone (decided
-2026-11-26). The default resume and the transcript are read then too
+2026-11-26). So do the tick settings and Auto-submit (`tick`,
+`auto_submit`, KAN-1037): the window's Settings keep the student's
+switches in `app.json`, and WorkIt's `tick`, the extension's defaults,
+would undo each one at every Start. The default resume and the transcript are read then too
 (`WorkIt.profile_file`) and kept in `home.HOME / "files"`, by their names
 alone, for a form's upload. A Start WorkIt doesn't answer says so and
 changes nothing. What the student answers in Needs you goes back
