@@ -60,22 +60,27 @@ async def bulk_log_tasks(conn: AsyncConnection, results: list[dict]) -> int:
     finished_at, and optionally boards_s, error. Error strings are sanitized
     through _sanitize_error (H3).
 
+    **Every row carries every key**, None where a board has no value. A
+    multi-row INSERT takes its columns from the first row: a later row
+    without a key the first has fails the whole statement (CompileError, the
+    first worker dry run, 2026-12-14: one failed board first in a batch of
+    done ones), and a later row's key the first lacks is dropped without a
+    word (a failed board's error after a done one).
+
     Returns the count of rows inserted.
     """
     if not results:
         return 0
-    rows = []
-    for r in results:
-        row = {
+    rows = [
+        {
             "schedule_id": r["schedule_id"],
             "status": r["status"],
             "started_at": r["started_at"],
             "finished_at": r["finished_at"],
+            "boards_s": r.get("boards_s"),
+            "error": _sanitize_error(r["error"]) if r.get("error") else None,
         }
-        if r.get("boards_s") is not None:
-            row["boards_s"] = r["boards_s"]
-        if r.get("error"):
-            row["error"] = _sanitize_error(r["error"])
-        rows.append(row)
+        for r in results
+    ]
     result = await conn.execute(insert(_tasks).values(rows))
     return result.rowcount
