@@ -1,7 +1,7 @@
 """applicant_profiles.optional_cover_letters: the Settings switch for WorkIt Auto Apply's optional letters (KAN-1075)
 
 Revision ID: e8880abfc9d1
-Revises: a16dd9dcd8ee
+Revises: 44bba7e46be1
 Create Date: 2026-12-15 12:23:26.457727
 
 Off for every student, old and new: WorkIt Auto Apply writes a cover letter
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'e8880abfc9d1'
-down_revision: Union[str, Sequence[str], None] = 'a16dd9dcd8ee'
+down_revision: Union[str, Sequence[str], None] = '44bba7e46be1'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
