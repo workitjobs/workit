@@ -295,6 +295,24 @@ async def test_the_app_reads_its_profile_from_workit_and_keeps_the_students_answ
     assert got.json()["policies"]["how_heard"]["text"] == "WorkIt" and got.json()["files"] == {}
 
 
+async def test_the_cover_letter_policy_is_the_students_optional_cover_letters_switch(student, database):
+    """KAN-1075: WorkIt Auto Apply writes a letter where a form only offers one only once the student turns Optional
+    Cover Letters on in Settings. Fault: the switch was not read, a policy the student brought from Apply
+    (fill_policies) won over it, or Settings' PATCH did not save it."""
+    async with database() as session:
+        await session.execute(text("UPDATE applicant_profiles SET fill_policies = '{\"cover_letter\": \"always\"}'"
+                                   " WHERE id = :id"), {"id": student.id})
+        await session.commit()
+    async with _api() as api:
+        off = (await api.get("/apply-app/profile")).json()["policies"]["cover_letter"]
+        saved = await api.patch(f"/applicants/{student.id}/profile", json={"optional_cover_letters": True})
+        on = (await api.get("/apply-app/profile")).json()["policies"]["cover_letter"]
+
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["optional_cover_letters"] is True
+    assert (off, on) == ("only_when_required", "always")
+
+
 async def test_the_app_reads_its_story_bank_and_voice_from_workit_and_an_essay_facts_answer_stays_out_of_it(
         student, database):
     """W11: the Story bank and voice are WorkIt's too. Fault: the Story bank missed the student's writing samples,

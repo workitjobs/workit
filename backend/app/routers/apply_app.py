@@ -63,7 +63,9 @@ GET  /apply-app/profile  AppProfile {profile, policies, files, writing}: the
      Fill engine's profile and policies, built as the extension builds them,
      where each file it names is read, and `writing` {story_bank, voice}:
      the Story bank built from what WorkIt holds (services/story_bank.py) and
-     the style card. Read at each Start.
+     the style card. Read at each Start. Its `cover_letter` policy is
+     Settings' Optional Cover Letters (KAN-1075): "always" when on, else
+     "only_when_required".
 PATCH /apply-app/profile  AnsweredChange {answered, facts, remove_answered,
      remove_facts} -> 204: Needs you answers by question and facts by
      dotted key (never files.*), kept in fill_profile, and the questions
@@ -232,6 +234,8 @@ async def usage(
     return UsageNow(**today.model_dump(), bank_version=await answer_banks.fetch_version(db, account.id) or 0)
 
 
+# The Fill engine's cover_letter policy for Settings' Optional Cover Letters (KAN-1075), on and off.
+OPTIONAL_LETTERS = {True: "always", False: "only_when_required"}
 # How many Needs you answers a student keeps (fill_profile's answered_questions): far past any real student's.
 ANSWERED_MAX = 2_000
 UPLOAD_MAX = 200_000  # characters of an uploaded profile, as JSON: a real one is about 20,000
@@ -250,7 +254,13 @@ async def profile(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile not found")
     profile = engine_profile(student, _now().date())
     samples = await writing.sample_texts(db, account.id)
-    return AppProfile(profile=profile, policies=engine_policies(student), files=student["files"],
+    # The engine writes a letter where a form only offers one under "always" alone (planner.ts, offersCoverLetter),
+    # so off means no optional letter: one used 60,112 of a form's 86,742 tokens (KAN-774). A required one is
+    # always written. The switch goes over every other source, fill_policies included, which an import from Apply
+    # can fill: it is the one place this is set. engine_student read the row, so this get is the session's copy.
+    row = await db.get(Applicant_Profile, account.id)
+    policies = engine_policies(student) | {"cover_letter": OPTIONAL_LETTERS[row.optional_cover_letters]}
+    return AppProfile(profile=profile, policies=policies, files=student["files"],
                       writing={"story_bank": story_bank(student, samples),
                                "voice": await writing.fetch_style_card(db, account.id) or ""})
 

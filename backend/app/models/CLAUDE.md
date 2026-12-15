@@ -1365,6 +1365,22 @@ read and mark rows read.
   explicitly — `tests/test_profile.py`'s `_profile()` helper is the
   example this was caught against.
 
+## applicant_profiles.optional_cover_letters — Settings' Auto Apply (KAN-1075)
+
+- **One NOT NULL boolean, off for every account** (migration
+  `e8880abfc9d1`), with the same `default=False` and `server_default` pair
+  as `job_alerts_enabled` above. The student sets it with Settings' Optional
+  Cover Letters, through the profile PATCH.
+- **Only `GET /apply-app/profile` reads it**, as the Fill engine's
+  `cover_letter` policy: `always` when on, `only_when_required` when off.
+  It goes over every other source, `fill_policies` included, so a policy
+  an import from Apply wrote never decides it. The extension's
+  `engine_policies` port does not read it.
+- **Apply the migration before the deploy.** The model maps the column, so
+  every read of a profile row selects it; deployed first, sign-in, Settings
+  and the app's Start answer 500. The old code never reads it, so applying
+  it early is safe.
+
 ## Identity lives in auth.users
 
 Supabase Auth owns credentials (`../../CLAUDE.md`'s Auth section). **No table

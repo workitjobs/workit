@@ -464,7 +464,13 @@ Find files with a directory listing; these are the rules for where code goes.
   them (`queries/engine_student.py` reads the rows its routes answer,
   `services/engine_profile.py` ports its `engineProfile` and
   `enginePolicies`), and where each file the profile names is read. The
-  app reads it at each Start and keeps no profile file. **A change to the
+  app reads it at each Start and keeps no profile file. **Its
+  `cover_letter` policy is the student's Settings switch** (KAN-1075,
+  `applicant_profiles.optional_cover_letters`): `always` when on, else
+  `only_when_required`, set in the route over everything else, so the
+  port stays the extension's mapping and an imported `fill_policies` never
+  decides it. Off by default: one optional letter used 60,112 of a form's
+  86,742 tokens (KAN-774). **A change to the
   extension's mapping changes the port**: `tests/test_engine_profile.py`
   runs both on the same students (the extension's in Node,
   `tests/engine_profile_parity.mjs`) and fails when they differ. `PATCH
