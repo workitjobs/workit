@@ -389,7 +389,11 @@ the app fills as the extension does. The policies lie over the app's own,
 and an empty one never wipes Apply's (`high_stakes_job_systems: [ashby]`
 stays). "How did you hear about us?" stays Apply's, "Company careers
 page": WorkIt's answer, "WorkIt", is the extension's alone (decided
-2026-11-26). The default resume and the transcript are read then too
+2026-11-26). The `cover_letter` policy is WorkIt's, and it always wins
+over Apply's `always`: the student's Optional Cover Letters switch in WorkIt's Settings
+sends `always` when on and `only_when_required` when off, the default
+(KAN-1075), since one optional letter used most of a day's Usage cap
+(KAN-774). The default resume and the transcript are read then too
 (`WorkIt.profile_file`) and kept in `home.HOME / "files"`, by their names
 alone, for a form's upload. A Start WorkIt doesn't answer says so and
 changes nothing. What the student answers in Needs you goes back

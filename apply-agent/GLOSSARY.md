@@ -235,7 +235,7 @@ A required free-text answer that asks about this company specifically, asks for 
 _Avoid_: hard question, important essay
 
 **Cover letter**:
-The one-page letter Claude writes wherever a form offers one, optional or not (policies.yaml: `cover_letter`), except at a company that takes none (`cover_letter_never`: Amazon). Claude fills the four paragraphs of one fixed template (apply.cover_letter, built on research/cover-letter.md); Apply adds the salutation and sign-off and, for an upload, prints it as a PDF in the resume's header and font, named like the resume (Test_Person_Cover_Letter.pdf). It is an essay like any other: checked, held and edited the same way.
+The one-page letter Claude writes wherever a form offers one, optional or not (policies.yaml: `cover_letter`), except at a company that takes none (`cover_letter_never`: Amazon). WorkIt Auto Apply writes an optional one only when the student turns on Optional Cover Letters in WorkIt's Settings. It always writes a required one. Claude fills the four paragraphs of one fixed template (apply.cover_letter, built on research/cover-letter.md); Apply adds the salutation and sign-off and, for an upload, prints it as a PDF in the resume's header and font, named like the resume (Test_Person_Cover_Letter.pdf). It is an essay like any other: checked, held and edited the same way.
 _Avoid_: motivation letter, personal statement
 
 **Stock answer**:
