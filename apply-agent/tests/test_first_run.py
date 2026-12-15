@@ -116,6 +116,32 @@ def test_the_tick_settings_keep_their_defaults_until_settings_changes_them_where
     assert first_run.tick_choices(state)["tick"]["texts"] is False and "texts" not in profile.OVERRIDE.read_text()
 
 
+def test_two_quick_switch_changes_in_a_checkout_both_stay(tmp_path, monkeypatch):
+    """Fault: a Developer checkout's policies.yaml changed with no lock: the second change reads the file before the
+    first writes it, so the first is lost (or its replace finds no .new file, and the window undoes a kept switch).
+    The first change waits for the second to start, up to its timeout, which a lock makes it reach."""
+    monkeypatch.setattr(build, "STUDENT", False)
+    monkeypatch.setattr(profile, "OVERRIDE", tmp_path / "policies.yaml")
+    first_in, second_in = threading.Event(), threading.Event()
+
+    def first(kept):
+        first_in.set()
+        second_in.wait(0.5)
+        kept.setdefault("tick", {})["privacy"] = False
+
+    def second(kept):
+        second_in.set()
+        kept.setdefault("tick", {})["checks"] = True
+
+    one = threading.Thread(target=first_run._choose, args=(first, None))
+    one.start()
+    first_in.wait(5)
+    first_run._choose(second, None)
+    one.join()
+    kept = profile.load_policies()["tick"]
+    assert (kept["privacy"], kept["checks"]) == (False, True)
+
+
 def test_the_seed_runs_in_its_own_thread_and_try_again_answers_it(tmp_path):
     """Fault: the wizard's lines lost, its ask_again never answered (the setup hangs), or a stop said nothing; or the
     setup's step not reported as data (`stage`, KAN-934), so the window's chip never moves past its first mark."""

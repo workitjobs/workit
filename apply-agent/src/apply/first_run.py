@@ -157,19 +157,20 @@ def _choose(change: Callable[[dict], None], state: Path | None) -> None:
     from apply import profile
 
     y = profile._yaml()
-    try:
-        kept = (y.load(profile.OVERRIDE.read_text(encoding="utf-8")) if profile.OVERRIDE.is_file() else None) or {}
-    except Exception as e:  # ruamel's errors share no base class
-        raise ValueError(f"{profile.OVERRIDE} isn't YAML Apply can read: {e}") from e
-    if not isinstance(kept, dict):  # a ValueError, as every refusal the window's Settings shows (app_window.Bridge)
-        raise ValueError(f"{profile.OVERRIDE} isn't a mapping of policies")  # noqa: TRY004
-    change(kept)
-    out = io.StringIO()
-    y.dump(kept, out)
-    profile.OVERRIDE.parent.mkdir(parents=True, exist_ok=True)
-    written = profile.OVERRIDE.with_name(profile.OVERRIDE.name + ".new")
-    written.write_text(out.getvalue(), encoding="utf-8")
-    written.replace(profile.OVERRIDE)  # whole or not at all: a Worker never reads half a file
+    with _writing:  # two quick switch changes: each reads what the other wrote, and neither loses its .new file
+        try:
+            kept = (y.load(profile.OVERRIDE.read_text(encoding="utf-8")) if profile.OVERRIDE.is_file() else None) or {}
+        except Exception as e:  # ruamel's errors share no base class
+            raise ValueError(f"{profile.OVERRIDE} isn't YAML Apply can read: {e}") from e
+        if not isinstance(kept, dict):  # a ValueError, as every refusal the window's Settings shows (app_window.Bridge)
+            raise ValueError(f"{profile.OVERRIDE} isn't a mapping of policies")  # noqa: TRY004
+        change(kept)
+        out = io.StringIO()
+        y.dump(kept, out)
+        profile.OVERRIDE.parent.mkdir(parents=True, exist_ok=True)
+        written = profile.OVERRIDE.with_name(profile.OVERRIDE.name + ".new")
+        written.write_text(out.getvalue(), encoding="utf-8")
+        written.replace(profile.OVERRIDE)  # whole or not at all: a Worker never reads half a file
 
 
 def _own_policies() -> dict:
