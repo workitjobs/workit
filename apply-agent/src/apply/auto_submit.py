@@ -25,6 +25,7 @@ Anything else stays a Review card for the student to approve. The press itself i
 
 from datetime import date
 
+from apply import build
 from apply.fill_engine import ATTESTED
 from apply.model import Status, is_company
 
@@ -51,9 +52,12 @@ NOT_READY = "it isn't ready to submit"
 
 def desktop(notifier):
     """macOS Notification Center, beside the run's own `notifier` (a checkout's `apply rehearse` only records its
-    notices); None where the run already notifies there, or off a Mac."""
+    notices); None where the run already notifies there, off a Mac, or in the Student build, which compiles no
+    apply.notify (build.DEVELOPER, D10): only the window shows its countdown."""
     import sys
 
+    if build.STUDENT:
+        return None
     from apply.notify import MacNotifier
 
     return None if sys.platform != "darwin" or isinstance(notifier, MacNotifier) else MacNotifier()

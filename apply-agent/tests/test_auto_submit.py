@@ -158,3 +158,22 @@ def test_a_box_ticked_from_the_facts_is_listed_but_a_box_left_to_the_student_wai
     attested = fill_engine.attested_line("I am 18 or older", "you are 18 or older")
     assert why(done(why=attested)) == ""
     assert why(done(why=f"{fill_engine.to_tick('I agree to the arbitration agreement')}; {attested}")) == auto_submit.HELD
+
+
+def test_the_student_builds_countdown_starts_with_no_notification_module(monkeypatch):
+    """Fault: the Student build's first form that can go imports apply.notify, which the app doesn't compile
+    (build.DEVELOPER), and the held form's countdown crashes."""
+    import sys
+    from datetime import datetime
+
+    from fakes import FakeClock, RecordingBoard
+
+    from apply import rehearsal
+
+    monkeypatch.setattr(build, "STUDENT", True)
+    monkeypatch.setitem(sys.modules, "apply.notify", None)  # an import of it raises, as in the app
+    monkeypatch.setattr(auto_submit, "WAIT_S", 0)
+    board = RecordingBoard()
+    run = SimpleNamespace(board=board, clock=FakeClock(datetime(2026, 11, 26, 9)), notifier=None, phone=None)
+    auto = rehearsal._Auto(done(outcome=rehearsal.READY), run, Profile(phone_push=False), 0, Tracker())
+    assert board.captions[0]["auto_at"] and auto.due() is True
