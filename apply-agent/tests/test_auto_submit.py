@@ -93,7 +93,7 @@ def test_anything_that_needs_a_person_keeps_it_for_the_student():
 
 
 def test_auto_submit_essays_lets_a_checked_essay_go_but_never_a_held_one():
-    """Fault: auto_submit_essays ignored (full_auto still waits on every essay), or sending an essay a check held."""
+    """Fault: auto_submit_essays ignored (auto-submit still waits on every essay), or sending an essay a check held."""
     essay = SimpleNamespace(written=[SimpleNamespace(essay=object())])
     profile = Profile(auto_submit_essays=True)
     assert why(done(form=essay), profile=profile) == ""
@@ -105,12 +105,14 @@ def test_an_account_made_on_an_earlier_day_doesnt_hold_it():
     assert why(done(), before) == ""
 
 
-def test_it_is_off_unless_the_policy_says_true_and_never_in_the_student_build(monkeypatch):
+def test_it_is_on_only_when_the_switch_says_true_in_either_build(monkeypatch):
+    """Fault: Auto-submit on with the switch not turned on, or the Student build refusing a student who turned it on
+    (KAN-1037, D2)."""
     assert auto_submit.on(Profile()) is True
     assert auto_submit.on(Profile(auto_submit=False)) is False
     assert auto_submit.on(Profile(auto_submit="yes")) is False
     monkeypatch.setattr(build, "STUDENT", True)
-    assert auto_submit.on(Profile()) is False
+    assert auto_submit.on(Profile()) is True
 
 
 def countdown(monkeypatch, board):

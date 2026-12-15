@@ -1931,7 +1931,7 @@ class _Auto:
 
     def __init__(self, done: Rehearsed, adapters: Adapters, profile: ApplicantProfile, n: int, tracker: Tracker):
         self._board, self._n, self._at = adapters.board, n, 0.0
-        if build.STUDENT or not auto_submit.on(profile) or done.outcome != READY:
+        if not auto_submit.on(profile) or done.outcome != READY:
             return
         why = auto_submit.why_not(done, READY, profile, tracker, adapters.clock.now().date())
         if why:

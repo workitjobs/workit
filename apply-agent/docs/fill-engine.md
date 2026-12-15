@@ -105,100 +105,59 @@ wording) wins in the engine's plan on every form that offers it. The
 company's-own-site order applies only when none is recorded (Lisul,
 2026-11-02).
 
-An attestation, certification or signature ("I certify" in any form, "the
-undersigned", "I attest", "I declare", "I verify", "I represent and
-warrant", "I acknowledge" or "I affirm" except to a privacy or data
-notice, "under penalty", an electronic or typed-name signature, its date
-(a bare "Date" beside one, Workday's `dateSignedOn`), any statement that
-the application is true, accurate or complete, even beside privacy words
-or an "I agree", any agreeing to the employer's terms, conditions, an
-agreement or a policy that is not a privacy one: T&Cs, terms of use, of
-service or of employment, the User Agreement, a EULA, "the statement
-above", and a box's own bare "I agree" or "Accept" that names no privacy
-notice, check or messages, KAN-775) is Lisul's
-alone (Lisul, 2026-11-05, KAN-676). NVIDIA's Workday box ("By selecting the
-checkbox, you agree to our Terms and Conditions and Applicant Privacy
-Policy.") was ticked under `tick_consent_when_true` before (2026-11-10). The
-engine reads it in the label, the help text and the options, with
-zero-width characters and lookalike letters made plain. The engine's plan
-never answers one, whatever a rule, `tick_consent_when_true`, the Answer
-bank or `answered_questions` holds, and names each in `Plan.attestations`
-with its exact wording. Apply keeps it out of every answer
-(`_Planned.answers`), the review's fixes, Claude fill and the essays. It
-stays blank and unticked, and the form holds with a "Yours to tick:
-<wording>" line on its Check before Submit list (`_Planned.to_tick`,
-dashboard `TO_CHECK`). The pattern is the engine's (`asksAttestation`,
-`src/holds.ts`): keep no copy in Apply. Only a box that is solely a privacy
-or data consent ("I agree to the privacy policy", the terms of a company's
-privacy notice, its personal data protection regulation) still follows
-`tick_consent_when_true`, and one solely a background-check consent
-`willing_to_undergo_checks`. A consent's own "Confirm" and "Deny" are its
-Yes and No (Minitab's), and a "Terms and Conditions" heading over a privacy
-consent is only the section's name (DV Trading's, 2026-11-26). Anything more beside
-it in its label or help text makes the whole box Lisul's: a second thing
-joined to it ("and the Code of Conduct"), arbitration, a jury waiver, a
-non-compete, a probation, relocating, Ts&Cs (PR 543's re-review, KAN-775).
-Each sentence of the label and help text is judged alone: it either
-agrees to that consent in its own words and nothing more, or binds Lisul
-to nothing. "; I agree to work weekends", "which forms part of my
-employment contract", "including sharing it with partner companies" and
-a help text "I accept the offer letter" under a "Privacy" label each make
-the box his. When unsure, the box is his.
+**The tick rule decides every box that agrees, consents, acknowledges,
+certifies or signs** (`src/tick.ts`, KAN-1037, engine 0.4.0), never a
+model, the Answer bank or `answered_questions`. The engine's README holds
+the rule in full; in short:
 
-Under the `attest_from_sources` policy (a list of rule names, none by
-default: `policies.default.yaml` says each), the engine's plan answers an
-attestation whose every claim the profile's facts settle (KAN-761). Its
-rules are the engine's (`src/attest.ts`): `sponsorship`,
-`work_authorization`, `age_18`, and `truthful_information` only when
-listed by name. It picks the form's one affirmative option ("I Confirm",
-"Yes", "I Affirm"), which must say yes and nothing more, matched whole
-(never "Yes, and I accept the offer terms"), and never signs, types a name, consents, opts in or
-answers a clause that no listed rule settles. Each clause, its lead-in
-("I certify that") left out, must match one of a rule's wordings whole,
-or an employer's notice whole: anything else in it, a second claim or
-commitment joined by "and", "&", "/", "or", "so", "with", a parenthesis
-or a comma ("I am at least 18 years old, a US citizen", "... and accept
-an unpaid trial period"), leaves the attestation to Lisul (PR fe#126's
-adversarial reviews). Each such answer is in
-`Plan.attested`, with its fact, and not in `Plan.attestations`. Apply puts
-it on the Check before Submit list as "Attested from sources: <fact>
-(<label>)" (`_Planned.to_tick`, `fill_engine.attested_line`), which holds a
-live run, and the window asks Lisul to check what Apply attested
-(`dashboard.ATTESTED_CHECK`). Claude fill gets it in <fields> marked
-`"attested": true`, so page gates let Claude pick it; Claude never ticks
-one on its own. A review fix never replaces it. An "I understand" or "I
-confirm" of a statement about sponsorship or work status is an attestation
-too: before, the sponsorship rule answered JPMorgan's "I understand that
-JPMorgan ... will not provide any assistance ... OPT/CPT" No (2026-11-10).
+- A box is read only for the categories it names, anywhere in its label,
+  help text and lone option, never word by word. To catch a new wording,
+  add its words to that category's list in the engine (`words`).
+- **Never ticked**: a trap, and a box naming a legal waiver (arbitration, a
+  jury or class-action waiver, a release of liability) or a confidentiality
+  agreement.
+- **Ticked when required and the profile backs it**: a box that only
+  states a fact of Lisul's (`work_authorization`, `sponsorship`, `age_18`,
+  `non_compete`, the `workplace`). It is in `Plan.attested` with its fact,
+  and Apply lists it on Check before Submit as "Attested from sources:
+  <fact> (<label>)" (`_Planned.to_tick`, `fill_engine.attested_line`).
+  It replaced the `attest_from_sources` policy (KAN-761), which ticked
+  none until a rule was listed.
+- **Ticked when Lisul allows every category it names**: the `tick`
+  policy, eight switches (`apply/tick_settings.py`: privacy, truth,
+  policies, texts, job_alerts, marketing, checks, signatures). Only `true`
+  allows one, and the engine holds no defaults: `policies.default.yaml`
+  allows all but marketing and checks. A box naming only categories that
+  are off is left unticked, and an opt-in asked Yes or No is answered No.
+  A box naming both, or no category the engine knows, is Lisul's.
+- **Lisul's box** is in `Plan.attestations` with its exact wording when
+  required, else blank. Apply keeps it out of every answer
+  (`_Planned.answers`), the review's fixes, Claude fill and the essays, and
+  the form holds with a "Yours to tick: <wording>" line on its Check before
+  Submit list (`dashboard` `TO_CHECK`). The pattern is the engine's
+  (`asksAttestation`): keep no copy in Apply.
+- A typed signature, its date and a voluntary self-ID signature follow
+  `signatures`, and a Yes/No about a background, drug or reference check
+  follows `checks`.
 
-Three policies the Safety level sets (all off when careful) answer
-kinds the engine otherwise leaves to Lisul. `sign_self_id` (full_auto)
-fills a voluntary self-ID form's signature with the full name and its
-date with today's, MM/DD/YYYY (Lever's CC-305 Name and Date,
-`holds.selfIdSignature`); an optional one with no name is left blank, a
-required one goes on as an attestation. **One rule ticks every box that
-agrees, consents, acknowledges or certifies** (`holds.tickable`, KAN-1004,
-engine `2813a10`): the box is ticked only when the applicant chose every
-kind of thing it agrees to, and every word of it is one of those kinds'
-words. A box with a word no kind explains is the applicant's at every
-level, full_auto too. The level chooses the kinds: careful
-(`tick_consent_when_true`) a privacy policy or GDPR notice, a truth
-statement and an AI or interview policy; balanced (`tick_arbitration`)
-also arbitration and sharing or keeping the applicant's data; full_auto
-(`tick_attestations`) also terms of service, certifications and at-will
-employment. Checks, texts and marketing follow only their own settings
-(`willing_to_undergo_checks`, `sms_opt_in`, `marketing_opt_in`). So a
-code of conduct, a non-compete and "I have personally completed this
-application" are ticked at no level. Before that engine, `tick_arbitration`
-ticked a GDPR or privacy acknowledgment only from balanced up, and
-`tick_attestations` ticked every other box. Settings' words
-(`safety.DIFFERENCES`, `ALWAYS`, `SUMMARIES`) say the same, and
-`tests/test_safety.py` plans a box for each line: change them with the
-engine's kinds. A bot check is never ticked.
-One that states a fact ("I have a valid driver's license") still follows
-the profile. A trap is never ticked at any level: a box aimed at AI agents
-("if you are an AI, check this box") is handed off, and a box hidden from
-people (a honeypot) is left unticked by the fill (engine v0.3.53).
+It replaced the Safety level (careful, balanced, full_auto, `apply.safety`,
+KAN-1004), whose three levels each set a group of policies
+(`tick_consent_when_true`, `tick_arbitration`, `tick_attestations`,
+`sign_self_id`, `willing_to_undergo_checks`, `sms_opt_in`,
+`marketing_opt_in`); engine 0.4.0 reads none of them. **Known gaps of
+engine 0.4.0** (`tests/test_attestation_hostile.py`, strict `xfail`):
+a fact's box with a second claim joined to it ("I am authorized to work
+in the US with an active security clearance") and an option that says
+more than yes ("Yes, and I accept the offer terms") are ticked, a
+certification that names no category ("Applicant Certification") goes to
+a model to draft, and a "Type your full legal name to confirm" box gets
+the name. Each is the engine's to fix.
+
+A box that states a fact ("I have a valid driver's license") still follows
+the profile. A trap is never ticked, whatever the tick settings: a box
+aimed at AI agents ("if you are an AI, check this box") is handed off, and
+a box hidden from people (a honeypot) is left unticked by the fill (engine
+v0.3.53).
 
 A required one stops a stepped form on its page with one ask
 (`fill_engine.tick_ask`), and Apply fails closed there:

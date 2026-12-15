@@ -1261,7 +1261,7 @@ class _Planned:
             writer = "Claude wrote" if self._approved is None else "The approved Essay column has"
             return [f"{writer} nothing for '{one_line(q.label)}'"]
         holds = []
-        # Lifted with hold_high_stakes_essays: false (the Safety level's full_auto); the truth checks below still hold it.
+        # Lifted with hold_high_stakes_essays: false in policies.yaml; the truth checks below still hold it.
         if high_stakes and self._approved is None and self.profile.policy("hold_high_stakes_essays") is not False:
             holds.append(f"High-stakes essay: '{one_line(q.label)}'")
         if essay.needs_applicant:
@@ -1272,7 +1272,7 @@ class _Planned:
             holds.append(f"'{one_line(q.label)}' claims what no source backs: {'; '.join(essay.claims)}")
         if essay.sensitive:  # for Lisul to look at: an essay may mean to say it, so it is never cut here
             holds.append(f"'{one_line(q.label)}' may share something private: {'; '.join(essay.sensitive)}")
-        if tools := essays.names_tools(essay.text):  # a hard guard: no Safety level lifts it
+        if tools := essays.names_tools(essay.text):  # a hard guard: no setting lifts it
             holds.append(f"'{one_line(q.label)}' names {', '.join(tools)}, which says the application was automated")
         if essay.giveaways:
             said = ", ".join(f"'{words}'" for words in essay.giveaways)

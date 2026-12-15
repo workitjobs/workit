@@ -603,7 +603,8 @@ def by_filler(
             return apply(generic, page_site)
     from apply.claude_fill import ClaudeFill, entry_history
 
-    signing_in, agree = accounts(), bool(profile.policy("tick_consent_when_true"))
+    # A site's sign-up terms and privacy box: ticked when the student allows both (apply.tick_settings).
+    signing_in, agree = accounts(), profile.policy("tick.privacy") is True and profile.policy("tick.policies") is True
     no_mail = signing_in.mail_unavailable()
     if no_mail and walls.wall(posting.url) and walls.site(posting.url) not in signed_in:
         return Result(Status.HANDOFF, walls.needs_account(posting.url, no_mail))

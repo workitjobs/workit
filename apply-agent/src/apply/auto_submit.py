@@ -1,13 +1,13 @@
 """Auto-submit (ADR 0006): a held form Apply submits by itself, ten minutes after it is ready, unless the student
 presses Cancel first.
 
-It is the `auto_submit` policy, off by default, and a Developer checkout's only: the Student build reads no
-policies.yaml, so it never auto-submits. A form goes only when nothing about it needs a person:
+It is the `auto_submit` policy: off by default, and turned on by the student in the window's Settings, in the Student
+build too (KAN-1037, D2), where app.json keeps it. A form goes only when nothing about it needs a person:
 
 - it passed the Pre-submit check with no flags: no problem, no Missing fact, no legal hold, no answer left behind,
   and no reason to hold it (a review flag, an overused answer, the Calibration run);
-- Claude wrote no Essay for it, in a text box or as a file, unless `auto_submit_essays` is on (the Safety level's
-  full_auto): then an Essay that passed every check (no hold) goes too;
+- Claude wrote no Essay for it, in a text box or as a file, unless `auto_submit_essays` is on (off, and no switch
+  shows it): then an Essay that passed every check (no hold) goes too;
 - it names its company;
 - it never paused for the student (a sign-in, a captcha, an emailed code);
 - it isn't for a Target company;
@@ -59,10 +59,8 @@ def desktop(notifier):
 
 
 def on(profile) -> bool:
-    """Whether this checkout auto-submits at all: the policy, set to true on purpose, never in the Student build."""
-    from apply import build
-
-    return not build.STUDENT and profile.policy("auto_submit") is True
+    """Whether Auto Apply auto-submits at all: the policy, set to true on purpose."""
+    return profile.policy("auto_submit") is True
 
 
 def why_not(done, ready: str, profile, tracker, today: date) -> str:

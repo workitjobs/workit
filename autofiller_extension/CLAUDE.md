@@ -311,10 +311,13 @@ builds it: `dist/engine.js` is committed in the engine repo.
   form's location questions and phone country stay the student's. Never
   parse the location here. With no street address, Workday's City, State,
   Country and Country Phone Code come from the home; "previously worked
-  here" is read from the bank's jobs (by whole words of the employer). Anything else (pay, relocation, a home address, consent boxes,
+  here" is read from the bank's jobs (by whole words of the employer). Anything else (pay, relocation, a home address,
   start dates) stays the student's: the Plan lists it as a Missing fact and
   the overlay says "WorkIt has no answer for this". `POLICIES` holds no
-  student's choice; "How did you hear?" is WorkIt in a text box; a list
+  student's choice but `tick`, the kinds of box the engine may tick
+  (KAN-1037): WorkIt Auto Apply's defaults, every kind but marketing and
+  background checks, so a privacy consent or a truth statement is ticked
+  and a box naming anything else stays the student's; "How did you hear?" is WorkIt in a text box; a list
   takes WorkIt, else LinkedIn in its own wording ("LinkedIn.com", "Job
   Board > LinkedIn"), else the careers site or "Job Board" (`how_heard.first`,
   tried before a brought `prefer`). `us_roles_only` is on, since WorkIt lists US roles only: a
@@ -3031,8 +3034,8 @@ panel offers **Looks right ×N** for them at once; a question about
 self-identification, the law (arbitration, certify, sign) or the right to
 work is never in it, worded as consent or not. Outside a batch tab Looks
 right confirms only: there is no application to save it to. WorkIt's own
-policies leave consent boxes to the student, so the batch shows only for a
-student whose policies (brought from Apply) tick them. Once saved, the
+policies tick a privacy consent since KAN-1037 (`POLICIES.tick`), so the
+batch shows for any student whose form has two such guesses. Once saved, the
 row reads "Saved for next time." with **Undo** for the rest of the page's
 life (the card's state is in memory): Undo deletes the saved answer
 (`batch/own-answer-undo`, DELETE .../answers?name=; the backend deletes
