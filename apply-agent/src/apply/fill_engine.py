@@ -316,8 +316,8 @@ class Plan:
     # Each attestation, certification or signature question, by name: its exact wording (KAN-676). Never answered,
     # by the plan, the Answer bank, Claude fill or the essay writer: Lisul ticks or signs it ("Yours to tick").
     attestations: dict[str, str] = field(default_factory=dict)
-    # Each attestation the attest_from_sources policy's rules settled from the profile's facts, by name: that fact
-    # (KAN-761). The plan answers it with the form's affirmative option; it goes on the Check before Submit list.
+    # Each box the engine ticked because the profile's facts back it, by name: that fact (KAN-761, KAN-1037). The plan
+    # answers it with the form's affirmative option; it goes on the Check before Submit list, and holds nothing.
     attested: dict[str, str] = field(default_factory=dict)
     # Optional questions for Lisul to answer or skip (KAN-759). Always empty since 2026-11-26: the engine leaves an
     # optional question no source holds blank (or No, for a Yes/No) and never asks it. Kept for an older engine.

@@ -36,7 +36,7 @@ captcha_wait_minutes: 15
 # profile backs is ticked: you may work in the US, you need no sponsorship,
 # you are 18 or older, you have no non-compete (your Screener Facts answer),
 # and you can work where the job is. Each one is listed on the form's Check
-# before Submit as "Attested from sources: <fact>".
+# before Submit as "Attested from sources: <fact>", and holds nothing.
 tick:
   privacy: true      # a privacy policy, consent to process or keep your data, a GDPR notice
   truth: true        # "I certify the information I provided is true and complete"

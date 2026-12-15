@@ -25,6 +25,7 @@ Anything else stays a Review card for the student to approve. The press itself i
 
 from datetime import date
 
+from apply.fill_engine import ATTESTED
 from apply.model import Status, is_company
 
 WAIT_S = 600
@@ -72,8 +73,8 @@ def why_not(done, ready: str, profile, tracker, today: date) -> str:
         return NOT_READY
     if done.problems or done.missing or done.legal or done.left_behind:
         return FLAGGED
-    if done.why:
-        return HELD
+    if any(not part.startswith(ATTESTED) for part in done.why.split("; ") if part):
+        return HELD  # a box the plan ticked from the facts is listed for the student, never a hold (KAN-1037, D3)
     if done.no_ai:
         return NO_AI
     essay = done.saved and done.saved.essays or done.form and any(w.essay is not None for w in done.form.written)

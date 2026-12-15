@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from types import SimpleNamespace
 
-from apply import auto_submit, build
+from apply import auto_submit, build, fill_engine
 from apply.model import Posting, Status
 
 TODAY = date(2026, 11, 26)
@@ -150,3 +150,11 @@ def test_the_countdown_presses_once_and_a_hand_approval_ends_it(monkeypatch):
     assert [auto.due(), auto.due()] == [True, False]
     auto = countdown(monkeypatch, board)
     assert [auto.due(asked=True), auto.due()] == [True, False]
+
+
+def test_a_box_ticked_from_the_facts_is_listed_but_a_box_left_to_the_student_waits():
+    """Fault (KAN-1037, D3): an "Attested from sources" line, listed for the student's check, stops the countdown; or a
+    "Yours to tick" line beside it, a box no one ticked, lets the form go."""
+    attested = fill_engine.attested_line("I am 18 or older", "you are 18 or older")
+    assert why(done(why=attested)) == ""
+    assert why(done(why=f"{fill_engine.to_tick('I agree to the arbitration agreement')}; {attested}")) == auto_submit.HELD

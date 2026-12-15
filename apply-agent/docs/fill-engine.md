@@ -120,7 +120,11 @@ the rule in full; in short:
   states a fact of Lisul's (`work_authorization`, `sponsorship`, `age_18`,
   `non_compete`, the `workplace`). It is in `Plan.attested` with its fact,
   and Apply lists it on Check before Submit as "Attested from sources:
-  <fact> (<label>)" (`_Planned.to_tick`, `fill_engine.attested_line`).
+  <fact> (<label>)" (`_Planned.attested_lines`, `fill_engine.attested_line`).
+  **The line holds nothing** (KAN-1037, D3): a live run sends the form,
+  and Auto-submit counts down past it (`auto_submit.why_not` skips its
+  parts of the reason). Under KAN-761 each one held a live run. A "Yours
+  to tick" line (`_Planned.to_tick`) still holds the form and Auto-submit.
   It replaced the `attest_from_sources` policy (KAN-761), which ticked
   none until a rule was listed.
 - **Ticked when Lisul allows every category it names**: the `tick`

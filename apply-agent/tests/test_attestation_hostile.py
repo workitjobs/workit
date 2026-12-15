@@ -318,13 +318,24 @@ def test_a_profile_that_needs_sponsorship_attests_nothing(tmp_path):
     assert planned.answers == {} and set(planned.attestations) == {"q1", "q2", "q3"}
 
 
-def test_an_attested_box_is_ticked_listed_and_holds_the_live_run(tmp_path):
+def test_an_attested_box_is_ticked_and_holds_nothing(tmp_path):
+    # KAN-1037, D3: a box the facts back is listed for Lisul's check, never a hold, so a live run sends it.
     steps = (_radios(SPONSORSHIP, "sponsorship") + _radios(NO_SPONSOR, "ack"), _radios(AUTHORIZED, "authorized"))
     driver = Driver(NO_SPONSOR)
     row, server = _send(tmp_path, driver, steps)
     assert driver.ticked  # from <fields>: the plan's answer, marked attested
-    assert server.submissions == [], "an attested answer must hold a live run for Lisul's check"
-    assert "Attested from sources: you need no visa sponsorship" in row.reason, row.reason
+    assert [sent.application.get("ack") for sent in server.submissions] == ["Yes"], row.reason
+
+
+def test_an_attested_box_is_listed_apart_from_the_boxes_left_to_lisul():
+    # Fault (KAN-1037, D3): an attested line among the holds (to_tick), which hold the form and Auto-submit, or a box
+    # left to Lisul among the lines that hold nothing.
+    planned = _planned(Question("a", CERTIFY, "select", True, ("Yes", "No")))
+    attested = Question("b", NO_SPONSOR, "select", True, ("I Confirm",))
+    planned.questions, planned.attested = [*planned.questions, attested], {"b": "you need no visa sponsorship"}
+    planned._answers = {"b": "I Confirm"}
+    assert planned.to_tick == [f"Yours to tick: {CERTIFY}"]
+    assert planned.attested_lines == [fill_engine.attested_line(NO_SPONSOR, "you need no visa sponsorship")]
 
 
 def test_a_profile_that_needs_sponsorship_leaves_the_same_box_and_nothing_is_sent(tmp_path):
