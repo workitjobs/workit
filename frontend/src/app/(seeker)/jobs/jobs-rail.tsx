@@ -206,7 +206,8 @@ export function JobsRailFrame({ view, children }: { view: JobsView; children: Re
             // scrolled into blank space below the split view (2026-11-09).
             className={cn(
               "relative flex min-w-0 flex-1 flex-col",
-              split && "@4xl/main:min-h-0 @4xl/main:overflow-y-auto @4xl/main:overscroll-none",
+              split &&
+                "@4xl/main:scrollbar-outside @4xl/main:min-h-0 @4xl/main:overflow-y-auto @4xl/main:overscroll-none",
             )}
           >
             {children}

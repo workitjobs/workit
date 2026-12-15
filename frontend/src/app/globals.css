@@ -292,6 +292,19 @@ body:has([data-shell="company"]) {
   }
 }
 
+/* A scroller whose bar stands in the page's margin, past its content's edge:
+ * the split view's job pane (jobs-rail.tsx), so its cards end on the filter
+ * row's edge, as the white panel round it did until 2026-12-15. It pulls the
+ * scroller 8px right, the bar's width above, only where that width holds
+ * (a fine pointer and these rules); elsewhere the bar takes no room. */
+@utility scrollbar-outside {
+  @media (pointer: fine) {
+    @supports selector(::-webkit-scrollbar) {
+      margin-right: -8px;
+    }
+  }
+}
+
 /* Firefox has none of the above. */
 @supports not selector(::-webkit-scrollbar) {
   * {

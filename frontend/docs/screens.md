@@ -310,7 +310,12 @@ outshouted the match.
 
 **The job list has no scrollbar** (`[scrollbar-width:none]` in `jobs-rail.tsx`): a
 scrollbar always takes room, and that 8px left the open job's card short of the
-column's edge. The wheel and trackpad still scroll it.
+column's edge. The wheel and trackpad still scroll it. **The job pane's
+scrollbar stands in the page's margin** (`scrollbar-outside` in globals.css,
+2026-12-15): it is 8px wide with a mouse or trackpad, so the pane reaches 8px
+past the frame and its cards end on the filter row's edge. Once the white panel
+round the split view went, the bar sat inside the frame and the cards stopped
+8px short of everything above them.
 
 **The split view fills the width beside the rail** (KAN-1069, 2026-12-14;
 it was at most 86rem wide and centred from 2026-11-09), so its edges are the
