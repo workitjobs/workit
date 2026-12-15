@@ -270,7 +270,11 @@ docstring first.
   profile's GET and PATCH), never `settings_state`, which every page reads
   for the rail's Mode: a slow or down WorkIt would hold back or break it.
   The row reads as Settings opens, shows WorkIt's reason when it can't, and
-  takes back a change WorkIt refused. A Start sends it to the Fill engine
+  takes back a change WorkIt refused. **Its box is off while a save runs,
+  and the row shows the value WorkIt's reply names**: pywebview runs each
+  bridge call on a thread of its own, so two quick clicks sent two saves at
+  once, and WorkIt could keep the first while the row showed the second (the
+  review of KAN-1075). A Start sends it to the Fill engine
   as `cover_letter` (`docs/workit.md`).
 - **One bar** (`apply/title_bar.py`, 2026-11-29). On a Mac the window has
   no title bar of its own: the page fills it, and the close, minimize and

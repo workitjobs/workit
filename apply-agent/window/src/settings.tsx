@@ -165,8 +165,11 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
 // app.json, so the two show one choice, and the next Start sends it to the Fill engine. Read as Settings opens, in a
 // call of its own, so a slow WorkIt never holds back the rows above; each change saves as it is made and goes back,
 // with WorkIt's reason, when it isn't saved. Off by default: one optional letter used most of a day's AI (KAN-774).
+// The box is off while a save runs, and the row shows what WorkIt kept: pywebview runs each call on a thread of its
+// own, so two quick clicks sent two saves at once, and WorkIt could keep the first while the row showed the second.
 function CoverLetters({ app, fail }: { app: App; fail: (message: string) => void }) {
   const [on, setOn] = useState<boolean | Error | null>(null);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     let live = true;
     app.cover_letters?.().then(
@@ -175,10 +178,17 @@ function CoverLetters({ app, fail }: { app: App; fail: (message: string) => void
     );
     return () => void (live = false);
   }, [app]);
-  if (!app.cover_letters) return null;
+  const save = app.set_cover_letters;
+  if (!app.cover_letters || !save) return null;
   const toggle = (next: boolean) => {
     setOn(next);
-    app.set_cover_letters?.(next).catch((e: Error) => (setOn(!next), fail(e.message)));
+    setSaving(true);
+    save(next)
+      .then(
+        (got) => setOn(got.on),
+        (e: Error) => (setOn(!next), fail(e.message)),
+      )
+      .finally(() => setSaving(false));
   };
   return (
     <Row
@@ -186,7 +196,7 @@ function CoverLetters({ app, fail }: { app: App; fail: (message: string) => void
       id="cover-letters"
       note={on instanceof Error ? on.message : "When a form asks for one but doesn't require it. Each uses a large part of today's AI. A required one is always written."}
     >
-      <input id="cover-letters" type="checkbox" checked={on === true} disabled={typeof on !== "boolean"} onChange={(e) => toggle(e.target.checked)} className="size-4.5 accent-brand" />
+      <input id="cover-letters" type="checkbox" checked={on === true} disabled={saving || typeof on !== "boolean"} onChange={(e) => toggle(e.target.checked)} className="size-4.5 accent-brand" />
     </Row>
   );
 }
