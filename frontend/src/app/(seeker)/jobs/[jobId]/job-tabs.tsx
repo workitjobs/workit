@@ -18,8 +18,10 @@ function useCompanyTab() {
   return useShallowParams().get("tab") === "company";
 }
 
-/** The tabs, on the job panel's rule under its header (`JobPanel`'s `tabs`),
- *  the open tab's underline on the rule, right over the pane they switch.
+/** The tabs, at the foot of the job's header card (`JobPanel`'s `tabs`),
+ *  the open tab's underline on the card's own edge, right over the cards
+ *  they switch (the draft of 2026-12-15; on the job panel's rule under its
+ *  header from KAN-1029).
  *  They sat in the action bar beside Back until KAN-1029 (2026-12-05): Back
  *  leaves the page and the tabs stay on it, yet 10px apart they read as one
  *  row of three choices, and the tabs floated 35px above the panel they
@@ -34,7 +36,6 @@ export function JobTabs() {
   return (
     <TabLinks
       shallow
-      ruled
       label="Job Tabs"
       value={company ? "company" : "overview"}
       options={[

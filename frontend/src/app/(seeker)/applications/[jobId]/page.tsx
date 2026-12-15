@@ -234,7 +234,7 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
         }
         job={
           job ? (
-            <JobPanel className="mt-6">
+            <JobPanel className="mt-4">
               <JobViewBody view={view} job={job} descriptionOnly />
             </JobPanel>
           ) : (

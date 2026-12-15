@@ -99,7 +99,7 @@ export function YourApplication({
   /** What the application sent (null: none kept, as for one sent another way). */
   answers?: SentAnswers;
   now: Date;
-  /** The job's panel above already shows the match (a live posting with a
+  /** The job's header card above already shows the match (a live posting with a
    *  score), so this card leaves it out: the same ring twice on one page
    *  read as a mistake (2026-11-10). A closed posting's header has none,
    *  and the score shows here. */

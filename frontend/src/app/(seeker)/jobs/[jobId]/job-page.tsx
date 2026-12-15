@@ -7,6 +7,7 @@ import { ListingsError } from "../listing-card";
 import { JobActionBar } from "./action-bar";
 import { CompanyTab } from "./company-tab";
 import { companyFromPosting } from "./description";
+import { JobCard } from "./job-card";
 import { JobTabPanes, JobTabs } from "./job-tabs";
 import {
   JOB_PAGE_WIDTH,
@@ -63,8 +64,8 @@ export async function JobPage({
       <JobActionBar>
         <JobViewActions view={view} job={job} />
       </JobActionBar>
-      {/* One white panel: the header, then the tabs on a rule, then the
-          open tab's pane (./job-view.tsx, JobPanel). */}
+      {/* The header's card with the tabs at its foot, then the open tab's
+          cards (./job-view.tsx, JobPanel). */}
       <div>
         <JobPanel
           header={
@@ -80,11 +81,13 @@ export async function JobPage({
           <JobTabPanes
             overview={<JobViewBody view={view} job={job} />}
             company={
-              <CompanyTab
-                name={job.company}
-                company={view.company}
-                about={job.description ? companyFromPosting(job.description, job.company) : null}
-              />
+              <JobCard as="div">
+                <CompanyTab
+                  name={job.company}
+                  company={view.company}
+                  about={job.description ? companyFromPosting(job.description, job.company) : null}
+                />
+              </JobCard>
             }
           />
         </JobPanel>

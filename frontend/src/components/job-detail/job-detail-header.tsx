@@ -3,15 +3,10 @@ import type { ReactNode } from "react";
 
 import { formatPosted } from "@/app/(seeker)/jobs/format";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/cn";
 
 import { ClosesOn } from "./closes-on";
 import type { JobPosting } from "./data";
 import { JobFacts } from "./job-facts";
-
-/** The card drawn flat in the split view's panel: a box in a box read heavy. */
-export const JOB_CARD_IN_PANEL =
-  "in-data-split:@4xl/main:rounded-none in-data-split:@4xl/main:border-0 in-data-split:@4xl/main:p-0";
 
 type JobDetailHeaderProps = {
   posting: JobPosting;
@@ -171,7 +166,7 @@ export function JobDetailHeader({
     </div>
   );
 
-  // In a seeker's job panel the rail stands beside the whole header, the
+  // In a seeker's job header card the rail stands beside the whole header, the
   // company line to the facts, and stretches to its height (2026-11-10):
   // beside the facts alone, a 200px rail left a 150px hole under two rows
   // of facts.
@@ -188,12 +183,7 @@ export function JobDetailHeader({
   }
 
   return (
-    <Card
-      as="header"
-      padding="lg"
-      elevated={false}
-      className={cn("@container flex flex-col gap-4", JOB_CARD_IN_PANEL)}
-    >
+    <Card as="header" padding="lg" elevated={false} className="@container flex flex-col gap-4">
       {top}
       <div className="border-border-subtle flex flex-col gap-4 border-t pt-4 @xl:flex-row @xl:items-start">
         {facts}

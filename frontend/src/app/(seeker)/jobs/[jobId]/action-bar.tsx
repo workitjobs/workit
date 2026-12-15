@@ -76,24 +76,17 @@ export function JobActionBar({
       ref={barRef}
       data-stuck={stuck || undefined}
       className={cn(
-        "bg-app in-data-split:@4xl/main:bg-panel relative z-10 -mt-6 mb-3 flex flex-wrap items-center justify-between gap-2 pt-6 pb-3 md:sticky md:top-0",
+        "bg-app relative z-10 -mt-6 mb-3 flex flex-wrap items-center justify-between gap-2 pt-6 pb-3 md:sticky md:top-0",
         "after:bg-border-subtle after:absolute after:inset-x-0 after:bottom-0 after:h-px after:opacity-0 after:transition-opacity after:duration-200 data-stuck:after:opacity-100",
         SEEKER_BLEED,
         SEEKER_GUTTER,
-        // In the split view's panel: 60px, the list heading's height, with a
-        // rule that always shows, running across the pane. It is the panel's
-        // surface edge (`border-surface`), as the list's edge beside it is: a
-        // lighter rule inside the edged panel read as a different line
-        // (2026-11-03). A narrow window wraps it taller.
-        // THE RULE IS A BORDER HERE, NOT THE 1PX BOX ABOVE (2026-12-14): it
-        // runs on as the list heading's border (../jobs-rail.tsx), and at a
-        // browser zoom under 100% Chrome draws a 1px border as one device
-        // pixel but a 1px box as two, so this half read twice as thick. The
-        // border takes 1px of the 60, so the foot's padding is 11px, and the
-        // 60px is a minimum as the heading's is a height: summed from its
-        // padding and button, at 80% zoom it came out 1px short, and its
-        // rule sat a step above the heading's.
-        "in-data-split:@4xl/main:border-border-surface in-data-split:@4xl/main:-mx-4! in-data-split:@4xl/main:mb-5 in-data-split:@4xl/main:min-h-15 in-data-split:@4xl/main:border-b in-data-split:@4xl/main:px-4! in-data-split:@4xl/main:pt-3 in-data-split:@4xl/main:pb-2.75 in-data-split:@4xl/main:after:hidden",
+        // In the split view: 60px, the list heading's height, on the page's
+        // ground with the hairline that fades in once a card is under it, as
+        // on the job's own page, and the job's first card right under it,
+        // level with the list's first row (the draft of 2026-12-15). From
+        // 2026-11-03 it was the white panel's band, with a rule across the
+        // pane that ran on as the list heading's, which went with the panel.
+        "in-data-split:@4xl/main:mx-0! in-data-split:@4xl/main:mb-0 in-data-split:@4xl/main:min-h-15 in-data-split:@4xl/main:px-0! in-data-split:@4xl/main:pt-3",
       )}
     >
       {/* The split view's list is Back's list, already on screen. */}

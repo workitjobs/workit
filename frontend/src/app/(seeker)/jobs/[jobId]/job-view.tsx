@@ -2,12 +2,11 @@ import type { ReactNode } from "react";
 
 import { CompanyLogo } from "@/components/company-logo";
 import { TailorIcon } from "@/components/icons";
-import { JOB_CARD_IN_PANEL, JobDetailHeader } from "@/components/job-detail/job-detail-header";
+import { JobDetailHeader } from "@/components/job-detail/job-detail-header";
 import { AskScoutButton } from "@/components/scout/scout-buttons";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { buttonClasses } from "@/components/ui/button";
 import IntentLink from "@/components/intent-link";
-import { Card } from "@/components/ui/card";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { listBuiltResumes } from "@/lib/built-resume-actions";
 import { cn } from "@/lib/cn";
@@ -29,6 +28,7 @@ import { ApplyButton } from "../apply-button";
 import { JobDescription } from "./description";
 import { getCompany, type JobCompany } from "./company-tab";
 import { getRequirements, KeyRequirementsCard, type Requirement } from "./key-requirements";
+import { JobCard } from "./job-card";
 import { AppliedNote } from "./page-actions";
 import { SentNote } from "./sent-note";
 import { TailorLabel } from "./tailor-label";
@@ -46,21 +46,21 @@ export type JobView = Awaited<ReturnType<typeof loadJobView>>;
 /** A job's page width (2026-11-10): the Jobs page Cards view's column,
  *  `max-w-feed` (1008px with the gutters, 944px inside them), so the page
  *  reads as the card it was opened from, with the same edges: the action bar
- *  and the job's panel (`JobPanel`) take the whole 944px, the header beside
+ *  and the job's cards (`JobPanel`) take the whole 944px, the header beside
  *  its 240px match tile as the card's body beside its rail. It was `max-w-job` (800px) from
  *  2026-11-09 to keep the description's lines short, which left the page
  *  208px narrower than the cards (the user's call to match them), and the
  *  1440px dashboard column before that. It starts at the page's left edge,
  *  under the top bar's title, as the Cards view does (KAN-1069; it was
  *  centred, so on a wide screen the title stood far left of it). In the
- *  split view's pane the page takes the pane, so the bar's rule meets the
- *  list's edge, and the job's panel fills the pane (KAN-1069; it stopped at
+ *  split view's pane the page takes the pane, with no padding of its own (the
+ *  list stands 24px from it), and the job's cards fill it (KAN-1069; it stopped at
  *  736px, which left empty space beside it once the split view filled the
  *  width): only the description keeps a line of about 90 characters
  *  (./description.tsx). The job page and the application's own page share
  *  it, so the two stay identical. */
 export const JOB_PAGE_WIDTH =
-  "max-w-feed w-full flex-1 py-6 in-data-split:@4xl/main:max-w-none in-data-split:@4xl/main:px-4!";
+  "max-w-feed w-full flex-1 py-6 in-data-split:@4xl/main:max-w-none in-data-split:@4xl/main:px-0!";
 
 /** What the application page already knows about its job from the
  *  tracker's row: its stage and when it was applied. Null when the row is
@@ -236,7 +236,7 @@ export function JobCardActions({
   );
 }
 
-/** Who is hiring, the title and the facts, the top of the job's panel
+/** Who is hiring, the title and the facts, the job's header card
  *  (`JobPanel`), and beside them the match tile its card in the feed shows
  *  (`match`, 2026-11-10), at the card's 240px and in the card's own style
  *  (a grey tile, the ring over its tier and reasons), stretched to the
@@ -334,24 +334,23 @@ export function JobHeaderSkeleton() {
   );
 }
 
-/** The job's panel with its header alone, while the posting loads (the
+/** The job's header card alone, while the posting loads (the
  *  application's page's loading frame, whose body is its own). */
 export function JobViewHeaderSkeleton() {
   return <JobPanel header={<JobHeaderSkeleton />} />;
 }
 
-/** Between the panel's parts: a rule across the panel. */
-const PANEL_RULE = "border-border-subtle mt-6 border-t pt-6";
-
 /**
- * The whole posting in one white panel (2026-11-10), as Jobright's job page
- * is: the header (JobViewHeader) and, under a rule across the panel, the
- * open tab's pane (the Overview's sections, JobViewBody, or the Company
- * tab). It was three cards, a header with its rail and two narrower cards
- * under it (Key Requirements, About the Role) that stopped where the rail
- * started, so an empty column ran down the page's right side, and the page
- * read as parts placed one after another. Flat in the split view's pane
- * (`JOB_CARD_IN_PANEL`), where the pane is the panel.
+ * The posting as a stack of cards 16px apart (the draft of 2026-12-15, after
+ * Glassdoor's): the header's card (JobViewHeader) with the Overview and
+ * Company tabs at its foot, on its edge, then the open tab's cards (the
+ * Overview's sections, JobViewBody, or the Company tab's). The gaps say where
+ * one section ends, and the eye can drop to the one it wants.
+ *
+ * From 2026-11-10 it was one white panel, after Jobright's, its parts under
+ * rules across it: three cards before that, a header with its rail and two
+ * narrower cards under it that stopped where the rail started, left an empty
+ * column down the page's right side. These run the header's whole width.
  */
 export function JobPanel({
   header,
@@ -362,30 +361,34 @@ export function JobPanel({
   /** None on the application page's Overview tab, whose header is
    *  its own panel above the pane. */
   header?: ReactNode;
-  /** The job's Overview and Company (./job-tabs), ruled: their rule takes
-   *  the place of the one between the header and the pane. */
+  /** The job's Overview and Company (./job-tabs), at the header card's foot,
+   *  its edge their rule. */
   tabs?: ReactNode;
+  /** The open tab's cards (JobCard). */
   children?: ReactNode;
   className?: string;
 }) {
   return (
-    <Card as="article" padding="lg" elevated={false} className={cn(JOB_CARD_IN_PANEL, className)}>
-      {header}
-      {tabs && <div className={cn(header && "mt-6")}>{tabs}</div>}
-      {/* A pane that opens on a titled section (the Company tab's) starts
-          at the rule's padding, its own top margin dropped. */}
-      {children && (
-        <div className={cn(tabs ? "pt-6" : header && PANEL_RULE, "[&>section:first-child]:mt-0")}>
-          {children}
-        </div>
+    <article className={cn("flex flex-col gap-4", className)}>
+      {(header || tabs) && (
+        <JobCard as="div" className={cn(tabs && "pb-0")}>
+          {header}
+          {/* A hairline across the card over the tabs, and the open tab's
+              underline on the card's own foot. */}
+          {tabs && (
+            <div className={cn(header && "border-border-subtle -mx-5 mt-5 border-t px-5")}>
+              {tabs}
+            </div>
+          )}
+        </JobCard>
       )}
-    </Card>
+      {children}
+    </article>
   );
 }
 
-/** Under the header, in the job's panel: what was sent and when it was
- *  applied to, the Key Requirements section, and About the Role, each a
- *  section of the panel with a rule between them, across its whole width.
+/** Under the header, a card each: what was sent and when it was applied
+ *  to, the Key Requirements, and About the Role's sections (./description).
  *  `descriptionOnly` keeps About the Role alone: the application page's
  *  Overview tab (KAN-256), where the notes and the checklist are the
  *  application's business, not the posting's, and pushed the description
@@ -405,12 +408,12 @@ export function JobViewBody({
   const notes = !descriptionOnly && (lastSent || applied?.appliedAt);
 
   return (
-    <div className="divide-border-subtle flex flex-col divide-y [&>*]:py-6 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
+    <>
       {notes && (
-        <div className="[&>p:first-child]:mt-0">
+        <JobCard as="div" className="[&>p:first-child]:mt-0">
           {lastSent && <SentNote name={lastSent.name} at={lastSent.created_at} />}
           {applied?.appliedAt && <AppliedNote at={applied.appliedAt} />}
-        </div>
+        </JobCard>
       )}
       {!descriptionOnly && (
         <KeyRequirementsCard
@@ -421,35 +424,35 @@ export function JobViewBody({
 
       {/* Its title is for screen readers: the Overview tab names it, and
           the description's own 20px section headings (description.tsx)
-          carry it on screen, as Jobright's do. The block under the title
-          starts at the section's top, its margins dropped. */}
-      <section
-        aria-label="About the Role"
-        className="[&>.sr-only+*]:mt-0 [&>.sr-only+*>:first-child]:mt-0"
-      >
-        <SectionHeading className={job.description ? "sr-only" : undefined}>
-          About the Role
-        </SectionHeading>
-        {/* The card names one place and how many more; here, all of them. */}
-        {places.length > 1 && (
-          <p className="text-ink mt-3 text-base">Open in {places.join(" · ")}.</p>
-        )}
+          carry it on screen, as Jobright's do. Each of its sections is a
+          card of its own. */}
+      <section aria-label="About the Role" className="flex flex-col gap-4">
+        <SectionHeading className="sr-only">About the Role</SectionHeading>
         {job.description ? (
           <JobDescription
             text={job.description}
             company={job.company}
             applyUrl={job.apply_url}
             pay={factText(listingFacts(job).salary) || null}
+            // The card names one place and how many more; here, all of them.
+            lead={
+              places.length > 1 && (
+                <p className="text-ink text-base">Open in {places.join(" · ")}.</p>
+              )
+            }
             // The job's own page has a Company tab; the application's
             // Overview tab has none, so it keeps the section.
             companyElsewhere={!descriptionOnly}
           />
         ) : (
-          <p className="text-body text-ink-meta mt-3">
-            This posting has no description here. Apply Now opens it on {job.company}&apos;s site.
-          </p>
+          <JobCard>
+            <h3 className="text-title text-ink">About the Role</h3>
+            <p className="text-body text-ink-meta mt-3">
+              This posting has no description here. Apply Now opens it on {job.company}&apos;s site.
+            </p>
+          </JobCard>
         )}
       </section>
-    </div>
+    </>
   );
 }

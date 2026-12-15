@@ -52,7 +52,7 @@ export function CompanyTab({
   const website = company?.website ? safeHref(company.website) : null;
 
   // Its heading is drawn as the Overview's sections' are (20px at 600
-  // beside a 24px grey glyph), since both sit in the job's one panel.
+  // beside a 24px grey glyph), since both stand as cards under the header.
   return (
     <section aria-labelledby="company-tab-title">
       <h2 id="company-tab-title" className="text-title text-ink flex items-center gap-2">

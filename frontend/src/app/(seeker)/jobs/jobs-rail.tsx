@@ -175,15 +175,17 @@ export function JobsRailFrame({ view, children }: { view: JobsView; children: Re
             />
           </FeedHeader>
         )}
-        {/* The split view from @4xl/main is one rounded panel, in the page's
-            gutters, after Simplify's: the list and the job share its edge, and
-            nothing but the panel divides the filters from them. It runs off the
-            foot of the window, open, so the two columns get every pixel. */}
+        {/* The split view from @4xl/main stands on the page's own ground, in
+            its gutters, as Glassdoor's does (the draft of 2026-12-15): the list
+            is rows under hairlines, the open one a card, and the job is cards
+            of its own beside it, 24px apart. From 2026-11-03 the two sat in one
+            rounded white panel after Simplify's, which boxed the boxes: every
+            card in it sat in a second frame, and the panel's edge did the work
+            the cards already did. */}
         <PendingFeed
           className={cn(
             "flex min-h-0 flex-1 flex-col @4xl/main:flex-row",
-            split &&
-              "@4xl/main:bg-panel @4xl/main:border-border-surface @4xl/main:rounded-t-card @4xl/main:mx-6 @4xl/main:overflow-hidden @4xl/main:border @4xl/main:border-b-0 lg:@4xl/main:mx-8",
+            split && "@4xl/main:mx-6 @4xl/main:gap-6 lg:@4xl/main:mx-8",
           )}
         >
           <JobsRail
@@ -382,18 +384,16 @@ function JobsRail({
         split && onList ? "flex" : "hidden @4xl/main:flex",
       )}
     >
-      {/* In the panel, the job's action bar's height, with a rule that runs on
-          as the bar's (2026-12-14, the user's ask): the two read as one band
-          across the panel, and the list's cards scroll under an edge, where
-          they were cut off with no line. The list's edge starts under it
-          (the scroller's, below), so the rules meet in a T, never a "+"
-          (frontend/docs/design.md). From 2026-11-03 the heading had no rule,
-          and the bar's stopped at the list's edge. */}
+      {/* The job's action bar's height (60px), with no rule (the draft of
+          2026-12-15): beside the job's bar, the heading and the actions read
+          as one row, and the list's first row starts level with the job's
+          first card. From 2026-12-14 a rule ran under both across the panel,
+          the panel's own edge, which went with the panel. */}
       <div
         className={cn(
           "px-4 pt-4 pb-3",
           split &&
-            "@4xl/main:border-border-surface @4xl/main:flex @4xl/main:h-15 @4xl/main:shrink-0 @4xl/main:flex-col @4xl/main:justify-center @4xl/main:border-b @4xl/main:py-0",
+            "@4xl/main:flex @4xl/main:h-15 @4xl/main:shrink-0 @4xl/main:flex-col @4xl/main:justify-center @4xl/main:py-0",
         )}
       >
         {showable || error ? (
@@ -428,10 +428,6 @@ function JobsRail({
           // No bar here: its 8px of room left the open job's tint short of the
           // column's edge, and only a bar that takes room can be styled.
           "relative min-h-0 flex-1 [scrollbar-width:none] pb-4",
-          // The list's edge in the split view's panel: the panel's surface
-          // edge, as the job's action-bar rule is (2026-11-03), from the
-          // heading's rule down (above).
-          split && "border-border-surface @4xl/main:border-r",
           !split || !onList
             ? "overflow-y-auto overscroll-none"
             : "@4xl/main:overflow-y-auto @4xl/main:overscroll-none",
@@ -441,12 +437,10 @@ function JobsRail({
           <>
             {/* Below @4xl/main, where the split view is the list alone, the
                 list is one white card (KAN-558); its edge lines up with the
-                title above it. From @4xl/main the
-                card steps aside (`contents`), and in the split view each row
-                is its own card in the panel, edged in `border-surface` as the
-                Cards view's are, 8px apart; the open one is edged in brand
-                (2026-11-03). Rows split by a hairline alone read as unboxed
-                beside the edged cards. */}
+                title above it. From @4xl/main the card steps aside
+                (`contents`), and in the split view the rows stand on the
+                page's ground under hairlines, the open one a white card
+                (SPLIT_ROW). */}
             <Card padding="none" className="mx-4 overflow-hidden @4xl/main:contents">
               <ul
                 className={cn(
@@ -507,16 +501,24 @@ function JobsRail({
  *  that mounts afresh on the same list (JobsRail). One per tab, as the rail. */
 let railScroll: { query: string; top: number } | null = null;
 
-/** The split view's list from @4xl/main: a stack of cards 8px apart in the
- *  panel, 12px in from its edges. A trial of flat rows under hairlines lost
- *  to these cards (2026-12-14, the user's pick): edged cards are the Cards
- *  view's own. */
-const SPLIT_LIST =
-  "@4xl/main:flex @4xl/main:flex-col @4xl/main:gap-2 @4xl/main:px-3 @4xl/main:pt-3";
+/** The split view's list from @4xl/main: rows on the page's ground, as
+ *  Glassdoor's are (the draft of 2026-12-15). On 2026-12-14 the user picked
+ *  a stack of edged cards over flat rows under hairlines, inside the white
+ *  panel; with the panel gone, a stack of edged cards beside the job's
+ *  cards made every part of the page a box, and the open one stood out by
+ *  its brand edge alone. */
+const SPLIT_LIST = "@4xl/main:flex @4xl/main:flex-col";
 
-/** One row in it: a card edged as the Cards view's are, the open job in brand. */
-const SPLIT_ROW =
-  "@4xl/main:bg-panel @4xl/main:rounded-card @4xl/main:border-border-surface @4xl/main:data-open:border-brand @4xl/main:overflow-hidden @4xl/main:border";
+/** One row in it: a hairline under it, and the open job a white card edged
+ *  as every card is, which the rows on either side meet with no hairline.
+ *  Every row keeps a 1px edge, clear but for the open one's, so its words
+ *  do not move as it opens. The open card's edge is the job's cards' own:
+ *  it is the job they show. */
+const SPLIT_ROW = [
+  "@4xl/main:overflow-hidden @4xl/main:border @4xl/main:border-transparent @4xl/main:border-b-border-subtle",
+  "@4xl/main:has-[+[data-open]]:border-b-transparent",
+  "@4xl/main:data-open:bg-panel @4xl/main:data-open:rounded-card @4xl/main:data-open:border-border-surface",
+].join(" ");
 
 /** What the list was: Best Match, a search's results, or the newest roles. */
 function listTitle({ source, query }: ShownList): string {

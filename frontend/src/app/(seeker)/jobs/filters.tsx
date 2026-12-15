@@ -51,11 +51,12 @@ import type { JobFacets, JobLocationOption } from "./listings";
  * keeps them. A pick replaces the URL rather than pushing it, so ticking five
  * boxes is not five steps of Back, and shows checked at once (useOptimistic)
  * while the narrowed feed is fetched. Each is a button that opens a list of
- * options. The button's own label never changes (a facet's picks show up as
- * checked items inside the popup, not as chips on the trigger), and the
- * trigger picks up a brand tint once a pick has been made and the popup has
- * closed, the one visible signal that a facet is in use. A screen reader hears
- * the same thing as the pick count after the label.
+ * options. The button says what is picked (2026-12-15, after Glassdoor's
+ * filters): its field's name with nothing picked, the pick's name with one
+ * ("California"), and how many with more ("2 Roles"), in medium ink, so a
+ * set facet reads as a filled field. Until then its label never changed and
+ * a brand tint was the one sign of a pick, so a row of three tinted
+ * buttons said something was picked but not what.
  *
  * EACH FACET WEARS ITS FACT'S GLYPH, the one the job card draws beside the
  * same fact (Location's pin, Salary's coin, Job Type's briefcase, Experience's
@@ -65,8 +66,7 @@ import type { JobFacets, JobLocationOption } from "./listings";
  * Workplace's building, two arrows and house, exactly as the card picks them
  * (workStyleIcon), and, in All Filters, Experience Level's mortarboard and
  * check badge (levelIcon, KAN-252). The same briefcase on every Job Type row
- * would say nothing the button doesn't. Glyphs are ink, and brand once the
- * facet is in use, with its label.
+ * would say nothing the button doesn't. Glyphs are ink, set or not.
  *
  * Job Type is what kind of job it is, Internship among them, and Experience
  * Level how much experience it asks for; they never overlap (KAN-284).
@@ -194,7 +194,11 @@ function LocationFacet({
       <PopoverTrigger disabled={options.length === 0} className={facetClasses(active, className)}>
         {/* The URL's places, not the ticks: picking California ticks the
             United States too, and should still say 1. */}
-        <FacetLabel Icon={PinIcon} label="Location" active={active} count={values.length} />
+        <FacetLabel
+          Icon={PinIcon}
+          label="Location"
+          picked={values.map((code) => options.find((o) => o.code === code)?.label ?? code)}
+        />
         <ChevronDownIcon className="text-ink-meta size-4" />
       </PopoverTrigger>
       <PopoverContent
@@ -256,7 +260,12 @@ function Location(props: Parameters<typeof LocationFacet>[0]) {
     <Suspense
       fallback={
         <button type="button" disabled className={facetClasses(active, props.className)}>
-          <FacetLabel Icon={PinIcon} label="Location" active={active} count={props.values.length} />
+          {/* The places' names come with the options; until then, how many. */}
+          <FacetLabel
+            Icon={PinIcon}
+            label="Location"
+            picked={props.values.length === 1 ? ["1 Location"] : props.values}
+          />
           <ChevronDownIcon className="text-ink-meta size-4" />
         </button>
       }
@@ -471,14 +480,15 @@ export function JobFilters({
       {/* THE FACETS STEP OUT ONE AT A TIME, least used first, from the right,
           and All Filters stays at every width, a 36px icon named by its
           tooltip (KAN-519; components/filter-actions.tsx, shared with the
-          Tracker since 2026-11-10). Each facet is at least 144px and as wide
-          as its label needs, Clear (a text button with a cross) about 70,
-          with 8px gaps, so the row fits them on one line from these widths of
-          row (the page's @container, so an open sidebar or Scout counts): on
-          /search Location and All Filters anywhere, then Role from 428px,
-          Workplace 580 and Job Type 740, each a few pixels over what it needs,
-          for a
-          label that renders a little wider elsewhere. Those leave room for
+          Tracker since 2026-11-10). Each facet is as wide as what it says,
+          its picks' names now (shared-ui/field-facet.tsx, `facetText`), and
+          at most 192px; Clear (a text button with a cross) is about 70, with
+          8px gaps, so the row fits them on one line from these widths of row
+          (the page's @container, so an open sidebar or Scout counts): on
+          /search Location and All Filters anywhere, then Role from 476px,
+          Workplace 676 and Job Type 876, each counted at 192px. Each facet
+          was at least 144px, and 48px each sooner, until its picks' names
+          showed (2026-12-15). Those leave room for
           Clear Filters whether or not it shows, so a pick never pushes a
           facet out of the row or All Filters onto a second line (KAN-252).
           Job Type took Experience's place (KAN-284):
@@ -499,27 +509,20 @@ export function JobFilters({
           room for. */}
       {/* Sort is always in the row, first, so on the Jobs page each facet steps
           out one place sooner: Sort takes Location's place on a phone. */}
-      {shownSort && (
-        <SortMenu
-          value={shownSort}
-          options={SORT_OPTIONS}
-          onChange={applySort}
-          className="min-w-36"
-        />
-      )}
+      {shownSort && <SortMenu value={shownSort} options={SORT_OPTIONS} onChange={applySort} />}
       {sort ? (
         <>
-          {facet.location("hidden min-w-36 @min-[26.75rem]:flex")}
-          {facet.role("hidden min-w-36 @min-[36.25rem]:flex")}
-          {facet.workplace("hidden min-w-36 @min-[46.25rem]:flex")}
-          {facet.jobType("hidden min-w-36 @min-[55.75rem]:flex")}
+          {facet.location("hidden @min-[29.75rem]:flex")}
+          {facet.role("hidden @min-[42.25rem]:flex")}
+          {facet.workplace("hidden @min-[54.75rem]:flex")}
+          {facet.jobType("hidden @min-[67.25rem]:flex")}
         </>
       ) : (
         <>
-          {facet.location("min-w-36")}
-          {facet.role("hidden min-w-36 @min-[26.75rem]:flex")}
-          {facet.workplace("hidden min-w-36 @min-[36.25rem]:flex")}
-          {facet.jobType("hidden min-w-36 @min-[46.25rem]:flex")}
+          {facet.location("")}
+          {facet.role("hidden @min-[29.75rem]:flex")}
+          {facet.workplace("hidden @min-[42.25rem]:flex")}
+          {facet.jobType("hidden @min-[54.75rem]:flex")}
         </>
       )}
 
