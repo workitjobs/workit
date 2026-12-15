@@ -152,7 +152,14 @@ It replaced the Safety level (careful, balanced, full_auto, `apply.safety`,
 KAN-1004), whose three levels each set a group of policies
 (`tick_consent_when_true`, `tick_arbitration`, `tick_attestations`,
 `sign_self_id`, `willing_to_undergo_checks`, `sms_opt_in`,
-`marketing_opt_in`); engine 0.4.0 reads none of them. **Known gaps of
+`marketing_opt_in`); engine 0.4.0 reads none of them. **WorkIt Auto
+Apply 0.2.0 is the first app that sends `tick`**, so
+`backend/app/scripts/engine_min_app.txt` is 0.2.0 with engine 0.4.0: an
+app at 0.1.0 keeps the engine before it (`2813a10`), and never runs 0.4.0
+with no `tick`, which would tick no permission box. Never lower it: apps
+at 0.2.0 would stay on the last build published for them. The Chrome
+extension sends the same eight defaults from Store version 1.0.10
+(`autofiller_extension/src/background/engine.js`, `POLICIES`). **Known gaps of
 engine 0.4.0** (`tests/test_attestation_hostile.py`, strict `xfail`):
 a fact's box with a second claim joined to it ("I am authorized to work
 in the US with an active security clearance") and an option that says
