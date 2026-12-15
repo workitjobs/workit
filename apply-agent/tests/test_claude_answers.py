@@ -44,7 +44,7 @@ from apply.cover_letter import is_cover_letter
 from apply.essays import giveaways
 from apply.feed import SimplifyFeed
 from apply.fillers import FILLERS
-from apply.model import Answers, Posting, Question
+from apply.model import Answers, Posting, Question, one_line
 from apply.notify import RecordingNotifier
 from apply.profile import ApplicantProfile
 from apply.records import InMemoryRecords
@@ -890,6 +890,21 @@ def test_a_one_off_question_is_drafted_by_claude_sent_with_the_form_and_banked(m
     assert entry.question.startswith(HOUSING)
     assert (entry.answer, entry.own) == ("Yes", False)  # the model's, until the student reviews it
     assert f"Claude drafted: {entry.question} → Yes" in row.reason
+
+
+@pytest.mark.parametrize("flagged, dropped", [(HOUSING, True), ("Email", False)])
+def test_a_draft_the_pre_submit_review_finds_wrong_leaves_the_answer_bank(monkeypatch, flagged, dropped):
+    # Fault: the review only holds the form, and the student's fix on the page never reaches the bank, so the draft
+    # it found wrong fills the next form that asks its question (KAN-774 took away the fix that dropped it). Or a
+    # problem about another question takes a good draft out.
+    form, bank = ResearchForm("MetOx International"), AnswerBank()
+    label = next(one_line(q.label) for q in form.questions if q.label.startswith(flagged))
+    claude = FakeClaude(drafts={HOUSING: "Yes"}, reviews=[[f"{label}: nothing in his sources says so"]])
+
+    row = run(monkeypatch, form, claude, company="MetOx International", bank=bank)
+
+    assert row.status == "held" and "Pre-submit review" in row.reason
+    assert [e.answer for e in bank.entries()] == ([] if dropped else ["Yes"])
 
 
 FAX = "Fax number"

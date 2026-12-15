@@ -2124,8 +2124,9 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
       the `job_id` the queue gave the run's Posting (only a queued job
       has the application the `job_id` must name), else its `company`;
       the app no longer decides itself which draft is about the company.
-      Regenerate sends a flagged
-      draft, Ask Claude's saved offer the student's own answer.
+      A Pre-submit review problem that names a draft sends a delete,
+      Regenerate a flagged draft, Ask Claude's saved offer the student's
+      own answer.
     - **Where the student sees and edits the bank** (decided
       2026-11-24): both on WorkIt's website and in WorkIt Auto Apply's
       window, with one design. The website comes first, as Application

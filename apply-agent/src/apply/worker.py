@@ -504,6 +504,7 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                     except UsageLimitHit as hit:  # filled and not reviewed
                         planned.without_ai(hit)
                     found = backed_by_policies(found, questions, readback, profile, planned.text)
+                    planned.drop_flagged(found)
                     holds += [f"Pre-submit review: {p}" for p in found]
                 # For Repair requests: a field Claude filled for the Filler (apply.rescue) is its code's to fix.
                 rescued = tuple(getattr(filler, "rescued", ()))
@@ -953,6 +954,15 @@ class _Planned:
         """The questions the form took Lisul's own Answer bank answer for."""
         return {q.name for q in self.banked if self._bank.reviewed(self.wording(q), self.posting.company)
                 or ((entry := self._bank.get(self.wording(q))) and entry.own)}
+
+    def drop_flagged(self, problems: list[str]) -> None:
+        """Each model draft a Pre-submit review problem names (by its label on one line, as the review was given
+        it), this form's or an earlier form's, out of the Answer bank, so it fills no later form: the student
+        fixes it on this page, and that fix never reaches the bank. The student's own answer stays
+        (AnswerBank.drop_draft)."""
+        for q in [d.question for d in self.drafted] + self.banked:
+            if any(one_line(q.label) in problem for problem in problems):
+                self._bank.drop_draft(self.wording(q))
 
     def wording(self, q: Question) -> str:
         """The wording the Answer bank files `q`'s answer under: a bare date's section and label, else its label."""

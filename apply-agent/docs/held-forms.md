@@ -64,8 +64,11 @@ reads: it does not click, type or submit.
   Until then Apply filled the review's fix, asked `presubmit.fix` for a
   problem with none, filled the form again and reviewed it again, up to
   twice: three reviews and two fix calls a form, each with the whole
-  Story bank, against the student's daily Usage cap. A draft the review
-  finds wrong stays in the Answer bank until the student changes it. The
+  Story bank, against the student's daily Usage cap. A model draft that a
+  problem names (its label on one line), this form's or an earlier
+  form's, leaves the Answer bank (`_Planned.drop_flagged`): the student's
+  fix on the page never reaches the bank, so the draft would fill the
+  next form that asks its question. The student's own answer stays. The
   server keeps its `presubmit.fix` kind only for older app copies.
 - A read-back replan fills the form again. On Workday, that fill goes
   Back to the step that holds the changed answer
