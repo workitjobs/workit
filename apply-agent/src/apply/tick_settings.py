@@ -26,6 +26,9 @@ from apply.home import HOME
 # Where the window keeps what the first run and Settings chose (apply.first_run's STATE).
 STATE = HOME / "app.json"
 TICK, AUTO_SUBMIT = "tick", "auto_submit"
+# The retired Safety level's key and its Careful level, which an app before 0.2.0 kept in app.json and a Developer
+# checkout in policies.yaml: Careful ticked only what the facts back, so it is every switch off (`resolve`).
+LEVEL, CAREFUL = "safety_level", "careful"
 
 # Settings' words for each category: its name in the engine, what the switch says, and examples from real forms.
 CATEGORIES = (
@@ -65,10 +68,14 @@ def opt_ins(profile) -> dict[str, bool]:
 def resolve(defaults: dict, user: dict, state: Path | None = None) -> dict:
     """The policies: `defaults`, then the window's choices kept in `state` (the Student build's app.json), then the
     applicant's own keys (`user`, a Developer checkout's policies.yaml), each over the last. The tick switches are
-    merged one category at a time, so a key that names one keeps the rest."""
+    merged one category at a time, so a key that names one keeps the rest. A Careful Safety level kept from before
+    (KAN-1037) turns every switch off first, so the update ticks nothing its student didn't allow; a switch turned on
+    since still counts. No level turns Auto-submit on: Full auto never did in the Student build."""
     kept = _kept(state) if state else {}
     tick = {**(defaults.get(TICK) or {})}
     for over in (kept, user):
+        if over.get(LEVEL) == CAREFUL:
+            tick = dict.fromkeys(NAMES, False)
         tick |= {name: on for name, on in (over.get(TICK) or {}).items() if name in NAMES}
     chosen = {AUTO_SUBMIT: kept[AUTO_SUBMIT]} if isinstance(kept.get(AUTO_SUBMIT), bool) else {}
     return defaults | chosen | user | {TICK: tick}

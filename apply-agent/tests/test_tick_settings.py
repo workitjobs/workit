@@ -39,6 +39,19 @@ def test_a_category_set_alone_keeps_the_others(mine):
     assert profile.load_policies()["tick"] == DEFAULTS | {"marketing": True, "privacy": False}
 
 
+# Fault: the update to 0.2.0 drops a student's Careful level (app.json, or a checkout's policies.yaml) and ticks
+# certifications, terms and signatures they never allowed; or a switch they turned on since is undone; or Full auto
+# turns Auto-submit on.
+@pytest.mark.parametrize("student", [False, True])
+def test_a_careful_level_from_before_is_every_switch_off(mine, monkeypatch, student):
+    policies, state = mine
+    monkeypatch.setattr(build, "STUDENT", student)
+    (state if student else policies).write_text(json.dumps({"safety_level": "careful", "tick": {"privacy": True}}))
+    assert profile.load_policies()["tick"] == dict.fromkeys(DEFAULTS, False) | {"privacy": True}
+    (state if student else policies).write_text(json.dumps({"safety_level": "full_auto"}))
+    assert profile.load_policies()["tick"] == DEFAULTS and profile.load_policies()["auto_submit"] is False
+
+
 # Fault: the Student build reading a policies.yaml, or ignoring the switches the window keeps in app.json (D2: its
 # Auto-submit too).
 def test_the_student_build_keeps_its_choices_in_app_json(mine, monkeypatch, tmp_path):

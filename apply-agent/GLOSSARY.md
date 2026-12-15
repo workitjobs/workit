@@ -185,7 +185,7 @@ The extension through which a plain Worker reads and fills a form. It lives only
 _Avoid_: helper extension, plugin, "the extension" (that is WorkIt's)
 
 **Tick settings**:
-Eight switches in the window's Settings, one for each kind of box: privacy, truth, policies, texts, job alerts, marketing, checks and signatures. A box is ticked only when the student allows every kind it asks. An opt-in that is off is answered No. Marketing and checks are off until the student turns them on; the others are on. A Developer checkout can set them as `tick` in policies.yaml (`apply.tick_settings`). No switch ticks a legal waiver or a confidentiality agreement, and a required box that only states the profile's facts is ticked and listed. They replaced the Safety level (KAN-1037, 2026-12-15).
+Eight switches in the window's Settings, one for each kind of box: privacy, truth, policies, texts, job alerts, marketing, checks and signatures. A box is ticked only when the student allows every kind it asks. An opt-in that is off is answered No. Marketing and checks are off until the student turns them on; the others are on. A Developer checkout can set them as `tick` in policies.yaml (`apply.tick_settings`). No switch ticks a legal waiver or a confidentiality agreement, and a required box that only states the profile's facts is ticked and listed. They replaced the Safety level (KAN-1037, 2026-12-15). A Careful level kept from before turns every switch off; a switch turned on since still counts.
 _Avoid_: safety level, mode, consent policy
 
 **Seed**:
