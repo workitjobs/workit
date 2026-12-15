@@ -59,6 +59,7 @@ PRONOUNS = {"he": ("he", "him", "his", "himself"), "she": ("she", "her", "hers",
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 MY_NAME = re.compile(r"\bmy name is ([A-Z][a-z]+)")
 FIRST_PERSON = re.compile(r"\b(?:I|me|my|mine|myself)\b", re.IGNORECASE)
+PROSE = 12  # words: a name, an address or a list in a text area is shorter than a sentence answer
 SIGN_OFF = re.compile(r"(?:Sincerely|Best|Regards|Best regards|Thank you|Thanks),?\s*\n\s*([A-Z][\w'-]+(?: [A-Z][\w'-]+)+)\s*$")
 GRADUATION = re.compile(r"graduat", re.IGNORECASE)
 # A graduation from another school than the degree's: its year is never the degree's graduation (IMC's "When did you
@@ -554,7 +555,7 @@ def _essay(label: str, text: str, profile: ApplicantProfile, posting: Posting, a
                 flags.append(Flag(label, f"calls {named[0]} '{said[0]}'; {named[0]}'s pronouns are {own}", PRONOUN))
                 break
     named = [x for x in names if re.search(rf"\b{re.escape(x)}\b", text)]
-    if not flags and named and not FIRST_PERSON.search(text):
+    if not flags and named and len(text.split()) >= PROSE and not FIRST_PERSON.search(text):
         flags.append(Flag(label, f"is written about {named[0]} in the third person, not as {named[0]} ('I')", PRONOUN))
     for m in MY_NAME.finditer(text):
         if m[1] not in firsts:

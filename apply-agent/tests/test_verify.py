@@ -178,6 +178,11 @@ def test_an_answer_written_about_the_applicant_in_the_third_person_is_flagged(pe
     assert flag.kind == verify.PRONOUN and "third person" in flag.why
 
 
+def test_a_name_or_an_address_in_a_text_area_is_not_called_third_person(person, tmp_path):
+    # A text area that holds a bare fact names the applicant with no "I", and is no sentence about them.
+    assert verified(person, tmp_path, why="Test Person\n12 Main St\nSpringfield, IL 62701").verified
+
+
 def test_a_first_person_answer_that_names_the_applicant_is_not_flagged(person, tmp_path):
     essay = CLEAN_ESSAY + " My friends call me Test Person.\n\nSincerely,\nTest Person"
 
