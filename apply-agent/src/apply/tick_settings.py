@@ -51,6 +51,17 @@ NEVER = "You always tick an arbitration or other legal waiver, a confidentiality
 OFF = "Off: you tick it, and an opt-in is answered No."
 
 
+def opt_ins(profile) -> dict[str, bool]:
+    """The drive guard's two opt-in flags (apply.submit_guard, `optSms` and `optMarketing`), from the tick settings.
+    While a model drives a form, it may tick an opt-in to texts only where `texts` is on, and one to marketing only
+    where `marketing` and `job_alerts` both are: the guard's marketing words take in job alerts and talent communities
+    too. The engine's own fill follows each switch alone. A guard with a flag for each would change its scripts, and so
+    the Worker extension's store package (apply.plain.guards.FILES)."""
+    tick = profile.policy(TICK) or {}
+    return {"sms_opt_in": tick.get("texts") is True,
+            "marketing_opt_in": tick.get("marketing") is True and tick.get("job_alerts") is True}
+
+
 def resolve(defaults: dict, user: dict, state: Path | None = None) -> dict:
     """The policies: `defaults`, then the window's choices kept in `state` (the Student build's app.json), then the
     applicant's own keys (`user`, a Developer checkout's policies.yaml), each over the last. The tick switches are

@@ -92,3 +92,23 @@ def test_each_switch_decides_its_kind_of_box(name):
 # Fault: a legal waiver ticked because every switch is on (tick_settings.NEVER).
 def test_no_switch_ticks_a_legal_waiver():
     assert planned(box("I agree to binding arbitration and waive a jury trial.", "I agree"), dict.fromkeys(DEFAULTS, True)) is None
+
+
+class _Policies:
+    def __init__(self, tick):
+        self.tick = tick
+
+    def policy(self, key):
+        return self.tick if key == "tick" else None
+
+
+# Fault: the drive guard's marketing flag set while job alerts are off, so a model could tick a job-alerts box the
+# guard reads as marketing; or its texts flag not following the texts switch.
+@pytest.mark.parametrize(("changed", "flags"), [
+    ({}, (True, False)),
+    ({"texts": False, "marketing": True}, (False, True)),
+    ({"marketing": True, "job_alerts": False}, (True, False)),
+])
+def test_the_drive_guards_opt_ins_follow_the_switches(changed, flags):
+    opt_ins = tick_settings.opt_ins(_Policies(DEFAULTS | changed))
+    assert (opt_ins["sms_opt_in"], opt_ins["marketing_opt_in"]) == flags

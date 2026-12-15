@@ -154,7 +154,7 @@ class GenericFiller:
                  sms_opt_in: bool = False, marketing_opt_in: bool = False, max_steps: int = MAX_STEPS):
         """`pick` and `next_button` are the model's two small questions (`picker`); without them, what code can't
         match is a Needs-you item, and two possible Nexts a Handoff. `resume` is for a pop-up that asks for it before
-        the form can be used. The opt-ins are the student's policies: the drive guard refuses any other tick."""
+        the form can be used. The opt-ins come from the student's tick settings (apply.tick_settings.opt_ins): the drive guard refuses any other tick."""
         self._pick, self._next_button = pick, next_button
         self._resume = resume
         self._opt_ins = {"sms_opt_in": sms_opt_in, "marketing_opt_in": marketing_opt_in}

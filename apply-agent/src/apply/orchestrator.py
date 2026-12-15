@@ -24,6 +24,7 @@ from apply import (
     greenhouse,
     oracle,
     tailored,
+    tick_settings,
     trace,
     walls,
 )
@@ -584,8 +585,7 @@ def by_filler(
         if not build.STUDENT:
             from apply.rescue import Rescue
 
-            rescue = Rescue(claude, sms_opt_in=profile.policy("sms_opt_in") is True,
-                            marketing_opt_in=profile.policy("marketing_opt_in") is True)
+            rescue = Rescue(claude, **tick_settings.opt_ins(profile))
         # policies.yaml: workday_sign_in, email (the default) or google.
         options = {"sign_in": profile.policy("workday_sign_in") or "email"} if posting.job_system == "workday" else {}
         with OnePage(site) as page_site:
@@ -597,8 +597,7 @@ def by_filler(
     if build.STUDENT:  # no Claude fill (apply.build): the generic Filler, where code fills and a model only picks
         pick, next_button = picker(as_applicant(claude, profile))  # the student's private values masked (D8)
         generic = GenericFiller(pick, next_button, resume=profile.get("files.resume_pdf"),
-                                sms_opt_in=profile.policy("sms_opt_in") is True,
-                                marketing_opt_in=profile.policy("marketing_opt_in") is True)
+                                **tick_settings.opt_ins(profile))
         with OnePage(site) as page_site:
             return apply(generic, page_site)
     from apply.claude_fill import ClaudeFill, entry_history
@@ -621,9 +620,7 @@ def by_filler(
             oracle_sign_in(page)
 
     filler = ClaudeFill(claude, **cap, sign_in=sign_in, resume=profile.get("files.resume_pdf"),
-                        sms_opt_in=profile.policy("sms_opt_in") is True,
-                        marketing_opt_in=profile.policy("marketing_opt_in") is True,
-                        accounts=signing_in, account_facts=account_facts(profile, agree),
+                        **tick_settings.opt_ins(profile), accounts=signing_in, account_facts=account_facts(profile, agree),
                         page_gates=_page_gates(profile.policy("page_gates")),
                         signed_in=oracle.signed_in if oracle_sign_in else None, history=entry_history(profile),
                         google_login=profile.get("identity.email") if profile.policy("provider_sign_in") == "google" else None)

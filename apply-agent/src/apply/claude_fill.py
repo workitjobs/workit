@@ -328,8 +328,9 @@ class ClaudeFill:
         """`sign_in` takes the open posting to its form by plain code first,
         on a job system whose sign-in needs no Claude (Oracle's emailed code).
         `resume` is for a pop-up that asks for it before the form can be used.
-        `sms_opt_in` and `marketing_opt_in` are Lisul's policies: the drive
-        guard lets Claude tick only an opt-in they say yes to. `accounts`
+        `sms_opt_in` and `marketing_opt_in` come from Lisul's tick settings
+        (apply.tick_settings.opt_ins): the drive guard lets Claude tick only
+        an opt-in they say yes to. `accounts`
         signs in or makes an account on a page in the way of the form
         (apply.account_pages), where Claude may fill `account_facts`;
         without it, such a page is a Handoff. `page_gates` is Lisul's policy: a step with
