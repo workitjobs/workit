@@ -1,6 +1,7 @@
 import IntentLink from "@/components/intent-link";
 
 import { CompanyLogo } from "@/components/company-logo";
+import { Badge } from "@/components/ui/badge";
 import { jobLogo } from "@/lib/job-logo";
 import { cn } from "@/lib/cn";
 
@@ -51,8 +52,9 @@ function stated(...facts: unknown[]): string[] {
  * line's height; "Internship" took a row of its own; and the post date was a
  * green pill that outshouted the match. The date is plain grey now, the least
  * a student scans for. Ink says what a student scans for (the title, the
- * company, the pay), grey the rest. Each line is one line, cut short with its
- * whole text in a tooltip; a fact the posting does not state closes up.
+ * company), grey the rest, and the pay is a neutral tag (2026-12-13). Each
+ * line is one line, cut short with its whole text in a tooltip; a fact the
+ * posting does not state closes up.
  *
  * In the split view each card is edged in `border-surface`, the open one in
  * brand over its tint (jobs-rail.tsx). Tailor, Auto Apply and Apply Now sit on
@@ -93,14 +95,24 @@ export function CompactJobCard({
       )}
     >
       {/* The grid inside the card, since a container's own classes cannot
-          ask its width. */}
+          ask its width. Each card takes its own height and the score's tile
+          runs its whole height, so the tile's foot always sits level with the
+          age (2026-12-14, the user's call). The foot row is always the pay
+          tag's height, so cards and tiles come in two heights, by the title's
+          lines, where pay made four. Turned down the same day: every card at
+          the tallest's height (a list of one-line titles grew 22px a card,
+          most of it empty) and a tile of one size at the card's top (its foot
+          met the age on some cards and not on others). */}
       <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] gap-x-3 px-4 py-3.5 @max-[26rem]/card:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
         <CompanyLogo
           name={job.company}
           src={jobLogo(job)}
           className="text-label rounded-control row-span-2 size-10 self-start"
         />
-        <h3 className="text-subtitle text-ink line-clamp-2 font-medium @max-[26rem]/card:line-clamp-3">
+        {/* 600, as `text-subtitle` and frontend/docs/design.md have a job's
+            title (2026-12-14, the user's pick from a trial of two looks): at
+            450 it read as barely heavier than the company under it. */}
+        <h3 className="text-subtitle text-ink line-clamp-2 @max-[26rem]/card:line-clamp-3">
           <IntentLink
             href={`/jobs/${encodeURIComponent(job.id)}`}
             title={job.title}
@@ -135,11 +147,22 @@ export function CompactJobCard({
             {meta}
           </p>
         )}
-        <div className="text-label col-start-2 col-end-4 mt-2.5 flex min-w-0 items-center gap-2">
+        {/* The foot is the fourth row, always the pay tag's height
+            (1.25rem), so a card without pay is no shorter. */}
+        <div className="text-label col-start-2 col-end-4 row-start-4 mt-2.5 flex min-h-5 min-w-0 items-center gap-2">
+          {/* The pay is a tag (2026-12-13, the user's pick of four drawn
+              on this list): as plain 13px ink it was the company line's
+              twin and read as a stray footer. A fact about the job, so the
+              neutral tag the Badge gives a salary, never a colour: green is
+              an Excellent match and an offer (frontend/docs/design.md, "A
+              kind is not a status"). The open row is the tag's own tint,
+              so there it is white. */}
           {pay && (
-            <span title={pay} className="text-ink min-w-0 truncate font-medium">
-              {pay}
-            </span>
+            <Badge variant="tag" className={cn("min-w-0 shrink", current && "@4xl/main:bg-panel")}>
+              <span title={pay} className="truncate">
+                {pay}
+              </span>
+            </Badge>
           )}
           {/* The age in the row's right corner, where it is easy to find; it
             never shrinks, and a long pay gives way to it instead. The clock
@@ -151,8 +174,8 @@ export function CompactJobCard({
           )}
         </div>
         {/* The score in its own column, a small tile as on the large card,
-          down the card's whole height; on a narrow card its ring alone,
-          under Save. */}
+          down the card's whole height, its foot level with the age; on a
+          narrow card its ring alone, under Save. */}
         {job.match != null && (
           <>
             <MatchScoreTile

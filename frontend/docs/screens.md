@@ -271,14 +271,35 @@ then), and a job opens alone with Back.
 of text starts beside it: the title (two lines at most), the company, one
 grey line of place, work style and job type, then a footer of the pay, with
 the age ("7d ago") in plain grey in the row's right corner, where the user
-found it easiest to find. Save sits alone in the top right of the text. The
+found it easiest to find. **The pay is a neutral tag** (`<Badge
+variant="tag">`, 2026-12-13, the user's pick of four drawn on the list): as
+plain 13px ink it matched the company line and read as a stray footer. Green
+was one of the four and turned down: a fact about the job takes no colour,
+and green is an Excellent match and the Offer stage. The tag's fill is the
+open row's tint, so on the open row it is white (`bg-panel`). Save sits
+alone in the top right of the text. The
 score is a small tile down the card's right side (`MatchScoreTile`,
 `jobs/match-rail.tsx`), the large card's tile in small: a 48px ring over its
-tier on `bg-well`, no reasons, which the open job shows beside the list.
+band on `bg-well`, no reasons, which the open job shows beside the list.
+**The tile names the band alone, "Excellent"** (`matchBand`, 2026-12-13):
+"Excellent Match" is 92px at 12px semibold and ran 2px past each side of
+the 88px tile; the ring says it is a match, and the screen reader's label
+keeps the whole tier. A 112px tile kept the full name but took 20px from
+the title, which is short of room at 1280px.
 Several places read as a count ("3 locations"), the whole list in the
 tooltip, so a long list never pushes the work style and type off the line.
 Each line is one line, cut short with a tooltip; the pay gives way before
-the age does. **Under 26rem of card the score is its ring alone** (KAN-917,
+the age does. **The tile runs its card's whole height, and the card takes its own**
+(2026-12-14, the user's call): the tile's foot always sits level with the age.
+The foot row is always the pay tag's height, so a card without pay is no
+shorter, and cards and tiles come in two heights, by the title's lines (122 and
+144px cards, 94 and 116px tiles at a 517px card), where pay made four. Two
+other ways were tried the same day and turned down: every card held at the
+tallest's height (on a list of mostly one-line titles each card grew 22px, most
+of it empty), and a tile of one size at the card's top (its foot met the age on
+a one-line card and stopped 22px above it on a two-line one). A title cut at
+one line was turned down too: what sets near-identical roles apart
+("(Dublin)", "Spring/Summer 2027") sits at the end. **Under 26rem of card the score is its ring alone** (KAN-917,
 `MatchScoreRing`), under Save, with the company and place stopping beside it,
 and the title may take three lines: at a 1180px window the list sits at its
 320px floor, and beside the tile and Save a title had about 64px ("Business
@@ -301,10 +322,13 @@ its description stops at 736px, about 90 characters a line
 (`description.tsx`), where the whole job stopped until the split view
 filled the width. **From `@4xl/main` it is
 one panel, rounded at the top, that runs off the foot of the window** in the page's gutters, with no bottom edge (after
-Simplify's, 2026-11-02): the list and the job share its edge, a rule runs
-under the job's action bar and stops at the list's edge, the list's heading
-beside it at the same 60px with no rule of its own (a rule under both ran as one
-line and crossed the list's edge in a "+", 2026-11-03), and the job's card
+Simplify's, 2026-11-02): the list and the job share its edge, and one rule
+runs under the list's heading and the job's action bar, both 60px, as one band
+across the panel, with the list's edge starting under it (2026-12-14, the
+user's ask: the cards scrolled under the heading with no edge, and the bar's
+rule alone, stopping at the list's edge, left the heading loose; from
+2026-11-03 the heading had no rule, since a rule under both crossed the list's
+edge in a "+", which a list edge starting under the rule avoids), and the job's card
 is drawn flat inside it (`JOB_CARD_IN_PANEL`). On /jobs the job's title is an
 h2 under the bar's "Jobs" h1 (KAN-560: both were h1); on the job's own address
 the bar is a plain line and the title is the h1. The header above it has no rule: a
@@ -533,7 +557,12 @@ alone until 2026-11-10, which left a hole under them); its logo never
 shrinks. The Company tab's pane sits in the same panel. Its facts use the card's `JobFacts`: two rows of three fixed slots,
 two columns under 448px, with unstated facts leaving their slots empty, at
 the Jobs page card's size (14px values, 16px glyphs; 12px until 2026-11-10
-read as fine print beside the 16px description).
+read as fine print beside the 16px description). **The three columns are as
+wide as their facts** (2026-12-13): beside the match tile the facts have
+about 464px, and as equal thirds of 144px "San Francisco, CA" took two lines
+and made the header 20px taller, while "Full-Time" used 85px and an unstated
+salary none. On 12 jobs of the split view no fact wraps now. The cost: the
+second and third columns start at a different place on each job.
 Ask Scout, an icon beside Save (KAN-519), asks about the role; it is not
 drawn while `ASK_SCOUT_LIVE` is off (2026-11-09; it stood faded as "Coming
 Soon" until then), and Not Interested is not drawn while

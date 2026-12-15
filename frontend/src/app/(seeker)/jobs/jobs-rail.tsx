@@ -369,10 +369,11 @@ function JobsRail({
         // column and 16px gutters) has its room: 320px to 544px (2026-11-09).
         // At 30cqw up to 26rem the pane kept a strip of empty space beside
         // the job's column, and the cards were narrower than they needed be.
-        "shrink-0 flex-col @4xl/main:w-[clamp(20rem,calc(100%_-_48rem),34rem)] @4xl/main:border-r",
-        // In the split view's panel, the list's edge is the panel's surface edge,
-        // as the job's action-bar rule it meets is (2026-11-03).
-        split ? "border-border-surface" : "border-border-subtle",
+        "shrink-0 flex-col @4xl/main:w-[clamp(20rem,calc(100%_-_48rem),34rem)]",
+        // Beside a job with no panel, the list's edge runs its whole height.
+        // In the split view's panel it is the scroller's (below), so it starts
+        // under the heading's rule.
+        !split && "border-border-subtle @4xl/main:border-r",
         // Beside a job with no panel, off the sidebar by SEEKER_GUTTER less the
         // rows' own 16px, so the logos start on the page's line.
         split
@@ -381,15 +382,18 @@ function JobsRail({
         split && onList ? "flex" : "hidden @4xl/main:flex",
       )}
     >
-      {/* In the panel, the job's action bar's height, so the heading lines up
-          with the bar beside it. No rule under it: the cards below have their
-          own edges, and a rule here ran on with the bar's and crossed the
-          list's edge in a "+" (2026-11-03). The bar's rule stops at that edge. */}
+      {/* In the panel, the job's action bar's height, with a rule that runs on
+          as the bar's (2026-12-14, the user's ask): the two read as one band
+          across the panel, and the list's cards scroll under an edge, where
+          they were cut off with no line. The list's edge starts under it
+          (the scroller's, below), so the rules meet in a T, never a "+"
+          (frontend/docs/design.md). From 2026-11-03 the heading had no rule,
+          and the bar's stopped at the list's edge. */}
       <div
         className={cn(
           "px-4 pt-4 pb-3",
           split &&
-            "@4xl/main:flex @4xl/main:h-15 @4xl/main:shrink-0 @4xl/main:flex-col @4xl/main:justify-center @4xl/main:py-0",
+            "@4xl/main:border-border-surface @4xl/main:flex @4xl/main:h-15 @4xl/main:shrink-0 @4xl/main:flex-col @4xl/main:justify-center @4xl/main:border-b @4xl/main:py-0",
         )}
       >
         {showable || error ? (
@@ -424,6 +428,10 @@ function JobsRail({
           // No bar here: its 8px of room left the open job's tint short of the
           // column's edge, and only a bar that takes room can be styled.
           "relative min-h-0 flex-1 [scrollbar-width:none] pb-4",
+          // The list's edge in the split view's panel: the panel's surface
+          // edge, as the job's action-bar rule is (2026-11-03), from the
+          // heading's rule down (above).
+          split && "border-border-surface @4xl/main:border-r",
           !split || !onList
             ? "overflow-y-auto overscroll-none"
             : "@4xl/main:overflow-y-auto @4xl/main:overscroll-none",
@@ -500,7 +508,9 @@ function JobsRail({
 let railScroll: { query: string; top: number } | null = null;
 
 /** The split view's list from @4xl/main: a stack of cards 8px apart in the
- *  panel, 12px in from its edges. */
+ *  panel, 12px in from its edges. A trial of flat rows under hairlines lost
+ *  to these cards (2026-12-14, the user's pick): edged cards are the Cards
+ *  view's own. */
 const SPLIT_LIST =
   "@4xl/main:flex @4xl/main:flex-col @4xl/main:gap-2 @4xl/main:px-3 @4xl/main:pt-3";
 
@@ -514,27 +524,52 @@ function listTitle({ source, query }: ShownList): string {
   return new URLSearchParams(query).get("q") ? "Search Results" : "Newest Jobs";
 }
 
+/**
+ * The list while it loads: six rows in the compact card's own grid
+ * (./compact-job-card.tsx), each line a bar at its line's height (the title,
+ * the company, the place, the age at the foot's right) and the score's tile
+ * down the right as one bar, its ring alone on a card under 26rem, as the
+ * card draws it. Inside the same white card below @4xl/main. Until
+ * 2026-12-14 a row was four stacked bars with no tile, so the list's right
+ * column popped in as it landed. The pay tag, Not Interested and Save have
+ * no bar: a pay shows on some rows only, and a 16px glyph as a bar reads as
+ * noise.
+ */
 function RailSkeleton({ split }: { split: boolean }) {
   return (
-    <ul
-      aria-hidden="true"
-      className={cn(
-        split
-          ? ["max-@4xl/main:divide-border-subtle max-@4xl/main:divide-y", SPLIT_LIST]
-          : "divide-border-subtle border-border-subtle divide-y border-y",
-      )}
-    >
-      {Array.from({ length: 6 }, (_, i) => (
-        <li key={i} className={cn("flex gap-3 px-3.5 py-4", split && SPLIT_ROW)}>
-          <Skeleton className="rounded-control size-10 shrink-0" />
-          <span className="flex flex-1 flex-col gap-2 pt-0.5">
-            <Skeleton className="h-3 w-2/5" />
-            <Skeleton className="h-3.5 w-4/5" />
-            <Skeleton className="h-3 w-3/5" />
-            <Skeleton className="h-3 w-1/2" />
-          </span>
-        </li>
-      ))}
-    </ul>
+    <Card padding="none" className="mx-4 overflow-hidden @4xl/main:contents">
+      <ul
+        aria-hidden="true"
+        className={cn(
+          split
+            ? ["max-@4xl/main:divide-border-subtle max-@4xl/main:divide-y", SPLIT_LIST]
+            : "divide-border-subtle border-border-subtle divide-y border-y",
+        )}
+      >
+        {Array.from({ length: 6 }, (_, i) => (
+          <li key={i} className={cn(split && SPLIT_ROW)}>
+            <div className="@container/card">
+              <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 px-4 py-3.5">
+                <Skeleton className="rounded-control row-span-2 size-10 self-start" />
+                <div className="flex h-5.5 items-center">
+                  <Skeleton className="h-4 w-4/5" />
+                </div>
+                <Skeleton className="rounded-card col-start-3 row-span-4 row-start-1 ml-1 w-[5.5rem] self-stretch @max-[26rem]/card:hidden" />
+                <Skeleton className="col-start-3 row-span-2 row-start-2 mt-1 hidden size-12 rounded-full @max-[26rem]/card:block" />
+                <div className="col-start-2 flex h-4.5 items-center">
+                  <Skeleton className="h-3 w-2/5" />
+                </div>
+                <div className="col-start-2 mt-1.5 flex h-4.5 items-center">
+                  <Skeleton className="h-3 w-3/5" />
+                </div>
+                <div className="col-start-2 mt-2.5 flex h-5 items-center justify-end">
+                  <Skeleton className="h-3 w-8" />
+                </div>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

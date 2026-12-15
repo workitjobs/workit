@@ -322,8 +322,14 @@ export function JobHeaderSkeleton() {
           ))}
         </div>
       </div>
-      {/* The match tile, at its 240px, as MatchRail draws it in the panel. */}
-      <Skeleton className="rounded-card hidden w-60 shrink-0 @xl:block" />
+      {/* The match tile as MatchRail draws it in the panel: 240px beside the
+          header from @xl, at least its height with two reasons (194px; 218px
+          with three), and below @xl a row under the facts, its 48px ring
+          beside the tier and two reasons (about 88px, worked out from its
+          parts, not measured). Stretched to the text alone, it was 163px,
+          and the tabs dropped 30 to 55px as the page landed; hidden below
+          @xl, the row pushed them down as it landed (2026-12-14). */}
+      <Skeleton className="rounded-card h-22 shrink-0 @xl:h-auto @xl:min-h-48.5 @xl:w-60" />
     </div>
   );
 }
