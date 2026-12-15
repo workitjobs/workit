@@ -1,6 +1,6 @@
 """
 Layer 1, database: auto apply's reads and writes of job_applications
-(auto-apply/architecture.md, "The function layers"). Each does one thing,
+(backend/CLAUDE.md, "Auto apply", has the layers' rules). Each does one thing,
 checks no ownership and never commits: the layer-2 step that calls it owns
 the transaction.
 
@@ -347,11 +347,11 @@ async def pick_resume(
     db: AsyncSession, applicant_id: uuid.UUID, job_id: uuid.UUID
 ) -> ResumeChoice | None:
     """
-    The resume to attach to this applicant's application for this job
-    (auto-apply/architecture.md, "Picking the resume"): the one tailored to
-    the job posting, else the default resume, a built or an uploaded one
-    (set_default keeps one pointer, never both). None when there is neither,
-    or the default upload has no stored file: the form is filled without one.
+    The resume to attach to this applicant's application for this job:
+    the one tailored to the job posting, else the default resume, a built or
+    an uploaded one (set_default keeps one pointer, never both). None when
+    there is neither, or the default upload has no stored file: the form is
+    filled without one.
     """
     tailored = await db.scalar(
         select(Built_Resume.id).where(

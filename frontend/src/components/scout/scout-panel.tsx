@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 
 import { Composer, Message, Typing, ScoutMark } from "./chat";
 import { ReplyText } from "./reply-text";
-import { ASK_SCOUT_LIVE } from "./scout-buttons";
+import { ASK_SCOUT_LIVE } from "./live";
 import { closeScout, sendToScout, useScout } from "./scout-store";
 import { SCOUT_SLOT_ID } from "./scout-takeover";
 import type { ScoutMessage } from "./stream";

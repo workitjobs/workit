@@ -70,7 +70,9 @@
  *   0.7s   the scene's middle rule grows from its centre, ahead of the
  *          second row of cells
  *   0.9s   the foot row's line grows
- *   1.7s   the last frame closes and the pipeline's loop starts
+ *   1s     the first cell's scene starts, and each next cell's 0.25s
+ *          after it (the pipeline's wave, landing.css)
+ *   1.7s   the last frame closes
  *
  * **Every piece moves itself**: a bar drops, a row rises, a frame is
  * dragged, a line grows. The first version uncovered the whole form with

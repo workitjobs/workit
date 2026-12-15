@@ -394,8 +394,11 @@ open choices (Settled choices, near the end).
   blended into the old grey ground (2026-11-03). A sticky bar on the ground is `bg-app`.
 - **Every seeker page has one frame.** Pages then start at the same left
   edge beside the rail. The frame is `SEEKER_GUTTER` (16px, 24px from sm,
-  32px from lg), `max-w-dashboard` (1440px; the Applications Tracker has no
-  cap) and 24px under the bar (`py-6`), its groups 24px apart (`gap-6`). A
+  32px from lg), `max-w-dashboard` (no cap since KAN-1069: the page fills
+  the width beside the rail) and 24px under the bar (`py-6`), its groups
+  24px apart (`gap-6`). **The top bar takes the same gutter**, so its title
+  starts on the page's left edge and the account's name ends on its right
+  edge at every width and zoom. A
   page's `loading.tsx` uses the same width, or the frame jumps as the page
   lands. Home was the last at 20px under the bar, 20px and 16px between its
   groups, and Written Answers' skeleton was `max-w-app` (KAN-821). A page
@@ -656,7 +659,7 @@ searchParams.
 
 **The company shell follows the seeker's page decisions** (2026-11-03,
 KAN-582): the 2026-10-27 width and the 2026-11-02 title and grey ground.
-Its pages stop at `max-w-dashboard` inside the seeker's gutter
+Its pages take `max-w-dashboard` (no cap since KAN-1069) inside the seeker's gutter
 (`company/frame.ts`, `COMPANY_PAGE`, which reads `SEEKER_GUTTER`), so they
 start at the page's left edge beside the panel; at the centred 1024px
 `max-w-app` they left 80px of empty margin each side at 1440 with the panel
@@ -688,17 +691,24 @@ collapsed and opened, and a `--panel-gain` length (with its readers on
 Applications, Tailor and the job rail) kept each page at its open-panel
 width through the move; that went with the collapse. Applications has no
 width cap (KAN-256): its list is a table that scrolls sideways, so more
-width only shows more columns. **Every other seeker page stops at
-`max-w-dashboard` (1440px)**, Home's cap, so all of them start at the same
-left edge beside the rail (2026-10-27): at the old 1024px `max-w-app` they
-sat centred between wide empty margins once the rail freed the room, which
-the user found flawed. A block of prose keeps a readable measure, since text
-past about 90 characters a line is hard to follow. **The rule for a page's
+width only shows more columns. **Every other seeker page takes
+`max-w-dashboard`, which is no cap** (KAN-1069, 2026-12-14), so all of them
+start at the same left edge beside the rail and fill the width, as
+Jobright's pages do, and the top bar's title and account line up with the
+page's edges. It was 1440px, Home's cap, from 2026-10-27: on a wide screen
+or a laptop zoomed out, grey grew on both sides of a centred page under a
+full-width bar. Before that, at the 1024px `max-w-app`, pages sat centred
+between wide empty margins once the rail freed the room, which the user
+found flawed. A block of prose keeps a readable measure, since text past
+about 90 characters a line is hard to follow: a wider page never means
+longer lines of text. **The rule for a page's
 width** (2026-11-10): the Jobs page and a posting's own page, which read one
 posting at a time, take the Cards view's column (`max-w-feed`, 944px of
-content); every other seeker page is a workspace of tables, grids or
+content), started at the page's left edge under the bar's title, its spare
+room on the right (KAN-1069: centred, it stood far right of the title on a
+wide screen); every other seeker page is a workspace of tables, grids or
 columns (Home, Tracker, Auto Apply, Documents, Experiences, Profile,
-Tailor) and stops at `max-w-dashboard`. **A job's page is one white panel**
+Tailor) and takes `max-w-dashboard`. **A job's page is one white panel**
 (`JobPanel`, after Jobright's): the header beside the match tile, then
 Key Requirements and About the Role as sections of the same panel, ruled
 apart, at its whole width (about 95 characters at 16px). Its parts as three

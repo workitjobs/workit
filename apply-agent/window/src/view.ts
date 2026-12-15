@@ -328,9 +328,14 @@ export function aiReview(s: Shown): string | undefined {
   const n = s.written?.length ?? 0;
   if (!n) return undefined;
   return n === 1
-    ? "1 answer was written by AI and needs your review. It has a mark beside it on the form."
-    : `${n} answers were written by AI and need your review. Each has a mark beside it on the form.`;
+    ? "1 answer was written by WorkIt AI and needs your review. It has a mark beside it on the form."
+    : `${n} answers were written by WorkIt AI and need your review. Each has a mark beside it on the form.`;
 }
+
+// The Submit card's notes under its checks: a form filled at the Usage cap (`no_ai`: AI wrote and checked none of it,
+// or only some), then what the AI wrote (aiReview).
+export const AI_OFF = "Filled while WorkIt AI was off. Check these answers.";
+export const submitNotes = (s: Shown) => [s.no_ai && AI_OFF, aiReview(s)].filter((line): line is string => !!line);
 
 // Where an answer came from, in the student's words.
 export const FROM: Record<Filled["from"], string> = { profile: "Your profile", saved: "Your saved answer", written: "Written by WorkIt" };
@@ -645,7 +650,7 @@ export const resetWords = (usage: Usage, at: (resets: Date) => string = clock) =
 
 // What the Usage popover says happens at the limit (the user's words, 2026-12-03: "forms still fill" meant little; the
 // point is that WorkIt still autofills).
-export const AT_THE_LIMIT = "At the limit, WorkIt still autofills your forms, but AI stops writing and checking your answers.";
+export const AT_THE_LIMIT = "At the limit, WorkIt still autofills your forms, but WorkIt AI stops writing and checking your answers.";
 
 export const usageWords = (usage: Usage, at: (resets: Date) => string = clock) => {
   const left = leftWords(usage);
@@ -659,10 +664,11 @@ export function limit(usage: Usage | null, at: (resets: Date) => string = clock,
   return usage && usage.used < usage.cap && usage.used >= usage.cap * 0.8 ? "You're close to today's limit." : "";
 }
 
-// The Queue tab's warning: the usage is up, so forms fill without AI now, or one of these did and still waits on the
-// student (`no_ai`), the usage reset since.
-export const AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy.";
-export const aiUp = (usage: Usage | null, v: View) => (!!usage && usage.used >= usage.cap) || [...v.working, ...v.todo].some((j) => j.source.no_ai);
+// The Queue tab's warning: today's use is at the Usage cap, so forms fill without AI now. Only while it is: it went on
+// after the reset while a form filled so waited, which read as a limit that never reset (KAN-977). That form says so
+// on its own Submit card (AI_OFF).
+export const AI_UP = "Your WorkIt AI usage is up. Form answers are not checked or filled by WorkIt AI, you should review them for accuracy.";
+export const aiUp = (usage: Usage | null) => !!usage && usage.used >= usage.cap;
 
 // What Start runs: the queue's ticked jobs, then the pasted link if it is one and isn't ticked already.
 export function chosen(queue: Queued[], ticked: boolean[], pasted: string): string[] {
@@ -695,9 +701,9 @@ export function queueNote(queue: Queued[] | Error | null): string {
   return queue?.length === 0 ? "Your Auto Apply queue on WorkIt is empty. Add jobs to it on WorkIt, or paste a job's link below." : "";
 }
 
-// How a question is answered on the card: buttons for a few options, a list beyond, boxes to tick for
+// How a question is answered on the card: buttons for a few options, a dropdown beyond, boxes to tick for
 // pick-all-that-apply, a file picker, or a box to type in.
-export type Form = "buttons" | "list" | "checks" | "file" | "text";
+export type Form = "buttons" | "dropdown" | "checks" | "file" | "text";
 
 export type Asked = { question: string; form: Form; options: string[]; optional: boolean; planned: string };
 
@@ -708,7 +714,7 @@ export function asking(source: Shown, done: string[]): Asked | undefined {
   const choice = source.choices?.[question];
   const options = choice?.kind === "file" ? [] : (choice?.options ?? []);
   const form: Form =
-    choice?.kind === "file" ? "file" : !options.length ? "text" : choice?.kind === "multi_select" ? "checks" : options.length > 4 ? "list" : "buttons";
+    choice?.kind === "file" ? "file" : !options.length ? "text" : choice?.kind === "multi_select" ? "checks" : options.length > 4 ? "dropdown" : "buttons";
   return { question, form, options, optional: source.required?.[question] === false, planned: source.planned?.[question] ?? "" };
 }
 
@@ -739,3 +745,9 @@ export function shortcut(e: { key: string; tag: string; type?: string; editable?
   if (e.key === "Enter") return e.tag === "BUTTON" ? null : "save";
   return e.key.toLowerCase() === "s" ? "skip" : null;
 }
+
+// In the to-do card's answer box, Enter saves and Shift+Enter starts a new line (KAN-1064), as a chat box does. An
+// Enter that picks a word while the student composes one (an IME) is the composer's: the Mac's WebKit sends it after
+// the word is taken, with isComposing false and keyCode 229 (as live-view.ts's `typed` reads it).
+export const sends = (e: { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number }) =>
+  e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229;

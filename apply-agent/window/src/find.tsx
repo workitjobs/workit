@@ -7,7 +7,7 @@ import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from 
 
 import type { App, Filters, JobDetail, Match, MatchPage, Sort } from "./bridge.ts";
 import { FilterRow, Segmented } from "./find-filters.tsx";
-import { ago, FRESH_FOR, fromSaved, inRun, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, readView, saveView, stageMark, topPicks, type JobsView, type List, type RunStage } from "./find-view.ts";
+import { ago, freshList, fromSaved, inRun, keptLists, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, readView, saveView, stageMark, topPicks, type JobsView, type List, type RunStage } from "./find-view.ts";
 import { CompactCard, JobPage, JobPageSkeleton, RailSkeleton, type Tab } from "./job-view.tsx";
 import { Badge, Bone, FactGrid, JobActions, JobGlyphs, MatchTile, PageLink, STARTING, StillLoading } from "./jobs-ui.tsx";
 import { Button, ChromeNotice, cx, Logo } from "./ui.tsx";
@@ -15,13 +15,16 @@ import { jobKey, notStarted, STARTING_WAIT, type View, chromeMissing } from "./v
 import { said } from "./words.ts";
 
 // What Find jobs last showed: coming back finds the same list, every page of it until it is FRESH_FOR old, with the
-// picks made and the jobs hidden. Only while the window's page is loaded: a run that starts or ends loads it again
-// (app_window.Bridge.show_board), and the Bridge keeps what narrows the list, the picks and the jobs hidden over that.
+// picks made and the jobs hidden. `lists` keeps the last LISTS lists read, each by its key and its first page only, so
+// going back to an order or a filter shows its list with no read. A run that starts or ends loads the window's page
+// again (app_window.Bridge.show_board), so the Bridge keeps all of this over that (keep_find, keep_list, find_kept):
+// the list shown then comes back as its first page.
 const kept = {
   filters: null as Filters | null,
   sort: "match" as Sort,
   key: "",
-  list: null as List | null,
+  list: null as List | null, // the list shown, a kept one or a list of newest jobs shown for want of experiences
+  lists: new Map<string, List>(),
   stages: {} as Record<string, string>,
   picked: new Map<string, Match>(),
   hidden: new Set<string>(),
@@ -94,17 +97,35 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
   const [starting, setStarting] = useState(false);
   const [sent, setSent] = useState<Set<string>>(new Set()); // the links handed to a run, till it shows their stage
   const [why, setWhy] = useState(""); // why the last run couldn't start or stopped
+  // What the student saves or applies to on WorkIt, in a run or on WorkIt's website a job's page away, changes the list
+  // here: read as Find jobs opens, and again when they come back from a link of it. True once read; a read that fails
+  // leaves the cards saying what they last said.
+  const readStages = () => (app.stages ? app.stages().then((s) => (setStages(s), true), () => false) : Promise.resolve(false));
+  const [landed, setLanded] = useState(true); // false while the lists the Bridge kept wait for that read (below)
   useEffect(() => {
     app.status?.().then(
       (s) => s.said && setWhy(said(s.said)),
       () => {},
     );
+    const staged = readStages();
     if (kept.filters) return;
     const none = () => setFilters((f) => f ?? NO_FILTERS);
     const saved = () => (app.saved_filters ? app.saved_filters().then((s) => setFilters((f) => f ?? fromSaved(s)), none) : none());
     if (!app.find_kept) return void saved();
     app.find_kept().then((had) => {
       if (!had.filters) return saved();
+      // The lists the Bridge kept were read before this page loaded, maybe before a run that just ended applied to some
+      // of their jobs. A list read now leaves those out; here this page's stages tell them. So the lists wait for that
+      // read, and a list is read again when it fails. Only the lists: the filters, order and words come back at once,
+      // and what the student changes during the read, which can take WorkIt's 20 s, stays.
+      const lists = had.lists ?? [];
+      if (lists.length) {
+        setLanded(false);
+        staged.then((read) => {
+          if (read) kept.lists = new Map(lists);
+          setLanded(true);
+        });
+      }
       setPicked(new Map((had.picked ?? []).map((job) => [job.url, job])));
       setHidden(new Set(had.hidden));
       setSort(had.sort ?? "match");
@@ -112,14 +133,10 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       setFilters(had.filters);
     }, saved);
   }, [app]);
-  // What the student saves or applies to on WorkIt's website, a job's page away, changes the list here: read as Find
-  // jobs opens, and again when they come back from a link of it.
   const away = useRef(false);
   useEffect(() => {
-    const read = () =>
-      app.stages?.().then(setStages, () => {}); // the cards then say what they last said
     const back = () => {
-      if (away.current) read();
+      if (away.current) readStages();
       away.current = false;
       // Told to add their experiences on WorkIt, they may have: scored jobs take the newest ones' place.
       const { key, filters, sort, list } = kept;
@@ -129,7 +146,6 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
           () => {}, // the newest jobs stay
         );
     };
-    read();
     window.addEventListener("focus", back);
     return () => window.removeEventListener("focus", back);
   }, [app]);
@@ -140,17 +156,25 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     return () => clearTimeout(t);
   }, [q, !filters]); // words typed before the filters are read wait for them
   const key = filters && listKey(sort, filters);
-  // Shown and kept, unless the student went on to another list while it was read.
+  // A list kept under its key, here and in the Bridge, or taken out of both with null.
+  const store = (of: string, list: List | null) => {
+    kept.lists = keptLists(kept.lists, of, list);
+    app.keep_list?.(of, kept.lists.get(of) ?? null).catch(() => {});
+  };
+  // Kept, and shown unless the student went on to another list while it was read. A list of newest jobs shown for want
+  // of experiences is never kept: it is read again each time, so the scored list takes its place once they add them.
   const keep = (of: string, next: List) => {
+    store(of, next.emptyBank ? null : next);
     if (kept.key !== of) return;
     kept.list = next;
     setList(next);
     setPending(false);
   };
   useEffect(() => {
-    if (!key || !filters) return;
+    if (!key || !filters || !landed) return; // the skeleton till the Bridge's lists land
     let live = true;
-    const had = kept.key === key && kept.list && !kept.list.emptyBank && Date.now() - kept.list.at < FRESH_FOR ? kept.list : null;
+    // The list shown, back from another tab, has every page loaded; any other comes back as its first page.
+    const had = freshList(kept.key === key && kept.list && !kept.list.emptyBank ? kept.list : kept.lists.get(key));
     Object.assign(kept, { filters, sort, key, list: had });
     setError("");
     setMoreError(false);
@@ -164,7 +188,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       (e: Error) => live && (setError(e.message), setPending(false)),
     );
     return () => void (live = false);
-  }, [app, key, tries]); // filters and sort are read through key
+  }, [app, key, tries, landed]); // filters and sort are read through key
   const run = inRun(v);
   // A job with nothing left to do: over in this run, or saved or applied to anywhere. WorkIt lists it no more.
   const gone = (j: Match) => j.applied || run.over.has(jobKey(j.url)) || leaves(stages[j.id]);
@@ -186,7 +210,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       (page) => {
         if (kept.key !== key) return;
         // The bank filled, or emptied, since: this page is another list's, which is read from its start.
-        if (page.empty_bank !== list.emptyBank) return void ((kept.list = null), setTries((n) => n + 1));
+        if (page.empty_bank !== list.emptyBank) return void ((kept.list = null), store(key, null), setTries((n) => n + 1));
         const next = nextList(list, page, offset, left);
         keep(key, next);
         setLoading(false);

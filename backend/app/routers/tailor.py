@@ -280,7 +280,7 @@ async def _steps(
     try:
         reading = await llm.complete_json(
             tailor.prompt(job, found, view, ranks, picked), TailorReading,
-            identity=identity, max_tokens=tailor.REPLY_TOKENS)
+            identity=identity, max_tokens=tailor.REPLY_TOKENS, feature="tailor")
     except ScoutUnavailable as exc:
         raise HTTPException(503, AI.failure(exc)) from exc
     yield TailorPhase(phase="generating")

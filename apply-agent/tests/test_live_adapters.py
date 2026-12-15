@@ -19,7 +19,7 @@ from apply.claude_cli import ClaudeCLI
 from apply.clock import SystemClock
 from apply.feed import SimplifyFeed
 from apply.gmail import GmailMailbox
-from apply.keychain import GMAIL, PHONE_PUSH, SystemKeychain
+from apply.keychain import GMAIL, PHONE_PUSH, Secrets, SystemKeychain
 from apply.notify import NtfyNotifier, RecordingNotifier, desktop
 from apply.profile import ApplicantProfile
 from apply.records import FolderRecords, GitRecords
@@ -91,7 +91,7 @@ def test_apply_run_without_fakes_wires_every_live_adapter(monkeypatch, tmp_path)
     assert isinstance(adapters.clock, SystemClock)
     assert isinstance(adapters.records, GitRecords)
     assert type(adapters.notifier) is type(desktop())  # Notification Center on the Mac, the terminal elsewhere
-    assert isinstance(adapters.keychain, SystemKeychain)
+    assert isinstance(adapters.keychain, Secrets)
     cli.main(["run", "--profile", str(mine), "--workers", "4"])
     assert opened == ["the-sheet"]  # copied one time only
 
@@ -181,7 +181,7 @@ def test_apply_rehearse_uses_the_live_adapters_gmail_and_keychain_but_never_the_
     assert isinstance(adapters.site, WorkerBrowsers)
     assert isinstance(adapters.claude, ClaudeCLI) and adapters.usage is adapters.claude
     assert isinstance(adapters.mailbox, GmailMailbox) and adapters.mailbox.unavailable() is None
-    assert isinstance(adapters.keychain, SystemKeychain)
+    assert isinstance(adapters.keychain, Secrets)
     assert looked_up == [(GMAIL, "test.person@example.com")]
 
 

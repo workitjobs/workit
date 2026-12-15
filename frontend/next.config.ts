@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 
+import { PRICING_LIVE } from "./src/app/(landing)/pricing/live";
 import { ICON_WEIGHTS } from "./src/components/icon-weights";
 
 const nextConfig: NextConfig = {
@@ -43,6 +44,10 @@ const nextConfig: NextConfig = {
       // became the home page (KAN-933, 2026-12-02); links to it were shared.
       { source: "/new", destination: "/", permanent: true },
       { source: "/new/download", destination: "/download", permanent: true },
+      // The Pricing page is hidden for now (KAN-1044, src/app/(landing)/
+      // pricing/live.ts). Not permanent: a browser keeps a permanent
+      // redirect, and would still skip the page once it is back.
+      ...(PRICING_LIVE ? [] : [{ source: "/pricing", destination: "/", permanent: false }]),
     ];
   },
   // Company logos on the Jobs feed, as the scraper found them on each job board's

@@ -24,7 +24,7 @@ import {
 
 import { GrowTextarea } from "@/components/grow-textarea";
 import { CloseIcon, PencilIcon, PlusIcon, TrashIcon } from "@/components/icons";
-import { ASK_SCOUT_LIVE } from "@/components/scout/scout-buttons";
+import { ASK_SCOUT_LIVE } from "@/components/scout/live";
 import { closeScout, setScoutOpen, useScout } from "@/components/scout/scout-store";
 import { ScoutTakeover } from "@/components/scout/scout-takeover";
 import { Skeleton } from "@/components/shadcn/skeleton";
@@ -1068,7 +1068,7 @@ export function Editor({
         const current = begin();
         const bankRead = await getBank(resumeId);
         const choicesRead = await getChoices(resumeId);
-        const pdf = await renderResumePdf(resumeId);
+        const pdf = await renderResumePdf(resumeId, { bookmarks: false });
         unanswered.current.clear();
         wordings.current.clear();
         onTheirWay.current.clear();

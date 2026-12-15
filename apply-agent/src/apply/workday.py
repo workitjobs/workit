@@ -63,8 +63,8 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from apply import feed, fill_engine, google_sign_in, submit_guard, trace
-from apply.accounts import NEEDS_SIGN_IN, Accounts
+from apply import build, feed, fill_engine, google_sign_in, submit_guard, trace
+from apply.accounts import NEEDS_SIGN_IN, SIGN_IN_RETRY_MS, Accounts
 from apply.adapters import JobSite
 from apply.confirmation import wait_for_confirmation
 from apply.home import HOME
@@ -79,6 +79,7 @@ from apply.model import (
     Readback,
     one_line,
 )
+from apply.tracker import account_site
 
 if TYPE_CHECKING:
     from apply.rescue import (
@@ -127,8 +128,9 @@ ENTRIES = re.compile(r"\(entries\)\s*$")  # a repeating section's Question: "Wor
 
 
 def site_of(url: str) -> str:
-    """The Workday tenant a Posting belongs to, which an Employer account is for."""
-    return fill_engine.job_of(url)["tenant"]
+    """The Workday tenant a Posting belongs to, which an Employer account is for, under the one name each tenant's
+    account is kept under (tracker.account_site): the same for its own host and the shared myworkdaysite.com."""
+    return account_site(fill_engine.job_of(url)["tenant"])
 
 
 def names(url: str, site: JobSite) -> tuple[str, str]:
@@ -452,10 +454,11 @@ class WorkdayFiller:
         if offers_google and self._with_google:
             return self._google(page, google)
         _by_email(page)
-        password = self._accounts.password(site)
-        if password:
-            return self._password(page, site, password)
-        self._create_account(page, site, offers_google)
+        with self._accounts.making(site):  # another Worker at the tenant waits, then signs in with what this one made
+            password = self._accounts.password(site)
+            if not password:
+                return self._create_account(page, site, offers_google)
+        self._password(page, site, password)
 
     def _password(self, page: Page, site: str, password: str, made_since: datetime | None = None) -> None:
         """Sign In with the account's password. A refusal for want of
@@ -468,7 +471,8 @@ class WorkdayFiller:
             return self._accounts.created(site)
         _by_email(page)
         form = _auth_form(page, "signInLink", create=False)
-        _type(form, {"email": self._accounts.login, "password": password})
+        # The email the account was made with: just now by Create Account, the profile's, else its listed row's.
+        _type(form, {"email": self._accounts.login if made_since else self._accounts.login_at(site), "password": password})
         outcome = _send(page, form, lambda: "in" if _on_step(page) else _error(page) and "error")
         if made_since and outcome == "in":
             self._accounts.created(site)
@@ -485,11 +489,15 @@ class WorkdayFiller:
                                   "link it mailed. Verify the account yourself, then sign in and apply yourself.")
                 # Made in an earlier run: its link may be in Gmail still (Zillow's, live).
                 earlier = self._accounts.clock.now() - VERIFY_LOOKBACK
-                if link := self._accounts.mailed_link(MAIL_SEARCH, earlier, (urlsplit(self._url).hostname or "",)):
+                if link := self._accounts.mailed_link(MAIL_SEARCH, earlier, self._tenant_hosts()):
                     return self._open_link(page, link)
                 raise Handoff(f"{NEEDS_SIGN_IN}Workday at {site} said: '{error}' Verify the account through the "
                               "link Workday mailed when Apply made it, then sign in and apply yourself.")
-            raise self._accounts.sign_in_failed(site, f"Workday said: {error}")
+            if refused := self._accounts.sign_in_refused(site, error, by="Workday"):
+                raise refused
+            page.wait_for_timeout(SIGN_IN_RETRY_MS)  # then from the posting again: the form still shows its error
+            page.goto(self._url)
+            self._start(page)
 
     @staticmethod
     def _signed_in_as_made(page: Page) -> bool:
@@ -564,7 +572,8 @@ class WorkdayFiller:
         rehearsal stops and says so."""
         if self._accounts.rehearsal:
             self._accounts.not_made(site)
-            raise Handoff(MAY_EXIST.format(company=self._accounts.company or site, site=site))
+            raise Handoff((MAY_EXIST_IN_APP if build.STUDENT else MAY_EXIST).format(company=self._accounts.company or site,
+                                                                                    site=site))
         _by_email(page)
         try:
             return self._reset_password(page, site)
@@ -615,8 +624,14 @@ class WorkdayFiller:
         self._start(page)
 
     def _link_hosts(self) -> tuple[str, ...]:
-        """Where a link mailed for this tenant may go: its own host, or Workday's."""
-        return (urlsplit(self._url).hostname or "", WORKDAY)
+        """Where a link mailed for this tenant may go: its own hosts, or Workday's."""
+        return (*self._tenant_hosts(), WORKDAY)
+
+    def _tenant_hosts(self) -> tuple[str, ...]:
+        """The Posting's host, and its tenant's own (site_of): an account made through one of Workday's two hosts
+        signs in at the other too (2026-12-09), and the link it mailed went to the host it was made at. Never the
+        shared host for a run on the own host: every tenant there shares it, so another company's link would do."""
+        return tuple(dict.fromkeys((urlsplit(self._url).hostname or "", site_of(self._url))))
 
     def _google(self, page: Page, button: Locator) -> None:
         button.click()
@@ -668,7 +683,8 @@ class WorkdayFiller:
         return result["readback"]
 
     def _engine_state(self) -> dict:
-        return {**self._state, "tenant": site_of(self._url), "trees": _saved_trees()}
+        # The engine's own name for the tenant: its saved dropdown trees are keyed by it (on_page's read-back's too).
+        return {**self._state, "tenant": fill_engine.job_of(self._url)["tenant"], "trees": _saved_trees()}
 
     def _kept(self, result: dict) -> dict:
         """Keep the engine's state from a call's result, saving the trees it read."""
@@ -882,6 +898,9 @@ def _alert(page: Page) -> str:
 # Create Account went back to Sign In, or unanswered, in a rehearsal: the account may exist already.
 MAY_EXIST = (f"{NEEDS_SIGN_IN}{{company}} may already have an account for your email: reset its password once, or "
              "save it with uv run keyring set apply-ats {site} (in apply-agent/), then apply yourself.")
+# The Student build's (KAN-1005): no terminal, and Apply has no password for an account it didn't make.
+MAY_EXIST_IN_APP = (f"{NEEDS_SIGN_IN}{{company}} may already have an account for your email: sign in there yourself, "
+                    "or reset its password once, then apply yourself.")
 
 # An account exists for Lisul's email on a tenant that offers Google, and Keychain has no password for it.
 MADE_WITH_GOOGLE = (

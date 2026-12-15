@@ -38,10 +38,13 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   // Public values the API reads, forwarded to the container like the secrets
   // (src/index.ts, FORWARDED). The connector's addresses (KAN-377): the
-  // OAuth issuer and MCP server Claude is given, and the consent page.
+  // OAuth issuer and MCP server Claude is given, and the consent page. The
+  // AI call log is on here only (KAN-439, app/config.py): a laptop's API
+  // writes to the same database.
   "vars": {
     "CONNECTOR_API_URL": "https://api.workitjobs.ai",
-    "CONNECTOR_WEB_URL": "https://workitjobs.ai"
+    "CONNECTOR_WEB_URL": "https://workitjobs.ai",
+    "RECORD_AI_CALLS": "true"
   },
   "routes": [{ "pattern": "api.workitjobs.ai", "custom_domain": true }],
   // Served on the custom domain only: the account has no workers.dev

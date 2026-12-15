@@ -5,7 +5,7 @@ on a Mac, not in CI."""
 import re
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from test_app_window import JPEG, OneFrame
 
 from apply import app_window, first_run, workit
@@ -434,6 +434,165 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
                        ["review_report", "app", "The window froze twice.", False, "", True], ["send_report", ""]]
     assert errors == []
 
+
+def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accounts(monkeypatch):
+    """Fault (2026-12-09): in Application Info's Job-Site Sign-Up, the email for new accounts not reaching the
+    secrets or not shown in its box once saved, or the general job-site password unmarked while unset, with no info
+    icon, out of reach while WorkIt's answers can't be read, kept to no rule, not reaching the secrets, in the page
+    before a press, its dots showing nothing when pressed, or its Change opening no form."""
+    from apply import dashboard
+    from apply.accounts_tab import AccountsTab
+    from apply.keychain import CHOSEN, NEW_EMAIL, InMemoryKeychain
+    from apply.tracker import InMemoryTracker
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    keychain = InMemoryKeychain()
+    listed = InMemoryTracker()
+    errors = []
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        tab = AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account)
+        bridge = Bridge(board, WorkIt(workit.LIVE), accounts=tab)
+
+        def call(name, args):
+            if name in ("request", "accounts", "general_password", "choose_password", "choose_email"):
+                return getattr(bridge, name)(*args)
+            return NOTHING.get(name, {})
+
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", call)
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        # The general job-site password is in Application Info (2026-12-09), marked required until set, with an info
+        # icon, and kept to the rule. Its part shows with no Answer bank from WorkIt: the password is this Mac's.
+        application_info(page)
+        menu = page.get_by_label("Your answers")
+        menu.get_by_role("button", name=re.compile(r"Job-Site Sign-Up.*required")).click(timeout=5000)
+        page.wait_for_selector("text=Not set yet. Auto Apply starts no run until you set it.", timeout=5000)
+        # The email for new accounts, beside it: the profile's until another is chosen, then that one in its box.
+        page.wait_for_selector("text=Your profile's email. Change it", timeout=5000)
+        page.get_by_role("button", name="Change").click()  # the email's: the password's is a form while unset
+        email = page.get_by_label("Your email for new accounts")
+        email.fill("jobs@example.com")
+        page.locator("form", has=email).get_by_role("button", name="Save").click()  # the password's form is open too
+        expect(page.get_by_label("Email for new accounts", exact=True)).to_have_text("jobs@example.com", timeout=5000)
+        page.wait_for_selector("text=Use one you use nowhere else, not your email's", timeout=5000)  # round 13
+        page.get_by_label("About the general job-site password").hover()
+        page.wait_for_selector("text=The default password Auto Apply uses to create each new account on a job site.",
+                               timeout=5000)
+        page.get_by_label("General job-site password", exact=True).fill("short1!A")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("[role=alert] >> text=Use 12", timeout=5000)
+        page.get_by_label("General job-site password", exact=True).fill("Fake!Chosen7xQ")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("text=Apply uses this password for each new account", timeout=5000)
+        assert menu.get_by_role("button", name="Job-Site Sign-Up", exact=True).count() == 1  # no longer marked
+        # Set, it shows in its box as dots, not in the page, until they or the eye are pressed; Change opens its form.
+        dots = page.get_by_role("button", name="General job-site password, hidden: show it")
+        assert "Fake!Chosen7xQ" not in page.content()
+        dots.click()
+        page.get_by_text("Fake!Chosen7xQ", exact=True).wait_for(timeout=5000)
+        page.get_by_role("button", name="Hide password").click()
+        expect(dots).to_have_text("••••••••••••", timeout=5000)
+        page.get_by_role("button", name="Show password").click()
+        page.get_by_text("Fake!Chosen7xQ", exact=True).wait_for(timeout=5000)
+        page.get_by_role("button", name="Change").nth(1).click()
+        page.get_by_label("General job-site password", exact=True).fill("Fake!Second8yR")
+        page.get_by_role("button", name="Save").click()
+        expect(dots).to_have_text("••••••••••••", timeout=5000)  # never the old one it showed before Change
+        assert "Fake!Chosen7xQ" not in page.content()
+        page.get_by_role("tab", name="Queue").click()  # opened again with a password set: dots, nothing read
+        application_info(page)
+        menu.get_by_role("button", name="Job-Site Sign-Up", exact=True).click(timeout=5000)
+        expect(dots).to_have_text("••••••••••••", timeout=5000)
+        assert "Fake!Second8yR" not in page.content()
+        browser.close()
+    assert keychain.password(CHOSEN) == "Fake!Second8yR" and keychain.password(NEW_EMAIL) == "jobs@example.com"
+    assert errors == []
+
+
+
+def test_the_job_site_accounts_tab_shows_copies_and_edits_a_password_only_when_pressed(monkeypatch):
+    """Fault (2026-12-09): Auto Apply with no Job-Site Accounts tab, a password in the page before a press, the dots or
+    the eye showing nothing, Copy that copies nothing or shows what it copied, Edit's email or password not reaching
+    the secrets (or a refused one with no word why), a row that still shows the old email, or Add listing nothing."""
+    from datetime import date
+
+    from apply import dashboard
+    from apply.accounts_tab import AccountsTab
+    from apply.keychain import InMemoryKeychain
+    from apply.tracker import EmployerAccount, InMemoryTracker
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    asml = EmployerAccount("ASML", "asml.wd3.myworkdayjobs.com", "lisul@example.com", date(2026, 11, 2))
+    keychain = InMemoryKeychain({asml.site: "Fake-Made-Pw-7x!Q"})  # a made-up password in a fake keychain
+    listed = InMemoryTracker()
+    listed.add_employer_account(asml)
+    errors = []
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        tab = AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account)
+        bridge = Bridge(board, WorkIt(workit.LIVE), accounts=tab)
+
+        def call(name, args):
+            if name in ("request", "accounts", "account_password", "change_password", "change_email", "add_account"):
+                return getattr(bridge, name)(*args)
+            return NOTHING.get(name, {})
+
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", call)
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        rail(page, "Auto Apply").click(timeout=5000)
+        page.get_by_role("tab", name="Job-Site Accounts").click(timeout=5000)
+        row = page.get_by_role("row", name=re.compile("ASML"))
+        row.wait_for(timeout=5000)
+        assert page.get_by_label("Email for asml.wd3.myworkdayjobs.com").inner_text() == "lisul@example.com"
+        assert "Fake-Made-Pw-7x!Q" not in page.content()
+        # No Open sign-in page (2026-12-08): the app's window knows no posting, and a Workday site's front page is blank.
+        assert not page.get_by_role("button", name=re.compile("sign-in page")).count()
+        # Copy reads the password and copies it, and the page still holds none of it.
+        row.get_by_role("button", name="Copy password").click()
+        page.wait_for_selector("text=Copied the password for ASML.", timeout=5000)
+        assert "Fake-Made-Pw-7x!Q" not in page.content()
+        # A press of the dots shows it, as the eye does; the eye then hides it.
+        row.get_by_role("button", name="Password for asml.wd3.myworkdayjobs.com, hidden: show it").click()
+        page.wait_for_selector("text=Fake-Made-Pw-7x!Q", timeout=5000)
+        row.get_by_role("button", name="Hide password").click()
+        assert "Fake-Made-Pw-7x!Q" not in page.inner_text("main")
+        row.get_by_role("button", name="Show password").click()
+        page.wait_for_selector("text=Fake-Made-Pw-7x!Q", timeout=5000)
+        # Edit: the password Apply has now is refused, and the form stays open with why (AccountsTab.change).
+        row.get_by_role("button", name="Edit").click()
+        assert "Fake-Made-Pw-7x!Q" not in page.inner_text("main")
+        password = page.get_by_label("Your password for asml.wd3.myworkdayjobs.com")
+        password.fill("Fake-Made-Pw-7x!Q")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("[role=alert] >> text=That is the password Apply has now", timeout=5000)
+        page.get_by_label("Your email for asml.wd3.myworkdayjobs.com").fill("lisul.old@example.com")
+        password.fill("site's own pw")
+        page.get_by_role("button", name="Save").click()
+        page.wait_for_selector("text=with this password from now on", timeout=5000)
+        page.wait_for_function("document.querySelector('[aria-label=\"Email for asml.wd3.myworkdayjobs.com\"]')"
+                               ".innerText === 'lisul.old@example.com'", timeout=5000)
+        # Add Account lists one the student has already, from a link to a job on its site.
+        page.get_by_role("button", name="Add Account").click()
+        page.get_by_label("Link to a job on the site").fill("https://kla.wd1.myworkdayjobs.com/en-US/Careers/job/X_R1")
+        page.get_by_label("Email on the site").fill("kla@example.com")
+        page.get_by_label("Password on the site").fill("Fake-Kla-Pw-3x!")
+        page.get_by_role("button", name="Add", exact=True).click()
+        page.wait_for_selector("text=kla@example.com", timeout=5000)
+        assert page.get_by_label("Email for kla.wd1.myworkdayjobs.com").inner_text() == "kla@example.com"
+        browser.close()
+    assert keychain.password(asml.site) == "site's own pw"
+    assert keychain.password("kla.wd1.myworkdayjobs.com") == "Fake-Kla-Pw-3x!"
+    assert [(a.site, a.login) for a in listed.employer_accounts()] == [
+        (asml.site, "lisul.old@example.com"), ("kla.wd1.myworkdayjobs.com", "kla@example.com")]
+    assert errors == []
 
 def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkeypatch, tmp_path):
     """Fault: the rail's Mode shows another level than the one kept or than Settings' (a change in one left the other
@@ -956,17 +1115,19 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
     assert errors == []
 
 
-AI_UP = "Your AI usage is up. Form answers are not checked or filled by AI, you should review them for accuracy."
+AI_UP = "Your WorkIt AI usage is up. Form answers are not checked or filled by WorkIt AI, you should review them for accuracy."
+AI_OFF = "Filled while WorkIt AI was off. Check these answers."
 
 
 def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch):
-    """Fault: no warning at the Usage cap, or once it reset for a form AI never checked; one on every page; or a window
-    that says applying is paused while forms fill on."""
+    """Fault: no warning at the Usage cap; one on every page; a window that says applying is paused while forms fill
+    on; a warning that stays after the reset while a form filled at the cap waits (KAN-977); or a card with Submit,
+    the Submit card or the Check card, that doesn't say WorkIt AI was off for that form."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
     errors, usage = [], {"used": 80_000, "cap": 80_000, "resets_at": "2026-12-01T00:00:00Z"}
-    with Dashboard(1, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+    with Dashboard(2, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         bridge = Bridge(board, WorkIt(workit.LIVE))
         browser = playwright.chromium.launch()
 
@@ -989,13 +1150,19 @@ def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch)
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Tracker')", timeout=5000)
         assert page.get_by_text(AI_UP).count() == 0
 
-        usage["used"] = 10  # it reset: the next form is AI's again, and the held one still isn't checked
+        usage["used"] = 10  # it reset: no warning, though a form filled at the cap still waits
         board.run(mode="rehearsal")
         board.update(0, company="Acme", role="Intern", status="ready to submit", again=True, no_ai=True, posting_url="https://j/1")
-        page = opened()
-        page.get_by_text(AI_UP).wait_for(timeout=5000)
-        board.update(0, status="submitted")
-        page.get_by_text(AI_UP).wait_for(state="hidden", timeout=5000)
+        board.update(1, company="Beta", role="Analyst", status="ready to submit", again=True, no_ai=True, posting_url="https://j/2",
+                     why="Yours to tick: I certify that this application is true")  # an attestation: the Check card
+        page = opened()  # the Usage button shows once the reading is in
+        rail(page, "Auto Apply").click()
+        page.get_by_text("Acme").first.wait_for(timeout=5000)
+        assert page.get_by_text(AI_UP).count() == 0
+        for opens in ("Review and Submit: Acme, Intern", "Check an Answer: Beta, Analyst"):
+            rail(page, "Auto Apply").click()
+            page.get_by_role("button", name=opens, exact=True).click(timeout=5000)
+            page.get_by_text(AI_OFF).wait_for(timeout=5000)
         browser.close()
     assert errors == []
 
@@ -1460,48 +1627,126 @@ def test_a_find_jobs_card_follows_its_job_through_the_run_and_leaves_once_sent(m
 
 
 def test_find_jobs_opens_on_what_it_kept_before_the_window_loaded_its_page_again(monkeypatch):
-    """Fault: a run that starts or ends sends a student back to the first filters, with their picks and hidden jobs gone."""
+    """Fault: a run that starts or ends sends a student back to the first filters, with their picks and hidden jobs gone,
+    or reads their list again; or an order switched back to reads its list again. Or a list kept, here or in the Bridge,
+    keeps every page loaded where it keeps its first. Or, after a run, a kept list shows the jobs the run applied to as
+    new, even for a moment, or shows at all when WorkIt's stages, which tell those jobs, can't be read; or the kept
+    filters wait for that read too, and go back over what the student typed meanwhile."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    # One page more than the first: Load More brings the last two.
     feed = [{"id": f"j{n}", "url": f"https://jobs.lever.co/acme/{n}", "page": "https://workitjobs.ai/jobs/x", "company": "Acme",
-             "title": f"Intern {n}", "auto_apply": True, "match": 90, "highlights": []} for n in range(3)]
+             "title": f"Intern {n}", "auto_apply": True, "match": 90, "highlights": []} for n in range(52)]
     asked, errors = [], []
     answers = {"queue": [], "applied": [], "stages": {}, "status": {"running": False, "said": ""},
-               "saved_filters": {"location": ["US-CA"]}, "filter_options": {"locations": [], "roles": [], "start_terms": []},
-               "find_kept": {"filters": {"auto_apply": ["true"], "q": ["robots"]}, "sort": "newest", "picked": [feed[1]],
-                             "hidden": ["j2"]}}
+               "saved_filters": {"location": ["US-CA"]}, "filter_options": {"locations": [], "roles": [], "start_terms": []}}
 
     def matches(filters, sort, offset, size):
         asked.append((filters, sort))
-        return {"jobs": feed, "more": False, "empty_bank": False}
+        return {"jobs": feed[offset:offset + size], "more": offset + size < len(feed), "empty_bank": False}
 
-    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
-        bridge = Bridge(board, WorkIt(workit.LIVE))
-        browser = playwright.chromium.launch()
+    def call(name, args):
+        """The real Bridge keeps what Find jobs keeps; the rest are the answers above."""
+        if name in ("request", "find_kept", "keep_find", "keep_list"):
+            return getattr(bridge, name)(*args)
+        return matches(*args) if name == "matches" else answers.get(name, NOTHING.get(name, {}))
+
+    def window_page():
+        """The window's page, loaded anew as a run starts or ends: it holds nothing of the last one's."""
         page = browser.new_page(viewport={"width": 1280, "height": 820})
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
-        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             matches(*args) if name == "matches" else answers.get(name, NOTHING.get(name, {})))
+        page.expose_function("__bridge", call)
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        return page
+
+    def order(page, now: str, then: str) -> None:
+        page.click(f"[aria-label='Sort by {now}']")
+        page.click(f"role=menuitemradio[name='{then}']")
+
+    def read(page, count: int) -> None:
+        """Wait for the read that makes `count`, on its way through the bridge."""
+        for _ in range(100):
+            if len(asked) >= count:
+                break
+            page.wait_for_timeout(50)
+        assert len(asked) == count
+
+    def no_read(page, count: int) -> None:
+        page.wait_for_timeout(300)  # a read, were one asked for, on its way through the bridge
+        assert len(asked) == count
+
+    def hold(page, name: str) -> None:
+        """The bridge answers `name` only once the test calls land()."""
+        page.evaluate("""(name) => { const call = window.__bridge; const landed = new Promise((d) => (window.land = d));
+            window.__bridge = async (n, args) => { if (n === name) await landed; return call(n, args); }; }""", name)
+
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        bridge.keep_find({"filters": {"auto_apply": ["true"], "q": ["robots"]}, "sort": "newest", "picked": [feed[1]],
+                          "hidden": ["j2"]})
+        browser = playwright.chromium.launch()
+        page = window_page()
         page.evaluate(PYWEBVIEW)
         rail(page, "Jobs").click(timeout=5000)
         page.locator("[data-job=j1]").get_by_role("button", name="Added", exact=True).wait_for(timeout=5000)
         assert asked == [({"auto_apply": ["true"], "q": ["robots"]}, "newest")]
         assert page.input_value("[aria-label='Search jobs']") == "robots"
         assert page.is_visible("text=1 job ready") and not page.is_visible("[data-job=j2]")
+        page.click("text=Load More Jobs")
+        page.wait_for_selector("[data-job=j51]", timeout=5000)
+        # Each order keeps its own list, its first page: back to Newest, that shows with no read.
+        order(page, "Newest", "Best Match")
+        read(page, 3)
+        assert asked[-1][1] == "match"
+        order(page, "Best Match", "Newest")
+        no_read(page, 3)
+        assert page.is_visible("[data-job=j49]") and not page.is_visible("[data-job=j51]")
         page.close()
+        # A run ended: the window's page loads again, and both lists come back from the Bridge, each its first page. The
+        # run applied to j5, which WorkIt has, and to j7, whose record still waits for it. Neither shows, even for a
+        # moment: the lists wait for this page's read of WorkIt's stages.
+        answers["stages"] = {"j5": "applied"}
+        monkeypatch.setattr(workit, "waiting_writes", lambda: [
+            workit.Write("a", feed[7]["url"], "Acme", "Intern 7", workit.Stage.APPLIED)])
+        page = window_page()
+        hold(page, "stages")
+        page.evaluate(PYWEBVIEW)
+        rail(page, "Jobs").click(timeout=5000)
+        page.wait_for_timeout(300)  # the list, were it shown before the stages
+        assert page.locator("[data-job]").count() == 0
+        page.evaluate("land()")
+        page.wait_for_selector("[data-job=j49]", timeout=5000)
+        assert page.locator("[data-job]").count() == 47 and not page.is_visible("[data-job=j5]")  # 50, less j2, j5, j7
+        assert not page.is_visible("[data-job=j7]") and page.is_visible("text=1 job ready")
+        no_read(page, 3)
+        order(page, "Newest", "Best Match")
+        no_read(page, 3)
+        assert page.is_visible("[data-job=j49]")
+        page.close()
+        # WorkIt's stages can't be read: the lists are read again, as before lists were kept. Only the lists wait for that
+        # read: words typed meanwhile stay, and the kept ones are never put back over them.
+        answers["stages"] = {"error": "WorkIt didn't answer."}
+        page = window_page()
+        hold(page, "stages")
+        page.evaluate(PYWEBVIEW)
+        rail(page, "Jobs").click(timeout=5000)
+        page.fill("[aria-label='Search jobs']", "nurse")
+        page.wait_for_timeout(700)  # past the half second the box waits
+        page.evaluate("land()")
+        read(page, 4)
+        assert asked[-1] == ({"auto_apply": ["true"], "q": ["nurse"]}, "match")
+        page.fill("[aria-label='Search jobs']", "robots")
+        read(page, 5)
+        assert asked[-1] == ({"auto_apply": ["true"], "q": ["robots"]}, "match")
+        page.close()
+        answers["stages"] = {}
         # With nothing kept it opens on the saved preferences, and words typed while those are read wait for them.
-        answers["find_kept"] = {}
+        bridge = Bridge(board, WorkIt(workit.LIVE))
         asked.clear()
-        page = browser.new_page(viewport={"width": 1280, "height": 820})
-        page.route("**/*", lambda route: route.abort())
-        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
-                             matches(*args) if name == "matches" else answers.get(name, NOTHING.get(name, {})))
-        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
-        page.evaluate("""() => { const call = window.__bridge; const landed = new Promise((d) => (window.land = d));
-            window.__bridge = async (name, args) => { if (name === 'saved_filters') await landed; return call(name, args); }; }""")
+        page = window_page()
+        hold(page, "saved_filters")
         page.evaluate(PYWEBVIEW)
         rail(page, "Jobs").click(timeout=5000)
         page.fill("[aria-label='Search jobs']", "drones")
@@ -1661,6 +1906,50 @@ def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_wo
             page.close()
         browser.close()
     assert errors == []
+
+
+def test_the_answers_page_shows_job_site_sign_up_only_once_workits_answers_come(monkeypatch, tmp_path):
+    """Fault (round 13 of KAN-1005's review): this Mac's accounts answer before WorkIt's answers, so Job-Site Sign-Up
+    showed alone with its password box, then gave way to the first part as WorkIt answered, and the box lost what the
+    student had typed. Here WorkIt's answers wait until the test lets them go. Once they come, the email box shows the
+    profile's email (2026-12-09): with none, it named no email for new accounts."""
+    from apply import dashboard
+    from apply.accounts_tab import AccountsTab
+    from apply.answer_bank import AnswerBank
+    from apply.answers_tab import AnswersTab
+    from apply.keychain import InMemoryKeychain
+    from apply.profile import ApplicantProfile
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    profile = ApplicantProfile({"identity": {"email": "test@example.com"}}, tmp_path, path=tmp_path / "applicant-profile.yaml")
+    held = """let release; const held = new Promise((r) => (release = r)); window.__release = release;
+    window.pywebview = {api: new Proxy({}, {get: (_, name) => async (...args) => {
+      if (name === 'request' && String(args[1]).startsWith('/answers')) await held;
+      const got = await window.__bridge(name, args);
+      if (name === 'accounts') window.__accountsRead = true;
+      return got;
+    }})};
+    dispatchEvent(new Event('pywebviewready'));"""
+    with Dashboard(0, OneFrame(), AnswersTab(AnswerBank(), profile), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE), accounts=AccountsTab(list, InMemoryKeychain()))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 900, "height": 600})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args)
+                             if name in ("request", "accounts") else NOTHING.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(held)
+        application_info(page)
+        page.wait_for_function("window.__accountsRead", timeout=5000)
+        page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")  # its render
+        assert page.get_by_label("General job-site password", exact=True).count() == 0
+        page.evaluate("window.__release()")
+        menu = page.get_by_label("Your answers")
+        menu.get_by_role("button", name=re.compile("Job-Site Sign-Up")).wait_for(timeout=5000)
+        assert menu.get_by_role("button").first.get_attribute("aria-current") == "page"  # its first part, as before
+        menu.get_by_role("button", name=re.compile("Job-Site Sign-Up")).click()
+        expect(page.get_by_label("Email for new accounts", exact=True)).to_have_text("test@example.com", timeout=5000)
+        browser.close()
 
 
 def test_the_answers_page_keeps_an_open_edit_hides_self_identification_and_undoes_a_remove(monkeypatch, tmp_path):

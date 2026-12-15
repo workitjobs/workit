@@ -285,7 +285,7 @@ def test_a_stopped_run_ends_only_once_its_workers_profiles_are_free(monkeypatch)
 
     site = Site()
     made = SimpleNamespace(site=site, answer_bank=None, keychain=None, everyday=None,
-                           tracker=SimpleNamespace(rows=list, employer_accounts=list))
+                           tracker=SimpleNamespace(rows=list, employer_accounts=list, put_employer_account=lambda account: None))
     monkeypatch.setattr(student, "FREE_POLL", 0.0)
     monkeypatch.setattr(student, "workers", lambda: 1)
     runs = student.Runs({}, AnswerBank(), make=lambda profile, bank: made, rehearse=lambda *args, **kwargs: None)
@@ -308,7 +308,7 @@ def test_a_form_submitted_from_the_window_is_kept_in_its_tracker(monkeypatch):
         def refuse_in_use(self):
             pass
 
-    tracker = SimpleNamespace(rows=list, employer_accounts=list)
+    tracker = SimpleNamespace(rows=list, employer_accounts=list, put_employer_account=lambda account: None)
     made = SimpleNamespace(site=Site(), answer_bank=None, keychain=None, everyday=None, tracker=tracker)
     monkeypatch.setattr(student, "FREE_POLL", 0.0)
     monkeypatch.setattr(student, "workers", lambda: 1)
@@ -325,14 +325,14 @@ def test_the_student_builds_tracker_outlives_a_launch_and_writes_workit(student_
     removes) were lost at each launch, and the student's own Submit never reached their Applications Tracker."""
 def test_the_student_builds_tracker_outlives_a_launch_and_writes_workit(student_build, monkeypatch):
     """Fault: the Student build's Employer accounts (and the passwords Remove All My Data removes) were lost at each
-    launch, it kept a Tracker file (W11: only the keychain holds them), or the student's own Submit never reached
+    launch, it kept a Tracker file (W11: only the secrets file holds them), or the student's own Submit never reached
     their Applications Tracker."""
     from apply.home import HOME
     from apply.keychain import InMemoryKeychain
     from apply.tracker import TRACKER, EmployerAccount, WorkItTracker
 
     keychain = InMemoryKeychain()
-    monkeypatch.setattr(student, "SystemKeychain", lambda: keychain)
+    monkeypatch.setattr(student, "Secrets", lambda: keychain)
     applicant = profile.ApplicantProfile.load(HOME / "applicant-profile.yaml")
     account = EmployerAccount("Acme", "acme.wd1.myworkdayjobs.com", "test.person@example.com", date(2026, 11, 15))
     first = student.adapters(applicant, AnswerBank())

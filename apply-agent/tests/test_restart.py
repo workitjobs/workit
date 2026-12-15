@@ -171,17 +171,19 @@ def test_preflight_open_lists_the_reopened_sites_that_wait_on_a_sign_in_now():
 
 def test_a_reopened_form_never_tries_a_password_that_failed_before():
     # KAN-878's review: a rehearsal's Accounts started with no failed sites, so a reopened form, now signing in, could
-    # try a password the Tracker says failed, once more, toward a lockout. Fault: the failed sites not read in.
+    # try a password that failed, once more, toward a lockout. Fault: the secrets file's failed list not read.
     from types import SimpleNamespace
 
     import pytest
 
     from apply import rehearsal
+    from apply.keychain import InMemoryKeychain
     from apply.model import Handoff, Posting
 
-    tracker = SimpleNamespace(rows=lambda: [SimpleNamespace(reason="Sign-in failed at acme.example: refused.")])
-    adapters = SimpleNamespace(keychain=SimpleNamespace(password=lambda site: "Old-Pass1!"), mailbox=None, clock=None,
-                               tracker=tracker)
+    tracker = SimpleNamespace(rows=list)
+    keychain = InMemoryKeychain({"acme.example": "Old-Pass1!"})
+    keychain.mark_failed("acme.example")  # failed in the run before the restart
+    adapters = SimpleNamespace(keychain=keychain, mailbox=None, clock=None, tracker=tracker)
     profile = SimpleNamespace(get=lambda key: "test.person@example.com")
     accounts = rehearsal._Accounts(adapters, profile, tracker)(Posting("p1", "Acme", "Intern", "https://acme.example/1"))
     with pytest.raises(Handoff, match="won't try that password again"):

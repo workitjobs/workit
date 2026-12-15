@@ -9,7 +9,6 @@ import { CompanyTab } from "./company-tab";
 import { companyFromPosting } from "./description";
 import { JobTabPanes, JobTabs } from "./job-tabs";
 import {
-  JOB_COLUMN,
   JOB_PAGE_WIDTH,
   JobViewActions,
   JobViewBody,
@@ -66,7 +65,7 @@ export async function JobPage({
       </JobActionBar>
       {/* One white panel: the header, then the tabs on a rule, then the
           open tab's pane (./job-view.tsx, JobPanel). */}
-      <div className={JOB_COLUMN}>
+      <div>
         <JobPanel
           header={
             <JobViewHeader

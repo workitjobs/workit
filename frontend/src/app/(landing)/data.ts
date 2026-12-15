@@ -10,6 +10,7 @@ import { DESKTOP_PAGE } from "@/lib/auto-apply-desktop";
 import { matchTier } from "@/lib/match";
 
 import { followedJob } from "./feature-data";
+import { PRICING_LIVE } from "./pricing/live";
 
 export const site = {
   name: "WorkIt",
@@ -38,12 +39,13 @@ export const site = {
   // did Account (Log in and Sign up are in the header and the get started
   // section just above) and Product's "Overview", a second link to the
   // home page beside the logo. Pricing keeps a footer link, with Download,
-  // the two pages that are neither a feature nor legal.
+  // the two pages that are neither a feature nor legal, while the page is
+  // shown (pricing/live.ts, KAN-1044).
   footer: [
     {
       title: "Product",
       links: [
-        { label: "Pricing", href: "/pricing" },
+        ...(PRICING_LIVE ? [{ label: "Pricing", href: "/pricing" }] : []),
         { label: "Download", href: DESKTOP_PAGE },
       ],
     },
@@ -86,7 +88,7 @@ export const hero = {
   tail: "by hand.",
   // The promise, step by step, starting from what the student does first.
   // Auto apply fills the form and the student clicks Submit
-  // (auto-apply/architecture.md), so it never says WorkIt applies or sends.
+  // (autofiller_extension/CLAUDE.md), so it never says WorkIt applies or sends.
   // It ends on why: the time WorkIt saves goes into each application's
   // quality, the headline's promise (the user's call, 2026-11-20). It opened
   // "WorkIt learns your experience", which was vague and sounded like a
@@ -330,7 +332,7 @@ export const testimonial = {
  * took it off (KAN-923, 2026-11-19).
  * Each answer is a claim about the product: the jobs' source must match the
  * hiring-system list above, and "you press Submit" is auto-apply's rule
- * (auto-apply/architecture.md). Pricing is not set, so the cost answer says
+ * (autofiller_extension/CLAUDE.md). Pricing is not set, so the cost answer says
  * no more than the header's "Get started for free".
  */
 export const faqs = [
@@ -535,7 +537,7 @@ export const problems = {
  * auto apply tool raises, answered as what WorkIt does rather than as a
  * warning. Each is a claim, tied to its source: WorkIt never submits and
  * fills up to five forms at once, each in its own tab, from jobs the
- * student picked (Auto Apply's content file; auto-apply/architecture.md);
+ * student picked (Auto Apply's content file; autofiller_extension/CLAUDE.md);
  * Tailor drops any wording with a number or tool the student has not given
  * it and marks every change for Undo (backend services/truth_rule.py,
  * docs/tailor_resume.md); a student's own answer in a form is never

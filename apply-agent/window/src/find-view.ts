@@ -236,6 +236,23 @@ export type List = { jobs: Match[]; next: number; more: boolean; emptyBank: bool
 // LIST_FRESH_FOR (jobs/list-pages.ts): the two change together.
 export const FRESH_FOR = 60 * 60_000;
 
+// How many lists Find jobs keeps, each by its listKey: both orders under the filters in use and a few more, so going back
+// to one shows it with no read. app_window.FIND_LISTS keeps as many over a load of the window's page.
+export const LISTS = 6;
+
+// The kept lists with `list` put in under `key`, newest last, or with `key` taken out when `list` is null: LISTS at most,
+// the oldest going first. Each keeps its first page only, which Load More goes on from: every page a student loaded,
+// in six lists of 500 jobs, was 4 MB here and 8 MB in the Bridge (2026-12-08); six first pages are a tenth of that.
+// The list shown keeps every page while this page lives (find.tsx's kept.list).
+export function keptLists(lists: Map<string, List>, key: string, list: List | null): Map<string, List> {
+  const next = new Map([...lists].filter(([at]) => at !== key));
+  if (list) next.set(key, list.jobs.length > PAGE ? { ...list, jobs: list.jobs.slice(0, PAGE), next: PAGE, more: true } : list);
+  return new Map([...next].slice(-LISTS));
+}
+
+// A kept list that may be shown again: one read less than FRESH_FOR ago.
+export const freshList = (list: List | undefined, now = Date.now()): List | null => (list && now - list.at < FRESH_FOR ? list : null);
+
 // A list's own name: its order and what narrows it, whatever order the picks were made in. A filter ticked and unticked
 // is no filter.
 export const listKey = (sort: Sort, filters: Filters): string =>

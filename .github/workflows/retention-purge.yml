@@ -43,6 +43,9 @@ jobs:
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.API_DATABASE_URL }}
+          # The developers whose rows the purge keeps (KAN-1048). Missing, it
+          # keeps none: their rows go at the period, as everyone's.
+          DESKTOP_APP_DEVELOPERS: ${{ secrets.API_DESKTOP_APP_DEVELOPERS }}
           # Deletes only on the schedule, on main. Anything else is a dry run.
           DRY_RUN: ${{ (github.event_name != 'schedule' || github.ref != 'refs/heads/main') && '--dry-run' || '' }}
         run: |

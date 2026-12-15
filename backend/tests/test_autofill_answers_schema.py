@@ -39,7 +39,10 @@ def test_application_answers_read_back_and_a_wrong_shape_reads_as_unanswered():
         "available_terms": ["summer 2027"],
         "location_preferences": ["Springfield, IL"],
         "address_line1": "1 Example Way",
+        "address_city": "Springfield",
+        "address_state": "IL",
         "postal_code": "00000",
+        "address_country": 7,
         "languages": ["English", "Spanish"],
         "relatives_at": [],
         "pending_offers": "none",
@@ -51,6 +54,7 @@ def test_application_answers_read_back_and_a_wrong_shape_reads_as_unanswered():
     assert answers.latest_end is None
     assert answers.available_terms == ["summer 2027"]
     assert answers.languages == ["English", "Spanish"]
+    assert (answers.address_city, answers.address_state, answers.address_country) == ("Springfield", "IL", None)
     assert answers.relatives_at == []
     assert answers.pending_offers is None
     assert answers.non_compete == "no"

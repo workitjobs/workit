@@ -27,7 +27,7 @@ from apply import (
     trace,
     walls,
 )
-from apply.accounts import Accounts, failed_sites
+from apply.accounts import Accounts, SignIns
 from apply.adapters import (
     Adapters,
     Claude,
@@ -145,8 +145,8 @@ class _Run:
         self._recorded: dict[str, Row] = {}  # this run's Applications as they ended, for employer limits
         for row in self._rows:
             self._note(row.application_id, row.posting_url, row.status, row.reason)
-        # Sites whose password sign-in failed: no Application tries them again.
-        self._failed_sign_ins = failed_sites([row.reason for row in self._rows])
+        # What this run knows of its sign-ins, shared by every Application (accounts.SignIns).
+        self._sign_ins = SignIns(adapters.tracker.employer_accounts)
         # Matches applied to today, in earlier runs and this one, by Application ID: the Daily cap's count.
         today = adapters.clock.now().date()
         self._applied_today = {row.application_id for row in self._rows if _applied_on(today, row)}
@@ -387,7 +387,7 @@ class _Run:
         adapters = self._adapters
         return Accounts(
             adapters.keychain, adapters.mailbox, adapters.clock, self._profile.get("identity.email"),
-            posting.company, self._add_account, self._failed_sign_ins,
+            posting.company, self._add_account, self._sign_ins,
         )
 
     def _add_account(self, account: EmployerAccount) -> None:

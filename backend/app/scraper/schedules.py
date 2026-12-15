@@ -87,13 +87,15 @@ async def sync_catalog(conn: AsyncConnection, boards_csv: Path = BOARDS_CSV) -> 
 
 
 async def sync_catalog_diff(
-    conn: AsyncConnection, boards_csv: Path | None = None
+    conn: AsyncConnection, boards_csv: Path | None = None, *, write: bool = True
 ) -> tuple[list, int, datetime.datetime]:
     """Read all schedules with db_now, diff with boards.csv, write only changes.
 
     Returns (all_rows, new_count, db_now). Usually 0 writes between deploys.
     The db_now comes from the same SELECT as the rows, so Python-side due
-    checks use the database clock (H4).
+    checks use the database clock (H4). With *write* False (a dry run) it
+    writes nothing: new_count is the boards it would add, and all_rows holds
+    only the boards already stored.
 
     *boards_csv* defaults to the module-level ``BOARDS_CSV`` at call time
     (not definition time), so a monkeypatch on the module attribute works.
@@ -124,6 +126,9 @@ async def sync_catalog_diff(
             to_insert.append(board)
         elif row.company != board["company"]:
             to_update.append((row.id, board["company"]))
+
+    if not write:
+        return existing, len(to_insert), db_now
 
     new_rows: list = []
     if to_insert:
@@ -391,6 +396,15 @@ async def take_lease(
     )
     row = result.first()
     return row.id if row else None
+
+
+async def lease_held(conn: AsyncConnection) -> bool:
+    """Whether a cycle holds the lease now, read without taking it (a dry run
+    takes none)."""
+    result = await conn.execute(
+        text("SELECT EXISTS (SELECT 1 FROM scraper_cycle_leases WHERE expires_at >= now())")
+    )
+    return bool(result.scalar())
 
 
 async def renew_lease(

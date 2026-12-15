@@ -25,13 +25,17 @@ import { StudioBox, studioGround } from "./layout-parts";
  * tracker. Every cell shows the followed application (`followedJob`), so
  * the four read as one story.
  *
- * It plays in turn: a line in the product's colour fills along the cell's
- * top rule (the product rows' own fill line, `.row-fill`), its scene plays
- * once, and the next cell starts; after the fourth, one turn of rest, then
- * all four clear together and it goes round again. As the section arrives
- * (`.pipe-arrive`) the cells are drawn left to right, each dragged out from its corner with an ink
- * square as its handle, and the loop starts as the last closes (the
- * `load-*` rules in landing.css). All CSS on the server's HTML (`.pipe-anim` in landing.css),
+ * It plays as a wave (2026-12-08): a line in the product's colour fills
+ * along each cell's top rule (the product rows' own fill line,
+ * `.row-fill`) while its 1.2s scene plays, each cell starting 0.25s
+ * after the one before, so all four payoffs are on screen within about
+ * 2.5s; they hold, then clear and play again in the same wave. One cell
+ * at a time, the last payoff came 14.5s in, after most readers had
+ * scrolled on; at 2.4s a scene, the wave still read as slow. As
+ * the section arrives (`.pipe-arrive`) the cells are drawn left to right,
+ * each dragged out from its corner with an ink square as its handle, and
+ * each scene starts as its frame closes (the `load-*` rules and
+ * `.pipe-anim` in landing.css). All CSS on the server's HTML,
  * opacity and transform only, stopped off screen (`HoldOffscreen`) and
  * finished and still with reduced motion.
  *

@@ -72,9 +72,10 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
   const shown = filterApplications(all, query).filter((app) => !query.closed || isClosedSaved(app));
 
   return (
-    // EVERY PIXEL THE SHELL GIVES (KAN-256): no width cap, where every
-    // other seeker page stops at max-w-dashboard. The list is a table that
-    // scrolls sideways, so more room only shows more columns.
+    // EVERY PIXEL THE SHELL GIVES (KAN-256): no width cap. Every other
+    // seeker page has none since KAN-1069 either (max-w-dashboard is none).
+    // The list is a table that scrolls sideways, so more room only shows
+    // more columns.
     <div className={cn("flex-1 py-6", SEEKER_GUTTER)}>
       {/* EMAILS THAT NEED A LOOK (KAN-413): one line, only while some
           wait. The emails themselves live on their own page, /inbox: a

@@ -1,6 +1,6 @@
 """
 Layer 2: the auto apply steps a caller can ask for, each calling layer-1
-functions in order (auto-apply/architecture.md, "The function layers").
+functions in order (backend/CLAUDE.md, "Auto apply", has the layers' rules).
 Each is safe to call alone: it checks the stage it needs and owns its
 transaction. None checks ownership: the layer-3 route that calls it does.
 """

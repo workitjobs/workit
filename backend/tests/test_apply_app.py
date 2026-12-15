@@ -8,6 +8,7 @@ spent. The model call itself (moving down the chain, the schema check) is
 tested in ../scout/tests/test_scout.py.
 """
 
+import asyncio
 import datetime
 import json
 import uuid
@@ -132,6 +133,22 @@ async def test_at_the_cap_nothing_reaches_the_model_until_midnight(student, monk
     assert usage == {"used": COST, "cap": COST, "resets_at": "2026-11-14T00:00:00Z", "bank_version": 0}
 
 
+async def test_a_developer_has_no_usage_cap_and_every_token_still_counts(student, database, monkeypatch):
+    """Fault: a developer (DESKTOP_APP_DEVELOPERS) is refused at the Usage cap; their app reads their real use, and
+    warns that WorkIt AI is off while it answers; or their tokens go uncounted, so the team can't see what developers
+    spend (KAN-1048)."""
+    monkeypatch.setattr(get_settings(), "apply_app_daily_tokens", COST)
+    monkeypatch.setattr(get_settings(), "desktop_app_developers", student.email)
+    fake_models.use(ScriptedLLM([ANSWER]))
+    async with _api() as api:
+        replies = [await api.post("/apply-app/ask", json=CALL) for _ in range(2)]
+        usage = (await api.get("/apply-app/usage")).json()
+    assert [reply.status_code for reply in replies] == [200, 200]
+    assert replies[1].json()["usage"]["used"] == usage["used"] == 0
+    assert await _row(database, student) == {
+        "input_tokens": 2 * (COST - len(ANSWER)), "output_tokens": 2 * len(ANSWER), "calls": 2}
+
+
 async def test_past_the_minute_limit_a_call_waits_for_the_next_minute(student, monkeypatch):
     monkeypatch.setattr(get_settings(), "apply_app_calls_per_minute", 2)
     fake = ScriptedLLM([ANSWER])
@@ -162,6 +179,48 @@ async def test_a_failed_call_still_counts_what_it_spent(student, database, scrip
     spent = READ + 2 if status == 502 else 0
     row = await _row(database, student)
     assert (row["input_tokens"] + row["output_tokens"], row["calls"]) == (spent, 1)
+
+
+async def test_a_call_the_app_hangs_up_on_asks_no_more_models_and_counts_the_reply_out(student, database):
+    """Fault: the route never hears the app hang up (the student stopped the form, KAN-988), so the chain asks its
+    next model for an answer no one reads; or the reply that was out as it hung up goes uncounted."""
+    out = asyncio.Event()
+
+    class HungUpOn(ScriptedLLM):
+        async def complete_schema(self, *args, stopped=None, **kwargs):
+            self.stopped = stopped
+            return await super().complete_schema(*args, stopped=stopped, **kwargs)
+
+        async def _complete_schema(self, *args, **kwargs):
+            out.set()  # the first model's request is out: the app hangs up now
+            await asyncio.wait_for(self.stopped.wait(), 5)
+            return await super()._complete_schema(*args, **kwargs)
+
+    fake = HungUpOn(["{}"], [ANSWER])  # the first model's reply fails the schema: the chain would go on
+    fake_models.use(fake)
+    body = json.dumps(CALL).encode()
+    request = [{"type": "http.request", "body": body, "more_body": False}]
+    sent = []
+
+    async def receive():
+        if request:
+            return request.pop()
+        await out.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+             "path": "/apply-app/ask", "raw_path": b"/apply-app/ask", "root_path": "", "query_string": b"",
+             "headers": [(b"host", b"localhost:8000"), (b"content-type", b"application/json"),
+                         (b"content-length", str(len(body)).encode())],
+             "client": ("127.0.0.1", 50000), "server": ("localhost", 8000)}
+    await app(scope, receive, send)  # the whole app, as uvicorn calls it: its middleware wraps `receive` too
+    assert len(fake.prompts) == 1
+    assert sent[0]["status"] == 499
+    row = await _row(database, student)
+    assert (row["input_tokens"] + row["output_tokens"], row["calls"]) == (READ + 2, 1)
 
 
 DRAFTS = {"q1": "I led a team of ten at HackSBU."}
@@ -417,7 +476,7 @@ async def test_application_info_lists_what_fills_from_the_apps_answers_and_remov
 async def test_a_needs_you_fact_a_website_field_holds_is_saved_in_that_field(student):
     """A fact the app's Needs you saves goes where the website shows it. Fault: it stayed in fill_profile (Application
     Info's field showed nothing), a field the student answered was written over, or one typed answer took a field it
-    isn't (a city in Address Line 1)."""
+    isn't (a city in Address Line 1). The home's city has its own field since KAN-1057."""
     async with _api() as api:
         saved = await api.patch("/apply-app/profile", json={"facts": {
             "logistics.willing_to_relocate_for_summer": True, "identity.pronouns": "she/her",
@@ -429,11 +488,10 @@ async def test_a_needs_you_fact_a_website_field_holds_is_saved_in_that_field(stu
 
     assert saved.status_code == 204, saved.text
     assert (answers["willing_to_relocate"], answers["pronouns"]) == ("yes", "she_her")
-    assert answers["address_line1"] is None
+    assert (answers["address_line1"], answers["address_city"]) == (None, "Boston")
     assert profile["linkedin_url"] == "https://linkedin.com/in/sam"  # as My Profile's own save keeps a link
     assert profile["phone_number"] == "631-555-0142"  # the student's own, never written over
-    assert listed["facts"] == [{"key": "identity.home_address.city", "value": "Boston"},
-                               {"key": "screeners.made_up_fact", "value": True}]
+    assert listed["facts"] == [{"key": "screeners.made_up_fact", "value": True}]  # the one no field holds
 
 
 async def test_a_profile_over_the_answer_cap_can_still_remove_one(student, database):

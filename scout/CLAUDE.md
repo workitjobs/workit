@@ -6,6 +6,12 @@ package, `workit_scout`, that the API installs. The route that serves it is
 `backend/app/routers/scout.py`, the wire format is `workit_scout/schemas.py`,
 and the panel is `frontend/src/components/scout/`.
 
+**No student reaches Scout today.** The website hides Ask Scout (2026-11-02)
+and Fill With Scout, intake's way in (2026-11-07), with two switches in
+`frontend/src/components/scout/live.ts`, and the resume editor's assistant
+is off with Ask Scout. This package, its routes and their daily counts stay,
+ready for the switches to turn on: read them before describing Scout as live.
+
 ## Why it is a package of its own
 
 So Scout's brain can be found, read and reused apart from the API — a nightly
@@ -176,6 +182,13 @@ take); a 401, 403 or 404 still stops it. The call returns the tokens it spent (`
 outside the API again. Identity data is masked and put back (`Masked`, under
 "Identity data never reaches a model"), so the answer holds real values.
 Logs name the endpoint and the failed check, never the answer's text.
+`stopped=` takes an `asyncio.Event` the caller sets when no one will
+read the answer (the app hung up, KAN-988): from then on no request goes
+out, the next endpoint's or a busy one's again, and the call raises
+`Stopped` with what it spent, also when the last reply, out at the stop,
+failed. A request already out is never cut short:
+its reply is waited for and counted, since the provider charges for it,
+and a request never sent costs nothing.
 
 ## How a failure behaves
 
@@ -208,6 +221,31 @@ length is exceeded (`_too_large`). Gemini reads far more than Groq's free
 tier, so it can answer what Groq refused. When the last endpoint tried
 refused it as too large, the call raises `RequestTooLarge`. Every failure reaches the panel as one
 `error` event with a message written for the user, on a 200 response.
+
+### Each try is reported
+
+**`LLM` tells its `report` of every endpoint it asks** (KAN-439), for the
+API's AI call log (`backend/app/services/ai_calls.py`): one `Try` per ask,
+in order, with the endpoint, the `feature` its caller named, the outcome
+(`answered`, `refused` for a 429, `failed` for anything else) and, for an
+answer, its tokens and the provider's rate-limit headers. A retry after a
+5xx is the same try; a move down the chain is a new one. Every call takes
+`feature=` and passes it through untouched: Scout knows no feature names,
+the API's page does. **A report never costs the student the call**: an
+exception in it is logged and dropped. `LLM()` with no `report` records
+nothing, so Scout's own tests and the scripts run as before.
+
+- **Headers come from the raw response, through `_heard`**: the SDK's
+  `with_raw_response` gives them, and `_complete_schema` puts them in a
+  ContextVar the chain loop sets afresh for each try and reads after. A
+  ContextVar, not a third return value, so a test double that overrides
+  `_complete_schema` keeps its two-value return.
+- **A streamed reply reports no tokens and no limits**: its provider sends
+  them only at the end, or not at all, so `stream`'s tries carry the
+  outcome only.
+- `ScriptedLLM` takes `report=` and `limits=` the same way, so a test
+  checks what a route records without a provider (`tests/test_scout.py`,
+  `backend/tests/test_ai_calls.py`).
 
 ## What Scout knows, and where it comes from
 
@@ -319,7 +357,7 @@ a dead endpoint and a request too large, a 5xx asked again after each pause
 (never a 429, a dead endpoint or a 5xx mid-reply), no move on misconfiguration or mid-reply, the structured call
 (checked object, chain, an endpoint slower than its `wait`, rejected
 replies, no identity data, a reply cut off at its cap), `complete_schema` (an answer outside the schema moves on and
-still costs, a 400 moves on, its tokens, no remote `$ref` fetched, an
+still costs, a 400 moves on, its tokens, a stop that asks no more and counts the reply out, no remote `$ref` fetched, an
 answer too deep to read, a failure log without the error's body;
 ScriptedLLM costs a token a character), the request body (a JSON schema, never `tool_choice`,
 `max_tokens` only when asked), the chain read from env, the reply cap

@@ -26,7 +26,10 @@ website's rail and top bar): the rail (`app-sidebar.tsx` on shadcn's
 `sidebar.tsx`, with `sheet.tsx`, `separator.tsx`, `use-mobile.ts` and
 `hover-sidebar.tsx`), `shell.tsx` (the rail's rows, `seekerRail`; the bar,
 `TopBar`, `BAR_TITLE` and `BAR_ICON`; the account chip; `RailCount`; the
-frame's classes), the bell (`notifications-menu.tsx`,
+frame's classes), the page's gutter (`gutter.ts`, `PAGE_GUTTER`: the bar
+takes the gutter every website page takes, so its title and account line
+up with the page's edges, KAN-1069; the website reads it as
+`SEEKER_GUTTER`), the bell (`notifications-menu.tsx`,
 `notifications-bell.tsx`, `notification-items.ts`, `notification-groups.ts`,
 on `popover.tsx` and `badge.tsx`), the account menu (`account-menu.tsx`,
 with `avatar.tsx` and `logo.tsx`) and Home's title, the greeting
@@ -46,7 +49,14 @@ window doesn't follow the Mac's dark mode; the base layer, whose
 `* { border-border }` the window lacked, so every table rule drew in
 ink; the hit area; the vendored checkbox, dialog and slider; no scroll
 bounces, which the window lacked until 2026-12-03, so a hard scroll
-bounced its rail and bar). Each app
+bounced its rail and bar). **A scroll box blocks the bounce only on the
+axis it scrolls** (2026-12-09): `overscroll-behavior: none` also stops a
+scroll passing on to the page, and Chrome holds the wheel in a box that has
+it even with nothing to scroll, so a table that scrolls only sideways
+blocked the page's scroll under the pointer on every admin page and on a
+phone's Tracker. Sideways boxes take x alone; a box that scrolls up and
+down at some widths only adds `overscroll-none` at that width, as
+`TABLE_FILL` does (the reasons are in `base.css`). Each app
 imports the three in that order, after `tailwindcss`, `tw-animate-css`
 and `shadcn/tailwind.css`. The website's scrollbars and the marketing
 pages' `font-display` stay in `globals.css`.

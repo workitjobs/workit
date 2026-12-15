@@ -292,11 +292,14 @@ outshouted the match.
 scrollbar always takes room, and that 8px left the open job's tint short of the
 column's edge. The wheel and trackpad still scroll it.
 
-**The split view is at most 86rem wide, centred** (2026-11-09), the list
-taking what the job's 768px pane leaves, 320px to 544px
-(`clamp(20rem, 100% - 48rem, 34rem)` in `jobs-rail.tsx`), so the pane is
-never wider than the job's 736px column and its gutters: the list grew
-instead of the pane gaining a strip of empty space. **From `@4xl/main` it is
+**The split view fills the width beside the rail** (KAN-1069, 2026-12-14;
+it was at most 86rem wide and centred from 2026-11-09), so its panel's edges
+are the top bar's title and account. The list takes what the job's 768px
+pane leaves, 320px to 544px (`clamp(20rem, 100% - 48rem, 34rem)` in
+`jobs-rail.tsx`), and the pane the rest: the job's panel fills it, and only
+its description stops at 736px, about 90 characters a line
+(`description.tsx`), where the whole job stopped until the split view
+filled the width. **From `@4xl/main` it is
 one panel, rounded at the top, that runs off the foot of the window** in the page's gutters, with no bottom edge (after
 Simplify's, 2026-11-02): the list and the job share its edge, a rule runs
 under the job's action bar and stops at the list's edge, the list's heading
@@ -1586,8 +1589,7 @@ at the top of the email's column.
 /auto-apply (KAN-223) is where the seeker will apply in bulk. Its sidebar row
 sits between Jobs and Applications, in the order the work goes, and its title
 is in the top bar, with the queue's line at the top of the page while it holds
-a job. The pipeline it grows
-into is `auto-apply/architecture.md` at the repo root. KAN-285 redrew it:
+a job. KAN-285 redrew it:
 the run button moved into the header, and both lists became tables in the
 Applications list's frame (one white card, 12px grey headings, rules between
 rows), Live Activity with a Status filter and sorting kept in the URL.
@@ -1624,7 +1626,7 @@ Connector dialog in a new tab with WorkIt's name and connector address
 a URL (`src/lib/claude-connector.ts`, Anthropic's documented link). Claude
 then signs in to WorkIt through the consent page (`/connect/claude`), and
 the student's own Claude writes the batch's essay answers
-(`auto-apply/architecture.md`, 14.6). Once Anthropic lists WorkIt in its
+(`backend/CLAUDE.md`, "The connector"). Once Anthropic lists WorkIt in its
 connector directory, `CLAUDE_CONNECTOR_LINK` points the button at the
 listing instead.
 
@@ -2046,8 +2048,8 @@ stage's violet, so it reads the same as on the Applications page. None yet
 is an empty state pointing at Start and the jobs' Auto Apply; a failed read
 says so, never a fixture. Tailoring Resume, Autofilling and Needs Review
 are the runner's live states, kept for when the extension reports them;
-the statuses and the routes are in `auto-apply/architecture.md`, "The run"
-and "API routes".
+the statuses are `job_applications.stage` and the routes are in
+`backend/app/routers/auto_apply.py`.
 
 ## Auto Apply's Desktop App tab (`/auto-apply/desktop`, KAN-835)
 

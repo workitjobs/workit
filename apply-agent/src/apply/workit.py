@@ -53,13 +53,16 @@ that cannot reach WorkIt (no answer, or no live login) waits in
 """
 
 import base64
+import contextlib
 import dataclasses
 import email.utils
 import hashlib
+import http.client
 import json
 import os
 import re
 import secrets
+import socket
 import ssl
 import sys
 import time
@@ -80,13 +83,13 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from apply import build, locks
 from apply.home import HOME
-from apply.keychain import WORKIT, SystemKeychain
+from apply.keychain import WORKIT, Secrets
 
 if TYPE_CHECKING:
     from apply.adapters import Keychain
 
-# The login's lock (`.lock` beside it), and the file the session was kept in before 2026-11-15; the session is in
-# the keychain now (WORKIT).
+# The login's lock (`.lock` beside it), and the file the session was kept in before 2026-11-15; the refresh token is
+# in the secrets file now (keychain.WORKIT).
 LOGIN = HOME / "workit-login.json"
 # Writes to the Applications Tracker that could not reach WorkIt yet.
 QUEUE = HOME / "workit-queue.json"
@@ -207,10 +210,10 @@ class Account:
 class WorkIt:
     def __init__(self, at: Site | None = None, login: Path = LOGIN, keychain: "Keychain | None" = None):
         """`login` names the lock beside it (`.lock`), and the session file Apply kept there before
-        2026-11-15, deleted at the next save. `keychain` holds the refresh token (the system's by default)."""
+        2026-11-15, deleted at the next save. `keychain` holds the refresh token (the secrets file by default)."""
         self.site = at or site()
         self.login = login
-        self.keychain = keychain or SystemKeychain(WORKIT)
+        self.keychain = keychain or Secrets(WORKIT)
         self._account: Account | None = None  # the signed-in account (`account`)
 
     def logged_in(self) -> bool:
@@ -223,18 +226,20 @@ class WorkIt:
     def me(self) -> Account:
         return _account(self.call("GET", "/auth/me"))
 
-    def call(self, method: str, path: str, body: Any = None, timeout: float = TIMEOUT) -> Any:
+    def call(self, method: str, path: str, body: Any = None, timeout: float = TIMEOUT,
+             line: "Line | None" = None) -> Any:
         """One API call as the signed-in student; its JSON answer. A refused token is refreshed one time.
         Raises NotLoggedIn, LoginExpired, Unreachable, or WorkItError for another refusal. `timeout` is
-        longer for a model call (apply.ask_model.WorkItAsk), which waits on WorkIt's whole model chain."""
-        return self._call(method, path, body, timeout)[0]
+        longer for a model call (apply.ask_model.WorkItAsk), which waits on WorkIt's whole model chain.
+        Another thread can hang the call up through its `line` (KAN-988)."""
+        return self._call(method, path, body, timeout, line=line)[0]
 
     def _call(self, method: str, path: str, body: Any = None, timeout: float = TIMEOUT,
-              binary: bool = False) -> tuple[Any, Message]:
+              binary: bool = False, line: "Line | None" = None) -> tuple[Any, Message]:
         """`call`, with the answer's headers. With `binary`, a good answer is its bytes, not JSON."""
         for attempt in range(2):
             status, answer, headers = _send(method, self.site.api + path, body, self._bearer(refresh=attempt > 0),
-                                            timeout=timeout, binary=binary)
+                                            timeout=timeout, binary=binary, line=line)
             if status == 429:
                 raise CapReached(f"{method} {path}: 429 {_detail(answer)}", _retry_at(headers.get("Retry-After")))
             if status == 401 and attempt == 0:
@@ -504,9 +509,8 @@ class WorkIt:
             raise NotLoggedIn(str(error)) from None
 
     def _save(self, session: dict) -> None:
-        """The refresh token goes into the keychain, the access token stays in this process. Windows'
-        Credential Manager keeps at most 2,560 bytes an item, less than an access token can be, and an
-        access token kept nowhere can't be read from the disk."""
+        """The refresh token goes into the secrets file, the access token stays in this process: an access token
+        kept nowhere can't be read from the disk."""
         try:
             self.keychain.save(self.site.auth, session["refresh_token"])
         except RuntimeError as error:
@@ -734,9 +738,9 @@ def login(client: WorkIt, browser: Callable[[str], str] = _by_link) -> Account:
 
 
 def _send(method: str, url: str, body: Any, token: str | None, apikey: str | None = None,
-          timeout: float = TIMEOUT, binary: bool = False) -> tuple[int, Any, Message]:
+          timeout: float = TIMEOUT, binary: bool = False, line: "Line | None" = None) -> tuple[int, Any, Message]:
     """The status, JSON answer (with `binary`, a good answer's bytes) and headers. No answer, or a 5xx, is
-    Unreachable."""
+    Unreachable. `line` gets the connection as it opens, so another thread can hang it up."""
     headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
     if body is not None:
         headers["Content-Type"] = "application/json"
@@ -747,7 +751,8 @@ def _send(method: str, url: str, body: Any, token: str | None, apikey: str | Non
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=timeout, context=_pinned(url)) as response:
+        # urlopen's own handlers and the same TLS context, with connections that give their socket to `line`.
+        with urllib.request.build_opener(_Handler(_pinned(url), line)).open(request, timeout=timeout) as response:
             status, raw, headers = response.status, response.read(), response.headers
     except urllib.error.HTTPError as error:
         status, raw, headers = error.code, error.read(), error.headers
@@ -761,6 +766,71 @@ def _send(method: str, url: str, body: Any, token: str | None, apikey: str | Non
         return status, json.loads(raw) if raw else None, headers
     except ValueError:
         return status, raw.decode(errors="replace")[:200], headers
+
+
+class Line:
+    """One WorkIt call's connection, which another thread can hang up (KAN-988). The student's Stop hangs up a
+    model call's (`stuck.call`): WorkIt hears the app go and asks no more models for an answer no one will read."""
+
+    def __init__(self) -> None:
+        self._sock: socket.socket | None = None
+        self._down = False
+
+    def opened(self, sock: socket.socket) -> None:
+        # Each side writes its own field before it reads the other's, so a hang-up as the connection opens shuts it
+        # once or twice, never zero times; a second shutdown's error is nothing.
+        self._sock = sock
+        if self._down:
+            _shut(sock)
+
+    def hang_up(self) -> None:
+        self._down = True
+        if self._sock is not None:
+            _shut(self._sock)
+
+
+def _shut(sock: socket.socket) -> None:
+    """End the connection both ways: WorkIt sees it close, and the thread reading it reads its end. The plain socket's
+    shutdown, never SSLSocket's: that one drops the TLS state first, so a send at that moment went out unencrypted,
+    the session's token with it (the adversarial review of KAN-988)."""
+    with contextlib.suppress(OSError):
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)
+
+
+class _Kept:
+    """An http.client connection that gives its socket to its Line as it opens."""
+
+    def __init__(self, host: str, line: Line | None = None, **kwargs: Any):
+        super().__init__(host, **kwargs)
+        self._line = line
+
+    def connect(self) -> None:
+        super().connect()
+        if self._line is not None:
+            self._line.opened(self.sock)
+
+
+class _KeptHTTP(_Kept, http.client.HTTPConnection):
+    pass
+
+
+class _KeptHTTPS(_Kept, http.client.HTTPSConnection):
+    pass
+
+
+class _Handler(urllib.request.HTTPHandler, urllib.request.HTTPSHandler):
+    """urlopen's HTTP and HTTPS handlers, with `_Kept` connections. It takes the place of both of
+    build_opener's defaults, which it is an instance of."""
+
+    def __init__(self, context: ssl.SSLContext | None, line: Line | None):
+        urllib.request.HTTPSHandler.__init__(self, context=context)
+        self._line = line
+
+    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_KeptHTTP, req, line=self._line)
+
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_KeptHTTPS, req, context=self._context, line=self._line)
 
 
 # The hosts whose TLS trusts only Cloudflare's CAs: the live API, and the live Supabase Auth, which sees the session.

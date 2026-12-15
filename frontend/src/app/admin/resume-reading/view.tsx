@@ -1,3 +1,4 @@
+import { easternDay } from "@/lib/admin-time";
 import { cn } from "@/lib/cn";
 import { type ReadingHealth, readingTotals, statusOf } from "@/lib/resume-reading";
 import { datesOf, type Window } from "@/lib/scrape-status";
@@ -23,8 +24,8 @@ import { ReadingsTable } from "./readings-table";
  * (KAN-1010). What it keeps is in the code that reads it.
  */
 export function ReadingView({ health, window }: { health: ReadingHealth; window: Window }) {
-  /** The newest day the page shows: the day (UTC) the API's answer was read. */
-  const today = health.read_at.slice(0, 10);
+  /** The newest day the page shows: the Eastern day the API's answer was read. */
+  const today = easternDay(health.read_at);
   const dates = datesOf(window, today);
   const empty = readingTotals(health.days).all === 0;
 

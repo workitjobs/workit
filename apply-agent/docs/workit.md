@@ -46,20 +46,26 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
   extension must not do this (its CLAUDE.md, KAN-465), but Apply's session
   is not shared with a web app. A lock file (`workit-login.lock`) stops two
   processes from using one refresh token.
-- The session's refresh token is in the system's keychain (`keyring`:
-  Keychain on a Mac, Credential Manager on Windows), item `apply-workit`,
-  its account the Supabase URL it belongs to, so a local stack's login is
-  its own. The access token lives only in memory (`workit._ACCESS`),
-  shared by every client in the process, so a new process refreshes once:
-  Windows keeps at most 2,560 bytes an item, less than an access token can
-  be. Tests start with it empty (`conftest.py`). **A keychain that won't
-  answer** (a locked one, a Deny on macOS's prompt) is `NotLoggedIn` on a
-  read and `LoginExpired` on a save, never a plain `WorkItError`, and
-  `logged_in()` is False: the writes and the Answer bank sync keep what
-  waits on those, and drop only what WorkIt refused. Never print, log or put either in a
-  Record. To log out, delete the item in Keychain Access. The file Apply
-  kept before 2026-11-15 (`workit-login.json`) goes at the next save.
-  Tests give `WorkIt` a keychain (`fake.keychain`, `InMemoryKeychain`).
+- The session's refresh token is in the data folder's secrets file
+  (`keychain.Secrets`, KAN-1005, `docs/sign-in.md`), section
+  `apply-workit`, its name the Supabase URL it belongs to, so a local
+  stack's login is its own. The file's key is the one item in the system's
+  keychain. Each data folder has its own file, so a Developer checkout and
+  WorkIt Auto Apply each have their own login (they shared one keychain
+  item before KAN-1005; a checkout's read moves that item into its file).
+  The access token lives only in memory (`workit._ACCESS`), shared by
+  every client in the process, so a new process refreshes once: an access
+  token kept nowhere can't be read from the disk. Tests start with it
+  empty (`conftest.py`). **A secrets file that won't answer** (a locked
+  keychain, a Deny on macOS's prompt, a key that doesn't open it) is
+  `NotLoggedIn` on a read and `LoginExpired` on a save, never a plain
+  `WorkItError`, and `logged_in()` is False: the writes and the Answer bank
+  sync keep what waits on those, and drop only what WorkIt refused. Never
+  print, log or put either in a Record. To log out, press Sign out in the
+  window (`Bridge.sign_out`); `uv run apply login` replaces a checkout's
+  login. The file Apply kept before 2026-11-15
+  (`workit-login.json`) goes at the next save. Tests give `WorkIt` a
+  keychain (`fake.keychain`, `InMemoryKeychain`).
 - The API checks the bearer token (`backend/app/deps.py`, `security.py`).
   `call(method, path, body)` sends one request as the student. On a 401 it
   refreshes one time and tries again. `applicant_id()` is the student's id
@@ -82,7 +88,7 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
   is optional, as Gmail is, and each of those is a warn. WorkIt that
   cannot be reached is always a warn: the login is still kept. Doctor, as
   a new process, refreshes the
-  access token once and saves the rotated refresh token in the keychain.
+  access token once and saves the rotated refresh token in the secrets file.
   This is the only write that doctor makes.
 - Each request sends the `User-Agent` `WorkIt-Apply/1`. Cloudflare, in
   front of WorkIt's API, refuses the Python-urllib user agent (error 1010).
@@ -103,6 +109,15 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
   the engine's download over a connection the computer's store trusts. It
   also fails closed: in the Student build, `_pinned` raises for any host
   with no pin, before the request leaves (`test_workit_login.py`).
+- Another thread can hang up a call (`workit.Line`, KAN-988): `_send`
+  opens it through urlopen's own handlers with the same TLS context, but
+  each connection gives its socket to the call's `Line` as it opens, and
+  `hang_up` shuts it both ways, a hang-up before it opened as it opens.
+  It shuts the plain socket, never through `SSLSocket.shutdown`, which
+  drops the TLS state first: a send at that moment went out unencrypted.
+  The student's Stop hangs up a model call this way (`docs/ask-model.md`).
+  A route of the fake can wait for a client to hang up on the request's
+  socket (`Seen.connection`).
 
 **Tests.** `tests/fake_workit.py` is a fake WorkIt: one local HTTP server
 that answers as Supabase Auth and WorkIt's API, and records each request
@@ -113,8 +128,12 @@ student on `/app-sign-in`, giving a code bound to the page's challenge.
 `fake.session()` makes a session (`fake.lifetime` seconds),
 `fake.expire()` lets the access tokens expire, `fake.revoke()` signs out
 every session, and `fake.stop()` makes WorkIt unreachable. Add a WorkIt
-route with `fake.route(method, path, handler)`. `test_workit_login.py` needs
-no browser and is in CI.
+route with `fake.route(method, path, handler)`. `FakeWorkIt(https=True)`
+serves TLS with a certificate made at run time, and `fake.pinned(monkeypatch)`
+makes it a pinned host whose pin trusts that certificate alone, so a test
+takes the path the live API's calls take (KAN-988: every test reached the
+new handler over HTTP only, and the pin could be dropped unseen).
+`test_workit_login.py` needs no browser and is in CI.
 
 ## `apply import-sheet`: the Tracker Sheet into the Applications Tracker (KAN-545)
 
@@ -222,7 +241,7 @@ sends a `workit.Write` through a `workit.WaitingWrites`.
   application's files from the Mac (`apply.local_data`); a write that
   waits keeps its answers in `workit-queue.json` until it is sent. Its
   Tracker is `tracker.KeychainTracker`: no `tracker.json`, its rows in
-  memory for the run, its Employer accounts in the keychain
+  memory for the run, its Employer accounts in the secrets file
   (`tracker.ACCOUNT_LIST`).
   handoff, missing fact and held to `needs_you` (the stage PUT; a 409
   means the job is applied already, and is not an error). Apply never

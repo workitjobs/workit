@@ -557,8 +557,7 @@ covers a tab the extension opened.
 
 ## Batch apply (KAN-370): five tabs at once, in Ready and Needs you groups
 
-`src/background/batch.js` replaced KAN-305's one-tab runner
-(`auto-apply/architecture.md`, "Batch apply"). The Auto Apply page's Start,
+`src/background/batch.js` replaced KAN-305's one-tab runner. The Auto Apply page's Start,
 and a job card's Auto Apply once it queues the job, send `run/open` over
 `externally_connectable`; the batch opens the queued applications, each in
 its own background tab in the window that asked, **at most `WINDOW` (5)
@@ -889,7 +888,7 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   elsewhere (the self-identification fill's, under load). Test:
   `test/submit.extension.spec.ts` ("leaves their focus where they put it").
 - **A batch tab's essays come from the student's own Claude** (KAN-377;
-  `auto-apply/architecture.md` 14.6), as on any tab (KAN-470). The tab sends the questions its Plan needs written, and every
+  `../backend/CLAUDE.md`, "The connector"), as on any tab (KAN-470). The tab sends the questions its Plan needs written, and every
   one-off draft but a file (KAN-369): a choice whose options were read goes
   with `kind` "choice"/"choices" and its `options`, which the connector
   shows Claude and takes only, and a "choices" answer joins its options
@@ -1413,16 +1412,6 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   can open a real posting in a batch tab with the fake student's profile
   and read what the form shows. It never submits; never commit one that
   runs in CI. This is how Stripe's form-less link was found.
-- **Live rehearsals** (KAN-324): `test/live/rehearse.live.ts` runs batches
-  of 5 real postings through `run/open` picks, against the local WorkIt API
-  of `../auto-apply/rehearsals/stack/serve.py` (a Docker Postgres, a dummy
-  test student, no Supabase), and records each tab's state, panel rows,
-  fill report and every non-GET request a page sent (the proof no submit
-  went out). `test/live/panel.live.ts` does the same from the panel for a
-  posting a batch can't open. Run by hand with `-c live/live.config.ts`;
-  `*.live.ts` matches no CI project. A Workday tab stays needs_you while it
-  walks its steps, so a tab counts as settled only once its state and panel
-  stay still. Results: `../auto-apply/rehearsals/`.
 - **Tests** (`test/batch.extension.spec.ts`; KAN-373's resume, Skip,
   Workday slot and sign-in in `test/batch-sessions.extension.spec.ts`,
   with fake Workday tenants and sign-in pages in `fake-job-systems.ts`;
@@ -1963,7 +1952,9 @@ The same bank holds the **Application answers** (KAN-369, Application
 Info's section of that name): `engineProfile`'s `applicationFacts` gives them as
 `logistics.*` (on-site, 40 h, start and end dates, terms, relocation, ranked
 `location_preferences` one place an area (with its city alone), `referrals` from `referred_at`),
-`identity.home_address` (line 1 and zip over the location's city and state),
+`identity.home_address` (the street, city, state, zip and country, each
+missing place part read from the location; "The home address has its own
+city, state and country" below),
 `identity.summer_2027_location`, `identity.languages` (spoken and written)
 and `screeners.*` (relatives at a company, a relative who is a public
 official, prior government work, non-compete, pending offers). A screener is
@@ -1984,6 +1975,37 @@ the bank, with no new input: `experience_facts.prior_internships_count`
 (jobs titled intern or co-op; unknown while the bank holds no job) and
 `identity.current_company` (the job held now).
 
+- **The home address has its own city, state and country** (KAN-1057).
+  Application Info's Address group asks the street, city, state, ZIP code
+  and country (`address_line1`, `address_city`, `address_state`,
+  `postal_code`, `address_country`). `engine.js`'s `homeAddress` gives
+  them as `identity.home_address`, and the backend's `engine_profile.py`
+  builds the same for WorkIt Auto Apply: change the two together
+  (`backend/tests/test_engine_profile.py` compares them, student by
+  student). **The city, state and country are one place.** With any of the
+  three given, none comes from the Profile's location, which may be
+  another place: a first version filled each missing part from it, and a
+  home city of Albany beside a location of "Springfield, IL" gave "Albany,
+  IL". Only with all three empty are they the location's, as the engine's
+  `homePlace` reads it. The own state and country are read the same way
+  (through `homePlace`, with a stand-in city): a US state by name or code
+  is its code and brings United States, "U.S." or "USA" is United States
+  (the engine's sanctions rule reads only that), and a region abroad stays
+  as written ("Georgia" in the country Georgia is never GA). Until
+  2026-12-09 the location was the only source: one that is empty, or that
+  `homePlace` does not read ("Brooklyn", "Brooklyn NY" with no comma),
+  gave none of the three, and Workable's "Include your city, region, and
+  country" field got "<street>, <ZIP>". The engine prints only the parts
+  it is given. Never fill a missing part from the ZIP code here. A fix
+  report's redactor (`report.js` `profileWords`) takes the street and
+  the ZIP code, never the city: it splits a value into words, and a city
+  of "New York" or "College Station" blanked "New grad" and "College /
+  University" in the saved page. The engine decides when an Address field
+  gets the whole address (its README, `streetAddress`: the field's own
+  words ask to include a part past the street, and no other question is a
+  part of the address); that rule is the engine's KAN-1057 change
+  (workitjobs/fill-engine#205) and reaches students when the pointer moves
+  to it.
 - **`work_authorized_us`/`needs_sponsorship` fall back to the onboarding
   "Visa Sponsorship" job-search filter** (`applicant_preferences.visa`,
   KAN-231) when a student hasn't answered KAN-283's questions yet —
@@ -3024,7 +3046,11 @@ Undo after Looks right ×N). Since KAN-775 the engine guesses no box that
 names arbitration (Coinbase's is the student's, Needs you), so that test
 puts its own guessed legal box in the panel to check the batch skips it;
 it had expected Coinbase's box guessed, and failed on every PR that ran
-the extension's tests after the pin moved.
+the extension's tests after the pin moved. Since KAN-1004 (engine
+`2813a10`) the engine ticks a box only when every word of it is a kind of
+consent the student chose, so Coinbase's "may use AI tools" box is the
+student's as well, and the test puts both of its consent boxes in the
+panel.
 
 Both of the extension's surfaces, the popup and the panel, follow
 WorkIt's design system (`frontend/docs/design.md`). **The tokens are

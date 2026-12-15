@@ -4,11 +4,12 @@ WorkIt keeps what each application sent (`PUT .../sent`), the Sent resume and th
 application's working files only while its form is open: its Record (the held form's answers and screenshot), its
 step-by-step trace, its dismissed flags and the tailored resume it was given. They go once WorkIt has what the
 form sent (the applied write's `delivered`), or at once when the student lets the form go. What stays is the Worker
-Chrome profiles and the keychain (the WorkIt sign-in, each job site's account and password).
+Chrome profiles and the secrets file (the WorkIt sign-in, each job site's account and password; its key is in the
+keychain, KAN-1005).
 
 `sweep` runs as the app opens: it deletes every application's files but an open form's (a crash, a quit, an older
 version's), the copies of the profile's files (written again at each Start), and an older version's Tracker file,
-after moving its Employer accounts into the keychain. A Developer checkout keeps its own files: only the Student
+after moving its Employer accounts into the secrets file. A Developer checkout keeps its own files: only the Student
 build calls these (`build.STUDENT`)."""
 
 import re
@@ -69,12 +70,12 @@ def sweep(keychain) -> None:
 
 
 def _move_accounts(keychain) -> None:
-    """An older version's tracker.json: its Employer accounts join the keychain's list, then the file goes."""
+    """An older version's tracker.json: its Employer accounts join the secrets file's list, then the file goes."""
     older = HOME / OLDER[0]
     if older.is_file():
         try:
             moved = tracker.FileTracker(older).employer_accounts()
-        except Exception:  # a file that won't read: its accounts' passwords stay in the keychain all the same
+        except Exception:  # a file that won't read: its accounts' passwords stay in the secrets file all the same
             moved = []
         have = tracker.accounts_in(keychain)
         new = [a for a in moved if a.site not in {h.site for h in have}]

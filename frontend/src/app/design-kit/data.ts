@@ -592,7 +592,7 @@ export const WIDTHS: { token: string; cls: string; role: string }[] = [
   {
     token: "--container-dashboard",
     cls: "max-w-dashboard",
-    role: "Every seeker page's cap, Home to the Calendar",
+    role: "Every seeker page's frame, Home to the Calendar: none, so pages fill the width beside the rail",
   },
 ];
 

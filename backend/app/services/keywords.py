@@ -161,7 +161,7 @@ async def read(title: str, description: str | None, llm: LLM) -> list[Keyword]:
     company's pitch kept after them. Takes plain values, so the feed import
     can call it on Core rows."""
     prompt = [{"role": "system", "content": PROMPT}, {"role": "user", "content": _text(title, description)}]
-    return _cleaned(await llm.complete_json(prompt, KeywordReading, identity=Identity()))
+    return _cleaned(await llm.complete_json(prompt, KeywordReading, identity=Identity(), feature="keywords"))
 
 
 async def extract(job: Job_Post, llm: LLM) -> list[Keyword]:

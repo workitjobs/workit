@@ -48,7 +48,7 @@ export type ApplyState = {
  * tailored resume, as Apply Now's does. OR LET AUTO APPLY DO IT is a block of
  * its own, only where auto apply can fill the form (`job.auto_apply`): one
  * line and a secondary Auto Apply, which attaches this resume (`pick_resume`,
- * auto-apply/architecture.md). The first version, "Ready to Apply", put
+ * backend/app/auto_apply/queries.py). The first version, "Ready to Apply", put
  * Auto Apply, Open the Application and Download PDF in one row of equal
  * buttons under a paragraph that mixed the status with the instructions;
  * the user found it hard to read (2026-11-05).

@@ -37,7 +37,7 @@ CODES = frozenset({"greenhouse"})
 
 FLAGGED = "the Pre-submit check flagged something"
 HELD = "it's held for a review"
-NO_AI = "AI didn't check it: your AI usage is up"
+NO_AI = "WorkIt AI didn't check it: it was filled while WorkIt AI was off"
 NO_COMPANY = "Apply couldn't tell which company it's for"
 ESSAY = "it has an Essay"
 PAUSED = "it paused for you"

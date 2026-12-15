@@ -1,7 +1,7 @@
 """
 Which job postings auto apply takes: the hiring systems the extension can
 fill, read from the posting's apply_url host: every hiring system the Fill
-engine fills (KAN-370; auto-apply/architecture.md, "The batch"), the same
+engine fills (KAN-370), the same
 hosts as the extension's manifest.json. Never a job board (LinkedIn,
 Indeed), whose terms ban automation. Add a host here and the
 Jobs page's Auto Apply buttons, the matches, a batch and a single queueing

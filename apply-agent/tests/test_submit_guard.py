@@ -31,7 +31,7 @@ from fake_jobvite import FakeJobviteServer
 from fake_lever import FakeLeverServer
 from fake_workable import FakeWorkableServer
 from fake_workday import FakeWorkdayServer
-from fakes import FakeClock, FakeJobServer, FakeMailbox
+from fakes import GENERAL, FakeClock, FakeJobServer, FakeMailbox
 from plain_fakes import have_chrome_for_testing
 from playwright.sync_api import Error as PlaywrightError
 from test_claude_fill import LUNAR_FORM, LUNAR_URL
@@ -345,7 +345,7 @@ def test_a_filled_lever_form_forced_to_submit_on_a_guarded_page_sends_nothing(on
 
 
 def test_a_filled_workday_application_forced_to_submit_on_a_guarded_page_sends_nothing():
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain) as server, OnePage(_Guarded(server)) as site:
@@ -363,7 +363,7 @@ def test_a_filled_workday_application_forced_to_submit_on_a_guarded_page_sends_n
 def test_a_guarded_workday_page_lets_apply_make_the_account_beside_its_bot_trap(plain):
     # Trimble's, live (KAN-886): Workday's GET sign-in form sits beside an empty 1-pixel "website" box, which the
     # guard took for an answer outside the form, so it stopped Create Account's submit and the run handed off.
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, plain=plain) as server, OnePage(_Guarded(server)) as site:
@@ -374,7 +374,7 @@ def test_a_guarded_workday_page_lets_apply_make_the_account_beside_its_bot_trap(
 
 
 def test_without_the_guard_the_forced_workday_submit_goes_through():
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain) as server, OnePage(server) as site:

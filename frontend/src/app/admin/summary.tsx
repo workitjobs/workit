@@ -9,6 +9,7 @@ import type { ComponentType, CSSProperties } from "react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 
+import { HelpTip } from "./help-tip";
 import { FIRST_SECTION_TARGET } from "./pages";
 
 /**
@@ -68,6 +69,8 @@ export type SummaryFigure = {
   Icon: Glyph;
   /** Draws the glyph red: a count of failures that has some. */
   danger?: boolean;
+  /** What the number means, behind a "?" after its label. */
+  help?: string;
 };
 
 /** One of the card's facts: a glyph, the label, and the value at the column's end. */
@@ -120,7 +123,7 @@ export function Summary({
         // A rule left of each cell but the first in its row, and over the second row
         // where a phone has two.
         <dl className="border-border-subtle *:border-border-subtle grid grid-cols-2 border-t @3xl/main:grid-cols-4 @3xl/main:[&>*:not(:first-child)]:border-l @max-3xl/main:[&>*:nth-child(even)]:border-l @max-3xl/main:[&>*:nth-child(n+3)]:border-t">
-          {figures.map(({ label, value, unit, Icon, danger }) => (
+          {figures.map(({ label, value, unit, Icon, danger, help }) => (
             <div key={label} className="min-w-0 px-5 py-4">
               <dt className="text-label text-ink-meta flex items-center gap-2">
                 <Icon
@@ -129,6 +132,7 @@ export function Summary({
                   className={cn("size-4 shrink-0", danger && "text-danger")}
                 />
                 {label}
+                {help && <HelpTip about={label} text={help} />}
               </dt>
               <dd className="mt-2 flex flex-wrap items-baseline gap-x-1.5">
                 <span className="text-heading text-ink font-medium tabular-nums">{value}</span>

@@ -40,7 +40,7 @@ from apply.dashboard import Dashboard, NoFrames
 from apply.feed import live_feed
 from apply.first_run import workers
 from apply.home import HOME
-from apply.keychain import SystemKeychain
+from apply.keychain import Secrets
 from apply.plain.site import live_site
 from apply.profile import ApplicantProfile, load_policies
 from apply.records import FolderRecords
@@ -123,13 +123,13 @@ def adapters(profile: ApplicantProfile, bank: AnswerBank) -> Adapters:
     answering.refresh(WorkIt())  # WorkIt's Question types, for the run's essays
     asks = as_applicant(asking(policies), profile)  # no private detail in a kind (apply.private)
     resume = Path(str(profile.get("files.resume_pdf") or "")).name
-    keychain = SystemKeychain()
+    keychain = Secrets()
     student = build.STUDENT
     return Adapters(
         feed=live_feed(),
         # The student's own Submit goes to their Applications Tracker on WorkIt (KAN-544) with the Sent resume and
         # what the form sent (W11). WorkIt Auto Apply keeps no Tracker file: its rows live for the run, its Employer
-        # accounts in the keychain, and an application's files go once WorkIt has it (apply.local_data). A Developer
+        # accounts in the secrets file, and an application's files go once WorkIt has it (apply.local_data). A Developer
         # checkout's `apply app` keeps its Tracker file and its files, and names the Sent resume by its copy.
         tracker=WorkItTracker(KeychainTracker(keychain) if student else FileTracker(),
                               WaitingWrites(delivered=forget_sent if student else None),
@@ -223,7 +223,7 @@ class Runs:
         try:
             answers = AnswersTab(made.answer_bank, self._profile, held=made.tracker.rows)
             accounts = AccountsTab(made.tracker.employer_accounts, made.keychain, rows=made.tracker.rows,
-                                   everyday=made.everyday)
+                                   everyday=made.everyday, put=made.tracker.put_employer_account)
             in_front = getattr(site, "in_front", None)
             with worker_tiles.frames_for(site, len(links)) as frames, \
                     Dashboard(len(links), frames, answers, show=getattr(site, "show", None),
@@ -361,7 +361,7 @@ def app() -> None:
     Start."""
     if build.STUDENT:  # what an older version or a crash left: only open forms' files and the sign-ins stay (W11)
         try:
-            local_data.sweep(SystemKeychain())
+            local_data.sweep(Secrets())
         except Exception as error:  # a keychain the student denied: the window opens, and the next launch tries again
             print(f"Data folder not cleaned ({type(error).__name__}: {error})", file=sys.stderr)
     profile = ApplicantProfile({}, HOME, load_policies(), saver=to_workit)
@@ -373,9 +373,13 @@ def app() -> None:
     answers = AnswersTab(bank, profile, read=lambda: read_profile(profile))
     runs = Runs(profile, bank, refresh=lambda: profile_from_workit(profile))
     threading.Thread(target=reclaim_left, daemon=True, name="reclaim").start()
+    # Auto Apply's Job-Site Accounts tab (KAN-1005): the accounts the runs make, read from where they keep them.
+    kept = KeychainTracker(Secrets()) if build.STUDENT else FileTracker()
+    # No Open sign-in page there, so no rows and no Chrome.
+    accounts = AccountsTab(kept.employer_accounts, Secrets(), put=kept.put_employer_account)
     try:
         with Dashboard(0, NoFrames(), answers, tracker_url=tracker_url(), serve=False) as board:
-            app_window.run(board, start=runs.run)
+            app_window.run(board, start=runs.run, accounts=accounts)
     finally:
         runs.close()
         bank.close()  # the changes still on their way to WorkIt get a few seconds

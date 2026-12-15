@@ -39,6 +39,7 @@ from fake_rippling import FakeRipplingServer
 from fake_workday import EXPERIENCE_STEPS, STEPS, FakeWorkdayServer
 from fake_workday import Field as WorkdayField
 from fakes import (
+    GENERAL,
     FakeClaude,
     FakeClock,
     FakeJobServer,
@@ -124,7 +125,7 @@ class NeverSubmits:
 
 def adapters(site, claude=None, **more) -> Adapters:
     more = {"tracker": InMemoryTracker(), "mailbox": FakeMailbox(), "usage": ScriptedUsage(), "clock": FakeClock(NOW),
-            **more}
+            "keychain": InMemoryKeychain(GENERAL), **more}
     return Adapters(feed=SimplifyFeed(lambda: b"[]"), site=site, claude=claude or FakeClaude(), **more)
 
 
@@ -473,7 +474,7 @@ def test_a_live_rehearsals_new_employer_account_is_listed_in_the_kept_tracker(mo
 
 def test_a_workday_rehearsal_whose_link_gmail_cannot_read_needs_sign_in_saying_so(monkeypatch, tmp_path):
     monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
-    keychain, mailbox = InMemoryKeychain(), FakeMailbox(set_up=False)
+    keychain, mailbox = InMemoryKeychain(GENERAL), FakeMailbox(set_up=False)
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, mailbox=mailbox, verify_email=(CACI,)) as server:
         [done] = rehearse([CACI_URL], server, profile_with(tmp_path), keychain=keychain, mailbox=mailbox)

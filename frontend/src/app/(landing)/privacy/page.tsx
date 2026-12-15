@@ -79,7 +79,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>AI feature use.</strong> We count how many times you use each AI feature each day,
-          to apply daily limits.
+          to apply daily limits. For each call WorkIt makes to an AI model, we also record the
+          feature, the model, whether it answered and how much text it used, under your account, so
+          our team can see how much AI each feature uses. This record holds no text you wrote and
+          nothing the AI wrote.
         </li>
         <li>
           <strong>Server logs.</strong> Our hosting providers, Cloudflare and Supabase, keep
@@ -178,12 +181,12 @@ export default function PrivacyPage() {
         <li>
           <strong>What stays on your Mac.</strong> The profiles of its Chrome windows with their
           sign-ins to job sites. Your WorkIt sign-in, and the job-site accounts it makes for you
-          with their passwords, are kept in the macOS Keychain; WorkIt never receives your job-site
-          passwords. While a form is open, the app also keeps its record (the answers and a
-          screenshot), its step-by-step log and the files it gives the form; they are deleted once
-          WorkIt has what you sent, or once you let the form go. If WorkIt can&apos;t be reached
-          when you submit, the app keeps that application&apos;s questions and answers until it
-          sends them.
+          with their passwords, are kept in one encrypted file on your Mac, whose key is in the
+          macOS Keychain; WorkIt never receives your job-site passwords. While a form is open, the
+          app also keeps its record (the answers and a screenshot), its step-by-step log and the
+          files it gives the form; they are deleted once WorkIt has what you sent, or once you let
+          the form go. If WorkIt can&apos;t be reached when you submit, the app keeps that
+          application&apos;s questions and answers until it sends them.
         </li>
         <li>
           <strong>What the app sends to WorkIt.</strong> What each of its AI calls needs, with your
@@ -262,7 +265,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Stopping it.</strong> &ldquo;Remove all my data&rdquo; in the app&apos;s settings
-          deletes everything the app keeps on your Mac, its Keychain items included. What the app
+          deletes everything the app keeps on your Mac, its Keychain item included. What the app
           sent to WorkIt is part of your WorkIt account, which you can delete as below.
         </li>
       </ul>
@@ -290,9 +293,11 @@ export default function PrivacyPage() {
       <p>
         We keep your information while your account exists. When you close your account, we delete
         your information within 30 days, and delete it from our backups within a further 30 days.
-        Request logs are deleted within 30 days. The daily counts of the desktop app&apos;s AI use
-        are deleted after 90 days. A report you send from the desktop app is deleted once we fix the
-        problem it shows.
+        Request logs are deleted within 30 days. The record of AI calls is deleted after 90 days.
+        The daily counts of the desktop app&apos;s AI use are deleted after 90 days. For the
+        accounts of WorkIt&apos;s own developers, we keep these counts for as long as the account
+        exists, to see how much our testing uses. A report you send from the desktop app is deleted
+        once we fix the problem it shows.
       </p>
 
       <h2>Your Choices</h2>

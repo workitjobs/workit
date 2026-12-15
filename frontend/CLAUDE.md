@@ -57,6 +57,14 @@ them). Notes the scripts don't say:
   `npm ci` in a `node:22` container before pushing.
 - `typecheck` runs `next typegen` first because `LayoutProps`/`PageProps` are
   generated route types that do not exist on a fresh clone; bare `tsc` fails.
+- **A class added only in a `.ts` or `.tsx` file can miss the dev server's
+  CSS** (2026-12-09): Turbopack builds Tailwind's CSS again when a CSS file
+  in `globals.css`'s imports changes, not when a file Tailwind scans does,
+  and its cache keeps the old CSS through a restart. `@2xl/main:overscroll-none`,
+  added to `fill-page.ts` a moment after an edit to `base.css`, drew
+  nothing until `base.css` changed again. If a new class draws nothing,
+  check the served CSS for it (`fetch` the stylesheet and search) before
+  blaming the class; a real edit to a CSS file in the graph brings it in.
 - **Tests are Node's own runner** (`node --test`), for pure modules only:
   `npm test`, or one file with `node --experimental-strip-types --test
   src/lib/autofill-answers.test.ts`. `npm test` passes the flag itself:
@@ -568,17 +576,32 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     (`followedJob`): the resume with two lines reworded as the picked
     keywords tick off, the posting's match filling to its band, the form's
     fields filling with Submit and a pointer (the student clicks), and the
-    application landing in the tracker at Applied. **It plays in turn**
-    (`.pipe-anim` in landing.css): one loop is five slots of 3.2 s, a
-    cell's own and a fifth of rest; a line in the product's colour fills
-    along the cell's top rule (the product rows' `.row-fill` idea) while
-    its scene plays, and at the rest's end all four cells fade clear
-    together, so each loop starts from four empty cells (each cell once
-    ran the loop from its own slot, so on the second loop the first
-    emptied alone beside three full ones: the user's catch, 2026-11-21).
-    Every piece runs one clock with no delay of its own; its keyframes
-    hold all four slots and the cell picks its own through `--p1` to
-    `--p3` (landing.css). All CSS on the server's HTML, opacity and transform only,
+    application landing in the tracker at Applied. **It plays as a wave**
+    (`.pipe-anim` in landing.css, 2026-12-08): each cell plays its scene
+    over 1.2 s, starting 0.25 s after the cell before, as its frame
+    finishes drawing, while a line in the product's colour fills along
+    its top rule (the product rows' `.row-fill` idea); all four payoffs
+    are on screen about 2.5 s after the cells arrive, hold about 5 s, then
+    clear and play again in the same wave, in an 8 s loop. **A timed
+    reveal ends in the time a skimmer gives it** (the user's catch: the
+    section is easy to scroll past): it played one cell at a time, five
+    slots of 3.2 s with a fifth of rest, so the last payoff came 14.5 s
+    after the cells arrived, and until its turn a cell showed only its
+    before picture; a reader who scrolled on saw the resume play and
+    three cells with nothing in them. **Overlap alone does not read as
+    faster** (the user's catch, the same day): the first wave kept 2.4 s
+    scenes, and the user found it "about the same speed", since the eye
+    follows one cell and its bars still took 0.7 s to grow; halved, a
+    piece moves in 0.2 to 0.4 s, as a control in the app does. The cells
+    clear in the wave they fill in, 0.25 s apart, never one empty for a
+    whole turn beside three
+    full ones (the user's catch, 2026-11-21, when each cell ran the loop
+    from its own 3.2 s slot). Each piece's keyframes are one cell's own
+    story, and the cell's place delays it (`--i` times `--pipe-stagger`);
+    the stops are worked out for the 8 s loop and the 1.2 s scene, so
+    change them together. On the home page the loop starts when the
+    cells arrive (`.pipe-arrive`), not on load, when it ran below the
+    screen. All CSS on the server's HTML, opacity and transform only,
     paused off screen (`HoldOffscreen`, `data-paused`), finished and still
     with reduced motion. **Scenes are in em**: drawn at 252 × 201px with
     every size in em and the box setting the em from its own width
@@ -612,7 +635,11 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     a design tool, with an ink square riding the corner as its handle,
     which then rests as the grid's mark (`.pipe-handle`; the user's pick
     over cells that fed down out of the top rule, the two compared in the
-    page); the loop starts as the last closes, at 1.7s (the `load-*` rules
+    page); the first scene starts as the first frame closes, and the
+    wave follows: on the home page the cells' part runs from the
+    section's arrival, frames from 0.2 s and the first scene at 0.6 s
+    (at the load timings the section stood still for 0.55 s), and on
+    the sign-in screens from load, the first scene at 1 s (the `load-*` rules
     at the foot of landing.css, with the timeline in their comment). A
     piece is hidden by a clip, never by opacity or a blur; each rule fills
     backwards only, so no clip or transform stays on an element (a clip
@@ -1345,8 +1372,8 @@ selling line that says what the product does** and "See how", a
   window shows its match (`scoreTone`), and the queue leaves out the weak
   fits (under 70), so it reads as the best fits, not as the mass
   copy-paste the statement warns about. **Its copy
-  must match what auto apply does** (`auto-apply/architecture.md`,
-  `autofiller_extension/CLAUDE.md`): batch apply fills up to five
+  must match what auto apply does** (`autofiller_extension/CLAUDE.md`):
+  batch apply fills up to five
   applications at once in background tabs, and never submits: the student
   presses each employer's Submit, so the page never says WorkIt sends or
   applies, and never more than five filling at a time. The team first
@@ -1799,7 +1826,7 @@ selling line that says what the product does** and "See how", a
 - **The marketing site is the home page, a page per feature, Pricing and
   the Resources pages**, all in `app/(landing)/`, after Linear, Notion and
   Calendly. The home page is the overview. The header reads Features ▾,
-  Resources ▾, Pricing, Download (once the Mac app has a build, below), Log
+  Resources ▾, Pricing (hidden for now, below), Download (once the Mac app has a build, below), Log
   in and Get started (the team renamed Product to Features); its old anchor links (Features, Applications, FAQ) are gone.
   The team first kept two links and turned down a third, Help Center among
   them; on 2026-10-21 it reversed that and added Resources ▾ (MCP docs,
@@ -1811,13 +1838,13 @@ selling line that says what the product does** and "See how", a
   shown signed out), What's New and For Career Centers.
   **The Resources list is `resources/catalog.ts`**: each item's name, link,
   icon and menu line, in menu order. The Resources menu and the phone menu
-  read it. None of the three has a page yet,
-  so each item carries `soon`: the menus mark it Soon, and its route
-  (`docs/mcp/`, `help-center/`, `blog/`) renders `ComingSoonPage`
+  read it. Help Center and Blog have no page yet,
+  so each carries `soon`: the menus mark it Soon, and its route
+  (`help-center/`, `blog/`) renders `ComingSoonPage`
   (`resources/coming-soon.tsx`) with the item's copy, kept out of search
-  results. Its copy is a claim like the FAQ's: the MCP server is only
-  planned (`auto-apply/architecture.md`, section 14), so no line says it
-  exists. A real page replaces the route file and the item drops `soon`.
+  results. MCP docs has its page (`docs/mcp/`, KAN-383); each line of it is
+  a claim about the connector (`backend/CLAUDE.md`, "The connector"). A
+  real page replaces the route file and the item drops `soon`.
   The Help Center is `/help-center` because `/help` is the signed-in app's
   Help page (`app/(seeker)/help/`): a second `/help` in this group stops
   every page with "two parallel pages that resolve to the same path".
@@ -1934,7 +1961,8 @@ selling line that says what the product does** and "See how", a
   open popover would sit over the next page. Each header menu is one
   expandable group in it (`MobileGroup`, a native `<details>`). The
   footer has three link columns (the user's call, 2026-11-23): Features,
-  from the catalog, then `site.footer`'s Product (Pricing, Download) and
+  from the catalog, then `site.footer`'s Product (Pricing while it is
+  shown, Download) and
   Legal. Resources went (no page exists), and so did Account (Log in and
   Sign up are in the header and the get started section) and Product's
   Overview, a second link home beside the logo. A footer link is a page
@@ -1966,7 +1994,13 @@ selling line that says what the product does** and "See how", a
   not a feature. To see it before launch, set the constant to any address
   locally and put it back.
 - **The Pricing page, `app/(landing)/pricing/`, shows the team's plans.**
-  Every plan, price, daily limit, feature row and billing answer lives in
+  **It is hidden for now** (KAN-1044, the user's call, 2026-12-08):
+  `PRICING_LIVE` in `pricing/live.ts` is false, so no header, phone menu
+  or footer link leads to it, and `next.config.ts` sends `/pricing` to the
+  home page. The redirect is not permanent, since a browser keeps a
+  permanent one and would skip the page once it is back. The page and its
+  data stay as they are; set the constant to true to bring all of it back.
+  The notes below describe the page as it draws. Every plan, price, daily limit, feature row and billing answer lives in
   its `data.ts`; the page holds layout only. The team picked Free, Plus
   ($15) and Pro ($29) a month, or 20% less on a 3-month term (a job search
   lasts one recruiting season, so there is no yearly term), on 2026-10-21,
@@ -2674,10 +2708,28 @@ selling line that says what the product does** and "See how", a
   and press only the fills move; the icon stays still (KAN-426), since a
   2px icon nudge on top of the gliding fill read as the row jumping. The panel
   never moves the page, so there is no pin, no peek and no `--panel-gain`
-  on the seeker side. **Every seeker page stops at `max-w-dashboard`**
-  (1440px) inside `SEEKER_GUTTER`, so all start at Home's left edge; the
-  Applications Tracker alone has no cap. At `max-w-app` (1024px) they sat
-  centred between wide empty margins beside the rail. **A job's page is the
+  on the seeker side. **Every seeker page fills the width beside the rail**
+  inside `SEEKER_GUTTER`, and the top bar takes the same gutter, so the
+  title starts where the page starts and the account's name ends where it
+  ends (KAN-1069, 2026-12-14, after Jobright's): `max-w-dashboard` is
+  `none` (`shared-ui/tokens.css`), and `SEEKER_GUTTER` is
+  `shared-ui/gutter.ts`'s `PAGE_GUTTER`, which the bar reads too, so the two
+  cannot drift. Until then pages stopped at 1440px and centred under a bar
+  that ran the full width: on a wide screen, or a laptop zoomed out to 80%,
+  grey grew beside the page and the title and the photo sat far outside its
+  edges. The bar keeps the page's scroll bar room too (`BAR_SCROLL_ROOM` in
+  `(seeker)/layout.tsx`), or the name ended 8px past the page's edge; and the
+  account's pill hangs its padding into the gutter (`lg:-mr-4`), so at rest
+  its words end on the page's edge. **A block of text keeps a readable
+  width of its own** (Experiences' rows, a job's description), never the
+  page's: `--measure-prose` and `--measure-form` are settled but not tokens
+  yet (`docs/design.md`). At
+  `max-w-app` (1024px), before 2026-10-27, pages sat centred between wide
+  empty margins beside the rail. **The Jobs page follows the same edges**
+  (the user's picks, 2026-12-14): the Split View fills the width too (it
+  stopped at 86rem, centred), and the Cards view and a posting's own page
+  keep their 1008px column (`max-w-feed`) but start it at the page's left
+  edge, under the title, with the spare room on the right. **A job's page is the
   exception: it takes the Cards view's column and its card's shape**
   (`max-w-feed`, `JOB_PAGE_WIDTH` in `jobs/[jobId]/job-view.tsx`,
   2026-11-10), shared with the application's own page: the action bar and
@@ -2693,8 +2745,11 @@ selling line that says what the product does** and "See how", a
   under the facts beside the taller rail; the user found the page not
   thought out. It was one 800px column (`max-w-job`, 2026-11-09) before,
   208px narrower than the card the student had just clicked. In the split
-  view's pane the panel is flat, the bar takes the pane, the content under
-  it stops at 736px (`JOB_COLUMN`), and the tile shows there too
+  view's pane the panel is flat, the bar takes the pane, the panel fills
+  the pane and only the description stops at 736px, about 90 characters
+  (`description.tsx`, KAN-1069: the whole job stopped there, `JOB_COLUMN`,
+  until the split view filled the width and left empty space beside it),
+  and the tile shows there too
   (2026-11-10; it was hidden, since the list card beside it has a score,
   but that small tile has no reasons and the open job read as unscored).
   **The facts beside the tile are their own `@container`**
@@ -2703,7 +2758,7 @@ selling line that says what the product does** and "See how", a
   "Berkeley" broke inside the word. Every page outside the Jobs page and a
   posting's own page (Home, Tracker, Auto Apply, Documents, Experiences,
   Profile, Tailor) is a workspace of tables, grids or columns and keeps
-  `max-w-dashboard`.
+  `max-w-dashboard`, which since KAN-1069 is no cap.
   The user found the floating panels wasted room, and the 256px panel that
   opened over the page on hover a flaw. A height worked out from the
   shell's chrome (the job rail's `100svh-4rem`) changes with it. A sidebar
@@ -2827,7 +2882,8 @@ selling line that says what the product does** and "See how", a
   confusing; the darker `border-control` is for a field or a state. Rules inside a card and boxes nested in one stay
   `border-subtle` (#e8e8e8): darkening that token darkened them as well,
   and every card read as a heavy box. The top bar and sidebar stay white. The company
-  shell took the same ground, the same 1440px column and gutter
+  shell took the same ground, the same page frame and gutter (no cap since
+  KAN-1069)
   (`company/frame.ts`) and the title in its bar (`company/bar-title.tsx`) in
   KAN-582 (`docs/design.md`, The two shells); its docked, pinned panel
   still differs. A sticky bar on the ground is `bg-app`, not `bg-panel`,
@@ -3457,9 +3513,10 @@ selling line that says what the product does** and "See how", a
   the open one in brand (`SPLIT_ROW` in `jobs/jobs-rail.tsx`, 2026-11-03).
   The panel's edge, the list's edge and the rule under the job's action bar
   are all `border-surface` (2026-11-09); rules inside the job's own content stay light.
-  **The split view is at most 86rem, centred, and its list takes what the
-  job's 768px pane leaves** (320px to 544px, 2026-11-09), so the pane holds
-  the job's 736px column and no empty strip; each list card shows its score
+  **The split view fills the width beside the rail** (KAN-1069; at most
+  86rem, centred, from 2026-11-09), **and its list takes what the job's
+  768px pane leaves**, 320px to 544px, the pane the rest: the job's panel
+  fills it, its description held to 736px; each list card shows its score
   as a small tile (`MatchScoreTile`), as the large card does, without the
   reasons; a card under 26rem shows the ring alone under Save and lets its
   title take three lines (`MatchScoreRing`, KAN-917), since at the 320px list
@@ -3842,11 +3899,13 @@ selling line that says what the product does** and "See how", a
   Scout meanwhile, on purpose. Off,
   Experiences shows no Fill With Scout and takes no panel, and the Jobs
   page's Import Your Resume imports in place (`jobs/import-resume-button.tsx`).
-  The flag lives in its own module, not beside `ASK_SCOUT_LIVE`, because
-  server components read it: a value a server component imports from a
+  Both flags live in `live.ts`, not in a "use client" file such as
+  `scout-buttons.tsx`, because server components read them (the AI Usage
+  admin page reads both): a value a server component imports from a
   "use client" file arrives as a client reference, which is never false.
+  `ASK_SCOUT_LIVE` sat in `scout-buttons.tsx` until 2026-12-09.
   **Ask Scout is hidden** (`ASK_SCOUT_LIVE` in
-  `components/scout/scout-buttons.tsx`, 2026-11-02, it does not work): no
+  `components/scout/live.ts`, 2026-11-02, it does not work): no
   Scout button is drawn, neither a job's nor the phone editor's two, and the
   panel's hint is hidden; the flag brings them all back. They were greyed out
   in place until 2026-11-11, which the user found read as broken: **a Scout
@@ -3987,7 +4046,13 @@ selling line that says what the product does** and "See how", a
   `updateChoices` (writes only; `?read_back=false`). **The render goes through a route
   handler, `app/api/resume-edit`**, never a server action: Next runs one
   client's actions one at a time, and as two actions the render waited
-  behind the save. Renders run one at a time (`enqueue`); a page setting
+  behind the save. It passes the API's `Server-Timing` (the compile's
+  time, KAN-1061) on as its own header, so the Network panel shows an
+  edit's compile beside its whole wait. **The page's first PDF and a
+  reload ask `renderResumePdf(id, { bookmarks: false })`**, one TeX pass
+  as an edit's (KAN-1061; Tailor's review too): its second pass ran the
+  first load past the 10 s read limit on production. Download and any PDF
+  a student keeps leave it out. Renders run one at a time (`enqueue`); a page setting
   or a choice change with another of its kind next in the queue skips its
   compile (KAN-919, `../docs/live_page.md`), and each carries
   the editor's copy of the bank, choices, printed header, template and
@@ -5165,8 +5230,22 @@ rendered: it is an employer page's markup). `lib/fill-reports.ts` is the
 pure half (shapes, the list's query, `node --test`), `fill-report-queries.ts`
 the server-only reads, `fill-report-actions.ts` the triage.
 
+**Every admin page counts its days and prints its times in Eastern Time**
+(2026-12-11, the user's call, in place of UTC): `lib/admin-time.ts` holds
+the zone, `America/New_York`, written "ET" (never "EST", which is wrong
+half the year), and the API counts the same days
+(`backend/app/queries/admin_days.py`). A page's last day is the Eastern day
+of the API's `read_at` (`easternDay`), never `read_at.slice(0, 10)`, which is
+the UTC day and is a day ahead after 7 PM. `when` prints a time with no
+zone; a table puts "(ET)" in its column's heading, a time on its own uses
+`whenET`, and a chart's note says "Days in ET". **The students' daily
+limits still count UTC days** (`backend/app/services/usage.py`), so a page
+that says when one resets says it with `limitReset` ("7 PM ET", 8 PM in
+summer), and a limit's count ("AI Readings Today") is the limit's own UTC
+day, not the page's Eastern one.
+
 `/admin/fill-health` (fill numbers, KAN-476) is the same kind of page: per
-job system per day (UTC), the extension's fills, the share with no failed
+job system per Eastern day, the extension's fills, the share with no failed
 field, the needs-you rate and the top error names, filtered by days and
 engine version, from `GET /admin/fill-health` under the same
 `WORKIT_ADMINS` gate (403 → the 404). A job system that breaks shows as its
@@ -5185,6 +5264,87 @@ holds the page (the read), `view.tsx` (the page drawn from one answer),
 `parts.tsx` and the client table. It shows counts and an account id only,
 never resume text. Each period is one read of the API (a median cannot be
 cut from a longer period's answer, as Scrape Health cuts its days).
+
+`/admin/ai-usage` (every call WorkIt made to a model, KAN-439) is the
+same kind of page, from `GET /admin/ai-usage` under the same
+`WORKIT_ADMINS` gate (403 → the 404), which reads the API's AI call log
+(`backend/CLAUDE.md`, "AI use for admins"). Its question is whether there
+is AI left today: red when Resume Upload's AI readings are used up (every
+upload then gets the rule-based parser alone), amber when they are at 80%
+(`NEAR`), a model has a fifth or less of a day's limit left (`isLow`) or a
+provider refused a call today, green otherwise (`statusOf` in
+`lib/ai-usage.ts`, its pure half with the feature and provider names, the
+sums and the limit wording; `node --test`). Its read is `getAiUsage` in
+`fill-report-queries.ts`, and `ai-usage/` holds the page, `view.tsx` (the
+page drawn from one answer), `parts.tsx` (the summary, Features and Models
+cards), `calls-chart.tsx` and the client accounts table. Five blocks, each
+the page's width, in the order the user picked from a preview on made-up
+numbers (2026-12-09): the summary (AI Calls, Tokens, Paid Cost, Resume
+Upload Today "of" its pool), AI Calls per Day by feature, Features, Models
+and Accounts. **A paid cost is "Paid Cost" everywhere** (2026-12-11, the
+user's pick; it was "Cost on a Paid Plan", a header three times wider than
+its values), written by `paidCost`: "<$0.01" for a cost that rounds to
+nothing, where Resume Reading's `dollars` writes "$0.0040". **A call is a try**: a model that refuses and the
+next model that answers are two calls, and the Calls help says so.
+- **Features always lists the four a student can meet**
+  (`KNOWN`: Resume Upload, Tailor, Job Posting Keywords, Mac App AI), with
+  a zero row for one no one called; a feature hidden on the website
+  (Scout, Intake, Editor Assistant) shows only when the period called it,
+  and a call with no feature is Other, last. `featureOf` in
+  `ai-usage/features.ts` gives any key a name, help, icon and colour, a
+  grey sparkle for a key it does not know, so a new backend feature shows
+  before the page learns its name. **The feature names are the user's
+  picks** (2026-12-09), since "AI Reading", "Keyword Match" and "Model
+  Route Tokens" told an admin nothing: Resume Upload, Job Posting Keywords
+  (one AI read of a posting serves every student; "keyword match" stays
+  the glossary's name for the 12-of-18 count) and Mac App AI (never "Auto
+  Apply", which also means the Chrome extension, and that uses no AI).
+  Each card is named in `features.ts` and `lib/ai-usage.ts`'s `NAMES`
+  together. A row is the feature's tile (its icon on its own tint), its
+  name over one line (`line` in `features.ts`), Calls, Tokens with a bar,
+  Paid Cost and Limit a Student; the tile says the feature in full
+  (`help`) on hover.
+- **Models lists each model the period called**: the provider's logo
+  (`providerSite`, through Brandfetch as job logos are) and the model's
+  name as people say it (`modelName`, the id on hover) over its provider
+  (`providerName`: Groq, Google Gemini, Ollama on This Computer), the
+  features that called it as tiles named on hover, its calls and tokens,
+  Requests a Day and Tokens a Minute ("967 of 1K left" over a bar of what
+  is left, green, amber at a fifth or less of a day's and red at none, and
+  "Full again" a day's limit's reset) and Refused Today with the last
+  refusal's time. The card's action says when the limits were read
+  (`limitsReadAt`). A model with no day's limit shows Not known: Gemini's
+  come only from the API's `MODEL_LIMITS`. A Groq limit is as of that
+  model's last call, so a quiet model's numbers are old, and the card's
+  help says so. A new model gets its name in `MODEL_NAMES`, or shows its
+  id.
+- **The Features and Models tables are grids** (2026-12-11, the user's
+  pick of two directions drawn in the page; the rules are in `parts.tsx`'s
+  comment): every column hugs its content and the spare width is shared
+  equally between them (a table gave it all to the names' column, then to
+  a bar), each row a subgrid with table roles, every bar 128px in both
+  tables at every width, every cell's first line on one 18px line, numbers
+  right-aligned and only a column of icons alone centred. A narrow window
+  scrolls the table inside its card.
+- **Every hover on an admin page is one white card** (`HoverNote` in
+  `admin/help-tip.tsx`, which `HelpTip`'s "?" draws too): it opens after
+  120ms and a click pins it. A `Tip` waits 600ms, and the Models card's
+  feature tiles showed nothing to a passing pointer (the user's catch,
+  2026-12-11). **Still open:** the Accounts table keeps the first tables'
+  look (bare icons in Most Used), and Resume Reading's Models card has no
+  logos or display names.
+- **Only the cards and the summary's numbers have a "?"** (the user's
+  call, 2026-12-09): a column's name says what it holds, and a help line
+  that restates a title ("the AI calls per day") is cut. Each card's `?`
+  is `Panel`'s `help`; the chart's, `DayColumns`' `help`.
+- The account id cell is `admin/account-id.tsx`, shared with Resume
+  Reading; a developer gets a grey Developer label. A server page cannot
+  pass icon components to a client one, so `CallsChart` takes the feature
+  keys and looks each up with `featureOf` itself.
+- **The local preview** (`ai-usage/preview/`, kept out of git by
+  `.git/info/exclude`) draws the real `AiUsageView` from a made-up answer,
+  `?state=green|amber|red|empty`, so the page can be checked before the
+  migration is on the local database.
 
 **Resume Reading is the admin pages' newer look, from a design review
 (2026-11-27, the user's call), and the rules it left hold for any new admin
@@ -5343,8 +5503,8 @@ sees it. Never add a `not-found.tsx` under `app/admin/`: it would draw the
 404 inside the sidebar and show a student that the admin pages exist.
 
 **An admin page follows `docs/design.md` as a seeker page does**: the
-page's frame (`ADMIN_FRAME` in `admin/panel.tsx`: `max-w-dashboard`, the
-gutters, 24px under the top), flat white cards 16px apart on the white
+page's frame (`ADMIN_FRAME` in `admin/panel.tsx`: `max-w-dashboard`, which
+fills the width since KAN-1069, the seeker's gutter, 24px under the top), flat white cards 16px apart on the white
 ground, type tokens only, and WorkIt's own parts (`SectionHeading` through
 `Panel`, `SegmentedLinks`, `SelectField`, `Tip`). Colour marks
 a state or what acts, never rank: red is a failure only, and violet is a
@@ -5426,7 +5586,7 @@ file in `admin/scrape-health/`:
 
 - **The title row and the one time control** (`window-controls.tsx`, on
   every admin page): the period (7, 14, 30 or 90 days), ending today
-  (UTC). Each period is a link, so **the address holds the window**
+  (Eastern Time). Each period is a link, so **the address holds the window**
   (`?days=`, read by `lib/scrape-status.ts`'s `windowOf`): a reload, Back
   and a shared link keep it, and the numbers, the chart and the table all
   show the same days. **One setting, one control: the period, and no
@@ -5439,7 +5599,7 @@ file in `admin/scrape-health/`:
   into two unequal rows on a phone. Without them it is 288px, stays on
   the title row down to 768px, and takes the page's width below sm. The
   days in view are written once, on the chart's axis (its header says only
-  "Days in UTC" since KAN-1010: it also wrote the range, the axis's dates
+  "Days in ET" (UTC until 2026-12-11) since KAN-1010: it also wrote the range, the axis's dates
   again); a day's own numbers are its column's tooltip. An old address's `back` is ignored.
   Never bring a second time control back: before the arrows went, their
   own switch, Move By (Week or Month), went for the same reason

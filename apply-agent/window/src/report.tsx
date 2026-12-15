@@ -17,7 +17,7 @@ const FILE_WORDS: Record<string, string> = {
   "answers.json": "The answers we filled in",
   "essays.md": "The essays we wrote",
   "verification.json": "The check against your WorkIt profile",
-  "asks.json": "What we asked the AI about the form",
+  "asks.json": "What we asked WorkIt AI about the form",
   "page.html": "The form page's code",
   "form.png": "A picture of the form",
   "after-submit.png": "A picture of the page after you submitted",

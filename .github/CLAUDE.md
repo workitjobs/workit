@@ -456,6 +456,50 @@ too**: quiet boards take turns by that slot. Each run keeps `feed.json`,
 reads beside `feed.json`), `internships.html` and `metrics.json` (each
 provider's share of the run) as an artifact for a week.
 
+**Two ways to scrape, one setting** (KAN-1066, 2026-12-13). The repo
+variable `SCRAPER` picks the way (Settings → Secrets and variables →
+Actions → Variables): `worker` runs the backend's scraper worker
+(`app.scripts.scrape_worker`; `backend/CLAUDE.md`, "Scraper worker"),
+which reads the due boards, writes them batch by batch, reads pages and
+closes jobs in one step; anything else, or no variable, runs the scraper
+package and then the import, as before. A manual run's `scraper` input
+overrides it for that run. A PR run follows it, so a PR proves the way the
+schedule runs, and a change under `backend/app/scraper/` starts one too.
+**Switching back is the setting, with no commit**: the scrape's steps stay
+until a week of worker runs has been measured, then go in their own PR. A
+worker run saves no `jobs.json`, so a switch back starts from the last
+scrape's store: that run reads more, and its import closes what the
+worker's week stopped listing (the half-of-all-jobs guard still holds).
+Never run the two ways at once: the lease keeps two cycles apart, not a
+cycle and the import (the concurrency group does that in CI).
+
+- **The switch, in order:** (1) the PR merged and migration `44bba7e46be1`
+  applied (the worker's `posting` and `site` columns; a cycle fails
+  without them); (2) a manual run with `scraper: worker` and `dry_run` and
+  `backfill` on, which writes nothing and shows on the run's page what the
+  cycle would write; (3) a manual run with `scraper: worker` and
+  `backfill` on, which copies the last scrape's store into the worker's
+  empty columns (`app.scripts.backfill_worker_store`, run once: it refuses
+  once the worker keeps postings) and runs the first cycle; (4) `SCRAPER`
+  set to `worker`. Without the backfill the first cycles read every
+  company's site and some 39,000 pages again.
+- **What a worker run keeps:** the run's page shows the cycle as a table
+  (`--report`: boards read, failed and left for the next cycle, jobs added
+  or changed, pages due, read, held by a 429 and left, closures, vectors,
+  the hosts a 429 slowed, minutes per part), and the artifact
+  `scrape-<run id>` holds `metrics.json`: the summary under `worker` and
+  `boards_without_domain` from the database, which the company-websites job
+  reads as it read the scrape's. The admin page's scrape health
+  (`/admin/scrape-health`) reads the worker's tables day by day per hiring
+  system. **To measure a day**, read eight scheduled runs' tables beside
+  that page and the scrape's `metrics.json` from the week before.
+- **When a worker run fails:** the command exits 1 only when the cycle
+  failed as a whole (more than half the boards read failed, the lease was
+  lost, or phase 2 crashed); some boards fail every cycle. Each batch
+  commits on its own, so a run cut off by the timeout keeps what it wrote,
+  where the scrape kept nothing, and its lease expires 30 minutes after its
+  last renewal. A run that finds the lease held reads nothing and passes.
+
 It was every six hours until KAN-166. GitHub started those runs up to five hours
 late and skipped some outright (2026-10-08 to 10-09), so a posting could wait
 twelve hours. Three hours halves the average wait (about 1.5 hours) and the gap a
@@ -475,7 +519,15 @@ API at exact times (`scraper/docs/coverage.md`, "Later").
 team computer with Ollama, picked by its `workit-scraper` label; PR runs
 stay on `ubuntu-latest`, since the repo is public and a PR run executes the
 PR's code. With no such runner online, a scheduled run waits in the queue
-and none runs. The job runs bash on both (a Windows runner needs Git for
+and none runs. **A PR run starts from an empty store and passes
+`--allow-mass-close`**: the store's cache is written by the Windows
+computer, and a Linux runner cannot restore it (`enableCrossOsArchive` is
+off), so a PR run reads every board from scratch, runs out of time with
+about a third left, and its feed would close half the live jobs. The
+import's guard refused it ("This feed would close 21561 of 39365", PR 853,
+2026-12-14), so a PR run of the old way failed for that alone. A PR
+run's import is a dry run, which rolls back, so passing the guard there
+writes nothing; scheduled and manual runs keep the guard. The job runs bash on both (a Windows runner needs Git for
 Windows' bash on its PATH) and calls `python`, not `python3`, which Windows
 lacks. A Windows runner also needs the machine's PowerShell policy at
 `RemoteSigned`: Windows' default blocks `setup-python`'s installer script,
@@ -509,6 +561,11 @@ before, and a shorter PR run not yet taken up are in
   one, because GitHub passes a missing secret as `""`, which Scout's
   settings refuse as a list. No `SCOUT_ENDPOINTS_SMALL` or `GEMINI_API_KEY`
   secret is read here, and the repo holds neither (2026-11-20).
+  **`RECORD_AI_CALLS` is on for every run but a PR's** (KAN-439): the
+  keyword pass's calls go into the admins' AI call log, since its fallback
+  is the deployed API's chain and shares its limits. The API leaves the log
+  off unless told (`backend/app/config.py`), so a laptop records nothing;
+  a PR's run is the PR's code, so it records nothing either.
 - **`EMBEDDING_PROVIDER: ollama`**: the import embeds jobs on the
   computer's Ollama with the code's default model, `qwen3-embedding:4b`, the
   one model every vector comes from (the computer's bank job embeds the
@@ -528,9 +585,9 @@ before, and a shorter PR run not yet taken up are in
   missed cache is safe, just slow: that run re-reads every Greenhouse page and
   counts nothing as new.
 - **Manual run:** Actions → Scrape jobs → Run workflow, or
-  `gh workflow run scrape.yml` (inputs `full` and `dry_run`). A PR that touches the
-  scraper, the import or this workflow runs it too, with the import always
-  `--dry-run`.
+  `gh workflow run scrape.yml` (inputs `full`, `dry_run`, `scraper` and
+  `backfill`). A PR that touches the scraper, the import, the worker or this
+  workflow runs it too, always as a dry run.
 - **It stops silently after 60 days without a commit** to `main` (GitHub pauses
   idle schedules). Re-enable with `gh workflow enable scrape.yml`.
 - **When it fails, GitHub emails whoever last edited the cron line.** The import
@@ -542,8 +599,7 @@ before, and a shorter PR run not yet taken up are in
 `workflows/job-alerts.yml` **no longer carries the real daily schedule.**
 The digest (every opted-in applicant's best new matches, scored by the
 same `fetch_recommended` + `pick_batch` auto apply's own batch uses,
-`auto-apply/architecture.md`'s "Match (built)"/"The batch";
-`backend/app/services/job_alerts.py`) now sends through AWS SES
+`backend/app/auto_apply/rules.py`; `backend/app/services/job_alerts.py`) now sends through AWS SES
 (`backend/app/services/email.py`), authenticated by the sending EC2
 instance's IAM role — a role's credentials never leave that instance, so
 GitHub's runners structurally cannot send the real mail anymore. The live
@@ -600,6 +656,10 @@ skipped and logged as such.
   purge → Run workflow, or `gh workflow run retention-purge.yml`) is always
   a dry run: it logs what it would delete and deletes nothing.
 - **Secret:** `API_DATABASE_URL`, passed as `DATABASE_URL`, the one the scrape already uses.
+  `API_DESKTOP_APP_DEVELOPERS`, passed as `DESKTOP_APP_DEVELOPERS`: the
+  developers whose Model route counts the purge keeps (KAN-1048). Missing,
+  the purge keeps no one's, which is what the privacy policy says of a
+  student.
 - **A failed scheduled run opens an issue** titled "Retention purge failed"
   (or comments on the open one) with the run's link, so the team is told.
   Close it once fixed. GitHub also emails whoever last edited the cron line.
@@ -939,7 +999,8 @@ shard files instead.
 
 Runs `scraper/domain_pr.py --publish` daily at 07:29 UTC on `ubuntu-latest`.
 It downloads the newest scheduled scrape's `metrics.json` artifact (hence
-`actions: read`), looks up on Wikidata up to 150 of the companies whose jobs
+`actions: read`; a worker run's carries the same `boards_without_domain`,
+KAN-1066), looks up on Wikidata up to 150 of the companies whose jobs
 have no `company_domain`, and adds the websites that pass its rules to
 `scraper/checked_websites.csv` on one rolling PR from a
 `codex/company-domains-after-<n>` branch, with `scraper/company-domains.json`
@@ -949,8 +1010,22 @@ removes the wrong ones before merging; the rules and why are in
 `scraper/docs/logos.md`, "Wikidata proposals".
 
 - **Like discovery, it needs "Allow GitHub Actions to create and approve pull
-  requests"**, and its PR, opened with `github.token`, starts no CI until a
-  person pushes to the branch.
+  requests"** (Settings, Actions, General, Workflow permissions; a repo admin
+  turns it on), and its PR, opened with `github.token`, starts no CI until a
+  person pushes to the branch. With the setting off, each run from
+  2026-11-12 to 2026-11-16 pushed its rows to the branch and then failed at
+  `gh pr create`, so no one saw them. A run that fails there keeps its rows
+  on the branch, and the next run opens the PR once the setting is on.
+- **Main's changes to the review files never stop it** (KAN-1068). From
+  2026-11-17 to 2026-12-14 every run failed at its merge of main: teammates'
+  PRs (KAN-881, KAN-871) added checked rows at the end of
+  `checked_websites.csv`, where the branch had added its own, and git cannot
+  order two sets of rows added at one place. `domain_pr.merge_main` now
+  settles a conflict in the two review files row by row: main's file, less
+  the rows the branch removed, then the branch's rows for boards main does
+  not hold yet (a person's row on main wins), and the two ledgers joined. A
+  conflict in any other file still stops the run. So teammates may add
+  checked rows on main at any time.
 - **A PR closed without merging pauses it**: its ledger never reached main, so
   every board in it would be proposed again. Reopen it, remove the rows you
   reject and merge it, ledger included.

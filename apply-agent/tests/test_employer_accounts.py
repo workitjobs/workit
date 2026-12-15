@@ -14,7 +14,7 @@ import pytest
 import yaml
 from conftest import FIXTURES, FORMS
 from fake_workday import STEPS, FakeWorkdayServer, Field
-from fakes import FakeClaude, FakeClock, FakeMailbox, ScriptedUsage
+from fakes import GENERAL, FakeClaude, FakeClock, FakeMailbox, ScriptedUsage
 from test_matches import feed_record
 
 from apply.adapters import Adapters
@@ -56,7 +56,7 @@ class World:
         self.profile = home / "profile.yaml"
         self.clock = FakeClock(NOW)
         self.mailbox = FakeMailbox(self.clock)
-        self.keychain = keychain or InMemoryKeychain()
+        self.keychain = keychain or InMemoryKeychain(GENERAL)
         self.tracker = InMemoryTracker()
         self.notifier = RecordingNotifier()
         self.claude = FakeClaude()
@@ -212,6 +212,64 @@ def test_a_failed_password_sign_in_is_a_handoff_and_that_password_is_never_tried
     assert {row.application_id: row.status for row in later}["caci-3"] == "handoff"
     assert server.sign_ins == [(CACI, EMAIL, False)]  # one try, in all
     assert server.submissions == []
+
+
+@pytest.mark.parametrize("refusals, tries", [
+    (["Something went wrong. Please try again."] * 3, 3),
+    (["Your account has been locked. Contact your administrator."], 1),  # no more tries: each may lengthen it
+])
+def test_a_workday_sign_in_refused_without_saying_the_password_is_wrong_keeps_the_password(refusals, tries):
+    """Fault (round 3 of KAN-1005's review): any refusal marked the tenant failed, so a right password Workday
+    refused once (a slow tenant, a lock from the student's own tries) was never tried again."""
+    world = World(InMemoryKeychain({CACI: "Kept-Pa55word!"}))
+
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, accounts={(CACI, EMAIL): "Kept-Pa55word!"},
+                           sign_in_refusals=refusals) as server:
+        [row] = world.run(server, caci())
+
+    assert row.status == "handoff"
+    assert f"Sign-in failed at {CACI}: " in row.reason and "Workday said: " in row.reason
+    assert "Apply keeps it and tries it again in the next run" in row.reason
+    assert server.sign_ins == [(CACI, EMAIL, False)] * tries
+    assert not world.keychain.failed(CACI)
+
+
+def test_a_workday_sign_in_refused_once_without_saying_the_password_is_wrong_is_tried_again():
+    world = World(InMemoryKeychain({CACI: "Kept-Pa55word!"}))
+
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, accounts={(CACI, EMAIL): "Kept-Pa55word!"},
+                           sign_in_refusals=["Something went wrong. Please try again."]) as server:
+        world.run(server, caci())
+
+    assert server.sign_ins == [(CACI, EMAIL, False), (CACI, EMAIL, True)]
+    assert not world.keychain.failed(CACI)
+
+
+def test_a_workday_account_made_before_the_profiles_email_changed_is_signed_in_to_with_its_own():
+    """Fault (round 4 of KAN-1005's review): Workday got the profile's new email with the account's right password,
+    said "Wrong email address or password", and the tenant was marked failed for good."""
+    world = World(InMemoryKeychain({CACI: "Kept-Pa55word!"}))
+    world.tracker.add_employer_account(EmployerAccount("CACI", CACI, "old@school.edu", NOW.date()))
+
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain,
+                           accounts={(CACI, "old@school.edu"): "Kept-Pa55word!"}) as server:
+        world.run(server, caci())
+
+    assert server.sign_ins == [(CACI, "old@school.edu", True)]
+    assert not world.keychain.failed(CACI)
+
+
+def test_create_account_beside_an_old_rows_email_signs_in_with_the_email_it_just_used():
+    """Fault (round 5 of KAN-1005's review): the sign-in right after Create Account typed the old row's email with
+    the new account's password, and Workday's "Wrong email address or password" lost the new account."""
+    world = World()  # a Developer checkout's set-aside secrets file: the old row stays, its password is gone
+    world.tracker.add_employer_account(EmployerAccount("CACI", CACI, "old@school.edu", NOW.date()))
+
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, to_sign_in=True) as server:
+        world.run(server, caci())
+
+    assert [(host, email) for host, email, _ in server.sign_ins] == [(CACI, EMAIL)]
+    assert server.sign_ins[0][2], server.sign_ins
 
 
 def test_an_account_lisul_made_himself_gets_a_new_password_through_gmail_and_is_submitted():
@@ -396,3 +454,19 @@ def test_a_slow_return_from_google_is_waited_for():
         [row] = world.run(server, xcel())
 
     assert row.status == "submitted", row.reason
+
+
+def test_two_workers_at_a_tenant_with_no_account_make_one_and_the_other_signs_in_with_it():
+    """Fault (round 11 of KAN-1005's review): two Workers at one tenant with no account both read no password and
+    both sent Create Account. Workday made the second's and told the first "already exists", whose reset forgot the
+    only password Workday took; or the second read the first's password before Workday had made its account, and
+    its refusal marked the tenant failed. Workday's answer comes after 2 s here, so the two always overlap."""
+    world = World()
+
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, mailbox=world.mailbox, create_wait=2) as server:
+        world.run(server, caci(1), caci(2), args=["--workers", "2"])
+
+    assert len(server.created) == 1 and server.resets == []
+    assert world.keychain.password(CACI) == server.account(CACI, EMAIL)["password"]
+    assert not world.keychain.failed(CACI) and (CACI, EMAIL, True) in server.sign_ins
+    assert [a.site for a in world.tracker.employer_accounts()] == [CACI]

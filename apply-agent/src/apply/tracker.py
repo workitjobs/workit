@@ -8,6 +8,7 @@ is WorkIt's Applications Tracker (../docs/adr/0007)."""
 import dataclasses
 import json
 import os
+import re
 import sys
 import threading
 from collections.abc import Callable
@@ -56,13 +57,42 @@ class Row:
 
 @dataclass(frozen=True)
 class EmployerAccount:
-    """A login Apply created on one employer's careers site. Its password lives
-    only in macOS Keychain, never in the Tracker."""
+    """A login on one employer's careers site: one Apply made, or one Lisul added in Job-Site Accounts (an account he
+    had already, KAN-1005). Its password lives only in the secrets file, never in the Tracker."""
 
     company: str
     site: str
     login: str
     created: date
+
+
+# A Workday tenant at its shared host, as the Fill engine names it (`wd5.myworkdaysite.com/kla`, from
+# `wd5.myworkdaysite.com/recruiting/kla/...`): its data center, then the tenant.
+_SHARED_WORKDAY = re.compile(r"(wd\d[\w-]*)\.myworkdaysite\.com/([\w-]+)", re.IGNORECASE)
+
+
+def account_site(tenant: str) -> str:
+    """The one name a Workday tenant's Employer account is kept under (2026-12-09, the user's call). Workday serves a
+    tenant at its own host, `kla.wd5.myworkdayjobs.com`, and at the shared `wd5.myworkdaysite.com/recruiting/kla`,
+    which the Fill engine names `wd5.myworkdaysite.com/kla`; both name the first here. Named apart, a run through one
+    host made a second account at a tenant that had one through the other. Every place that names an account's site
+    from a link goes through here: a run (workday.site_of), Add (accounts_tab), the native host and preflight. Any
+    other name (a tenant's own host, a sign-in page's host) is its own. The engine keeps its names for its own state."""
+    shared = _SHARED_WORKDAY.fullmatch(tenant)
+    return f"{shared[2]}.{shared[1]}.myworkdayjobs.com".lower() if shared else tenant
+
+
+def account_at(accounts: list[EmployerAccount], site: object) -> EmployerAccount | None:
+    """The Employer account at `site`: the newest row, whose password the secrets file keeps (one a site). A
+    Developer checkout's list may also hold an older row there, made with an email changed since. Every reader of
+    "the account at a site" goes through here (round 7 of KAN-1005's review: the native host took the oldest)."""
+    return next((account for account in reversed(accounts) if account.site == site), None)
+
+
+def put_in(accounts: list[EmployerAccount], account: EmployerAccount) -> list[EmployerAccount]:
+    """`accounts` with `account` in place of the row at its site (account_at's, the newest), else at the end."""
+    at = [i for i, listed in enumerate(accounts) if listed.site == account.site]
+    return [*accounts[:at[-1]], account, *accounts[at[-1] + 1:]] if at else [*accounts, account]
 
 
 # Heads a Missing fact options cell whose question takes any number of the options.
@@ -152,6 +182,10 @@ class InMemoryTracker:
     def add_employer_account(self, account: EmployerAccount) -> None:
         self._accounts.append(account)
 
+    def put_employer_account(self, account: EmployerAccount) -> None:
+        """List `account` in place of the one at its site (Settings' Add, or a changed email), else add it."""
+        self._accounts = put_in(self._accounts, account)
+
     def employer_accounts(self) -> list[EmployerAccount]:
         return list(self._accounts)
 
@@ -169,9 +203,16 @@ ON_WORKIT: list[dict] = []
 # The company a Write names when the row has none: WorkIt's add by link needs one.
 UNKNOWN_COMPANY = "Unknown company"
 
-# The keychain item, under the Employer accounts' service, that lists the accounts WorkIt Auto Apply made (W11): no
-# site is named this (a site is a host), so it never reads as an account. Their passwords are the service's other items.
+# The name, in the secrets file's Employer accounts section (keychain.EMPLOYER_ACCOUNTS), of the list of the accounts
+# WorkIt Auto Apply made (W11): no site is named this (a site is a host), so it never reads as an account. Their
+# passwords are the section's other names. The file has no size limit an item, so the list has none (KAN-1005).
 ACCOUNT_LIST = "account list"
+
+
+# Held over each read-and-write of the list: two Workers' new accounts at once, or Settings' Add or Change email beside
+# a run's new account, each sees the other's. One for the process, never one a tracker: Settings and each run have
+# their own KeychainTracker, and Settings wrote back a list without the run's new row (round 10 of KAN-1005's review).
+_LIST = threading.Lock()
 
 
 def accounts_in(keychain) -> list[EmployerAccount]:
@@ -185,25 +226,29 @@ def keep_accounts(keychain, accounts: list[EmployerAccount]) -> None:
 
 
 class KeychainTracker(InMemoryTracker):
-    """WorkIt Auto Apply's Tracker (W11): no file. Its rows live in memory for the run (WorkIt's Applications
+    """WorkIt Auto Apply's Tracker (W11): no Tracker file. Its rows live in memory for the run (WorkIt's Applications
     Tracker is the record of where each application stands), and its Employer accounts, which must outlive a launch
-    so a job site's account is signed in to and never made again, live in the keychain beside their passwords."""
+    so a job site's account is signed in to and never made again, live in the secrets file beside their passwords
+    (`keychain`, a keychain.Secrets)."""
 
     def __init__(self, keychain):
         super().__init__()
         self._keychain = keychain
-        self._list = threading.Lock()  # two Workers' new accounts at once: each read-and-add sees the other's
 
     def employer_accounts(self) -> list[EmployerAccount]:
         return accounts_in(self._keychain)
 
     def add_employer_account(self, account: EmployerAccount) -> None:
-        with self._list:
+        with _LIST:
             keep_accounts(self._keychain, [*accounts_in(self._keychain), account])
+
+    def put_employer_account(self, account: EmployerAccount) -> None:
+        with _LIST:
+            keep_accounts(self._keychain, put_in(accounts_in(self._keychain), account))
 
 # FileTracker's methods that change the file; every other one only reads it.
 _WRITES = ("add", "update", "answer", "approve", "edit_as_lisul", "remove_request", "add_request", "paste_request",
-           "add_employer_account")
+           "add_employer_account", "put_employer_account")
 _READS = ("get", "rows", "requests", "employer_accounts")
 
 

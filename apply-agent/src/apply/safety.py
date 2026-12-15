@@ -76,14 +76,15 @@ LEVELS: dict[str, dict] = {
 # run holds change nothing in it and aren't named. Nor are the company and daily caps: only `apply run` keeps them.
 NAMES = {CAREFUL: "Careful", BALANCED: "Balanced", FULL_AUTO: "Full auto"}
 DIFFERENCES = (
-    ("Privacy, GDPR and personal data consents", "Beyond a privacy policy: letting a company share or keep your data",
+    ("Consents to share or keep your data", "Sharing it with partner companies, or keeping it for a set time or for "
+     "future roles",
      "You", "Auto Apply agrees", "Auto Apply agrees"),
     ("Arbitration agreements", "Including giving up a jury trial or a class action",
      "You", "Auto Apply agrees", "Auto Apply agrees"),
     ("Opinion questions your experiences and answers don't cover", "“What's your favorite product?”",
      "You", "Auto Apply answers from your closest facts", "Auto Apply answers from your closest facts"),
-    ("Every other agreement, acknowledgment or certification", "“I certify this is true”, “I completed this myself”, "
-     "terms of service, a code of conduct, a non-compete, also when a box above adds one",
+    ("Terms of service, certifications and at-will employment", "“I certify this is true”, terms of use, “I understand "
+     "that employment is at-will”, also when a box above adds one",
      "You", "You", "Auto Apply agrees"),
     ("Background, drug and reference checks", "“Are you willing to take a drug test?”", "You", "You", "Auto Apply says yes"),
     ("Signatures", "Your name, initials and the date, and a disability self-identification form's signature",
@@ -94,17 +95,21 @@ SUBMITS = ("Pressing Submit", "", "After you approve", "After you approve", "Aft
 # together.
 SUMMARIES = {
     CAREFUL: "You answer every consent, agreement, opinion question, check and signature.",
-    BALANCED: "Auto Apply agrees to privacy and arbitration terms and answers opinion questions from your facts. "
+    BALANCED: "Auto Apply agrees to arbitration and to sharing or keeping your data, and answers opinion questions "
+              "from your facts. "
               "You certify, sign and agree to checks.",
-    FULL_AUTO: "Auto Apply also certifies, agrees to background checks and signs with your name and today's date.",
+    FULL_AUTO: "Auto Apply also certifies, agrees to terms of service and background checks, and signs with your name "
+               "and today's date.",
 }
 # Auto-submit (apply.auto_submit), which only a Developer checkout has: SUBMITS' last cell there.
 AUTO_SUBMITS = "After you approve, or 10 minutes after a form is ready unless you cancel"
 ALWAYS = (
-    "Auto Apply ticks a box that only asks you to accept a privacy policy, to follow an AI or interview policy, or to "
-    "confirm that your answers are true, and most “I understand” boxes.",
+    "Auto Apply ticks a box that only asks you to accept a privacy policy or a GDPR notice, to follow an AI or interview "
+    "policy, or to confirm that your answers are true.",
     "You do captchas and bot checks, videos, take-home tests, and any question that asks whether you used AI.",
     "You tick a box that states a fact about you that your profile doesn't have, such as a driver's license.",
+    "You tick a box that agrees to anything else, such as a code of conduct or a non-compete, or that says more than "
+    "Auto Apply can read for certain.",
 )
 
 # Policies a level must never set: what stays the applicant's, or stays capped, whatever they choose.

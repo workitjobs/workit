@@ -103,6 +103,33 @@ def test_the_tiles_get_only_frames_newer_than_they_have(board, monkeypatch):
     assert bridge.frames({"0": 3}) == []
 
 
+def test_only_the_tile_the_window_asks_for_alone_is_watched(monkeypatch):
+    """Fault: the live view's ask for its one tile never reaches the frame source (a dropped argument, a wrong name
+    behind `_Shown`'s getattr), so a plain Worker sends its form's picture at the slow rate while the student watches;
+    or the Queue's ask for every tile marks them all, and every form is sent at the full rate; or the developer's
+    board, which shows every tile live, marks none in the window with no port."""
+    class Watched(OneFrame):
+        def __init__(self):
+            self.asked = []
+
+        def watching(self, worker):
+            self.asked.append(worker)
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", no_server)
+    monkeypatch.setattr(app_window, "FRAMES_WAIT", 0.05)
+    source = Watched()
+    with Dashboard(1, source, serve=False) as board:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        bridge.frames({})
+        every = list(source.asked)
+        bridge.frames({}, 0)
+        alone = list(source.asked)
+        source.asked.clear()
+        bridge.frames({}, None, True)
+
+    assert every == [] and set(alone) == {0} and set(source.asked) == {0}
+
+
 def test_only_a_file_a_tile_lists_opens(board, tmp_path):
     """Fault: any path the page names opens on the computer."""
     sent = tmp_path / "resume.pdf"
@@ -162,7 +189,8 @@ def test_a_window_that_runs_nothing_keeps_the_developer_page(board):
 
 
 def test_sign_in_opens_workits_page_and_its_code_signs_the_window_in(board, tmp_path):
-    """Fault: the window keeps no verifier, shows the Apply window before first run is done, or never after it."""
+    """Fault: the window keeps no verifier, shows the Apply window before first run is done, or never after it; or
+    Find jobs opens on the last student's filters, picks and lists."""
     with FakeWorkIt() as fake:
         opened, window, steps = [], Window(), Steps(SCREEN)
         bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), opened.append, steps)
@@ -175,8 +203,11 @@ def test_sign_in_opens_workits_page_and_its_code_signs_the_window_in(board, tmp_
         assert "error" in bridge.trade("not the page's code")
         assert "error" in bridge.trade(fake.browser(url))  # a refused code spends the sign-in: press it again
 
+        bridge.keep_find({"filters": {"q": ["robots"]}, "sort": "match", "picked": [], "hidden": []})
+        bridge.keep_list("k", {"jobs": [{"id": "j0"}]})
         url = bridge.sign_in()
         assert bridge.trade(fake.browser(url)) == {"email": "test.person@example.com"}
+        assert bridge.find_kept() == {}
         assert bridge.signed_in() and window.loaded == [first_run_page()]
         bridge.go_on()
         assert window.loaded == [first_run_page()]  # a step is left: still first run
@@ -275,6 +306,27 @@ def test_the_apps_page_loads_no_web_font(board):
     """Fault: the window asks Google Fonts for its font, a request the privacy page doesn't name."""
     assert "fonts.googleapis.com" in board.page() and "fonts.googleapis.com" not in app_window.page(board)
 
+
+
+def test_start_runs_nothing_until_the_general_job_site_password_is_set(board, tmp_path):
+    """Fault (2026-12-09, the user's call): the general job-site password is mandatory. A run started with none, and
+    each Posting that needed a new account was handed off (or, before, got a random password only Apply knew). Links
+    sent in (apply app <link>) waited behind it with no word why (round 13 of KAN-1005's review)."""
+    from apply.accounts_tab import NO_GENERAL_YET, AccountsTab
+    from apply.keychain import CHOSEN, InMemoryKeychain
+
+    keychain, runs, inbox = InMemoryKeychain(), [], tmp_path / "inbox"
+    bridge = Bridge(board, WorkIt(workit.LIVE), first_run=Steps(READY), start=lambda links, show, jobs: runs.append(links),
+                    accounts=AccountsTab(list, keychain))
+    bridge._window = Window()
+    bridge.signed_in = lambda: True
+
+    assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"error": NO_GENERAL_YET} and not bridge._running.is_set()
+    app_window.send_links(["https://jobs.lever.co/acme/2"], inbox)
+    bridge._take_inbox(inbox)
+    assert bridge._waiting == ["https://jobs.lever.co/acme/2"] and bridge.status()["said"].startswith(NO_GENERAL_YET)
+    keychain.save(CHOSEN, "Fake!Chosen7xQ")
+    assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"started": 1}
 
 
 def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopped(board):
@@ -490,9 +542,11 @@ def test_find_jobs_drops_a_job_whose_application_workit_hasnt_taken_yet(board, t
         assert [job["applied"] for job in Bridge(board, client).matches({}, "newest")["jobs"]] == [True, False, False]
 
 
-def test_find_jobs_keeps_its_filters_and_picks_over_a_run_but_not_what_the_run_took(board):
+def test_find_jobs_keeps_its_filters_and_picks_over_a_run_but_not_what_the_run_took(board, monkeypatch):
     """Fault: a run that starts or ends loads the page again and loses the student's filters and picks; a job the run
-    took is picked still; or one that couldn't start loses the picks it should be tried again with."""
+    took is picked still; or one that couldn't start loses the picks it should be tried again with. Or the lists kept
+    over it grow with each one tried, the one just read goes first, one taken out stays, or a job the run applied to,
+    whose record still waits for WorkIt, comes back in them as new."""
     import threading
 
     def kept(*names: str) -> dict:
@@ -534,6 +588,21 @@ def test_find_jobs_keeps_its_filters_and_picks_over_a_run_but_not_what_the_run_t
     bridge.start(["https://j/1"])
     assert failed.wait(5)
     assert picked(bridge) == ["https://j/1"]
+
+    # The lists: the FIND_LISTS last kept, oldest first, one kept again going to the end, and a job applied to since,
+    # its record waiting for WorkIt, marked applied in them as matches() marks it.
+    def job(n: int, applied: bool = False) -> dict:
+        return {"url": f"https://jobs.lever.co/acme/{n}", "applied": applied}
+
+    monkeypatch.setattr(workit, "waiting_writes", lambda: [
+        workit.Write("a", "https://jobs.lever.co/acme/3", "Acme", "Intern", workit.Stage.APPLIED),
+        workit.Write("b", "https://jobs.lever.co/acme/4", "Acme", "Intern", workit.Stage.NEEDS_YOU)])
+    for n in range(app_window.FIND_LISTS + 1):
+        bridge.keep_list(f"k{n}", {"jobs": [job(n)]})
+    bridge.keep_list("k1", {"jobs": [job(1), job(9)]})
+    bridge.keep_list("k2", None)
+    assert bridge.find_kept()["lists"] == [[f"k{n}", {"jobs": [job(n, n == 3)]}] for n in range(3, app_window.FIND_LISTS + 1)] + [
+        ["k1", {"jobs": [job(1), job(9)]}]]
 
 
 def test_find_jobs_marks_come_from_every_application_and_name_a_queued_jobs_workit_job(board, tmp_path):

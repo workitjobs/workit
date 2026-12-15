@@ -125,6 +125,74 @@ def look_up_all(worktree: Path, boards: list[dict], today: date, look_up=wikidat
     return len(rows)
 
 
+def board_of(line: str) -> str | None:
+    """A CSV line's board, or None for a comment or the header."""
+    if line.startswith("#") or not line.strip():
+        return None
+    board = next(csv.reader([line]))[0]
+    return None if board == "board" else board
+
+
+def merged_rows(base: str, ours: str, theirs: str) -> str:
+    """`checked_websites.csv` when main and the branch both added rows at its
+    end, which git cannot order: main's file, less the lines the branch removed
+    (a reviewer's removal stays removed), then the lines the branch added for
+    boards main does not hold yet (a row a person checked on main wins)."""
+    before, our_lines = set(base.splitlines()), ours.splitlines()
+    removed = before - set(our_lines)
+    kept = [line for line in theirs.splitlines() if line not in removed]
+    held = {board_of(line) for line in kept} - {None}
+    seen = before | set(kept)
+    added = [line for line in our_lines if line not in seen and board_of(line) not in held]
+    return "\n".join(kept + added) + "\n"
+
+
+def merged_ledger(base: str, ours: str, theirs: str) -> str:
+    """`company-domains.json` from both sides: main's entries, then each entry
+    the branch added or changed, less any the branch removed."""
+    base_d, our_d, their_d = (
+        json.loads(text) if text.strip() else {} for text in (base, ours, theirs)
+    )
+    merged = {key: value for key, value in their_d.items() if key in our_d or key not in base_d}
+    merged.update({key: value for key, value in our_d.items() if base_d.get(key) != value})
+    return json.dumps(merged, indent=1, sort_keys=True) + "\n"
+
+
+def stage(worktree: Path, number: int, name: str) -> str:
+    """One side of a conflicted file: 1 the common base, 2 the branch, 3 main.
+    Empty when that side has no such file."""
+    shown = subprocess.run(
+        ["git", "show", f":{number}:{name}"],
+        cwd=worktree,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    return shown.stdout if shown.returncode == 0 else ""
+
+
+def merge_main(worktree: Path) -> None:
+    """Merge main into the proposal branch. A conflict in the two review files
+    is settled row by row (`merged_rows`, `merged_ledger`): from 2026-11-17 to
+    2026-12-14 every run failed here, because teammates' PRs (KAN-881, KAN-871)
+    added checked rows at the end of the CSV, where the branch added its own. A
+    conflict in any other file still stops the run."""
+    try:
+        git(worktree, *BOT, "merge", "--no-edit", "origin/main")
+        return
+    except subprocess.CalledProcessError:
+        conflicted = set(git(worktree, "diff", "--name-only", "--diff-filter=U").splitlines())
+        if not conflicted or conflicted - set(FILES):
+            raise
+    for name in sorted(conflicted):
+        merge = merged_rows if name == CHECKED else merged_ledger
+        sides = (stage(worktree, number, name) for number in (1, 2, 3))
+        (worktree / name).write_text(merge(*sides), encoding="utf-8")
+    git(worktree, "add", "--", *sorted(conflicted))
+    git(worktree, *BOT, "commit", "--no-edit")
+    print(f"Merged main; settled {', '.join(sorted(conflicted))} row by row")
+
+
 def latest_metrics(root: Path, repository: str, folder: Path) -> Path:
     """The newest scheduled scrape's metrics.json, from its artifact
     (`scrape-<run id>`, kept a week by scrape.yml)."""
@@ -266,7 +334,7 @@ def run(
             changed = set(git(worktree, "diff", "--name-only", "origin/main...HEAD").splitlines())
             if changed - set(FILES):
                 raise ValueError("The proposal branch changes other files; fix it by hand")
-            git(worktree, *BOT, "merge", "--no-edit", "origin/main")
+            merge_main(worktree)
             source = metrics or latest_metrics(root, repository, Path(folder) / "metrics")
             boards = json.loads(source.read_text(encoding="utf-8")).get("boards_without_domain", [])
             todo = due(

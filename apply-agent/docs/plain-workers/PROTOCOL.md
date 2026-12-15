@@ -211,7 +211,7 @@ In `worker-extension/ops/tile.js` and `page/tile.js`; Apply's side is `apply.pla
 
 | Op | Params | Value |
 |---|---|---|
-| `tile.start` | `interval?` ms (500), `quality?` (88), `maxWidth?` (1280), `maxHeight?` (900), `native?` (false) | `null`; from now on the Worker sends `tile.frame` events of its shown tab (the active tab of the window last switched to), at most one per `interval`, only when the picture changed. With `native`, Apply films the window itself, and the Worker sends only `tile.shown` events, each time the shown window or tab changes. Calling it again restarts it with the new settings. |
+| `tile.start` | `interval?` ms (500), `quality?` (88), `maxWidth?` (1280), `maxHeight?` (900), `native?` (false), `screencast?` (true), `fast?` (false) | `null`; from now on the Worker sends `tile.frame` events of its shown tab (the active tab of the window last switched to), only when the picture changed: from the debugger's screencast of that tab, at most 20 a second with `fast` and one per `interval` without it ("The tile's screencast", below), or, with `screencast` false or on a tab the debugger can't film, from `captureVisibleTab`, at most one per `interval`. With `native`, Apply films the window itself, and the Worker sends only `tile.shown` events, each time the shown window or tab changes. Calling it again restarts it with the new settings; when only `fast` changed, the same screencast goes on at the new rate, and the same settings again start it again. |
 | `tile.stop` | | `null` |
 | `tile.input` | `tab?` (default: the shown tab), `event`, `width?`, `height?` | replays one tile event (below) as synthetic DOM events, its `text` and `key` events' text trusted as `dom`'s (KAN-716); `null`, `{"menu": {options: [{label, disabled}], selected}}` (a press on a `<select>`), `{"chooser": "selectSingle"\|"selectMultiple", tab, frame}` (a click asked for a file), or `{"text"}` (a copy) |
 | `chooser.watch` | `tab` | `null`; clears any file request and hooks every frame of the tab (below) |
@@ -241,8 +241,10 @@ press and release; `chooser.watch` hooks all frames (`PortPage.expect_file_choos
 Events (S2 sends these; later slices add their own):
 `{"event": "tab.created", "tab", "opener"}`, `{"event": "tab.removed", "tab"}`,
 `{"event": "navigated", "tab", "frame", "url"}` (committed).
-S3: `{"event": "tile.frame", "tab", "url", "data": base64 JPEG, "width", "height"}`, the tab's
-viewport at its CSS size (a Retina capture is scaled down), fitted within `maxWidth` x `maxHeight`.
+S3: `{"event": "tile.frame", "tab", "url", "data": base64 JPEG, "width"?, "height"?}`, the tab's
+viewport at its CSS size (a Retina capture is scaled down), fitted within `maxWidth` x `maxHeight`. Only a
+`captureVisibleTab` frame names `width` and `height`; a screencast's frame has the JPEG's own size, which can be
+1 pixel off the CSS size on a scaled screen.
 KAN-635: `{"event": "tile.shown", "tab", "url", "title", "window": {left, top, width, height, state}, "viewport": {width, height}}`
 (points), with `native`: the window `apply.plain.window_capture` films, and the part of it to crop to. `title` (KAN-717)
 is the tab's: Apply films the window only while macOS lists it, under the Worker Chrome's PID, with that title, and no
@@ -332,7 +334,7 @@ through the debugger" has what was measured.
 | `cdp.keep` | `name`, `source`, `sha256` | `{"name", "bytes"}`; the script is held in the service worker's memory, never on disk. Refused when `sha256` isn't the source's. Held as `engine`, it is what `engine.load` runs |
 | `cdp.script` | `tab`, `id`, `source` | `{"id", "frames"}`; an early script in every frame of the tab, and in each frame from another site as it starts, until `cdp.unscript` |
 | `cdp.unscript` | `tab`, `id` | `null` |
-| `cdp.status` | `tab` | `{"attached", "scripts", "children"}`: the frames from another site attached now |
+| `cdp.status` | `tab` | `{"attached", "debugger", "scripts", "children"}`: `attached` is `cdp.*`'s own use of the tab, `debugger` whether the debugger is on it for any user (typing, `cdp.*`, the tile's screencast), `children` the frames from another site attached now |
 
 How each reaches a frame: the top frame takes `Runtime.evaluate`; a frame from another site (its
 own process) is a child session attached as it starts (`Target.setAutoAttach`, flat, frames
@@ -343,6 +345,31 @@ found in the debugger's frame tree by its URL and its parent's; two same-URL sib
 `Ambiguous`. `cdp.js` sends only the commands on its list, and never `Runtime.enable`,
 `Debugger.enable` or `Console.enable`. `Page.enable` is on while a tab holds early scripts,
 since `Page.addScriptToEvaluateOnNewDocument` does nothing without it.
+
+### The tile's screencast
+
+`worker-extension/ops/screencast.js` films the tab the tile shows, over the same attachment
+(`debug.keep(tab, "tile")` while it runs). It is no op: `tile.start` starts it (`ops/tile.js`). Its
+own `send` names three commands and refuses the rest: `Page.startScreencast` (`format: "jpeg"`,
+`quality`, and `maxWidth` x `maxHeight` set to the tab's CSS size within `tile.start`'s most, so a
+frame is the size `captureVisibleTab`'s was), `Page.screencastFrameAck` and `Page.stopScreencast`.
+None is input, none runs page code, and it needs no `Page.enable`. Each `Page.screencastFrame`
+event of the tab's own session goes out as a `tile.frame`. Chrome sends a frame only when the tab
+painted, and the next ones only after an ack, so the ack is the rate limit: one each 50 ms at
+most with `fast`, which Apply sends for the form the student watches alone (`PortFrames.watching`, kept 3 s past
+the window's last ask), and one each `interval` for every other form. On a form being filled the full rate cost
+about twice the CPU and 10 times the data of 2 frames a second (2026-12-09), and a still form costs nothing at
+either. A change of `fast` never starts the screencast again: one started again on its own tab gave no frames
+for seconds. Chrome sends no frame for a paint made while earlier frames waited for their acks, so once no
+frame came for 250 ms past the gap after a frame whose ack had to wait, one `captureVisibleTab` takes the page's
+last picture. A frame whose ack went at once needs none: a page that paints now and then (a clock) took one a paint. One screencast runs at a time. Every 200 ms `tile.js` looks at the shown tab: another tab or
+another size starts a new one, and a shown tab that can't be filmed (a `chrome://` page) stops the
+one before it. A tab where the attach fails (a DevTools window on it), where the debugger leaves,
+or that gives no first frame in 2 s takes `captureVisibleTab`, and its screencast is tried again
+10 s later. A debugger call with no answer in 3 s counts as failed. `tile.stop` ends the
+screencast and lets the debugger go, and `background.js` runs it when Apply's connection closes. `tests/test_plain_trusted_rules.py` holds the list;
+`tests/test_plain_tile.py` counts the frames (20.9 a second on Windows, 2026-12-06, where
+`captureVisibleTab` gave 1.1 to 1.6).
 
 ## Ops (S6: Claude fill and Rescue)
 
@@ -576,7 +603,7 @@ answers a file the tile picked with `chooser.set` (only in the tab that asked), 
 (`apply.stuck`) every 2 s over `eval`. It reads `tab.created`'s `opener`, `popup.blocked` and `tab.removed` to know
 each form's own pop-ups: a tile shows the one of its form's tabs that showed last (KAN-717). With Screen Recording permission (KAN-635) it films each Worker's window instead
 (`apply.plain.window_capture`: ScreenCaptureKit, by the window's ID, 30 fps at the screen's pixel scale), and
-the extension sends only `tile.shown`. Without it, every capture, the tile's and `tabs.screenshot`'s, goes through one gate in the
+the extension sends only `tile.shown`. Without it the tile's frames come from the screencast; only its `captureVisibleTab` fallback and `tabs.screenshot` go through one gate in the
 extension (`shared.capture`), spaced 520 ms apart: Chrome allows about two a second per browser, so a
 screenshot waits at most one tile frame. With `--disable-backgrounding-occluded-windows` a Worker
 covered by other windows still sends fresh frames (`test_plain_tile`). A minimized window's capture

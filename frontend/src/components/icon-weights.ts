@@ -38,6 +38,7 @@ export const ICON_WEIGHTS = {
     "CursorClick",
     "FileMagnifyingGlass",
     "FileText",
+    "Gauge",
     "HandPointing",
     "Heartbeat",
     "LockSimple",

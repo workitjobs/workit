@@ -35,13 +35,14 @@ import { ChromeNotice, Logo, useNow } from "./ui.tsx";
 import { AI_UP, chromeMissing, joinedWords, notStarted, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
-export type Tab = "queue" | "info";
+export type Tab = "queue" | "info" | "accounts";
 
 // The section's frame, as the website's layout.tsx and auto-apply-tabs.tsx: its ruled tabs (the shared TabButtons: the
 // window has no URL for TabLinks), then the open tab; its h1, "Auto Apply", is the shared top bar's title (app.tsx), as
 // the website's is. The tabs stay put from tab to tab. A page under a tab (the to-do page) draws neither, as the
-// website's Written Answers doesn't.
-export function AutoApply({ tab, setTab, children }: { tab: Tab; setTab: (tab: Tab) => void; children: ReactNode }) {
+// website's Written Answers doesn't. A third tab, the window's own, where the window keeps job-site accounts
+// (`accounts`): Job-Site Accounts (job-site-accounts.tsx, 2026-12-09), in place of the website's Desktop App.
+export function AutoApply({ tab, setTab, accounts, children }: { tab: Tab; setTab: (tab: Tab) => void; accounts: boolean; children: ReactNode }) {
   return (
     <>
       <div className="-mx-1 mb-4 overflow-x-auto px-1 pt-1 [scrollbar-width:none]">
@@ -54,6 +55,7 @@ export function AutoApply({ tab, setTab, children }: { tab: Tab; setTab: (tab: T
           options={[
             { value: "queue", label: "Queue" },
             { value: "info", label: "Application Info" },
+            ...(accounts ? [{ value: "accounts" as const, label: "Job-Site Accounts" }] : []),
           ]}
         />
       </div>

@@ -173,18 +173,23 @@ hero reads as the page's contents.
 - **One application runs through all four** (`followedJob`): its resume
   reworded, its match, its form with Submit left to the student, its row
   in the tracker.
-- **It plays in turn**: a line in the product's colour fills along the
-  cell's top rule (the product rows' fill line), the cell's scene plays
-  once, the next cell starts, and after the fourth one turn rests; at
-  its end all four fade clear together, so a loop never starts beside
-  full cells. CSS
+- **It plays as a wave** (2026-12-08): each cell's scene plays over
+  1.2s while a line in the product's colour fills along its top rule (the
+  product rows' fill line), each cell 0.25s after the one before, so all
+  four payoffs show within about 2.5s of arriving; they hold, then clear
+  and refill in the same wave. One cell at a time, the last payoff came
+  14.5s in, after a skimmer had scrolled on: a timed reveal ends in the
+  time a skimmer gives it. Overlap alone did not read as faster: with
+  2.4s scenes the wave felt the same speed, since the eye follows one
+  cell, so a piece moves in 0.2 to 0.4s, as a control does. CSS
   only, opacity and transform, stopped off screen, finished and still
   with reduced motion.
 - **The entrance draws the grid, with no fades** (the `load-*` rules in
   landing.css): the header drops down from above as one bar, the words rise from behind their own foot, the
   rails draw, the ink squares pop as lines reach them, each cell is
   dragged out from its corner like a frame in a design tool with an ink
-  square as its handle, and the loop starts, about 1.7s. A
+  square as its handle, and each scene starts as its frame closes,
+  about 1.7s. A
   clip and a translate, never opacity or a blur: a fade-in reads as
   AI-made. Never a loading screen.
 - **The grid is the page's**: the frame is `DraftLines` (`first`: it hangs

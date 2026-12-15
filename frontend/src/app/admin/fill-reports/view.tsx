@@ -163,7 +163,7 @@ export function ReportsView({
                     <th className={cn(TH, "font-normal")}>Field Kind</th>
                     <th className={cn(TH, "font-normal")}>Error</th>
                     <th className={cn(TH, "text-right font-normal")}>Reports</th>
-                    <th className={cn(TH, "font-normal")}>Last Sent (UTC)</th>
+                    <th className={cn(TH, "font-normal")}>Last Sent (ET)</th>
                     <th className={cn(TH, "font-normal")}>Engine Versions</th>
                   </tr>
                 </thead>
@@ -239,7 +239,7 @@ export function ReportsView({
               <table className="text-body w-full border-collapse text-left">
                 <thead>
                   <tr className="border-border-subtle border-b">
-                    <th className={cn(TH, "font-normal")}>Sent (UTC)</th>
+                    <th className={cn(TH, "font-normal")}>Sent (ET)</th>
                     <th className={cn(TH, "font-normal")}>Job System</th>
                     <th className={cn(TH, "font-normal")}>Status</th>
                     <th className={cn(TH, "font-normal")}>Opened By</th>

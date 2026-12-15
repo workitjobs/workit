@@ -12,7 +12,9 @@ import type { CSSProperties, ReactNode } from "react";
 
 import type { SidebarNavGroup } from "./app-sidebar.tsx";
 import { Avatar } from "./avatar.tsx";
+import { cn } from "./cn.ts";
 import { LightningRoundedIcon } from "./custom-icons.tsx";
+import { PAGE_GUTTER } from "./gutter.ts";
 import { UserIcon } from "./icons.tsx";
 
 /**
@@ -47,21 +49,40 @@ export const BAR_TITLE = "text-title md:text-heading text-ink truncate";
  * The top bar: 64px with its rule, the rail's logo cell's height, so the rule
  * stops at the rail's edge (a T, never a "+"). `start` is the phone's menu
  * toggle, `title` the page's title (BAR_TITLE), `end` the bell and the
- * account. The title's wrapper lines it up with the page under it.
+ * account.
+ *
+ * IT TAKES THE PAGE'S GUTTER (./gutter.ts, KAN-1069), so the title starts
+ * where the page's content starts and the account ends where it ends, at
+ * every width. Pages fill the space beside the rail, so the two share both
+ * edges. Until then pages stopped at 1440px and centred, while the bar ran
+ * the full width: on a wide screen, or a laptop zoomed out, the title sat
+ * far left of the page and the photo far right of it.
+ *
+ * `className` adds what only one app's bar needs. The website's adds the
+ * page's scroll bar room (its layout.tsx); the window's bar sits over a page
+ * whose scroll bar is drawn in another view, so the room is not this file's.
  */
 export function TopBar({
   start,
   title,
   end,
+  className,
 }: {
   start?: ReactNode;
   title: ReactNode;
   end: ReactNode;
+  className?: string;
 }) {
   return (
-    <header className="bg-panel border-border-surface flex h-16 shrink-0 items-center gap-3 border-b px-3 sm:gap-4 sm:px-4">
+    <header
+      className={cn(
+        "bg-panel border-border-surface flex h-16 shrink-0 items-center gap-3 border-b sm:gap-4",
+        PAGE_GUTTER,
+        className,
+      )}
+    >
       {start}
-      <div className="min-w-0 flex-1 md:pl-2 lg:pl-4">{title}</div>
+      <div className="min-w-0 flex-1">{title}</div>
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">{end}</div>
     </header>
   );
