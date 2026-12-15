@@ -134,7 +134,7 @@ has neither.
   imported Ask Claude and the emailed code for their page strings, which loaded
   Gmail and Claude fill at every plain Worker's first page call. A string or
   class the Student path needs moves out of the developer module
-  (`page_functions.py`, `one_page.py`, `code_box.py`, `adapters.ClaudeError`,
+  (`page_functions.py`, `one_page.py`, `code_box.py`, `adapters.AIModelError`,
   `workit.job_key`), and its callers import it from there.
   `tests/test_student_build.py` (in CI) fails when the Student path loads one,
   as it imports, builds `student.adapters()` or makes that first page call.

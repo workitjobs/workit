@@ -11,7 +11,7 @@ and the rehearsal's Record, never on the form. A failed call still gives the pro
 from dataclasses import dataclass
 
 from apply import description, essays
-from apply.adapters import Claude, ClaudeError
+from apply.adapters import AIModelError, Claude
 from apply.applicant import as_applicant
 from apply.model import Posting, Question, one_line
 from apply.profile import ApplicantProfile
@@ -47,7 +47,7 @@ def brief(claude: Claude, posting: Posting, q: Question, profile: ApplicantProfi
             "posting": description.block(posting, posting_text, [q]), "question": one_line(q.label), "prompts": keys}
     try:
         given = as_applicant(claude, profile).ask_kind("recording.brief", data).get("points") or {}
-    except ClaudeError:
+    except AIModelError:
         return Brief(one_line(q.label), tuple((prompt, ()) for prompt in found.prompts),
                      "(No talking points: the model call failed. Pick them from your Story bank.)")
     held = essays._quotable(essays.own_facts(profile, employer=posting.company))

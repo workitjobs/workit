@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from fakes import FakeClaude
 
 from apply import brief, essays
-from apply.adapters import ClaudeError, Drive
+from apply.adapters import AIModelError, Drive
 from apply.model import Posting, Question
 
 CLOUDFLARE = Posting("gh", "Cloudflare", "Software Engineer Intern", "https://job-boards.greenhouse.io/cloudflare/jobs/1")
@@ -479,7 +479,7 @@ class Failing(FakeClaude):
 
 
 def test_a_research_that_fails_or_passes_its_cap_keeps_the_old_brief_and_none_is_written():
-    assert brief.brief(CLOUDFLARE, PAGES, Failing(ClaudeError("claude -p failed")), TODAY) == ""
+    assert brief.brief(CLOUDFLARE, PAGES, Failing(AIModelError("claude -p failed")), TODAY) == ""
     assert not (brief.BRIEFS / "cloudflare.md").exists()  # tried again next time
     brief.brief(CLOUDFLARE, PAGES, FakeClaude(brief=[EMDASH]), TODAY)
 

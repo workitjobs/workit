@@ -36,7 +36,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from apply import build
-from apply.adapters import Claude, ClaudeError, JobSite
+from apply.adapters import AIModelError, Claude, JobSite
 from apply.company import text_of
 from apply.home import HOME
 from apply.model import Posting, Question, host_company, one_line
@@ -230,7 +230,7 @@ def name_team(claude: Claude, posting: Posting, posting_text: str = "") -> str:
     """The team `posting` is for, as it names it, or "" for none."""
     try:  # WorkIt's brief.team kind (D5, KAN-723): its prompt is on the server
         given = claude.ask_kind("brief.team", {"title": posting.title, "posting_text": posting_text[:POSTING_CHARS]})
-    except ClaudeError:
+    except AIModelError:
         return ""
     team = one_line(str(given.get("team") or "")).strip("\"'“”‘’ ")[:60]  # Haiku sometimes names none as '""'
     return "" if _bare(team) == _bare(posting.company) else team  # "Team: Viget" is the company again
@@ -264,7 +264,7 @@ def research(posting: Posting, team: str, site: JobSite, claude: Claude,
         done = claude.research(model=MODEL, system=BUDGET_SYSTEM if budget else SYSTEM, prompt=prompt, schema=SCHEMA,
                                max_turns=BUDGET_TURNS if budget else MAX_TURNS,
                                max_tokens=BUDGET_TOKENS if budget else MAX_TOKENS)
-    except ClaudeError:
+    except AIModelError:
         return research(posting, team, site, claude, asks) if budget else None
     if done.output is None:
         return research(posting, team, site, claude, asks) if budget else None

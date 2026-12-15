@@ -79,7 +79,7 @@ from apply import (
     workit,
 )
 from apply.accounts import NEEDS_SIGN_IN, Accounts, SignIns
-from apply.adapters import Adapters, ClaudeError, JobSite, SetupError, Tracker
+from apply.adapters import Adapters, AIModelError, JobSite, SetupError, Tracker
 from apply.answers_tab import Refused
 from apply.asking import for_essay
 from apply.captcha import Waiter
@@ -1007,7 +1007,7 @@ def _after_the_limit(adapters: Adapters, ended: Callable[[], bool] = lambda: Fal
     while not ended():
         try:
             reading = adapters.usage.reading()
-        except (SetupError, ClaudeError):
+        except (SetupError, AIModelError):
             break
         version = reading.bank_version
         if not reading.limited or reading.capped:
@@ -1398,7 +1398,7 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
                 # Not on the step showing: it may be on an earlier one, which a form in steps saved without it (KAN-686).
                 filled = rescue.field(page, question, answer, blank) or rescue.field(page, question, answer, blank, elsewhere=held)
                 why = "Claude couldn't find the field on this step or an earlier one, or it wouldn't take the answer"
-            except ClaudeError as e:
+            except AIModelError as e:
                 if "WorkIt Auto Apply doesn't" not in str(e):
                     raise  # a real Claude error (quota, connection): surface it
                 # A Developer checkout running the Student path (NoClaude): the Fill engine as a fallback (KAN-1009).

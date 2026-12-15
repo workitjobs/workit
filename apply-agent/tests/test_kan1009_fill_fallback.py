@@ -1,8 +1,8 @@
 """KAN-1009: a Developer checkout without Claude falls back to the Fill engine when answering a Needs You question.
 
 Before the fix, `_fill_answer()` took the Rescue path (which needs Claude) in a Developer checkout
-(`build.STUDENT = False`). With NoClaude, the Rescue raised `ClaudeError` and the answer was never placed.
-After the fix, the `ClaudeError` is caught and the Fill engine fills the field instead.
+(`build.STUDENT = False`). With NoClaude, the Rescue raised `AIModelError` and the answer was never placed.
+After the fix, the `AIModelError` is caught and the Fill engine fills the field instead.
 
 Also: the hold loop now wraps every answer fill in `driving()` unconditionally, so the submit guard
 is on when the Fill engine runs in a Developer checkout.
@@ -11,7 +11,7 @@ is on when the Fill engine runs in a Developer checkout.
 from unittest.mock import MagicMock
 
 from apply import build, rehearsal
-from apply.adapters import ClaudeError
+from apply.adapters import AIModelError
 from apply.model import Question
 
 # -- helpers ------------------------------------------------------------------
@@ -25,10 +25,10 @@ def _page():
 
 
 def _adapters(claude_raises=True):
-    """An Adapters mock. When `claude_raises` is True, its claude.drive raises ClaudeError (NoClaude)."""
+    """An Adapters mock. When `claude_raises` is True, its claude.drive raises AIModelError (NoClaude)."""
     adapters = MagicMock()
     if claude_raises:
-        adapters.claude.drive.side_effect = ClaudeError("WorkIt Auto Apply doesn't let a model drive the form")
+        adapters.claude.drive.side_effect = AIModelError("WorkIt Auto Apply doesn't let a model drive the form")
     adapters.board = MagicMock()
     return adapters
 
@@ -67,7 +67,7 @@ def _profile():
 # -- tests --------------------------------------------------------------------
 
 def test_fill_answer_falls_back_to_engine_when_claude_raises(monkeypatch):
-    """The core KAN-1009 fix: ClaudeError from NoClaude is caught and the Fill engine is tried."""
+    """The core KAN-1009 fix: AIModelError from NoClaude is caught and the Fill engine is tried."""
     monkeypatch.setattr(build, "STUDENT", False)
 
     page = _page()
@@ -96,7 +96,7 @@ def test_fill_answer_falls_back_to_engine_when_claude_raises(monkeypatch):
 
 
 def test_fill_answer_uses_rescue_first_before_falling_back(monkeypatch):
-    """In a Developer checkout, the Rescue path is tried first. Only when it raises ClaudeError
+    """In a Developer checkout, the Rescue path is tried first. Only when it raises AIModelError
     does the Fill engine take over."""
     monkeypatch.setattr(build, "STUDENT", False)
 
@@ -128,14 +128,14 @@ def test_fill_answer_uses_rescue_first_before_falling_back(monkeypatch):
     rehearsal._fill_answer(page, "What is your current visa status?", "US Citizen",
                            adapters, _profile(), 1, done, said.append)
 
-    # Rescue was tried (and raised ClaudeError through the mock claude.drive).
+    # Rescue was tried (and raised AIModelError through the mock claude.drive).
     assert rescue_tried, "Rescue should have been tried first"
     # Then the engine filled it.
     assert engine_called, "Fill engine should have been called as fallback"
 
 
 def test_fill_answer_reports_failure_without_the_fix(monkeypatch):
-    """Without the KAN-1009 fix (if ClaudeError were not caught), the fill would fail.
+    """Without the KAN-1009 fix (if AIModelError were not caught), the fill would fail.
     This test simulates that by making both paths fail."""
     monkeypatch.setattr(build, "STUDENT", False)
 
@@ -219,7 +219,7 @@ def test_developer_with_working_claude_uses_rescue(monkeypatch):
 
 
 def test_real_claude_error_propagates_not_swallowed(monkeypatch):
-    """A real ClaudeError (quota, connection) must NOT be caught by the NoClaude fallback.
+    """A real AIModelError (quota, connection) must NOT be caught by the NoClaude fallback.
     Only errors from NoClaude ('WorkIt Auto Apply doesn't ...') fall back to the engine."""
     monkeypatch.setattr(build, "STUDENT", False)
 
@@ -235,7 +235,7 @@ def test_real_claude_error_propagates_not_swallowed(monkeypatch):
             pass
 
         def field(self, page, question, answer, blank, elsewhere=None):
-            raise ClaudeError("WorkIt's Model route: HTTP 429 rate limited")
+            raise AIModelError("WorkIt's Model route: HTTP 429 rate limited")
 
     monkeypatch.setattr(rescue_mod, "Rescue", QuotaRescue)
 
@@ -250,7 +250,7 @@ def test_real_claude_error_propagates_not_swallowed(monkeypatch):
                            adapters, _profile(), 1, done, said.append)
 
     # The engine must NOT be called — a real Claude error should propagate, not silently fall back.
-    assert not engine_called, "Real ClaudeError must not silently fall back to the engine"
+    assert not engine_called, "Real AIModelError must not silently fall back to the engine"
     # The outer except catches it and reports the error.
     assert any("429" in s for s in said), "The error message should surface to the user"
 

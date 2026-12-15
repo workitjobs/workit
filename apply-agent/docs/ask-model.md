@@ -88,7 +88,7 @@ launched desktop app calls hosted models only, through a WorkIt route
 that holds the keys. The Student build (`apply/build.py`) reads no
 `policies.yaml`: its `ask_model` is fixed to `workit`, WorkIt's Model
 route, and behind it is `student.NoClaude`, never `claude -p`, so
-`drive` and `research` raise `ClaudeError` there.
+`drive` and `research` raise `AIModelError` there.
 
 | `ask_model` | `ask` goes to | Essay prompts | Claude fill, Rescue, company briefs |
 |---|---|---|---|

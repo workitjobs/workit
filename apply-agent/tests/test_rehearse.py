@@ -79,7 +79,7 @@ from apply import (
 )
 from apply.adapters import (
     Adapters,
-    ClaudeError,
+    AIModelError,
     Drive,
     SetupError,
     UsageLimitHit,
@@ -240,7 +240,7 @@ def test_at_a_developers_own_usage_limit_no_form_opens_until_it_resets(monkeypat
     assert board.runs[paused + 1] == {"paused_until": None}
 
 
-@pytest.mark.parametrize("error", [ClaudeError("claude -p failed: overloaded"),  # its probe refused
+@pytest.mark.parametrize("error", [AIModelError("claude -p failed: overloaded"),  # its probe refused
                                    SetupError("Claude isn't logged in")])  # ask_model: claude, logged out
 def test_a_usage_reading_that_fails_never_stops_the_link(monkeypatch, tmp_path, error):
     # Fault: the reading's error reaching the link. Read before the link's try, it ended the link's thread holding

@@ -15,7 +15,7 @@ import pytest
 from conftest import FIXTURES
 
 from apply import claude_cli
-from apply.adapters import ClaudeError, Drive, SetupError, UsageLimitHit
+from apply.adapters import AIModelError, Drive, SetupError, UsageLimitHit
 from apply.claude_cli import ClaudeCLI, run_claude
 
 SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}}
@@ -155,9 +155,9 @@ def test_a_limit_message_without_an_event_is_still_a_limit_hit():
 def test_any_other_failure_is_an_error():
     result = '{"type":"result","is_error":true,"api_error_status":529,"result":"API Error: Overloaded"}\n'
 
-    with pytest.raises(ClaudeError, match="Overloaded"):
+    with pytest.raises(AIModelError, match="Overloaded"):
         ask(ClaudeCLI(run=FakeRun(result)))
-    with pytest.raises(ClaudeError, match="no result"):
+    with pytest.raises(AIModelError, match="no result"):
         ask(ClaudeCLI(run=FakeRun("Error: claude not signed in\n")))
 
 
@@ -171,9 +171,9 @@ def test_an_opus_call_its_safeguards_refuse_is_asked_once_more_on_sonnet():
     answer = ClaudeCLI(run=run).ask(model="opus", system="Reply in JSON.", prompt="Plan the essay.", schema=SCHEMA)
 
     assert answer == {"answer": "yes"} and [flag(argv, "--model") for argv, _, _ in run.calls] == ["opus", "sonnet"]
-    with pytest.raises(ClaudeError, match="safeguards"):  # only once, and only Opus
+    with pytest.raises(AIModelError, match="safeguards"):  # only once, and only Opus
         ClaudeCLI(run=FakeRun(FLAGGED, FLAGGED)).ask(model="opus", system="", prompt="", schema=SCHEMA)
-    with pytest.raises(ClaudeError, match="safeguards"):
+    with pytest.raises(AIModelError, match="safeguards"):
         ask(ClaudeCLI(run=FakeRun(FLAGGED)))
 
 
@@ -210,7 +210,7 @@ def test_ask_claudes_opus_drive_its_safeguards_refuse_drives_once_more_on_sonnet
     assert done.output == {"blocked": "", "questions": []}
     assert [flag(argv, "--model") for argv, *_ in stream.calls] == ["opus", "sonnet"]
     assert claude.refused() == ["a drive on the form"]
-    with pytest.raises(ClaudeError, match="safeguards"):  # Haiku's Claude fill: no second model to try
+    with pytest.raises(AIModelError, match="safeguards"):  # Haiku's Claude fill: no second model to try
         drive(ClaudeCLI(stream=Streams([flagged]), endpoint=lambda page: ""))
 
 
