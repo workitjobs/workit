@@ -177,15 +177,15 @@ how_heard:
   prefer: [careers page, career site, company website, linkedin, job board, other]
   text: Company careers page
 
-# Cover letters: "always" writes one wherever a form offers it, optional or
-# not (career centers say send one even when optional; research/cover-letter.md);
-# "only_when_required" writes one only where the form requires it. A company in
-# cover_letter_never gets none unless its form requires one: Amazon "doesn't
-# accept cover letters". A company matches as in target_companies. In WorkIt
-# Auto Apply this default never decides: the student's Optional Cover Letters
-# switch in WorkIt's Settings, off unless they turn it on, comes from WorkIt at
-# each Start (KAN-1075), since one optional letter used most of a day's Usage cap.
-cover_letter: always
+# Cover letters: "only_when_required", the default, writes one only where the
+# form requires it; "always" writes one wherever a form offers it, optional or
+# not (career centers say send one even when optional; research/cover-letter.md).
+# Off by default (KAN-1075): one optional letter used most of a day's Usage cap
+# (KAN-774). A company in cover_letter_never gets none unless its form requires
+# one: Amazon "doesn't accept cover letters". A company matches as in
+# target_companies. In WorkIt Auto Apply the student's Optional Cover Letters
+# switch in WorkIt's Settings decides: it comes from WorkIt at each Start.
+cover_letter: only_when_required
 cover_letter_never: [Amazon]
 
 # The claim check (apply.writing): before the editor's first pass, a separate

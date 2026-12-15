@@ -409,7 +409,7 @@ and an empty one never wipes Apply's (`high_stakes_job_systems: [ashby]`
 stays). "How did you hear about us?" stays Apply's, "Company careers
 page": WorkIt's answer, "WorkIt", is the extension's alone (decided
 2026-11-26). The `cover_letter` policy is WorkIt's, and it always wins
-over Apply's `always`: the student's Optional Cover Letters switch in WorkIt's Settings
+over Apply's default (`only_when_required`, off too): the student's Optional Cover Letters switch in WorkIt's Settings
 sends `always` when on and `only_when_required` when off, the default
 (KAN-1075), since one optional letter used most of a day's Usage cap
 (KAN-774). The window's Settings shows the same switch, Write optional

@@ -29,7 +29,7 @@ class WorkIt:
             raise Unreachable("api.workitjobs.ai: timed out")
         return {"profile": {"identity": {"legal_first_name": "Sam"}},
                 "policies": {"how_heard": {"text": "WorkIt"}, "high_stakes_job_systems": [], "sms_opt_in": False,
-                             "cover_letter": "only_when_required"},
+                             "cover_letter": "always"},
                 "files": {"resume": {"name": "../Sam_Resume.pdf", "uploaded_resume_id": "r1"}},
                 "writing": {"story_bank": STORY, "voice": "Short sentences. No dashes."}}
 
@@ -49,7 +49,8 @@ class WorkIt:
 def test_a_start_reads_the_profile_and_its_files_from_workit(tmp_path, monkeypatch):
     """Fault: the profile or its resume came from the Mac, WorkIt's empty list wiped one of Apply's own, the
     extension's "WorkIt" answered "How did you hear about us?" in place of Apply's own answer, or Apply's default
-    `cover_letter: always` won over the student's Optional Cover Letters switch, off on WorkIt (KAN-1075)."""
+    `cover_letter: only_when_required` won over the student's Optional Cover Letters switch, on on WorkIt
+    (KAN-1075)."""
     monkeypatch.setattr(student, "FILES", tmp_path / "files")
     profile = ApplicantProfile({}, tmp_path, {"high_stakes_job_systems": ["ashby"], "how_heard": {"text": "Company "
                                "careers page"}, "sms_opt_in": True})
@@ -61,7 +62,7 @@ def test_a_start_reads_the_profile_and_its_files_from_workit(tmp_path, monkeypat
     assert resume == tmp_path / "files" / "Sam_Resume.pdf" and resume.read_bytes() == b"%PDF resume r1"  # a name only
     assert profile.policy("sms_opt_in") is False and profile.policy("high_stakes_job_systems") == ["ashby"]
     assert profile.policy("how_heard.text") == "Company careers page"
-    assert profile.policy("cover_letter") == "only_when_required"
+    assert profile.policy("cover_letter") == "always"
 
 
 def test_a_start_workit_doesnt_answer_says_so_and_changes_nothing(tmp_path):
