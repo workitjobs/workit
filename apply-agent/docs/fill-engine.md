@@ -135,7 +135,11 @@ the rule in full; in short:
   (`_Planned.answers`), the review's fixes, Claude fill and the essays, and
   the form holds with a "Yours to tick: <wording>" line on its Check before
   Submit list (`dashboard` `TO_CHECK`). The pattern is the engine's
-  (`asksAttestation`): keep no copy in Apply.
+  (`asksAttestation`): keep no copy in Apply. Every Filler passes it the
+  Posting's company (`fill_engine.attestations(questions, company)`), which
+  the engine reads as "the company", as the plan does: without it, Visa's
+  "Will you join Visa's talent network?" read as a visa question to the
+  Filler and as a box to the plan.
 - A typed signature, its date and a voluntary self-ID signature follow
   `signatures`, and a Yes/No about a background, drug or reference check
   follows `checks`.

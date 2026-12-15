@@ -597,7 +597,7 @@ def by_filler(
     if build.STUDENT:  # no Claude fill (apply.build): the generic Filler, where code fills and a model only picks
         pick, next_button = picker(as_applicant(claude, profile))  # the student's private values masked (D8)
         generic = GenericFiller(pick, next_button, resume=profile.get("files.resume_pdf"),
-                                **tick_settings.opt_ins(profile))
+                                **tick_settings.opt_ins(profile), company=posting.company)
         with OnePage(site) as page_site:
             return apply(generic, page_site)
     from apply.claude_fill import ClaudeFill, entry_history

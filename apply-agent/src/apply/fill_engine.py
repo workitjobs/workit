@@ -375,12 +375,15 @@ def ticked(shown: object, question: Question | None = None) -> bool:
     return False
 
 
-def attestations(questions: QuestionSet) -> set[str]:
+def attestations(questions: QuestionSet, company: str = "") -> set[str]:
     """The names of `questions` that ask Lisul to attest, certify or sign: the engine's own pattern (asksAttestation), read
-    from each label, help text and options, in the form's order (a bare "Date" beside a signature is its date)."""
+    from each label, help text and options, in the form's order (a bare "Date" beside a signature is its date).
+    `company` is the Posting's, which the engine reads as "the company": so a box naming Visa, the employer, is no visa
+    sponsorship (KAN-1037). Without it, such a box is Lisul's."""
     listed = list(questions)
     found = call_without_page("asksAttestation", [{"name": q.name, "label": q.label, "options": list(q.options),
-                                                 "description": q.description, "kind": q.kind} for q in listed]) if listed else []
+                                                 "description": q.description, "kind": q.kind} for q in listed],
+                              company) if listed else []
     return {q.name for q, attests in zip(listed, found) if attests}
 
 

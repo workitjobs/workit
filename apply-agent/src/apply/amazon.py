@@ -105,7 +105,7 @@ class AmazonFiller:
         shown = self._shown(page)
         values = self._values(page, shown)
         at_pause = self.paused if self.paused is not None and self._paused_step == shown["step"] else None
-        attests = fill_engine.attestations(shown["questions"]) if at_pause is None else set()
+        attests = fill_engine.attestations(shown["questions"], "Amazon") if at_pause is None else set()
         kept = {name: value for name, value in values.items() if value not in (None, "", [])
                 and (value != at_pause.get(name) if at_pause is not None else name not in attests)}
         self._his = (shown["step"], set(kept))
@@ -126,7 +126,7 @@ class AmazonFiller:
     def _fill_steps(self, page: Page, questions: QuestionSet, answers: Answers) -> Readback:
         known = {q.name for q in questions}
         self._known = list(questions)
-        attests = {name for name in fill_engine.attestations(questions) if name not in answers}  # Lisul's to tick
+        attests = {name for name in fill_engine.attestations(questions, "Amazon") if name not in answers}  # Lisul's to tick
         refilled: set[str] = set()
         while not (shown := self._shown(page))["review"] and not shown["sends"]:
             step, fields = shown["step"], shown["questions"]

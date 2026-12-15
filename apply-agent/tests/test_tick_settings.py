@@ -112,3 +112,10 @@ class _Policies:
 def test_the_drive_guards_opt_ins_follow_the_switches(changed, flags):
     opt_ins = tick_settings.opt_ins(_Policies(DEFAULTS | changed))
     assert (opt_ins["sms_opt_in"], opt_ins["marketing_opt_in"]) == flags
+
+
+# Fault: Apply's attestation check drops the Posting's company, so at Visa an opt-in that names the employer reads as
+# a visa question: the plan decides it as a box and the Filler doesn't (asksAttestation, KAN-1037).
+def test_the_attestation_check_reads_the_employers_own_name_as_the_company():
+    talent = [Question("q1", "Will you join Visa's talent network?", "select", True, ("Yes", "No"))]
+    assert fill_engine.attestations(talent, "Visa") == {"q1"} and fill_engine.attestations(talent) == set()
