@@ -306,6 +306,9 @@ def test_workit_sends_a_kind_and_its_data_and_counts_its_tokens():
     assert (method, path, body) == ("POST", "/apply-app/ask", {"kind": "writing.check", "version": 1,
                                                                "data": {"drafts": {"q1": "x"}}})
     assert timeout == ask_model.ASK_TIMEOUT and asks.spent() == 125
+    # Fault: the review goes out at version 1, whose answer the model fills with fixes Apply never fills (KAN-774).
+    asks.ask_kind("presubmit.review", {"rows": []})
+    assert fake.calls[1][2]["version"] == 2
     with pytest.raises(SetupError):  # never a prompt
         asks.ask(model="opus", system="s", prompt="p", schema={"type": "object"})
 

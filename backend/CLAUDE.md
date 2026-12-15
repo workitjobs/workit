@@ -529,7 +529,8 @@ Find files with a directory listing; these are the rules for where code goes.
   kind's data fields, and the fields of its answer, never change in place
   (an app copy can be older than the server): a change is a new version
   beside the old one (`essays.write` 2 renamed the answer's `needs_lisul`
-  to `needs_applicant`; Apply's `ask_model.VERSIONS` names each kind it
+  to `needs_applicant`, and `presubmit.review` 2 asks for no `fixes`,
+  KAN-774; Apply's `ask_model.VERSIONS` names each kind it
   reads at a version past 1). A new kind
   joins its module's `KINDS` and a sample in `tests/test_apply_prompts.py`.
   **A kind's build puts what is the same for many calls first** (its

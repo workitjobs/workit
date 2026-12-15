@@ -58,6 +58,7 @@ SAMPLES = {
 
 # Version 2 takes version 1's data; only its answer's flag is named again.
 SAMPLES["essays.write", 2] = SAMPLES["essays.write", 1]
+SAMPLES["presubmit.review", 2] = SAMPLES["presubmit.review", 1]  # version 2 asks for no fixes
 
 
 def _built(key):
@@ -124,6 +125,14 @@ def test_version_1_of_the_writing_call_differs_from_2_only_in_the_applicant_s_fl
     assert old.prompt == new.prompt
 
 
+def test_version_2_of_the_review_asks_for_no_fixes_and_version_1_still_does():
+    """Fault: the app fills no fix since KAN-774, but its review still has the model write them (output tokens
+    against the Usage cap); or an app copy from before, which reads them, loses them."""
+    old, new = _built(("presubmit.review", 1)), _built(("presubmit.review", 2))
+    assert "fixes" not in new.schema["properties"] and "fixes" in old.schema["properties"]
+    assert old.prompt == new.prompt
+
+
 def test_a_web_address_field_is_asked_for_a_bare_url():
     # Circleback (Ashby, 2026-11-26): its Url field got "URL : prose", which the browser dropped.
     site = {"label": "What can we look at?", "kind": "text", "url": True,
@@ -152,7 +161,8 @@ def test_only_the_calls_apply_says_as_the_applicant_get_the_pronouns_note():
     # Apply's as_applicant wraps essays.py's calls, the recording brief and the Pre-submit review (worker.py), no others.
     assert {key for key, kind in KINDS.items() if kind.applicant} == {
         ("essays.plan", 1), ("essays.write", 1), ("essays.write", 2), ("writing.check", 1), ("writing.edit", 1),
-        ("probe.typical", 1), ("recording.brief", 1), ("presubmit.review", 1), ("presubmit.fix", 1)}
+        ("probe.typical", 1), ("recording.brief", 1), ("presubmit.review", 1), ("presubmit.review", 2),
+        ("presubmit.fix", 1)}
     assert "pronouns" not in _built(("claude_fill.sent", 1)).system
 
 

@@ -836,7 +836,7 @@ its own instructions or a hostile schema.
   | `writing.edit` | `writing._pass` | drafts, sources, flagged problems, the questions, their lengths |
   | `probe.typical` | `probe.typical` | the questions, the posting and its text, Company material |
   | `recording.brief` | `recording.brief` | a video link question, the prompts its posting lists, sources, the posting |
-  | `presubmit.review` | `presubmit` | the filled form's answers read back, sources, the posting |
+  | `presubmit.review` | `presubmit` (version 2 since KAN-774: no `fixes` asked) | the filled form's answers read back, sources, the posting |
   | `presubmit.fix` | none since KAN-774 | the review's problems, the answers it read, sources, the posting (kept on the server for older app copies) |
   | `presubmit.replan` | `presubmit` | the flagged fields, the posting |
   | `story_map.tag` | `story_map` | the Story bank (the server knows the Question types) |
