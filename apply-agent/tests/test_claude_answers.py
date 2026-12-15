@@ -2090,7 +2090,6 @@ def test_a_question_for_facts_apply_already_holds_never_reaches_lisul():
     planned = worker._Planned.__new__(worker._Planned)
     planned.questions = [Question("g", "GitHub profile URL", "text", True), Question("w", "Why us?", "text", True)]
     planned._rehearse, planned._approved, planned.written, planned.lisuls, planned.found = True, None, [], {}, {}
-    planned.fixes = {}  # no Pre-submit review has run (KAN-595)
     planned.missing, planned._on_missing, planned._answers, planned._shown_files = (), lambda *heard: None, {}, None
     planned.attestations = {}
     planned._on_files = lambda files: None
@@ -2154,7 +2153,7 @@ def test_setting_the_answers_keeps_the_forms_files_and_no_attestation(tmp_path):
     resume.write_bytes(b"%PDF")
     planned = worker._Planned.__new__(worker._Planned)
     planned.questions = [Question("r", "Resume", "file", True), Question("a", "I certify this is true", "checkbox", True)]
-    planned.found, planned.fixes, planned.lisuls = {}, {}, {}
+    planned.found, planned.lisuls = {}, {}
     planned.attestations = {"a": "I certify this is true"}
     planned.posting, planned._today, planned._shown_files = FIGMA, NOW.date(), None
     shown = []
@@ -2237,58 +2236,6 @@ def test_a_web_address_field_gets_only_a_bare_url(monkeypatch):
 
 
 
-RELOCATE = "Are you based in the SF / Bay Area, or willing to relocate there?"
-RELOCATE_OPTIONS = ("Yes, I'm based in the SF / Bay Area", "Yes, I'd relocate within 1-2 months", "No")
-SAYS_PROFILE = f"{RELOCATE}: the profile says he lives in New York and will relocate"
-
-
-def _relocating(monkeypatch, reason: str, *more: list[str]) -> tuple[ResearchForm, FakeClaude, str, str]:
-    """The form with RELOCATE added, what the plan alone answers it with, and a review that fixes it to the other
-    Yes for `reason`, then gives `more` reviews."""
-    form = ResearchForm("Northwood Space")
-    form.questions = form.questions + [Question("qr", RELOCATE, "select", True, RELOCATE_OPTIONS)]
-    alone = ResearchForm("Northwood Space")
-    alone.questions = form.questions
-    run_all(monkeypatch, alone, FakeClaude(essays={PROJECT: MICROMOUSE}), ["Pylon"])
-    planned = alone.filled[-1][RELOCATE]
-    fix = RELOCATE_OPTIONS[1] if planned != RELOCATE_OPTIONS[1] else RELOCATE_OPTIONS[0]
-    review = {"problems": [reason], "fixes": [{"question": RELOCATE, "answer": fix}]}
-    return form, FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[review, *more]), planned, fix
-
-
-def test_the_reviews_fix_over_a_profile_choice_its_profile_reason_backs_is_kept_once_reviewed_again(monkeypatch):
-    # Pylon (2026-11-26): the plan picked "based in the Bay Area" for a home in New York, and the review's fix, the
-    # relocate option, was refused as over a profile answer. A fix over a profile-derived choice is filled when the
-    # review's reason rests on the profile, and kept once the second review passes it.
-    form, claude, planned, fix = _relocating(monkeypatch, SAYS_PROFILE)
-
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
-
-    assert planned in RELOCATE_OPTIONS and fix != planned
-    assert row.status == "submitted", row.reason
-    assert sent_answer(form, RELOCATE) == fix
-    assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 2
-
-
-def test_a_trial_fix_whose_second_review_is_refused_at_the_usage_limit_goes_back_to_the_plans_answer(monkeypatch):
-    # Fault: a fix over a profile answer, kept only once the second review passes it, stays on the form unreviewed.
-    form, claude, planned, fix = _relocating(monkeypatch, SAYS_PROFILE)
-    ask, reviews = claude.ask_kind, []
-
-    def ask_kind(kind, data):
-        if kind == "presubmit.review":
-            reviews.append(kind)
-            if len(reviews) > 1:
-                raise UsageLimitHit(None)
-        return ask(kind, data)
-    claude.ask_kind = ask_kind
-
-    result = worker.apply_to(Posting("p", "Pylon", "Software Engineer Intern", "https://jobs.example.com/example/1"), form,
-                             Browser(), ApplicantProfile.load(PROFILE), claude, rehearse=True)
-
-    assert [filled[RELOCATE] for filled in form.filled] == [planned, fix, planned]
-    assert result.no_ai and result.status == "held" and not any(RELOCATE in p for p in result.problems)
-
 
 def test_only_what_ai_was_refused_is_kept_on_its_form_alone_and_only_till_it_is_planned_anew():
     # Fault: the student's own facts are no longer saved at the usage limit, or an essay's answer still isn't after it.
@@ -2311,15 +2258,14 @@ def test_only_what_ai_was_refused_is_kept_on_its_form_alone_and_only_till_it_is_
     assert not any(asking.only_here(posting.url, q) for q in here)
 
 
-@pytest.mark.parametrize("refused", ["presubmit.replan", "presubmit.fix"])
-def test_a_rehearsal_goes_on_when_the_usage_limit_refuses_a_second_look_at_its_answers(refused):
-    # Fault: a filled form ends paused as AI is refused a replan or a fix, and what the review found is lost.
-    form = ResearchForm("Northwood Space", glitches=1 if refused == "presubmit.replan" else 0)
-    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[] if form._glitches else [["First name: not the legal one"]])
+def test_a_rehearsal_goes_on_when_the_usage_limit_refuses_a_replan():
+    # Fault: a filled form ends paused as AI is refused a replan.
+    form = ResearchForm("Northwood Space", glitches=1)
+    claude = FakeClaude(essays={PROJECT: MICROMOUSE})
     ask = claude.ask_kind
 
     def ask_kind(kind, data):
-        if kind == refused:
+        if kind == "presubmit.replan":
             raise UsageLimitHit(None)
         return ask(kind, data)
     claude.ask_kind = ask_kind
@@ -2328,78 +2274,17 @@ def test_a_rehearsal_goes_on_when_the_usage_limit_refuses_a_second_look_at_its_a
                              ApplicantProfile.load(PROFILE), claude, rehearse=True)
 
     assert result.status == "held" and result.no_ai and result.filled is not None
-    assert ("First name: not the legal one" in result.reason) is (refused == "presubmit.fix")
 
 
-def test_the_reviews_fix_is_filled_on_a_question_and_its_repeat_when_its_reason_quotes_them(monkeypatch):
-    # Honeywell (Oracle, live 2026-11-27): the review wrote its problem as "'<question>' (and its 'Application
-    # Questions:' repeat) is answered Yes...", with no "<question>:" lead, and fixed both. Neither fix was taken as
-    # backed by the profile, so the form was held for what Apply could fix itself.
-    repeat = f"Application Questions: {RELOCATE}"
-    reason = f"'{RELOCATE}' (and its 'Application Questions:' repeat) is answered wrong. His profile says New York."
-    form, _, _, fix = _relocating(monkeypatch, reason)
-    form.questions = form.questions + [Question("qr2", repeat, "select", True, RELOCATE_OPTIONS)]
-    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[
-        {"problems": [reason], "fixes": [{"question": q, "answer": fix} for q in (RELOCATE, repeat)]}])
+def test_the_pre_submit_review_runs_once_and_what_it_finds_is_the_students(monkeypatch):
+    # Fault: Apply asks a fix call for what the review found, fills it and reviews the form again: up to three
+    # reviews and two fix calls a form (KAN-774). What the review finds holds the form for the student instead.
+    problem = "Legal Name (First Name Last Name): gives a middle name too"
+    form = ResearchForm("Northwood Space")
+    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[[problem]] * 3)
 
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
+    [row] = run_all(monkeypatch, form, claude, ["Northwood Space"])
 
-    assert row.status == "submitted", row.reason
-    assert sent_answer(form, RELOCATE) == fix and sent_answer(form, repeat) == fix
-    assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 2
-
-
-@pytest.mark.parametrize("reason", [
-    SAYS_PROFILE,
-    # Honeywell's (live 2026-11-27): no word of the profile, but the form's own graduation date, which is the profile's.
-    f"{RELOCATE}: answered wrong, which contradicts 'Where do you live?' (New York).",
-])
-def test_the_reviews_fix_to_a_question_is_filled_on_its_repeat_in_another_section(monkeypatch, reason):
-    # Honeywell (Oracle, live 2026-11-27): the review fixed the question but not its "Application Questions:" repeat,
-    # then held the form as the two said different things.
-    repeat = f"Application Questions: {RELOCATE}"
-    form, _, _, fix = _relocating(monkeypatch, reason)
-    form.questions = form.questions + [Question("qr2", repeat, "select", True, RELOCATE_OPTIONS)]
-    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[
-        {"problems": [reason], "fixes": [{"question": RELOCATE, "answer": fix}]}])
-
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
-
-    assert row.status == "submitted", row.reason
-    assert sent_answer(form, RELOCATE) == fix and sent_answer(form, repeat) == fix
-    assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 2
-
-
-def test_a_repeat_is_undone_with_its_questions_trial_fix(monkeypatch):
-    repeat = f"Application Questions: {RELOCATE}"
-    still = f"{RELOCATE}: still wrong, the profile says he lives in New York"
-    form, _, planned, fix = _relocating(monkeypatch, SAYS_PROFILE)
-    form.questions = form.questions + [Question("qr2", repeat, "select", True, RELOCATE_OPTIONS)]
-    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[
-        {"problems": [SAYS_PROFILE], "fixes": [{"question": RELOCATE, "answer": fix}]}, [still], [still]])
-
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
-
-    assert row.status == "held"
-    assert [(filled[RELOCATE], filled[repeat]) for filled in form.filled][-1] == (planned, planned)
-
-
-def test_a_fix_over_a_profile_choice_the_second_review_still_flags_is_undone_and_held(monkeypatch):
-    still = f"{RELOCATE}: still wrong, the profile says he lives in New York"
-    form, claude, planned, fix = _relocating(monkeypatch, SAYS_PROFILE, [still], [still])
-
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
-
-    assert row.status == "held" and f"Pre-submit review: {still}" in row.reason
-    assert [filled[RELOCATE] for filled in form.filled] == [planned, fix, planned]  # the plan's again, reviewed again
-    assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 3
-
-
-def test_a_fix_over_a_profile_choice_whose_reason_isnt_the_profile_is_never_taken(monkeypatch):
-    # General Motors' degree (live): a reason of the review's own reading, not the profile, never changes his answer.
-    form, claude, planned, _ = _relocating(monkeypatch, f"{RELOCATE}: Bay Area roles usually want locals")
-
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
-
-    assert row.status == "held" and [filled[RELOCATE] for filled in form.filled] == [planned]
-    assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 1
+    assert row.status == "held" and f"Pre-submit review: {problem}" in row.reason
+    assert [k["kind"] for k in claude.kinds if k["kind"].startswith("presubmit.")] == ["presubmit.review"]
+    assert len(form.filled) == 1

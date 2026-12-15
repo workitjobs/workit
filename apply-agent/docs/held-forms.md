@@ -57,39 +57,19 @@ reads: it does not click, type or submit.
   the Tracker row and the Record (`SENT_ANYWAY`). Nothing else gives way:
   a missing required answer, an application already sent, a press
   already made and a session hold (apply.keepalive) still refuse it.
-- A review finding can name the right answer when the sources give it
-  (`presubmit.Found.fixes`: an internship start in a school's From).
-  For a finding it gives no answer for, Apply asks for one itself
-  (`presubmit.fix`, WorkIt's `presubmit.fix` kind): the same rows and
-  sources, and for each problem the answer to enter, or "yours" when only
-  the applicant knows the fact. Apply fills that answer in place of the
-  wrong one (`_Planned.fix`). It then fills the form again, in a fresh
-  page, reads it back and reviews it again, all before the window shows
-  the form as ready. It does this up to twice (`worker.SELF_FIXES`); what
-  is still wrong then reaches Needs you. Each fix is listed in the
-  window's "fixed" and in the Record's verification. A fix replaces
-  Claude's guesses (its drafts, and its drafts the Answer bank gave back).
-  It replaces an answer from the profile only when it narrows it
-  (`worker._narrows`: Abridge's "New York" for the city, state and country
-  its state question was given), so it states no new fact, with two more
-  exceptions: a legal or eligibility choice (`verify.LEGAL`), and, on the
-  first review, a choice whose review reason rests on the profile ("the
-  profile says ...", or that it contradicts another of the form's answers,
-  which come from the profile; a reason that quotes the question and its repeat
-  under a section, as Oracle's "Application Questions:" shows it, counts
-  for both, `worker._flagged`). The second is a trial: kept only if the next review
-  passes it, else the plan's answer is filled again (`_Planned.unfix`) and
-  the problem holds the form (Pylon's relocate, CesiumAstro's GPA,
-  2026-11-26). A fix to a group of boxes ticks the boxes it names whole,
-  and is no fix if it names anything else (`worker._ticks`). It never
-  replaces Lisul's own answer, an essay, a file or a
-  secret. A question's repeat in another section (Oracle's
-  "Application Questions: <question>", `worker._repeats`) takes the fix
-  its question took, and is undone with it. A
-  Claude draft that a fix replaces leaves the Answer bank. On Workday, the
-  next fill goes Back to the step that holds the fixed answer
-  (`WorkdayFiller._back_to_changed`). A read-back replan also refills
-  this way. Once there, it reloads the page before it fills the step.
+- **The review runs once a form, and what it finds is the student's**
+  (KAN-774, 2026-12-15). Each problem holds the form as "Pre-submit
+  review: <problem>", and the student fixes it on the held page. Apply
+  fills none of the fixes the review's answer gives and asks no fix call.
+  Until then Apply filled the review's fix, asked `presubmit.fix` for a
+  problem with none, filled the form again and reviewed it again, up to
+  twice: three reviews and two fix calls a form, each with the whole
+  Story bank, against the student's daily Usage cap. A draft the review
+  finds wrong stays in the Answer bank until the student changes it. The
+  server keeps its `presubmit.fix` kind only for older app copies.
+- A read-back replan fills the form again. On Workday, that fill goes
+  Back to the step that holds the changed answer
+  (`WorkdayFiller._back_to_changed`). Once there, it reloads the page before it fills the step.
   Back draws a step from what the page kept of it, not from Workday's
   server, and NVIDIA's My Experience, filled again that way, answered
   Save and Continue with Workday's error page (2026-11-10, KAN-758). A

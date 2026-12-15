@@ -128,7 +128,6 @@ class _Change:
     tries: int = 0
     due: float = 0.0  # when it may go (time.monotonic): later while it waits to be sent again
     given_up: bool = False  # the student's view stopped waiting: never sent again
-    wrong: bool = False  # the review found this draft wrong while it was on its way: deleted once WorkIt saves it
     said: str = ""  # once done: "" saved, else why not ("Not saved: ...")
     done: threading.Event = field(default_factory=threading.Event)
 
@@ -303,19 +302,6 @@ class AnswerBank:
         self._wait(_Change(key(question), one_line(question), None, student=True))
         return True
 
-    def drop_draft(self, question: str) -> None:
-        """The pre-submit review found the model's draft to `question` wrong: out of the bank, so it never fills
-        another form. A draft still on its way goes too: one waiting is taken out, and one being sent is deleted once
-        WorkIt saves it. The student's own answer stays."""
-        filed = key(question)
-        with self._lock:
-            self._waiting = [c for c in self._waiting if c.student or c.filed != filed or c.entry is None]
-            if (sending := self._sending) and not sending.student and sending.filed == filed and sending.entry:
-                sending.wrong = True
-            found = self._entries.get(filed)
-            if found is not None and not found.own:
-                self._go(_Change(filed, found.question, None))
-
     def upload(self, folder: Path) -> None:
         """A Developer checkout's answer-bank.yaml from before W11, in `folder`, sent to WorkIt once: a `lisul`
         answer not marked unreviewed as the student's own and the rest flagged, each through WorkIt's rule, which
@@ -422,7 +408,7 @@ class AnswerBank:
     def _again(self, change: _Change) -> None:
         """Under the lock: `change` back at the head of its kind, to be sent again; a draft the student changed
         meanwhile goes, since theirs takes its place."""
-        if change.wrong or not change.student and any(c.student and c.filed == change.filed for c in self._waiting):
+        if not change.student and any(c.student and c.filed == change.filed for c in self._waiting):
             change.done.set()
             return
         self._waiting.insert(0 if change.student else sum(c.student for c in self._waiting), change)
@@ -441,8 +427,6 @@ class AnswerBank:
             change.said = f"{KEPT_OUT}{next(iter(kept_out.values()))}"
         elif change.entry is None:
             self._entries.pop(change.filed, None)
-        elif change.wrong:  # WorkIt holds a draft the review found wrong meanwhile: deleted now
-            self._go(_Change(change.filed, change.question, None))
         else:
             was = self._entries.get(change.filed)  # WorkIt keeps the list an entry has when a change names none
             self._entries[change.filed] = entry = _new(change.question, change.entry["answer"],

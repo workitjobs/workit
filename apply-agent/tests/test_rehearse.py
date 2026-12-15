@@ -613,117 +613,6 @@ def test_a_rehearsal_reads_the_bank_again_when_the_usage_reading_names_a_newer_v
     assert (workit.reads, workit.asked) == (2, 0)
 
 
-def test_the_pre_submit_reviews_fix_is_filled_before_the_form_shows_as_ready(monkeypatch, tmp_path):
-    # A bare From nothing on the form places: Claude's draft is never banked, and when the review names the right
-    # answer for a wrong one, that answer is filled and the form reviewed again, never left as a banner.
-    monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
-    bare = ("Application Questions 1 of 2", [WorkdayField("from", "From", "date", True, format="MM/DD/YYYY")])
-    problem = "'From (MM/DD/YYYY)': 05/24/2027 is the internship start date, not his school start"
-    bank = AnswerBank()
-    claude = FakeClaude(drafts={"From": "05/24/2027"},  # a number the profile holds (its earliest start), so it is used
-                        # A fix for an answer from the profile is never taken (General Motors' degree, live).
-                        reviews=[{"problems": [problem, "First Name: not his name"],
-                                  "fixes": [{"question": "From (MM/DD/YYYY)", "answer": "08/01/2024"},
-                                            {"question": "First Name", "answer": "Someone"}]}])
-
-    world = experience_profile()
-    with FakeWorkdayServer(XCEL_FORM, steps=_steps(bare)) as server:
-        [done] = rehearse([XCEL_URL], server, world.profile, claude, answer_bank=bank)
-
-    assert done.outcome == "ready to submit", done.why
-    assert "Pre-submit review" not in done.why
-    saved = server.saved("xcelenergy.wd1.myworkdayjobs.com")
-    assert saved["from"] == "08/01/2024" and saved["legalName--firstName"] != "Someone"
-    [drafts] = [k["data"]["short_questions"] for k in claude.kinds if k["kind"] == "essays.write" and k["data"]["short_questions"]]
-    assert [d["about"] for d in drafts.values()] == ["unknown"]
-    assert sum(asked["kind"] == "presubmit.review" for asked in claude.kinds) == 2  # reviewed again after the fix
-    assert bank.entries() == []
-    assert server.submissions == []
-
-
-AUTHORIZED = "Are you legally authorized to work in the United States?"
-
-
-def test_the_reviews_fix_for_a_legal_answer_is_filled_over_the_profiles(monkeypatch, tmp_path):
-    # Saronic's U.S. Person "No" came from the plan's own (wrong) rule, and the review's fix was left as a banner
-    # (live, 2026-11-04). A legal or eligibility answer the review finds wrong is filled with its fix, then reviewed
-    # again, though the plan took it from the profile. Another profile answer's fix is still never taken.
-    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
-    claude = FakeClaude(reviews=[{"problems": [f"{AUTHORIZED}: answered No, but the profile says he is authorized",
-                                               "First Name: not his name"],
-                                  "fixes": [{"question": AUTHORIZED, "answer": "Yes"},
-                                            {"question": "First Name", "answer": "Someone"}]}])
-    profile = profile_with(tmp_path, **{"work_authorization.authorized_to_work_us": False})
-    records, board = FolderRecords(tmp_path / "rehearsals"), RecordingBoard()
-
-    with FakeJobServer(ARC_FORM) as fake:
-        [done] = rehearse([ARC_URL], fake, profile, claude, records=records, board=board)
-
-    shown = {a["question"].strip(): a["on_page"] for a in json.loads((Path(done.record) / "answers.json").read_text())}
-    assert shown[AUTHORIZED] == "Yes" and shown["First Name"] != "Someone"
-    # The student page says what the review changed, from what to what, and that WorkIt wrote the new answer.
-    assert board.captions[0]["fixed"] == [{"question": AUTHORIZED, "was": "No", "now": "Yes"}]
-    assert {a["question"]: a["from"] for a in board.captions[0]["answers"]}[AUTHORIZED] == "written"
-    assert sum(asked["kind"] == "presubmit.review" for asked in claude.kinds) == 2  # reviewed again after the fix
-    assert done.legal == ()
-    assert fake.submissions == []
-
-
-TOO_MUCH = "Last Name: gives a middle name too, which the question doesn't ask for"
-TWO_NAMES = {"identity.legal_last_name": "Quinn Person"}
-
-
-def test_apply_fixes_a_review_problem_the_review_gave_no_fix_for_before_the_form_shows_as_ready(monkeypatch, tmp_path):
-    # Abridge (live, 2026-11-26): the review held a profile answer as more than its question asks, with no fix, and
-    # it reached Needs you. Apply asks for the fix, fills it, reads the form back and reviews it again: a fix that
-    # only narrows the profile's answer states no new fact, so it goes in over it.
-    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
-    claude = FakeClaude(reviews=[[TOO_MUCH]], fixes=[{"fixes": [{"question": "Last Name", "answer": "Person"}], "yours": []}])
-    records, board = FolderRecords(tmp_path / "rehearsals"), RecordingBoard()
-
-    with FakeJobServer(ARC_FORM) as fake:
-        [done] = rehearse([ARC_URL], fake, profile_with(tmp_path, **TWO_NAMES), claude, records=records, board=board)
-
-    assert done.outcome == "ready to submit", done.why
-    assert "Pre-submit review" not in done.why
-    shown = {a["question"].strip(): a["on_page"] for a in json.loads((Path(done.record) / "answers.json").read_text())}
-    assert shown["Last Name"] == "Person"
-    assert board.captions[0]["fixed"] == [{"question": "Last Name", "was": "Quinn Person", "now": "Person"}]
-    assert "## Fixed before submit" in (readme := (Path(done.record) / "README.md").read_text())  # the Record logs it
-    assert "- Last Name: Quinn Person → Person" in readme
-    [asked] = [k["data"] for k in claude.kinds if k["kind"] == "presubmit.fix"]
-    assert asked["problems"] == [TOO_MUCH]
-    assert [k["kind"] for k in claude.kinds].count("presubmit.review") == 2  # reviewed again after the fix
-    assert fake.submissions == []
-
-
-def test_a_self_fix_that_states_a_new_fact_is_never_filled_over_the_profiles(monkeypatch, tmp_path):
-    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
-    claude = FakeClaude(reviews=[["First Name: not his name"]],
-                        fixes=[{"fixes": [{"question": "First Name", "answer": "Someone"}], "yours": []}])
-
-    with FakeJobServer(ARC_FORM) as fake:
-        [done] = rehearse([ARC_URL], fake, profile_with(tmp_path), claude)
-
-    assert "Pre-submit review: First Name: not his name" in done.why
-    assert [k["kind"] for k in claude.kinds].count("presubmit.review") == 1
-    assert fake.submissions == []
-
-
-def test_a_problem_still_there_after_two_self_fixes_reaches_the_student(monkeypatch, tmp_path):
-    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
-    narrower = [{"fixes": [{"question": "Last Name", "answer": answer}], "yours": []} for answer in ("Quinn Person", "Person")]
-    claude = FakeClaude(reviews=[[TOO_MUCH]] * 3, fixes=narrower)
-
-    with FakeJobServer(ARC_FORM) as fake:
-        [done] = rehearse([ARC_URL], fake, profile_with(tmp_path, **{"identity.legal_last_name": "Ann Quinn Person"}), claude)
-
-    assert f"Pre-submit review: {TOO_MUCH}" in done.why
-    kinds = [k["kind"] for k in claude.kinds]
-    assert (kinds.count("presubmit.fix"), kinds.count("presubmit.review")) == (2, 3)
-    assert fake.submissions == []
-
-
 def test_a_legal_problem_the_review_gives_no_fix_for_holds_submit_until_lisul_dismisses_it(monkeypatch, tmp_path):
     monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
     problem = 'The U.S. Person status question is answered "No", but the profile says he is a U.S. citizen'
@@ -1441,13 +1330,12 @@ def test_each_links_tile_on_the_dashboard_says_what_it_is_and_how_it_ended(monke
     assert board.captions[0].pop("blocked") is False
     assert board.captions[0].pop("where") == {}
     # What the student page's held card lists (worker._Planned.listed): each answer, where it came from, and the
-    # resume by its name only, never its path on the Mac. The review changed nothing.
+    # resume by its name only, never its path on the Mac.
     answers = {a["question"]: a for a in board.captions[0].pop("answers")}
     assert [(answers[q]["from"], answers[q]["topic"]) for q in ("Resume/CV", "Cover Letter")] == [
         ("profile", "file"), ("written", "file")]
     assert not any("/" in answers[q]["answer"] for q in ("Resume/CV", "Cover Letter"))
     assert answers["Are you legally authorized to work in the United States?"]["topic"] == "legal"
-    assert board.captions[0].pop("fixed") == []
     assert board.captions == {0: {
         "company": "Arc Boat Company", "role": "Software Engineering Intern", "job_system": "greenhouse",
         "status": "ready to submit", "stage": "", "line": done.line(), "why": done.why,

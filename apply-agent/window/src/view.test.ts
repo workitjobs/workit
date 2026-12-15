@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -562,15 +562,6 @@ test("a long answer is cut at a word with Show more, and a short one is left who
   assert.deepEqual(clip("Short."), { text: "Short.", cut: false });
   const cut = clip("word ".repeat(100).trim(), 50);
   assert.ok(cut.cut && cut.text.endsWith("word…") && cut.text.length <= 51, cut.text);
-});
-
-test("the review's changes say each question, from what to what, and nothing when it changed none", () => {
-  const fixed = [{ question: "Graduation", was: "May 2027", now: "May 2028" }, { question: "Start", was: "", now: "June" }];
-  assert.deepEqual(changes(job({ tone: "ready", fixed })), {
-    heading: "We changed 2 answers after checking",
-    lines: ["Graduation: May 2027 → May 2028", "Start: blank → June"],
-  });
-  assert.equal(changes(job({ tone: "ready", fixed: [] })), null);
 });
 
 test("each flag is said with its question and in WorkIt's words, never Apply's", () => {

@@ -10,7 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -73,15 +73,11 @@ from apply.model import (
     job_title,
     one_line,
 )
-from apply.presubmit import Found, backed_by_policies, replan, review
-from apply.presubmit import fix as ask_fix
+from apply.presubmit import backed_by_policies, replan, review
 from apply.profile import ApplicantProfile
 from apply.records import SECRET, Filled
 
 SENT = HOME / "sent"
-# How many times the Pre-submit review's problems are fixed, the form filled again and reviewed again, before what
-# is still wrong reaches the student: Apply fixes what it can itself (Lisul, 2026-11-26).
-SELF_FIXES = 2
 
 
 def sent_folder(company: str, application_id: str, day: date) -> Path:
@@ -201,8 +197,6 @@ class Result:
     left_behind: tuple[tuple[str, object], ...] = ()
     # each answer the form was filled with, as the window lists it (_Planned.listed): never a secret or a file's path
     listed: tuple[dict, ...] = ()
-    # (question, answer before, answer after) of each the Pre-submit review's fix changed, in the order it changed them
-    fixed: tuple[tuple[str, str, str], ...] = ()
 
     def drafted_note(self) -> str:
         """The drafts, as the Tracker row and the Record list them."""
@@ -315,7 +309,7 @@ def apply_to(
     result.no_ai = planned.no_ai
     result.drafted = tuple((one_line(planned.wording(d.question)), d.shown) for d in planned.drafted)
     if result.filled is not None:
-        result.listed, result.fixed = tuple(planned.listed()), tuple(planned.fixed)
+        result.listed = tuple(planned.listed())
     result.named_facts = tuple((one_line(e.question.label), e.named) for e in planned.written if e.named)
     result.briefs = tuple((question, shown) for question, shown in planned.briefs.items() if shown)
     if rehearse and result.filled is not None:  # a page held for Lisul: each answer Claude wrote has its regenerate
@@ -410,8 +404,11 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
         if not rehearse and (stop := planned.add(questions)):
             return stop
         form_url = getattr(filler, "form_url", lambda url: url)(posting.url)  # where its form is, if not the posting
-        replanned, self_fixed = False, 0  # a fill again after a readback mismatch, once; after the review's fixes, twice
-        attempts = 2 + SELF_FIXES  # the first fill, the replan's and each self-fix's
+        # A fill again after a readback mismatch, once. The Pre-submit review runs once, and what it finds is the
+        # student's: Apply no longer fills its fixes and reviews again (KAN-774: up to three reviews and two fix
+        # calls a form).
+        replanned = False
+        attempts = 2  # the first fill and the replan's
         for attempt in range(attempts):
             with site.open(form_url) as page:
                 # A form that won't show fails here, in seconds, not after Claude planned it (Rippling's crashed form).
@@ -504,30 +501,9 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                     try:
                         found = review(reviewer, posting, questions, readback, sources, planned.text,
                                        planned.own(), private.self_id(profile))
-                    except UsageLimitHit as hit:  # filled and not reviewed; a fix waiting for a second review goes (unfix)
+                    except UsageLimitHit as hit:  # filled and not reviewed
                         planned.without_ai(hit)
-                        found = Found(f"{one_line(q.label)}: not reviewed again" for q in questions if q.name in planned.trials)
                     found = backed_by_policies(found, questions, readback, profile, planned.text)
-                    if self_fixed and attempt < attempts - 1 and planned.unfix(found):
-                        continue  # a fix over a profile answer the next review still flags: the plan's answer again
-                    if found and self_fixed < SELF_FIXES and attempt < attempts - 1:
-                        # The review named the right answer for a wrong one (an internship start in a school's
-                        # From), or the fix call gave one for a problem it named none for (Abridge's state, given
-                        # as city, state and country): it is filled in its place, and the form filled and
-                        # reviewed again, before Lisul sees it as ready. Only what Apply can't fix reaches him.
-                        stuck.doing("Fixing the answers the Pre-submit review found wrong")
-
-                        def asked(unfixed: list[str]) -> dict[str, str]:
-                            try:
-                                return ask_fix(reviewer, posting, questions, readback, unfixed, sources, planned.text,
-                                               planned.own(), private.self_id(profile)).fixes
-                            except UsageLimitHit as hit:  # what the review found stays, for the student to fix
-                                planned.without_ai(hit)
-                                return {}
-                        fixes = _self_fixes(found, asked)
-                        if planned.fix(fixes, readback, found, trial=self_fixed < 1):
-                            self_fixed += 1
-                            continue
                     holds += [f"Pre-submit review: {p}" for p in found]
                 # For Repair requests: a field Claude filled for the Filler (apply.rescue) is its code's to fix.
                 rescued = tuple(getattr(filler, "rescued", ()))
@@ -559,49 +535,6 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                     return _handed_off(handoff, filled=replace(filled, after_submit=_screenshot(page)))
                 return Result(Status.SUBMITTED, filled=replace(filled, after_submit=_screenshot(page)),
                               bot_signals=tuple(met or ()), problems=rescued, verification=verification)
-
-
-def _self_fixes(found: Found, ask: Callable[[list[str]], dict[str, str]]) -> dict[str, str]:
-    """The answer to enter for each problem the review found, by the question as it named it: its own fixes, then
-    the fix call's (`ask`) for each problem that names none of their questions."""
-    fixes = dict(found.fixes)
-    unfixed = [problem for problem in found if not any(question in problem for question in fixes)]
-    if unfixed:
-        fixes |= {question: answer for question, answer in ask(unfixed).items() if question not in fixes}
-    return fixes
-
-
-def _repeats(questions: Sequence[Question]) -> dict[str, set[str]]:
-    """Each question's repeats in another section, by name: Oracle asks "<question>" and again "Application
-    Questions: <question>", one label after a section's name and ": " the other's whole."""
-    by_label: dict[str, set[str]] = {}
-    labels = {one_line(q.label).casefold() for q in questions}
-    for q in questions:
-        label = one_line(q.label).casefold()
-        _, _, rest = label.partition(": ")
-        by_label.setdefault(rest if rest in labels else label, set()).add(q.name)
-    return {name: same - {name} for same in by_label.values() if len(same) > 1 for name in same}
-
-
-def _ticks(answer: str, options: Sequence[str]) -> list[str]:
-    """The boxes of a group (`options`) a fix names, as the review writes them on one line ("Robotics Club",
-    "Robotics Club, Hackathons"; Shield AI's on Ashby, live 2026-11-27, which no fix could change): each option
-    named whole, in the group's order, when the fix names nothing else; else none."""
-    rest, named = one_line(answer).casefold(), set()
-    for option in sorted(options, key=len, reverse=True):  # "Other student groups" before "Other"
-        if (said := one_line(option).casefold()) and re.search(rf"(?<!\w){re.escape(said)}(?!\w)", rest):
-            rest = re.sub(rf"(?<!\w){re.escape(said)}(?!\w)", " ", rest)
-            named.add(option)
-    return [o for o in options if o in named] if not re.sub(r"[\s,;/&'\"“”.]|\band\b", "", rest) else []
-
-
-def _narrows(answer: object, shown: object) -> bool:
-    """Whether `answer` says only part of what the field shows, in its words ("New York" of "Riverton, New York,
-    United States"): the same facts, fewer of them, so no fact the profile doesn't hold."""
-    if not isinstance(answer, str):
-        return False
-    words = re.findall(r"\w+", answer.casefold())
-    return bool(words) and isinstance(shown, str) and set(words) <= set(re.findall(r"\w+", shown.casefold()))
 
 
 def _where(filler) -> str:
@@ -670,33 +603,6 @@ def _unasked(filler, page, questions: list[Question]) -> list[str]:
     return [f"Required on the form but not in the Question set, so left empty: {', '.join(missed)}"] if missed else []
 
 
-# A Pre-submit review's reason that rests on the applicant's profile ("the profile says Woodbury, NY and willing to
-# relocate"), not on its own reading of the form.
-# A reason that the answer contradicts another of the form's (its graduation date) rests on the profile too: the
-# form's dates and education come from it (Honeywell's "Yes" to full time within 12 months, live 2026-11-27).
-PROFILE_REASON = re.compile(r"\bprofile\b|\bcontradict", re.IGNORECASE)
-
-
-def _flagged(q: Question, problems: Sequence[str]) -> list[str]:
-    """The reasons `problems` ("<question>: why") give against `q`. A problem may instead open on the question in
-    quotes, with no colon, and name its repeat under a section (Honeywell, live 2026-11-27: "'If you are currently
-    enrolled...?' (and its 'Application Questions:' repeat) is answered Yes..."): then the whole problem is the
-    reason, for the question and for its repeat ("Application Questions: If you are currently enrolled...?")."""
-    label = one_line(q.label).casefold()
-    section, _, base = label.partition(": ")
-    reasons = []
-    for p in problems:
-        said = one_line(str(p))
-        low = said.casefold()
-        lead = next((lead for lead in (label, f"'{label}'", f'"{label}"') if low.startswith(f"{lead}:")), None)
-        if lead is not None:
-            reasons.append(said[len(lead) + 1:].strip())
-        elif low.startswith((f"'{label}'", f'"{label}"')) or (
-                base and low.startswith((f"'{base}'", f'"{base}"')) and f"{section}:" in low):
-            reasons.append(said)
-    return reasons
-
-
 class _Planned:
     """One Application's answers, planned as its form shows its questions:
     all at once, or a step at a time."""
@@ -735,9 +641,6 @@ class _Planned:
         self.attested: dict[str, str] = {}  # attestations the plan answered from the profile's facts, by name: that fact
         self.filed: dict[str, str | None] = {}  # each bare date's Answer bank wording, by name (fill_engine.Plan.filed)
         self.sections: dict[str, str] = {}  # each bare date's section, by name (fill_engine.Plan.sections)
-        self.fixes: dict[str, object] = {}  # the Pre-submit review's fixes, by name: no plan writes over them
-        self.fixed: list[tuple[str, str, str]] = []  # (question, answer before, answer) of each, for Verifying to list
-        self.trials: dict[str, object] = {}  # fixes over a profile answer, by name: the plan's answer, till reviewed again
         self.kept_blank: dict[str, str] = {}  # optional catch-all boxes Apply leaves blank on purpose, by name: why
         self.holds: list[str] = []
         self.handoffs: list[str] = []  # what Lisul must answer himself; the rest is still filled
@@ -760,10 +663,10 @@ class _Planned:
 
     @answers.setter
     def answers(self, answers: dict) -> None:
-        # What Apply already held is the answer to a field it would have asked; the review's fix wins over the
-        # plan; what Lisul put on the page wins over both.
+        # What Apply already held is the answer to a field it would have asked; what Lisul put on the page wins
+        # over both.
         # An attestation is never Apply's to answer, from any of them: only what Lisul ticked himself (KAN-676).
-        self._answers = {n: a for n, a in (answers | self.found | self.fixes).items() if n not in self.attestations} | self.lisuls
+        self._answers = {n: a for n, a in (answers | self.found).items() if n not in self.attestations} | self.lisuls
         self._keep_files()
 
     @property
@@ -1026,10 +929,7 @@ class _Planned:
 
     def verify(self, readback: dict, review: list[str], rescued: tuple[str, ...]) -> "verify.Verification":
         """Verify the filled form (apply.verify), with the Pre-submit review's findings and what Claude guessed."""
-        guessed = [(one_line(d.question.label), d.shown) for d in self.drafted + self.unbanked
-                   if d.question.name not in self.fixes] \
-            + [(question, f"{answer} (the Pre-submit review's fix, filled in place of the plan's)")
-               for question, _, answer in self.fixed] \
+        guessed = [(one_line(d.question.label), d.shown) for d in self.drafted + self.unbanked] \
             + [(str(r).split(":", 1)[0], "filled by Claude for the Filler (a Rescue)") for r in rescued]
         return verify.check(
             self.questions, self.answers, readback, self.profile, self.posting, asked=self.missing,
@@ -1058,81 +958,6 @@ class _Planned:
         """The wording the Answer bank files `q`'s answer under: a bare date's section and label, else its label."""
         return self.filed.get(q.name) or q.label
 
-    def fix(self, fixes: dict[str, str], readback: dict, problems: Sequence[str] = (), trial: bool = False) -> bool:
-        """Fill the Pre-submit review's `fixes` (its right answer, by the question's label on one line) in
-        place of Claude's guesses: its drafts, and its earlier drafts the Answer bank answered with. Never over
-        an answer the plan took from the profile (General Motors' degree, live: the review called "Bachelor
-        Degree" wrong), Lisul's own answer (on the page or in the Answer bank), an essay, a file or a secret,
-        nor an answer that isn't one of the question's options. So no plan writes over them, and a draft it
-        fixes leaves the Answer bank: the bank never keeps an answer known wrong. True if any answer changed.
-        A fix that only narrows a profile answer (worker._narrows: Abridge's "New York" for the city, state and
-        country its state question was given) states no new fact, so it is filled over the profile's too.
-        A legal or eligibility question (verify.LEGAL: U.S. Person, work authorization, age...) is the one
-        exception to the profile's: the review read it against the profile and found it wrong (Saronic's U.S.
-        Person "No", live), so its fix, one of the question's options, is filled there too, and reviewed again.
-        With `trial` (a fill and a review still to come), so is a fix over another choice the plan took from the
-        profile, when the review's reason for it (in `problems`, "<question>: why") rests on the profile: Pylon's
-        "SF / Bay Area" for a home in New York the profile will move from, CesiumAstro's GPA 3.8 for 3.86. It is
-        kept only if the second review passes it (`unfix`)."""
-        own, essays_asked = self.own(), {e.question.name for e in self.written}
-        guessed = {d.question.name for d in self.drafted + self.unbanked} | {q.name for q in self.banked if q.name not in own}
-        legal = {q.name for q in self.questions if q.options and verify.LEGAL.search(q.label) and q.name not in own}
-        backed = {q.name for q in self.questions if trial and q.options and q.name not in own | guessed | legal
-                  and any(PROFILE_REASON.search(why) for why in _flagged(q, problems))}
-        repeats = _repeats(self.questions)
-
-        def kept(q: Question, answer: object) -> bool:  # an answer no fix may change, or a fix not to take
-            return (answer is None or q.kind == "file" or q.name in self.lisuls or q.name in own
-                    or q.name in self.attestations or q.name in self.attested
-                    or q.name in essays_asked or SECRET.search(q.label) or SECRET.search(q.name)
-                    or (q.options and isinstance(answer, str) and answer not in q.options)
-                    or shows(readback.get(q.name, ""), answer))
-
-        changed = False
-        for q in self.questions:
-            answer: object = fixes.get(one_line(q.label))
-            if q.kind == "multi_select" and isinstance(answer, str):  # a group of boxes: the ones the fix names
-                answer = _ticks(answer, q.options) or None
-            if kept(q, answer) or (q.name not in guessed | legal | backed and not _narrows(answer, readback.get(q.name))):
-                continue
-            changed |= self._take(q, answer, trial=q.name in backed - legal)
-        for q in self.questions:
-            # Its repeat in another section (Oracle's "Application Questions: <question>") takes the same fix, so the
-            # form never says both (Honeywell, live 2026-11-27: the review fixed one, then held the form for the other).
-            taken = [(self.fixes[o], o in self.trials) for o in repeats.get(q.name, ()) if o in self.fixes]
-            if taken and q.name not in self.fixes and not kept(q, taken[0][0]):
-                changed |= self._take(q, taken[0][0], trial=taken[0][1])
-        if changed:
-            self.answers = self._answers
-        return changed
-
-    def _take(self, q: Question, answer: object, trial: bool) -> bool:
-        """Fill the fix `answer` for `q` (see fix); with `trial`, kept only if the next review passes it (unfix)."""
-        for draft in [d for d in self.drafted if d.question.name == q.name]:
-            self._bank.drop_draft(self.wording(q))  # the model's draft only: the student's own answer stays (W11)
-            self.drafted.remove(draft)
-        self.fixed.append((one_line(q.label), as_text(self._answers.get(q.name)), as_text(answer)))
-        if trial:
-            self.trials[q.name] = self._answers.get(q.name)
-        self.fixes[q.name] = answer
-        return True
-
-    def unfix(self, problems: Sequence[str]) -> bool:
-        """Undo each trial fix over a profile answer (`fix`) the second review still flags in `problems`: the
-        plan's answer is filled again, and the review's problem stays for Lisul. True if any was undone."""
-        flagged = {q.name for q in self.questions if q.name in self.trials and _flagged(q, problems)}
-        repeats = _repeats(self.questions)
-        undone = [q for q in self.questions if q.name in self.trials
-                  and (q.name in flagged or flagged & repeats.get(q.name, set()))]  # a repeat with its question
-        for q in undone:
-            self.fixes.pop(q.name)
-            self.fixed = [f for f in self.fixed if f[0] != one_line(q.label)]
-            self._answers[q.name] = self.trials.pop(q.name)
-        self.trials.clear()  # the rest passed the second review: kept
-        if undone:
-            self.answers = self._answers
-        return bool(undone)
-
     def listed(self) -> list[dict]:
         """Each answer the form is filled with, in form order, as the student page's "What we filled" lists it:
         {question, answer, from (PROFILE, SAVED or WRITTEN), kind, topic}. Never a secret (a job-site password Apply
@@ -1145,7 +970,7 @@ class _Planned:
             if not answer.strip() or SECRET.search(q.label) or SECRET.search(q.name):
                 continue
             yours = q.name in self.lisuls or q.name in own or q.name in self.found or q.label.strip() in self._answered
-            source = SAVED if q.name in self.lisuls else WRITTEN if q.name in self.fixes else SAVED if yours \
+            source = SAVED if q.name in self.lisuls or yours \
                 else WRITTEN if q.name in written or q.name in banked else PROFILE
             rows.append({"question": one_line(q.label), "answer": answer, "from": source, "kind": q.kind, "topic": topic(q)})
         return rows

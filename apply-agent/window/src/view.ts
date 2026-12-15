@@ -373,16 +373,6 @@ export function clip(text: string, max = 220): { text: string; cut: boolean } {
   return { text: `${text.slice(0, at > max / 2 ? at : max).trimEnd()}…`, cut: true };
 }
 
-// What the Pre-submit review changed after checking, as the card says it: a heading and a line each.
-export function changes(s: Shown): { heading: string; lines: string[] } | null {
-  const fixed = s.fixed ?? [];
-  if (!fixed.length) return null;
-  return {
-    heading: `We changed ${plural(fixed.length, "answer")} after checking`,
-    lines: fixed.map((f) => `${f.question}: ${f.was || "blank"} → ${f.now}`),
-  };
-}
-
 // Each answer verifying says needs the student, in plain words: its question, then why. Apply's own names for itself
 // and its checks (words.ts' DEVELOPER) are said as WorkIt's.
 const checkWords = (why: string) =>

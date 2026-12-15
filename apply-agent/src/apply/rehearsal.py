@@ -1304,9 +1304,8 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
                  where=result.where, history=list(history), blocked=bot_signals.BLOCKED in result.bot_signals,  # Open in my Chrome, on his press
                  planned=_planned(rehearsed.left_behind),
                  written=rehearsed.form.shown() if rehearsed.form else [],
-                 # What the student page's held card lists: each answer filled, and each the Pre-submit review changed.
-                 answers=list(result.listed),
-                 fixed=[{"question": q, "was": was, "now": now} for q, was, now in result.fixed])
+                 # What the student page's held card lists: each answer filled.
+                 answers=list(result.listed))
     _noted(url, site, adapters, posting, rehearsed.outcome, rehearsed)
     return rehearsed
 
@@ -1337,7 +1336,7 @@ def _save_record(rehearsed: Rehearsed, result: Result, filled: Filled, adapters:
         saved = Record(rehearsed.posting, result.status, _record_reason(rehearsed), filled, adapters.clock.now().date(),
                        result.essay, result.drafted, result.named_facts,
                        result.verification.as_json() if result.verification else None, rehearsed.history,
-                       usage=rehearsed.usage or None, briefs=result.briefs, fixed=result.fixed)
+                       usage=rehearsed.usage or None, briefs=result.briefs)
         rehearsed.record, rehearsed.saved = adapters.records.save(saved), saved
         for summary in shown:
             summary.record, summary.saved = rehearsed.record, saved

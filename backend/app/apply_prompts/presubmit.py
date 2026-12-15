@@ -161,6 +161,9 @@ def replan(data: Replanned) -> Built:
 
 # Apply's review runs on Haiku (the small chain) and is said as the applicant (worker.py); its fix runs on
 # Sonnet (the large chain), said as the applicant too, and its replan runs on Sonnet and is not.
+# The app no longer asks presubmit.fix (KAN-774, 2026-12-15): the review runs once, and what it finds is the
+# student's. The kind stays while app copies from before that can still send it: refused, it would stop their
+# review with an error they don't catch. The review's `fixes` stay in its answer for the same copies.
 KINDS = (
     Kind("presubmit.review", 1, Reviewed, "small", review),
     Kind("presubmit.fix", 1, Fixed, "large", fix),
