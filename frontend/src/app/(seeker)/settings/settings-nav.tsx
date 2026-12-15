@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 
 import { ListMagnifyingGlassIcon } from "@phosphor-icons/react/ssr";
 
+import { LightningRoundedIcon } from "@/components/custom-icons";
 import { BellIcon, IntegrationsIcon, LockIcon, UserIcon } from "@/components/icons";
 import { SideNav } from "@/components/side-nav";
 
@@ -15,6 +16,8 @@ export const SECTIONS = [
   { key: "notifications", label: "Notifications", Icon: BellIcon },
   { key: "integrations", label: "Integrations", Icon: IntegrationsIcon },
   { key: "preferences", label: "Job Preferences", Icon: ListMagnifyingGlassIcon },
+  // KAN-1075: what WorkIt Auto Apply writes, with the sidebar's Auto Apply bolt.
+  { key: "auto-apply", label: "Auto Apply", Icon: LightningRoundedIcon },
 ] as const satisfies readonly {
   key: string;
   label: string;
