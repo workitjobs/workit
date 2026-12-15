@@ -325,7 +325,8 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
 
 def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
     """Fault: Settings loads a page of its own over the window, with its own Back; a control there shows a value other
-    than the one kept, or saves another; or one press of Remove removes."""
+    than the one kept, or saves another; Write optional cover letters keeps a change WorkIt refused; or one press of
+    Remove removes."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -339,6 +340,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         "review_report": {"parts": ["Your words"]}, "send_report": {"said": said},
         "set_workers": {"workers": 4}, "set_safety_level": {"error": "That level couldn't be kept."},
         "set_best_model": {"best": False}, "sign_out": {"error": "A run is going: close its forms first."},
+        "cover_letters": {"on": True}, "set_cover_letters": {"error": "WorkIt couldn't save that setting."},
     }
     with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         bridge = Bridge(board, WorkIt(workit.LIVE))
@@ -373,6 +375,12 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.select_option("#safety", "full_auto")
         page.wait_for_selector("text=That level couldn't be kept.", timeout=5000)
         assert page.input_value("#safety") == "balanced"
+        # Write optional cover letters shows WorkIt's choice (KAN-1075); one WorkIt refused goes back and says so.
+        page.wait_for_selector("#cover-letters:enabled", timeout=5000)
+        assert page.is_checked("#cover-letters")
+        page.click("#cover-letters")
+        page.wait_for_selector("text=WorkIt couldn't save that setting.", timeout=5000)
+        assert page.is_checked("#cover-letters")
         # One that fails late takes back only itself.
         page.evaluate("""() => { const bridge = window.__bridge; window.__bridge = (name, args) => name !== 'set_workers'
             ? bridge(name, args) : new Promise(done => setTimeout(() => done({error: 'Full disk.'}), 300)); }""")
@@ -425,9 +433,10 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.click("nav >> text=Tracker")
         page.wait_for_selector("h1:text-is('Settings')", state="detached", timeout=5000)
         browser.close()
-    changes = [c for c in calls if c[0] in ("set_workers", "set_safety_level", "set_best_model", "open_legal",
-                                            "remove_data", "sign_out", "review_report", "send_report")]
-    assert changes == [["set_workers", 4], ["set_safety_level", "full_auto"], ["set_best_model", False],
+    changes = [c for c in calls if c[0] in ("set_workers", "set_safety_level", "set_cover_letters", "set_best_model",
+                                            "open_legal", "remove_data", "sign_out", "review_report", "send_report")]
+    assert changes == [["set_workers", 4], ["set_safety_level", "full_auto"], ["set_cover_letters", False],
+                       ["set_best_model", False],
                        ["set_best_model", True], ["set_best_model", False],
                        ["open_legal", "notices"], ["sign_out"],
                        ["review_report", "app", "The window froze.", False, "", True],

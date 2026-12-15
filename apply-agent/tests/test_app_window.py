@@ -1460,6 +1460,32 @@ def test_the_bell_reads_and_marks_notifications_as_the_websites_bell(board, monk
     assert "error" in bridge.notifications()
 
 
+def test_settings_reads_and_saves_optional_cover_letters_on_workit(board, monkeypatch):
+    """KAN-1075: Settings' Write optional cover letters is the website's Optional Cover Letters, kept on WorkIt. Fault:
+    it reads or saves anywhere but the profile's GET and PATCH, sends what isn't a yes or no, or a WorkIt that doesn't
+    answer breaks Settings instead of saying so on the row."""
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "applicant_id", lambda: "a-1")
+    kept = {"full_name": "Sam", "optional_cover_letters": False}
+    calls = []
+
+    def call(method, path, body=None, timeout=None):
+        calls.append((method, path, body))
+        kept.update(body or {})
+        return dict(kept)
+
+    monkeypatch.setattr(client, "call", call)
+    bridge = Bridge(board, client)
+    assert bridge.cover_letters() == {"on": False}
+    assert bridge.set_cover_letters(True) == {"on": True} and bridge.cover_letters() == {"on": True}
+    assert "error" in bridge.set_cover_letters("yes")
+    assert calls == [("GET", "/applicants/a-1/profile", None),
+                     ("PATCH", "/applicants/a-1/profile", {"optional_cover_letters": True}),
+                     ("GET", "/applicants/a-1/profile", None)]
+    monkeypatch.setattr(client, "call", lambda *a, **k: (_ for _ in ()).throw(workit.WorkItError("down", 500)))
+    assert "error" in bridge.cover_letters() and "error" in bridge.set_cover_letters(False)
+
+
 def test_save_job_saves_and_unsaves_on_workit_and_says_a_refusal_in_plain_words(board, monkeypatch):
     """Fault: Find jobs' bookmark calls another route than the website's (POST and DELETE /jobs/{id}/saved), sends a
     job id that isn't one into the path, or hands the page WorkIt's raw error."""

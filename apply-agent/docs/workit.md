@@ -412,7 +412,10 @@ page": WorkIt's answer, "WorkIt", is the extension's alone (decided
 over Apply's `always`: the student's Optional Cover Letters switch in WorkIt's Settings
 sends `always` when on and `only_when_required` when off, the default
 (KAN-1075), since one optional letter used most of a day's Usage cap
-(KAN-774). The default resume and the transcript are read then too
+(KAN-774). The window's Settings shows the same switch, Write optional
+cover letters, and reads and saves it on WorkIt (`GET` and `PATCH
+/applicants/{id}/profile`, `optional_cover_letters`), so the next Start
+uses it. The default resume and the transcript are read then too
 (`WorkIt.profile_file`) and kept in `home.HOME / "files"`, by their names
 alone, for a form's upload. A Start WorkIt doesn't answer says so and
 changes nothing. What the student answers in Needs you goes back

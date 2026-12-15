@@ -5463,9 +5463,12 @@ not it scrolls.
   WorkIt's"). **Off by default because of cost** (KAN-774): one optional
   letter used 60,112 of a form's 86,742 tokens, three quarters of a day's
   80,000-token Usage cap, so the row's line says a letter uses a large
-  part of today's AI, the window's own words for the cap. The Chrome
-  extension does not read it: its written answers come from the student's
-  own Claude, which spends no Usage.
+  part of today's AI, the window's own words for the cap. **The app's own
+  Settings has the same switch**, "Write optional cover letters", under
+  Applying, which reads and saves this field through the same profile
+  routes (`apply-agent/docs/apply-window.md`), so the two always show one
+  choice. The Chrome extension does not read it: its written answers come
+  from the student's own Claude, which spends no Usage.
 
 The company side's `/company/settings` is still a placeholder.
 

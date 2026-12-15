@@ -1404,8 +1404,11 @@ read and mark rows read.
   `e8880abfc9d1`), with the same `default=False` and `server_default` pair
   as `job_alerts_enabled` above. The student sets it with Settings' Optional
   Cover Letters, through the profile PATCH.
-- **Only `GET /apply-app/profile` reads it**, as the Fill engine's
-  `cover_letter` policy: `always` when on, `only_when_required` when off.
+- **Two Settings show it, one value**: the website's (Optional Cover
+  Letters) and WorkIt Auto Apply's window (Write optional cover letters),
+  both through the profile's GET and PATCH. **It reaches the Fill engine
+  only through `GET /apply-app/profile`**, as the `cover_letter` policy:
+  `always` when on, `only_when_required` when off.
   It goes over every other source, `fill_policies` included, so a policy
   an import from Apply wrote never decides it. The extension's
   `engine_policies` port does not read it.
