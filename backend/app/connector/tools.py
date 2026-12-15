@@ -1,6 +1,6 @@
 """
 The connector's tools and its prompt (KAN-377), the student's Claude's
-whole view of WorkIt (auto-apply/architecture.md, 14.6):
+whole view of WorkIt (backend/CLAUDE.md, "The connector"):
 
 - `get_next_application` (read-only): the oldest open application with a
   question still unanswered: only its job posting, its unanswered
@@ -56,7 +56,7 @@ whole view of WorkIt (auto-apply/architecture.md, 14.6):
   description says what the tool does, never how Claude should behave
   (Anthropic's connector review refuses that).
 
-Each tool is layer 3 (architecture.md, 5): it finds the student from the
+Each tool is layer 3 (backend/CLAUDE.md, "Auto apply"): it finds the student from the
 connector token, calls one layer-2 step in app/auto_apply/pipeline.py, and
 names nothing but ids and plain data. WorkIt calls no model here.
 
@@ -340,8 +340,8 @@ def register(server: MCPServer) -> None:
             "Saves answers to one WorkIt job application's written questions, all or none, and fills "
             "them into the application's open tab in the student's browser. Refuses an answer to a "
             "question the application doesn't have, an empty one, or one that fails WorkIt's checks (over the question's "
-            "max_length among them), with every reason. A written answer is saved with its plan and the claims "
-            "its check listed as unsupported, and refused without them, while it still holds a listed claim, "
+            "max_length among them), with every reason. A written answer is saved with its plan, needs the claims "
+            "its check listed as unsupported, and is refused without them, while it still holds a listed claim, "
             "or when its plan fails WorkIt's checks (a quote not word for word in the sources, a required slot "
             "with no quote, a story another answer leads with)."
         ),

@@ -20,7 +20,7 @@ from apply.records import InMemoryRecords, Record
 if TYPE_CHECKING:
     from apply.gmail import MailedCode
     from apply.repair import RepairRequests
-    from apply.tracker import AnswerRow, EmployerAccount, Row
+    from apply.tracker import EmployerAccount, Row
 
 
 class Feed(Protocol):
@@ -73,15 +73,11 @@ class Tracker(Protocol):
 
     def add_employer_account(self, account: "EmployerAccount") -> None: ...
 
+    def put_employer_account(self, account: "EmployerAccount") -> None:
+        """List `account` in place of the one at its site (Settings' Add, or a changed email), else add it."""
+        ...
+
     def employer_accounts(self) -> list["EmployerAccount"]: ...
-
-    def add_answer(self, row: "AnswerRow") -> None:
-        """List an Answer bank entry in the Answers tab."""
-        ...
-
-    def answers(self) -> list["AnswerRow"]:
-        """The Answers tab's rows, as Lisul left them."""
-        ...
 
 
 class JobSite(Protocol):
@@ -121,8 +117,9 @@ class Claude(Protocol):
 
     def ask_kind(self, kind: str, data: dict) -> dict:
         """The structured answer to one of WorkIt's kinds ("writing.check"): WorkIt builds its prompt
-        from `data` (D5, KAN-723; backend/app/apply_prompts/). Only `ask_model: workit` runs one; any
-        other adapter raises SetupError (NEEDS_WORKIT). Raises UsageLimitHit at WorkIt's Usage cap."""
+        from `data` (D5, KAN-723; backend/app/apply_prompts/). `ask_model: workit` runs one, and so does
+        `claude`, with the prompt from WorkIt's prompt route (POST /apply-app/prompt); Groq and Gemini
+        raise SetupError (NEEDS_WORKIT). Raises UsageLimitHit at WorkIt's Usage cap."""
         ...
 
     def drive(self, *, page: Page, model: str, system: str, prompt: str, schema: dict, files: list[Path],
@@ -170,7 +167,8 @@ class Mailbox(Protocol):
 
 
 class Keychain(Protocol):
-    """Lisul's keychain (macOS Keychain, Windows Credential Manager): one Employer account password per site."""
+    """Where Lisul's secrets are kept, one per site: live, the secrets file (keychain.Secrets), whose key is in the
+    system's keychain (macOS Keychain, Windows Credential Manager)."""
 
     def password(self, site: str) -> str | None: ...
 
@@ -180,6 +178,17 @@ class Keychain(Protocol):
 
     def forget(self, site: str) -> None:
         """Remove the site's password, if it has one."""
+        ...
+
+    def failed(self, site: str) -> bool:
+        """Whether a sign-in at `site` failed with its saved password. Saving a new password for it (save) clears
+        this, and so does forget: no Application tries a failed password again (accounts.Accounts.password)."""
+        ...
+
+    def mark_failed(self, site: str, tried: str | None = None) -> None:
+        """Note that the site refused `tried`, its saved password when the sign-in read it, else whatever is saved.
+        A password saved since (Settings' Change while that sign-in was on its way) is never marked: the verdict
+        was on the one before (round 7 of KAN-1005's review)."""
         ...
 
     def sites(self) -> list[str]:
@@ -204,6 +213,11 @@ class UsageReading:
     weekly_resets_at: datetime | None = None
     limited: bool = False
     resets_at: datetime | None = None
+    # The limit is WorkIt's Usage cap alone: a rehearsal goes on at it, without AI (rehearsal._after_the_limit).
+    capped: bool = False
+    # The Answer bank's version on WorkIt, from the same `GET /apply-app/usage` (W11); None when this reading didn't
+    # ask WorkIt (a Developer checkout off the Model route, or WorkIt not answering): the bank then asks itself.
+    bank_version: int | None = None
 
 
 def lean(claude) -> bool:
@@ -213,8 +227,9 @@ def lean(claude) -> bool:
     return getattr(claude, "lean", False) is True
 
 
-# A kind's prompt is on WorkIt's server (D5), so only ask_model: workit can run it. ask_model: claude
-# can again once the developer prompt route is built (urgent: ../docs/developer_apply_agent_testing_framework.md).
+# A kind's prompt is on WorkIt's server (D5), so Groq and Gemini directly can't run it. ask_model: workit
+# can, and so can claude, which fetches it from WorkIt's prompt route, for WorkIt's developers only
+# (../docs/developer_apply_agent_testing_framework.md).
 NEEDS_WORKIT = ("{kind}'s prompt is on WorkIt's server: set ask_model: workit in policies.yaml "
                 "(a developer's own API with APPLY_WORKIT_API), and sign in with uv run apply login")
 
@@ -257,7 +272,9 @@ class Notifier(Protocol):
 class Clock(Protocol):
     def now(self) -> datetime: ...
 
-    def sleep_until(self, when: datetime) -> None: ...
+    def sleep_until(self, when: datetime, ended: Callable[[], bool] | None = None) -> None:
+        """Sleep until `when`, or till `ended()` says nothing waits for it any more."""
+        ...
 
 
 def _developer(module: str):
@@ -289,7 +306,9 @@ class Adapters:
     board: Board = field(default_factory=NoBoard)  # the dashboard's tile per Worker
     # What went wrong, for a Repair; the Student build passes its own (apply.student.NoRepairs).
     repairs: "RepairRequests" = field(default_factory=lambda: _developer("repair").RepairRequests())
-    answer_bank: AnswerBank = field(default_factory=AnswerBank)  # live: answer-bank.yaml beside the profile
+    answer_bank: AnswerBank = field(default_factory=AnswerBank)  # live: the student's bank on WorkIt, read into memory
+    # WorkIt's job id of each link the run got from the student's Auto Apply queue (Posting.job_id).
+    jobs: dict[str, str] = field(default_factory=dict)
     # Sites Lisul signed the Worker profiles in to by hand (apply sign-in): their sign-in walls are no Handoff.
     signed_in: frozenset[str] = frozenset()
     # The student's tailored resume for a Posting (KAN-547), given to its form in place of the profile's resume.

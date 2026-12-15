@@ -106,24 +106,50 @@ async def update_sources(
     """
     if not postings:
         return
-    inline_versions = inline_versions or {}
-    rows = [
-        {
-            "schedule_id": schedule_id,
-            "apply_url": url,
-            "external_id": eid,
-            "description_version": inline_versions.get(url),
-            "description_fetched_at": func.now() if url in inline_versions else None,
-        }
-        for url, eid in postings
-    ]
-    stmt = insert(_sources).values(rows)
-    newer = stmt.excluded.description_version > func.coalesce(
-        _sources.c.description_version, -1
-    )
-    stmt = stmt.on_conflict_do_update(
-        index_elements=[_sources.c.schedule_id, _sources.c.apply_url],
-        set_={
+    await bulk_update_sources(conn, [(schedule_id, postings, inline_versions)])
+
+
+async def bulk_update_sources(
+    conn: AsyncConnection,
+    boards: list[tuple],
+) -> None:
+    """Upsert job_sources for many boards in one statement.
+
+    *boards* is a list of ``(schedule_id, postings, inline_versions)`` tuples,
+    one per board, or ``(schedule_id, postings, inline_versions, kept)``.
+    Each board's postings are ``(apply_url, external_id)`` pairs.  ``kept``
+    maps the apply URL of each posting the shortlist may keep to its stored
+    form (``job_sources.posting``, KAN-1066): given, every listed posting's
+    ``posting`` is set, NULL for one not kept; left out, ``posting`` is not
+    touched.  Flattens all boards into one INSERT ... ON CONFLICT.
+    """
+    rows: list[dict] = []
+    with_postings = any(len(board) > 3 for board in boards)
+    for schedule_id, postings, inline_versions, *rest in boards:
+        iv = inline_versions or {}
+        kept = (rest[0] if rest else None) or {}
+        for url, eid in postings:
+            row = {
+                "schedule_id": schedule_id,
+                "apply_url": url,
+                "external_id": eid,
+                "description_version": iv.get(url),
+                "description_fetched_at": func.now() if url in iv else None,
+            }
+            if with_postings:
+                row["posting"] = kept.get(url)
+            rows.append(row)
+    if not rows:
+        return
+    # 8 bind parameters per row; asyncpg caps at 32,767.
+    _SOURCES_BATCH = 3500
+    for start in range(0, len(rows), _SOURCES_BATCH):
+        chunk = rows[start : start + _SOURCES_BATCH]
+        stmt = insert(_sources).values(chunk)
+        newer = stmt.excluded.description_version > func.coalesce(
+            _sources.c.description_version, -1
+        )
+        set_ = {
             "description_version": case(
                 (newer, stmt.excluded.description_version),
                 else_=_sources.c.description_version,
@@ -138,9 +164,42 @@ async def update_sources(
             "external_id": func.coalesce(
                 stmt.excluded.external_id, _sources.c.external_id
             ),
-        },
+        }
+        if with_postings:
+            set_["posting"] = stmt.excluded.posting
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[_sources.c.schedule_id, _sources.c.apply_url],
+            set_=set_,
+        )
+        await conn.execute(stmt)
+
+
+async def touch_unchanged_sources(
+    conn: AsyncConnection, schedule_ids: list[uuid.UUID]
+) -> None:
+    """Bump last_seen_at for the sources an unchanged board still lists.
+
+    Unchanged boards skip update_sources, but their jobs are still listed.
+    Without this touch, last_seen_at freezes while advance_reads advances
+    prior_read_at, and after two unchanged reads the closure detection
+    falsely closes every job on those boards.
+
+    Only the postings its last read listed (``last_seen_at`` at or after its
+    ``last_read_at``; advance_reads moves that later in the same batch): the
+    board is unchanged since that read. Touching every row the board ever
+    listed kept a job it dropped open for as long as the board then stayed
+    unchanged, since each touch made it look listed again (KAN-1066)."""
+    if not schedule_ids:
+        return
+    await conn.execute(
+        text(
+            "UPDATE job_sources js SET last_seen_at = GREATEST(js.last_seen_at, now())"
+            " FROM scraper_schedules ss"
+            " WHERE js.schedule_id = ss.id AND js.schedule_id = ANY(:sids)"
+            " AND (ss.last_read_at IS NULL OR js.last_seen_at >= ss.last_read_at)"
+        ),
+        {"sids": schedule_ids},
     )
-    await conn.execute(stmt)
 
 
 async def detect_and_close(conn: AsyncConnection) -> int:
@@ -155,7 +214,7 @@ async def detect_and_close(conn: AsyncConnection) -> int:
             _DETECT_AND_CLOSE_SQL,
             {"floor": MASS_CLOSE_FLOOR, "share": MASS_CLOSE_SHARE},
         )
-    ).first()
+    ).one()
 
     closing, total, closed, allowed = row.closing, row.total, row.closed, row.allowed
 

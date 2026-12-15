@@ -139,6 +139,24 @@ jibe/careers.garmin.com,garmin.com,Garmin,
 jibe/spa.jibeapply.com,spa.com,Systems Planning and Analysis (SPA),"Its board is on Jibe's own host; spa.com refuses scripts (403), a browser shows Systems Planning & Analysis, and Brandfetch draws its logo (2026-11-09)"
 successfactors/careers.consumersenergy.com,cmsenergy.com,CMS Energy,"Its careers site is its subsidiary Consumers Energy's; cmsenergy.com refuses scripts, a browser shows CMS Energy Corporation, and Brandfetch draws its logo (2026-11-09)"
 workday/simon.wd1/simon,simon.com,Simon Property Group,"simon.com refuses scripts and browsers; investors.simon.com shows Simon Property Group, and Brandfetch draws its logo (2026-11-09)"
+greenhouse/xai,x.ai,xAI,"Its board is now named SpaceXSI; x.ai refuses scripts (403), and a browser shows SpaceXSI's careers page, the former xAI (2026-11-16)"
+ashby/axiommath,axiommath.ai,Axiom Math,"Its board's own website; axiommath.ai links its Ashby board (2026-11-16)"
+workday/sonos.wd1/sonos,sonos.com,Sonos,
+workday/zillow.wd5/zillow_group_external,zillow.com,Zillow,"Refuses scripts (403); a browser shows Zillow's home page (2026-11-16)"
+workday/asml.wd3/asmlext1,asml.com,ASML,
+lever/simberobotics,simberobotics.com,Simbe Robotics,"Its home page's title names Simbe (2026-11-16)"
+greenhouse/formlabs,formlabs.com,Formlabs,"Its board's intro links formlabs.com (2026-11-16)"
+ashby/whatnot,whatnot.com,Whatnot,"Its board's own website; whatnot.com refuses scripts (a Cloudflare challenge), and a browser shows Whatnot's marketplace (2026-11-16)"
+workday/cisco.wd5/cisco_careers,cisco.com,Cisco,"Refuses scripts (403); a browser shows Cisco's home page (2026-11-16)"
+greenhouse/databricks,databricks.com,Databricks,
+greenhouse/amperesand,amperesand.io,Amperesand,"amperesand.com does not resolve; amperesand.io's careers page links this board (2026-11-16)"
+greenhouse/rocketlab,rocketlabcorp.com,Rocket Lab,"Its board's logo link; rocketlabcorp.com refuses scripts (a Cloudflare challenge), and a browser shows Rocket Lab (2026-11-16)"
+greenhouse/voyagertechnologiesinc,voyagertechnologies.com,Voyager Technologies,"Board has no logo or links; voyagertechnologies.com is Voyager's home page (2026-11-30)"
+greenhouse/studentprogram,esri.com,Esri,"Board titled Student Program Job Board; its descriptions link mediaspace.esri.com (2026-11-30)"
+greenhouse/lumbermens,lumbermens-inc.com,Lumbermen's,"Board has no links; its homepage reads Lumbermen's Inc., Grand Rapids building materials, as the descriptions do (2026-11-30)"
+greenhouse/ecjobb,cargurus.com,CarGurus,"Board titled CarGurus Early Careers, with no logo or links (2026-11-30)"
+greenhouse/arcboatcompany,arcboats.com,Arc Boat Company,"Board has no links; arcboats.com is behind a Vercel check, and Google's favicon is Arc's mark (2026-11-30)"
+ashby/saronic,saronic.com,Saronic,"Its Ashby board page answers 404 (2026-11-30)"
 successfactors/jobs.paccar.com,paccar.com,Paccar,Wikidata Q1477661 (American company) names it the official website; proposed 2026-11-13
 icims/careers-vhchealth,vhchealth.org,VHC Health,"Wikidata Q30289322 (healthcare organization in Arlington, United States) names it the official website; proposed 2026-11-13"
 workday/nexstar.wd5/nexstar,nexstar.tv,Nexstar,Wikidata Q7020906 (American media company) names it the official website; proposed 2026-11-13
@@ -255,7 +273,6 @@ workday/clorox.wd1/clorox,thecloroxcompany.com,Clorox,Wikidata Q910368 (American
 workday/envista.wd1/envistacareers,envistaco.com,Envista,Wikidata Q106295182 (dental business) names it the official website; proposed 2026-11-14
 workday/printpack.wd1/printpackcareers,printpack.com,Printpack,Wikidata Q48795861 (American packaging company) names it the official website; proposed 2026-11-14
 greenhouse/idmeuniversityrecruiting,id.me,ID.me,Wikidata Q22909112 (American online identity network that allows people to prove their legal identity online) names it the official website; proposed 2026-11-14
-greenhouse/voyagertechnologiesinc,voyagertechnologies.com,Voyager Technologies,Wikidata Q133802652 (American space technology company) names it the official website; proposed 2026-11-14
 icims/careers-amtrustgroup,amtrustfinancial.com,AmTrust Financial,Wikidata Q4738904 (New York City-based multinational property and casualty insurance company) names it the official website; proposed 2026-11-14
 icims/careers-carollo,carollo.com,Carollo Engineers,Wikidata Q5045283 (engineering firm) names it the official website; proposed 2026-11-14
 icims/careers-i3-corps,i3-corps.com,Integration Innovation (i3),"Wikidata Q64141821 (company in Huntsville, United States) names it the official website; proposed 2026-11-14"
@@ -346,7 +363,6 @@ workday/gcu.wd1/gcu,gcu.edu,Grand Canyon University,"Wikidata Q4570025 (private 
 workday/greatamerica.wd12/greatamericacareers,greatamerica.com,GreatAmerica Financial Services,Wikidata Q5598601 (Financial services company) names it the official website; proposed 2026-11-16
 workday/pvh.wd1/pvh_careers,pvh.com,PVH,Wikidata Q1132272 (American clothing company) names it the official website; proposed 2026-11-16
 workday/revvity.wd103/external,revvity.com,Revvity,Wikidata Q120467527 (global life sciences and diagnostics company) names it the official website; proposed 2026-11-16
-workday/sonos.wd1/sonos,sonos.com,Sonos,"Wikidata Q3492619 (American consumer electronics company based in Santa Barbara, California) names it the official website; proposed 2026-11-16"
 workday/vfc.wd5/northface_careers,thenorthface.com,The North Face,Wikidata Q152784 (American company featuring outdoor apparel and sportswear) names it the official website; proposed 2026-11-16
 greenhouse/aevexaerospace,aevex.com,Aevex Aerospace,Wikidata Q111684066 (US research and development organization) names it the official website; proposed 2026-11-16
 greenhouse/bracebridgecapital,bracebridgecapital.com,Bracebridge Capital,Wikidata Q29097716 (Largest female-managed hedge fund globally) names it the official website; proposed 2026-11-16

@@ -1,0 +1,409 @@
+{
+ "file": "07_hard_long.pdf",
+ "layout": "hard_long",
+ "person": {
+  "name": "Aisha Rahman",
+  "email": "aisharahman@example.com",
+  "phone": "(555) 0111-1149",
+  "links": [
+   "github.com/aisharahman"
+  ]
+ },
+ "entries": [
+  {
+   "section": "custom",
+   "title": "Summary",
+   "bullets": [
+    "Computer science student who likes building tools people use every day, looking for a summer 2027 software internship."
+   ]
+  },
+  {
+   "section": "education",
+   "title": "Eastgate College",
+   "location": "Albany, NY",
+   "degree": "B.S.",
+   "field_of_study": "Computer Engineering",
+   "end": "2028-05",
+   "expected": true,
+   "gpa": 3.8,
+   "coursework": [
+    "Econometrics",
+    "Computer Architecture",
+    "Algorithms",
+    "Human-Computer Interaction"
+   ]
+  },
+  {
+   "section": "experience",
+   "title": "iOS Developer Intern",
+   "organization": "Pocketwise",
+   "start": "2025-09",
+   "end": "present",
+   "bullets": [
+    "Shipped a budgeting widget in Swift and SwiftUI used by 20,000 people in its first month",
+    "Fixed memory leaks that caused crashes on older iPhones"
+   ],
+   "location": "Los Angeles, CA"
+  },
+  {
+   "section": "experience",
+   "title": "Data Engineering Intern",
+   "organization": "Bluefin Logistics",
+   "start": "2024-06",
+   "end": "2024-08",
+   "bullets": [
+    "Built Spark jobs that load 40 GB of shipment events into Snowflake each night",
+    "Wrote data quality checks that caught a broken vendor feed within an hour"
+   ],
+   "location": "Miami, FL"
+  },
+  {
+   "section": "experience",
+   "title": "Software Engineering Intern",
+   "organization": "Acme Robotics",
+   "start": "2023-06",
+   "end": "2023-08",
+   "bullets": [
+    "Built a Python service that schedules charging for 40 warehouse robots, cutting idle time by 18%",
+    "Wrote integration tests in pytest for the fleet API, raising coverage from 52% to 81%",
+    "Moved three nightly batch jobs to Docker containers on AWS ECS"
+   ],
+   "location": "Boston, MA"
+  },
+  {
+   "section": "experience",
+   "title": "Data Analyst Intern",
+   "organization": "Lakeside Labs",
+   "start": "2022-06",
+   "end": "2022-08",
+   "bullets": [
+    "Cleaned and joined 2.3 million loan records in SQL to find causes of late payments",
+    "Built a Tableau dashboard that the credit team now reviews every Monday",
+    "Presented churn findings to the VP of Product, leading to a new reminder email"
+   ],
+   "location": "Chicago, IL"
+  },
+  {
+   "section": "experience",
+   "title": "Frontend Developer Intern",
+   "organization": "Brightline Health",
+   "start": "2021-06",
+   "end": "2021-08",
+   "bullets": [
+    "Rebuilt the patient intake form in React and TypeScript, reducing drop-off by 12%",
+    "Added accessibility checks to CI and fixed 60 WCAG issues across 14 pages",
+    "Worked with two designers in Figma to ship a new appointment calendar"
+   ],
+   "location": "New York, NY"
+  },
+  {
+   "section": "experience",
+   "title": "Research Assistant",
+   "organization": "Riverside Vision Lab",
+   "start": "2020-06",
+   "end": "2020-08",
+   "bullets": [
+    "Trained PyTorch models to segment crop rows in drone images with 0.87 mean IoU",
+    "Labeled 4,000 images and wrote a script that checks labels for overlaps",
+    "Co-wrote a workshop paper on low-cost field imaging"
+   ]
+  },
+  {
+   "section": "experience",
+   "title": "Teaching Assistant",
+   "organization": "Department of Computer Science",
+   "start": "2019-06",
+   "end": "2019-08",
+   "bullets": [
+    "Led two weekly lab sections of 30 students for Introduction to Programming in Java",
+    "Held office hours and graded assignments with a rubric shared by six TAs"
+   ]
+  },
+  {
+   "section": "experience",
+   "title": "Backend Engineer Intern",
+   "organization": "Quillstack",
+   "start": "2018-06",
+   "end": "2018-08",
+   "bullets": [
+    "Designed a GraphQL endpoint for invoice search that serves 3,000 requests a minute",
+    "Cut p95 latency from 900 ms to 240 ms by adding Redis caching to account lookups",
+    "Reviewed pull requests and wrote the runbook for the billing on-call rotation"
+   ],
+   "location": "San Francisco, CA"
+  },
+  {
+   "section": "experience",
+   "title": "IT Support Technician",
+   "organization": "Campus Technology Services",
+   "start": "2017-06",
+   "end": "2017-08",
+   "bullets": [
+    "Resolved about 25 hardware and network tickets a week for students and staff",
+    "Imaged and deployed 150 laptops for the fall semester",
+    "Wrote a how-to guide for the campus VPN that cut related tickets by a third"
+   ],
+   "location": "Riverside, CA"
+  },
+  {
+   "section": "experience",
+   "title": "Machine Learning Intern",
+   "organization": "Northwind Analytics",
+   "start": "2016-06",
+   "end": "2016-08",
+   "bullets": [
+    "Built a demand forecasting model in scikit-learn that beat the old baseline by 9% MAPE",
+    "Set up Airflow jobs to retrain the model weekly on fresh sales data",
+    "Wrote a feature store notebook used by four other analysts"
+   ],
+   "location": "Seattle, WA"
+  },
+  {
+   "section": "experience",
+   "title": "Product Design Intern",
+   "organization": "Fernway",
+   "start": "2015-06",
+   "end": "2015-08",
+   "bullets": [
+    "Ran 12 user interviews and turned findings into three journey maps",
+    "Designed and tested a new onboarding flow in Figma that raised activation by 7%",
+    "Kept the component library in sync with engineering each sprint"
+   ],
+   "location": "Remote"
+  },
+  {
+   "section": "experience",
+   "title": "Financial Analyst Intern",
+   "organization": "Granite Peak Capital",
+   "start": "2014-06",
+   "end": "2014-08",
+   "bullets": [
+    "Built a three-statement model in Excel for a $40M acquisition target",
+    "Prepared weekly market summaries for the investment committee",
+    "Checked comparable company data in a database of 300 firms"
+   ],
+   "location": "Denver, CO"
+  },
+  {
+   "section": "experience",
+   "title": "Mechanical Engineering Co-op",
+   "organization": "Torrent Pumps",
+   "start": "2013-06",
+   "end": "2013-08",
+   "bullets": [
+    "Redesigned a pump housing in SolidWorks, cutting its weight by 14%",
+    "Ran tolerance stack-ups and wrote test plans for two new impellers",
+    "Worked with the machine shop to reduce scrap on one part from 6% to 2%"
+   ],
+   "location": "Milwaukee, WI"
+  },
+  {
+   "section": "experience",
+   "title": "Sales Associate",
+   "organization": "Target",
+   "start": "2012-06",
+   "end": "2012-08",
+   "bullets": [
+    "Helped about 80 customers a shift and kept the electronics section stocked",
+    "Trained four new associates on the register and returns process"
+   ],
+   "location": "Austin, TX"
+  },
+  {
+   "section": "experience",
+   "title": "Full Stack Developer Intern",
+   "organization": "Orchard Learning",
+   "start": "2011-06",
+   "end": "2011-08",
+   "bullets": [
+    "Built a Django and PostgreSQL feature that lets teachers share lesson plans",
+    "Wrote Jest tests for the React gradebook and fixed 23 bugs before launch",
+    "Automated deploys to Heroku with GitHub Actions"
+   ],
+   "location": "Atlanta, GA"
+  },
+  {
+   "section": "experience",
+   "title": "Undergraduate Researcher",
+   "organization": "Systems and Networks Lab",
+   "start": "2010-06",
+   "end": "2010-08",
+   "bullets": [
+    "Measured tail latency of three key-value stores under mixed workloads",
+    "Wrote a Go load generator that replays production traces at 50,000 operations per second"
+   ],
+   "location": "Albany, NY"
+  },
+  {
+   "section": "experience",
+   "title": "Peer Tutor",
+   "organization": "Academic Success Center",
+   "start": "2009-06",
+   "end": "2009-08",
+   "bullets": [
+    "Tutored 15 students a week in calculus, statistics and introductory economics",
+    "Created practice sets that the center now gives every new tutor"
+   ]
+  },
+  {
+   "section": "experience",
+   "title": "Cloud Infrastructure Intern",
+   "organization": "Stratus Bank",
+   "start": "2008-06",
+   "end": "2008-08",
+   "bullets": [
+    "Wrote Terraform modules for 30 internal services on Azure",
+    "Cut monthly cloud spend by $11,000 by right-sizing idle virtual machines"
+   ],
+   "location": "Charlotte, NC"
+  },
+  {
+   "section": "projects",
+   "title": "Sentiment Tracker",
+   "tools": [
+    "Python",
+    "pandas",
+    "scikit-learn"
+   ],
+   "bullets": [
+    "Classified 50,000 product reviews by sentiment with 91% accuracy",
+    "Charted weekly sentiment for five brands in a small Flask dashboard"
+   ],
+   "organization": "Course Project"
+  },
+  {
+   "section": "projects",
+   "title": "Portfolio Optimizer",
+   "tools": [
+    "Python",
+    "NumPy"
+   ],
+   "bullets": [
+    "Built a mean-variance optimizer that rebalances a 20-stock portfolio monthly",
+    "Back-tested the strategy over ten years of daily prices"
+   ],
+   "end": "2024",
+   "organization": "Course Project"
+  },
+  {
+   "section": "leadership",
+   "title": "President",
+   "organization": "Women in Computing",
+   "start": "2023-09",
+   "end": "2024-05",
+   "bullets": [
+    "Grew membership from 40 to 110 and organized a hackathon for 200 students",
+    "Ran weekly interview prep sessions with alumni from four companies"
+   ]
+  },
+  {
+   "section": "leadership",
+   "title": "Treasurer",
+   "organization": "Robotics Club",
+   "start": "2023-09",
+   "end": "2024-05",
+   "bullets": [
+    "Managed a $12,000 annual budget and wrote two successful grant requests"
+   ]
+  },
+  {
+   "section": "leadership",
+   "title": "Resident Assistant",
+   "organization": "Office of Residential Life",
+   "start": "2023-09",
+   "end": "2024-05",
+   "bullets": [
+    "Supported 45 first-year students on a residence hall floor",
+    "Planned monthly events on study skills and wellness"
+   ]
+  },
+  {
+   "section": "leadership",
+   "title": "Volunteer Coordinator",
+   "organization": "Harbor Food Pantry",
+   "start": "2023-09",
+   "end": "2024-05",
+   "bullets": [
+    "Scheduled 60 volunteers a month and set up a sign-up sheet that cut no-shows in half"
+   ]
+  },
+  {
+   "section": "leadership",
+   "title": "Captain",
+   "organization": "Club Soccer",
+   "start": "2023-09",
+   "end": "2024-05",
+   "bullets": [
+    "Led practices for 25 players and organized travel to six away games"
+   ]
+  },
+  {
+   "section": "leadership",
+   "title": "Mentor",
+   "organization": "First-Gen Scholars Program",
+   "start": "2023-09",
+   "end": "2024-05",
+   "bullets": [
+    "Met weekly with three first-year students to plan courses and internships"
+   ]
+  },
+  {
+   "section": "awards",
+   "title": "Undergraduate Research Award",
+   "organization": "College of Engineering",
+   "date": "2024"
+  },
+  {
+   "section": "awards",
+   "title": "Dean's List",
+   "organization": "Eastgate College",
+   "date": "2025-05"
+  },
+  {
+   "section": "awards",
+   "title": "Merit Scholarship",
+   "date": "2023",
+   "organization": "Eastgate College"
+  },
+  {
+   "section": "awards",
+   "title": "First Place, Spring Hackathon",
+   "date": "2023",
+   "organization": "Hack Riverside"
+  },
+  {
+   "section": "awards",
+   "title": "National Merit Finalist",
+   "date": "2023"
+  },
+  {
+   "section": "awards",
+   "title": "Best Design Award",
+   "date": "2023",
+   "organization": "Product Design Society"
+  },
+  {
+   "section": "custom",
+   "title": "Languages",
+   "bullets": [
+    "English (native)",
+    "Spanish (fluent)"
+   ]
+  }
+ ],
+ "skills": [
+  "Swift",
+  "Python",
+  "Kotlin",
+  "Flask",
+  "Node.js",
+  "PyTorch",
+  "PostgreSQL",
+  "Excel",
+  "Spark",
+  "Snowflake",
+  "pandas",
+  "scikit-learn",
+  "NumPy"
+ ]
+}

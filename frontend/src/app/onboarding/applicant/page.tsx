@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 
 import { getSavedFilters } from "@/app/(seeker)/jobs/listings";
+import { FINISH_SETUP_PATH, needsAccountSetup } from "@/lib/account-setup";
 import { getAutofillAnswers } from "@/lib/autofill-answers-actions";
 import { claudeConnectorLink } from "@/lib/claude-connector";
 import { getProfile } from "@/lib/profile-actions";
@@ -18,30 +19,31 @@ export const metadata: Metadata = {
 };
 
 /**
- * /onboarding/applicant — where sign-in sends a seeker until they finish it.
- * Its second step reads a resume and saves it once the seeker confirms
- * (KAN-372); the last opens /jobs.
+ * /onboarding/applicant — where sign-in sends a seeker until they finish it:
+ * one question per page (./steps.ts), the last of which saves the answers
+ * and opens /jobs. The resume page reads a resume and saves it once the
+ * seeker confirms (KAN-372).
  *
  * Outside both shells, like /login: a first-time user has no top bar to sit
- * under yet. The whole screen is ./onboarding-form: the question on the left,
- * the step rail and the fields on the right.
+ * under yet. The whole screen is ./onboarding-form: the question on the
+ * left, the Jobs page building from the answers on the right.
  *
  * Sign-in sends only an applicant who hasn't finished onboarding here
  * (docs/auth.md); signed out goes to sign-in. A finished applicant can still
- * come back by opening this page again: the form opens on their saved
- * answers, and Finish saves the edits. ?step=2 opens it on Profile, now
- * the third step (KAN-372); intake's "Back to Pay & Visa" linked there until
- * KAN-275 took intake out of onboarding. ?step=extension opens it on the
- * extension's install step (Extension, leading to Practice): not opened
- * directly by the extension's install anymore (KAN-471's own tab is
- * `/extension-setup` now, KAN-495) -- reached instead through that page's
- * "I Already Have One" button, signed out by way of sign-in. ?step=2 is
- * honoured only with saved answers (./steps' startStep), since the first
- * step holds the answers that must be given; ?step=extension also for a
- * seeker who finished onboarding, so loading the extension never sends
- * them back to the first step.
+ * come back by opening this page again: the form opens blank, and Find Jobs
+ * replaces the preferences and adds what was answered, never erasing a
+ * saved answer left blank (./onboarding-form). The saved preferences only
+ * decide whether ?step=extension is honoured. ?step=<slug> opens that page
+ * (./steps' PAGE_SLUGS; a setup page for anyone). ?step=extension opens the
+ * extension track (Extension, Add Claude, Practice), which
+ * `/extension-setup`'s "I Already Have One" button links to (KAN-495),
+ * signed out by way of sign-in; it is honoured with saved answers (./steps'
+ * startStep). A seeker who already finished onboarding never sees that
+ * track from there: this page redirects them to Home (?installed=1) first
+ * (KAN-864), so loading the extension never sends them back to the first
+ * page.
  *
- * The Role step's pickers offer what the Jobs page's filters offer
+ * The preferences' pickers offer what the Jobs page's filters offer
  * (./role-options, shared with Settings' Job Preferences).
  */
 export default async function ApplicantOnboardingPage({
@@ -56,8 +58,21 @@ export default async function ApplicantOnboardingPage({
       step === "extension" ? `/login?next=${encodeURIComponent(EXTENSION_STEP_PATH)}` : "/login",
     );
   }
+  // No account type: the account was never made, so nothing here could save
+  // (lib/account-setup.ts). Finish it first; it comes back here.
+  if (needsAccountSetup(user)) redirect(FINISH_SETUP_PATH);
   const account = await getCurrentAccount();
   if (account?.account_type === "company") redirect("/onboarding/company");
+
+  const { step } = await searchParams;
+  if (step === "extension" && account?.onboarding_completed === true) {
+    // /extension-setup's "I Already Have One" (KAN-495) comes back here
+    // after sign-in; a seeker who already finished onboarding has nothing
+    // new to see on the extension track, so send them to Home instead
+    // (KAN-864) with a success message. Connecting Claude is a card on
+    // /extension-setup now.
+    redirect("/home?installed=1");
+  }
 
   const [options, saved, savedAnswers, { profile }, params] = await Promise.all([
     getRoleOptions(),
@@ -70,9 +85,8 @@ export default async function ApplicantOnboardingPage({
   return (
     <OnboardingForm
       {...options}
-      initial={saved ?? undefined}
-      initialAnswers={savedAnswers.answers}
-      initialContact={
+      savedAnswers={savedAnswers.answers}
+      savedContact={
         profile
           ? {
               location: profile.location,
@@ -82,7 +96,7 @@ export default async function ApplicantOnboardingPage({
             }
           : undefined
       }
-      email={user.email}
+      name={account?.full_name}
       claudeLink={claudeConnectorLink()}
       startStep={startStep(params.step, saved != null, account?.onboarding_completed === true)}
     />

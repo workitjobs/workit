@@ -60,7 +60,7 @@ separate `import_jobs.py` run loads it, while the **backend worker**
 `import_feed` (`backend/app/scripts/import_jobs.py`), which owns the upsert,
 location resolution and role tagging. The CLI path is
 simpler and useful for development and offline testing; the worker is the
-production path with per-board checkpoint resilience (section 3.3).
+production path with batch writes and a cycle lease (section 3.3).
 
 ---
 
@@ -127,7 +127,8 @@ added, the full description, and a reliable signal when a job posting closes.
 
 ## 3. Scraping
 
-`.github/workflows/scrape.yml` runs the scraper and then the import **every 3
+`.github/workflows/scrape.yml` runs the scraper and then the import, or the
+backend worker in their place (3.3), **every 3
 hours, at 17 minutes past** (off the hour, since GitHub delays runs scheduled
 on it). A run takes about 15 minutes: 12 of them are Workday's share, and the
 other hiring systems finish inside it (about 3 minutes without Workday).
@@ -147,7 +148,7 @@ on the computer.
 | Step | What happens |
 |---|---|
 | 1. Pick company job boards | One that has ever had a job posting we keep is read every run, unless its kept postings have not changed: a board whose kept postings hash to the same value as its last read rests for 4 hours after the first unchanged read, doubling each time to a 24-hour cap. A new posting on a long-unchanged board can appear up to about 27 hours late (the 24-hour rest plus the next 3-hour run), and a closed one can stay up to about 30 hours (the rest plus two reads 3 hours apart). `--full` overrides fingerprint rest. The rest ("quiet" ones, those that have never had a kept posting) are read one run in three, a third of them on each run, so a first job posting at a quiet company can appear about nine hours late; they never rest on a fingerprint. `--full` reads them all. Workday's are read for 12 minutes a run, least recently read first (section 2). A board that went unread three runs in a row (it failed, said it does not exist, or `robots.txt` refused it) rests for 6 hours, then 12, then a day at most, until one read succeeds. |
-| 2. Read politely | Checks each site's `robots.txt`, waits between requests (Lever asks for one second) and names itself honestly. Each hiring system has its own lane of workers, so slow Lever doesn't hold up Greenhouse. BambooHR, Recruitee and Workday give every company its own subdomain, and each hiring system's subdomains share one pace. A "too many requests" answer (429) pauses every request to that site, from 1 second up to a minute. |
+| 2. Read politely | Checks each site's `robots.txt`, waits between requests (Lever asks for one second) and names itself honestly. Each hiring system has its own lane of workers, so slow Lever doesn't hold up Greenhouse. BambooHR, Recruitee and Workday give every company its own subdomain, and each hiring system's subdomains share one pace. A "too many requests" answer (429) pauses every request to that site, from 1 second up to a minute, and then that site is asked one request at a time, 1 to 4 seconds apart, for the rest of the run. |
 | 3. Keep the right job postings | Checks each title (section 3.1). A title with no stage word is also kept when its description asks for 0 or 1 years of experience, on the hiring systems whose list sends descriptions (Ashby, Lever, Recruitee, TikTok, Jibe). Only a job posting that can still be kept has its description fully read; the rest are dropped after a quick look at the title and the experience it asks for. About 100,000 job postings are read on the other hiring systems and about 115,000 more on Workday each run. About 3,500 of the first are kept; Workday's first run kept 664, under the five categories before KAN-172. |
 | 4. Fetch full pages | Greenhouse, Workable, BambooHR and Workday lists leave out the description, pay, work style or exact date, so the scraper reads the full page of each kept job posting there, once. |
 | 5. Read the facts | Pulls pay, job type, work style, start date, years and visa out of each kept job posting (section 3.2). |
@@ -158,34 +159,66 @@ on the computer.
 
 The **backend worker** (`backend/app/scraper/worker.py`, KAN-733) runs the
 same scraper as a library and publishes directly to the database through
-`import_feed`, with no feed file. It is the production path; the CLI scraper
-above is for development and offline testing.
+`import_feed`, with no feed file. It replaces the scheduled scrape
+(KAN-1066): `scrape.yml` runs it in place of the scraper and the import when
+the repo variable `SCRAPER` is `worker`, and setting it back runs the old
+way again (`.github/CLAUDE.md`, "Scheduled scrape and import"). At the
+switch, one run copies the scrape's `jobs.json` into the worker's columns,
+so the worker starts with every page and logo the scrape already read. **Each row is built by the scrape's own code**
+(`store.carry`, `shortlist.pick`, `feed.row`), so a job's row is the same
+whichever path wrote it: what the scrape keeps in `jobs.json`, the worker
+keeps in `job_sources.posting` (each kept posting with its page) and
+`scraper_schedules.site` (each board's logo and website).
 
 | | CLI scraper | Backend worker |
 |---|---|---|
 | **State** | `jobs.json` (flat file) | `scraper_schedules`, `scraper_tasks`, `job_sources` (database tables) |
-| **Output** | `feed.json` → `import_jobs.py` as a script | Calls `import_feed` directly per board |
-| **Checkpoint** | All boards finish, then one feed, one import | Each board publishes independently |
-| **Closures** | Feed diff: a job not in the feed is closed | Two-complete-read rule on `job_sources` |
+| **Output** | `feed.json` → `import_jobs.py` as a script | Calls `import_feed` directly in batch transactions |
+| **Checkpoint** | All boards finish, then one feed, one import | Batches of 50 boards in one transaction each |
+| **Closures** | Feed diff: a job not in the feed is closed | Two-complete-read rule on `job_sources`, and a listed job the pick does not show (`replaced`, `filtered_out`) |
 
-**Phase 1** reads each board's listing through `asyncio.to_thread`, filters
-by `classify(title)` alone (no page fetches) and publishes each board's kept
-jobs through `import_feed` as soon as it finishes. A failed board logs and
-continues; it never stalls the rest. Providers that return descriptions
+**Phase 1** uses a reader/writer split (KAN-945). Each hiring system is its
+own lane (KAN-1066): up to 4 async reader tasks take its due boards, least
+recently read first, read them over the network in threads (no database),
+compare fingerprints in memory and put results on a results queue. Workday,
+Oracle, Eightfold and Jibe start no board after 12 minutes; the boards left
+are first in line next cycle. One writer task collects results, batches them
+(50 boards or 60 seconds) and writes each batch in one transaction: the
+changed boards' rows, built from their kept postings with the pages stored
+for them, `update_sources` for changed boards, bulk schedule updates for
+all boards, and a task-log INSERT. A board's logo and website are read once,
+in the reader, paced with its board reads. A cycle lease
+prevents two workers from running at the same time. When a board's
+fingerprint matches its stored one, `import_feed` and `update_sources` are
+skipped (the main disk I/O saving), but `advance_reads` still runs so the
+two-read closure rule is preserved. Providers that return descriptions
 inline (Lever, Ashby, Recruitee) stamp them during phase 1.
 
 **Phase 2**, after all boards finish, fetches description pages for postings
-that need them: up to 500 per cycle, ordered by board and first-seen time,
-in 8 threads. A description is enrichment only: it updates the posting's
-page-derived fields (description, salary, job type, work style, experience
-level, start term, sponsorship) but never filters a posting out. Version
-tracking on `job_sources.description_version` means only new or stale
-descriptions are fetched, and a failure is retried only on the next
-`PAGE_VERSION` bump.
+that need them: jobs in the US first, then jobs with no known place, then
+the rest, newest first in each. Workday gets up to 600 a cycle and every
+other system up to 500 together, each system in its own 8 threads, and no
+page read starts after 10 minutes. The page is stored with the posting and
+the board's rows are built again, so its description, pay and other facts
+reach the job. After the lease is released, the cycle's new and changed
+jobs get their match vectors and Tailor's keywords, as the scheduled import
+gives its own. Version tracking on `job_sources.description_version` means
+only new or stale descriptions are fetched. A failed page is tried on 3
+cycles, then only on the next `PAGE_VERSION` bump; a 429, or a page the
+cycle had no time for, uses no try.
+
+**One Workday job is one row** even when it is on two of a company's careers
+sites that are written in different batches: each batch picks its Workday
+postings with the stored copies on the company's other sites, and the copy
+that does not lead closes as `replaced`. A job still listed whose new title
+the shortlist does not keep closes as `filtered_out`, as the scheduled
+import closes it.
 
 **Closure detection** runs globally after phase 2. A job stale on every
 enabled board (two complete reads without it, tracked in `job_sources`) is
-closed with reason `gone_from_board`.
+closed with reason `gone_from_board`. A board whose list has not changed
+marks only the jobs it still lists as seen. (`replaced` and `filtered_out`
+close as each batch is written, above.)
 
 **A company's logo is read once per company job board**, from the board's own
 page: the image the company uploaded there, or else the icon of the company's
@@ -367,7 +400,7 @@ table. Scraped ones have no `company_id`.
 | `sponsorship` | Section 3.2's three values, or empty |
 | `status`, `posted_at` | Published or closed; when the company job board says it went up. The type also has `unlisted` (KAN-542), which nothing writes: a job a student added is `added_by_student` (ADR 0008), and a later migration removes the value |
 | `added_by_student` | A job WorkIt does not list that a student added by its link (`POST /jobs/added-by-link`, KAN-515): only the company, the title and the link, published. The Jobs page, search and Scout never show it, and the import makes it an ordinary scraped job when the scraper finds the same job |
-| `embedding`, `fts` | For job matching (KAN-139): the Jobs page's Best Match order ranks by them (KAN-231, KAN-288). The embedding reads the title, Overview (or the intro when there is none), Responsibilities, Requirements and Preferred Qualifications (KAN-229) |
+| `embedding`, `fts` | For job matching (KAN-139): the Jobs page's Best Match order ranks by them (KAN-231, KAN-288). The embedding reads the title, Overview (or the intro when there is none), Responsibilities, Requirements and Preferred Qualifications (KAN-229). An HNSW index over it, as a halfvec, picks each student's 500 nearest jobs (KAN-915) |
 | `keywords`, `keywords_hash` | Tailor's keywords (KAN-215): at most 20, each required or preferred, read by the model, with a hash of what the model read: the title and the job's own sections of the description, not its perks (`posting_text_hash`, which the import and Tailor's check share). The import reads them after it commits, for new and changed job postings, at most 100 a run (KAN-392); a company's job posting is read when it is saved as published. A job posting neither has reached yet is read the first time a student's resume is matched against it. A change to the title or the job's sections makes them stale, and the import clears them when the description changes |
 
 ### 5.2 `job_locations`, one row per place a job posting is in
@@ -440,8 +473,7 @@ Apply?" after Apply Now opens the employer's posting (section 7.2), and a `saved
 (on the card and the page). A saved row counts as no application yet: the
 application confirmation or auto apply moves it on, and saving never moves a later
 stage back. Auto apply writes `queued` rows and
-moves them to `applied`, `skipped` or `needs_you`
-(`auto-apply/architecture.md`, "Data model"); `applied_at` stays empty until
+moves them to `applied`, `skipped` or `needs_you`; `applied_at` stays empty until
 the applicant applies. A join table, not an array of applicant ids on the job
 posting: the foreign keys keep both ids real, an apply never rewrites the row
 the import upserts, and more columns (the resume sent) can join it later.
@@ -539,7 +571,7 @@ browser can't restore your place by itself. The app does it instead:
 | You come back by | You land |
 |---|---|
 | Browser Back or Forward | Where you were, on any page in the app |
-| "Back to Jobs" | Where you were in the list, with your Load More pages still loaded (for 30 minutes) |
+| "Back to Jobs" | Where you were in the list, with your Load More pages still loaded (for 60 minutes) |
 | A sidebar link, a fresh link or a reload | At the top, with the first 50 job postings |
 
 ---

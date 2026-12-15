@@ -27,7 +27,6 @@ scratch one, soon deleted) keeps a bundle of its own beside its profiles.
 """
 
 import json
-import os
 import plistlib
 import shlex
 import subprocess
@@ -35,6 +34,8 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+
+import psutil
 
 APP = Path.home() / "Applications" / "Apply.app"
 BUNDLE_ID = "local.apply.window"
@@ -66,7 +67,7 @@ def bundle_for(profiles: Path, checkout: Path = Path(__file__).resolve().parents
     """Where the bundle for `profiles` goes: APP for the repository's main
     checkout, else beside the profiles of the worktree that opened it."""
     def git(*args: str) -> str:
-        found = subprocess.run(["git", "-C", str(checkout), "rev-parse", *args], capture_output=True, text=True)
+        found = subprocess.run(["git", "-C", str(checkout), "rev-parse", *args], capture_output=True, text=True, encoding="utf-8")
         return found.stdout.strip()
 
     git_dir, common = git("--absolute-git-dir"), git("--path-format=absolute", "--git-common-dir")
@@ -113,9 +114,9 @@ def keep(pid: int, profile: Path, every: float = KEEP_EVERY) -> None:
     """While the window's Chrome `pid` runs: close each New Tab window a Dock
     click opens in it, and bring the window forward in its place."""
     ours = None  # the DevTools port of `pid`'s own Chrome, once checked
-    while _alive(pid):
+    while psutil.pid_exists(pid):
         try:
-            port, browser = (profile / "DevToolsActivePort").read_text().split()[:2]
+            port, browser = (profile / "DevToolsActivePort").read_text(encoding="utf-8").split()[:2]
             # The port file outlives its Chrome: answer only the Chrome that wrote it, not one that took the port since.
             if ours != (port, browser) and _devtools(port, "version")["webSocketDebuggerUrl"].endswith(browser):
                 ours = (port, browser)
@@ -124,16 +125,6 @@ def keep(pid: int, profile: Path, every: float = KEEP_EVERY) -> None:
         except (OSError, ValueError, IndexError, KeyError):
             pass  # no DevTools port yet, or Chrome going
         time.sleep(every)
-
-
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        pass
-    return True
 
 
 def _devtools(port: str, path: str):

@@ -182,7 +182,7 @@ class job_post_status(enum.StrEnum):
 class application_stage(enum.StrEnum):
     '''
     where one applicant's application to one job stands (job_applications.stage).
-    Auto apply moves it (auto-apply/architecture.md, "The run"): queued by a
+    Auto apply moves it: queued by a
     batch or a job's Auto Apply button, then applied when the student clicks
     Submitted, skipped when they click Skip, needs_you when the fill failed.
     The Applied button sets applied straight away. Save sets saved (KAN-261),

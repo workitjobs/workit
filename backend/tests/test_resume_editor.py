@@ -4,6 +4,7 @@ read and changed through the API on real Postgres, read back from the Word
 download (no Tectonic needed) or the render (skips without Tectonic).
 """
 
+import re
 import uuid
 
 import httpx
@@ -529,7 +530,7 @@ async def test_a_save_never_compiles(student, monkeypatch):
     from app.routers import built_resumes
     from app.services.resume_render import TectonicUnavailable
 
-    def broken(*args):
+    def broken(*args, **kwargs):
         raise TectonicUnavailable("no tectonic")
 
     monkeypatch.setattr(built_resumes, "render", broken)
@@ -924,6 +925,19 @@ async def test_a_render_reads_no_database(student):
     assert res.json()["render"]["template"] == "jakes"
 
 
+async def test_a_render_names_its_compile_time(student):
+    # Server-Timing (KAN-1061): the compile apart from the whole request,
+    # which /api/resume-edit passes on to the browser
+    _tectonic_or_skip()
+    client, me = student
+    await _fill_bank(client, me)
+    resume_id = await _generate(client, me)
+    intern = _entry(await _bank(client, me), "Software Intern")["id"]
+    res = await _render_line(client, me, resume_id, intern, "title", "Engineering Intern")
+    assert res.status_code == 200, res.text
+    assert re.fullmatch(r"compile;dur=\d+", res.headers["server-timing"])
+
+
 async def test_a_render_of_an_unknown_template_answers_422(student):
     client, me = student
     await _fill_bank(client, me)
@@ -951,7 +965,8 @@ async def test_a_render_takes_the_token_of_the_paths_applicant_only(student, dat
 SETTINGS = {"font_size": 12, "line_spacing": 1.15, "side_margin": 0.75, "top_margin": 0.75, "alignment": "justified", "section_spacing": 4, "entry_spacing": 2, "accent": "#14532D", "bullet": "dash", "show_divider": False, "header_alignment": "left",
             "section_order": ["skills", "education", "experience", "projects", "leadership", "awards", "certifications"],
             "font_family": "tinos", "name_size": 22, "heading_size": 13, "title_size": 11.5, "body_size": None,
-            "date_format": "year", "education_first": "degree", "hidden_header": []}
+            "date_format": "year", "education_first": "degree", "experience_first": "company",
+            "project_tools": "after_name", "hidden_header": []}
 
 
 async def test_page_settings_render_from_the_copy_and_save_on_their_own(student):

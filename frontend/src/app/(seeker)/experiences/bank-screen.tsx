@@ -1,8 +1,17 @@
 "use client";
 
 import { FileTextIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react/ssr";
-import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
+import { ClearFiltersButton } from "@/components/filter-actions";
 import { ArrowRightIcon, EllipsisIcon } from "@/components/icons";
 import { FILL_WITH_SCOUT_LIVE } from "@/components/scout/live";
 import { setScoutOpen, useScout } from "@/components/scout/scout-store";
@@ -13,7 +22,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
-import { Button } from "@/components/ui/button";
+import { SideNav } from "@/components/side-nav";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
@@ -29,13 +39,14 @@ import {
   importResume,
   type Bank,
   type BankEntry,
-  type BankResume,
   type CustomSection,
   type Section,
   type Skill,
 } from "@/lib/bank-actions";
 
+import { FeedHeader } from "../jobs/feed-header";
 import { DeleteDialog } from "../resumes/delete-confirm";
+import { AddMenu } from "./add-menu";
 import { RESUMES_SEARCH, ResumesHeader } from "../resumes/header";
 import { clearAllWords } from "./clear-all";
 import { AddSection, RenameSection } from "./custom-sections";
@@ -66,10 +77,10 @@ import {
   WHAT_GOES_HERE,
   type EntryDraft,
 } from "./sections";
-import { ResumeBar } from "./resume-bar";
-import { SectionMark } from "./section-icons";
+import { ResumeFilter } from "./resume-filter";
+import { SECTION_ICONS, SectionGlyph, SectionMark } from "./section-icons";
 import { SectionDialog, type PaneSetup, type SectionAction } from "./section-dialog";
-import { SectionNav } from "./section-nav";
+import { CARD_SCROLL, SectionNav, useSectionSpy } from "./section-nav";
 import { SkillGroups } from "./skill-groups";
 import { SkillsDialog } from "./skills-dialog";
 
@@ -162,6 +173,27 @@ export function BankScreen({
   // opens what it finds, since a word may be in a bullet.
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
+  // The Skills dialog, opened from its card or from Add Experience: its
+  // list, or its add form, and where the focus goes back as it closes.
+  const [skillsOpen, setSkillsOpen] = useState<"list" | "add" | null>(null);
+  const skillsReturn = useRef<() => HTMLElement | null>(() => null);
+  const openSkills = (how: "list" | "add", ...from: string[]) => {
+    skillsReturn.current = () => firstShown(from);
+    setSkillsOpen(how);
+  };
+  // The toolbar's height, so the side menu stands just under it and a jump
+  // lands a card's heading below it (`--bank-bar`).
+  const frameRef = useRef<HTMLDivElement>(null);
+  const barTopRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(0);
+  useEffect(() => {
+    // FeedHeader's own box: the parent of what this page puts in its top
+    const bar = barTopRef.current?.parentElement;
+    if (!bar) return;
+    const resize = new ResizeObserver(() => setBarHeight(bar.offsetHeight));
+    resize.observe(bar);
+    return () => resize.disconnect();
+  }, []);
   // Add a Section's card is open; a Lines section is renamed, or its delete
   // question open (KAN-498), from the card's ⋯.
   const [addingSection, setAddingSection] = useState(false);
@@ -349,13 +381,7 @@ export function BankScreen({
    *  first of `ids` still on the page then. */
   function openFrom(next: Open, ...ids: string[]) {
     setPageError(null);
-    returnTo.current = () => {
-      for (const id of ids) {
-        const found = document.getElementById(id);
-        if (found) return found;
-      }
-      return null;
-    };
+    returnTo.current = () => firstShown(ids);
     setOpen(next);
   }
 
@@ -552,51 +578,51 @@ export function BankScreen({
 
   const openCard = open ? cardOf(open.card) : null;
 
-  return (
-    <div className="flex flex-col gap-4">
-      <ResumesHeader
-        view="experiences"
-        action={action}
-        search={
-          (bank.entries.length > 0 || bank.skills.length > 0) && (
-            <SearchField
-              id="experiences-search"
-              label="Search your experiences"
-              placeholder="Search your experiences"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className={RESUMES_SEARCH}
-            />
-          )
-        }
-      />
-      {/* No panel while Fill With Scout is off: a panel the editor left
-          open would otherwise show intake here, with no button to explain it.
-          Intake knows only the fixed sections (KAN-498). */}
-      {FILL_WITH_SCOUT_LIVE && (
-        <ScoutTakeover title="Scout" subtitle="Fills your experience bank as you talk">
-          <Intake
-            filled={bank.entries.filter(isFixed).map((e) => e.section)}
-            entries={bank.entries.filter(isFixed)}
-            walk
-            importable
-            autoImport={autoImport}
-            onSaved={reload}
-            docked
-            onFocus={setFocus}
-          />
-        </ScoutTakeover>
-      )}
-      {bank.resumes.length > 0 && (
-        <ResumeBar resumes={bank.resumes} value={current} onChange={setPick} />
-      )}
-      {pageError && (
-        <p role="alert" className="text-note text-danger">
-          {pageError}
-        </p>
-      )}
-      {picked && ownsNothing && <LinkUpload resumeId={picked.id} reload={reload} />}
-      <SectionNav sections={navSections} />
+  // The side menu lights the section the page is on.
+  const spy = useSectionSpy(navSections.map((s) => s.id));
+  /** Add Experience's pick: the card's own +, so the form, its title and
+   *  where the focus goes back are the card's. */
+  function addTo(card: string) {
+    if (card === "skills") return openSkills("add", ...ADD_MENUS);
+    openFrom({ kind: "entry", target: null, card }, ...ADD_MENUS);
+  }
+  const addMenu = (id: string, className: string, short = false) => (
+    <AddMenu
+      id={id}
+      short={short}
+      className={className}
+      sections={[
+        ...SECTIONS.map((section) => ({
+          id: section.id,
+          label: section.label,
+          mark: section.id,
+          onSelect: () => addTo(section.id),
+        })),
+        {
+          id: "skills",
+          label: "Skills",
+          mark: "skills" as const,
+          onSelect: () => addTo("skills"),
+        },
+      ]}
+      onAddSection={() => {
+        setAddingSection(true);
+        requestAnimationFrame(() =>
+          document.getElementById("bank-add-section-card")?.scrollIntoView({ block: "nearest" }),
+        );
+      }}
+    />
+  );
+  const sideItems = navSections.map((s) => ({
+    key: s.id,
+    label: s.label,
+    href: `#section-${s.id}`,
+    Icon: SECTION_ICONS["mark" in s && s.mark ? s.mark : (s.id as Section | "skills")],
+    count: s.count,
+  }));
+
+  const cards = (
+    <>
       {SECTIONS.map((section) => {
         const here = marked?.section === section.id ? marked : null;
         // A search hides a group it finds nothing in
@@ -607,7 +633,7 @@ export function BankScreen({
             card={section.id}
             heading={
               <>
-                <SectionMark id={section.id} />
+                <SectionGlyph id={section.id} />
                 {section.label}
               </>
             }
@@ -628,16 +654,9 @@ export function BankScreen({
         </p>
       )}
 
-      {/* Kept mounted while a search hides it: its form holds what is typed */}
+      {/* Kept mounted while a search hides it, as it always was */}
       <div className={cn(searching && skillsNow.length === 0 && "hidden")}>
-        <SkillsCard
-          skills={skillsNow}
-          resumeId={picked?.id}
-          resumes={bank.resumes}
-          pick={current}
-          reload={reload}
-          bankSkills={bank.skills}
-        />
+        <SkillsCard skills={skillsNow} resumeId={picked?.id} onOpen={openSkills} />
       </div>
 
       {customsDrawn.map((section) => {
@@ -650,7 +669,7 @@ export function BankScreen({
               card={card}
               heading={
                 <>
-                  <SectionMark id="custom" />
+                  <SectionGlyph id="custom" />
                   {name}
                 </>
               }
@@ -672,7 +691,7 @@ export function BankScreen({
             key={card}
             id={`section-${card}`}
             aria-labelledby={`bank-${card}`}
-            className="scroll-mt-16 transition-colors duration-200"
+            className={cn(CARD_SCROLL, "transition-colors duration-200")}
           >
             <div className="flex items-center justify-between gap-3">
               {renaming === section.id ? (
@@ -690,8 +709,8 @@ export function BankScreen({
                   }}
                 />
               ) : (
-                <SectionHeading id={`bank-${card}`} className="flex min-w-0 items-center gap-2.5">
-                  <SectionMark id="custom" />
+                <SectionHeading id={`bank-${card}`} className={CARD_HEADING}>
+                  <SectionGlyph id="custom" />
                   {name}
                 </SectionHeading>
               )}
@@ -748,9 +767,9 @@ export function BankScreen({
             )}
 
             {rows.length === 0 ? (
-              <p className="text-body text-ink-meta mt-2">{cardOf(card)!.empty}</p>
+              <p className={cn(CARD_BODY, "text-body text-ink-meta mt-2")}>{cardOf(card)!.empty}</p>
             ) : (
-              <ul role="list" className="mt-2 flex flex-col gap-1.5">
+              <ul role="list" className={cn(CARD_BODY, "mt-2 flex flex-col gap-1.5")}>
                 {rows.flatMap(({ entry }) =>
                   entry.bullets.map((bullet) => (
                     <li key={bullet.id} className="text-body text-ink">
@@ -775,21 +794,146 @@ export function BankScreen({
           }}
         />
       )}
+    </>
+  );
 
-      {/* Under the last card (KAN-814): a text button, not a filled one,
-          since a section of the student's own is rare, and a filled button
-          here would outweigh every card's + */}
-      {!searching && !addingSection && (
-        <Button
-          id="bank-add-section"
-          variant="ghost"
-          size="xs"
-          className="self-start"
-          onClick={() => setAddingSection(true)}
-        >
-          <PlusIcon aria-hidden className="text-brand" />
-          Add a Section
-        </Button>
+  return (
+    <div
+      ref={frameRef}
+      style={{ "--bank-bar": `${barHeight}px` } as CSSProperties}
+      className="flex flex-col gap-4"
+    >
+      {/* The page's toolbar (docs/design.md, "Every page table has one
+          toolbar"): the search with Add Experience at its right, then the
+          filter row, as on Documents and the Tracker. Held at the top beside
+          the side menu, as the Jobs page holds its own (FeedHeader), so only
+          the cards scroll; under @4xl/main, where the section links take the
+          top, it scrolls away. */}
+      <FeedHeader
+        className="@max-4xl/main:static"
+        top={
+          <div ref={barTopRef}>
+            <ResumesHeader
+              view="experiences"
+              action={
+                <>
+                  {action}
+                  {addMenu(ADD_MENUS[0], "@max-lg/main:hidden")}
+                </>
+              }
+              search={
+                (bank.entries.length > 0 || bank.skills.length > 0) && (
+                  <SearchField
+                    id="experiences-search"
+                    label="Search your experiences"
+                    placeholder="Search your experiences"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    className={RESUMES_SEARCH}
+                  />
+                )
+              }
+            />
+          </div>
+        }
+      >
+        {bank.resumes.length > 0 && (
+          <ResumeFilter resumes={bank.resumes} value={current} onChange={setPick} />
+        )}
+        {picked && (
+          <ButtonLink
+            variant="section"
+            href={
+              picked.kind === "uploaded"
+                ? `/resumes/uploaded/${encodeURIComponent(picked.id)}`
+                : `/resumes/${encodeURIComponent(picked.id)}`
+            }
+          >
+            Open Resume
+            <ArrowRightIcon className="size-3.5" />
+          </ButtonLink>
+        )}
+        <div className="ml-auto flex items-center gap-3">
+          {(picked || searching) && (
+            <ClearFiltersButton
+              onClick={() => {
+                setPick(ALL);
+                setQuery("");
+              }}
+            />
+          )}
+          {addMenu(ADD_MENUS[1], "@lg/main:hidden", true)}
+        </div>
+      </FeedHeader>
+      {/* No panel while Fill With Scout is off: a panel the editor left
+          open would otherwise show intake here, with no button to explain it.
+          Intake knows only the fixed sections (KAN-498). */}
+      {FILL_WITH_SCOUT_LIVE && (
+        <ScoutTakeover title="Scout" subtitle="Fills your experience bank as you talk">
+          <Intake
+            filled={bank.entries.filter(isFixed).map((e) => e.section)}
+            entries={bank.entries.filter(isFixed)}
+            walk
+            importable
+            autoImport={autoImport}
+            onSaved={reload}
+            docked
+            onFocus={setFocus}
+          />
+        </ScoutTakeover>
+      )}
+      {pageError && (
+        <p role="alert" className="text-note text-danger">
+          {pageError}
+        </p>
+      )}
+      {picked && ownsNothing && <LinkUpload resumeId={picked.id} reload={reload} />}
+
+      <div className="flex flex-col gap-4 @4xl/main:grid @4xl/main:grid-cols-[15rem_minmax(0,1fr)] @4xl/main:items-start @4xl/main:gap-8">
+        {/* The side menu, Settings' and Application Info's
+            (components/side-nav.tsx), held under the toolbar; it scrolls in
+            itself only on a window too short for it. 15rem, not their 13rem:
+            "Leadership & Activities" and a count need it. Under @4xl/main
+            the section links take its place. */}
+        <div className="hidden max-h-[calc(100dvh-var(--bank-bar)-6rem)] flex-col gap-3 overflow-y-auto pb-2 @4xl/main:sticky @4xl/main:top-(--bank-bar) @4xl/main:flex">
+          <SideNav
+            label="Experience Sections"
+            // The column holds it in place; sticky in its own right, inside
+            // a box that scrolls, it stood 24px low
+            className="sm:static"
+            items={sideItems}
+            active={spy.current ?? ""}
+            onSelect={(key) => spy.jump(key)}
+          />
+          {!searching && !addingSection && (
+            // Its + under the menu's glyphs; the column's pb-2 holds the
+            // button's 6px of target past its box, which scrolled the column
+            <Button
+              id="bank-add-section"
+              variant="section"
+              className="ml-3 self-start"
+              onClick={() => setAddingSection(true)}
+            >
+              <PlusIcon aria-hidden />
+              Add a Section
+            </Button>
+          )}
+        </div>
+        <SectionNav sections={navSections} className="@4xl/main:hidden" />
+        <div className="flex min-w-0 flex-col gap-4">{cards}</div>
+      </div>
+
+      {skillsOpen && (
+        <SkillsDialog
+          skills={bank.skills.filter((skill) => shows(current, skill))}
+          pick={current}
+          resumeId={picked?.id}
+          resumes={bank.resumes}
+          adding={skillsOpen === "add"}
+          reload={reload}
+          returnTo={skillsReturn}
+          onClose={() => setSkillsOpen(null)}
+        />
       )}
 
       {open?.kind === "entry" && openCard && (
@@ -843,6 +987,13 @@ export function BankScreen({
     </div>
   );
 }
+
+/** A card's heading: the section's grey glyph in the rows' chevron column
+ *  (18px and 6px of room, as a chevron's 16px and 8px), so the heading's
+ *  words and every row's title start on one edge. */
+const CARD_HEADING = "flex min-w-0 items-center gap-1.5";
+/** What a card holds under its heading starts where the heading's words do. */
+const CARD_BODY = "pl-6";
 
 /** The form's Delete, closing the form once it is done. */
 function withDeleted(setup: PaneSetup, onDeleted: () => void) {
@@ -902,10 +1053,10 @@ function EntriesCard({
       selected={scout !== null}
       // Room for the section nav and 16px above the heading when Scout or
       // the nav scrolls it to the top.
-      className="scroll-mt-16 transition-colors duration-200"
+      className={cn(CARD_SCROLL, "transition-colors duration-200")}
     >
       <div className="flex items-center justify-between gap-3">
-        <SectionHeading id={`bank-${card}`} className="flex min-w-0 items-center gap-2.5">
+        <SectionHeading id={`bank-${card}`} className={CARD_HEADING}>
           {heading}
         </SectionHeading>
         <CardActions
@@ -923,7 +1074,7 @@ function EntriesCard({
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-body text-ink-meta mt-2">{empty}</p>
+        <p className={cn(CARD_BODY, "text-body text-ink-meta mt-2")}>{empty}</p>
       ) : (
         <ul role="list" className="divide-border-subtle mt-2 flex flex-col divide-y">
           {shown.map((row) => {
@@ -1023,7 +1174,9 @@ function ScoutMarked({
       aria-current={active ? "true" : undefined}
       className={cn(
         // isolate: the band paints over the tint and under the text.
-        "relative isolate -mx-3 scroll-my-24 overflow-hidden px-3 py-3 transition-colors duration-200",
+        // Full width, as the Show All rule under the rows is: inset 6px, the
+        // row rules stopped short of the card's edges while that one did not
+        "relative isolate -mx-4.5 scroll-my-24 overflow-hidden px-4.5 py-3 transition-colors duration-200",
         // Rounded only while marked: rounded always, the divider under each
         // row curved up at its ends and boxed the row in
         active && "bg-brand-tint/70 rounded-card",
@@ -1041,6 +1194,20 @@ function ScoutMarked({
       {children}
     </li>
   );
+}
+
+/** Add Experience's two places: the search row's, and the phone's filter
+ *  row's, of which one shows at a time. */
+const ADD_MENUS = ["bank-add-menu", "bank-add-menu-short"] as const;
+
+/** The first of `ids` on the page and drawn, where the focus goes back as
+ *  a dialog closes: Add Experience is in the document twice, one hidden. */
+function firstShown(ids: readonly string[]): HTMLElement | null {
+  for (const id of ids) {
+    const found = document.getElementById(id);
+    if (found && found.getClientRects().length > 0) return found;
+  }
+  return null;
 }
 
 /** Focus on a control once the page has drawn again. A control that closes
@@ -1163,6 +1330,7 @@ function EntryView({
     <EntryRow
       entry={entry}
       open={open}
+      keepRoom
       warn
       actions={
         pencil && (
@@ -1270,36 +1438,24 @@ function ResumeLinks({
  */
 function SkillsCard({
   skills,
-  bankSkills,
   resumeId,
-  resumes,
-  pick,
-  reload,
+  onOpen,
 }: {
   /** What the card shows: the pick's skills, a name once under All
    *  Experiences, narrowed by the search. */
   skills: Skill[];
-  /** The whole bank's skills: the dialog lists every one the pick shows. */
-  bankSkills: Skill[];
   /** The picked resume: a skill added here goes into it. */
   resumeId: string | undefined;
-  resumes: BankResume[];
-  pick: Pick;
-  reload: () => Promise<string | null>;
+  /** Opens the Skills dialog, on its list or its add form, naming the
+   *  control the focus goes back to. The page holds the dialog, since Add
+   *  Experience opens it too. */
+  onOpen: (how: "list" | "add", from: string) => void;
 }) {
-  const [open, setOpen] = useState<"list" | "add" | null>(null);
-  // Back on the control that opened the dialog
-  const returnTo = useRef<() => HTMLElement | null>(() => null);
-  const openFrom = (how: "list" | "add", from: string) => {
-    returnTo.current = () => document.getElementById(from);
-    setOpen(how);
-  };
-
   return (
-    <Card as="section" id="section-skills" aria-labelledby="bank-skills" className="scroll-mt-16">
+    <Card as="section" id="section-skills" aria-labelledby="bank-skills" className={CARD_SCROLL}>
       <div className="flex items-center justify-between gap-3">
-        <SectionHeading id="bank-skills" className="flex min-w-0 items-center gap-2.5">
-          <SectionMark id="skills" />
+        <SectionHeading id="bank-skills" className={CARD_HEADING}>
+          <SectionGlyph id="skills" />
           Skills
         </SectionHeading>
         <CardActions
@@ -1308,29 +1464,19 @@ function SkillsCard({
           add={{
             label: "Add Skill",
             tooltip: "Add a skill",
-            onAdd: () => openFrom("add", "bank-skills-add"),
+            onAdd: () => onOpen("add", "bank-skills-add"),
           }}
-          onList={() => openFrom("list", "bank-skills-edit")}
+          onList={() => onOpen("list", "bank-skills-edit")}
         />
       </div>
       {skills.length === 0 ? (
-        <p className="text-body text-ink-meta mt-2">
+        <p className={cn(CARD_BODY, "text-body text-ink-meta mt-2")}>
           {emptyLine("Skills", resumeId !== undefined, WHAT_GOES_HERE.skills)}
         </p>
       ) : (
-        <SkillGroups skills={skills} keyOf={(skill) => skill.id} />
-      )}
-      {open && (
-        <SkillsDialog
-          skills={bankSkills.filter((skill) => shows(pick, skill))}
-          pick={pick}
-          resumeId={resumeId}
-          resumes={resumes}
-          adding={open === "add"}
-          reload={reload}
-          returnTo={returnTo}
-          onClose={() => setOpen(null)}
-        />
+        <div className={CARD_BODY}>
+          <SkillGroups skills={skills} keyOf={(skill) => skill.id} />
+        </div>
       )}
     </Card>
   );

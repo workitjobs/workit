@@ -12,6 +12,7 @@ from sqlalchemy import Integer, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.fill_events import Fill_Event
+from app.queries import admin_days
 
 
 async def store_event(db: AsyncSession, event: dict) -> uuid.UUID:
@@ -24,13 +25,13 @@ async def store_event(db: AsyncSession, event: dict) -> uuid.UUID:
 
 async def fill_health(db: AsyncSession, *, days: int, engine_version: str | None = None) -> tuple[list[dict], list[str]]:
     '''
-    the last `days` days' events by job system and day (UTC), newest day first: fills (an event that is
+    the last `days` days' events by job system and day (Eastern, admin_days.py), newest day first: fills (an event that is
     no Workday walk's non-final step, so a walk counts once), the share of pages (events) with no failed
     field, needs-you fields over the fields not skipped by choice, and the 3 most common error names; and
     every engine version those days' events name, newest first
     '''
     since = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=days)
-    day = func.date(func.timezone("UTC", Fill_Event.created_at)).label("day")
+    day = admin_days.day_of(Fill_Event.created_at).label("day")
     where = [Fill_Event.created_at >= since]
     if engine_version:
         where.append(Fill_Event.engine_version == engine_version)

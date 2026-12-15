@@ -24,7 +24,10 @@ you work there. Python tooling stays inside its package; the repo root holds
 none.
 
 - `frontend/` — the Next.js app and the whole JS build. `npm install` runs
-  here, never at the root (`frontend/CLAUDE.md`, Commands).
+  here, never at the root (`frontend/CLAUDE.md`, Commands). Its
+  `src/shared-ui/` is the one folder another half reads: WorkIt Auto
+  Apply's window imports the UI both draw from it (KAN-944,
+  `docs/shared_ui.md`).
 - `backend/` — the Python API (FastAPI, SQLAlchemy, Alembic). Owns the
   database. Driven by `uv run ...` from inside `backend/`.
 - `scout/` — Scout, the job assistant's brain (KAN-138): a plain package the
@@ -38,7 +41,8 @@ none.
   package's build minifies a copy). It fills through
   the Fill engine, the git submodule `autofiller_extension/fill-engine`
   pinned to a commit on its `main` (`git submodule update --init` once per
-  checkout). Batch
+  checkout; moving it: `autofiller_extension/CLAUDE.md`, "Move the engine
+  pointer"). Batch
   apply (KAN-369) fills up to five tabs at once and gave it routes of its
   own in `backend/app/routers/auto_apply.py` (a tab's state, its written
   questions and answers, the answer bank, finish), plus the connector its
@@ -47,13 +51,16 @@ none.
 - `apply-agent/` — Apply (KAN-534): a Python command-line agent (uv,
   Playwright) that fills job applications in its own Chrome workers, writes
   answers with Claude and never submits in a rehearsal. A developer tool
-  today; KAN-723 designs WorkIt Auto Apply, its downloadable student app,
-  and moves Apply to the private repo `workitjobs/apply-agent`
-  (`docs/desktop_application_auto_apply.md`).
+  today; KAN-723 designs WorkIt Auto Apply, its downloadable student app
+  (`docs/desktop_application_auto_apply.md`). **Apply stays here for now**
+  (decided 2026-11-29): moving it to its own private repo (W0) is on hold,
+  and the design doc's W0 says why and how to redo it.
   It loads the Fill engine from the extension's
   submodule, keeps personal data only in `APPLY_HOME`, never in the repo,
   and has its own glossary and ADRs (`GLOSSARY-MAP.md`). Read
-  `apply-agent/CLAUDE.md` before any change there.
+  `apply-agent/CLAUDE.md` before any change there. To read or drive a
+  running WorkIt Auto Apply window, use `uv run apply window ...` (from
+  `apply-agent/`) before any screen automation.
 - `.github/` — CI and the scheduled scrape-and-import (KAN-160).
 - `.sandcastle/` — Sandcastle, an unattended agent loop that works through
   KAN issues labelled `sandcastle` in a sandbox and leaves each on a branch
@@ -79,26 +86,17 @@ every teammate's Alembic on 2026-09-21 (`backend/alembic/CLAUDE.md`).
 
 ## Auth
 
-Supabase Auth issues the session; the Python API authorizes. The Next server
-keeps the session in Supabase's cookies and forwards the access token to
-FastAPI as a Bearer header; FastAPI verifies it and decides what the account
-may do. Signup goes through FastAPI, which creates the auth user (account type
-in `app_metadata`) and the profile row with the same id.
-
-- SQLAlchemy connects as one privileged role that bypasses RLS, so
-  authorization lives in Python.
-- **Every new table's migration enables RLS with no policies**: a deny-all
-  backstop against the public anon key.
-- The **anon** key goes to `frontend/`; the **service-role** key and every
-  connection string stay in `backend/`. A secret added to `frontend/` is one
-  typo away from a `NEXT_PUBLIC_` prefix and the client bundle.
-
-To test a page behind sign-in, use the shared test account and its rules in
-`frontend/CLAUDE.md`, "Auth and the API"; never create one.
+Supabase Auth issues session tokens; the Python API authorizes requests. The
+Next server forwards the access token as a Bearer header; FastAPI verifies it
+and decides what the account may do. Signup goes through FastAPI so the account
+type lands in `app_metadata`. Authorization lives in Python (SQLAlchemy
+bypasses RLS); every new table's migration enables RLS with no policies as a
+deny-all backstop. The **anon** key goes to `frontend/`; the **service-role**
+key and every connection string stay in `backend/`.
 
 Before touching sign-in on either half, read `backend/CLAUDE.md`'s Auth
-section (the flow and its rules) and, for the Next side, `frontend/CLAUDE.md`'s
-"Auth and the API".
+section and `frontend/CLAUDE.md`'s "Auth and the API". To test a page behind
+sign-in, use the shared test account in `frontend/CLAUDE.md`; never create one.
 
 ## Commands
 
@@ -133,9 +131,11 @@ so a change to the code it runs needs a pull and a restart there: tell the
 user to remind the team, with the steps in `backend/CLAUDE.md`
 (Deployment, "The bank job does not deploy on merge"). Supabase (Authentication → URL
 Configuration) must list each deployed origin's `/auth/callback`, or OAuth
-sign-in bounces. Settings: a `NEXT_PUBLIC_*` value is a GitHub repository
-variable that `deploy.yml` passes to the app's build, and an API value is in
-the `CF_API_SECRETS_JSON` secret (`.github/CLAUDE.md`); each half's
+sign-in bounces. Settings: a `NEXT_PUBLIC_*` value is in Infisical's
+`workit-prod/github`, which syncs it to a GitHub repo secret that `deploy.yml`
+passes to the app's build, and an API value is in
+Infisical's `workit-prod/api`, which syncs to the `API_*` repo secrets that
+`deploy.yml` sends to the Worker (`docs/secrets.md`); each half's
 Deployment section has the rest.
 
 **Vercel is retired** (2026-10-29): set nothing up there and check nothing
@@ -190,9 +190,9 @@ with the failure it prevents.
   0005: each upload owns its own entries and skills (no merge, no
   duplicate check across resumes; an import replaces what the upload
   owned), and the Experiences view opens on All Experiences, copies shown
-  once (KAN-440), with a Showing card that filters to one resume from the
-  shared resume list (KAN-361, KAN-406), showing what the picked one owns
-  or shows. Add saves into the picked resume.
+  once (KAN-440), with a resume filter in its toolbar that shows one
+  resume's entries (KAN-361, 2026-12-03), what the picked one owns or
+  shows. Add saves into the picked resume.
   Read it before changing import, the bank's API shape or the Experiences
   view.
 - `docs/tailor_resume.md` — Tailor's redesign, built (2026-10-25): the student picks a resume and the missing keywords to
@@ -252,7 +252,8 @@ with the failure it prevents.
 - `docs/desktop_application_auto_apply.md` — KAN-723's design for WorkIt
   Auto Apply, decided 2026-11-13, being built (its section 6 says where
   each workstream stands): Apply as a downloadable Mac
-  app beside the extension. Its 34 decisions (every model call through
+  app beside the extension. Its 36 decisions (the website's own pages
+  in the app's window, D36, 2026-12-02; every model call through
   WorkIt's Model route with a daily Usage cap and personal data
   replaced; no research in the app; the Fill engine downloaded encrypted;
   the Worker extension on the Chrome Web Store through the Debugger API;
@@ -262,13 +263,31 @@ with the failure it prevents.
   (a hosted `drive` loop next, the company brief pipeline with Tavily,
   Windows and Linux), and the costs. Built (2026-11-14): Apply's prompts are on the
   server (`backend/app/apply_prompts/`, D5): the app sends a kind and its
-  data, never a prompt. Read it before changing Apply toward a
+  data, never a prompt. Built (2026-11-21, W11, D34; designed 2026-11-18,
+  redesigned 2026-11-20): the Answer bank lives on WorkIt, one row for
+  each student, which the app reads once into memory and the extension
+  reads whole, and only the server decides what enters it (ADR 0007 in
+  `apply-agent/docs/adr/`; its migrations applied to the shared database). Read it before changing Apply toward a
   download, the Model route, or where Apply's data comes from.
-- `docs/developer_apply_agent_testing_framework.md` — urgent, not built:
-  how developers keep testing Apply once its prompts live on the server
-  (a prompt route for developer accounts, so `ask_model: claude` runs
-  the server's prompts). Read it before changing how a Developer
-  checkout reaches a model.
+- `docs/windows_desktop.md` — KAN-929, being built (its section 7 says
+  where): what stops Apply on Windows, one problem per section with its
+  fix and test, and why Workers copy a WorkIt-only seed. Read it before
+  porting any part of Apply to Windows.
+- `docs/shared_ui.md` — KAN-944, being built: one copy of the UI that the
+  website and WorkIt Auto Apply's window both draw, in
+  `frontend/src/shared-ui/` (decided 2026-12-01, in place of a new repo;
+  its rules are that folder's `CLAUDE.md`). The design tokens are built
+  there; the class helper, logic, icons, leaf components and composites
+  follow. The window stops copying website code by hand: a part both apps
+  draw moves into the folder. Read it before copying website code into
+  `apply-agent/window/` or moving a `ui/` component.
+- `docs/developer_apply_agent_testing_framework.md` — partly built:
+  how developers test Apply and WorkIt Auto Apply (from source, the built
+  app, a rehearsal), what only a Developer checkout has, and how
+  `ask_model: claude` runs the server's prompts (fetched from
+  `POST /apply-app/prompt`, for the accounts on `DESKTOP_APP_DEVELOPERS`).
+  Read it before changing how a Developer checkout reaches a model or how
+  developers test the app.
 - `docs/scraper_gh_action/plan.md` — KAN-726, built: the scheduled
   scrape runs on a team computer as a self-hosted runner (PR runs stay on
   GitHub's), with keywords from a local Qwen and every vector, jobs and
@@ -287,18 +306,17 @@ with the failure it prevents.
   Info and Written Answers keep their addresses and never go back to
   Profile (KAN-550). Read it before changing the seeker sidebar, the
   Jobs page's layout or any `/auto-apply` address.
+- `docs/secrets.md` — KAN-899, being set up: every shared secret lives in
+  Infisical (`workit-dev`, `workit-prod` and `workit-logins`, every team
+  member an Admin of all three), and GitHub and Cloudflare hold copies a sync or a workflow
+  writes; how to pull a `.env`, change a value and load the first values.
+  Read it before adding, changing or sharing any secret.
 - `docs/search.md` — how the Jobs page's search reads a query.
 - `docs/architecture.md` — how the halves fit together, for a reader new to
   the repo.
 - `docs/job-pipeline.md` — the job pipeline end to end, in plain terms. A
   change to how jobs are scraped, imported, stored, served or filtered updates
   it alongside the `CLAUDE.md` beside the code.
-- `auto-apply/architecture.md` — auto-apply (KAN-223), the one document for
-  it: match, batch, the resume to attach (reusing the resume builder's
-  Tailor and sent resumes), fill in the student's Chrome with the
-  extension, record; the three function layers an MCP server will expose;
-  API keys and billing; the build order. Match and the queue are built;
-  read it before starting any other step.
 - `docs/agents/` — configuration for the `mattpocock-skills` plugin; edit
   these files directly to change how the skills behave.
 
@@ -311,7 +329,10 @@ with the failure it prevents.
   (`frontend/CLAUDE.md`) and Tectonic with its warm cache
   (`backend/vendor/tectonic`, so resume PDFs work at once) from the primary
   checkout (`frontend/scripts/new-worktree.mjs`). A worktree missing them
-  gets them with `npm run worktree -- --env-only`.
+  gets them with `npm run worktree -- --env-only`. **The env files come
+  from Infisical:** `npm run env` pulls the root `.env` and `frontend/.env`
+  in any checkout, keeping the lines only that computer has
+  (`docs/secrets.md`).
 - Superset workspaces run `.superset/setup.sh` on creation: that same
   `--env-only` copy, then `npm ci` in `frontend/` and `uv sync` in `backend/`,
   then `git submodule update --init` and, once the branch has Apply,
@@ -356,7 +377,11 @@ with the failure it prevents.
   presses through one (the keep-alive's stay press, `keepalive.press`). A second reviewer tries to make the change send an
   application, and the PR merges only once each way they find is fixed. A
   new click path, or a new way a page can trick the guard, joins
-  `apply-agent/tests/test_submit_guard_hostile.py` in the same PR.
+  `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
+  holds for the website's web view in WorkIt Auto Apply's window
+  (`apply-agent/src/apply/site_view.py`, D36): the reviewer tries to make a
+  page reach the app's bridge, and a new way joins
+  `apply-agent/tests/test_site_view_webkit.py`.
 
 ## Agent skills
 

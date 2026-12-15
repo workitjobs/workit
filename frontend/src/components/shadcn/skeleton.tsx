@@ -1,13 +1,2 @@
-import { cn } from "@/lib/cn";
-
-function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="skeleton"
-      className={cn("bg-ink/6 animate-pulse rounded-md", className)}
-      {...props}
-    />
-  );
-}
-
-export { Skeleton };
+// Moved to the shared UI (KAN-944, ../../shared-ui/CLAUDE.md), which WorkIt Auto Apply's window draws too.
+export * from "../../shared-ui/skeleton.tsx";

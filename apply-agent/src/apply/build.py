@@ -25,6 +25,8 @@ DEVELOPER = frozenset({
     "apply.gmail",  # mail (D9: an emailed code is the student's to type)
     "apply.email_code",
     "apply.employer_mail",
+    "apply.todos",  # the application to-do tracker (developer only, behind todos.FLAG)
+    "apply.todo_scan",
     "apply.notify",  # the Mac's notifications and the ntfy phone push (D10)
     "apply.schedule",  # the Daily sweep
     "apply.dock_app",  # the Dock keeper (W5's window replaces it)
@@ -33,6 +35,7 @@ DEVELOPER = frozenset({
     "apply.tracker_cleanup",  # `apply clean-tracker`
     "apply.doctor",
     "apply.cli",  # every command that runs from a terminal
+    "apply.app_control",  # `apply window`: the window read and driven from a terminal
 })
 
 # The Student build's policies, laid over policies.default.yaml. It reads no policies.yaml, so every key is the

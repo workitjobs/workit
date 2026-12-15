@@ -32,7 +32,7 @@ from workit_scout.schemas import (
     TextEvent,
 )
 from workit_scout.settings import Endpoint, ScoutSettings
-from workit_scout.testing import ScriptedLLM
+from workit_scout.testing import ScriptedLLM, endpoint
 
 _REQUEST = httpx.Request("POST", "http://primary.test/v1/chat/completions")
 
@@ -96,7 +96,77 @@ def test_the_chain_moves_down_past_a_429_a_5xx_and_a_dead_endpoint():
     down = APIConnectionError(request=_REQUEST)
     fake = ScriptedLLM(rate_limited(), server_error(), down, ["fourth"])
     assert reply(collect(fake, "hello")) == "fourth"
-    assert len(fake.prompts) == 4
+    # The 5xx endpoint is asked three times, once and after each pause.
+    assert len(fake.prompts) == 6
+
+
+class BusyAtFirst(ScriptedLLM):
+    """The chain's first endpoint answers 503 to its first `busy` asks, then
+    follows its script, as Gemini's free tier does under high demand."""
+
+    def __init__(self, busy: int, *scripts):
+        super().__init__(*scripts)
+        self.busy = busy
+        self.asked: dict = {}
+
+    async def _complete(self, client, endpoint, messages):
+        self.asked[endpoint] = self.asked.get(endpoint, 0) + 1
+        if endpoint == self._endpoints[0][0] and self.asked[endpoint] <= self.busy:
+            self.prompts.append(list(messages))
+            raise server_error()
+        async for piece in super()._complete(client, endpoint, messages):
+            yield piece
+
+
+def test_a_busy_endpoint_is_asked_again_before_the_chain_moves_down():
+    fake = BusyAtFirst(2, ["from the first"], ["from the second"])
+    assert reply(collect(fake, "hello")) == "from the first"
+    assert len(fake.prompts) == 3
+
+
+def test_a_busy_structured_call_is_asked_again():
+    fake = BusyAtFirst(1, ['{"title": "T", "bullets": []}'])
+    assert ask_json(fake).title == "T"
+    assert len(fake.prompts) == 2
+
+
+def test_a_busy_schema_call_is_asked_again():
+    fake = BusyAtFirst(2, ['{"a": 1}'])
+    messages = [{"role": "user", "content": "x"}]
+    answer, _ = asyncio.run(fake.complete_schema(messages, {"type": "object"}, identity=Identity()))
+    assert answer == {"a": 1}
+
+
+def test_an_endpoint_busy_past_its_pauses_gives_way_to_the_next():
+    fake = BusyAtFirst(3, ["never"], ["from the second"])
+    assert reply(collect(fake, "hello")) == "from the second"
+    assert fake.asked[endpoint(0)] == 3
+
+
+def test_a_busy_endpoint_waits_each_pause_in_turn(monkeypatch):
+    waited = []
+
+    async def sleep(seconds):
+        waited.append(seconds)
+
+    monkeypatch.setattr(llm_module.asyncio, "sleep", sleep)
+    fake = BusyAtFirst(2, ['{"title": "T", "bullets": []}'])
+    fake.BUSY_PAUSES = LLM.BUSY_PAUSES
+    assert ask_json(fake).title == "T"
+    assert waited == list(LLM.BUSY_PAUSES)
+
+
+def test_a_429_and_a_dead_endpoint_are_not_asked_again():
+    down = APIConnectionError(request=_REQUEST)
+    fake = ScriptedLLM(rate_limited(), down, ["third"])
+    assert reply(collect(fake, "hello")) == "third"
+    assert len(fake.prompts) == 3
+
+
+def test_a_5xx_mid_reply_is_not_asked_again():
+    events = collect(ScriptedLLM(["Half a", server_error()], ["whole"]), "hello")
+    assert reply(events) == "Half a"
+    assert events[-1] == ErrorEvent(message=llm_module.CUT_OFF)
 
 
 def test_unreachable_primary_falls_back():
@@ -176,11 +246,61 @@ def test_a_structured_call_returns_the_checked_object():
     assert ask_json(fake) == Entry(title="Intern", bullets=["Built a robot"])
 
 
+def test_a_structured_call_says_which_model_replied_and_its_tokens():
+    reply = '{"title": "T", "bullets": []}'
+    fake = ScriptedLLM(rate_limited(), [reply])
+    answered = llm_module.Answered()
+    messages = [{"role": "user", "content": "draft it"}]
+    asyncio.run(fake.complete_json(messages, Entry, identity=Identity(), answered=answered))
+    # The second endpoint replied; ScriptedLLM costs a token a character
+    assert answered.model == endpoint(1).model
+    assert answered.spent == llm_module.Spent(len("draft it"), len(reply))
+
+
+def test_a_reply_that_fails_the_check_still_says_who_gave_it():
+    answered = llm_module.Answered()
+    messages = [{"role": "user", "content": "draft it"}]
+    with pytest.raises(llm_module.InvalidReply):
+        asyncio.run(ScriptedLLM(["not json"]).complete_json(messages, Entry, identity=Identity(), answered=answered))
+    assert (answered.model, answered.spent.output_tokens) == (endpoint(0).model, len("not json"))
+
+
+def test_a_structured_call_no_endpoint_answers_names_no_model():
+    answered = llm_module.Answered()
+    messages = [{"role": "user", "content": "draft it"}]
+    with pytest.raises(llm_module.ScoutUnavailable):
+        asyncio.run(ScriptedLLM(rate_limited()).complete_json(messages, Entry, identity=Identity(), answered=answered))
+    assert answered == llm_module.Answered()
+
+
 def test_a_structured_call_falls_down_the_chain():
     fake = ScriptedLLM(
         rate_limited(), server_error(), ['{"title": "T", "bullets": []}']
     )
     assert ask_json(fake).title == "T"
+
+
+class StalledFirst(ScriptedLLM):
+    """The chain's first endpoint never answers; the rest follow their scripts."""
+
+    async def _complete_schema(self, client, endpoint, messages, *args, **kwargs):
+        if endpoint == self._endpoints[0][0]:
+            await asyncio.sleep(60)
+        return await super()._complete_schema(client, endpoint, messages, *args, **kwargs)
+
+
+def test_a_structured_call_moves_on_from_an_endpoint_slower_than_its_wait():
+    fake = StalledFirst(["never"], ['{"title": "T", "bullets": []}'])
+    messages = [{"role": "user", "content": "draft it"}]
+    answer = asyncio.run(fake.complete_json(messages, Entry, identity=Identity(), wait=0.05))
+    assert answer.title == "T"
+
+
+def test_a_structured_call_with_every_endpoint_stalled_is_offline():
+    fake = StalledFirst(["never"])
+    messages = [{"role": "user", "content": "draft it"}]
+    with pytest.raises(llm_module.ScoutUnavailable, match="offline"):
+        asyncio.run(fake.complete_json(messages, Entry, identity=Identity(), wait=0.05))
 
 
 @pytest.mark.parametrize("bad", ['{"title": "T"}', "Sure! Here it is: {", ""])
@@ -201,10 +321,10 @@ def test_a_structured_call_sends_no_identity_data():
     assert fake.prompts == [[{"role": "user", "content": "[name] at [email]"}]]
 
 
-def mocked(sent: list, finish_reason: str = "stop") -> LLM:
+def mocked(sent: list, finish_reason: str = "stop", headers: dict | None = None, report=None) -> LLM:
     """A real LLM whose one endpoint is a fake HTTP server: it records each
-    request body in `sent` and ends each structured reply with
-    `finish_reason`."""
+    request body in `sent`, ends each structured reply with `finish_reason`
+    and sends `headers` with it."""
 
     def answer(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
@@ -222,6 +342,7 @@ def mocked(sent: list, finish_reason: str = "stop") -> LLM:
         usage = {"prompt_tokens": 7, "completion_tokens": 2, "total_tokens": 12}
         return httpx.Response(
             200,
+            headers=headers or {},
             json={
                 "id": "1",
                 "object": "chat.completion",
@@ -232,7 +353,7 @@ def mocked(sent: list, finish_reason: str = "stop") -> LLM:
             },
         )
 
-    model = LLM([Endpoint("http://only.test/v1", "m")])
+    model = LLM([Endpoint("http://only.test/v1", "m")], report)
     model._endpoints = [
         (
             endpoint,
@@ -300,6 +421,38 @@ def test_an_answer_that_fits_no_endpoint_is_rejected_with_what_it_cost():
     with pytest.raises(llm_module.InvalidReply) as raised:
         ask_schema(ScriptedLLM(["{}"], ["[]"]))
     assert raised.value.spent.output_tokens == 4
+
+
+class StoppedDuring(ScriptedLLM):
+    """The caller stops the call while its first request is out: the app hung up (KAN-988)."""
+
+    def __init__(self, *scripts):
+        super().__init__(*scripts)
+        self.stopped = asyncio.Event()
+
+    async def _complete_schema(self, *args, **kwargs):
+        self.stopped.set()
+        return await super()._complete_schema(*args, **kwargs)
+
+
+OUTSIDE = '{"choice": "two"}'
+
+
+@pytest.mark.parametrize(("scripts", "cost"), [
+    (([OUTSIDE], ['{"choice": 1}']), len(OUTSIDE)),  # the next endpoint is never asked
+    ((server_error(), ['{"choice": 1}']), 0),  # nor a busy one again
+    (([OUTSIDE],), len(OUTSIDE)),  # the last endpoint's reply, out at the stop, failed: still a stop
+])
+def test_a_stopped_schema_call_waits_for_the_reply_out_and_asks_no_more(scripts, cost):
+    """Fault: a request goes out after the stop (the next endpoint, or a busy one asked again), so WorkIt pays for
+    an answer no one reads; or the reply that was out at the stop goes uncounted, though the provider charged it;
+    or a stop during the last request is reported as that reply's failure (a 502 the route logs as InvalidReply)."""
+    fake = StoppedDuring(*scripts)
+    messages = [{"role": "user", "content": "pick one"}]
+    with pytest.raises(llm_module.Stopped) as raised:
+        asyncio.run(fake.complete_schema(messages, CHOICE, identity=Identity(), stopped=fake.stopped))
+    assert len(fake.prompts) == 1
+    assert raised.value.spent.output_tokens == cost
 
 
 def test_a_schema_call_moves_on_at_a_429_or_a_400_and_stops_at_a_wrong_key():
@@ -509,3 +662,83 @@ def test_a_student_job_reads_as_an_internship():
     # type, so the level says it.
     row = {"title": "SWE Intern", "company": "Acme", "experience_level": "student"}
     assert job_facts(row).experience_level == "Student (internship)"
+
+
+# --- each try reported (the API's AI Usage page, KAN-439) ----------------------
+
+
+def reported() -> tuple[list[llm_module.Try], llm_module.Report]:
+    tries: list[llm_module.Try] = []
+
+    async def report(tried: llm_module.Try) -> None:
+        tries.append(tried)
+
+    return tries, report
+
+
+def test_each_try_is_reported_with_its_feature_outcome_and_tokens():
+    tries, report = reported()
+    fake = ScriptedLLM(rate_limited(), bad_request(), ['{"choice": 1}'], report=report)
+    messages = [{"role": "user", "content": "pick"}]
+    asyncio.run(fake.complete_schema(messages, CHOICE, identity=Identity(), feature="mac"))
+    assert [(t.endpoint, t.feature, t.outcome) for t in tries] == [
+        (endpoint(0), "mac", "refused"),
+        (endpoint(1), "mac", "failed"),
+        (endpoint(2), "mac", "answered"),
+    ]
+    assert tries[2].spent == Spent(len("pick"), len('{"choice": 1}'))
+    assert tries[0].spent == Spent()
+
+
+def test_a_reply_that_fails_its_schema_is_still_reported_as_answered():
+    tries, report = reported()
+    with pytest.raises(llm_module.InvalidReply):
+        asyncio.run(
+            ScriptedLLM(["not json"], report=report).complete_json(
+                [{"role": "user", "content": "x"}], Entry, identity=Identity(), feature="parsing"
+            )
+        )
+    assert [(t.outcome, t.spent.output_tokens) for t in tries] == [("answered", 8)]
+
+
+def test_a_streamed_reply_and_a_stall_are_reported():
+    tries, report = reported()
+    reply(collect(ScriptedLLM(server_error(), ["hi"], report=report), "hello"))
+    # The 5xx is asked again first, then given up: one try for the endpoint.
+    assert [(t.feature, t.outcome) for t in tries] == [("scout", "failed"), ("scout", "answered")]
+
+
+def test_the_providers_limit_headers_come_with_the_answer():
+    tries, report = reported()
+    groq = {
+        "x-ratelimit-limit-requests": "1000",
+        "x-ratelimit-remaining-requests": "999",
+        "x-ratelimit-reset-requests": "1m26.4s",
+        "content-type": "application/json",
+    }
+    ask_json(mocked([], headers=groq, report=report))
+    (tried,) = tries
+    assert tried.limits == {
+        "x-ratelimit-limit-requests": "1000",
+        "x-ratelimit-remaining-requests": "999",
+        "x-ratelimit-reset-requests": "1m26.4s",
+    }
+
+
+def test_a_429_carries_its_retry_after():
+    tries, report = reported()
+    refused = RateLimitError(
+        "quota",
+        response=httpx.Response(429, request=_REQUEST, headers={"retry-after": "30", "x-ratelimit-remaining-requests": "0"}),
+        body=None,
+    )
+    ask_json(ScriptedLLM(refused, ['{"title": "T", "bullets": []}'], report=report))
+    assert tries[0].limits == {"retry-after": "30", "x-ratelimit-remaining-requests": "0"}
+
+
+def test_a_report_that_fails_never_fails_the_call(caplog):
+    async def broken(tried):
+        raise RuntimeError("database down")
+
+    assert ask_json(ScriptedLLM(['{"title": "T", "bullets": []}'], report=broken)).title == "T"
+    assert "Couldn't record a call" in caplog.text

@@ -21,16 +21,8 @@ export const RESUME_TYPES = [
 
 export type ResumeType = (typeof RESUME_TYPES)[number]["value"];
 
-/** The search's words, lowercased. */
-export function searchWords(query: string): string[] {
-  return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-}
-
-/** Whether every word is in the text: "acme intern" finds "Intern at Acme". */
-export function matches(text: string, words: string[]): boolean {
-  const lower = text.toLowerCase();
-  return words.every((word) => lower.includes(word));
-}
+// The search's words and their match: one copy for every page's search (shared-ui/search-words.ts).
+export { matches, searchWords } from "../shared-ui/search-words.ts";
 
 /** The list's 4px head (with the first card's 8px margin, the 12px its
  *  sides have), five cards of 52px each with its 8px top margin

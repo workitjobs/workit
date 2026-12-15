@@ -1,13 +1,54 @@
 import type { NextConfig } from "next";
 
+import { PRICING_LIVE } from "./src/app/(landing)/pricing/live";
+import { ICON_WEIGHTS } from "./src/components/icon-weights";
+
 const nextConfig: NextConfig = {
+  // Phosphor's glyphs keep only the weights the app draws (KAN-801): each
+  // shipped all six, in the browser's bundle and copied into every route's
+  // server chunk that draws it, and the Worker's size is its cold start
+  // (CLAUDE.md, Deployment). src/components/icon-weights.ts lists them.
+  turbopack: {
+    rules: {
+      "*.es.js": {
+        condition: { path: /@phosphor-icons\/react\/dist\/defs\// },
+        loaders: [
+          {
+            loader: "./scripts/phosphor-weights-loader.cjs",
+            options: { keep: ICON_WEIGHTS },
+          },
+        ],
+      },
+    },
+  },
   // Resumes and profile photos are both capped at 5 MB (resumes.py,
   // services/avatar.py, src/lib/avatar-rules.ts); this must stay above that
   // plus multipart overhead, or Next rejects the upload before the action runs.
-  experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  experimental: {
+    serverActions: { bodySizeLimit: "6mb" },
+    // No `staleTimes`: a signed-in page is never drawn again from the
+    // browser's copy (Next's `dynamic` 0). A 30 s copy was tried on
+    // 2026-12-03 and taken out the same day: most saves (Experiences, the
+    // profile, the queue) clear no page cache, so a return within 30 s drew
+    // the page from before the save, and the next save there sent its old
+    // fields back over the edit (frontend/CLAUDE.md, "No copy of a page").
+  },
   // The Experiences page was /bank until KAN-440: old links and bookmarks land.
   async redirects() {
-    return [{ source: "/bank", destination: "/experiences", permanent: true }];
+    return [
+      { source: "/bank", destination: "/experiences", permanent: true },
+      // The desktop app's page was a rail row of its own (KAN-835) until it
+      // became Auto Apply's Desktop App tab (2026-11-23).
+      { source: "/auto-apply-desktop", destination: "/auto-apply/desktop", permanent: true },
+      // The redesigned home page was at /new beside the old one until it
+      // became the home page (KAN-933, 2026-12-02); links to it were shared.
+      { source: "/new", destination: "/", permanent: true },
+      { source: "/new/download", destination: "/download", permanent: true },
+      // The Pricing page is hidden for now (KAN-1044, src/app/(landing)/
+      // pricing/live.ts). Not permanent: a browser keeps a permanent
+      // redirect, and would still skip the page once it is back.
+      ...(PRICING_LIVE ? [] : [{ source: "/pricing", destination: "/", permanent: false }]),
+    ];
   },
   // Company logos on the Jobs feed, as the scraper found them on each job board's
   // page. The hosts below must match scraper/workit_scraper/logos.py's PATTERN

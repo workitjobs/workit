@@ -3,11 +3,12 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { TextLink } from "@/components/ui/text-link";
 
 import { getApplicationStages } from "../auto-apply/applications";
-import { formatPosted } from "../jobs/format";
+import { formatPosted, placesOf } from "../jobs/format";
+import { listingFacts } from "../jobs/listing-card";
 import { drawnAt, isApplicant, type JobListing } from "../jobs/listings";
 import { getMatches } from "./data";
 import { SectionHeader } from "./section-header";
-import { LIST, SHOWN } from "./top-matches-frame";
+import { LIST, SHOWN, TOP_MATCHES_LINK } from "./top-matches-frame";
 import { TopMatchesList, type TopMatchRow } from "./top-matches-list";
 import { jobLogo } from "@/lib/job-logo";
 import { Card } from "@/components/ui/card";
@@ -19,10 +20,10 @@ import { Card } from "@/components/ui/card";
  * number above: a new seeker's thin experience bank can score every job a
  * Weak Match, and their best weak ones are still where to start.
  *
- * This file reads; ./top-matches-list.tsx draws the heading and the rows and
- * holds Auto Apply's picking mode, which needs the browser. The posted time
- * is worked out here and handed down as words, so the server's render and
- * the browser's hydration print the same thing.
+ * This file reads; ./top-matches-list.tsx draws the heading and the rows. The
+ * posted time and each row's facts are worked out here and handed down as
+ * words, so the server's render and the browser's hydration print the same
+ * thing.
  *
  * Its own <Suspense> in the page, since scoring takes a moment and the
  * numbers above should not wait; TopMatchesSkeleton holds its shape.
@@ -38,10 +39,11 @@ import { Card } from "@/components/ui/card";
  */
 
 /**
- * Top Matches' three reads, started at once: the matches (the twelve best
- * and the twelve best that auto apply can fill), whether the viewer is an
- * applicant, and the seeker's stages. The page calls it before its own
- * awaits.
+ * Top Matches' three reads, started at once: the matches (the twelve best),
+ * whether the viewer is an applicant, and the seeker's stages. The page
+ * calls it before its own awaits. The API's `auto_apply` list, the twelve
+ * best auto apply can fill, fed a picking mode that is gone (KAN-1030, 2026-12-06,
+ * ./top-matches-list.tsx) and is unused here.
  *
  * NONE OF THE THREE MAY THROW. Each answers null, "empty", false or {} when
  * the API fails, so this promise never rejects. That matters because it is
@@ -50,10 +52,8 @@ import { Card } from "@/components/ui/card";
  * unhandled one. A new read added here must keep that.
  */
 export function loadTopMatches() {
-  // The seeker's stages beside the scores, for each row's Save button and
-  // for which rows Auto Apply can still pick, as the Jobs page reads them.
-  // The best matches auto apply can fill come alongside, for picking mode:
-  // the top list may hold none of them (Greenhouse only, for now).
+  // The seeker's stages beside the scores, for each row's Save and Apply,
+  // as the Jobs page reads them.
   // Dated before the stages are read (../jobs/listings, drawnAt): the rows
   // lay the seeker's stage changes since over them.
   const at = drawnAt();
@@ -112,19 +112,27 @@ export async function TopMatches({
     applyUrl: job.apply_url,
     match: job.match ?? null,
     posted: job.posted_at ? formatPosted(job.posted_at) : null,
+    facts: rowFacts(job),
     autoApply: job.auto_apply,
     stage: stages[job.id] ?? null,
   });
 
   return (
     <Card as="section" tone="tile" padding="lg" aria-labelledby="top-matches" className={className}>
-      <TopMatchesList
-        rows={top.map(toRow)}
-        autoRows={matches && matches !== "empty" ? matches.autoApply.map(toRow) : []}
-        canMarkApplied={canMarkApplied}
-        drawnAt={at}
-      />
+      <TopMatchesList rows={top.map(toRow)} canMarkApplied={canMarkApplied} drawnAt={at} />
     </Card>
+  );
+}
+
+/** A row's facts, as the compact card reads them (../jobs/compact-job-card.tsx):
+ *  where ("3 locations" for several), how, what kind, then the pay, each
+ *  only where the posting states it. */
+function rowFacts(job: JobListing): string[] {
+  const facts = listingFacts(job);
+  const places = placesOf(job.location_label ?? job.location);
+  const where = places.length > 1 ? `${places.length} locations` : (places[0] ?? null);
+  return [where, facts.workStyle, facts.jobType, facts.salary].filter(
+    (fact): fact is string => typeof fact === "string" && fact !== "",
   );
 }
 
@@ -133,11 +141,7 @@ export async function TopMatches({
 function StaticHeading() {
   return (
     <div>
-      <SectionHeader
-        id="top-matches"
-        title="Top Matches"
-        link={{ href: "/jobs?sort=match", text: "See More Matches" }}
-      />
+      <SectionHeader id="top-matches" title="Top Matches" link={TOP_MATCHES_LINK} />
       <p className="text-body text-ink-meta mt-1">Your highest-scoring jobs right now.</p>
     </div>
   );
@@ -160,7 +164,7 @@ export function TopMatchesSkeleton({ className }: { className?: string }) {
       aria-busy="true"
       className={className}
     >
-      {/* The heading's lines, Auto Apply and See More Matches, each a bar. */}
+      {/* The heading's lines and View All, each a bar. */}
       <div aria-hidden="true" className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex h-[22px] items-center">
@@ -170,9 +174,8 @@ export function TopMatchesSkeleton({ className }: { className?: string }) {
             <Skeleton className="h-3.5 w-60 max-w-full" />
           </div>
         </div>
-        <div className="flex items-center gap-4">
-          <Skeleton className="h-9 w-32" />
-          <Skeleton className="h-3.5 w-36" />
+        <div className="flex h-[22px] items-center">
+          <Skeleton className="h-3.5 w-16" />
         </div>
       </div>
       <ul aria-hidden="true" className={LIST}>
@@ -186,26 +189,31 @@ export function TopMatchesSkeleton({ className }: { className?: string }) {
               <span className="flex flex-1 flex-col gap-1.5">
                 <span className="bg-panel h-3.5 w-2/3 animate-pulse rounded" />
                 <span className="bg-panel h-3 w-1/3 animate-pulse rounded" />
+                {/* The facts' own line below @xl/main, as the row's. */}
+                <span className="bg-panel h-3 w-1/2 animate-pulse rounded @xl/main:hidden" />
               </span>
-              {/* The match's column, against the buttons. */}
-              <span className="bg-panel ml-4 hidden h-6 w-16 shrink-0 animate-pulse rounded-full @4xl/main:block" />
+              {/* The match's column, its pill and its tier, against the
+                  buttons. */}
+              <span className="hidden shrink-0 items-center gap-2 @4xl/main:flex">
+                <span className="bg-panel h-6 w-16 animate-pulse rounded-full" />
+                <span className="bg-panel h-3 w-24 animate-pulse rounded" />
+              </span>
             </span>
-            {/* Save's bare bookmark, then Apply. */}
+            {/* The match below @4xl/main, Save's bare bookmark, then Apply. */}
             <span className="flex shrink-0 items-center gap-3 @max-xl/main:w-full">
+              <span className="bg-panel mr-auto h-6 w-16 shrink-0 animate-pulse rounded-full @md/main:w-40 @4xl/main:hidden" />
               <span className="bg-panel size-8 shrink-0 animate-pulse rounded-full" />
               <span className="bg-panel rounded-control h-9 w-38 animate-pulse @max-xl/main:flex-1" />
             </span>
           </li>
         ))}
       </ul>
-      {/* See More's rule and its line. */}
+      {/* The Show More strip, its 44px. */}
       <div
         aria-hidden="true"
-        className="border-border-subtle -mx-5 mt-4 -mb-5 flex justify-center border-t py-2"
+        className="border-border-subtle -mx-5 mt-4 -mb-5 flex h-11 items-center justify-center border-t"
       >
-        <div className="flex h-5 items-center">
-          <Skeleton className="h-3.5 w-20" />
-        </div>
+        <Skeleton className="h-3.5 w-24" />
       </div>
     </Card>
   );

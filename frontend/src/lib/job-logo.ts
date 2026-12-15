@@ -26,7 +26,7 @@ export function jobLogo(job: {
 /** `fallback/404` answers 404 for a company Brandfetch has no logo of, so the
  *  tile moves on to the next source; its default is a made-up lettermark.
  *  Null without the client ID (a clone with no env file). */
-function brandfetchLogo(domain: string | null | undefined): string | null {
+export function brandfetchLogo(domain: string | null | undefined): string | null {
   const client = process.env.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID;
   if (!domain || !client) return null;
   return `${BRANDFETCH}${encodeURIComponent(domain)}/fallback/404/icon?c=${encodeURIComponent(client)}`;

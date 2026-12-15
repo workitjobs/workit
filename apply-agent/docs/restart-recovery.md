@@ -30,6 +30,9 @@ session cookie and a 24-hour one (2026-11-06):
 | Crash (SIGKILL), 35 s after sign-in | kept | kept |
 | Crash (SIGKILL), 2 s after sign-in | gone | gone |
 
+On Windows a Worker's stop always ends in a kill (`../../docs/windows_desktop.md`, P6 and P7): the crash rows
+apply there, not the clean quit's.
+
 What it covers, and what it doesn't:
 
 - **Covers:** a clean quit of the Worker's Chrome: Apply's SIGTERM, Cmd-Q, a macOS restart or
@@ -64,10 +67,11 @@ changes: as the form starts filling, at each pause, as it goes on, and as each f
 
 - **A form leaves it** when the job system confirms that Lisul's own Submit went in
   (`rehearsal`'s `submitted`), and when the already-applied check finds he applied before (KAN-621).
-  A Submit press with no confirmation yet is `sent`: it stays, his.
+  A Submit press with no confirmation yet is `sent`: it stays, his, and so does one he stopped then
+  (`let_go`), so the already-applied check knows it may have gone in.
 - **A form stays** when Lisul closes its tab, when Apply stops (Ctrl-C, SIGTERM, a crash) and when
   the Mac restarts. `apply reopen` brings it back (KAN-720).
-- **One lock** (`open-forms.lock`, `fcntl`) for every process on the data folder, and each write
+- **One lock** (`open-forms.lock`, `apply.locks`) for every process on the data folder, and each write
   replaces the file whole (`os.replace`, mode 0600). A broken file reads as an empty list.
 
 **Tests.** `tests/test_restart.py` (in CI): an entry kept and removed, 20 writers at once, a broken
@@ -95,7 +99,8 @@ with the guards of any rehearsal. It never submits.
 - **What it held.** `batch.draft` reads the form's Record (`answers.json`, which now names each
   row's `kind`): each answer the page showed, with its question. Never one only planned, a file, a
   secret, or an attestation, consent or signature (`send_click.ATTEST`: those stay his to tick or
-  sign). `apply_to(draft=...)` keeps one only where the field asks the same question now
+  sign), nor one the page showed just as Apply planned it: that is Apply's own answer, planned
+  afresh so his Answer bank answer wins. `apply_to(draft=...)` keeps one only where the field asks the same question now
   (`worker._held`: Claude fill numbers its fields, and a number may name another field), before each fill, with what the job system's own saved draft shows on the step
   (`worker._saved_draft`, the Filler's `resumed`: Workday's steps), as a Resume keeps Lisul's
   (`_Planned.keep`). So nothing on the form is written over. Claude may still plan the form again;
@@ -105,8 +110,8 @@ with the guards of any rehearsal. It never submits.
   Keychain password, the code from Gmail, or Google where the policy says so. Until KAN-878 it stopped
   at every sign-in for Lisul (KAN-720's `Accounts.hands_off`), with no reason beyond caution. A
   rehearsal never resets a password that only may exist (`Accounts.rehearsal`), so a stale password
-  can't lock the account, and a site whose password sign-in failed before (the Tracker's
-  "Sign-in failed at") is never tried again, as in a run; a captcha on a sign-in page stays his.
+  can't lock the account, and a password that failed before at a site (the secrets file's failed
+  list; `docs/sign-in.md`) is never tried again, as in a run; a captcha on a sign-in page stays his.
 - **History.** Each reopened tile's first line is "Reopened after Apply stopped (open since ...)",
   and it is in the new Record.
 - Forms Lisul pressed Submit on (`sent`) are listed, never reopened. Forms of another profiles folder

@@ -19,6 +19,7 @@ from app.config import get_settings
 from app.connector.server import ROUTES as CONNECTOR_ROUTES
 from app.connector.server import connector
 from app.db import get_sessionmaker
+from app.routers.ai_usage import router as ai_usage_router
 from app.routers.applications import router as applications_router
 from app.routers.apply_app import router as apply_app_router
 from app.routers.apply_reports import router as apply_reports_router
@@ -33,6 +34,7 @@ from app.routers.company_jobs import router as company_jobs_router
 from app.routers.connector import added_router as connector_added_router
 from app.routers.connector import router as connector_router
 from app.routers.documents import router as documents_router
+from app.routers.education import router as education_router
 from app.routers.extension_config import router as extension_config_router
 from app.routers.extension_rules import router as extension_rules_router
 from app.routers.fill_events import router as fill_events_router
@@ -44,9 +46,12 @@ from app.routers.notifications import router as notifications_router
 from app.routers.pasted_answers import router as pasted_answers_router
 from app.routers.preferences import router as preferences_router
 from app.routers.profiles import router as profile_router
+from app.routers.resume_reading import router as resume_reading_router
 from app.routers.resumes import router as resume_router
 from app.routers.rules_anomalies import router as rules_anomalies_router
 from app.routers.scout import router as scout_router
+from app.routers.scrape_health import router as scrape_health_router
+from app.routers.sent_applications import router as sent_applications_router
 from app.routers.sent_resumes import router as sent_resumes_router
 from app.routers.tailor import router as tailor_router
 from app.routers.tracker import router as tracker_router
@@ -129,14 +134,19 @@ app.include_router(writing_samples_router)
 app.include_router(pasted_answers_router)
 app.include_router(fill_reports_router)
 app.include_router(fill_events_router)
+app.include_router(scrape_health_router)
+app.include_router(resume_reading_router)
+app.include_router(ai_usage_router)
 app.include_router(job_system_requests_router)
 app.include_router(extension_config_router)
 app.include_router(extension_rules_router)
 app.include_router(rules_anomalies_router)
 app.include_router(tracker_router)
+app.include_router(sent_applications_router)
 app.include_router(uninstall_answers_router)
 app.include_router(apply_app_router)
 app.include_router(apply_reports_router)
+app.include_router(education_router)
 # The connector's MCP server and its OAuth endpoints (app/connector/server.py).
 app.router.routes.extend(CONNECTOR_ROUTES)
 
@@ -177,8 +187,17 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
     )
 
 @app.get("/health")
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
+async def health() -> dict[str, str | float]:
+    '''
+    Answers with this container's own clock (`server_time`, Unix seconds to
+    the millisecond), so its gap from real time can be measured
+    (`app.scripts.clock_check`): the clock token checks read is the
+    container's, and the `Date` header of a reply through Cloudflare is the
+    edge's. On 2026-12-04 every new Google sign-in answered 401, most likely
+    because this clock ran behind Supabase's, and nothing showed it (KAN-1019,
+    `app/security.py`; KAN-1027). A time is no secret: any HTTP server sends one.
+    '''
+    return {"status": "ok", "server_time": round(time.time(), 3)}
 
 
 @app.get("/health/db")

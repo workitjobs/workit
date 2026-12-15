@@ -6,6 +6,7 @@ come back.
 """
 
 import asyncio
+import re
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -113,7 +114,10 @@ async def test_an_admin_turns_a_job_system_off_and_on_and_the_config_says_so(api
     _as(ADMIN)
     res = await api.put("/admin/disabled-job-systems/workday")
     assert res.status_code == 200, res.text
-    assert await _config(api) == [{"job_system": "workday", "name": "Workday"}]
+    (off,) = await _config(api)
+    assert (off["job_system"], off["name"]) == ("workday", "Workday")
+    # What WorkIt Auto Apply tells a Workday posting by, holding only its link.
+    assert re.match(off["link_pattern"], WORKDAY) and not re.match(off["link_pattern"], GREENHOUSE)
 
     _as(ADMIN)
     assert (await api.put("/admin/disabled-job-systems/workday")).status_code == 200  # again: no change

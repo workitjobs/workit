@@ -17,7 +17,8 @@ from urllib.parse import unquote, urlsplit
 
 from apply import fill_engine, workday
 from apply.adapters import JobSite
-from apply.feed import normalize_url
+from apply.eligibility import OUTSIDE_US
+from apply.feed import LIVE, abroad, normalize_url
 from apply.model import NOT_A_POSTING, Posting, Status
 from apply.worker import Result
 
@@ -36,7 +37,7 @@ POSTING_LINK = {
     "lever": re.compile(r"jobs\.lever\.co/[^/]+/[0-9a-f-]{36}"),
     "ashby": re.compile(r"jobs\.ashbyhq\.com/[^/]+/[0-9a-f-]{36}"),
     "workday": re.compile(r"/job/"),
-    "workable": re.compile(r"apply\.workable\.com/[^/]+/j/[0-9A-Z]+"),
+    "workable": re.compile(r"apply\.workable\.com/(?:[^/]+/)?j/[0-9A-Z]+"),
 }
 
 
@@ -65,6 +66,12 @@ def resolve(url: str, site: JobSite) -> tuple[Posting, Result | None]:
             posting = _posting(url, *names(url, site))
         except Exception:
             pass  # unnamed: the Filler meets whatever is wrong (a closed Posting, say) and says so
+    try:
+        places = abroad(url, site.fetch(LIVE))
+    except Exception:
+        places = []  # no Feed now: the Posting's own "Location:" line still counts (eligibility.outside_us)
+    if places:
+        return posting, Result(Status.NOT_ELIGIBLE, f"{OUTSIDE_US}: {'; '.join(places)}")
     return posting, None
 
 

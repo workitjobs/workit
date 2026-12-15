@@ -9,6 +9,7 @@ and the form sent again. Without Gmail, or with no code, it is a Handoff.
 
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import replace
 from urllib.parse import urlsplit
 
@@ -22,6 +23,9 @@ from apply.model import Answers, Handoff, Posting, QuestionSet, Readback
 
 API = "https://boards-api.greenhouse.io/v1/boards"
 GH_JID = re.compile(r"[?&]gh_jid=(\d+)")
+# A board a careers page names: in a call to the job API, or in Greenhouse's embed script or form.
+BOARD_NAMED = re.compile(r"greenhouse\.io/(?:v1/boards/|embed/job_(?:app|board)(?:/js)?\?(?:[^\"'\s<>]*&)?for=)([\w-]+)")
+NAMED_MOST = 5  # the boards a page names that are looked up: a real page names one or two, a hostile one thousands
 # A careers page that names its Greenhouse job in its path, not in ?gh_jid= (Roblox's /jobs/8072713).
 PATH_JID = re.compile(r"/(\d{7,})/?(?:[?#].*)?$")
 # Greenhouse's security code: who mails it, and the step that asks for it (the
@@ -33,6 +37,18 @@ NO_SECURITY_CODE = ("Greenhouse asked for the security code it emails before it 
                     "Apply yourself from the posting link; the Record has every answer")
 NOT_SET_UP = "Apply can't read Gmail here"
 NOT_A_BOARD = {"www", "careers", "career", "jobs", "job", "join", "apply", "work", "com", "io", "co", "ai", "org", "net"}
+# The fields the engine fills from a search's results, by Question name (greenhouse.ts's SEARCHED): it picks
+# the result worded exactly like the answer, else the one result that names it ("Stony Brook University - SUNY"
+# for "Stony Brook University"). Only these may show a wording of the answer other than the one typed.
+SEARCHED = ("location", "school--0", "country")
+
+
+def names(option: str, answer: str) -> bool:
+    """Whether a search result `option` names `answer`, as the engine's searchAndPick judges it (on one line,
+    ignoring case), and only as whole words: "Stony Brook University - SUNY" names "Stony Brook University";
+    "Stony Point University", "SUNY Buffalo" and "University of Stony Brook" don't."""
+    option, answer = (" ".join(text.split()).casefold() for text in (option, answer))
+    return bool(answer) and re.search(rf"(?<!\w){re.escape(answer)}(?!\w)", option) is not None
 
 
 def board_behind(posting: Posting, site: JobSite) -> Posting:
@@ -66,12 +82,16 @@ def board_behind(posting: Posting, site: JobSite) -> Posting:
         shown_here = True  # an id in the path may be another system's: Greenhouse must show the job on this host
     else:
         return posting
-    for board in _board_guesses(posting):
+    for board, guessed in _boards(posting, site):
         try:
             job = site.fetch(f"{API}/{board}/jobs/{jid[1]}")
         except Exception:
             continue
-        if shown_here and urlsplit(_shown_on(job)).hostname != urlsplit(posting.url).hostname:
+        # A board the page's text names is anyone's to write there (a link that carries another board's name and job
+        # id, on a page that repeats its address): Greenhouse must show its job on this host too.
+        # ponytail: the same host, not the same registered domain; a company whose jobs show on another subdomain
+        # than the link's goes on to embedded.form_behind, as before.
+        if (shown_here or not guessed) and urlsplit(_shown_on(job)).hostname != urlsplit(posting.url).hostname:
             continue
         # The embedded form: a board with its own careers site sends its hosted job page back there.
         return replace(posting, url=f"https://job-boards.greenhouse.io/embed/job_app?for={board}&token={jid[1]}")
@@ -86,11 +106,26 @@ def _shown_on(job: bytes) -> str:
         return ""
 
 
+def _boards(posting: Posting, site: JobSite) -> Iterator[tuple[str, bool]]:
+    """The boards a careers page's Greenhouse job may be on, each with whether it is a guess: the guesses from its
+    company and host, then, once they miss, each board the page itself names (IXL's own form calls the job API for
+    `ixllearning`, KAN-980)."""
+    guesses = _board_guesses(posting)
+    yield from ((g, True) for g in guesses)
+    try:
+        # A script string escapes its slashes (IXL's job page: `https:\/\/boards-api.greenhouse.io\/v1\/boards\/...`).
+        page = site.fetch(posting.url).decode("utf-8", "replace").replace("\\/", "/")
+    except Exception:
+        return
+    yield from [(b, False) for b in dict.fromkeys(BOARD_NAMED.findall(page)) if b not in guesses][:NAMED_MOST]
+
+
 def _board_guesses(posting: Posting) -> list[str]:
     name = re.sub(r"\(.*?\)", "", posting.company).casefold()
     words = re.findall(r"[a-z0-9]+", name)
     host = [w for w in (urlsplit(posting.url).hostname or "").split(".") if w not in NOT_A_BOARD]
     bases = ["".join(words), *words[:1], *host, *(h.removeprefix("with").removeprefix("fly") for h in host)]
+    bases = [b for b in bases if b]  # a Request has no company: its empty name guessed `fly`, `us`, `technologies`
     # Zipline's board is flyzipline, Optiver's optiverus, Stoke Space's stokespacetechnologies.
     guesses = [*bases, *(affix.format(b) for affix in ("fly{}", "{}us", "{}technologies") for b in bases)]
     return [g for g in dict.fromkeys(guesses) if g]
@@ -119,6 +154,14 @@ class GreenhouseFiller:
         """A question the form never shows (it depends on another's answer) is
         left out, and reads back blank."""
         return fill_engine.fill(page, "greenhouse", questions, answers)
+
+    def picked(self, answers: Answers, readback: Readback) -> dict[str, tuple[str, ...]]:
+        """The search results the fill picked that word an answer in the form's own way, by Question name
+        ({"school--0": ("Stony Brook University - SUNY",)}): the Pre-submit check accepts them as that answer.
+        The engine keeps what it picked inside the page, out of Apply's reach, so its rule is judged here again."""
+        return {name: (" ".join(shown.split()),) for name in SEARCHED
+                if isinstance(meant := answers.get(name), str) and isinstance(shown := readback.get(name), str)
+                and shown != meant and names(shown, meant)}
 
     def submit(self, page: Page) -> tuple[str, ...]:
         """Returns the security code step as a Bot signal when Greenhouse

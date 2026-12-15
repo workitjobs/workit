@@ -1,12 +1,12 @@
 import { CloudSlashIcon } from "@phosphor-icons/react/ssr";
 
 import { TailorIcon } from "@/components/icons";
-import { AutoApplyChip } from "@/components/auto-apply-chip";
+import IntentLink from "@/components/intent-link";
 import { TailoredChip } from "@/components/tailored-chip";
 import { JobPostingCard, NOT_LISTED } from "@/components/job-posting-card";
 import { AskScoutButton } from "@/components/scout/scout-buttons";
 import { Skeleton } from "@/components/shadcn/skeleton";
-import { ButtonLink, buttonClasses } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 
@@ -131,17 +131,11 @@ export function ListingCard({
       rail={<MatchRail score={job.match ?? null} highlights={job.highlights ?? []} />}
       // A tailored job is saved, so it is rarely here: one auto apply holds
       // stays on the feed (./feed-stages), and the chip says it has a resume.
-      // Status chips in the badge row beside the post date: Auto Apply on
-      // the jobs whose form it can fill (the same jobs that show its
-      // button), Tailored once the job has a tailored resume.
-      marks={
-        (job.auto_apply || tailored) && (
-          <>
-            {job.auto_apply && <AutoApplyChip />}
-            {tailored && <TailoredChip />}
-          </>
-        )
-      }
+      // The badge row beside the post date: Tailored once the job has a
+      // tailored resume. No Auto Apply chip (KAN-1028): Auto Apply fills
+      // about 9 in 10 scraped jobs, so it marked nearly every card, and the
+      // card's own Auto Apply button already says which jobs take it.
+      marks={tailored && <TailoredChip />}
       /* One row of actions rather than a "⋯" up top as well: the menu had
          nothing in it, and two places to look for what a card can do is one
          too many. All sit at the row's right end, as on the mock cards: the
@@ -160,23 +154,26 @@ export function ListingCard({
       actions={
         <>
           <div className="contents @max-xl:flex @max-xl:basis-full @max-xl:flex-wrap @max-xl:gap-2 @max-xl:*:grow">
-            <ButtonLink
+            {/* On intent only, as every signed-in link (components/intent-link):
+                Tailor's metadata reads GET /jobs/{id}, so five cards in
+                view cost five API calls on every filter change (KAN-916). */}
+            <IntentLink
               href={`/jobs/${encodeURIComponent(job.id)}/tailor`}
-              variant="secondary"
-              size="sm"
+              className={buttonClasses({ variant: "secondary", size: "sm" })}
             >
               <TailorIcon className="size-4" />
               {tailored ? "Tailored Resume" : "Tailor My Resume"}
-            </ButtonLink>
+            </IntentLink>
           </div>
 
           {/* The job posting page's own dialog (KAN-290): which resume to
               send, then "Did You Apply?". No new-tab glyph: the button opens
               the dialog, and the dialog's links to the employer carry it.
               An applied job is already gone from the seeker's feed. */}
-          {/* One Apply where auto apply can fill the form (Greenhouse for
-              now): Auto Apply, with Apply Manually under its arrow
-              (./apply-split-button.tsx); Apply Now everywhere else. */}
+          {/* One Apply where auto apply can fill the form (every hiring
+              system in backend/app/auto_apply/hosts.py): Auto Apply, with
+              Apply Manually under its arrow (./apply-split-button.tsx);
+              Apply Now everywhere else. */}
           {job.auto_apply ? (
             <ApplySplitButton
               jobId={job.id}

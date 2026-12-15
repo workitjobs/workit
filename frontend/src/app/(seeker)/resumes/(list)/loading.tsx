@@ -34,19 +34,19 @@ export default async function ResumesLoading() {
       />
       <div role="status">
         <span className="sr-only">Loading your resumes</span>
-        {/* The real filter row (../built-resumes.tsx): Sort, Type and
-            Company, then All Filters and Table Settings at the right. Type
-            and Company step out of a narrow row, as the real ones do. */}
+        {/* The real filter row (../built-resumes.tsx): Sort and Type, then
+            All Filters and Table Settings at the right. Type steps out
+            of a narrow row, as the real one does. No Company: the search
+            finds a company, so no page filters by one (2026-12-03). */}
         <div aria-hidden="true" className="@container mt-3 flex items-center gap-2">
           <Skeleton className="h-9 w-36 rounded-full" />
           <Skeleton className="hidden h-9 w-36 rounded-full @min-[30.5rem]:block" />
-          <Skeleton className="hidden h-9 w-36 rounded-full @min-[40rem]:block" />
           <Skeleton className="ml-auto size-9 rounded-full" />
           {!grid && <Skeleton className="size-9 rounded-full" />}
         </div>
         {grid ? (
-          // The grid's cards: the page's top, then the name's two lines,
-          // then the badge and the date (components/resume-row.tsx).
+          // The grid's cards: the page's top, then the name's one line,
+          // then the type and the date (components/resume-row.tsx).
           <div className="@container mt-4">
             <div aria-hidden="true" className={RESUME_GRID}>
               {Array.from({ length: 8 }, (_, i) => (
@@ -56,10 +56,11 @@ export default async function ResumesLoading() {
                     style={{ aspectRatio: THUMBNAIL_RATIO }}
                   />
                   <div className="p-3">
-                    <Skeleton className="h-3.5 w-4/5" />
-                    <Skeleton className="mt-2 h-3.5 w-2/5" />
-                    <div className="mt-4 flex items-center justify-between">
-                      <Skeleton className="h-6 w-20 rounded-full" />
+                    <div className="flex h-5 items-center">
+                      <Skeleton className="h-4 w-4/5" />
+                    </div>
+                    <div className="mt-3 flex h-4 items-center justify-between">
+                      <Skeleton className="h-3 w-20" />
                       <Skeleton className="h-3 w-16" />
                     </div>
                   </div>

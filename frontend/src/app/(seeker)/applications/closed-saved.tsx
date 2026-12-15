@@ -1,7 +1,7 @@
 "use client";
 
 import { ProhibitIcon } from "@phosphor-icons/react/ssr";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 

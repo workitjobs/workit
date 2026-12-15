@@ -25,6 +25,9 @@ const FORWARDED = [
   "TURNSTILE_SECRET_KEY",
   // Who reads fill reports (deps.py); unset, no one is an admin
   "WORKIT_ADMINS",
+  // Who fetches WorkIt Auto Apply's prompts (routers/apply_app.py's
+  // /prompt); unset, no one does
+  "DESKTOP_APP_DEVELOPERS",
   "SCOUT_ENDPOINTS",
   "SCOUT_ENDPOINTS_LARGE",
   "SCOUT_ENDPOINTS_SMALL",
@@ -50,6 +53,15 @@ const FORWARDED = [
   "JOB_SYSTEM_REQUEST_DAILY_CAP",
   "FILL_EVENT_DAILY_CAP",
   "MIN_EXTENSION_VERSION",
+  // What a model's tokens cost on a paid plan (app/config.py), for the
+  // admins' Resume Reading page; unset, the page shows no cost
+  "MODEL_PRICES",
+  // What a model allows a day where its provider sends no limits
+  // (app/config.py), for the admins' AI Usage page; unset, it shows none
+  "MODEL_LIMITS",
+  // The AI call log is written only here (app/config.py): a laptop's API
+  // uses the same database. Set in wrangler.jsonc's vars, not a secret.
+  "RECORD_AI_CALLS",
   // The connector (KAN-377): unforwarded, its OAuth issuer and MCP address
   // were http://localhost:8000, so no student's Claude could sign in.
   "CONNECTOR_API_URL",

@@ -34,6 +34,22 @@ def signed_in(tmp_path):
         yield fake, client
 
 
+def test_a_form_stopped_after_an_unconfirmed_submit_counts_as_sent_for_a_week(tmp_path, signed_in, monkeypatch):
+    """Fault: a form the student pressed Submit on and stopped is filled and sent a second time; or it is blocked for
+    good, or one only stopped is."""
+    from apply import already_applied, batch
+
+    monkeypatch.setattr(batch, "PATH", tmp_path / "open-forms.json")
+    link = "https://jobs.lever.co/acme/9"
+    batch.note(link, status=batch.SENT)
+    assert check(tmp_path, signed_in[1]).of(posting(link, "request-9")) is None  # still held: its own run's to say
+    batch.note(link, status=batch.SENT, let_go=True)
+    found = check(tmp_path, signed_in[1]).of(posting(link, "request-9"))
+    assert already_applied.NEVER_CONFIRMED in found.said()
+    monkeypatch.setattr(already_applied, "MAYBE_FOR", -already_applied.MAYBE_FOR)  # a week on
+    assert check(tmp_path, signed_in[1]).of(posting(link, "request-9")) is None
+
+
 def check(tmp_path, client) -> Check:
     return Check(client, tmp_path / "tracker.json", (tmp_path / "rehearsals",))
 
@@ -98,6 +114,22 @@ def test_a_record_with_its_after_submit_screenshot_is_already_applied(tmp_path):
     found = seen.of(posting(id="request-0001"))
     assert found and found.on == date(2026, 11, 4)
     assert seen.of(posting("https://jobs.lever.co/bolt/1", id="request-0002")) is None
+
+
+def test_a_record_whose_readme_says_submitted_is_already_applied_without_its_screenshot(tmp_path):
+    """Fault: Astranis Backend, sent through its emailed code in run10, was saved as submitted with no
+    after-submit.png (its confirmation's screenshot failed), so run11 filled it again as new."""
+    sent = tmp_path / "rehearsals" / "2026-11-26" / "astranis-request-0003"
+    sent.mkdir(parents=True)
+    (sent / "README.md").write_text("# Astranis: Backend Intern\n\n- Posting: https://job-boards.greenhouse.io/a/jobs/1\n"
+                                    "- Application ID: request-0003\n- Status: held (Rehearsal, not submitted.)\n")
+    seen = check(tmp_path, WorkIt(workit.LIVE, tmp_path / "no-login.json", InMemoryKeychain()))
+
+    assert seen.of(posting(id="request-0003")) is None
+    (sent / "README.md").write_text("# Astranis: Backend Intern\n\n- Application ID: request-0003\n"
+                                    "- Status: submitted (You submitted it yourself from a rehearsal; Apply filled it)\n")
+    found = seen.of(posting(id="request-0003"))
+    assert found and found.on == date(2026, 11, 26)
 
 
 def test_the_window_says_already_applied_and_that_nothing_was_filled():

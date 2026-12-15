@@ -20,6 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base, BaseModel
@@ -67,6 +68,10 @@ class Scraper_Schedule(BaseModel):
     has_kept: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    # The board's logo, website and address, as the scraper's store keeps
+    # them (`logos`, `websites`, `addresses`): a missing key was never read
+    # (KAN-1066, app/scraper/rows.py).
+    site: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class Scraper_Task(Base):
@@ -108,6 +113,30 @@ class Scraper_Task(Base):
     )
 
 
+class Scraper_Cycle_Lease(Base):
+    """One-row table for cycle-level mutual exclusion (D5).
+
+    Only one worker process can run a cycle at a time. take_lease does
+    UPDATE ... WHERE expires_at < now() RETURNING; a second process that
+    cannot take it exits. Seeded with one row whose expires_at is epoch.
+    """
+
+    __tablename__ = "scraper_cycle_leases"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    holder: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    started_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+
+
 class Job_Source(Base):
     """Which boards list which jobs. One row per (schedule, apply_url).
 
@@ -137,6 +166,9 @@ class Job_Source(Base):
     apply_url: Mapped[str] = mapped_column(Text, index=True)
     external_id: Mapped[str | None] = mapped_column(Text)
     description_version: Mapped[int | None] = mapped_column(SmallInteger)
+    description_attempts: Mapped[int] = mapped_column(
+        SmallInteger, default=0, server_default=text("0")
+    )
     description_fetched_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
@@ -148,3 +180,7 @@ class Job_Source(Base):
         DateTime(timezone=True),
         server_default=text("now()"),
     )
+    # The posting as the scraper's store keeps it (`Job.to_row`), page and
+    # all, for one the shortlist may keep; NULL for the rest. The next read
+    # of a list with no descriptions carries its page from here (KAN-1066).
+    posting: Mapped[dict | None] = mapped_column(JSONB)

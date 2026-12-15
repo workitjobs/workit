@@ -3,7 +3,8 @@ import type { BankResume } from "@/lib/bank-actions";
 /**
  * Which resume the Experiences view shows (KAN-343, docs/bank_by_resume.md):
  * ALL (All Experiences, the whole bank, where it opens, KAN-440) or a resume's
- * id. A student with no resume gets no Showing card. **Every item shows under
+ * id, picked in the resume filter (./resume-filter.tsx). A student with no
+ * resume gets no filter. **Every item shows under
  * All Experiences**, which is why Not From an Upload could go (KAN-440): it
  * came back in 2026-10 after 96 entries no upload owned fell out of every
  * view, and All Experiences now holds them. An item's `resume_ids` say which resumes hold it: the upload that owns it
@@ -12,6 +13,42 @@ import type { BankResume } from "@/lib/bank-actions";
  */
 export type Pick = string;
 export const ALL = "all";
+
+/** Each kind of resume's name, as Documents' Type column and filter name it
+ *  ("Generated", never the code's "base"). */
+const KIND_NAME = { uploaded: "Uploaded", base: "Generated", tailored: "Tailored" } as const;
+/** The filter's order: the uploads, then the resumes built from the bank. */
+const KIND_ORDER = { uploaded: 0, base: 1, tailored: 2 } as const;
+
+/** One row of the resume filter's list; `primary` takes the shared Primary
+ *  badge beside the name (KAN-825). */
+export type FilterChoice = { id: Pick; label: string; meta: string; primary: boolean };
+
+/**
+ * The resume filter's list: All Experiences first, then the uploads, the
+ * generated resumes and the tailored ones, each kind in the bank's order,
+ * with the line under each name: its kind, or the job it was tailored for.
+ */
+export function filterChoices(resumes: BankResume[]): FilterChoice[] {
+  const listed = resumes
+    .map((resume, at) => ({ resume, at }))
+    .sort((a, b) => KIND_ORDER[a.resume.kind] - KIND_ORDER[b.resume.kind] || a.at - b.at)
+    .map(({ resume }) => ({
+      id: resume.id,
+      label: resume.name,
+      meta: resume.posting ? `Tailored for ${resume.posting}` : `${KIND_NAME[resume.kind]} resume`,
+      primary: resume.primary,
+    }));
+  return [
+    {
+      id: ALL,
+      label: "All Experiences",
+      meta: "Everything from your resumes and what you added",
+      primary: false,
+    },
+    ...listed,
+  ];
+}
 
 type Held = { resume_ids: string[] };
 

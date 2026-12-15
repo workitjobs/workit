@@ -1,0 +1,120 @@
+name: Deploy preview
+
+# Deploys one branch's website to preview.workitjobs.ai (the workit-web-preview
+# Worker), never to production. Run it by hand from the Actions tab with "Use
+# workflow from: main" and the branch to show. One preview at a time: the
+# last run wins. The website only; the preview uses the production API.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to show at preview.workitjobs.ai
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-preview
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      # The branch to show.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      # The preview's config and scripts come from this workflow's own commit,
+      # so a branch made before they existed still deploys to the preview.
+      - uses: actions/checkout@v4
+        with:
+          path: preview-tools
+          sparse-checkout: |
+            frontend/wrangler.preview.jsonc
+            .github/scripts/ensure-worker.sh
+          sparse-checkout-cone-mode: false
+      - name: Use the preview Worker's config
+        run: cp ../preview-tools/frontend/wrangler.preview.jsonc wrangler.jsonc
+      # Keeps search engines off the preview: its pages are not approved yet.
+      # A file in public/ becomes a static asset, served before the Worker.
+      - name: Keep search engines out
+        run: |
+          printf 'User-agent: *\nDisallow: /\n' > public/robots.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      # The public build values are repo secrets from Infisical's workit-prod/github sync (docs/secrets.md), so a
+      # value changes in one place. A bad Supabase pair builds a website whose every page behind the proxy answers
+      # 500: on 2026-11-29 a pair the empty-check passed took /login, /signup and /jobs down for half an hour. So the
+      # run stops here unless the URL is a plain project address, the key is a publishable key or the anon JWT
+      # (never the service key, which would ship to every browser), and Supabase takes the pair. No value is printed.
+      - name: Refuse a build without a working Supabase pair
+        env:
+          URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          python3 - <<'EOF'
+          import base64, json, os, re, sys, urllib.request
+          url, key = os.environ["URL"], os.environ["KEY"]
+          fix = "Infisical's workit-prod/github sync writes it (docs/secrets.md): copy the value from /frontend_env, never a reference"
+          def stop(why):
+              print(f"::error::{why}. {fix}.")
+              sys.exit(1)
+          if not url or not key:
+              stop("NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is not a repo secret")
+          if not re.fullmatch(r"https://[a-z0-9]+\.supabase\.co", url):
+              stop("NEXT_PUBLIC_SUPABASE_URL is not a plain https://<project>.supabase.co address (a quote, a space, a slash at the end or a ${...} reference)")
+          if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key):
+              parts = key.split(".")
+              try:
+                  claims = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4))) if len(parts) == 3 else {}
+              except ValueError:
+                  claims = {}
+              if claims.get("role") != "anon":
+                  stop("NEXT_PUBLIC_SUPABASE_ANON_KEY is neither an sb_publishable_ key nor the anon JWT (a quote, a space, a ${...} reference, or a secret or service key, which must never reach the website)")
+          request = urllib.request.Request(url + "/auth/v1/settings", headers={"apikey": key})
+          for attempt in range(3):
+              try:
+                  urllib.request.urlopen(request, timeout=20)
+                  sys.exit(0)
+              except urllib.error.HTTPError as error:
+                  if error.code in (401, 403):
+                      stop("Supabase refused NEXT_PUBLIC_SUPABASE_ANON_KEY for NEXT_PUBLIC_SUPABASE_URL: the key is another project's, or revoked")
+              except OSError:
+                  pass
+          stop("Supabase did not answer at NEXT_PUBLIC_SUPABASE_URL three times")
+          EOF
+      - run: npm run cf:build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_BRANDFETCH_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+      - run: npx wrangler whoami
+      - run: ../preview-tools/.github/scripts/ensure-worker.sh workit-web-preview
+      # No runtime secrets: the preview is for the marketing pages, and
+      # Google sign-in, the one thing that needs one, is not set up for it.
+      - run: npm run cf:deploy
+      - name: Check the preview answers
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS -o /dev/null https://preview.workitjobs.ai/; then
+              echo "preview.workitjobs.ai shows $BRANCH" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1

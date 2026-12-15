@@ -115,3 +115,32 @@ def canonical(name: str) -> str | None:
 
 def is_skill(name: str) -> bool:
     return canonical(name) is not None
+
+
+@functools.cache
+def _spoken() -> frozenset[str]:
+    """The first names of the lines under "# Spoken languages"."""
+    names: set[str] = set()
+    group = ""
+    for line in _FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("#"):
+            group = line.lstrip("# ").lower()
+        elif line and group == "spoken languages":
+            names.add(line.split("|")[0].strip())
+    return frozenset(names)
+
+
+def is_spoken_language(name: str) -> bool:
+    """Whether a name is a spoken language ("English (fluent)", "ASL"): a
+    resume's are a Languages section of their own, never skills (the
+    user's rule for the reading, 2026-12-01). The catalog keeps them as
+    lines so a posting's "Spanish" still spells and matches as a keyword."""
+    return canonical(name) in _spoken()
+
+
+def spoken_spellings() -> tuple[str, ...]:
+    """Every spelling of a spoken language, longest first, for a pattern."""
+    found = [s for name in _spoken() for s in _spellings().get(name, (name,))]
+    return tuple(sorted(found, key=len, reverse=True))
+

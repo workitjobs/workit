@@ -1,5 +1,5 @@
 "use server";
-
+import { revalidatePath } from "next/cache";
 import { preferencesBody, type FeedFilters } from "@/app/(seeker)/jobs/filter-query";
 import { apiFetch, extractErrorMessage } from "@/lib/auth";
 import { getApplicantSession } from "@/lib/session";
@@ -19,6 +19,9 @@ export async function savePreferences(filters: FeedFilters): Promise<{ error: st
       { method: "PUT", body: JSON.stringify(preferencesBody(filters)) },
       token,
     );
+    if (res.ok) {
+      revalidatePath("/jobs");
+    }
     return { error: res.ok ? null : await extractErrorMessage(res) };
   } catch {
     return { error: "Could not reach the server. Is the backend running?" };

@@ -31,8 +31,8 @@ import { GLIDE, Story, type StoryScene } from "./story";
 /**
  * The Auto Apply stop. Auto Apply fills in one whole application, field by
  * field, scrolling down the form to Submit, and the student clicks Submit:
- * auto apply never submits on its own (auto-apply/architecture.md,
- * "Decisions"). Then the camera pulls back: the same window is the middle
+ * auto apply never submits on its own (autofiller_extension/CLAUDE.md,
+ * "Batch apply"). Then the camera pulls back: the same window is the middle
  * of a queue of applications filled for the student, nine, then 25, then
  * 49. Batch apply fills at most five applications at once, in background
  * tabs, and the student submits each, so the copy says a queue and never
@@ -110,7 +110,7 @@ const LEVEL: Record<SceneId, number> = { one: 0, nine: 1, twentyFive: 2, fortyNi
 export default function AutoApplyVisual() {
   // The darker green: white on the brand green is 2.8:1.
   return (
-    <Story scenes={SCENES} rest="fortyNine" accent="bg-positive-ink" stageHeight={H}>
+    <Story scenes={SCENES} rest="fortyNine" accent="bg-gold-ink" stageHeight={H}>
       {(scene) => <Stage level={LEVEL[scene]} />}
     </Story>
   );
@@ -226,8 +226,8 @@ function Application({ live, style }: { live: boolean; style: React.CSSPropertie
   // window that is not live is already submitted.
   const [active, setActive] = React.useState(live ? -1 : COUNT + 1);
 
-  // One step at a time, so Pause Animations holds the form on its field
-  // and Play goes on from there.
+  // One step at a time, so a hidden tab holds the form on its field and
+  // goes on from there when it shows again.
   const held = useLoopsHeld();
   React.useEffect(() => {
     if (!live || held || active > COUNT) return;

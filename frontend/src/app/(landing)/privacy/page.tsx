@@ -79,7 +79,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>AI feature use.</strong> We count how many times you use each AI feature each day,
-          to apply daily limits.
+          to apply daily limits. For each call WorkIt makes to an AI model, we also record the
+          feature, the model, whether it answered and how much text it used, under your account, so
+          our team can see how much AI each feature uses. This record holds no text you wrote and
+          nothing the AI wrote.
         </li>
         <li>
           <strong>Server logs.</strong> Our hosting providers, Cloudflare and Supabase, keep
@@ -117,11 +120,9 @@ export default function PrivacyPage() {
       </p>
       <p>
         The AI model providers WorkIt uses are Google (Gemini) and Groq. Job matching sends text to
-        Google (Gemini) only when that is turned on. If you add the WorkIt connector to your own
-        Claude account, your Claude (Anthropic) also reads what the connector gives it, as the
-        section on the connector below says. Some of these providers&apos; free plans let them use
-        the text they receive to improve their services. Because we remove your identity details
-        first, that text does not include your name or contact details.
+        Google (Gemini) only when that is turned on. Some of these providers&apos; free plans let
+        them use the text they receive to improve their services. Because we remove your identity
+        details first, that text does not include your name or contact details.
       </p>
       <p>
         AI output can be wrong. WorkIt checks that tailored resume text and written answers do not
@@ -178,17 +179,27 @@ export default function PrivacyPage() {
       </p>
       <ul>
         <li>
-          <strong>What stays on your Mac.</strong> The app&apos;s records of each application it
-          fills (the answers and a screenshot of the form) and its step-by-step logs, the profiles
-          of its Chrome windows with their sign-ins to job sites, and a copy of the WorkIt
-          information it fills with. Your WorkIt sign-in and the passwords of the job-site accounts
-          it makes for you are kept in the macOS Keychain. WorkIt never receives your job-site
-          passwords.
+          <strong>What stays on your Mac.</strong> The profiles of its Chrome windows with their
+          sign-ins to job sites. Your WorkIt sign-in, and the job-site accounts it makes for you
+          with their passwords, are kept in one encrypted file on your Mac, whose key is in the
+          macOS Keychain; WorkIt never receives your job-site passwords. While a form is open, the
+          app also keeps its record (the answers and a screenshot), its step-by-step log and the
+          files it gives the form; they are deleted once WorkIt has what you sent, or once you let
+          the form go. If WorkIt can&apos;t be reached when you submit, the app keeps that
+          application&apos;s questions and answers until it sends them.
         </li>
         <li>
           <strong>What the app sends to WorkIt.</strong> What each of its AI calls needs, with your
-          private details hidden (next item); your applications&apos; stages, the answers you
-          approve and your Auto Apply queue, as the Chrome extension does; and, only when you send a
+          private details hidden (next item); your applications&apos; stages; the answers you
+          approve or edit, and the short answers its AI drafts for your Answer bank, marked for your
+          review; the answers you give to the questions it asks you, kept with your WorkIt profile
+          (you see, change or remove them in the app&apos;s Answers tab and in Application Info),
+          except an answer for one application&apos;s essay, which goes only into the AI calls that
+          write that application&apos;s essays and is not kept; each application you submit, with
+          its questions and the answers the form sent (never a password or an SSN, but any
+          self-identification answers it asked, such as gender or disability, are among them), which
+          WorkIt shows on that application&apos;s page; your Auto Apply queue, as the Chrome
+          extension does; the searches and filters you use in Find jobs; and, only when you send a
           report from the app&apos;s &ldquo;Report a problem&rdquo; form, what you write there and,
           if you choose to include them, one application&apos;s record and its step-by-step log,
           with your personal details hidden in the log. If you allow it, we may email you about your
@@ -196,18 +207,28 @@ export default function PrivacyPage() {
           problem is fixed. The app sends no analytics and no automatic crash reports.
         </li>
         <li>
+          <strong>Your Answer bank.</strong> Your answers to short questions that forms ask once,
+          such as how you heard about a company: the ones you write, edit or delete in the
+          app&apos;s Answers tab, and the ones the app&apos;s AI drafts, which are marked for your
+          review. WorkIt keeps them on your account, so the app and the Chrome extension fill later
+          forms from them. It never keeps an essay, a follow-up question or an answer about one
+          company there. The app reads the bank from WorkIt each time it starts and holds it only
+          while it runs.
+        </li>
+        <li>
           <strong>What its AI calls send.</strong> The app writes and checks answers with AI through
           WorkIt. WorkIt builds each prompt from what the app sends and sends it to Groq or Google
           (Gemini) with WorkIt&apos;s own key, so the provider does not get your WorkIt account. The
           app sends what the answers need, such as the job posting, the form&apos;s questions, your
-          answers on it (self-identification answers included) and your experiences. When the app
-          can&apos;t match one of your answers to a field&apos;s choices, it sends that question,
-          your answer and the choices, and AI picks the one that fits; when two buttons could go on
-          to a form&apos;s next page, it sends their names, and AI says which one. It replaces
-          private details, such as your contact details and street address, with placeholders, and
-          puts the real values back into the answer on your Mac. Before a prompt goes on,
-          WorkIt&apos;s server also hides contact details it finds in it. The app cannot find other
-          people&apos;s names inside your stories, so leave out anything private about other people.
+          answers on it (self-identification answers included), your experiences, your writing
+          samples and your style card. When the app can&apos;t match one of your answers to a
+          field&apos;s choices, it sends that question, your answer and the choices, and AI picks
+          the one that fits; when two buttons could go on to a form&apos;s next page, it sends their
+          names, and AI says which one. It replaces private details, such as your name, contact
+          details and street address, with placeholders, and puts the real values back into the
+          answer on your Mac. Before a prompt goes on, WorkIt&apos;s server also hides contact
+          details it finds in it. The app cannot find other people&apos;s names inside your stories,
+          so leave out anything private about other people.
         </li>
         <li>
           <strong>What the AI providers can do with it.</strong> Google&apos;s free tier lets Google
@@ -244,7 +265,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Stopping it.</strong> &ldquo;Remove all my data&rdquo; in the app&apos;s settings
-          deletes everything the app keeps on your Mac, its Keychain items included. What the app
+          deletes everything the app keeps on your Mac, its Keychain item included. What the app
           sent to WorkIt is part of your WorkIt account, which you can delete as below.
         </li>
       </ul>
@@ -272,9 +293,11 @@ export default function PrivacyPage() {
       <p>
         We keep your information while your account exists. When you close your account, we delete
         your information within 30 days, and delete it from our backups within a further 30 days.
-        Request logs are deleted within 30 days. The daily counts of the desktop app&apos;s AI use
-        are deleted after 90 days. A report you send from the desktop app is deleted once we fix the
-        problem it shows.
+        Request logs are deleted within 30 days. The record of AI calls is deleted after 90 days.
+        The daily counts of the desktop app&apos;s AI use are deleted after 90 days. For the
+        accounts of WorkIt&apos;s own developers, we keep these counts for as long as the account
+        exists, to see how much our testing uses. A report you send from the desktop app is deleted
+        once we fix the problem it shows.
       </p>
 
       <h2>Your Choices</h2>

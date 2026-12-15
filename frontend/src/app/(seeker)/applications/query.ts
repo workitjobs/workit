@@ -1,3 +1,5 @@
+import { matches, searchWords } from "@/shared-ui/search-words";
+
 import { STAGE_ORDER, type StageKey } from "../stage-colors";
 import { sortKey, type Application } from "../tracker";
 
@@ -85,9 +87,10 @@ export function sortApplications<T extends Application>(apps: T[], sort: Sort): 
 
 /** The filter fields beside the stages (KAN-282): the Application field each one
  *  reads, its URL parameter and its label. A field takes any number of
- *  values, as Status does, and a value is the cell's own text. */
+ *  values, as Status does, and a value is the cell's own text. Company went
+ *  on 2026-12-03, the user's call: the search matches the company, word by
+ *  word, and an old ?company= link becomes that search (`parseQuery`). */
 export const FILTER_FIELDS = [
-  { key: "company", param: "company", label: "Company" },
   { key: "track", param: "track", label: "Job Type" },
   { key: "workModel", param: "work", label: "Workplace" },
   // Source (the hiring system a job is posted on) went on 2026-11-10, the
@@ -97,13 +100,13 @@ export const FILTER_FIELDS = [
 export type FilterKey = (typeof FILTER_FIELDS)[number]["key"];
 export type Filters = Record<FilterKey, string[]>;
 
-export const NO_FILTERS: Filters = { company: [], track: [], workModel: [] };
+export const NO_FILTERS: Filters = { track: [], workModel: [] };
 
 export type ApplicationsQuery = {
   view: View;
   /** The stages to show, in STAGE_ORDER; empty shows them all. */
   stages: StageKey[];
-  /** Matched against the role and the company, ignoring case. */
+  /** Matched against the role and the company, word by word, ignoring case. */
   q: string;
   sort: Sort;
   /** The filter fields' picks; an empty field filters nothing. */
@@ -122,8 +125,8 @@ function first(raw: string | string[] | undefined) {
   return Array.isArray(raw) ? raw[0] : raw;
 }
 
-/** Every value of a repeated parameter (?company=A&company=B): a company's
- *  name can hold a comma, so these are not comma lists like ?stage=. */
+/** Every value of a repeated parameter (?track=A&track=B): a value can hold
+ *  a comma, so these are not comma lists like ?stage=. */
 function all(raw: string | string[] | undefined) {
   const values = (Array.isArray(raw) ? raw : raw == null ? [] : [raw]).map((v) => v.trim());
   return [...new Set(values.filter(Boolean))];
@@ -139,7 +142,8 @@ export function parseQuery(params: SearchParams): ApplicationsQuery {
   return {
     view: VIEWS.includes(view as View) ? (view as View) : DEFAULT_VIEW,
     stages: STAGE_ORDER.filter((stage) => stages.has(stage)),
-    q: (first(params.q) ?? "").trim(),
+    // A link from before the Company filter went (?company=Stripe) searches for the company.
+    q: (first(params.q) ?? "").trim() || (all(params.company)[0] ?? ""),
     sort: SORTS.includes(sort as Sort) ? (sort as Sort) : DEFAULT_SORT,
     filters: Object.fromEntries(
       FILTER_FIELDS.map(({ key, param }) => [key, all(params[param])]),
@@ -198,12 +202,12 @@ export function filterApplications<T extends Filterable>(
   apps: T[],
   query: Pick<ApplicationsQuery, "stages" | "q" | "filters">,
 ) {
-  const q = query.q.toLowerCase();
+  const words = searchWords(query.q);
 
   return apps.filter(
     (app) =>
       (query.stages.length === 0 || query.stages.includes(app.stage)) &&
-      (!q || `${app.role} ${app.company}`.toLowerCase().includes(q)) &&
+      matches(`${app.role} ${app.company}`, words) &&
       FILTER_FIELDS.every(({ key }) => {
         const picked = query.filters[key];
         return picked.length === 0 || picked.includes(app[key] ?? "");

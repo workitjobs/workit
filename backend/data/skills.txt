@@ -729,3 +729,20 @@ Ukrainian
 Dutch
 Swahili
 American Sign Language | ASL
+Norwegian
+Swedish
+Danish
+Finnish
+Romanian
+Hungarian
+Czech
+Indonesian
+Malay
+Gujarati
+Marathi
+Nepali
+Somali
+Amharic
+Haitian Creole
+Ilocano
+Latin

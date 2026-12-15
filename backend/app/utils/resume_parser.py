@@ -262,7 +262,7 @@ def parse_resume(raw_text: str) -> ParsedResume | None:
         leadership=_parse_experience(sections.get("leadership", "")),
         awards=_parse_awards(sections.get("awards", "")),
         others=[
-            OtherSection(heading=_display_heading(headings[name]), lines=lines)
+            OtherSection(heading=display_heading(headings[name]), lines=lines)
             for name, body in sections.items()
             if name not in _READ and not name.startswith(_NOT_KEPT) and (lines := _plain_lines(body))
         ],
@@ -278,7 +278,7 @@ _NOT_KEPT = "reference"
 _SMALL_WORDS = {"of", "and", "&", "in", "the", "for", "to", "a", "an", "on"}
 
 
-def _display_heading(heading: str) -> str:
+def display_heading(heading: str) -> str:
     """A heading as a section's name: "INTERESTS" and "interests" read as
     "Interests", "SUMMARY OF QUALIFICATIONS" as "Summary of Qualifications";
     one in mixed case keeps the resume's own."""

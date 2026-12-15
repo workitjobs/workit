@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { getAppliedApplications, getHeadline } from "./data";
 import { HomeFrame } from "./frame";
 import { Headline, HeadlineSkeleton } from "./headline";
+import { InstalledToast } from "./installed-toast";
 import { Streak, StreakFailed, StreakSkeleton } from "./streak";
 import { loadTopMatches, TopMatches, TopMatchesSkeleton } from "./top-matches";
 
@@ -83,9 +84,10 @@ export const metadata: Metadata = {
  * laptop at 100% zoom gives the page about 1010px, just under 1024, and fell
  * back to two columns of oversized tiles; it only looked right at 90% zoom.
  *
- * DENSE ON PURPOSE. The page is capped at --container-dashboard (1440px)
- * rather than the 1024px reading pages use, which on a laptop left a fifth of
- * the page empty. The greeting sits open above the grid with the range switch
+ * DENSE ON PURPOSE. The page fills the width beside the rail
+ * (--container-dashboard, no cap since KAN-1069; 1440px before) rather than
+ * the 1024px reading pages use, which on a laptop left a fifth of the page
+ * empty. The greeting sits open above the grid with the range switch
  * at its right.
  *
  * There is no pipeline section. A funnel of Applied, Heard Back,
@@ -123,6 +125,11 @@ export default async function HomePage() {
 
   return (
     <HomeFrame
+      installedToast={
+        <Suspense fallback={null}>
+          <InstalledToast />
+        </Suspense>
+      }
       tiles={
         <Suspense fallback={<HeadlineSkeleton />}>
           <HeadlineTiles stats={stats} />

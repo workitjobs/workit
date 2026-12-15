@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import type { ComponentType, ReactNode } from "react";
 
 import { ArrowRightIcon, TrendIcon } from "@/components/icons";

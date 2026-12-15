@@ -39,7 +39,7 @@ class Recording:
     def __init__(self) -> None:
         self.sent = None
 
-    async def complete_json(self, messages, schema, identity=None):
+    async def complete_json(self, messages, schema, identity=None, **_):
         self.sent = messages
         return KeywordReading(keywords=[])
 

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useSyncExternalStore, type ReactNode } from "react";
 
 import { calendarHref, type CalendarView } from "./calendar/query";

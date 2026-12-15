@@ -62,7 +62,7 @@ it, and Claude fill hands the form over.
 Everything else goes through: résumé uploads, Ashby's per-answer saves,
 Lever's résumé parse, Workday's Save and Continue, a Next that saves its
 step, and another site's widget posting hidden fields into its own iframe
-(LinkedIn's Apply with LinkedIn on Microsoft's form, KAN-711). A blocked attempt shows a small "Apply rehearsal" note on the page,
+(LinkedIn's Apply with LinkedIn on Microsoft's form, KAN-711). A blocked attempt shows a small WorkIt card on the page (BLOCKED_CARD),
 once the page has had a click or key: one its own script makes first (a
 cookie banner, analytics) is blocked without one.
 
@@ -99,15 +99,21 @@ reads that run outside these built-ins (PROFILE_DIALOG, evaluated on its own by 
 Ask's read) go through apply.natives, the same kind of built-ins; the drive guard takes them for Ask as it starts,
 and an evaluation on its own takes them as it runs. Each form post is judged again as it leaves, with
 the URL and entries it really carries; URLs resolve against the document's base; a button that holds a frame is
-never pressed. The drive guard's init script goes on at on_open, before each page's first load, in a live run too;
-a copy put into a page that skipped it, after its code, takes no lift or allowance (LATE). What no guard can tell: a page's plain fetch, or a form's own hidden field, to a URL that names no
+never pressed. The drive guard's init script goes on at on_open, before each page's first load, in a live run and a
+rehearsal (and before guard()'s reload), lifted and deaf to any lift until a DriveGuard arms it, in every page of the
+context (a pop-up opened before it too: PR 477's third review); a copy put into a page that skipped it, after its
+code, takes no lift or allowance (LATE). XHR's and the beacon's form data is read by its entries, and a body to Ashby
+that can't be read at once (a Blob, a document) is not sent. A pop-up's copy (KAN-796) starts
+armed where no control can reach it (a pop-up's first document hears no event while the init scripts run), reads the
+document its window holds now, and puts its listeners back after a document.open or write; DriveGuard arms its page's
+pop-ups too, and a pop-up that won't hear it is a Handoff. Claude fill's own submit click lifts its page alone. What no guard can tell: a page's plain fetch, or a form's own hidden field, to a URL that names no
 submit is a save to any guard (a CDP Worker routes only URLs that name a submit; a plain Worker's rules block the
 final URLs); while plain code attaches the résumé, the form that holds it may post (iCIMS parses its whole profile
 form, Submit and all), and a frame with scripts off runs no guard.
 
 Once a rehearsed link has ended, its page is held open for Lisul and lift()
 takes both guards off: Apply no longer drives it, so his own Submit goes
-through, and a green note says so, with a Fill again button. The page tells
+through, and a purple WorkIt card says so, with a Fill again button. The page tells
 Apply when he clicks a button that sends, so a rehearsal can keep his
 submission in the Tracker. A rehearsal paused mid-form is lifted the same
 way while Lisul fixes its page; Resume puts both guards back on with
@@ -120,10 +126,12 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
+from urllib.parse import urlsplit
 
 from playwright.sync_api import Page, Route
 
 from apply import captcha, send_click, upload_origin
+from apply.model import Handoff
 from apply.natives import NATIVES
 
 # The final requests the route stops, from the page or a worker: a path segment that names a
@@ -164,11 +172,15 @@ _TEMPLATE = r"""
   // its own getAttribute, RegExp test or eventPhase on a prototype changes nothing the guard reads. The guard never
   // calls a method through the page's objects (a field named getAttribute shadows a form's own), and a guard listener
   // that throws blocks what it was judging.
-  const W = window, D = document, apply = Reflect.apply, gopd = Object.getOwnPropertyDescriptor;
+  const W = window, apply = Reflect.apply, gopd = Object.getOwnPropertyDescriptor;
   const defineProp = Object.defineProperty, ownP = Object.prototype.hasOwnProperty, parse = JSON.parse, json = JSON.stringify;
   const Str = String, Num = Number, Custom = CustomEvent, URL_ = URL, TypeErr = TypeError, DOMExc = DOMException;
   const fn = (proto, name) => { const f = proto[name]; return (self, ...args) => apply(f, self, args); };
   const get = (proto, name) => { const g = gopd(proto, name).get; return (self) => apply(g, self, []); };
+  // The window's document as it is now, never the one the guard started in (KAN-796): a pop-up's first document
+  // (window.open's about:blank) gives its window to the page it loads next, same-origin, and no init script runs again
+  // there, so this copy is that page's guard.
+  const windowDoc = gopd(W, 'document').get, doc = () => apply(windowDoc, W, []);
   const getter = (cls, name) => { try { return get(cls.prototype, name); } catch (e) { return null; } };
   const has = (o, k) => o !== null && typeof o === 'object' && apply(ownP, o, [k]);
   const exec = RegExp.prototype.exec;
@@ -208,8 +220,8 @@ _TEMPLATE = r"""
   const hcLen = get(HTMLCollection.prototype, 'length'), hcItem = fn(HTMLCollection.prototype, 'item');
   const nodes = (nl) => { const out = []; const n = nlLen(nl); for (let i = 0; i < n; i++) out[i] = nlItem(nl, i); return out; };
   const items = (hc) => { const out = []; const n = hcLen(hc); for (let i = 0; i < n; i++) out[i] = hcItem(hc, i); return out; };
-  const all = (scope, selector) => nodes(scope === D ? docQsa(D, selector) : qsa(scope, selector));
-  const one = (scope, selector) => scope === D ? docQs(D, selector) : qs(scope, selector);
+  const all = (scope, selector) => nodes(scope === doc() ? docQsa(doc(), selector) : qsa(scope, selector));
+  const one = (scope, selector) => scope === doc() ? docQs(doc(), selector) : qs(scope, selector);
   const up = (el, selector) => isEl(el) ? closest(el, selector) : null;
   const read = (gets, el, or) => {
     for (let i = 0; i < gets.length; i++) { if (gets[i]) { try { return gets[i](el); } catch (e) {} } }
@@ -236,7 +248,11 @@ _TEMPLATE = r"""
   const prevent = fn(EvP, 'preventDefault'), stopNow = fn(EvP, 'stopImmediatePropagation');
   const submitterGet = get(SubmitEvent.prototype, 'submitter'), detailGet = get(Custom.prototype, 'detail');
   const listen = fn(EventTarget.prototype, 'addEventListener'), dispatch = fn(EventTarget.prototype, 'dispatchEvent');
-  const on = (type, f) => listen(W, type, f, true);
+  // Each of the guard's own listeners on the window, so they are there again at once after a document.open() (or a
+  // write to a finished document, which opens it), which erases every listener on the window (KAN-796).
+  const ons = [];
+  const on = (type, f) => { push(ons, [type, f]); listen(W, type, f, true); };
+  const relisten = () => { for (let i = 0; i < ons.length; i++) listen(W, ons[i][0], ons[i][1], true); };
   const perf = performance, perfNow = fn(Performance.prototype, 'now');
   const now = () => perfNow(perf);
   const con = console, warnFn = con.warn, debugFn = con.debug;
@@ -248,7 +264,7 @@ _TEMPLATE = r"""
   // What a relative URL is relative to, as the browser reads it (KAN-710): the document's base (a <base href>, or
   // the creator's for a new frame's about:blank), never the page's own address.
   const docURL = get(DP, 'URL'), baseOf = get(NP, 'baseURI'), ownerDoc = get(NP, 'ownerDocument');
-  const base = () => text(baseOf(D)) || pageURL();
+  const base = () => text(baseOf(doc())) || pageURL();
 
   // The guard's own state (KAN-710): in this closure, never on window, so no page script reads or sets it. Apply
   // changes it only by @CONTROL@, an event named with a token of this run that only Apply's own scripts know: sent
@@ -263,9 +279,24 @@ _TEMPLATE = r"""
   // Its install mark, so a second copy in the same document stands down: visible to the page, so named with a random
   // value of its own that says nothing of the control's, the touch's or the tell's (PR 477's second review).
   const MARK = '__@KEY@Guard@MARK@', LATE = @LATE@;
-  // The drive guard on_open puts on a live run's page: lifted, as no guard, until a DriveGuard arms it (by the control,
-  // and its init script on each document after), so a Filler's own submit in a live run goes on as ever.
-  if (@AT_OPEN@) S.lifted = true;
+  // The drive guard on_open puts on each page (a live run's, and a rehearsal's): lifted, as no guard, until a
+  // DriveGuard arms it (`arm`, by the control, and its init script on each document after), so a Filler's own submit
+  // in a live run goes on as ever. Until then (`fresh`) it takes no lift either: a rehearsal's rearm() of a page no
+  // DriveGuard drove leaves it as it was. `arm` reaches every page of the context, so a pop-up the page opened before
+  // the DriveGuard is armed too (KAN-710, PR 477's third review).
+  // Not where no control can come (KAN-796): in a pop-up's first document (window.open's about:blank, which a
+  // same-origin page then takes over with no init script run again) Chrome runs no event listener while the init
+  // scripts run, so the control each of DriveGuard's init scripts sends is lost there. Where an event to a listener
+  // of its own goes unheard, the copy starts armed and takes lifts as any copy does: it fails closed.
+  const quiet = (() => {
+    const probe = new EventTarget();
+    let heard = false;
+    listen(probe, 'apply-probe', () => { heard = true; });
+    dispatch(probe, new Event('apply-probe'));
+    return !heard;
+  })();
+  let fresh = @AT_OPEN@ && !quiet;
+  if (fresh) S.lifted = true;
   if (apply(ownP, W, [MARK])) return;
   defineProp(W, MARK, {value: true});
   const onControl = [];  // what else hears a control: the note, below
@@ -282,7 +313,8 @@ _TEMPLATE = r"""
     // only ever blocks more: it takes no lift and no allowance (PR 477's second review).
     if (LATE && ((has(cmd, 'lift') && cmd.lift !== null) || (has(cmd, 'renote') && cmd.renote !== null)
       || any(['account', 'profile', 'upload', 'start', 'askTick', 'optSms', 'optMarketing', 'signIn'], (k) => has(cmd, k) && !!cmd[k]))) return;
-    if (has(cmd, 'lift')) {
+    if (has(cmd, 'arm') && cmd.arm === true && fresh) { fresh = false; S.lifted = false; }
+    if (has(cmd, 'lift') && !fresh) {
       const n = cmd.lift;
       S.lifted = n !== null && typeof n === 'object';
       S.held = S.lifted && has(n, 'held') && !!n.held;
@@ -337,16 +369,16 @@ _TEMPLATE = r"""
       warn('@NAME@ blocked ' + what);@PORT_SAID@
       // The page's own script, with no click or key on it yet (a cookie banner, analytics): blocked, unshown.
       if (!touched) return;
-      let box = D.getElementById('@BOX@');
+      let box = doc().getElementById('@BOX@');
       if (!box) {
-        box = D.createElement('div');
+        box = doc().createElement('div');
         box.id = '@BOX@';
-        // Under a captcha's challenge (reCAPTCHA's is z-index 2000000000), so its Verify stays pressable.
-        box.style.cssText = 'position:fixed;bottom:8px;right:8px;z-index:1999999999;padding:6px 10px;'
-          + 'background:#b00020;color:#fff;font:13px sans-serif;border-radius:4px;pointer-events:none';
-        (D.body || D.documentElement).appendChild(box);
+        box.setAttribute('role', 'status');
+        box.setAttribute('data-tone', 'fix');
+        box.style.cssText = @BLOCKED_CSS@;  // a WorkIt card (BLOCKED_CARD), under a captcha's challenge
+        (doc().body || doc().documentElement).appendChild(box);
       }
-      box.textContent = '@NAME@: blocked ' + what + '. Nothing was sent.';
+      box.textContent = @BLOCKED_WORDS@;  // what it blocked is in the console line above, never on the page
     } catch (e) {}
   };
   // A guard listener that throws blocks what it was judging, as a page that could make it throw would want it not to.
@@ -403,7 +435,7 @@ _TEMPLATE = r"""
   const fromPress = (form, by) => accountClick() && pressed(form, by);
   // The forms that had a button that sends as the press landed (KAN-710): the press's own handlers may rename or take
   // away a form's Submit, then post it, but a form that had one is never a step's.
-  const sendingForms = () => { const out = [], forms = all(D, 'form'); for (let i = 0; i < forms.length; i++) if (formSends(forms[i])) push(out, forms[i]); return out; };
+  const sendingForms = () => { const out = [], forms = all(doc(), 'form'); for (let i = 0; i < forms.length; i++) if (formSends(forms[i])) push(out, forms[i]); return out; };
   // Those as the press went down, and as it landed.
   const sentAll = () => { const out = sendingForms(); for (let i = 0; i < downSending.length; i++) push(out, downSending[i]); return out; };
   const hadSends = (form) => formSends(form) || (!!press && any(press.sending, (f) => f === form));
@@ -456,7 +488,7 @@ _TEMPLATE = r"""
     const row = digits.length >= 4 ? digits : [];
     const code = codes.length > 0 || row.length > 0;
     if (code && test(CODE_PRESS, words) && !test(NOT_AUTH, words)) return true;
-    if (any(all(D, 'input[type=file], input[type=radio], [role=radio], textarea, select, '
+    if (any(all(doc(), 'input[type=file], input[type=radio], [role=radio], textarea, select, '
       + '[contenteditable]:not([contenteditable=false])'), answerField)) return false;
     let rest = 0;
     for (let i = 0; i < boxes.length; i++) {
@@ -476,12 +508,12 @@ _TEMPLATE = r"""
   const profileDialog = (dialog) => {
     const ids = wordList(text(attr(dialog, 'aria-labelledby')));
     let by = '';
-    for (let i = 0; i < ids.length; i++) { const n = byId(D, ids[i]); by += (i ? ' ' : '') + (n ? innerText(n) : ''); }
+    for (let i = 0; i < ids.length; i++) { const n = byId(doc(), ids[i]); by += (i ? ' ' : '') + (n ? innerText(n) : ''); }
     const heading = qs(dialog, 'h1, h2, h3, [role=heading]');
     const title = trim(text(attr(dialog, 'aria-label')) || by || (heading ? innerText(heading) : ''));
     if (!test(PROFILE_TITLE, title) || test(NOT_PROFILE, title) || qs(dialog, ASKS)) return false;
     const shown = (n) => typeOf(n) !== 'hidden' && typeOf(n) !== 'search' && seen(n);
-    return !any(all(D, 'input, select, textarea'), (n) => !contains(dialog, n) && shown(n)
+    return !any(all(doc(), 'input, select, textarea'), (n) => !contains(dialog, n) && shown(n)
       && !closest(n, '[role=search], [role=dialog], [aria-modal=true], dialog'));
   };
   // Only a button that names no application, in a pop-up that is a profile step and no more.
@@ -799,7 +831,7 @@ _TEMPLATE = r"""
   const wordsOf = (el) => {
     const ids = wordList(text(attr(el, 'aria-labelledby')));
     let labelled = '';
-    for (let i = 0; i < ids.length; i++) { const n = byId(D, ids[i]); if (n) labelled += ' ' + innerText(n); }
+    for (let i = 0; i < ids.length; i++) { const n = byId(doc(), ids[i]); if (n) labelled += ' ' + innerText(n); }
     const images = all(el, 'img[alt], svg title, [role=img][aria-label]');
     let pictured = '';
     for (let i = 0; i < images.length; i++) pictured += ' ' + (text(attr(images[i], 'alt')) || text(attr(images[i], 'aria-label')) || innerText(images[i]));
@@ -895,14 +927,14 @@ _TEMPLATE = r"""
   const opens = (el) => {
     const form = formOf(el), words = wordsOf(el);
     if (!startClick() || apply(topGet, W, []) !== W || !form || inShadow(form) || test(SENDS, words) || !test(APPLY, words)) return false;
-    const body = bodyOf(D);
+    const body = bodyOf(doc());
     if (!tokenOnly(form, el) || test(DRAFT, body ? innerText(body) : '')) return false;
-    let heads = text(titleGet(D));
-    const hs = all(D, 'h1, h2, h3, h4, [role=heading], legend');
+    let heads = text(titleGet(doc()));
+    const hs = all(doc(), 'h1, h2, h3, h4, [role=heading], legend');
     for (let i = 0; i < hs.length; i++) heads += ' ' + innerText(hs[i]);
     if (test(HEADED, heads)) return false;
-    return !any(all(D, 'input, select, textarea'), filled)
-      && !any(all(D, '[contenteditable]:not([contenteditable=false])'), (n) => !!trim(innerText(n)));
+    return !any(all(doc(), 'input, select, textarea'), filled)
+      && !any(all(doc(), '[contenteditable]:not([contenteditable=false])'), (n) => !!trim(innerText(n)));
   };
   // What the Apply's one post may carry: its form's hidden fields and the button's own name, nothing else.
   const startEntries = (form, by) => {
@@ -929,19 +961,19 @@ _TEMPLATE = r"""
   // submit or formdata event) can add to it after this check.
   const sendStart = (form, by) => {
     startSent = true;  // once: no other copy of it posts after this one (PR 477's second review)
-    const copy = make(D, 'form');
+    const copy = make(doc(), 'form');
     setAttr(copy, 'method', 'post');
     setAttr(copy, 'action', postTarget(form, by));
     setAttr(copy, 'hidden', '');  // an attribute, not a style: a page's CSP may refuse style attributes (TAL.net's does)
     const kept = startEntries(form, by);
     for (let i = 0; i < kept.length; i++) {
-      const input = make(D, 'input');
+      const input = make(doc(), 'input');
       setAttr(input, 'type', 'hidden');
       setAttr(input, 'name', kept[i][0]);
       setAttr(input, 'value', kept[i][1]);
       appendTo(copy, input);
     }
-    appendTo(bodyOf(D) || D.documentElement, copy);
+    appendTo(bodyOf(doc()) || doc().documentElement, copy);
     reading = true;  // no page handler of its formdata event runs
     try { apply(submit, copy, []); } finally { reading = false; }
   };
@@ -1000,6 +1032,17 @@ _TEMPLATE = r"""
     if (!lifted() && isEl(this)) { try { const t = eventType(event); if (t === 'click' || t === 'auxclick') unping(this); } catch (e) {} }
     return apply(dispatchOf, this, [event]);
   };
+  // document.open() erases every listener on the window, the guard's too, and a write to a finished document opens it
+  // (KAN-796): an opener wrote its form into a pop-up's about:blank so, and its Submit sent. After each, the guard's
+  // listeners go back on. Only on this document: another realm's document (a frame's or the opener's, called with
+  // another document) is refused while the guard is on, as that document's guard would never hear it.
+  for (const name of ['open', 'write', 'writeln']) {
+    const was = DP[name];
+    DP[name] = function (...args) {
+      if (this !== doc() && !lifted()) throw new DOMExc('Apply guard: not this document', 'SecurityError');
+      try { return apply(was, this, args); } finally { relisten(); }
+    };
+  }
   const PING = (name) => { const n = Str(name); return lower(slice(n, lastIndexOf(n, ':') + 1)) === 'ping'; };
   const pings = (el, name) => !lifted() && PING(name) && isEl(el) && matches(el, 'a, area');
   for (const [proto, method, at] of [[EP, 'setAttribute', 0], [EP, 'setAttributeNS', 1], [EP, 'toggleAttribute', 0]]) {
@@ -1056,12 +1099,46 @@ _TEMPLATE = r"""
   // account as it applies, a GET form with a password box, went through every path's account click).
   const passwordStep = (form, by) => posts(form, by) || (S.signIn === true && loginForm(form));
   const knownRoots = [];  // every shadow root the guard heard, closed ones too: a sign-in step's page check reads them
+  // A bot trap beside a sign-in form (Workday's "beecatcher", a 1-pixel "website" box on every tenant, KAN-886): an
+  // empty text box no person sees that says it is one ("This input is for robots only"). It holds no answer, so it
+  // doesn't make the page an application's. A box with a value, now or in its markup, one a person sees, or one that
+  // doesn't say it is a trap (a dropdown's see-through typing box beside its hidden answer) still does.
+  const TRAP = /robot|\bbots?\b|human|honey ?pot|beecatcher|leave (?:this |it )?(?:blank|empty)/i;
+  const labelsOf = get(HTMLInputElement.prototype, 'labels');
+  const trapSays = (n) => {
+    let said = text(attr(n, 'data-automation-id')) + ' ' + text(attr(n, 'aria-label'));
+    const found = labelsOf(n), labels = found ? nodes(found) : [];
+    for (let i = 0; i < labels.length; i++) { try { said += ' ' + text(textOf(labels[i])); } catch (e) { /* says nothing */ } }
+    return test(TRAP, said);
+  };
+  const trap = (n) => tag(n) === 'INPUT' && test(/^(text|email|url|tel|search)$/, lower(typeOf(n))) && valueOf(n) === ''
+    && text(attr(n, 'value')) === '' && !visibly(n) && trapSays(n);
+  // A shut pop-up's empty long-answer box: Oracle's AI Assist "Work Summary" dialog, hidden on every Candidate
+  // Experience page beside its email step (Honeywell's, live). No person sees it or the pop-up around it, and it holds
+  // no text, now or in its markup, so it holds no answer. One a person sees, one with text, or one in no pop-up counts.
+  const areaValueGet = getter(HTMLTextAreaElement, 'value');
+  const shutBox = (n) => {
+    if (tag(n) !== 'TEXTAREA' || trim(text(read([areaValueGet], n, '?'))) !== '' || trim(text(textOf(n))) !== ''
+      || visibly(n)) return false;
+    const pop = up(n, '[role=dialog], dialog, [aria-modal=true]');
+    return !!pop && !visibly(pop);
+  };
+  // A shut cookie preference center's box: OneTrust's, left in the page once its banner is closed (Emerson's Oracle
+  // site, live 2026-11-27), with a tick per cookie group and an empty vendor search box. No person sees it, and a tick
+  // there is a cookie's, never an answer. Only a tick or an empty box, in OneTrust's own center no one sees, counts.
+  const cookieBox = (n) => {
+    const center = up(n, '#onetrust-pc-sdk');
+    if (!center || visibly(center) || visibly(n) || tag(n) !== 'INPUT') return false;
+    const kind = lower(typeOf(n));
+    return kind === 'checkbox' || (test(/^(text|search)$/, kind) && valueOf(n) === '' && text(attr(n, 'value')) === '');
+  };
   const loginForm = (form) => {
     const all_ = fields(form);
     let named = false;
     for (let i = 0; i < all_.length; i++) {
       const n = all_[i], kind = lower(typeOf(n));
       if (test(/^(hidden|password|checkbox|submit|button|reset|image)$/, kind) || tag(n) === 'FIELDSET' || tag(n) === 'BUTTON') continue;
+      if (trap(n)) continue;  // a bot trap in the form itself (Oracle's honeypot box beside its email)
       if (tag(n) !== 'INPUT' || !test(/^(email|text)$/, kind)) return false;
       if (kind !== 'email' && !test(LOGIN_BOX, text(attr(n, 'name')) + ' ' + text(attr(n, 'id')) + ' ' + text(attr(n, 'autocomplete'))
         + ' ' + text(attr(n, 'aria-label')))) return false;
@@ -1069,26 +1146,27 @@ _TEMPLATE = r"""
       named = true;
     }
     if (!named) return false;
-    if (one(D, 'textarea, input[type=file], [contenteditable]:not([contenteditable=false]), [role=textbox], '
-      + '[role=combobox], [role=listbox], [role=radiogroup], [role=checkbox], [role=radio]')) return false;
-    const boxes = all(D, 'input, select');
+    if (any(all(doc(), 'textarea, input[type=file], [contenteditable]:not([contenteditable=false]), [role=textbox], '
+      + '[role=combobox], [role=listbox], [role=radiogroup], [role=checkbox], [role=radio]'), (n) => !shutBox(n))) return false;
+    const boxes = all(doc(), 'input, select');
     for (let i = 0; i < boxes.length; i++) {
       const n = boxes[i];
       if (test(/^(hidden|password|submit|button|reset|image)$/, lower(typeOf(n)))) continue;
-      if (formOf(n) !== form) return false;  // an answer box elsewhere, shown or not, a radio or tick too (round 3)
+      if (formOf(n) === form || trap(n) || cookieBox(n)) continue;
+      return false;  // an answer box elsewhere, shown or not, a radio or tick too (round 3)
     }
     // An answer box in an open shadow root, which the document's own query doesn't reach (round 3). A closed one
     // can't be read: the residual of this exemption, with answers a script holds.
     const BOX = 'input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea, [contenteditable]';
     // Every root the guard has heard, closed ones too, and each frame of the page's own origin (round 4).
     for (let i = 0; i < knownRoots.length; i++) { try { if (qs(knownRoots[i], BOX)) return false; } catch (e) { return false; } }
-    const frames = all(D, 'iframe, frame');
+    const frames = all(doc(), 'iframe, frame');
     for (let i = 0; i < frames.length; i++) {
       let doc = null;
       try { doc = frameDocOf(frames[i]); } catch (e) { continue; }  // another site's frame: null, its own document
       try { if (doc && docQs(doc, BOX)) return false; } catch (e) { return false; }
     }
-    const hosts = all(D, '*');
+    const hosts = all(doc(), '*');
     for (let i = 0; i < hosts.length; i++) {
       let root = null;
       try { root = apply(openRootOf.get, hosts[i], []); } catch (e) {}
@@ -1147,16 +1225,16 @@ _TEMPLATE = r"""
   };
   const moreSteps = (form) => {
     if (formSends(form)) return false;
-    const body = bodyOf(D), said = match(STEP_OF, body ? innerText(body) : '');
+    const body = bodyOf(doc()), said = match(STEP_OF, body ? innerText(body) : '');
     if (said) {  // the step said where it shows: in an element of its own text that a person sees
-      const els = all(D, 'body *');
+      const els = all(doc(), 'body *');
       for (let i = 0; i < els.length && i < 5000; i++) {
         const own = match(STEP_OF, ownText(els[i]));
         if (own && visibly(els[i])) return Num(own[1]) < Num(own[2]);
       }
       return false;
     }
-    const at = docQs(D, '[aria-current=step]'), next = at && nextEl(closest(at, 'li') || at);
+    const at = docQs(doc(), '[aria-current=step]'), next = at && nextEl(closest(at, 'li') || at);
     return !!next && visibly(at) && visibly(next);
   };
   // A step's Next only (KAN-710): the button plain code pressed, never a script's post or a step list's link.
@@ -1178,7 +1256,7 @@ _TEMPLATE = r"""
   // posted into itself, once the whole page has loaded (a field after the relay's script hasn't parsed yet before),
   // never a frame's: a frame doesn't know the fields of the page around it.
   const topGet = gopd(W, 'top').get, readyOf = get(DP, 'readyState');
-  const fieldShown = () => any(all(D, 'input, select, textarea'), (n) =>
+  const fieldShown = () => any(all(doc(), 'input, select, textarea'), (n) =>
     !test(/^(hidden|submit|button|reset|image)$/i, typeOf(n)) && seen(n));
   const intoItself = (form, by) => {
     const target = (submitButton(by) && hasAttr(by, 'formtarget') ? text(attr(by, 'formtarget')) : text(attr(form, 'target')));
@@ -1186,7 +1264,7 @@ _TEMPLATE = r"""
   };
   const relayLike = (form, by, href) => !touched && apply(topGet, W, []) === W && posts(form, by) && intoItself(form, by)
     && !postsFinal(form, by, href) && hiddenOnly(form);
-  const relay = (form, by, href) => relayLike(form, by, href) && readyOf(D) !== 'loading' && !fieldShown();
+  const relay = (form, by, href) => relayLike(form, by, href) && readyOf(doc()) !== 'loading' && !fieldShown();
   // Another site's widget loading itself into its own frame on the page, click or no click: LinkedIn's Apply
   // with LinkedIn on Microsoft's form (live, KAN-711) posts a form of hidden fields (its key, the job's code)
   // to linkedin.com into the iframe it just made, as the form loads. Bound for another site and no final URL,
@@ -1195,7 +1273,7 @@ _TEMPLATE = r"""
     const target = (isEl(by) && text(attr(by, 'formtarget'))) || text(attr(form, 'target'));
     if (!target || startsWith(target, '_') || !posts(form, by) || postsFinal(form, by, href) || !hiddenOnly(form)) return false;
     const away = originOf(href || postTarget(form, by)) !== pageOrigin();
-    return away && any(nodes(byName(D, target)), (n) => test(/^I?FRAME$/, tag(n)));
+    return away && any(nodes(byName(doc(), target)), (n) => test(/^I?FRAME$/, tag(n)));
   };
   // Plain code's résumé attach (apply.attach): the page's own script posting the file it was just given, as iCIMS
   // posts its résumé to be parsed by a native submission (KAN-691). Only a form that holds a chosen file, sent by no
@@ -1230,9 +1308,9 @@ _TEMPLATE = r"""
       return sendStart(form, by);
     }
     posting = {form, by, press: fromPress(form, by)};
-    if (readyOf(D) === 'loading' && relayLike(form, by)) {  // a relay's post as the page loads: judged once it has
+    if (readyOf(doc()) === 'loading' && relayLike(form, by)) {  // a relay's post as the page loads: judged once it has
       prevent(event);
-      listen(D, 'DOMContentLoaded', () => {
+      listen(doc(), 'DOMContentLoaded', () => {
         if (!relay(form, by)) return note(formNamed(form, by));
         posting = {form, by: null, press: false};
         apply(submit, form, []);
@@ -1345,7 +1423,7 @@ _TEMPLATE = r"""
   }, writable: true, configurable: true});
   const attachShadowOf = EP.attachShadow;
   EP.attachShadow = function (...args) { const root = apply(attachShadowOf, this, args); try { hearRoot(root); } catch (e) {} return root; };
-  const isRoot = (x) => { try { return x !== D && nodeTypeOf(x) === 11 && !!hostOf(x); } catch (e) { return false; } };
+  const isRoot = (x) => { try { return x !== doc() && nodeTypeOf(x) === 11 && !!hostOf(x); } catch (e) { return false; } };
   const hostOf = get(ShadowRoot.prototype, 'host'), rootOf = fn(NP, 'getRootNode');
   for (const kind of ['pointerdown', 'mousedown', 'keydown', 'click']) on(kind, (event) => {
     try { const path = composedPath(event); for (let i = 0; i < path.length; i++) if (isRoot(path[i])) hearRoot(path[i]); } catch (e) {}
@@ -1382,9 +1460,9 @@ _TEMPLATE = r"""
         || (!startSent && !inShadow(this) && posts(this, null) && intoItself(this, null)  // KAN-725's copy, once, into this page
           && startPost(postTarget(this, null), ownEntries(this, null)) && (startSent = true));
     } catch (e) {}  // a form the guard can't read is not posted
-    if (!go && readyOf(D) === 'loading' && relayLike(this, null)) {  // judged once the rest of the page is there
+    if (!go && readyOf(doc()) === 'loading' && relayLike(this, null)) {  // judged once the rest of the page is there
       const form = this;
-      listen(D, 'DOMContentLoaded', () => {
+      listen(doc(), 'DOMContentLoaded', () => {
         if (!relay(form, null)) return note(formNamed(form, null));
         posting = {form, by: null, press: false};
         apply(submit, form, []);
@@ -1449,7 +1527,7 @@ _TEMPLATE = r"""
     const href = destURL(navTo(event)), from = navFrom ? navFrom(event) : null;
     if (startPost(href, entriesOf(data))) { startGone = true; return; }  // the Posting's Apply's one post (KAN-725)
     let go;
-    if (isEl(from) && ownerDoc(from) === D) {
+    if (isEl(from) && ownerDoc(from) === doc()) {
       // A script's form.submit() in a link's click names the link: the form is the one the guard last let post.
       const own = isForm(from) ? from : formOf(from);
       const form = own || (posting && posting.form), by = own ? (own === from ? null : from) : posting && posting.by;
@@ -1498,9 +1576,10 @@ _TEMPLATE = r"""
     }
     return apply(fetch, this, [request]);
   };
-  // A body as text, where it can be read at once: a string, URLSearchParams, or bytes (an ArrayBuffer or a view of one).
-  // A Blob can't be read at once, so a non-GET with one to Ashby, whose submit is named only in its body, is blocked
-  // (PR 477's second review: XHR's and the beacon's Blob and bytes bodies went unread).
+  // A body as text, where it can be read at once: a string, URLSearchParams, bytes (an ArrayBuffer or a view of one), or
+  // form data's entries (Ashby's multipart `operations`, PR 477's third review). A Blob or a document can't be read at
+  // once, so a non-GET with one to Ashby, whose submit is named only in its body, is blocked (PR 477's second review:
+  // XHR's and the beacon's Blob and bytes bodies went unread).
   const abLen = get(ArrayBuffer.prototype, 'byteLength'), isView = ArrayBuffer.isView;
   const decoder = new TextDecoder(), decode = fn(TextDecoder.prototype, 'decode');
   const isBytes = (x) => { try { abLen(x); return true; } catch (e) { return apply(isView, ArrayBuffer, [x]); } };
@@ -1509,6 +1588,7 @@ _TEMPLATE = r"""
     const p = paramsOf(b);
     if (p !== null) return p;
     try { if (isBytes(b)) return decode(decoder, b); } catch (e) {}
+    try { const e = entriesOf(b); let t = ''; for (let i = 0; i < e.length; i++) t += e[i] + '\n'; return t; } catch (e) {}
     return null;
   };
   // An XHR's or a beacon's body, read once (KAN-783): one the browser sends as it is (a Blob, bytes, form data,
@@ -1569,6 +1649,19 @@ _TEMPLATE = r"""
       return apply(beacon, this, arguments.length > 1 ? [u, sent] : [u]);
     };
   }
+  // A send the browser keeps and makes by itself later, or as the page closes (the review of KAN-957): no listener is
+  // left to judge it as it goes, and Playwright routes none of it. So none is kept while the guard is on, whatever its
+  // body says, refused as the browser refuses one past its quota, which a page must expect. Only the application's is
+  // noted: a page's own analytics kept for later is no press of anyone's, and no Handoff.
+  const later = W.fetchLater;
+  if (typeof later === 'function') defineProp(W, 'fetchLater', {value: function fetchLater(input, init) {
+    if (lifted()) return apply(later, this, arguments);
+    let request = null;
+    try { request = arguments.length > 1 ? new Req(input, init) : new Req(input); } catch (e) {}
+    const method = request === null ? '' : reqMethod(request), url = request === null ? '' : reqUrl(request);
+    if (isFinal(method, url, null)) note(named(method, url));
+    throw new DOMExc('Blocked by the @NAME@', 'QuotaExceededError');
+  }, writable: true, configurable: true});
 
   // Uploads (KAN-795): a file goes only to the form's own site (apply.upload_origin). A frame that may not take one
   // (another site's: an ad, a widget, a hostile page's trap, any frame under one, or a pop-up a frame opened) is
@@ -1656,7 +1749,7 @@ _TEMPLATE = r"""
     }
   });
   const fenceWatch = (root) => observe(fencer, root, {childList: true, subtree: true, attributes: true, attributeFilter: ['sandbox', 'inert']});
-  fenceWatch(D);
+  fenceWatch(doc());
   const watched = [];
   const watchRoot = (root) => {
     if (!root || any(watched, (x) => x === root)) return;
@@ -1665,7 +1758,7 @@ _TEMPLATE = r"""
     try { fenceWatch(root); fenceIn(root); } catch (e) {}
   };
   onControl[onControl.length] = () => {
-    if (!handedOver()) { fenceIn(D); for (let i = 0; i < watched.length; i++) { try { fenceIn(watched[i]); } catch (e) {} } return; }
+    if (!handedOver()) { fenceIn(doc()); for (let i = 0; i < watched.length; i++) { try { fenceIn(watched[i]); } catch (e) {} } return; }
     for (let i = 0; i < fenced.length; i++) { try { removeAttr(fenced[i], 'inert'); } catch (e) {} }
     fenced.length = 0;
   };
@@ -1808,7 +1901,7 @@ _CONTROLS = r"""
   // email step's Next): at most one more, or three on a page whose path signs in or makes an account.
   const ACCOUNT_PATH = /(?:^|[\/_.-])(?:log-?in|sign-?in|sign-?up|log-?on|register|registration|account)(?:$|[\/_.-])/i;
   const accountStep = (el) => {
-    const scope = formOf(el) || D;
+    const scope = formOf(el) || doc();
     if (one(scope, 'input[type=password]')) return true;
     const shown = [], ns = all(scope, 'input, select, textarea');
     for (let i = 0; i < ns.length; i++) {
@@ -1883,12 +1976,19 @@ CAPTCHA_TRY = "a click or key in a captcha"
 # worker stays refused. As a Handoff it stopped every SmartRecruiters form (live, 2026-11-13: "Apply blocked a
 # worker while the page is guarded while Claude filled the form"), whose page makes one as it opens.
 PAGE_WORKER = re.compile(r"^a (?:worker|shared worker|service worker|worklet) while the page is guarded$")
+# An ad or analytics pixel's own form post, made by the page's script with no click (Meta's Pixel posts its event
+# to facebook.com/tr into a hidden frame): refused, and nothing of the application in it. As a Handoff it held
+# Tesla's form (live, 2026-11-27: "Apply blocked a form submission (POST https://www.facebook.com/tr/, ...").
+PAGE_TRACKER = re.compile(
+    r"^a form submission \((?:POST|GET) https://(?:[\w-]+\.)*(?:facebook\.com/tr|google-analytics\.com|doubleclick\.net"
+    r"|bat\.bing\.com|analytics\.tiktok\.com|px\.ads\.linkedin\.com)\b[^)]*, by a script\)$")
 
 
 def drive_blocks(blocked: list[str]) -> list[str]:
     """What in `blocked` (DriveGuard.blocked) stops a model's drive: all but a click or key it tried in a
-    captcha (refused there, untouched) and a worker the page itself made (refused, PAGE_WORKER)."""
-    return [b for b in blocked if b != CAPTCHA_TRY and not PAGE_WORKER.match(b)]
+    captcha (refused there, untouched), a worker the page itself made (refused, PAGE_WORKER) and an ad or
+    analytics pixel's own post (refused, PAGE_TRACKER)."""
+    return [b for b in blocked if b != CAPTCHA_TRY and not PAGE_WORKER.match(b) and not PAGE_TRACKER.match(b)]
 _IN_CAPTCHA = r"""
     const eventType = get(EvP, 'type');
     const refuse = (event) => {
@@ -1926,7 +2026,9 @@ def _script(key: str, name: str, extra: str = "", in_captcha: str = "", held: st
                                "@KEY@": key, "@NAME@": name, "@BOX@": box, "@MARK@": MARKS[key], "@LATE@": _js(late),
                                "@AT_OPEN@": _js(at_open), "@UPLOAD_RULE@": upload_origin.RULE_JS,
                                "@UPLOAD_HOSTS@": json.dumps(upload_origin.JOB_SYSTEM_HOSTS),
-                               "@UPLOAD_BLOCKED@": json.dumps(upload_origin.BLOCKED)}.items():
+                               "@UPLOAD_BLOCKED@": json.dumps(upload_origin.BLOCKED),
+                               "@BLOCKED_CSS@": json.dumps(BLOCKED_CARD[0]), "@BLOCKED_WORDS@": json.dumps(BLOCKED_CARD[1]),
+                               "@CARD@": json.dumps(CARD), "@CORNER@": json.dumps(CORNER), "@TONES@": json.dumps(TONES)}.items():
         script = script.replace(placeholder, value)
     return script
 
@@ -1959,7 +2061,7 @@ def touch_type(key: str) -> str:
 TELL_PREFIX = f"__apply:{TELL}:"
 TELL_TYPE = f"__apply_tell{TELL}"
 TELL_CDP = "\n    apply(debugFn, con, ['@TELL_PREFIX@' + said]);"
-TELL_PORT = "\n    dispatch(D, new Custom('@TELL_TYPE@', {detail: said}));"
+TELL_PORT = "\n    dispatch(doc(), new Custom('@TELL_TYPE@', {detail: said}));"
 TELLS = ("__applyLisulPressed", "__applyFillAgain", "__applyDismissHold", "__applyDismissApplied")
 
 # A plain Worker's additions (port=True): the worker extension sends its touch (the token's) on the page before each
@@ -1968,48 +2070,85 @@ TELLS = ("__applyLisulPressed", "__applyFillAgain", "__applyDismissHold", "__app
 # click on it, makes that one click Apply's or Lisul's press.
 PORT_TOUCH = ("\n  on('@TOUCH@', (event) => { stopNow(event); touched = true; const at = targetGet(event);"
               " S.touchAt = isEl(at) ? at : null; S.touchUntil = S.touchAt ? now() + 1000 : 0; });")
-PORT_SAID = "\n      dispatch(D, new Custom('__apply_said', {detail: '@NAME@ blocked ' + what}));"
+PORT_SAID = "\n      dispatch(doc(), new Custom('__apply_said', {detail: '@NAME@ blocked ' + what}));"
 
 NO_NOTE = "  const showNote = () => {};"
+# How Apply's notes on a job site's page look: a WorkIt card (the Apply window's colors and face, theme.css), styled
+# from `all:initial` so the site's own CSS changes nothing in it. It lets clicks through to the page under it but for
+# its buttons, so it never stands between the student and a field. Its tone is a colored edge and its data-tone.
+CARD = ("all:initial;box-sizing:border-box;display:block;width:340px;max-width:calc(100vw - 32px);padding:12px 36px 12px 14px;"
+        "background:#fff;color:#121a28;font:14px/20px 'Inter Variable',Inter,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;"
+        "border:1px solid #e8e8e8;border-radius:10px;box-shadow:0 2px 4px rgba(18,26,40,.04),0 10px 24px rgba(18,26,40,.12);"
+        "pointer-events:none;text-align:left;white-space:pre-line;")
+# Under a captcha's challenge (reCAPTCHA's is z-index 2000000000), so its Verify stays pressable.
+CORNER = "position:fixed;bottom:16px;right:16px;z-index:1999999999;"
+TONES = {"fix": "#c02a3d", "check": "#f2a516", "done": "#6d3fd8"}  # WorkIt's danger, warning and brand
+# The card the guard shows when it blocked a send the student or Apply's own press caused: what it blocked goes to
+# the console (`warn`) and Apply's logs, never the card.
+BLOCKED_CARD = (CARD + CORNER + "border-left:4px solid " + TONES["fix"] + ";", "WorkIt blocked this step, so nothing was sent.")
 # Lisul's note on a lifted page (lift): what Apply found wrong, its Fill again, a held Submit's Dismiss and a × that
 # hides it; and on a held page of a Posting he applied to already (KAN-621) the red "You already applied" note,
-# whose second press of Dismiss tells Apply. Only his own press of a button counts.
+# whose second press of Dismiss tells Apply. Only his own press of a button counts. Its words are the student's:
+# Apply's detail stays in its logs (rehearsal.Rehearsed.line).
 NOTE = r"""
   const onBody = (f) => { if (document.body) f(); else document.addEventListener('DOMContentLoaded', f); };
+  const FONT = "font:500 13px/18px 'Inter Variable',Inter,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;";
+  const PRIMARY = 'all:initial;' + FONT + 'pointer-events:auto;cursor:pointer;margin:10px 8px 0 0;padding:6px 12px;'
+    + 'border-radius:8px;background:#6d3fd8;color:#fff;border:1px solid #6d3fd8';
+  const SECONDARY = 'all:initial;' + FONT + 'pointer-events:auto;cursor:pointer;margin:10px 8px 0 0;padding:6px 12px;'
+    + 'border-radius:8px;background:#fff;color:#121a28;border:1px solid #d9d9d9';
+  const CLOSE = 'all:initial;position:absolute;top:6px;right:8px;pointer-events:auto;cursor:pointer;padding:2px 6px;'
+    + 'font:18px/20px system-ui,sans-serif;color:#8893a4';
+  const span = (words, css) => { const s = document.createElement('span'); s.textContent = words; s.style.cssText = 'all:initial;display:block;' + css; return s; };
   const button = (words, act, css) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = words;
-    b.style.cssText = css || 'margin-left:8px;pointer-events:auto;cursor:pointer;font:13px sans-serif';
+    b.style.cssText = css || SECONDARY;
     b.addEventListener('click', (event) => {
       event.stopPropagation();
       if (user(event)) act(b);
     });
     return b;
   };
+  // The card's head: WorkIt's name in its purple, then what the note asks in a line.
+  const head = (title) => {
+    const h = document.createElement('div');
+    h.style.cssText = 'all:initial;display:block';
+    h.appendChild(span('WorkIt', "display:inline;font:700 12px/16px 'Inter Variable',Inter,-apple-system,system-ui,sans-serif;color:#6d3fd8"));
+    h.appendChild(document.createTextNode(' '));
+    h.appendChild(span(title, "display:inline;font:600 14px/20px 'Inter Variable',Inter,-apple-system,system-ui,sans-serif;color:#121a28"));
+    return h;
+  };
+  const body = (words) => span(words, "margin-top:4px;font:400 13px/18px 'Inter Variable',Inter,-apple-system,system-ui,sans-serif;color:#3b3e46;white-space:pre-line");
   const showNote = () => onBody(() => {
     const n = S.note;
     if (!S.lifted || !n) return;
     const warning = String(n.warning || ''), wrong = n.wrong !== false, holding = String(n.held || '');
     const box = document.getElementById('@BOX@') || document.createElement('div');
     box.id = '@BOX@';
-    // Under a captcha's challenge (reCAPTCHA's is z-index 2000000000), so its Verify stays pressable.
-    box.style.cssText = 'position:fixed;bottom:8px;right:8px;z-index:1999999999;padding:6px 10px;max-width:480px;'
-      + 'background:' + (holding || (warning && wrong) ? '#b00020' : warning ? '#8a5a00' : '#1b5e20')
-      + ';color:#fff;font:13px sans-serif;border-radius:4px;pointer-events:none';
-    box.textContent = holding
-      ? 'Apply rehearsal: Submit is held. Fix this answer, then press Dismiss: ' + holding
-      : warning
-      ? 'Apply rehearsal: ' + (wrong ? 'fix this before you submit. ' : 'check before you submit. ') + warning
-      : 'Apply rehearsal: Apply is done with this page. Check it; Submit is yours to press.';
-    if (holding) box.appendChild(button('Dismiss', () => tell('__applyDismissHold')));  // his say that it is fixed
-    if (n.again === true) box.appendChild(button('Fill again', () => tell('__applyFillAgain')));
-    const close = button('×', () => { box.style.display = 'none'; },  // hides the note on this page only
-      'margin-left:8px;pointer-events:auto;cursor:pointer;font:13px sans-serif;background:none;border:none;color:#fff;padding:0 2px');
+    box.setAttribute('role', 'status');
+    const tone = holding || (warning && wrong) ? 'fix' : warning ? 'check' : 'done';
+    box.setAttribute('data-tone', tone);
+    box.style.cssText = @CARD@ + @CORNER@ + 'border-left:4px solid ' + @TONES@[tone];
+    box.textContent = '';
+    if (holding) {
+      box.appendChild(head('Check this answer before you submit'));
+      box.appendChild(body(holding + '\nFix it on the form, then press Dismiss.'));
+    } else if (warning) {
+      box.appendChild(head(wrong ? 'Please fix this before you submit' : 'Please check before you submit'));
+      box.appendChild(body(warning));
+    } else {
+      box.appendChild(head('Your application is filled in'));
+      box.appendChild(body('Look it over, then press Submit on the form when you are ready.'));
+    }
+    if (holding) box.appendChild(button('Dismiss', () => tell('__applyDismissHold'), PRIMARY));  // his say that it is fixed
+    if (n.again === true) box.appendChild(button('Fill again', () => tell('__applyFillAgain'), holding ? SECONDARY : PRIMARY));
+    const close = button('×', () => { box.style.display = 'none'; }, CLOSE);  // hides the note on this page only
     close.setAttribute('aria-label', 'Hide this note');
     box.appendChild(close);
     if (!box.parentNode) (document.body || document.documentElement).appendChild(box);
-    box.style.display = '';
+    box.style.display = 'block';
   });
   const dropNote = () => onBody(() => { const box = document.getElementById('@BOX@'); if (box) box.remove(); });
   const showApplied = () => {
@@ -2018,12 +2157,11 @@ NOTE = r"""
       const box = document.createElement('div');
       box.id = 'apply-already-applied';
       box.setAttribute('role', 'alert');
-      box.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:1999999999;'
-        + 'padding:10px 14px;max-width:560px;background:#b00020;color:#fff;font:bold 15px sans-serif;'
-        + 'border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.4)';
-      const words = document.createElement('span');
-      words.textContent = 'You already applied on ' + S.applied + ', don’t submit. Apply keeps Submit blocked on this page.';
-      box.appendChild(words);
+      box.setAttribute('data-tone', 'fix');
+      box.style.cssText = @CARD@ + 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:1999999999;'
+        + 'width:420px;border-left:4px solid ' + @TONES@.fix;
+      box.appendChild(head('You already applied on ' + S.applied));
+      box.appendChild(body('WorkIt keeps Submit blocked on this page, so you don’t apply twice.'));
       let asked = false;
       box.appendChild(button('Dismiss', (b) => {
         if (!asked) {
@@ -2034,7 +2172,7 @@ NOTE = r"""
         S.appliedDismissed = true;
         box.remove();
         tell('__applyDismissApplied');
-      }, 'margin-left:10px;cursor:pointer;font:13px sans-serif'));
+      }, SECONDARY));
       (document.body || document.documentElement).appendChild(box);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
@@ -2117,8 +2255,9 @@ def on_open(page: Page) -> None:
     """A JobSite calls this between making a page and its first navigation. Inside guarding_on_open, the guard
     goes on then; guard() later sees it and needs no reload. Outside it (a live run's page), the drive guard's init
     script goes on then, so it runs before the page's code (PR 477's second review)."""
+    _drive_at_open(page)
     if not getattr(_opening, "on", False):
-        return _drive_at_open(page)  # a live run's page: no rehearsal's guard holds it
+        return  # a live run's page: no rehearsal's guard holds it
     setattr(page, REHEARSAL_AT_OPEN, True)
     if _plain(page):
         _plain(page).guard(page, reload=False)
@@ -2139,6 +2278,7 @@ def guard(page: Page) -> None:
     if getattr(page, GUARDED, False) or (not _plain(page) and getattr(page.context, GUARDED, False)):
         return
     setattr(page, REHEARSAL_AT_OPEN, True)
+    _drive_at_open(page)  # loaded again under it too: a DriveGuard never puts its copy in after the page's code
     if _plain(page):
         return _plain(page).guard(page)
     page.context.route(ROUTED, _refuse)
@@ -2181,12 +2321,17 @@ def _end_workers(page) -> None:
 
 
 def _drive_at_open(page) -> None:
-    """The drive guard's init script on a live run's page's context, before its first load (on_open), so it runs
-    before each document's code (PR 477's second review). It starts lifted, as no guard: a DriveGuard arms it, with
-    Lisul's opt-ins, by the control in the open document and an init script for each one after."""
+    """The drive guard's init script on a page's context, before its first load (on_open, and guard()'s reload), so
+    it runs before each document's code (PR 477's second review), in a rehearsal too: a DriveGuard never puts its full
+    copy in after a page's code, which could hear its control's name there and lift it in each later document (PR
+    477's third review). It starts lifted, as no guard: a DriveGuard arms it, with Lisul's opt-ins, by the control in
+    the open documents and an init script for each one after. A plain Worker whose drive guard is armed already keeps
+    it: its one registration is every tab's, so on_open's lifted copy would lift another form's (PR 477's third
+    review), and a new tab there starts armed."""
     context = page.context
     if not getattr(context, DRIVE_AT_OPEN, False):
-        context.add_init_script(drive_script(at_open=True))
+        if not (_plain(page) and _plain(page).drive_armed(page)):
+            context.add_init_script(drive_script(at_open=True))
         setattr(context, DRIVE_AT_OPEN, True)
     setattr(page, DRIVE_AT_OPEN, True)
 
@@ -2355,7 +2500,7 @@ def lift(page: Page, pressed: Callable[[str], None] | None = None, again: Callab
     the words of each button he clicks that sends, with `account=True` when it is a sign-in, account
     or verification code step's (the script's signInStep: it sends no application); `again`, when he presses
     the note's Fill again. Both are called on the page's own thread, and only for his own press (the guard tells
-    Apply; a page script can't). A `warning` goes on the note, red when an answer is `wrong`, amber when
+    Apply; a page script can't). A `warning` goes on the note, red when an answer is `wrong`, amber (WorkIt's warning) when
     it only names fields left blank. `bound`: the page was lifted before
     (a paused rehearsal, resumed), so what hears his presses is there already, and
     its note keeps the Fill again button. A `held` reason (a legal answer the
@@ -2431,6 +2576,19 @@ def applied_dismissed(page: Page) -> None:
     control(page, {"appliedDismissed": True}, (REHEARSAL,))
 
 
+def _arm_every_page(page) -> None:
+    """Arm on_open's drive guard (still lifted, as no guard) in the open documents of every other page of `page`'s
+    context: a pop-up the page opened before its DriveGuard (PR 477's third review). A page a DriveGuard or lift()
+    has set already keeps what it has: Lisul's held page stays his."""
+    try:
+        pages = list(page.context.pages)
+    except Exception:
+        return
+    for other in pages:
+        if other is not page:
+            control(other, {"arm": True}, (DRIVE,))
+
+
 def _refuse(route: Route) -> None:
     if route.request.method in ("GET", "HEAD", "OPTIONS"):
         return route.fallback()
@@ -2470,17 +2628,63 @@ class DriveGuard:
         before (the rehearsal's guard blocks every send); else the block-only copy (LATE): one put in after the page's
         code, which may have heard its control event's name or replaced a built-in it reads with, takes no lift or
         allowance, so a send there is left to Lisul."""
-        opts = {"optSms": sms_opt_in, "optMarketing": marketing_opt_in}
+        opts = {"arm": True, "lift": None, "optSms": sms_opt_in, "optMarketing": marketing_opt_in}
         _drive_at_open_context(page)
-        _init(page, {"lift": None, **opts}, (DRIVE,))  # each document from now: armed, on_open's copy too
+        _init(page, opts, (DRIVE,))  # each document from now: armed, on_open's copy too
         if not getattr(page, DRIVE_AT_OPEN, False):
             self._late(sms_opt_in, marketing_opt_in, getattr(page, REHEARSAL_AT_OPEN, False))
-        control(page, {"lift": None, **opts}, (DRIVE,))
+        control(page, opts, (DRIVE,))
+        _arm_every_page(page)
+        self._arm_pop_ups(opts)
 
-    def _late(self, sms_opt_in: bool, marketing_opt_in: bool, held: bool) -> None:
-        """The copy for the open document's frames: under the rehearsal's guard, which ran before the page's code and
-        blocks every send itself, the full one, as before; else the block-only one (LATE)."""
-        self._in_frames(drive_script(sms_opt_in, marketing_opt_in, late=not held))
+    def _late(self, sms_opt_in: bool, marketing_opt_in: bool, held: bool, page=None) -> None:
+        """The copy for the open document's frames (of `page`, else the guard's own): under the rehearsal's guard,
+        which ran before the page's code and blocks every send itself, the full one, as before; else the block-only
+        one (LATE)."""
+        self._in_frames(drive_script(sms_opt_in, marketing_opt_in, late=not held), page)
+
+    def _pop_ups(self) -> list:
+        """Every open page the guard's page opened, and each one those opened (KAN-796). The control reaches only the
+        page it is sent to, so a pop-up open before the guard armed (on_open's copy, lifted until a DriveGuard arms
+        it) stayed lifted, and Claude could press its Submit."""
+        try:
+            pages = list(self._page.context.pages)
+        except Exception:
+            return []
+        mine, found, grew = {id(self._page)}, [], True
+        while grew:
+            grew = False
+            for other in pages:
+                if id(other) in mine:
+                    continue
+                try:
+                    opener = other.opener()
+                    closed = other.is_closed()
+                except Exception:
+                    continue  # a page going away
+                if opener is not None and id(opener) in mine and not closed:
+                    mine.add(id(other))
+                    found.append(other)
+                    grew = True
+        return found
+
+    def _arm_pop_ups(self, cmd: dict) -> None:
+        """`cmd` (one that arms) in each pop-up of the page too, or a Handoff: a pop-up whose drive guard won't hear
+        it, even with the block-only copy put in, is one Claude could press a Submit in, so Apply doesn't drive
+        (KAN-796: it fails closed)."""
+        for pop_up in self._pop_ups():
+            if control(pop_up, cmd, (DRIVE,)) == "heard":
+                continue
+            self._late(False, False, False, pop_up)
+            if control(pop_up, cmd, (DRIVE,)) != "heard":
+                raise Handoff(f"A pop-up of the form ({urlsplit(pop_up.url).hostname or pop_up.url}) runs no guard "
+                              "Apply can turn on, so Apply doesn't drive the form. Close the pop-up, or finish the "
+                              "form yourself.")
+
+    def _to_pop_ups(self, cmd: dict, keys=(DRIVE,)) -> None:
+        """`cmd` in each pop-up of the page, as far as it reaches (one that lifts or rests: nothing to fail closed)."""
+        for pop_up in self._pop_ups():
+            control(pop_up, cmd, keys)
 
     def blocked(self) -> list[str]:
         """What it, or a rehearsal's guard on the page, has blocked so far, as
@@ -2495,8 +2699,12 @@ class DriveGuard:
         """Clear what it has blocked so far, once Claude fill has made sense of it."""
         self._blocked.clear()
 
-    def lift(self) -> None:
+    def lift(self, pop_ups: bool = False) -> None:
+        """Off on the page: for Claude fill's own submit click there, where its pop-ups stay guarded (KAN-796), or,
+        with `pop_ups`, the page and its pop-ups Lisul's (or a Filler's) again."""
         control(self._page, {"lift": {}}, (DRIVE,))
+        if pop_ups:
+            self._to_pop_ups({"lift": {}})
         self.rest()
 
     def rest(self) -> None:
@@ -2540,10 +2748,15 @@ class DriveGuard:
         control(self._page, {"start": True})
 
     def arm(self) -> None:
-        control(self._page, {"lift": None, "account": False, "profile": False, "upload": False, "start": False,
+        """On before Claude drives, on the page and every pop-up of it (KAN-796), with no allowance left."""
+        control(self._page, {"arm": True, "lift": None, "account": False, "profile": False, "upload": False, "start": False,
                              "signIn": False}, (DRIVE,))
         control(self._page, {"account": False, "profile": False, "upload": False, "start": False, "signIn": False},
                 (REHEARSAL,))
+        self._arm_pop_ups({"arm": True, "lift": None, "account": False, "profile": False, "upload": False,
+                           "start": False, "signIn": False})
+        self._to_pop_ups({"account": False, "profile": False, "upload": False, "start": False, "signIn": False},
+                         (REHEARSAL,))
         self._set_driving(True)
 
     def asking(self, on: bool, may_tick: bool = False) -> None:
@@ -2553,6 +2766,7 @@ class DriveGuard:
         cmd = {"asking": on, "askTick": may_tick}
         _init(self._page, cmd, (DRIVE,))
         control(self._page, cmd, (DRIVE,))
+        self._to_pop_ups(cmd)
 
     def _set_driving(self, driving: bool) -> None:
         """Claude drives now, or not: so a captcha's frame refuses every click
@@ -2563,6 +2777,7 @@ class DriveGuard:
         self._driving = driving
         _init(self._page, {"driving": driving}, (DRIVE,))
         control(self._page, {"driving": driving}, (DRIVE,))
+        self._to_pop_ups({"driving": driving})
 
     def _heard(self, message) -> None:
         for said in HEARD:
@@ -2570,8 +2785,8 @@ class DriveGuard:
                 self._blocked.append(message.text.removeprefix(said))
                 return
 
-    def _in_frames(self, script: str) -> None:
-        for frame in self._page.frames:
+    def _in_frames(self, script: str, page=None) -> None:
+        for frame in (page or self._page).frames:
             try:
                 frame.evaluate(script)
             except Exception:

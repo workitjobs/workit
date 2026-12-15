@@ -1,4 +1,4 @@
-import { CheckCircleIcon } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon, PuzzlePieceIcon } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 
@@ -9,11 +9,9 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { TextLink } from "@/components/ui/text-link";
 import { claudeConnectorLink } from "@/lib/claude-connector";
-import { cn } from "@/lib/cn";
 import { getClaudeConnected } from "@/lib/connector-actions";
 
 import { BackLink } from "../../back-link";
-import { SEEKER_GUTTER } from "../../gutter";
 import { ConnectClaude, WriteWithClaude } from "../write-with-claude";
 import { AnswerBox } from "./answer-box";
 import { FactBox } from "./fact-box";
@@ -24,7 +22,8 @@ import { SeenNow } from "./seen-now";
 
 export const metadata: Metadata = {
   title: "Written Answers",
-  description: "Answer the written questions your applications ask, in your own words or pasted.",
+  description:
+    "Answer the written questions the forms the WorkIt Chrome extension fills ask, in your own words or pasted.",
 };
 
 /**
@@ -52,8 +51,8 @@ export const metadata: Metadata = {
  * WRITE WITH CLAUDE (../write-with-claude.tsx), beside the heading while
  * any question waits, starts the student's own Claude on them instead.
  * While their Claude has no WorkIt connector (GET .../connector) it is
- * Connect Claude: this is where the optional Claude step lives since Auto
- * Apply's setup banner shows only the extension.
+ * Connect Claude: this is where the optional Claude step lives, since
+ * Auto Apply's notice asks only for the extension (../extension-notice.tsx).
  *
  * YOUR ANSWERS. Below, every written question already answered, newest
  * application first, with the company brief fact the answer names (its
@@ -65,10 +64,24 @@ export const metadata: Metadata = {
  *
  * The list is read once, on the server, as the page loads; a saved answer
  * stays on the page marked Saved until the next visit, so the student sees
- * what they sent. A <div>, since SidebarInset is already the <main>. It
- * stops at max-w-dashboard, as every seeker page does, and the questions and
- * answers inside each card keep About the Role's 68ch measure, so a card can
- * run wide without its boxes and answers running past about 80 characters.
+ * what they sent. The questions and answers inside each card keep About
+ * the Role's 68ch measure, so a card can run wide without its boxes and
+ * answers running past about 80 characters.
+ *
+ * A PAGE UNDER THE QUEUE, NOT A TAB (2026-11-23). The frame is Auto
+ * Apply's (../layout.tsx), which hides its tabs here, so the page has its
+ * own title in the bar and Back to Auto Apply, as any page under a section
+ * has. It was a tab for a few hours that day, and a setup row's card
+ * before (KAN-822); the user took the tab out, since the queue is where a
+ * student manages each job, and a row's status and the questions notice
+ * (../up-next.tsx) lead here while questions wait. **With none waiting,
+ * Application Info's Written Answers card leads here** (2026-11-27,
+ * ../info/written-answers-link.tsx), so Your Answers and their Remove are
+ * never out of reach, the gap KAN-822 first closed.
+ *
+ * THE CHROME EXTENSION'S ANSWERS. The line under Back says so: WorkIt Auto
+ * Apply keeps its own answers on each application's page (What You Sent),
+ * and without the line a student with both read this as every answer.
  */
 export default async function WrittenAnswersPage() {
   const [{ data: postings, error }, { data: answered }, claude] = await Promise.all([
@@ -81,7 +94,7 @@ export default async function WrittenAnswersPage() {
   const shown = newestSaved(answered ?? []);
 
   return (
-    <div className={cn("max-w-dashboard mx-auto w-full flex-1 py-6", SEEKER_GUTTER)}>
+    <>
       {shown != null && <SeenNow at={shown} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <BackLink
@@ -98,6 +111,13 @@ export default async function WrittenAnswersPage() {
             <WriteWithClaude className="shrink-0" />
           ))}
       </div>
+      {/* Whose answers these are (2026-11-27): the Chrome extension's forms'. WorkIt Auto Apply keeps its own on each
+          application's page (What You Sent), and a student with both read the two as one list. */}
+      <p className="text-note text-ink-meta mt-3 flex items-center gap-1.5">
+        <PuzzlePieceIcon aria-hidden className="size-4 shrink-0" />
+        For the forms the WorkIt Chrome extension fills. WorkIt Auto Apply keeps its answers on each
+        application&apos;s page.
+      </p>
 
       {error != null ? (
         <LoadFailed
@@ -143,8 +163,8 @@ export default async function WrittenAnswersPage() {
             Your Answers
           </h2>
           <p className="text-body text-ink-meta mt-1 max-w-[68ch]">
-            What your applications were given, with the company fact each answer uses. Read up on it
-            before an interview.
+            What the Chrome extension&apos;s forms were given, with the company fact each answer
+            uses. Read up on it before an interview.
           </p>
           <div className="mt-4 flex flex-col gap-4">
             {answered.map((posting) => (
@@ -183,6 +203,6 @@ export default async function WrittenAnswersPage() {
           </div>
         </section>
       )}
-    </div>
+    </>
   );
 }

@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Page
 
-from apply import chrome_finder
+from apply import chrome_finder, stuck
 from apply.model import Blocked, Handoff
 
 # A captcha's challenge, once shown on the page. Each one goes away when it is solved.
@@ -329,7 +329,9 @@ class Waiter:
         board.update(n, status="handoff", why=why, captcha=True, resume={"ok": True})
         self.tell(company or self._caption().get("company") or "")
         showed = _pending(page)  # one for him to do: a wait for nothing on view ends at once, and calls no one back
-        done = wait(page, lambda: board.resumed(n), self.minutes)
+        let_go = getattr(board, "letting_go", lambda worker: False)
+        done = wait(page, lambda: board.resumed(n) or let_go(n), self.minutes)
+        stuck.check()  # stopped meanwhile: before the tile says filling again, which takes the stop back
         if done:  # filling again, which clears the tile: its caption anew, as a fill's start gives it
             board.update(n, **self._caption(), status="filling")
             if showed and not self._came_back and (back := getattr(board, "come_back", None)):

@@ -47,7 +47,9 @@ export type BuiltResume = {
  *  duplicate check, `saving` before the writes, then `done` with the new
  *  resume or `error` with the JSON route's status and message (409 and the
  *  resume it matches on a duplicate). The body's `allow_duplicate` skips
- *  the check (the student confirmed a copy), and with it `checking`. Mirrors `GenerateStep`,
+ *  the check (the student confirmed a copy), and with it `checking`; its
+ *  `blank` starts the resume with its header alone and skips it too
+ *  (onboarding's build, `onboarding/applicant/make-resume.ts`). Mirrors `GenerateStep`,
  *  `GenerateDone` and `GenerateFailed` in backend/app/schemas/built_resume.py;
  *  change both or neither. */
 export type GenerateStreamEvent =
@@ -121,6 +123,12 @@ export type PageSettings = {
   date_format: "short" | "long" | "year" | "numeric";
   /** Which of an Education entry's two rows goes on top. */
   education_first: "school" | "degree";
+  /** Which of a job's (and a club role's) two rows goes on top: the role,
+   *  as Jake's does, or the company (2026-11-17). */
+  experience_first: "role" | "company";
+  /** Where a project's tools print: on a line under its name, or after it
+   *  ("Gitlytics | Python, Flask"), as Jake's own sample does (2026-11-17). */
+  project_tools: "below" | "after_name";
   /** The header fields this resume leaves out (KAN-436): the Header
    *  panel's check boxes. The values stay on the profile. */
   hidden_header: HideableField[];
@@ -250,9 +258,16 @@ export async function setDefaultBuiltResume(resumeId: string): Promise<{ error: 
   return revalidatingResumes(call(`/${id(resumeId)}/default`, { method: "PUT" }));
 }
 
-/** The PDF, for the editor's preview and its Download PDF. Kept nowhere. */
-export async function renderResumePdf(resumeId: string): Promise<Result<RenderedPdf>> {
-  return call<RenderedPdf>(`/${id(resumeId)}/render`);
+/** The PDF, for the editor's preview and its Download PDF. Kept nowhere.
+ *  `bookmarks: false` for a page only the editor draws (its first page,
+ *  Tailor's review): one TeX pass and no PDF outline, which pdf.js never
+ *  shows (KAN-1061). A file the student keeps or opens in a PDF viewer
+ *  keeps the outline. */
+export async function renderResumePdf(
+  resumeId: string,
+  { bookmarks = true }: { bookmarks?: boolean } = {},
+): Promise<Result<RenderedPdf>> {
+  return call<RenderedPdf>(`/${id(resumeId)}/render${bookmarks ? "" : "?bookmarks=false"}`);
 }
 
 /** A file to save, base64, under the name it saves as. */
@@ -381,11 +396,17 @@ export async function renderEdit(
     | { changes: ChoicesUpdate }
     | { page: PageSettings },
   source?: ResumeCopy,
-): Promise<Result<EditRendered>> {
-  return call<EditRendered>(`/${id(resumeId)}/render`, {
-    method: "POST",
-    body: JSON.stringify({ ...edit, source }),
-  });
+): Promise<Result<EditRendered & { serverTiming?: string }>> {
+  return call(
+    `/${id(resumeId)}/render`,
+    { method: "POST", body: JSON.stringify({ ...edit, source }) },
+    // The API's compile time (KAN-1061), for /api/resume-edit to pass on as
+    // its own header: the browser never sees the API's
+    async (res) => ({
+      ...((await res.json()) as EditRendered),
+      serverTiming: res.headers.get("server-timing") ?? undefined,
+    }),
+  );
 }
 
 /** What a typed line's save wrote that the editor cannot know: a bullet's

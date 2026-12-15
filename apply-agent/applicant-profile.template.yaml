@@ -139,6 +139,8 @@ voluntary_self_id:             # every value must allow "decline"; freq: gender 
 logistics:
   available_terms: []          # Summer 2027 | Spring 2027 Co-Op | Fall 2027 ...  (Cloudflare, Hadrian, MegazoneCloud, Rugged)
   earliest_start_date:         # YYYY-MM-DD. freq ~10. seen buckets: May 2027 | June 2027 | July 2027
+  earliest_possible_start_date: # YYYY-MM-DD: the first day you could start at all (your term's end), when it is before
+                               # earliest_start_date. Answers "when can you start?" and dates asked (Minitab's May 17)
   latest_end_date:             # Datacor "earliest start date and latest end date"
   dates_note:                  # e.g. the dates are a preference, not a limit
   can_work_full_time_40h:      # Yes/No (Cloudflare, Klaviyo, Relay, Viget)
@@ -174,6 +176,9 @@ screeners:                     # company-specific yes/no; defaults apply unless 
   competing_offer_deadline:         # Yes/No: any offer with a deadline (Adobe)
   interview_recording_ok:           # Yes/No: may interviews be recorded or transcribed (Sierra)
   relatives_at: {}             # company -> name and relationship (freq 3)
+  friends_at: {}               # company -> name, for friends or colleagues who work there; unlisted is No (Sierra)
+  owns_intellectual_property:  # Yes/No: do you hold IP to disclose; unset answers No (Sierra)
+  may_contact_current_employer:  # Yes/No: may a recruiter speak to your present employer; asked once if you work now (Sierra)
   relative_of_public_official:  # Yes/No: is a close relative a government official (Coinbase)
   non_compete_or_conflicting_agreements:   # Yes/No + details (freq 5)
   outside_business_activities:  # Yes/No + details

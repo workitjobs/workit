@@ -40,3 +40,13 @@ def test_strict_fails_while_a_license_text_is_missing(monkeypatch, tmp_path):
     assert notices.main(["--out", str(out)]) == 0
     assert notices.main(["--out", str(out), "--strict"]) == 1
     assert out.read_text() == "notices"
+
+
+def test_every_license_the_student_page_ships_is_in_the_notices():
+    """Fault: window/licenses.json names a license file for a package the page ships (its build fails on a package
+    with none), and no Hand entry puts that file in the notices, so the app ships the code without its text."""
+    import json
+
+    shipped = json.loads((SCRIPT.parents[1] / "window" / "licenses.json").read_text(encoding="utf-8"))
+    in_notices = {hand.file for hand in notices.BY_HAND}
+    assert {file for file in shipped.values() if file not in in_notices} == set()

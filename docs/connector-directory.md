@@ -1,6 +1,6 @@
 # Connector directory submission (KAN-383)
 
-The WorkIt connector (`backend/app/connector/`, `auto-apply/architecture.md` 14.6)
+The WorkIt connector (`backend/app/connector/`, `backend/CLAUDE.md`'s "The connector")
 goes into Anthropic's Connectors Directory. This file holds everything the
 submission form asks for, ready to paste. **Nobody has sent it yet.** The team
 member who owns the Claude account sends it, after the steps in "Before you

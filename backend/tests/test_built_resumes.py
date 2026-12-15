@@ -7,6 +7,7 @@ render route's tests below skip without Tectonic (backend/CLAUDE.md, Tests).
 
 import datetime
 import json
+import re
 import uuid
 
 import httpx
@@ -267,6 +268,23 @@ def test_generate_shows_each_skill_name_once():
     skills = [SimpleNamespace(id=uuid.uuid4(), name=n, group="Languages") for n in names]
     choices = base_choices(SimpleNamespace(entries=[], skills=skills))
     assert [choices.skills[s.id].shown for s in skills] == [True, True, False, False, True]
+
+
+def test_a_blank_resume_prints_its_header_alone():
+    # 2026-11-18: onboarding's "No, build one for me" starts from scratch.
+    # Every bank entry and skill gets a choice row, hidden, so the page
+    # prints the header and Add Experiences can still show any of them.
+    from types import SimpleNamespace
+
+    from app.services.built_resumes import blank_choices
+
+    bullet = SimpleNamespace(id=uuid.uuid4())
+    entry = SimpleNamespace(row=SimpleNamespace(id=uuid.uuid4(), section="experience"), bullets=[bullet])
+    skills = [SimpleNamespace(id=uuid.uuid4(), name=n, group=None) for n in ("Go", "Rust")]
+    choices = blank_choices(SimpleNamespace(entries=[entry], skills=skills))
+    assert choices.entries[entry.row.id].shown is False
+    assert [choices.skills[s.id].shown for s in skills] == [False, False]
+    assert bullet.id in choices.bullets
 
 
 async def test_generate_shows_a_skill_two_uploads_hold_once(student, monkeypatch):
@@ -737,7 +755,7 @@ async def test_render_reports_a_long_resume_and_the_characters_the_font_lacks(st
 async def test_render_answers_503_when_tectonic_is_missing(student, monkeypatch):
     from app.services.resume_render import TectonicUnavailable
 
-    def missing(view, identity, template, page):
+    def missing(view, identity, template, page, **_):
         raise TectonicUnavailable("no tectonic binary")
 
     monkeypatch.setattr("app.routers.built_resumes.render", missing)
@@ -747,6 +765,34 @@ async def test_render_answers_503_when_tectonic_is_missing(student, monkeypatch)
     res = await client.get(f"{me}/built-resumes/{resume_id}/render")
     assert res.status_code == 503
     assert res.json() == {"detail": "The PDF could not be made. Try again, or download the Word file."}
+
+
+async def test_the_editors_first_page_runs_tex_once_and_download_twice(student, monkeypatch):
+    # ?bookmarks=false is the editor's first page and Tailor's review
+    # (KAN-1061): one pass, no outline. Download asks without it and keeps
+    # the outline. Both name the compile's time for the browser's tools.
+    _tectonic_or_skip()
+    from app.routers import built_resumes
+
+    client, me = student
+    await _fill_bank(client, me)
+    resume_id = await _generate(client, me)
+    passes = []
+    real = built_resumes.render
+
+    def spy(*args, **kwargs):
+        passes.append(kwargs["bookmarks"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(built_resumes, "render", spy)
+    page = await client.get(f"{me}/built-resumes/{resume_id}/render", params={"bookmarks": "false"})
+    download = await client.get(f"{me}/built-resumes/{resume_id}/render")
+
+    assert passes == [False, True]
+    assert page.status_code == download.status_code == 200
+    assert page.json()["page_count"] == download.json()["page_count"] == 1
+    for res in (page, download):
+        assert re.fullmatch(r"compile;dur=\d+", res.headers["server-timing"])
 
 
 async def test_recommendations_work_when_the_default_is_a_base_resume(student, monkeypatch):

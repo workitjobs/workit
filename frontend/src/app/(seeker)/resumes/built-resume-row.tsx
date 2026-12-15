@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useState } from "react";
 
 import { BuiltPageTile, ResumeCard, type RowPick } from "@/components/resume-row";

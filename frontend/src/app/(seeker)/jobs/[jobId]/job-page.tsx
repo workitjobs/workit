@@ -9,7 +9,6 @@ import { CompanyTab } from "./company-tab";
 import { companyFromPosting } from "./description";
 import { JobTabPanes, JobTabs } from "./job-tabs";
 import {
-  JOB_COLUMN,
   JOB_PAGE_WIDTH,
   JobViewActions,
   JobViewBody,
@@ -17,6 +16,7 @@ import {
   JobPanel,
   JobViewHeader,
   loadJobView,
+  type FromList,
 } from "./job-view";
 import { BackToJobs } from "./page-actions";
 
@@ -26,10 +26,19 @@ import { BackToJobs } from "./page-actions";
  *
  * `listed`: the job came from a list, so one that has closed since draws
  * nothing beside it, and its title is an h2 under the bar's "Jobs" h1. On its
- * own page it is not found.
+ * own page it is not found. `fromList` is what that list's row already
+ * holds, which the page then does not read again (./job-view.tsx, KAN-916).
  */
-export async function JobPage({ jobId, listed = false }: { jobId: string; listed?: boolean }) {
-  const view = await loadJobView(jobId);
+export async function JobPage({
+  jobId,
+  listed = false,
+  fromList,
+}: {
+  jobId: string;
+  listed?: boolean;
+  fromList?: FromList;
+}) {
+  const view = await loadJobView(jobId, { fromList });
   const { job, error } = view;
 
   if (error != null) {
@@ -51,12 +60,12 @@ export async function JobPage({ jobId, listed = false }: { jobId: string; listed
     <div className={cn(JOB_PAGE_WIDTH, SEEKER_GUTTER)}>
       {/* Back and the job's actions, held at the top while the description
           scrolls under them (./action-bar). */}
-      <JobActionBar tabs={<JobTabs />}>
+      <JobActionBar>
         <JobViewActions view={view} job={job} />
       </JobActionBar>
-      {/* One white panel: the header, then the open tab's pane under a
-          rule (./job-view.tsx, JobPanel). */}
-      <div className={JOB_COLUMN}>
+      {/* One white panel: the header, then the tabs on a rule, then the
+          open tab's pane (./job-view.tsx, JobPanel). */}
+      <div>
         <JobPanel
           header={
             <JobViewHeader
@@ -66,6 +75,7 @@ export async function JobPage({ jobId, listed = false }: { jobId: string; listed
               match={view.match}
             />
           }
+          tabs={<JobTabs />}
         >
           <JobTabPanes
             overview={<JobViewBody view={view} job={job} />}

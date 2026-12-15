@@ -38,19 +38,30 @@ export const SECTION_ICONS: Record<
   custom: ListBulletsIcon,
 };
 
-/** A group's icon on a brand tint, beside its heading: every card's is drawn
- *  the same, Skills too. */
+/** A group's icon on a grey tile, beside a dialog's or a panel's title: the
+ *  section list, the Skills dialog, the resume editor's Experiences picker
+ *  and onboarding's resume preview. Grey, not brand (docs/design.md,
+ *  Settled choices: the icon colour rule has no Experiences exception): it
+ *  says what the group is, and brand is for what is on or picked. */
 export function SectionMark({ id, className }: { id: SectionMarkId; className?: string }) {
   const Glyph = SECTION_ICONS[id];
   return (
     <span
       aria-hidden
       className={cn(
-        "bg-brand-tint text-brand rounded-control flex size-8 shrink-0 items-center justify-center",
+        "bg-ink/5 text-ink-meta rounded-control flex size-8 shrink-0 items-center justify-center",
         className,
       )}
     >
-      <Glyph className="size-4.5" weight="duotone" />
+      <Glyph className="size-4.5" />
     </span>
   );
+}
+
+/** A group's icon in its card's heading on the Experiences page: the bare
+ *  grey glyph, 18px, in the column the rows' chevrons take, so the
+ *  heading's words and every row's title start on one edge. */
+export function SectionGlyph({ id }: { id: SectionMarkId }) {
+  const Glyph = SECTION_ICONS[id];
+  return <Glyph aria-hidden className="text-ink-meta size-4.5 shrink-0" />;
 }

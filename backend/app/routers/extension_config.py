@@ -6,7 +6,7 @@ Store release; no batch or Auto Apply click queues its postings meanwhile
 (auto_apply/queries.py, disabled_job_systems). Remote config is data, which
 Manifest V3 allows; never code.
 
-GET    /extension/config                         {"disabled_job_systems": [{"job_system", "name"}]}
+GET    /extension/config            {"disabled_job_systems": [{"job_system", "name", "link_pattern"}]}
        Public: no sign-in, so a signed-out panel says it too. Names no account.
 PUT    /admin/disabled-job-systems/{job_system}   turns it off (admins only, 403); again: no change
 DELETE /admin/disabled-job-systems/{job_system}   turns it back on
@@ -18,7 +18,7 @@ DELETE /admin/disabled-job-systems/{job_system}   turns it back on
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auto_apply.hosts import JOB_SYSTEMS
+from app.auto_apply.hosts import JOB_SYSTEMS, SYSTEM_URL_PATTERNS
 from app.auto_apply.queries import fetch_disabled_job_systems
 from app.db import get_session
 from app.deps import get_admin
@@ -31,7 +31,8 @@ router = APIRouter(tags=["extension-config"])
 
 async def _config(db: AsyncSession) -> ExtensionConfig:
     return ExtensionConfig(disabled_job_systems=[
-        DisabledJobSystem(job_system=s, name=JOB_SYSTEMS[s]) for s in await fetch_disabled_job_systems(db)
+        DisabledJobSystem(job_system=s, name=JOB_SYSTEMS[s], link_pattern=SYSTEM_URL_PATTERNS[s])
+        for s in await fetch_disabled_job_systems(db)
     ])
 
 

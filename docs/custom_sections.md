@@ -67,7 +67,8 @@ under any other heading the parser found.
 
 - **Experiences view**: a card per custom section after the fixed ones
   and Skills (KAN-814), with the section mark every custom section wears.
-  Add a Section is a text button under the last card; its card takes a name (with
+  Add a Section is a text button under the side menu, and the last row of
+  Add Experience's menu; its card takes a name (with
   Summary, Volunteering, Languages, Interests and Publications offered) and
   the layout, then opens the new section's form to fill. An Entries
   section's card is a fixed card's (KAN-740): its first three entries, a +
@@ -90,10 +91,15 @@ under any other heading the parser found.
 
 - Scout's facts (`workit_scout.facts`) and the autofiller read the six
   fixed sections only, so a custom section's text never reaches Scout.
-- The AI reading (KAN-732) reads the six fixed sections only; the
-  combined reading keeps the parser's custom sections, since the AI's
-  reading holds no entry for them (`bank_import.with_parsers_reading`), so
-  the model never reads them.
+- ~~The AI reading reads the six fixed sections only~~ (closed
+  2026-12-01): the AI reading returns any other section as `custom`, its
+  heading as the title and its lines as bullets (References never), so a
+  section the parser's rules miss (a heading on two columns, or glued to
+  its text) is kept too. A heading that names a fixed section (courses,
+  skills, work experience by `section_of`) is never one: the model put a
+  school's courses and the skills there when first asked. A parser
+  section of the same heading is the model's (`bank_import._same_heading`)
+  and adds nothing. An upload still keeps the first five.
 - An entry's layout cannot change: a student who picked the wrong one
   deletes the section and adds it again.
 - Intake (Fill With Scout) asks about the fixed sections only.

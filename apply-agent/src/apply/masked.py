@@ -32,6 +32,8 @@ QUERY = re.compile(r"token|auth|key|secret|session|sid|code|sig|user|uid|email|p
 # The profile's sections that are the person, and how short a value goes unrecognised ("Yes", a state's "NY").
 PERSON = ("identity", "links")
 SHORTEST, SHORTEST_ANSWER = 3, 8
+# A value that says there is none ("N/A" for a name in a native script) is no one's, and is a common label.
+NOTHING = re.compile(r"(?:n/?a|none|null|nil|not applicable|-+)", re.IGNORECASE)
 HIDDEN = "<hidden>"
 
 
@@ -65,24 +67,28 @@ class Known:
 
     def add(self, value: str, label: str, shortest: int = SHORTEST) -> None:
         value = value.strip()
-        if len(value) >= shortest:
+        if len(value) >= shortest and not NOTHING.fullmatch(value):
             self._values.setdefault(value, label)
             self._pattern = None
 
-    def learn(self, profile: Path) -> None:
-        """Read the Applicant profile beside its Answer bank. A file that won't read adds nothing."""
+    def learn(self, profile: Path | dict) -> None:
+        """Read the Applicant profile: its file, or the profile itself (WorkIt Auto Apply's comes from WorkIt, W11).
+        A file that won't read adds nothing. The Answer bank, which is on WorkIt (W11), adds its own answers as it
+        reads and writes them (apply.answer_bank)."""
         self._values.clear()
         self._pattern = None
-        tree = _read(profile)
+        tree = profile if isinstance(profile, dict) else _read(profile)
         for section in PERSON:
             for key, value in _leaves(tree.get(section), section):
                 self.add(value, key)
         for _, value in _leaves(tree.get("answered_questions"), ""):
             self.add(value, "answer", SHORTEST_ANSWER)
-        for entry in _read(profile.parent / "answer-bank.yaml").values():
-            if isinstance(entry, dict):
-                for _, value in _leaves(entry.get("answer"), ""):
-                    self.add(value, "answer", SHORTEST_ANSWER)
+
+    def take(self, other: "Known") -> None:
+        """Every value `other` holds as well: the Answer bank's answers, which only a process that read the bank
+        knows (W11; apply.answer_bank adds them to KNOWN)."""
+        for value, label in other._values.items():
+            self.add(value, label, 1)
 
     def scrub(self, text: str) -> str:
         if self._values and self._pattern is None:
@@ -108,7 +114,7 @@ def sized(text: Any, kind: str = "answer") -> str:
 
 def _read(path: Path) -> dict:
     try:
-        tree = yaml.safe_load(path.read_text())
+        tree = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, yaml.YAMLError):
         return {}
     return tree if isinstance(tree, dict) else {}

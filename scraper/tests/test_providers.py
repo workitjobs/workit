@@ -943,6 +943,8 @@ class TestHostHold:
         clock = Clock()
         monkeypatch.setattr(providers.fetch, "time", clock)
         monkeypatch.setattr(providers.fetch, "_holds", {})
+        monkeypatch.setattr(providers.fetch, "_gaps", {})
+        monkeypatch.setattr(providers.fetch, "_sent", {})
         return clock
 
     def answers(self, *replies):
@@ -1011,7 +1013,60 @@ class TestHostHold:
         error = urllib.error.HTTPError(self.ACME, 503, "Unavailable", {}, None)
         providers.fetch._fetched(self.ACME, self.answers(error, b"{}"))
         assert providers.fetch._holds == {}
+        assert providers.fetch.slowed() == {}
         assert clock.slept == [2]
+
+
+class TestSteadyPace:
+    """After a 429, a host is asked at a steady pace for the rest of the run, not
+    at full speed again the moment its hold ends (KAN-1066)."""
+
+    ACME = TestHostHold.ACME
+    GLOBEX = TestHostHold.GLOBEX
+    clock = TestHostHold.clock
+    answers = TestHostHold.answers
+
+    def test_a_host_is_asked_at_full_speed_until_its_first_429(self, clock: Clock) -> None:
+        for _ in range(3):
+            providers.fetch._fetched(self.ACME, self.answers(b"{}"))
+        assert clock.slept == []
+
+    def test_after_a_hold_its_requests_go_one_a_gap_apart(self, clock: Clock) -> None:
+        providers.fetch._fetched(self.ACME, self.answers(too_many(self.ACME), b"{}"))
+        clock.slept.clear()
+        for _ in range(3):
+            providers.fetch._fetched(self.GLOBEX, self.answers(b"{}"))
+        # The retry went at once after the hold; each request after it waits its turn.
+        assert clock.slept == [providers.fetch.SLOW_GAP_FIRST] * 3
+        # A success does not speed it up again.
+        assert providers.fetch.slowed() == {"myworkdayjobs.com": providers.fetch.SLOW_GAP_FIRST}
+
+    def test_a_request_sent_after_the_gap_waits_for_nothing(self, clock: Clock) -> None:
+        providers.fetch._fetched(self.ACME, self.answers(too_many(self.ACME), b"{}"))
+        clock.slept.clear()
+        clock.now += 5
+        providers.fetch._fetched(self.ACME, self.answers(b"{}"))
+        assert clock.slept == []
+
+    def test_each_later_hold_doubles_the_gap_to_its_longest(self, clock: Clock) -> None:
+        gaps = []
+        for _ in range(4):
+            providers.fetch._hold("myworkdayjobs.com", None)
+            gaps.append(providers.fetch.slowed()["myworkdayjobs.com"])
+            clock.now += 120
+        assert gaps == [1.0, 2.0, 4.0, providers.fetch.SLOW_GAP_LONGEST]
+
+    def test_a_burst_of_429s_slows_it_once(self, clock: Clock) -> None:
+        for _ in range(5):
+            providers.fetch._hold("myworkdayjobs.com", None)
+        assert providers.fetch.slowed() == {"myworkdayjobs.com": providers.fetch.SLOW_GAP_FIRST}
+
+    def test_another_host_keeps_its_own_speed(self, clock: Clock) -> None:
+        providers.fetch._hold("myworkdayjobs.com", None)
+        clock.slept.clear()
+        for _ in range(3):
+            providers.fetch._fetched("https://api.lever.co/v0/postings/acme", self.answers(b"{}"))
+        assert clock.slept == []
 
 
 class TestProviderRecords:

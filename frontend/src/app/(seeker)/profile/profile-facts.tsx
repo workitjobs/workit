@@ -1,7 +1,7 @@
 import "server-only";
 
 import { GraduationCapIcon } from "@phosphor-icons/react/ssr";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 
 import { getRoleOptions } from "@/app/onboarding/applicant/role-options";
 import { Skeleton } from "@/components/shadcn/skeleton";
@@ -166,7 +166,11 @@ function JobPreferences({
     list.find((option) => option.value === value)?.label ?? value;
   const rows = saved
     ? [
-        { label: "Roles", value: saved.roles.map((role) => name(options.roles, role)) },
+        {
+          label: "Roles",
+          // The listed roles, then the student's own typed ones.
+          value: [...saved.roles.map((role) => name(options.roles, role)), ...saved.customRoles],
+        },
         { label: "Job Type", value: saved.jobTypes.map((type) => name(JOB_TYPE_OPTIONS, type)) },
         {
           label: "Workplace",

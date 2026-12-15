@@ -9,4 +9,7 @@ const tests = readdirSync("src", { recursive: true })
   .filter((file) => file.endsWith(".test.ts"))
   .map((file) => join("src", file));
 const ran = spawnSync(process.execPath, ["--experimental-strip-types", "--test", ...tests], { stdio: "inherit" });
-process.exit(ran.status ?? 1);
+if (ran.status !== 0) process.exit(ran.status ?? 1);
+// Then the UI shared with the website bundles with this folder's packages alone (scripts/shared-check.mjs).
+const shared = spawnSync(process.execPath, [join("scripts", "shared-check.mjs")], { stdio: "inherit" });
+process.exit(shared.status ?? 1);
