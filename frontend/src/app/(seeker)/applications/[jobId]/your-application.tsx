@@ -162,7 +162,7 @@ export function YourApplication({
         as="section"
         padding="lg"
         aria-label="Your Application"
-        className={cn("@container mt-6", STAGE_COLOR[app.stage].panel)}
+        className={cn("@container mt-4", STAGE_COLOR[app.stage].panel)}
       >
         {/* Stretched, not top-aligned: the match box runs the full height of the
             left side, so it never stops short and leaves an empty corner. */}

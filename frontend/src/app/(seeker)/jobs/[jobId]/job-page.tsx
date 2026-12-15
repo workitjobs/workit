@@ -11,6 +11,7 @@ import { JobCard } from "./job-card";
 import { JobTabPanes, JobTabs } from "./job-tabs";
 import {
   JOB_PAGE_WIDTH,
+  JobBarSummary,
   JobViewActions,
   JobViewBody,
   JobCardActions,
@@ -59,19 +60,19 @@ export async function JobPage({
   // own page (/applications/[jobId]) draws too.
   return (
     <div className={cn(JOB_PAGE_WIDTH, SEEKER_GUTTER)}>
-      {/* Back and the job's actions, held at the top while the description
-          scrolls under them (./action-bar). */}
-      <JobActionBar>
-        <JobViewActions view={view} job={job} />
-      </JobActionBar>
-      {/* The header's card with the tabs at its foot, then the open tab's
-          cards (./job-view.tsx, JobPanel). */}
+      {/* Back, held at the top while the description scrolls under it, and
+          the job with its buttons once the card's have scrolled away
+          (./action-bar). */}
+      <JobActionBar condensed={<JobBarSummary view={view} job={job} />} />
+      {/* The header's card with the job's buttons, the tabs under it, then
+          the open tab's cards (./job-view.tsx, JobPanel). */}
       <div>
         <JobPanel
           header={
             <JobViewHeader
               job={job}
               actions={<JobCardActions view={view} job={job} notInterested />}
+              buttons={<JobViewActions view={view} job={job} />}
               titleAs={listed ? "h2" : "h1"}
               match={view.match}
             />

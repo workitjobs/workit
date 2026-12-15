@@ -17,17 +17,17 @@ import { JOB_PAGE_WIDTH, JobHeaderSkeleton, JobPanel } from "./job-view";
  * the slow pages have one.
  *
  * The page's own frame, so the page replaces it in place: the job page's
- * width, its action bar (live: Back works while it waits) with the actions
- * as bars, and the job's cards (./job-view.tsx, JobPanel): the header as
- * JobDetailHeader draws it (the company line, the title, the facts under
- * their rule, the match tile beside them) with the tabs as bars at its
- * foot, then Key Requirements' card and the description's first one. Tailor,
+ * width, its action bar (live: Back works while it waits), and the job's
+ * cards (./job-view.tsx, JobPanel): the header as JobDetailHeader draws it
+ * (the company line, the title, the buttons, the facts under their rule,
+ * the match tile beside them), the tabs as bars on their rule under it,
+ * then Key Requirements' card and the description's first one. Tailor,
  * under this route, has its own (./tailor/loading.tsx), or a job page's
  * skeleton would stand in for it.
  *
  * THE TABS ARE BARS, NOT THE LIVE TABS (2026-12-14). Overview and Company
- * sit inside the job's header card, under a header of bars, and drawn live there
- * they read as the one finished thing on a page still loading, as a real
+ * sit right under a header of bars, and drawn live there they read as the
+ * one finished thing on a page still loading, as a real
  * About the Role once did (frontend/CLAUDE.md, "A slow seeker page gets a
  * `loading.tsx`"). Tabs that head a page and stay the same while it loads
  * (Documents') stay live; the application page draws its tabs as a bar too
@@ -40,33 +40,18 @@ import { JOB_PAGE_WIDTH, JobHeaderSkeleton, JobPanel } from "./job-view";
 export default function JobLoading() {
   return (
     <div className={cn(JOB_PAGE_WIDTH, SEEKER_GUTTER)}>
-      <JobActionBar>
-        <ActionsSkeleton />
-      </JobActionBar>
+      <JobActionBar />
       <JobPageSkeleton />
     </div>
   );
 }
 
-/** The bar's actions while they load, each its sm button's 36px: Tailor My
- *  Resume (160px), then Auto Apply with its arrow (151px), which most top
- *  matches show (45 of 50 on 2026-12-14); Apply Now, where auto apply cannot
- *  fill the form, is 117px. */
-function ActionsSkeleton() {
-  return (
-    <span aria-hidden="true" className="flex flex-wrap items-center justify-end gap-2">
-      <Skeleton className="h-9 w-40" />
-      <Skeleton className="h-9 w-38" />
-    </span>
-  );
-}
-
-/** Overview and Company (./job-tabs.tsx) at the header card's foot, each
- *  tab its label's width (72px) on the tabs' 38px row, 28px apart, as
- *  TabLinks draws them. */
+/** Overview and Company (./job-tabs.tsx) under the header's card, each tab
+ *  its label's width (72px) on the tabs' 38px row, 28px apart, over the
+ *  row's rule, as TabLinks draws them `ruled`. */
 function TabsSkeleton() {
   return (
-    <div aria-hidden="true" className="flex h-9.5 items-center gap-7">
+    <div aria-hidden="true" className="border-border-subtle flex h-9.5 items-center gap-7 border-b">
       <Skeleton className="h-4 w-18" />
       <Skeleton className="h-4 w-18" />
     </div>

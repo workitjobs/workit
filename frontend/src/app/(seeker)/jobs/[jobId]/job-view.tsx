@@ -149,61 +149,108 @@ export async function loadJobView(
   };
 }
 
-/** The job's actions, for JobActionBar: Auto Apply where it
- *  can fill the form, Tailor My Resume and Apply Now. What only keeps or sets
- *  the job aside sits on its card (JobCardActions), after Simplify, so the bar
- *  holds one row beside the tabs.
+/** The job's buttons: Auto Apply where it can fill the form (with Apply
+ *  Manually under its arrow) or Apply Now, and Tailor My Resume. What only
+ *  keeps or sets the job aside sits on the company line as glyphs
+ *  (JobCardActions).
  *
- *  BELOW md APPLY NOW COMES FIRST, ACROSS THE PAGE (KAN-569), with Auto Apply
- *  and Tailor filling the row under it (each on its own row where the two do
- *  not fit): wrapped in this order, the bar took three rows and the one
- *  primary action was the last thing found.
- *  `data-phone-first` tells the bar to give the actions a row of their own. */
-export function JobViewActions({ view, job }: { view: JobView; job: JobListing }) {
+ *  In the header's card (the default) the main action comes first, in a row
+ *  that starts at the card's left edge under the title; in the bar
+ *  (`inBar`, JobBarSummary) it comes last, at the row's right end. Either
+ *  way it sits at the row's outer edge, and the order on screen is the
+ *  page's order, so Tab moves the way the eye does.
+ *
+ *  BELOW md APPLY COMES FIRST, ACROSS THE CARD (KAN-569), with Tailor
+ *  across the row under it: a phone's one main action is the first thing
+ *  found. The bar shows the buttons from md only. */
+export function JobViewActions({
+  view,
+  job,
+  inBar = false,
+}: {
+  view: JobView;
+  job: JobListing;
+  inBar?: boolean;
+}) {
   const { stage, applied, tailored } = view;
+  const tailor = (
+    // Prefetched on intent only (components/intent-link.tsx): Tailor's
+    // metadata reads GET /jobs/{id}, and in view this link was prefetched
+    // twice per open job, two reads of a job the page had just read
+    // (KAN-916).
+    <IntentLink
+      href={`/jobs/${encodeURIComponent(job.id)}/tailor`}
+      className={buttonClasses({
+        variant: "secondary",
+        size: "sm",
+        className: cn("shrink-0", !inBar && "max-md:grow"),
+      })}
+    >
+      <TailorIcon className="size-4" />
+      <TailorLabel jobId={job.id} tailored={tailored} />
+    </IntentLink>
+  );
+  // One Apply where auto apply can fill the form (Greenhouse for now): Auto
+  // Apply, with Apply Manually under its arrow (../apply-split-button.tsx);
+  // Apply Now everywhere else.
+  const apply = job.auto_apply ? (
+    <ApplySplitButton
+      jobId={job.id}
+      title={job.title}
+      company={job.company}
+      applyUrl={job.apply_url}
+      stage={stage}
+      canMarkApplied={applied != null}
+      applied={applied?.appliedAt != null}
+      className={cn(!inBar && "max-md:basis-full max-md:*:first:grow")}
+    />
+  ) : (
+    <ApplyButton
+      jobId={job.id}
+      title={job.title}
+      applyUrl={job.apply_url}
+      canMarkApplied={applied != null}
+      applied={applied?.appliedAt != null}
+      showsSent
+      className={cn("shrink-0", !inBar && "max-md:basis-full")}
+    />
+  );
+  return inBar ? (
+    <>
+      {tailor}
+      {apply}
+    </>
+  ) : (
+    <>
+      {apply}
+      {tailor}
+    </>
+  );
+}
+
+/** What the bar over the job shows once the header's buttons have scrolled
+ *  away (./action-bar.tsx, `condensed`): the employer's logo, the title and
+ *  the company, then the same buttons, so a student can act from anywhere
+ *  in a long posting and still see which job the buttons are for. */
+export function JobBarSummary({ view, job }: { view: JobView; job: JobListing }) {
   return (
     <>
-      <div
-        data-phone-first
-        className="contents max-md:flex max-md:basis-full max-md:flex-wrap max-md:gap-2 max-md:*:grow"
-      >
-        {/* Prefetched on intent only (components/intent-link.tsx):
-            Tailor's metadata reads GET /jobs/{id}, and in view this link
-            was prefetched twice per open job, two reads of a job the page
-            had just read (KAN-916). */}
-        <IntentLink
-          href={`/jobs/${encodeURIComponent(job.id)}/tailor`}
-          className={buttonClasses({ variant: "secondary", size: "sm", className: "shrink-0" })}
-        >
-          <TailorIcon className="size-4" />
-          <TailorLabel jobId={job.id} tailored={tailored} />
-        </IntentLink>
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <CompanyLogo
+          name={job.company}
+          src={jobLogo(job)}
+          className="text-note rounded-control size-8 shrink-0"
+        />
+        <div className="min-w-0">
+          <p title={job.title} className="text-body text-ink truncate font-semibold">
+            {job.title}
+          </p>
+          <p className="text-note text-ink-meta truncate">{job.company}</p>
+        </div>
       </div>
-      {/* One Apply where auto apply can fill the form (Greenhouse for now):
-          Auto Apply, with Apply Manually under its arrow
-          (../apply-split-button.tsx); Apply Now everywhere else. */}
-      {job.auto_apply ? (
-        <ApplySplitButton
-          jobId={job.id}
-          title={job.title}
-          company={job.company}
-          applyUrl={job.apply_url}
-          stage={stage}
-          canMarkApplied={applied != null}
-          applied={applied?.appliedAt != null}
-          className="max-md:order-first max-md:basis-full max-md:*:first:grow"
-        />
-      ) : (
-        <ApplyButton
-          jobId={job.id}
-          title={job.title}
-          applyUrl={job.apply_url}
-          canMarkApplied={applied != null}
-          applied={applied?.appliedAt != null}
-          showsSent
-          className="shrink-0 max-md:order-first max-md:basis-full"
-        />
-      )}
+      <div className="flex shrink-0 items-center gap-2">
+        <JobViewActions view={view} job={job} inBar />
+      </div>
     </>
   );
 }
@@ -251,11 +298,14 @@ export function JobCardActions({
 export function JobViewHeader({
   job,
   actions,
+  buttons,
   titleAs,
   match = null,
 }: {
   job: JobListing;
   actions?: ReactNode;
+  /** The job's buttons (JobViewActions), inside the card. */
+  buttons?: ReactNode;
   titleAs?: "h1" | "h2";
   match?: { score: number; highlights: Highlight[] } | null;
 }) {
@@ -264,6 +314,7 @@ export function JobViewHeader({
       posting={toPosting(job)}
       titleAs={titleAs}
       inPanel
+      buttons={buttons}
       rail={
         match && (
           <MatchRail
@@ -291,8 +342,8 @@ export function JobViewHeader({
 }
 
 /** JobViewHeader while the posting loads (./loading.tsx, and the
- *  application's page's): the company line, the title and the facts under
- *  their rule, as JobDetailHeader draws them in the panel, each a bar of
+ *  application's page's): the company line, the title, the buttons and the
+ *  facts under their rule, as JobDetailHeader draws them in the panel, each a bar of
  *  its line's height, and the match tile beside them, so the panel is its
  *  own size and the page under it holds still. */
 export function JobHeaderSkeleton() {
@@ -316,9 +367,25 @@ export function JobHeaderSkeleton() {
             <Skeleton className="h-6 w-1/2" />
           </div>
         </div>
-        <div className="border-border-subtle grid grid-cols-2 gap-x-4 gap-y-2.5 border-t pt-4 @md:grid-cols-3">
+        {/* The buttons, each its sm button's 36px: Auto Apply with its
+            arrow (151px), which most top matches show (45 of 50 on
+            2026-12-14), then Tailor My Resume (160px). */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Skeleton className="h-9 w-38" />
+          <Skeleton className="h-9 w-40" />
+        </div>
+        {/* Each fact's name on its 16px line over its value's 20px one
+            (components/job-detail/job-facts.tsx). */}
+        <div className="border-border-subtle grid grid-cols-2 gap-x-6 gap-y-4 border-t pt-4 @md:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-5 w-4/5" />
+            <div key={i} className="flex flex-col gap-0.5">
+              <div className="flex h-4 items-center">
+                <Skeleton className="h-3 w-16" />
+              </div>
+              <div className="flex h-5 items-center">
+                <Skeleton className="h-4 w-4/5" />
+              </div>
+            </div>
           ))}
         </div>
       </div>
@@ -342,9 +409,9 @@ export function JobViewHeaderSkeleton() {
 
 /**
  * The posting as a stack of cards 16px apart (the draft of 2026-12-15, after
- * Glassdoor's): the header's card (JobViewHeader) with the Overview and
- * Company tabs at its foot, on its edge, then the open tab's cards (the
- * Overview's sections, JobViewBody, or the Company tab's). The gaps say where
+ * Glassdoor's): the header's card (JobViewHeader), the Overview and Company
+ * tabs on their rule under it, then the open tab's cards (the Overview's
+ * sections, JobViewBody, or the Company tab's). The gaps say where
  * one section ends, and the eye can drop to the one it wants.
  *
  * From 2026-11-10 it was one white panel, after Jobright's, its parts under
@@ -361,8 +428,8 @@ export function JobPanel({
   /** None on the application page's Overview tab, whose header is
    *  its own panel above the pane. */
   header?: ReactNode;
-  /** The job's Overview and Company (./job-tabs), at the header card's foot,
-   *  its edge their rule. */
+  /** The job's Overview and Company (./job-tabs), under the header's card,
+   *  over the cards they switch. */
   tabs?: ReactNode;
   /** The open tab's cards (JobCard). */
   children?: ReactNode;
@@ -370,18 +437,13 @@ export function JobPanel({
 }) {
   return (
     <article className={cn("flex flex-col gap-4", className)}>
-      {(header || tabs) && (
-        <JobCard as="div" className={cn(tabs && "pb-0")}>
-          {header}
-          {/* A hairline across the card over the tabs, and the open tab's
-              underline on the card's own foot. */}
-          {tabs && (
-            <div className={cn(header && "border-border-subtle -mx-5 mt-5 border-t px-5")}>
-              {tabs}
-            </div>
-          )}
-        </JobCard>
-      )}
+      {header && <JobCard as="div">{header}</JobCard>}
+      {/* The tabs head what they switch: on the page's ground under the
+          header's card, ruled, 24px under it and 16px over the open tab's
+          first card, so they sit nearer what they change. At the card's
+          foot (the draft of 2026-12-15) they read as part of the header,
+          which no tab changes. */}
+      {tabs && <div className={cn(header && "mt-2")}>{tabs}</div>}
       {children}
     </article>
   );

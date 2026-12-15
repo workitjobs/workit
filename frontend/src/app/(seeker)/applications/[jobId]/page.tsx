@@ -18,6 +18,7 @@ import { INBOX_LIVE } from "../../inbox/live";
 import { JobActionBar } from "../../jobs/[jobId]/action-bar";
 import {
   JOB_PAGE_WIDTH,
+  JobBarSummary,
   JobViewActions,
   JobViewBody,
   JobCardActions,
@@ -170,17 +171,16 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
   if (!app) notFound();
   const base = `/applications/${encodeURIComponent(jobId)}`;
   // Only a saved job with an open posting still has something to do: Apply,
-  // Tailor, Save. The tabs sit beside Back either way, as the job page's do.
+  // Tailor, Save. The tabs sit under the header either way, as the job
+  // page's do.
   const actionable = job != null && app.stage === "saved";
 
   return (
     <div className={cn(JOB_PAGE_WIDTH, SEEKER_GUTTER)}>
       <JobActionBar
         back={<BackToApplications className="group/back" />}
-        tabs={<ApplicationTabs base={base} />}
-      >
-        {actionable && <JobViewActions view={view} job={job} />}
-      </JobActionBar>
+        condensed={actionable && <JobBarSummary view={view} job={job} />}
+      />
 
       {job ? (
         <JobPanel
@@ -188,6 +188,7 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
             <JobViewHeader
               job={job}
               actions={actionable ? <JobCardActions view={view} job={job} /> : undefined}
+              buttons={actionable ? <JobViewActions view={view} job={job} /> : undefined}
               match={view.match}
             />
           }
@@ -204,6 +205,8 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
           }
         />
       )}
+
+      <ApplicationTabs base={base} className="mt-6" />
 
       {/* Both panes, drawn once; the tab shows one (./tab-panes.tsx). */}
       <TabPanes
