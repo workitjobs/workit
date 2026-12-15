@@ -9,7 +9,7 @@ import { Greeting } from "../../../frontend/src/shared-ui/greeting.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
 import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
 import { Account, Bell, Go, Warm, WindowLink } from "./account.tsx";
-import type { ApplyState, Run } from "./apply.ts";
+import type { ApplyState, Run, Writing } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
 import type { App as AppMethods, Bridge, Usage } from "./bridge.ts";
 import { TodoCard, FocusFollows } from "./cards.tsx";
@@ -24,6 +24,7 @@ import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
 import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
 import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, resetWords, AT_THE_LIMIT, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
+import { STAGE } from "./words.ts";
 
 type Fail = (message: string) => void;
 // The window's pages: Jobs (find), Auto Apply (its Queue tab, `progress`, and its Application Info tab, `answers`, with
@@ -549,7 +550,7 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
           {v.working.length > 0 && (
             <Rows>
               {v.working.map((job) => (
-                <Row key={job.key} job={job} look={look} now={now} />
+                <Row key={job.key} job={job} look={look} now={now} bridge={bridge} fail={fail} />
               ))}
             </Rows>
           )}
@@ -657,7 +658,7 @@ function Waiting({ job, bridge, fail }: { job: Waits; bridge: Bridge; fail: Fail
 }
 
 // A job still being filled. `look`: Watch opens its form's live view. (Applied's rows are tracker.tsx's.)
-function Row({ job, look, now = Date.now() }: { job: Job; look?: (job: Job) => void; now?: number }) {
+function Row({ job, look, now = Date.now(), bridge, fail }: { job: Job; look?: (job: Job) => void; now?: number; bridge: Bridge; fail: Fail }) {
   return (
     <div className="py-2.5">
       <div className="flex items-center gap-3">
@@ -683,7 +684,60 @@ function Row({ job, look, now = Date.now() }: { job: Job; look?: (job: Job) => v
             </span>
           </span>
       </div>
+      {job.writing && job.worker !== undefined && (
+        <ul className="mt-2 pl-11">
+          {job.writing.map((w) => (
+            <Writes key={w.name} tile={`tile-${job.worker}`} question={w} bridge={bridge} fail={fail} />
+          ))}
+        </ul>
+      )}
     </div>
+  );
+}
+
+// One question WorkIt writes for the form now, where it is, and Write It Myself (KAN-1055): WorkIt stops writing it,
+// and it waits for the student in Needs you. Once a model call carried it, its usage is spent: the press asks first.
+function Writes({ tile, question, bridge, fail }: { tile: string; question: Writing; bridge: Bridge; fail: Fail }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const take = () => {
+    setBusy(true);
+    bridge.writeMyself(tile, question.name).then(
+      () => setAsking(false),
+      (e: Error) => (setBusy(false), setAsking(false), fail(e.message)),
+    );
+  };
+  const theirs = question.stage === "yours";
+  return (
+    <li className="py-1 text-detail">
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1 truncate" title={question.label}>
+          {question.label}
+        </span>
+        <span className="shrink-0 text-ink-meta">{STAGE[question.stage] ?? ""}</span>
+        {!theirs && !asking && (
+          <Button tone="quiet" size="sm" className="-mr-3" disabled={busy} onClick={() => (question.used ? setAsking(true) : take())}>
+            Write It Myself
+          </Button>
+        )}
+      </div>
+      {asking && !theirs && (
+        <div className="mt-1.5 rounded-md border border-border p-2.5">
+          <p className="text-ink-meta">
+            WorkIt already sent this question to the model, so today's usage for it is spent. You can still write it yourself.
+            {question.text ? " Your answer box starts with what WorkIt wrote." : ""}
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Button tone="primary" size="sm" disabled={busy} onClick={take}>
+              Write It Myself
+            </Button>
+            <Button tone="quiet" size="sm" disabled={busy} onClick={() => setAsking(false)}>
+              Keep WorkIt's
+            </Button>
+          </div>
+        </div>
+      )}
+    </li>
   );
 }
 

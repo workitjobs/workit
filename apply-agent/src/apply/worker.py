@@ -896,9 +896,16 @@ class _Planned:
             answered = {q: given[q.name] for q in self.questions if q.name in given}  # "the area you picked above"
             if ask or to_draft:
                 stuck.doing(f"Writing answers for {where}")
-            written, drafted = essays.answer(self.claude, posting, ask, to_draft, profile, self.known(), self.text,
-                                             answered=answered, sections=self.sections,
-                                             mine=self._bank.own_lines()) if ask or to_draft else ([], [])
+            with stuck.writing(ask + to_draft):  # a row each in the student's window, with Write It Myself
+                written, drafted = essays.answer(self.claude, posting, ask, to_draft, profile, self.known(), self.text,
+                                                 answered=answered, sections=self.sections,
+                                                 mine=self._bank.own_lines()) if ask or to_draft else ([], [])
+            # Write It Myself (KAN-1055): theirs to write in Needs you, for this form alone, whatever WorkIt wrote of it
+            if yours := {q for q in ask + to_draft if q.name in stuck.yours()}:
+                self._yours |= yours
+                asking.ONLY_HERE.setdefault(posting.url, set()).update(q.label.strip() for q in yours)
+                written = [e for e in written if e.question not in yours]
+                drafted = [d for d in drafted if d.question not in yours]
             written = taken + written
         except stuck.Stopped:
             self._to_lisul(planned.answers, planned.missing, new + to_draft)

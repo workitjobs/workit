@@ -279,6 +279,56 @@ Review with his answer and no submit. Also each reason a tile offers
 Resume, the `/resume` route, the field-error check on each job system's
 error shapes, and a killed `claude -p`. Run it with `-k`; it opens Chromium.
 
+## Write It Myself: one essay or short question at a time (KAN-1055)
+
+While a rehearsal writes a step's essays and short questions, the student
+sees each one and its stage, and can take any one to write themselves.
+WorkIt then asks the model nothing more for it. `src/apply/stuck.py` holds
+the rules; `essays._answer` reports the stages.
+
+- **The rows.** `worker._Planned.add` wraps `essays.answer` in
+  `stuck.writing(questions)`: one row a question, in the caption's
+  `writing` (`name`, `label`, `stage`, `used`, `text`). The stages
+  (`stuck.stage`): waiting, planning (the probe and the plan), needs facts
+  (an essay waits on a Missing fact), writing, checking (the edit and the
+  repair), ready. The board's own stage is yours. `text` is WorkIt's
+  latest text (`stuck.wrote`).
+- **The press** (`Dashboard.write_myself`, `POST /write-myself`): a
+  rehearsal's filling form only, and only a question that still has a row.
+  The rows go when `writing` ends, before the Worker reads
+  `stuck.yours()`, so every press the board took is read, and a later one
+  is refused.
+- **A taken question is in no later call.** `essays._answer` drops the
+  taken ones at its start and before each stage (`_theirs`, `_kept`).
+  Each model call names its questions (`stuck.asking`, through
+  `essays._asked`): `Waits.ask_kind` refuses to send a call whose every
+  question is taken (`stuck.sending`), and a call to WorkIt's Model route
+  already out hangs up once every question it carries is taken
+  (`stuck._look` in `call`'s wait, the hang-up of KAN-988). A Developer
+  checkout's `claude -p`, Groq or Gemini call is checked only before it is
+  sent, then runs to its end. A call that carries one more question
+  runs to its end: one call writes all of a step's essays and short
+  questions, and hanging it up would lose the rest. The chain then goes
+  on with the questions still WorkIt's.
+- **Usage.** A call sent is spent, whatever the student does after (the
+  token rule of KAN-988), so `sending` marks each row it carries `used`.
+  The window then warns before the press: "WorkIt already sent this
+  question to the model, so today's usage for it is spent." The text
+  WorkIt wrote is shown, and the student's answer box in Needs you
+  starts with it (`Dashboard.update` puts it into `planned`). A question
+  never sent costs nothing.
+- **Then it is theirs, on this form only**, as a question past the Usage
+  cap is (`_Planned._yours`, `asking.ONLY_HERE`): WorkIt's text is not
+  filled, the question waits in Needs you, and the answer goes into no
+  Answer bank. A new posting at the tile clears the board's taken names;
+  the same posting, filled again, keeps them.
+
+**Tests.** `tests/test_write_myself.py` (in CI's fast list): a call out
+hangs up only once every question it asks is taken; a taken essay is in no
+later call and waits in Needs you; the board takes only a question written
+now, and the box starts with WorkIt's text. Each holds a fault the others
+don't.
+
 ## Add context and regenerate (KAN-599)
 
 `src/apply/regenerate.py`. While Lisul reviews a rehearsal's held form, each

@@ -33,7 +33,8 @@ REPLY_KEPT = 300.0  # a reply no command read (it gave up) is removed after this
 
 # Each action and the route its button posts to. The body is the page's own (window/src/bridge.ts).
 ROUTES = {"submit": "/submit", "cancel": "/auto-cancel", "skip": "/let-go", "fill-again": "/fill-again",
-          "resume": "/resume", "answer": "/answer", "remove": "/remove", "stop": "/stop", "code": "/code"}
+          "resume": "/resume", "answer": "/answer", "remove": "/remove", "stop": "/stop", "code": "/code",
+          "write-myself": "/write-myself"}
 
 # The application to-do tracker's actions (developer only, apply.todos): its list, a scan now, and a to-do marked.
 TODO_ACTIONS = ("todos", "todo-scan", "todo-mark")
@@ -427,6 +428,10 @@ def _job(shown: dict, status: str, asked: str, k: int | None, tile: dict | None,
         job["coding"], job["code_said"] = bool(shown.get("coding")), shown.get("code_said") or ""
     if shown.get("auto_at") or shown.get("auto_said"):
         job["auto_submit_at"], job["why_not"] = shown.get("auto_at"), shown.get("auto_said") or ""
+    if status == "filling" and shown.get("writing"):  # what WorkIt writes now, each with Write It Myself (KAN-1055)
+        job["writing"] = [{"question": r.get("name"), "label": r.get("label"), "stage": r.get("stage"),
+                           "usage_spent": bool(r.get("used")), "written": bool(r.get("text"))}
+                          for r in shown["writing"]]
     job |= {
         "verified": bool(shown.get("verified")),
         "flags": [{"field": f.get("field") or "", "why": f.get("why") or "", "kind": f.get("kind") or ""}

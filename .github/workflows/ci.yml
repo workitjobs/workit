@@ -297,6 +297,7 @@ jobs:
             tests/test_not_sent.py \
             tests/test_open_slots.py \
             tests/test_stop_one.py \
+            tests/test_write_myself.py \
             tests/test_keepalive.py \
             tests/test_left_behind.py \
             tests/test_locks.py \

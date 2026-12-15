@@ -16,6 +16,11 @@ listed. It never submits and never asks for a new code.
 The Worker reports through this module, on its own thread: `watching` (the
 rehearsal), `doing` (the tile's line), `waiting` (a Claude call) and
 `pressed` (Lisul's press, given once). Outside `watching`, each does nothing.
+
+While WorkIt writes a form's essays and short questions (`writing`, KAN-1055),
+each is a row in the student's window with its stage and Write It Myself. A
+question the student takes (`yours`) is left out of each later call, and a
+call out whose every question is theirs is hung up (`Yours`).
 """
 
 import queue
@@ -23,7 +28,7 @@ import sys
 import threading
 import time
 import traceback
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
@@ -76,6 +81,11 @@ class LetGo(BaseException):
     Not an Exception: a step's own recovery never takes it for a field that failed, and goes on."""
 
 
+class Yours(Exception):
+    """The student took every question of the model call out to write themselves (Write It Myself, KAN-1055): the
+    call is hung up, and no answer to it comes. Only inside `asking`, whose caller takes it."""
+
+
 _here = threading.local()  # the rehearsal this thread fills, while `watching`
 
 
@@ -86,6 +96,8 @@ class _Watch:
         self.stoppable = 0  # how deep in steps of the fill that can stop a wait
         self.at = time.time()  # the fill's last progress
         self.waiting = False  # on Claude: no stall
+        self.rows: dict[str, dict] = {}  # each question WorkIt writes now, by name: its row in the window (`writing`)
+        self.asking: frozenset[str] = frozenset()  # the questions of the model call about to go out, or out
 
 
 def _watch() -> "_Watch | None":
@@ -131,10 +143,20 @@ def check() -> None:
         raise LetGo
 
 
+def _look() -> None:
+    """`check`, and Yours once the student took every question of the call out (`asking`): what a wait on a model
+    looks for each STEP."""
+    check()
+    watch = _watch()
+    if watch and watch.asking and watch.asking <= yours():
+        raise Yours
+
+
 def call(work: Callable[[], Any], hang_up: Callable[[], None] = lambda: None) -> Any:
     """`work()`'s answer, run on a helper thread while this thread looks for the student's Stop every STEP (KAN-988).
     A Stop ends the fill at once (LetGo) and frees its slot, and `hang_up` closes the call's connection, so WorkIt
-    asks no more models; so does anything else that ends the wait (Ctrl-C in a terminal's rehearsal). Whatever
+    asks no more models; so does anything else that ends the wait (Ctrl-C in a terminal's rehearsal), and the
+    student taking every question the call asks to write themselves (Yours, KAN-1055). Whatever
     reaches the helper after that is dropped. Only the call moves: `check` and the
     caller's own counts read this thread's state. A daemon thread, never a pool's: a pool joins its threads as the
     app quits, so a dropped call would hold the quit for up to its timeout."""
@@ -153,7 +175,7 @@ def call(work: Callable[[], Any], hang_up: Callable[[], None] = lambda: None) ->
                 done, answer = out.get(timeout=STEP)
                 break
             except queue.Empty:
-                check()
+                _look()
     except BaseException:  # no one will read the answer
         hang_up()
         raise
@@ -164,12 +186,13 @@ def call(work: Callable[[], Any], hang_up: Callable[[], None] = lambda: None) ->
 
 def sleep(seconds: float) -> None:
     """time.sleep, ended at once by the student's Stop (LetGo): a wait before a WorkIt call is tried again, so a
-    stopped form never waits out its 5, 20 and 60 seconds (KAN-988)."""
+    stopped form never waits out its 5, 20 and 60 seconds (KAN-988). Write It Myself on every question the call asks
+    ends it too (Yours): the call is never tried again."""
     end = time.monotonic() + seconds
-    check()
+    _look()
     while (left := end - time.monotonic()) > 0:
         time.sleep(min(STEP, left))
-        check()
+        _look()
 
 
 def doing(what: str) -> None:
@@ -239,6 +262,85 @@ def resumed() -> None:
         watch.on_resume(watch.doing)
 
 
+def yours() -> frozenset[str]:
+    """The names of the questions the student took to write themselves on this form (Write It Myself, KAN-1055),
+    read from the board each time; none outside `watching`, or on a board of an older shape."""
+    watch = _watch()
+    return frozenset(getattr(watch.board, "yours", lambda worker: ())(watch.worker)) if watch else frozenset()
+
+
+@contextmanager
+def writing(questions: Iterable) -> Iterator[None]:
+    """WorkIt writes `questions` (essays and short questions, model.Question) for the form now: each is a row in the
+    student's window, "waiting" till a call takes it, with Write It Myself (KAN-1055). The rows go as it ends, before
+    the caller reads `yours`: so a press the board took is always read, and the board refuses one after."""
+    watch = _watch()
+    if not watch:
+        yield
+        return
+    taken = yours()
+    # Its label as Needs you asks it (worker._missing), so what WorkIt wrote meets the student's box (`planned`).
+    watch.rows = {q.name: {"name": q.name, "label": q.label.strip(), "stage": "waiting", "used": False, "text": ""}
+                  for q in questions if q.name not in taken}
+    _show(watch)
+    try:
+        yield
+    finally:
+        watch.rows = {}
+        watch.board.update(watch.worker, writing=[])
+
+
+def stage(names: Iterable[str], at: str) -> None:
+    """The questions `names` are `at` now, in their rows: waiting (not sent yet), planning, needs facts (one from
+    the student), writing, checking (the edit and the repair) or ready. The window's Stage type names each one
+    (window/src/apply.ts), and the board's own "yours"."""
+    watch = _watch()
+    if watch and (rows := [watch.rows[n] for n in names if n in watch.rows]):
+        for row in rows:
+            row["stage"] = at
+        _show(watch)
+
+
+def wrote(texts: Mapping[str, str]) -> None:
+    """Each question's text as WorkIt wrote it last, by name: what the student's box starts with when they take it
+    after (its usage is spent anyway; Dashboard.write_myself)."""
+    watch = _watch()
+    if watch and (texts := {n: t for n, t in texts.items() if n in watch.rows and t}):
+        for name, text in texts.items():
+            watch.rows[name]["text"] = text
+        _show(watch)
+
+
+@contextmanager
+def asking(names: Collection[str]) -> Iterator[None]:
+    """A model call for the questions `names` goes out in here: each of their rows is used once it is sent
+    (`sending`), and the call is hung up (Yours) once the student took every one of them."""
+    watch = _watch()
+    if not watch:
+        yield
+        return
+    was, watch.asking = watch.asking, frozenset(names)
+    try:
+        yield
+    finally:
+        watch.asking = was
+
+
+def sending() -> None:
+    """A model call goes out now: Yours when the student took all its questions already; else each of their rows is
+    used, since its usage counts from here, and the window warns before Write It Myself takes it."""
+    _look()
+    watch = _watch()
+    if watch and (rows := [watch.rows[n] for n in watch.asking if n in watch.rows and not watch.rows[n]["used"]]):
+        for row in rows:
+            row["used"] = True
+        _show(watch)
+
+
+def _show(watch: _Watch) -> None:
+    watch.board.update(watch.worker, writing=[dict(row) for row in watch.rows.values()])
+
+
 class Waits:
     """`claude`, with each ask and research a wait that Resume can stop (`waiting`):
     the live adapter kills its `claude -p` (claude_cli), and raises Stopped.
@@ -253,8 +355,9 @@ class Waits:
 
     def ask_kind(self, kind: str, data: dict) -> dict:
         # A WorkIt kind (D5) is a wait too. A Stop ends it at once and hangs it up (`call`); Resume still waits for
-        # WorkIt's answer.
+        # WorkIt's answer. Every kind passes here as it goes out, whatever model answers it: its questions are used.
         with waiting():
+            sending()
             return self._claude.ask_kind(kind, data)
 
     def research(self, **call):

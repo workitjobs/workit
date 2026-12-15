@@ -57,13 +57,16 @@ docstring first.
     `source`, its Pre-submit `flags` (dismissed ones left out),
     `legal_holds`, `missing` (each question, whether it is required, its
     choices and the planned answer), `essays`, `why_not` (Auto-submit's
-    reason) and the path of its Record's `screenshot`. `applied` lists
+    reason) and the path of its Record's `screenshot`. A filling form has
+    `writing`: each essay and short question WorkIt writes now, with its
+    `stage`, `usage_spent` and the text `written` so far. `applied` lists
     what WorkIt's Tracker says was applied to.
   - `submit <tile> --yes`, `cancel <tile>`, `skip <tile> --yes`,
     `fill-again <tile>`, `resume <tile>` (a paused form, once its step
     is done on its page), `answer <id> "<question>" "<answer>"` (or
-    `--file <path>`), `remove <link>` and `stop --yes` (or `--new-only`)
-    are the page's buttons. Each posts to the route its button posts to,
+    `--file <path>`), `write-myself <tile> <question>` (a question WorkIt
+    writes now: its name from the job's `writing`), `remove <link>` and
+    `stop --yes` (or `--new-only`) are the page's buttons. Each posts to the route its button posts to,
     through `Bridge.request` with the board's token, so it has the same
     checks and refusals. `submit` is Approve and submit: POST /submit, and
     the run presses the form's Submit (`send_button.press`), reads the
@@ -1640,6 +1643,18 @@ for a student, not from `dashboard_page.py`.
   one), and shows in no list while that run goes (`View.over`). A form still
   filling is taken only from a rehearsal's board: a live run looks for no
   Stop, and would send it.
+- **Write It Myself, one essay or short question at a time** (KAN-1055,
+  2026-12-15; `docs/held-forms.md`, "Write It Myself"). While a form
+  fills, its Queue row lists each question WorkIt writes for the step now,
+  with its stage in words (`words.STAGE`: not sent yet, planning, waiting
+  for a fact from you, writing, checking, written, you'll write it) and a
+  quiet Write It Myself. On a question WorkIt already sent to the model,
+  the button first says that today's usage for it is spent, and that the
+  answer box starts with what WorkIt wrote; the student then picks Write
+  It Myself or Keep WorkIt's. The press posts `/write-myself`
+  (`Dashboard.write_myself`): a rehearsal's filling form only, and only a
+  question that still has a row. The rows go when the step's writing ends,
+  so a later press is refused, never lost.
 - **A job paused at a developer's usage limit hears Remove and Stop**
   (`_after_the_limit`'s `ended`; the Usage cap's wait too, till 2026-11-30):
   it slept to the reset, so a run whose last
@@ -1778,7 +1793,7 @@ for a student, not from `dashboard_page.py`.
   with Cmd, Ctrl or Alt held.
 - **`src/bridge.ts`** is the spec's bridge contract. `routes(token)`:
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
-  `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
+  `/write-myself`, `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
   `Dashboard.respond`. `app`: `app_window.Bridge`'s `js_api` methods (`queue`, `applied`, `matches`, `start`,
   `status`, `usage`, `account`, `photo`, `settings_state` and Settings' own, `open_workit`, `review_report`, `send_report`), feature-detected at
   `pywebviewready`; it never settles in a window that has none. With no

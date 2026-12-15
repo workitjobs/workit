@@ -686,6 +686,14 @@ test("a form being worked on says how long, and the step only when Apply's line 
   assert.equal(view({ tiles: [job({ doing: "Handoff to Browser 2" })], items: [] }).working[0].step, undefined);
 });
 
+test("a filling form lists the questions WorkIt writes now, and a held one none", () => {
+  // Fault: the rows never reach the job, so Write It Myself shows nowhere (KAN-1055).
+  const rows = [{ name: "why", label: "Why Stripe?", stage: "writing" as const, used: true }];
+  assert.deepEqual(view({ tiles: [job({ writing: rows })], items: [] }).working[0].writing, rows);
+  assert.equal(view({ tiles: [job({ writing: [] })], items: [] }).working[0].writing, undefined);
+  assert.equal(view({ tiles: [job({ tone: "ready", again: true, writing: rows })], items: [] }).todo[0].writing, undefined);
+});
+
 test("the window says jobs wait because the open-form cap is full, and only then", () => {
   const held = (url: string) => job({ tone: "ready", again: true, posting_url: url });
   const full = view({ tiles: [held("https://a"), held("https://b")], items: [], run: { mode: "rehearsal", queued: 3, open_forms: 2 } });

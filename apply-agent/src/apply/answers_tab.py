@@ -298,7 +298,8 @@ def saving_answers(tracker: Callable[[], object], tab: AnswersTab) -> Callable[[
     what an essay asked him, in memory for that form's essays alone
     (essays.TOLD), never saved. A
     bare date (From, To) is that form's alone: never saved by its label. So is an
-    answer, or a Skip, AI would have given but for the usage limit (asking.only_here).
+    answer, or a Skip, AI would have given but for the usage limit, or one he took to
+    write himself (Write It Myself; asking.only_here).
     The same for his answer typed on the held form itself (Board.typed).
     An empty answer is his Skip of an optional question (KAN-759): kept as
     an empty answer in his profile, so no later form asks it again. The

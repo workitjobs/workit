@@ -18,9 +18,10 @@ never get here (the planner hands them off).
 
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from apply import (
     answering,
@@ -33,6 +34,7 @@ from apply import (
     sameness,
     stock,
     story_map,
+    stuck,
     truth,
     writing,
 )
@@ -217,7 +219,12 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
     for idea-driven types, and none when cached), the plan 1 Opus (+1 when
     it fails its check), the draft 1 Opus, the claim check 1 Opus and the
     editor 1-3 Opus: 4-7 calls. A form with no essays still costs one
-    Sonnet call."""
+    Sonnet call.
+
+    A question the student took to write themselves (Write It Myself, stuck.yours, KAN-1055) is left out of each
+    call from then on, and a call out for theirs alone is hung up; it comes back as far as it got, for the worker to
+    drop. Each call's questions go through `_asked`, and each stage shows in their rows (stuck.stage)."""
+    essays, drafts = _theirs(essays), _theirs(drafts)
     if too_long := [q for q in drafts if len(q.options) > MAX_OPTIONS]:
         written, drafted = answer(claude, posting, essays, [q for q in drafts if q not in too_long], profile, company,
                                   posting_text, redraft, answered, planned, redo, sections)
@@ -231,15 +238,23 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
     keys = {f"q{i}": q for i, q in enumerate(essays, 1)}
     told = {one_line(asked): one_line(said) for asked, said in TOLD.get(posting.url, {}).items() if said.strip()}
     shown = form_answers(answered or {}, private.self_id(profile)) | told
-    defaults = probe.typical(claude, posting, {key: _ask(q) for key, q in keys.items() if question_type(q) in probe.TYPES},
-                             company, posting_text)
+    probed = {key: _ask(q) for key, q in keys.items() if question_type(q) in probe.TYPES}
+    if probed or planned is None:
+        stuck.stage([q.name for q in keys.values()], "planning")
+    defaults = _asked([keys[key] for key in probed],
+                      lambda: probe.typical(claude, posting, probed, company, posting_text), {})
+    keys = _kept(keys)
     if keys and planned is None:
-        planned = plan(claude, posting, essays, profile, company, posting_text, shown,
-                       {keys[key]: found for key, found in defaults.items()}, redo)
+        planned = _asked(keys.values(), lambda: plan(claude, posting, list(keys.values()), profile, company,
+                                                     posting_text, shown, {keys[key]: found for key, found in
+                                                                           defaults.items() if key in keys}, redo), {})
+        keys = _kept(keys)  # with no plan, once every one is the student's: none is left
     plans = {key: planned[q] for key, q in keys.items()} if keys else {}
     waiting = {key: q for key, q in keys.items() if plans[key].asks}  # written once Lisul gives the facts
+    stuck.stage([q.name for q in waiting.values()], "needs facts")
     keys = {key: q for key, q in keys.items() if key not in waiting}
     types = {key: plans[key].type for key in keys}
+    drafts = _theirs(drafts)  # less a short question the student took while the essays were planned
     short = {f"d{i}": q for i, q in enumerate(drafts, 1)}
     if not keys and not short:
         return [Essay(q, "", plan=plans[key]) for key, q in waiting.items()], []
@@ -253,7 +268,8 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
                                 for key, q in short.items()},
             "redraft": {key: list(redraft[q]) for key, q in keys.items() if q in (redraft or {})},
             "redo": _redone(redo, {**keys, **short})}
-    given = claude.ask_kind("essays.write", data)
+    stuck.stage([q.name for q in [*keys.values(), *short.values()]], "writing")
+    given = _asked([*keys.values(), *short.values()], lambda: claude.ask_kind("essays.write", data), {})
     # What the call was given, for the gates and the truth check: a number or a name an answer may take from it.
     prompt = "\n".join(filter(None, [data["sources"], data["posting"], data["style_card"], json.dumps(
         {part: data[part] for part in ("form_answers", "questions", "plans", "short_questions", "redraft", "redo")},
@@ -262,6 +278,10 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
     texts = {key: cover_letter.letter(written.get(key) or {}, posting, profile) if cover_letter.is_cover_letter(q)
              else str((written.get(key) or {}).get("answer") or "").strip() for key, q in keys.items()}
     texts |= {key: bare_url(texts[key]) for key, q in keys.items() if q.url}  # a web address field takes one URL only
+    stuck.wrote({q.name: texts[key] for key, q in keys.items()})
+    stuck.wrote({q.name: said for key, q in short.items()  # a pick of several is shown nowhere
+                 if isinstance(said := (drafted.get(key) or {}).get("answer"), str)})
+    stuck.stage([q.name for q in short.values()], "ready")  # a short answer's checks are code: done once written
     material = "\n".join(filter(None, [sources(profile, company, types=types.values(), employer=posting.company),
                                        description.block(posting, posting_text, essays)]))
     checked = {key: _Checked(keys[key], types[key], f"{prompt}\n{keys[key].label}\n{keys[key].description}",
@@ -270,17 +290,24 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
     letter_keys = frozenset(key for key, q in keys.items() if cover_letter.is_cover_letter(q))
     questions = {key: _ask(q) for key, q in keys.items()}
     lengths = {key: length for key in keys if (length := _default_length(keys[key], types[key]))}
-    if drafted_texts := {key: text for key, text in texts.items() if text}:  # the editor's pass (apply.writing)
+    # the editor's pass (apply.writing), on the student's no more
+    if drafted_texts := {key: text for key, text in texts.items() if text and key in _kept(keys)}:
         same = _sameness(posting.company, types, {key: found.answer for key, found in defaults.items()}, set(letter_keys))
-        texts |= writing.edit(claude, drafted_texts, material, letter_keys & set(drafted_texts),
-                              {key: questions[key] for key in drafted_texts},
-                              {key: lengths[key] for key in drafted_texts if key in lengths},
-                              lambda key, answers: [*_gate(checked, answers).get(key, []), *same(key, answers)],
-                              profile.policy("claim_check") is not False)
+        stuck.stage([keys[key].name for key in drafted_texts], "checking")
+        texts |= _asked([keys[key] for key in drafted_texts], lambda: writing.edit(
+            claude, drafted_texts, material, letter_keys & set(drafted_texts),
+            {key: questions[key] for key in drafted_texts},
+            {key: lengths[key] for key in drafted_texts if key in lengths},
+            lambda key, answers: [*_gate(checked, answers).get(key, []), *same(key, answers)],
+            profile.policy("claim_check") is not False), {})
+        stuck.wrote({keys[key].name: texts[key] for key in drafted_texts})
     failed = _gate(checked, texts)
-    if over := _over_cap(checked, texts):  # one shorter rewrite; still over a stated cap, the worker keeps it off the form
-        texts |= writing.repair(claude, {key: texts[key] for key in over}, material, over, letter_keys & set(over),
-                                {key: questions[key] for key in over}, {key: lengths[key] for key in over if key in lengths})
+    # one shorter rewrite; still over a stated cap, the worker keeps it off the form
+    if over := {key: why for key, why in _over_cap(checked, texts).items() if key in _kept(keys)}:
+        texts |= _asked([keys[key] for key in over], lambda: writing.repair(
+            claude, {key: texts[key] for key in over}, material, over, letter_keys & set(over),
+            {key: questions[key] for key in over}, {key: lengths[key] for key in over if key in lengths}), {})
+        stuck.wrote({keys[key].name: texts[key] for key in over})
         failed = _gate(checked, texts)
     if urls := {key: bare_url(texts[key]) for key, q in keys.items() if q.url and texts[key] != bare_url(texts[key])}:
         texts |= urls  # the editor's pass may have put words back around it
@@ -307,7 +334,30 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
         redone = {e.question: e for e in _answer(claude, posting, list(again), [], profile, company, posting_text, again,
                                                  answered, planned, redo, sections, mine)[0]}
         result = [redone.get(e.question, e) for e in result]
+    stuck.stage([q.name for q in keys.values()], "ready")
     return result, [_draft(q, drafted.get(key) or {}, prompt, profile, own, closest(q, profile)) for key, q in short.items()]
+
+
+def _theirs(questions: Iterable[Question]) -> list[Question]:
+    """`questions` less the student's: those they took to write themselves (Write It Myself, stuck.yours)."""
+    taken = stuck.yours()
+    return [q for q in questions if q.name not in taken]
+
+
+def _kept(keys: Mapping[str, Question]) -> dict[str, Question]:
+    """`keys` less the student's questions, as `_theirs`."""
+    taken = stuck.yours()
+    return {key: q for key, q in keys.items() if q.name not in taken}
+
+
+def _asked(questions: Iterable[Question], call: Callable[[], Any], otherwise: Any) -> Any:
+    """`call()`, the model call for `questions`; `otherwise` once the student took every one of them to write
+    themselves, before it went out or while it was out (stuck.Yours): it was never sent, or it was hung up."""
+    try:
+        with stuck.asking([q.name for q in questions]):
+            return call()
+    except stuck.Yours:
+        return otherwise
 
 
 def _redone(redo: Mapping[Question, tuple[str, str]] | None, keys: Mapping[str, Question]) -> dict[str, dict]:

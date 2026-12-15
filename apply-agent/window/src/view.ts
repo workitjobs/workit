@@ -1,6 +1,6 @@
 // Apply's state, as the student sees it: a pile of things to do, one at a
 // time, and the jobs WorkIt is still working on. A job is in one or the other.
-import type { ApplyState, Filled, Run, Shown, Waiting } from "./apply.ts";
+import type { ApplyState, Filled, Run, Shown, Waiting, Writing } from "./apply.ts";
 import type { AppliedJob, Queued, Usage } from "./bridge.ts";
 import type { LogoFields } from "./logo.ts";
 import { DEVELOPER, said, step } from "./words.ts";
@@ -23,6 +23,7 @@ export type Job = {
   stop?: Stop; // what kind of end it was, which says the next step
   retry?: string; // what /fill-again names it by, when Apply holds its page to fill again: Try again
   step?: string; // what it is doing now, in the student's words, when Apply says
+  writing?: Writing[]; // each question WorkIt writes for it now, while it fills: Write It Myself names it by `name`
   since?: number; // when it took its status (ms since 1970), when Apply says: how long it has filled or waited
   held?: boolean; // its form is open and waiting for the student: Stop or quitting closes it
   letGo?: string; // what /let-go names it by while its form is open, filling or held: Stop. None as it's submitted
@@ -198,6 +199,7 @@ export function view(state: ApplyState): View {
       stop: c.status === "stopped" ? stopOf(shown) : undefined,
       retry: c.status === "stopped" && tile && (tile.again || tile.askable || tile.refill) ? `tile-${tile.worker}` : undefined,
       step: c.status === "filling" ? step(shown.doing) : undefined,
+      writing: c.status === "filling" && tile?.writing?.length ? tile.writing : undefined,
       since: sinceOf(shown),
       held: !!tile?.again && c.status !== "submitted",
       letGo: tile && openForm(tile, c) && !tile.submitting && !tile.coding && !tile.sending ? `tile-${tile.worker}` : undefined,
