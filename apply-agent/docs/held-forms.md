@@ -279,6 +279,46 @@ Review with his answer and no submit. Also each reason a tile offers
 Resume, the `/resume` route, the field-error check on each job system's
 error shapes, and a killed `claude -p`. Run it with `-k`; it opens Chromium.
 
+## Work beside the form: a helper thread with the form's state (KAN-1055)
+
+The form's thread owns its browser: only it reads the page, fills and
+presses (Playwright's sync API answers only the thread that started it).
+Work that needs no page can run beside it on a helper thread
+(`stuck.beside`), which the form takes later (`Pending.take`) or drops
+(`Pending.drop`).
+
+- **What a helper shares.** The form's state is in ContextVars, not the
+  thread's own: `stuck`'s watch, the trace (`trace.Trace`) and the counts
+  (`usage.Counts`: the usage rows and each model adapter's tokens). A helper
+  starts in a copy of the form's context, so it sees the same objects: a
+  Stop reaches it, its rows show in the window, its trace lines and its
+  tokens are the form's. `beside` makes the trace and the counts before it
+  copies, or a helper that counted first would count into its own.
+- **What a helper keeps its own.** Its stoppable depth (0: Resume never
+  stops a helper's wait; Resume on the form's `take` drops it) and its model
+  call's questions (`stuck.asking`: Write It Myself hangs up only the call
+  that carries them).
+- **A new piece of per-form state** that a helper must see is one object
+  in a ContextVar, changed in place, never set again: a `set` in one
+  context stays there. Declare a ContextVar once, at module level: a
+  Context keeps every variable it has seen.
+- **A Playwright listener sees none of it.** Playwright runs each `on`
+  listener and route handler in a greenlet of its own, with an empty
+  context: `trace.watch` gives each listener the Trace it was attached
+  with, before the first Application is traced. A listener that looks
+  state up writes nothing, with no error. Plain Workers have no such
+  listeners, and their events never reached the form's state.
+- **Ending.** A Stop ends the helper at its next look (`stuck.check`), as
+  it ends the form. A drop ends it there too (`Dropped`), and a WorkIt
+  call it has out is hung up, as a Stop's is (KAN-988). Whoever starts a
+  helper drops it in a `finally`.
+
+**Tests.** `tests/test_beside.py` (in CI): a helper counts, traces and
+stops as its form does, from a thread with no counts yet; Write It Myself
+on its call leaves the form's own wait alone; a drop and Resume each hang
+up its call. `tests/test_trace.py`: listeners attached before the
+Application is traced still write (on Chromium, not in CI).
+
 ## Write It Myself: one essay or short question at a time (KAN-1055)
 
 While a rehearsal writes a step's essays and short questions, the student

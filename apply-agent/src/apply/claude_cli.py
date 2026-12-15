@@ -231,7 +231,6 @@ class ClaudeCLI:
         self._workit = workit or WorkIt()
         self._reading: UsageReading | None = None
         self._lock = threading.Lock()
-        self._spent = threading.local()  # tokens used by each thread's calls
 
     def ask_kind(self, kind: str, data: dict) -> dict:
         """`kind` on `claude -p`, its prompt as WorkIt's Model route builds it (POST /apply-app/prompt, D5): `apply
@@ -276,7 +275,7 @@ class ClaudeCLI:
             if model != "opus" or not SAFEGUARDS.search(str(error)):
                 raise
             trace.event("claude", block="safeguards", model=model, prompt_kind=kind, why=str(error))
-            self._spent.refused = [*self.refused(), kind or "a call"]
+            usage.refuse(self, kind or "a call")
             model = "sonnet"  # once: a second refusal is the call's error
             if again:
                 system, prompt = again()
@@ -302,14 +301,15 @@ class ClaudeCLI:
         return "sonnet"
 
     def spent(self) -> int:
-        return getattr(self._spent, "tokens", 0)
+        """Tokens spent by this Worker's calls (apply.usage.spend: its helpers' too)."""
+        return usage.spent(self)
 
     def refused(self) -> list[str]:
-        """The kind of each of this thread's calls that Opus's safeguards refused and Sonnet answered, in order."""
-        return list(getattr(self._spent, "refused", ()))
+        """The kind of each of this Worker's calls that Opus's safeguards refused and Sonnet answered, in order."""
+        return usage.refused(self)
 
     def _spend(self, tokens: int) -> None:
-        self._spent.tokens = self.spent() + tokens
+        usage.spend(self, tokens)
 
     def drive(self, *, page, model: str, system: str, prompt: str, schema: dict, files: list[Path],
               max_turns: int, max_tokens: int, hook: tuple[str, ...] = ()) -> Drive:
@@ -346,7 +346,7 @@ class ClaudeCLI:
                 if model != "opus" or not SAFEGUARDS.search(str(error)):
                     raise
                 trace.event("claude", block="safeguards", model=model, prompt_kind="drive", why=str(error))
-                self._spent.refused = [*self.refused(), "a drive on the form"]
+                usage.refuse(self, "a drive on the form")
                 return self._session(argv("sonnet"), prompt, _env(), Path(folder), max_turns, max_tokens, "drive", "sonnet")
 
     def research(self, *, model: str, system: str, prompt: str, schema: dict, max_turns: int,

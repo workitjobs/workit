@@ -21,8 +21,17 @@ While WorkIt writes a form's essays and short questions (`writing`, KAN-1055),
 each is a row in the student's window with its stage and Write It Myself. A
 question the student takes (`yours`) is left out of each later call, and a
 call out whose every question is theirs is hung up (`Yours`).
+
+What the form's thread watches is in ContextVars, not the thread's own, so
+work it hands to a helper thread (`beside`, KAN-1055: its essays, written
+while its other fields fill) sees the same watch, trace and counts: a Stop
+reaches it, and what it does and spends is the form's. Each context keeps its
+own stoppable depth and model call (`asking`): a helper's wait is never one
+that Resume stops, and Write It Myself hangs up only the call that carries
+the student's questions.
 """
 
+import contextvars
 import queue
 import sys
 import threading
@@ -32,7 +41,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
-from apply import trace
+from apply import trace, usage
 
 # Seconds with no fill progress before the tile offers Resume. A Filler's
 # longest single wait is 30 s (Playwright's default timeout, Workday's
@@ -86,22 +95,28 @@ class Yours(Exception):
     call is hung up, and no answer to it comes. Only inside `asking`, whose caller takes it."""
 
 
-_here = threading.local()  # the rehearsal this thread fills, while `watching`
+class Dropped(BaseException):
+    """The form no longer wants a helper's answer (`beside`): the helper's work ends at its next look, and a WorkIt
+    call it has out is hung up. Not an Exception, as LetGo, so none of its steps takes it for a failure and goes on."""
 
 
 class _Watch:
     def __init__(self, board, worker: int, on_resume: Callable[[str], None]):
         self.board, self.worker, self.on_resume = board, worker, on_resume
         self.doing = ""
-        self.stoppable = 0  # how deep in steps of the fill that can stop a wait
         self.at = time.time()  # the fill's last progress
-        self.waiting = False  # on Claude: no stall
+        self.waiting = False  # on Claude, in a stoppable step: no stall
         self.rows: dict[str, dict] = {}  # each question WorkIt writes now, by name: its row in the window (`writing`)
-        self.asking: frozenset[str] = frozenset()  # the questions of the model call about to go out, or out
+
+
+_WATCH: contextvars.ContextVar["_Watch | None"] = contextvars.ContextVar("watch", default=None)  # while `watching`
+_STOPPABLE = contextvars.ContextVar("stoppable", default=0)  # how deep in steps of the fill that can stop a wait
+_ASKING: contextvars.ContextVar[frozenset[str]] = contextvars.ContextVar("asking", default=frozenset())  # its call's
+_DROPPED: contextvars.ContextVar["threading.Event | None"] = contextvars.ContextVar("dropped", default=None)  # beside's
 
 
 def _watch() -> "_Watch | None":
-    return getattr(_here, "watch", None)
+    return _WATCH.get()
 
 
 @contextmanager
@@ -109,7 +124,7 @@ def watching(board, worker: int, on_resume: Callable[[str], None] = lambda doing
     """This thread fills Worker `worker`'s rehearsed form, shown on `board`.
     `on_resume(doing)` hears each Resume pressed while it filled, with what Apply was doing."""
     watch = _Watch(board, worker, on_resume)
-    was, _here.watch = _watch(), watch
+    token = _WATCH.set(watch)
     done = threading.Event()
     noting = threading.Thread(target=_note_stalls, args=(watch, threading.get_ident(), trace.here(), done), daemon=True)
     noting.start()
@@ -117,10 +132,10 @@ def watching(board, worker: int, on_resume: Callable[[str], None] = lambda doing
         yield
     finally:
         done.set()
-        _here.watch = was
+        _WATCH.reset(token)
 
 
-def _note_stalls(watch: _Watch, thread: int, traced: tuple | None, done: threading.Event) -> None:
+def _note_stalls(watch: _Watch, thread: int, traced: "trace.Trace | None", done: threading.Event) -> None:
     """Note each stall of `watch`'s fill in its trace, once: what it was doing, and its thread's stack. A stall
     that the tile shows as "No progress" had left nothing to read afterwards (Applied Materials, 2026-11-04)."""
     noted = None
@@ -137,18 +152,19 @@ def _note_stalls(watch: _Watch, thread: int, traced: tuple | None, done: threadi
 def check() -> None:
     """End the fill here (LetGo) once the student stopped it: asked before each step of a fill and each AI call, so a
     stopped one presses, types and asks nothing more. A press under way is never cut short; a WorkIt model call
-    under way is hung up (`call`)."""
+    under way is hung up (`call`). On a helper the form dropped (`beside`), end its work (Dropped)."""
     watch = _watch()
     if watch and getattr(watch.board, "letting_go", lambda worker: False)(watch.worker):
         raise LetGo
+    if (dropped := _DROPPED.get()) is not None and dropped.is_set():
+        raise Dropped
 
 
 def _look() -> None:
-    """`check`, and Yours once the student took every question of the call out (`asking`): what a wait on a model
-    looks for each STEP."""
+    """`check`, and Yours once the student took every question of this context's call (`asking`): what a wait on a
+    model looks for each STEP."""
     check()
-    watch = _watch()
-    if watch and watch.asking and watch.asking <= yours():
+    if (asked := _ASKING.get()) and asked <= yours():
         raise Yours
 
 
@@ -158,7 +174,7 @@ def call(work: Callable[[], Any], hang_up: Callable[[], None] = lambda: None) ->
     asks no more models; so does anything else that ends the wait (Ctrl-C in a terminal's rehearsal), and the
     student taking every question the call asks to write themselves (Yours, KAN-1055). Whatever
     reaches the helper after that is dropped. Only the call moves: `check` and the
-    caller's own counts read this thread's state. A daemon thread, never a pool's: a pool joins its threads as the
+    caller's own counts read the caller's context. A daemon thread, never a pool's: a pool joins its threads as the
     app quits, so a dropped call would hold the quit for up to its timeout."""
     out: queue.SimpleQueue[tuple[bool, Any]] = queue.SimpleQueue()
 
@@ -214,14 +230,11 @@ def progress() -> None:
 @contextmanager
 def stoppable() -> Iterator[None]:
     """A step of the fill that goes on from the page when Resume stops it (it catches Stopped)."""
-    watch = _watch()
-    if watch:
-        watch.stoppable += 1
+    token = _STOPPABLE.set(_STOPPABLE.get() + 1)
     try:
         yield
     finally:
-        if watch:
-            watch.stoppable -= 1
+        _STOPPABLE.reset(token)
 
 
 @contextmanager
@@ -229,7 +242,7 @@ def waiting() -> Iterator[None]:
     """Apply waits on Claude: inside a `stoppable` step, the tile offers Resume until the call ends."""
     check()
     watch = _watch()
-    if not watch or not watch.stoppable:
+    if not watch or not _STOPPABLE.get():
         yield
         return
     watch.waiting, watch.at = True, time.time()
@@ -245,7 +258,7 @@ def presses() -> Callable[[], bool] | None:
     """Whether Lisul pressed Resume, for a wait on another thread (claude_cli's,
     which stops its `claude -p`); None outside a `stoppable` step."""
     watch = _watch()
-    if not watch or not watch.stoppable:
+    if not watch or not _STOPPABLE.get():
         return None
     return lambda: bool(watch.board.resumed(watch.worker))
 
@@ -315,15 +328,11 @@ def wrote(texts: Mapping[str, str]) -> None:
 def asking(names: Collection[str]) -> Iterator[None]:
     """A model call for the questions `names` goes out in here: each of their rows is used once it is sent
     (`sending`), and the call is hung up (Yours) once the student took every one of them."""
-    watch = _watch()
-    if not watch:
-        yield
-        return
-    was, watch.asking = watch.asking, frozenset(names)
+    token = _ASKING.set(frozenset(names))
     try:
         yield
     finally:
-        watch.asking = was
+        _ASKING.reset(token)
 
 
 def sending() -> None:
@@ -331,7 +340,7 @@ def sending() -> None:
     used, since its usage counts from here, and the window warns before Write It Myself takes it."""
     _look()
     watch = _watch()
-    if watch and (rows := [watch.rows[n] for n in watch.asking if n in watch.rows and not watch.rows[n]["used"]]):
+    if watch and (rows := [watch.rows[n] for n in _ASKING.get() if n in watch.rows and not watch.rows[n]["used"]]):
         for row in rows:
             row["used"] = True
         _show(watch)
@@ -339,6 +348,63 @@ def sending() -> None:
 
 def _show(watch: _Watch) -> None:
     watch.board.update(watch.worker, writing=[dict(row) for row in watch.rows.values()])
+
+
+class Pending:
+    """The answer of work a helper thread does for this form (`beside`), for the form's thread to `take`."""
+
+    def __init__(self):
+        self._out: queue.SimpleQueue[tuple[bool, Any]] = queue.SimpleQueue()
+        self._dropped = threading.Event()
+
+    def take(self) -> Any:
+        """The work's answer, waited for on this thread, which looks for the student each STEP: a Stop ends the wait
+        (LetGo), and so does Resume inside a `stoppable` step (Stopped). Either drops the work. What the work raised
+        is raised here."""
+        try:
+            while True:
+                try:
+                    done, answer = self._out.get(timeout=STEP)
+                    break
+                except queue.Empty:
+                    _look()
+                    if pressed():
+                        raise Stopped("you pressed Resume") from None
+        except BaseException:
+            self.drop()
+            raise
+        if not done:
+            raise answer
+        return answer
+
+    def drop(self) -> None:
+        """No one takes the answer: the work ends at its next look (Dropped), and a WorkIt call it has out is hung up.
+        Once it was taken, nothing."""
+        self._dropped.set()
+
+
+def beside(work: Callable[[], Any]) -> Pending:
+    """Start `work()` on a helper thread while this thread goes on with the form (KAN-1055: its essays, written while
+    its other fields fill), and return its Pending. The helper runs in a copy of this thread's context: it sees the
+    same watch, so a Stop ends it and its rows show in the window, and it writes to the same trace and counts into
+    the same usage. Its own: no stoppable step, so Resume never stops its waits (the form's `take` does), and its own
+    model call for Write It Myself. Whoever starts it drops it in a `finally`, if it is not taken. A daemon thread,
+    as `call`'s: a dropped one never holds the app's quit."""
+    trace.held()
+    usage.counts()  # made here, so the helper shares this Worker's, never ones of its own
+    pending = Pending()
+
+    def run() -> None:
+        _STOPPABLE.set(0)
+        _ASKING.set(frozenset())
+        _DROPPED.set(pending._dropped)
+        try:
+            pending._out.put((True, work()))
+        except BaseException as error:  # raised again by `take`
+            pending._out.put((False, error))
+
+    threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True, name="beside").start()
+    return pending
 
 
 class Waits:

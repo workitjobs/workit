@@ -22,7 +22,6 @@ answer is checked against the schema (`_misfit`) before it returns.
 import json
 import os
 import re
-import threading
 import time
 import urllib.error
 import urllib.request
@@ -235,13 +234,13 @@ class HostedAsk:
         self._post = post
         self._sleep = sleep
         self._now = now
-        self._spent = threading.local()  # tokens used by each thread's calls, as ClaudeCLI keeps them
 
     def __getattr__(self, name: str):
         return getattr(self._claude, name)
 
     def spent(self) -> int:
-        return self._claude.spent() + getattr(self._spent, "tokens", 0)
+        """Tokens spent by this Worker's calls (apply.usage.spend), `claude`'s too."""
+        return self._claude.spent() + usage.spent(self)
 
     def ask_kind(self, kind: str, data: dict) -> dict:
         raise SetupError(NEEDS_WORKIT.format(kind=kind))
@@ -318,8 +317,7 @@ class HostedAsk:
                 self._sleep(waits.pop(0))
                 continue
             if status == 200:
-                used = int((reply.get("usage") or {}).get("total_tokens") or 0)
-                self._spent.tokens = getattr(self._spent, "tokens", 0) + used
+                usage.spend(self, int((reply.get("usage") or {}).get("total_tokens") or 0))
             return status, reply
 
 
@@ -437,13 +435,13 @@ class WorkItAsk:
         self._workit = workit or WorkIt()
         self._sleep = sleep
         self._now = now
-        self._spent = threading.local()
 
     def __getattr__(self, name: str):
         return getattr(self._claude, name)
 
     def spent(self) -> int:
-        return self._claude.spent() + getattr(self._spent, "tokens", 0)
+        """Tokens spent by this Worker's calls (apply.usage.spend), `claude`'s too."""
+        return self._claude.spent() + usage.spent(self)
 
     def reading(self) -> UsageReading:
         """The run's usage (Adapters.usage): `claude`'s (a Developer checkout's Max windows), and limited from the
@@ -505,7 +503,7 @@ class WorkItAsk:
                 raise AIModelError(f"WorkIt's Model route: {e}") from None
             except WorkItError as e:
                 raise AIModelError(f"WorkIt's Model route refused {kind}: {e}") from None
-            self._spent.tokens = getattr(self._spent, "tokens", 0) + int(reply.get("tokens") or 0)
+            usage.spend(self, int(reply.get("tokens") or 0))
             used = usage.add(kind, WORKIT, reply.get("usage") if isinstance(reply.get("usage"), dict) else None,
                              tokens=int(reply.get("tokens") or 0))
             trace.event("claude", block="ask", ask_kind=kind, backend=WORKIT, answer=reply.get("answer"), usage=used)
