@@ -112,7 +112,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
 
 Every model call counts its usage under its stage (`apply.usage`): research,
 plan, write, check, edit, review, fill, and the kind's own name for the rest
-(`probe.typical`, `brief.team`). Each stage keeps its calls, turns, input,
+(`probe.typical`). Each stage keeps its calls, turns, input,
 output, cache-read and cache-write tokens, and its calls per model. A
 rehearsal's Record keeps them in `usage.json`, its summary line names the
 four biggest stages after its tokens ("351,014 tokens (research 290k, edit

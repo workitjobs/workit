@@ -529,11 +529,9 @@ class FakeClaude:
     `sent` is what it reads off a page a submit led to: whether the
     application was sent, or the error the call raises.
     `spent()` counts each thread's drive tokens plus `ask_tokens` per ask.
-    A Company brief's research finds the facts in `brief` (none unless given),
-    or for a team, those in `team_brief` (either one may be the research's
-    whole output, as a dict); each Posting is for `team` ("" for
-    none). Both kinds of call are kept apart from `calls`, in `researched`
-    and `teams_named`. `named` maps the start of an essay question to the
+    A Company brief's research finds the facts in `brief` (none unless given;
+    it may be the research's whole output, as a dict), kept apart from
+    `calls`, in `researched`. `named` maps the start of an essay question to the
     brief fact's name its answer says it named. The story map's call returns
     the episodes in `story_map` as given. An essay plan call gets a
     valid plan (the classifier's type, a distinct Story bank heading per
@@ -565,7 +563,7 @@ class FakeClaude:
                  driver: Callable | None = None, drive_tokens: list[int] = (), drive_turns: int = 6,
                  replans: dict[str, str] | None = None, ask_tokens: int = 0, drafts: dict | None = None,
                  sent: bool | Exception = False, facts: dict | None = None, brief: list[dict] | dict | None = None,
-                 team: str = "", team_brief: list[dict] | dict | None = None, named: dict[str, str] | None = None,
+                 named: dict[str, str] | None = None,
                  story_map: list[dict] = (), plans: list[dict[str, dict]] = (),
                  typical: dict[str, dict] | None = None, repairs: dict[str, str] | None = None, picks: list = (),
                  fixes: list[dict] = ()):
@@ -577,11 +575,9 @@ class FakeClaude:
         self._story_map = list(story_map)
         self._plans = list(plans)
         self._brief = brief or []
-        self._team, self._team_brief = team, team_brief or []
         self._named = named or {}
         self.researched: list[str] = []  # the prompt of each Company brief research
         self.budgeted: list[str] = []  # the prompt of each done within policy research_budget (brief.BUDGET_SYSTEM)
-        self.teams_named: list[str] = []  # the prompt of each call naming a Posting's team
         self._essays = essays or {}
         self._drafts = drafts or {}
         self._facts = facts or {}
@@ -610,10 +606,7 @@ class FakeClaude:
         """One of WorkIt's kinds (D5, KAN-723), answered from its data as the call with its own prompt was.
         Kept in `kinds` as {"kind", "data", "prompt"}, apart from `calls` (the calls that send their own prompt):
         `prompt` is the data's text as one string, for a test that looks for a value the call was sent (WorkIt
-        builds the real prompt). A team's naming is kept apart, in `teams_named`, as its posting block."""
-        if kind == "brief.team":
-            self.teams_named.append(f"<posting>\n{data['title']}\n{data['posting_text']}\n</posting>")
-            return {"team": self._team}
+        builds the real prompt)."""
         self.kinds.append({"kind": kind, "data": data, "prompt": _given(data)})
         self._spend(self._ask_tokens)
         if kind == "writing.edit":  # the editor's pass: hands every answer back as it was, unless repaired
@@ -705,7 +698,7 @@ class FakeClaude:
     def research(self, *, model: str, system: str, prompt: str, schema: dict, max_turns: int,
                  max_tokens: int) -> Drive:
         (self.budgeted if system == brief.BUDGET_SYSTEM else self.researched).append(prompt)
-        facts = self._team_brief if "<team>" in prompt else self._brief
+        facts = self._brief
         output = dict(facts) if isinstance(facts, dict) else {"facts": [dict(f) for f in facts]}
         return Drive(output, 8, 200_000)
 

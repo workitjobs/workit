@@ -43,7 +43,6 @@ SAMPLES = {
                                          "q2": {"question": "Tools", "options": ["Go"], "meant": ["Go"], "shown": [],
                                                 "multi_select": True}}},
     ("story_map.tag", 1): {"story_bank": SOURCES},
-    ("brief.team", 1): {"title": "Software Engineering Intern, Payments", "posting_text": "Join Payments."},
     ("own_application.find", 1): {"url": "https://acme.com/thanks?job=1", "page_text": "Thanks!",
                                   "links": ["https://acme.com/jobs/1", "https://acme.com/jobs/1"]},
     ("claude_fill.sent", 1): {"url": "https://acme.com/apply", "page_text": "Application received."},
@@ -154,7 +153,7 @@ def test_only_the_calls_apply_says_as_the_applicant_get_the_pronouns_note():
     assert {key for key, kind in KINDS.items() if kind.applicant} == {
         ("essays.plan", 1), ("essays.write", 1), ("essays.write", 2), ("writing.check", 1), ("writing.edit", 1),
         ("probe.typical", 1), ("recording.brief", 1), ("presubmit.review", 1), ("presubmit.fix", 1)}
-    assert "pronouns" not in _built(("brief.team", 1)).system
+    assert "pronouns" not in _built(("claude_fill.sent", 1)).system
 
 
 def test_a_review_row_holds_an_answer_or_ticked_boxes_never_both():

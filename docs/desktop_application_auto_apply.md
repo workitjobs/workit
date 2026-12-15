@@ -840,9 +840,13 @@ its own instructions or a hostile schema.
   | `presubmit.fix` | `presubmit` | the review's problems, the answers it read, sources, the posting |
   | `presubmit.replan` | `presubmit` | the flagged fields, the posting |
   | `story_map.tag` | `story_map` | the Story bank (the server knows the Question types) |
-  | `brief.team` | `brief.name_team` | the posting's title and text |
   | `own_application.find` | `own_application` | the page's text and address |
   | `claude_fill.sent` | `claude_fill` | the page's text after a send |
+
+  `brief.team`, which named the team a posting is for, went in KAN-774
+  (2026-12-15): the app does no research, so it never read the team's
+  name, and the brief pipeline is to be redesigned. A brief is now the
+  company's section alone.
 
   `applicant.as_applicant` (the name and the pronouns note on every
   call) becomes a `pronouns` field the server reads. The prompts say

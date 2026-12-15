@@ -199,7 +199,7 @@ def _material(claude: Claude, form: Form, written: Written, site: JobSite | None
     if form.read or site is None or not wants:
         return form.material
     read = company.gather(form.posting, [written.question], site)
-    found = brief.brief(form.posting, site, claude, today, form.posting_text, form.questions)
+    found = brief.brief(form.posting, site, claude, today, form.questions)
     form.material, form.read = company.with_source(read, brief.SOURCE, found), True
     return form.material
 
