@@ -375,7 +375,8 @@ essay is written and leaves the step once, with it.
 field changed after pass 1 on a saved Greenhouse form.
 `test_workday_filler.py` (Chromium): a step asks `stuck.written` once
 the rest of it is filled and before Save and Continue, and saves and
-reads back what it gives.
+reads back what it gives; a later change to that essay goes back to
+its step.
 `tests/test_trace.py`: listeners attached before the
 Application is traced still write (on Chromium, not in CI).
 

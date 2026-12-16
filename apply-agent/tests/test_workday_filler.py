@@ -542,12 +542,14 @@ def test_fills_a_follow_up_question_workday_shows_once_its_question_is_answered(
 
 WHY = "Why do you want to work here?"
 ESSAY = "I want to build the software that keeps the rail lines I grew up riding on time."
+FIXED = "I want to build the software that keeps the trains I grew up riding on time."
 
 
 def test_a_step_takes_what_workit_writes_for_it_once_the_rest_is_filled_and_before_save_and_continue():
     """Fault: the step is left before what WorkIt writes for it comes (stuck.written not asked, or asked after Save
     and Continue), so Workday saves it without its essay, or refuses it; or it is asked before the rest of the step
-    is filled, so the step waits on WorkIt; or what it gives is put but not read back."""
+    is filled, so the step waits on WorkIt; or what it gives is put but not read back; or what it puts is not counted
+    as given there, so a later change to the essay (the Pre-submit review's fix, a replan) never goes back to its step."""
     steps = [("Application Questions", [
         Field("authorized", "Are you legally authorized to work in the United States?", "dropdown", True, ("Yes", "No")),
         Field("why", WHY, "textarea", True),
@@ -566,12 +568,16 @@ def test_a_step_takes_what_workit_writes_for_it_once_the_rest_is_filled_and_befo
             seen.append((page.locator("#authorized").inner_text(), server.saved(CACI).get("why")))
             return answers | {why: ESSAY}
 
-        with site.open(CACI_URL) as page, stuck.by_step(take):
-            readback = filler.fill(page, questions, answers)
-        saved = server.saved(CACI)
+        with site.open(CACI_URL) as page:
+            with stuck.by_step(take):
+                readback = filler.fill(page, questions, answers)
+            saved = server.saved(CACI)
+            filler.fill(page, questions, answers | {why: FIXED})  # the essay changed: filled again, from Review
+            fixed = server.saved(CACI)
 
     assert seen == [("Yes", None)]  # the rest of the step filled, and the step not saved yet
     assert saved["why"] == readback[why] == ESSAY
+    assert fixed["why"] == FIXED
 
 
 def test_a_step_filled_again_keeps_its_resume_attached_once():
