@@ -167,6 +167,7 @@ export function ExperiencesPicker({
         )}
         <FieldFacet
           label="Filters"
+          plural="Filters"
           Icon={FunnelIcon}
           options={groupOptions}
           values={groups}

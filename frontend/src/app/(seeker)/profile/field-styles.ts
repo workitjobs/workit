@@ -20,10 +20,9 @@
  */
 export const SECTION_CARD = "scroll-mt-6 p-5 @xl/main:p-6";
 export const FIELD_GRID = "mt-5 grid gap-x-10 gap-y-5 @xl/main:grid-cols-2";
-/** A fact's name, over its value. */
-export const FACT_LABEL = "text-note text-ink-meta";
-/** A fact's value, the line the student reads. */
-export const FACT_VALUE = "text-body text-ink mt-0.5 min-w-0";
+// A fact's name over its value, shared with a job's header facts
+// (components/job-detail/job-facts.tsx), so the two cannot drift.
+export { FACT_LABEL, FACT_VALUE } from "@/components/ui/fact";
 /** A field's label while editing, over its control. */
 export const FIELD_LABEL = "text-label text-ink block font-medium";
 /** A group of facts' name (Application Answers' Availability, Address). */

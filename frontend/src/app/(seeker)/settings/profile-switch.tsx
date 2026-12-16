@@ -5,12 +5,27 @@ import { useState, useTransition } from "react";
 import { Switch } from "@/components/shadcn/switch";
 import { updateProfile } from "@/lib/profile-actions";
 
+/** The profile's on/off settings, each one a switch in a Settings row. */
+type SwitchField = "job_alerts_enabled" | "optional_cover_letters";
+
 /**
- * New Matches' switch, live (KAN-298): one flag gates both the bell and the
- * daily email, since the feature is one "alerts" idea to the student, not
- * two. Optimistic: flips immediately, rolls back only if the save fails.
+ * A Settings row's switch that saves one of the profile's on/off fields
+ * (PATCH .../profile): New Matches' `job_alerts_enabled` (KAN-298) and
+ * Auto Apply's `optional_cover_letters` (KAN-1075). Optimistic: it flips
+ * at once and rolls back only if the save fails. The row's title and line
+ * name it, by their ids.
  */
-export function JobAlertsSwitch({ initialEnabled }: { initialEnabled: boolean }) {
+export function ProfileSwitch({
+  field,
+  initialEnabled,
+  labelledBy,
+  describedBy,
+}: {
+  field: SwitchField;
+  initialEnabled: boolean;
+  labelledBy: string;
+  describedBy: string;
+}) {
   const [enabled, setEnabled] = useState(initialEnabled);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -19,7 +34,7 @@ export function JobAlertsSwitch({ initialEnabled }: { initialEnabled: boolean })
     setEnabled(next);
     setError(null);
     startTransition(async () => {
-      const { error } = await updateProfile({ job_alerts_enabled: next });
+      const { error } = await updateProfile({ [field]: next });
       if (error) {
         setEnabled(!next); // roll back
         setError(error);
@@ -33,8 +48,8 @@ export function JobAlertsSwitch({ initialEnabled }: { initialEnabled: boolean })
         checked={enabled}
         disabled={pending}
         onCheckedChange={toggle}
-        aria-labelledby="new-matches-label"
-        aria-describedby="new-matches-line"
+        aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
       />
       {error && (
         <p role="alert" className="text-note text-danger">

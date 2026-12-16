@@ -160,6 +160,9 @@ export type App = Partial<{
   set_workers(count: number): Promise<unknown>; // 0: Automatic
   set_safety_level(level: string): Promise<unknown>;
   set_best_model(on: boolean): Promise<unknown>;
+  // Write optional cover letters (KAN-1075): kept on WorkIt, not with the rest, so the website's Settings shows the same.
+  cover_letters(): Promise<{ on: boolean }>;
+  set_cover_letters(on: boolean): Promise<{ on: boolean }>;
   legal(): Promise<Legal>;
   open_legal(page: "terms" | "privacy" | "notices"): Promise<boolean>;
   // A page of WorkIt's website in the student's own browser: its home (Open WorkIt), or where an empty experience bank
@@ -247,7 +250,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

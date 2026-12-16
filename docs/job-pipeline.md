@@ -181,12 +181,15 @@ keeps in `job_sources.posting` (each kept posting with its page) and
 own lane (KAN-1066): up to 4 async reader tasks take its due boards, least
 recently read first, read them over the network in threads (no database),
 compare fingerprints in memory and put results on a results queue. Workday,
-Oracle, Eightfold and Jibe start no board after 12 minutes; the boards left
-are first in line next cycle. One writer task collects results, batches them
+Oracle, Eightfold and Jibe start no board after 12 minutes, and no board's
+read in any lane goes on past 15 minutes: a read still going stops at its
+next page. The boards left are first in line next cycle. One writer task
+collects results, batches them
 (50 boards or 60 seconds) and writes each batch in one transaction: the
 changed boards' rows, built from their kept postings with the pages stored
 for them, `update_sources` for changed boards, bulk schedule updates for
-all boards, and a task-log INSERT. A board's logo and website are read once,
+all boards, and a task-log INSERT. A batch that fails is rolled back and
+the next one is written; only a lost lease stops the writer. A board's logo and website are read once,
 in the reader, paced with its board reads. A cycle lease
 prevents two workers from running at the same time. When a board's
 fingerprint matches its stored one, `import_feed` and `update_sources` are

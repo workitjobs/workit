@@ -8,8 +8,8 @@ Usage:
     uv run python -m app.scripts.scrape_worker --metrics metrics.json --report summary.md
 
 Prints the cycle's summary as JSON. Exits 1 only when the cycle as a whole
-failed (`failure`): a few boards failing is every cycle's lot, and a run that
-went red for them said nothing. scrape.yml runs it (KAN-1066) with
+failed or a batch could not be written (`failure`): a few boards failing is
+every cycle's lot, and a run that went red for them said nothing. scrape.yml runs it (KAN-1066) with
 `--metrics`, the file the company-websites job reads, and `--report`, the
 run's page in GitHub's Actions tab.
 """
@@ -56,11 +56,15 @@ _WITHOUT_DOMAIN = text("""\
 
 def failure(summary: dict) -> str | None:
     """Why the cycle failed, or None. A held lease is no failure: another
-    cycle is doing the work."""
+    cycle is doing the work. A batch that could not be written is one: the
+    writer goes on past it, but a board read fails every cycle and a batch
+    never should, so its error needs a person."""
     if summary.get("lease_lost"):
         return "the cycle lease was lost; the batches after it were not written"
     if summary.get("errors"):
         return f"{', '.join(summary['errors'])} failed; the log has the error"
+    if batches := summary.get("batches_failed"):
+        return f"{batches} batch{'es' if batches > 1 else ''} of boards could not be written; the log has the error"
     read = summary["boards_ok"] + summary["boards_missing"] + summary["boards_failed"]
     if read and summary["boards_failed"] * 2 > read:
         return f"{summary['boards_failed']} of {read} boards failed"

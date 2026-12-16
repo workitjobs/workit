@@ -30,39 +30,76 @@ export type FacetOption = {
   iconClassName?: string;
 };
 
-/** The Jobs page facet's look: a small secondary button with the brand
- *  tint while it holds a pick and its list is closed. Its label is regular
- *  (400), not a button's medium, as Jobright's filters are (2026-11-10): a
- *  row of medium filters read heavier than the cards under it. */
+/** The Jobs page facet's look: a small secondary button, as wide as what it
+ *  says. Its label is regular (400), not a button's medium, as Jobright's
+ *  filters are (2026-11-10): a row of medium filters read heavier than the
+ *  cards under it. A facet that holds a pick says it in its words
+ *  (`FacetLabel`), as Glassdoor's do, never by colour: until the draft of
+ *  2026-12-15 it took the brand tint and kept its field's name, so a row of
+ *  three tinted "Role", "Workplace", "Job Type" said that something was
+ *  picked but not what. `active` stays for a caller that marks it. */
 export function facetClasses(active: boolean, className?: string) {
   return cn(
     buttonClasses({ variant: "secondary", size: "sm" }),
-    "justify-between font-normal",
-    active && "border-brand bg-brand-tint text-brand hover:bg-brand-tint",
+    // At most 192px, which holds "Software Engineer": a longer pick
+    // ("Machine Learning Engineer") is cut short, its whole name in the
+    // tooltip, so a row's widths stay known.
+    "max-w-48 justify-between font-normal",
     className,
   );
 }
 
-/** A dropdown button's glyph and label, and its pick count for a screen
- *  reader (the tint says it by colour alone). */
+/** What a facet's button says: its field's name with nothing picked, the
+ *  pick's own name with one ("Internship", "California"), and how many with
+ *  more ("2 Roles"), as Glassdoor's say "2 Job Titles". `plural` is the
+ *  field's name for more than one where `pluralOf` gets it wrong. */
+export function facetText(label: string, picked: readonly string[], plural = pluralOf(label)) {
+  if (picked.length === 0) return label;
+  if (picked.length === 1) return picked[0];
+  return `${picked.length} ${plural}`;
+}
+
+/** A field's name for several: Statuses, Matches, Companies, Roles. */
+function pluralOf(label: string): string {
+  if (/(s|x|z|ch|sh)$/.test(label)) return `${label}es`;
+  if (/[^aeiou]y$/.test(label)) return `${label.slice(0, -1)}ies`;
+  return `${label}s`;
+}
+
+/** A dropdown button's glyph and words (`facetText`): its field's name, or
+ *  what is picked in medium ink, so a set facet reads as a filled field and
+ *  an empty one as its label. A screen reader hears the field's name first
+ *  and then the pick, or how many. `picked` are the picks' names, in the
+ *  options' order. */
 export function FacetLabel({
   Icon,
   label,
-  active,
-  count,
+  picked = [],
+  plural,
 }: {
   Icon: Glyph;
   label: string;
-  active: boolean;
-  count: number;
+  /** Kept for callers that pass it; a facet's state shows in its words. */
+  active?: boolean;
+  /** Kept for callers that pass it; `picked` says how many. */
+  count?: number;
+  picked?: readonly string[];
+  plural?: string;
 }) {
+  const text = facetText(label, picked, plural);
+  const set = picked.length > 0;
   return (
     <>
       <span className="flex min-w-0 items-center gap-1.5">
-        <Icon aria-hidden className={cn("size-4 shrink-0", active ? "text-brand" : "text-ink")} />
-        <span className="truncate">{label}</span>
+        <Icon aria-hidden className="text-ink size-4 shrink-0" />
+        {set && <span className="sr-only">{label}: </span>}
+        <span
+          className={cn("truncate", set && "text-ink font-medium")}
+          title={set ? picked.join(", ") : undefined}
+        >
+          {text}
+        </span>
       </span>
-      {count > 0 && <span className="sr-only">, {count} selected</span>}
     </>
   );
 }
@@ -90,11 +127,14 @@ export function FieldFacet({
   options,
   values,
   onChange,
+  plural,
   className,
 }: {
   /** The trigger button, for a Clear Filters that hands focus to it. */
   ref?: Ref<HTMLButtonElement>;
   label: string;
+  /** The field's name for several picks, where adding an s is wrong. */
+  plural?: string;
   Icon: Glyph;
   options: FacetOption[];
   values: string[];
@@ -102,7 +142,6 @@ export function FieldFacet({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const active = values.length > 0 && !open;
   // In the options' order, whatever order they were ticked in.
   const ordered = (next: string[]) => options.map((o) => o.value).filter((v) => next.includes(v));
 
@@ -111,9 +150,14 @@ export function FieldFacet({
       <DropdownMenuTrigger
         ref={ref}
         disabled={options.length === 0}
-        className={facetClasses(active, className)}
+        className={facetClasses(false, className)}
       >
-        <FacetLabel Icon={Icon} label={label} active={active} count={values.length} />
+        <FacetLabel
+          Icon={Icon}
+          label={label}
+          plural={plural}
+          picked={options.filter((o) => values.includes(o.value)).map((o) => o.label)}
+        />
         <ChevronDownIcon className="text-ink-meta size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent

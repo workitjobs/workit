@@ -40,6 +40,9 @@ class ApplicantProfileResponse(BaseModel):
     # KAN-298: the Settings opt-in for the daily job-match digest (bell and
     # email alike). Off until the student turns it on.
     job_alerts_enabled: bool
+    # KAN-1075: Settings' Optional Cover Letters, for WorkIt Auto Apply. Off
+    # until the student turns it on.
+    optional_cover_letters: bool
 
     @model_validator(mode="after")
     def _parts_from_full_name(self) -> "ApplicantProfileResponse":
@@ -112,6 +115,7 @@ class ApplicantProfileUpdate(BaseModel):
     # The resume header's Additional line (KAN-436): one short line
     resume_header_extra: str | None = Field(None, max_length=RESUME_HEADER_EXTRA_MAX)
     job_alerts_enabled: bool | None = None
+    optional_cover_letters: bool | None = None
 
     @field_validator(
         "contact_email", "phone_number", "headline", "middle_name", "location", "resume_header_extra", *LINK_FIELDS,

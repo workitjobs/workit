@@ -2,7 +2,7 @@
 
 import { AppWindowIcon } from "@phosphor-icons/react/ssr";
 import { LightningRoundedIcon } from "@/components/custom-icons";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { CheckIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { openNextApplication, showRunTab, useBrowserJobs } from "@/lib/autofill-
 import { appMessages } from "@/lib/workit-app";
 
 import { hasApplied } from "../applied";
-import { rememberStage } from "../jobs/shown-list";
+import { readStageChanges, rememberStage, subscribeStageChanges } from "../jobs/shown-list";
 import { dequeueJob, queueJob, type ApplicationStage, type RunStage } from "./actions";
 import { openedNote } from "./opened-note";
 
@@ -56,7 +56,10 @@ const STAGE_LABEL: Record<RunStage, string> = {
  *
  * Every stage it sets goes to the shown list (`rememberStage`, KAN-217), so
  * the job's other buttons and every list follow: a saved job queued here
- * empties its bookmark and comes back to the Jobs page.
+ * empties its bookmark and comes back to the Jobs page. It follows them in
+ * turn: a stage another button sets after this one is drawn becomes its own
+ * (the job's page draws two, in the header card and in the bar once the
+ * card's scroll away; queued in one, the other read Auto Apply).
  *
  * THEN THE SAME PIPELINE AS START AUTO APPLY, without the matching: a click
  * that leaves the job queued asks the extension to open the oldest queued
@@ -83,6 +86,13 @@ const STAGE_LABEL: Record<RunStage, string> = {
  *  the two queue, take out, toast and open the extension's tab the same way.
  *  `done` is a stage past queued (Needs You, Skipped, Applied): what
  *  happened, not a plan, so nothing undoes it. */
+/** A stage as the button reads it: one after applied (interviewing, offer,
+ *  rejected; KAN-413) as Applied, since the button only says whether auto
+ *  apply has it, and saved as none, since saving never queues. */
+function runStage(stage: ApplicationStage | null): RunStage | null {
+  return hasApplied(stage) ? "applied" : stage === "saved" ? null : stage;
+}
+
 export function useAutoApply({
   jobId,
   title,
@@ -95,11 +105,7 @@ export function useAutoApply({
   stage: ApplicationStage | null;
 }) {
   const toast = useToast();
-  // A stage after applied (interviewing, offer, rejected; KAN-413) reads
-  // as Applied here: the button only says whether auto apply has it.
-  const [stage, setStage] = useState<RunStage | null>(
-    hasApplied(initial) ? "applied" : initial === "saved" ? null : initial,
-  );
+  const [stage, setStage] = useState<RunStage | null>(runStage(initial));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   // One click at a time: `disabled={pending}` lands a render late, so a
@@ -110,6 +116,19 @@ export function useAutoApply({
   const shown = useRef<number | null>(null);
   const inBrowser = useBrowserJobs().has(jobId);
   const app = useAppMode();
+
+  // Another button for this job set its stage (the job's page draws two:
+  // the header card's and the bar's copy once it scrolls away, 2026-12-15;
+  // or Save on its card): this one follows, so the two never disagree.
+  // Only a change made after this button was drawn counts, as the lists
+  // read them (../jobs/feed-stages).
+  useEffect(() => {
+    const since = Date.now();
+    return subscribeStageChanges(() => {
+      const change = readStageChanges()?.[jobId];
+      if (change && change.at >= since) setStage(runStage(change.stage));
+    });
+  }, [jobId]);
 
   /** Tells the app the queue changed, in its window; nothing elsewhere. */
   function queueChanged() {

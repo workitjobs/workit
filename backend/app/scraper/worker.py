@@ -7,12 +7,14 @@ Architecture (plan rev 2):
   them over the network in threads, compare fingerprints in memory and put
   results on a results queue.  No database access.  A lane with a budget
   (`Provider.budget_s`: Workday's 12 minutes) starts no board once it has run
-  out; the rest stay due, first in line next cycle.
+  out, and no board's read goes on past READS_SECONDS; the rest stay due,
+  first in line next cycle.
 - 1 writer task collects results, batches them (BATCH_BOARDS or BATCH_SECONDS)
   and writes each batch in one transaction: each changed board's kept postings
   with their stored pages carried, built into rows by the scraper's own code
   (rows.py, KAN-1066) and written by import_feed; update_sources, bulk
-  schedule updates and a task-log INSERT.
+  schedule updates and a task-log INSERT.  A batch that fails is rolled back
+  and the next one is written; only a lost lease stops the writer.
 - A cycle lease (D5) prevents two workers from running at the same time.
 - After the lease is released, the cycle's new and changed jobs get their
   vectors and Tailor's keywords, as the scheduled import gives its own.
@@ -33,7 +35,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from workit_scraper.board_read import BoardRead, ReadStatus, read_board
 from workit_scraper.polite import Robots
-from workit_scraper.providers import PROVIDERS, Board, Job, fetch
+from workit_scraper.providers import PROVIDERS, Board, Incomplete, Job, fetch
 from workit_scraper.scheduling import fingerprint as compute_fingerprint
 
 from app.models.job_roles import Job_Role
@@ -77,6 +79,16 @@ BOARD_WORKERS = 4
 # Threads the lanes' readers share, at most.
 MAX_READ_THREADS = 64
 
+# No board's read goes on past this, counted from phase 1's start, and no lane
+# starts a board after it: a read that pages stops at its next page and the
+# board is left for the next cycle (`_ReadsUntil`), as the scrape's
+# READS_UNTIL_S stops one. A lane's budget only stopped it starting boards, so
+# on the first worker dry run (2026-12-14) three Workday boards of some 2,100
+# postings, started near the budget's end and slowed by Workday's 429s to a
+# request every 4 seconds, read for 46 minutes past it. Above every
+# `Provider.budget_s` (12 minutes); every lane without one ended within 9.
+READS_SECONDS = 15 * 60
+
 # Batch writer (D7).
 BATCH_BOARDS = 50
 BATCH_SECONDS = 60
@@ -111,6 +123,32 @@ class _Read:
     error: str | None = None
     started_at: datetime.datetime | None = None
     finished_at: datetime.datetime | None = None
+
+
+class _OutOfTime(Incomplete):
+    """A board read that READS_SECONDS stopped: evidence of nothing, and no
+    failure of the board's."""
+
+
+class _ReadsUntil:
+    """The cycle's `Robots` for board reads, whose `pace` ends a read once
+    *until* (`time.monotonic`) has passed, as the scrape's `__main__._Until`
+    does. `read_board` paces a board's first request, and a reader that pages
+    (`Provider.paged`) paces each page after it, so a read stops at its next
+    request; `read_board` turns the error into a failed read, which the reader
+    leaves for the next cycle. Pacing is the cycle's `Robots` itself: this
+    only ever stops a read, never speeds one up."""
+
+    def __init__(self, robots: Robots, until: float) -> None:
+        self.robots, self.until = robots, until
+
+    def allows(self, url: str) -> bool:
+        return self.robots.allows(url)
+
+    def pace(self, url: str) -> None:
+        if time.monotonic() > self.until:
+            raise _OutOfTime("out of time: the cycle's board reads ended")
+        self.robots.pace(url)
 
 
 # ---------------------------------------------------------------------------
@@ -149,23 +187,31 @@ async def _reader(
     deadline: float | None = None,
     deferred: list | None = None,
     read_sites: bool = True,
+    reads_until: float | None = None,
 ) -> None:
     """Take boards from *queue*, read them over the network, put _Read results
     on *results*.  Runs until it gets None from the queue (sentinel).
 
     Past *deadline* (`time.monotonic`) it starts no board: each one left joins
     *deferred* with no result, so its schedule stays as it was and the board is
-    due, and first in its lane, next cycle. A board started in time is read
-    whole, as the scrape's lanes read one (`__main__._lane`). With
-    *read_sites* False (a dry run) no board's site is read."""
+    due, and first in its lane, next cycle. A retry is a new start, so a board
+    that failed past it is not read again. Past *reads_until* (READS_SECONDS) a
+    read in progress stops at its next request and the board joins *deferred*
+    too: the cycle's clock stopped it, not the board. With *read_sites* False
+    (a dry run) no board's site is read."""
     loop = asyncio.get_running_loop()
+    reading = _ReadsUntil(robots, reads_until) if reads_until is not None else robots
+
+    def leave(schedule) -> None:
+        if deferred is not None:
+            deferred.append(schedule)
+
     while True:
         schedule = await queue.get()
         if schedule is None:
             break
         if deadline is not None and time.monotonic() > deadline:
-            if deferred is not None:
-                deferred.append(schedule)
+            leave(schedule)
             continue
 
         started_at = datetime.datetime.now(tz=datetime.UTC)
@@ -185,17 +231,26 @@ async def _reader(
         # Read the board, retrying once on transient errors (timeout,
         # connection reset, incomplete page).
         result = jobs = boards_s = error = None
+        out_of_time = False
         for attempt in range(2):
             try:
                 result, jobs, boards_s = await loop.run_in_executor(
-                    executor, read_board_listing, board, robots
+                    executor, read_board_listing, board, reading
                 )
                 error = None
             except Exception as exc:
                 result, jobs, boards_s, error = None, None, 0.0, str(exc)[:200]
+                out_of_time = isinstance(exc, _OutOfTime)
+            else:
+                out_of_time = isinstance(result.error, _OutOfTime)
+            if out_of_time:
+                break
 
-            # Decide whether to retry.
-            if attempt == 0:
+            # Decide whether to retry: a retry is a new start, so none once
+            # the lane may start no board. Three Workday boards cut short
+            # by a slowed host were read again from the start, and each ran
+            # twice as long (2026-12-14).
+            if attempt == 0 and (deadline is None or time.monotonic() <= deadline):
                 is_transient = False
                 if error is not None:
                     # Python-level exception: check the message.
@@ -213,6 +268,14 @@ async def _reader(
             break
 
         finished_at = datetime.datetime.now(tz=datetime.UTC)
+
+        if out_of_time:
+            logger.info(
+                "Board %s/%s: out of time after %.0fs, left for the next cycle",
+                schedule.ats, schedule.token, (finished_at - started_at).total_seconds(),
+            )
+            leave(schedule)
+            continue
 
         # Exception on both attempts.
         if error is not None:
@@ -349,8 +412,11 @@ async def _write_batch(
     run writes the batch and rolls it back, with no lease to renew, so its
     summary counts what a cycle would write.
 
-    Returns True on success, False if the lease was lost (H2) or the
-    transaction failed."""
+    Returns True when the batch was written, False when it was rolled back:
+    the lease was lost (H2, `lease_lost`, and the writer stops) or the
+    transaction failed (`batches_failed`, and the writer goes on). Either way
+    its boards count as failed and keep their schedules, so they are due next
+    cycle."""
     # Snapshot counts before any writes so the exception handler can restore
     # them exactly, even when the exception fires before any increment ran.
     _ok_before = summary["boards_ok"]
@@ -507,6 +573,7 @@ async def _write_batch(
         summary["boards_missing"] = _missing_before
         summary["boards_failed"] = _failed_before + len(batch)
         summary["jobs_scraped"] = _scraped_before
+        summary["batches_failed"] += 1
         del touched[_touched_before:]
         return False
 
@@ -516,7 +583,7 @@ async def _drain_results(
 ) -> None:
     """Consume remaining results so readers unblock on the bounded queue.
 
-    Called when the writer stops early (lease lost, transaction failure).
+    Called when the writer stops early (the lease was lost).
     Without this, readers block on ``results.put()`` and
     ``asyncio.gather`` on the reader tasks never returns."""
     keys: list[str] = []
@@ -549,15 +616,25 @@ async def _writer(
     """Collect reader results, batch them and write each batch (D7).
 
     Batches when BATCH_BOARDS results are collected or BATCH_SECONDS have
-    elapsed since the batch started, whichever comes first."""
+    elapsed since the batch started, whichever comes first.
+
+    **A batch that fails is rolled back and the next one is written**: its
+    boards keep their schedules and are read again next cycle, and the run
+    fails (`batches_failed`) so a person reads the error. The writer once
+    stopped at any failed batch and counted every later board failed: on the
+    first worker dry run (2026-12-14) one bad row in the task log did that
+    seven seconds in, and a real cycle would have written nothing more for
+    the hour. **Only a lost lease stops it** (H2): another cycle has the
+    boards, and anything written after would race it."""
     batch: list[_Read] = []
     batch_start = time.monotonic()
 
     async def flush() -> bool:
+        """Write the batch. False once the lease is lost: the writer stops."""
         nonlocal batch, batch_start
         if not batch:
             return True
-        ok = await _write_batch(
+        await _write_batch(
             conn,
             batch,
             summary,
@@ -570,7 +647,7 @@ async def _writer(
         )
         batch = []
         batch_start = time.monotonic()
-        return ok
+        return not summary.get("lease_lost")
 
     while True:
         # Wait for the next result, with a timeout so we flush partial batches.
@@ -669,6 +746,7 @@ async def run_cycle(
         "boards_unchanged": 0,
         "boards_missing": 0,
         "boards_failed": 0,
+        "batches_failed": 0,
         "boards_changed": 0,
         "jobs_scraped": 0,
         "descriptions_due": 0,
@@ -739,6 +817,7 @@ async def run_cycle(
         reader_tasks = []
         deferred: list = []
         started = time.monotonic()
+        reads_until = started + READS_SECONDS
         executor = ThreadPoolExecutor(
             max(1, min(MAX_READ_THREADS, workers * len(lanes))),
             thread_name_prefix="board-reader",
@@ -754,7 +833,8 @@ async def run_cycle(
             queues.append(lane)
             provider = PROVIDERS.get(ats)
             budget = provider.budget_s if provider else None
-            deadline = started + budget if budget is not None else None
+            # No lane starts a board after READS_SECONDS, budget or not.
+            deadline = min(started + budget, reads_until) if budget is not None else reads_until
             reader_tasks += [
                 asyncio.create_task(
                     _reader(
@@ -765,6 +845,7 @@ async def run_cycle(
                         deadline=deadline,
                         deferred=deferred,
                         read_sites=not dry_run,
+                        reads_until=reads_until,
                     )
                 )
                 for _ in range(readers)

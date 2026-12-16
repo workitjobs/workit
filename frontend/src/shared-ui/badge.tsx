@@ -85,6 +85,7 @@ export function Badge({
   variant = "status",
   tone,
   pill = false,
+  className,
   children,
 }: {
   variant?: BadgeVariant;
@@ -92,6 +93,10 @@ export function Badge({
   /** Force the rounded shape onto a `tag`: the /search result count, the
    *  profile's resume count, the company Dashboard's trend chips. */
   pill?: boolean;
+  /** For a fill the ground needs, never a new look: a `neutral` tag is the
+   *  brand's tint, so on a row drawn in that tint (the split view's open job)
+   *  it vanishes and takes `bg-panel` there. */
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -101,6 +106,7 @@ export function Badge({
         VARIANTS[variant],
         TONES[tone ?? DEFAULT_TONE[variant]],
         pill && "rounded-full",
+        className,
       )}
     >
       {children}
