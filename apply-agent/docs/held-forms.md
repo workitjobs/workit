@@ -842,7 +842,9 @@ uv run apply fill-again <application id>  # the form on that tile
     failed before it was held): the site may show what it kept itself, and a wrong value would come back on
     each Fill again. Nor is the AI's own answer that Regenerate put on the page after the hand-over: what
     Apply or Claude changed on the page is never the student's (KAN-693). A field they cleared is theirs, as
-    a blank, so no fill types it back. Never a file, which
+    a blank, so no fill types it back, but only on a form that still shows another answer it showed at the
+    hand-over: a page the site reset, or the student reloaded, reads blank everywhere, and blanks kept from it
+    would leave the form empty on every Fill again. Never a file, which
     each fill gives again, nor an attestation, which stays theirs to tick. A multi-select is kept as the
     list of its picks (`_picks`): the page reads it as one string with "; " between picks, which no Filler
     can pick, and an untouched one compared as that string with the read-back's list looked changed.

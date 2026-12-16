@@ -288,12 +288,14 @@ class FormMemory:
         from what the page showed as Apply handed it over (`before`), else from what the fill read back. A field
         whose earlier value is unknown (a step the fill never reached, a fill that failed first) is never theirs:
         the page may show what the job site kept, and typing it again would only repeat it. Nor is the AI's own
-        answer, which Regenerate put on the page after the hand-over (KAN-693). A blank is theirs only
-        where the page showed an answer as Apply handed it over: they cleared it, so no fill types it back."""
+        answer, which Regenerate put on the page after the hand-over (KAN-693). A blank is theirs only where they
+        cleared an answer the page showed as Apply handed it over, on a form that still shows another such answer:
+        a page the site reset, or the student reloaded, reads blank everywhere, and no fill would fill it again."""
+        shown = any(then not in (None, "", []) and now.get(name) == then for name, then in before.items())
         for q in questions:
             value = _picks(q, now.get(q.name))
             blank = value in ("", [])
-            if value is None:
+            if value is None or blank and not shown:
                 continue
             if (kept := self._get(q)) and not kept.theirs and shows(value, kept.answer):
                 continue

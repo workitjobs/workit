@@ -1009,6 +1009,8 @@ def test_only_a_value_the_student_changed_on_the_held_form_is_theirs():
     # field they cleared is typed back on each Fill again, or an attestation is ticked for them.
     # Or the AI's answer that Regenerate put there after the hand-over is taken as theirs (KAN-693).
     # Or a multi-select is kept as the one string the page reads, which no Filler can pick.
+    # Or a page the site reset reads blank everywhere, and each blank is taken as theirs: no fill would
+    # fill the form again.
     memory, ask = worker.FormMemory(), lambda name, label="": Question(name, label or f"Question {name}", "text", True)
     langs = lambda name: Question(name, f"Languages {name}", "multi_select", False, ("Python", "Go", "Rust"))
     regenerated = ask("regenerated")
@@ -1026,6 +1028,9 @@ def test_only_a_value_the_student_changed_on_the_held_form_is_theirs():
 
     assert memory.theirs(asked) == {"changed": "Mine", "cleared": "", "on_another_step": "Mine too", "picked": ["Python", "Rust"]}
     assert memory.ai(regenerated)
+    reset = worker.FormMemory()
+    reset.typed(asked, {q.name: "" for q in asked}, {"changed": "Apply's", "same": "Apply's", "cleared": "Apply's"}, {})
+    assert reset.theirs(asked) == {}
 
 
 class TakesOnly(ResearchForm):
