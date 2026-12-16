@@ -824,6 +824,19 @@ uv run apply fill-again <application id>  # the form on that tile
   can fill it again too: the student window's Try again (KAN-873).
 - `_Kept.hold` takes it at its next turn (`Board.fill_again_asked`) and returns AGAIN, as the page's button
   does. The form fills anew under the same guards. It never submits.
+- **Fill again types what the AI wrote; it writes nothing again** (KAN-774, 2026-12-16). The rehearsal keeps
+  one `worker.FormMemory` for each form, in memory only, for as long as the form's thread runs: each fill of
+  the form gets it, Fill again and the fill after its Chrome closed mid-fill, in whichever Worker fills it.
+  Each essay and AI draft goes in it as it is written, by its field's name, and is taken again only where that
+  field asks the same question now. Regenerate puts its new answer there too. So Fill again makes no essay or
+  draft call, which before cost a form's essays a second time against the student's daily Usage cap. Only the
+  AI's answers are kept: the profile's and the Answer bank's are planned again by code, so a fix there, or a
+  changed bank answer, reaches the new fill. A flagged answer is typed as it was and flagged again: a flag
+  never has an answer written again. After the fill's last read-back (`_Planned.remember_shown`), each kept
+  answer is kept as the page took it (a replan's wording), and one the page did not take is forgotten, so it
+  is written anew and never typed again and again. Apply never presses Fill again by itself, so there is no
+  loop. The review still runs on the new fill. What the student typed on the page is not kept yet. A form
+  that failed before it was held takes its essays from `apply.unsent` (on disk) as before.
 - A port with several held forms is refused, and the error lists their Application IDs. `into.fill_again`
   never guesses. The command then waits for the new fill to stop and prints how it stopped.
 - Tests: `tests/test_into.py` (in CI), `tests/test_rehearse.py -k "fill_again or try_again"` (Chromium).

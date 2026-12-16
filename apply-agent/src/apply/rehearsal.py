@@ -109,6 +109,7 @@ from apply.submit_guard import (
 from apply.tracker import Row
 from apply.verify import verifying
 from apply.worker import (
+    FormMemory,
     Result,
     apply_to,
     keep_sent,
@@ -488,6 +489,9 @@ def rehearse(
         with writing:
             used.add(site.worker)
         done = None
+        # What the AI wrote for this form, for each fill of it: Fill again, or the fill after its Chrome closed, in
+        # whichever Worker fills it then (worker.FormMemory, KAN-774). Gone with the form's thread.
+        memory = FormMemory()
         first = []  # the link's first summary went to `finished` (at its first pause, else at its end)
         after = []  # how the hold of a pause ended, when Lisul didn't press Resume: AGAIN, or "" (closed)
         may_be_in = False  # a Submit was pressed on its page, and nothing showed that it didn't go in (sending)
@@ -793,7 +797,7 @@ def rehearse(
             used.add(site.worker)  # its turn taken: this run fills in this Worker
         fill_form = lambda gone_raises, history: _rehearse(
             url, site, adapters, profile, calibration.hold, accounts, n, held, "getting ready" if together else "",
-            pause=paused, force=force, draft=draft, reopened=history, gone_raises=gone_raises)
+            pause=paused, force=force, draft=draft, reopened=history, gone_raises=gone_raises, memory=memory)
         try:
             try:
                 try:
@@ -873,7 +877,7 @@ def rehearse(
                         break
                     with gate:
                         done = _rehearse(url, site, adapters, profile, calibration.hold, accounts, n, pause=paused,
-                                         anyway=anyway, force=force, draft=draft)
+                                         anyway=anyway, force=force, draft=draft, memory=memory)
                     if not after:
                         out(done.line())
                     how = after.pop() if after else hold()
@@ -1110,7 +1114,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
               before_fill: Callable[[], None] = lambda: None, stage: str = "",
               pause: Callable[[Rehearsed, Callable[[object], str]], bool | str] = lambda stopped, blocked: False,
               anyway: str = "", force: bool = False, draft: dict | None = None, reopened: str = "",
-              gone_raises: bool = False) -> Rehearsed:
+              gone_raises: bool = False, memory: FormMemory | None = None) -> Rehearsed:
     """One fill of the link. A stop mid-form for Lisul goes to `pause` with its
     summary and why Resume can't go on (apply_to's `on_pause`): True, he
     pressed Resume, and the fill goes on on the same page. Each pause and
@@ -1118,7 +1122,8 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
     `anyway` is why an earlier fill ruled him out, when he pressed Fill it anyway:
     the form is filled all the same, and its note says why. `draft` is what a reopened form held (apply_to's),
     and `reopened` its first history line. With `gone_raises`, a Worker's Chrome gone mid-fill (WorkerGone) raises,
-    for the caller to start it again and fill anew, instead of ending the fill failed."""
+    for the caller to start it again and fill anew, instead of ending the fill failed. `memory` is what the AI wrote
+    for the form on its earlier fills (worker.FormMemory): typed again, not written again."""
     claude, board = adapters.claude, adapters.board
     if fill_engine.fresh():  # a merged engine fix since the last posting: planned with it, no restart (KAN-645)
         trace.event("engine reloaded")
@@ -1259,7 +1264,8 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
                                                        on_verify=lambda verification: board.update(
                                                            n, **verifying(verification)),
                                                        on_pause=on_pause, on_captcha=on_captcha,
-                                                       anyway=bool(anyway), fetched=fetched, draft=draft),
+                                                       anyway=bool(anyway), fetched=fetched, draft=draft,
+                                                       memory=memory),
                     signed_in=adapters.signed_in,
                 )
                 stuck.check()  # stopped as it ended: never shown, or told, as a form to submit

@@ -36,7 +36,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
-from typing import get_args
+from typing import TYPE_CHECKING, get_args
 
 from apply import (
     asking,
@@ -55,6 +55,9 @@ from apply.answer_bank import AnswerBank
 from apply.fill_engine import company_specific
 from apply.model import Posting, Question, Site, one_line
 from apply.profile import ApplicantProfile
+
+if TYPE_CHECKING:
+    from apply import worker
 
 ESSAY, DRAFT, ONE_OFF = "essay", "draft", "one-off"  # an essay; a one-off in the Answer bank; one about this company only
 TEXT_KINDS = ("text", "textarea")  # the fields a written answer goes in: never a pick from a list, never a file
@@ -94,6 +97,7 @@ class Form:
     posting_text: str
     written: list[Written] = field(default_factory=list)
     read: bool = True  # the Company material was read (a form with essays)
+    memory: "worker.FormMemory | None" = None  # the form's memory of what the AI wrote, for its Fill again
 
     def get(self, name: str) -> Written | None:
         return next((w for w in self.written if w.question.name == name), None)
@@ -123,7 +127,7 @@ def form_of(planned) -> Form | None:
     order = {q.name: i for i, q in enumerate(planned.questions)}
     written.sort(key=lambda w: order.get(w.question.name, len(order)))
     return Form(planned.posting, list(planned.questions), dict(answers), planned.known(), planned.text, written,
-                read=planned.material is not None)
+                read=planned.material is not None, memory=planned.memory)
 
 
 @dataclass(frozen=True)
@@ -177,6 +181,8 @@ def regenerate(claude: Claude, form: Form, name: str, context: str, profile: App
     written.text, written.why = text, "; ".join(checks)
     if written.kind == ESSAY:
         written.essay = replace(essay, failed=tuple(failed))
+    if form.memory is not None:  # the form's next fill (Fill again) types the new answer, never the old one
+        form.memory.rewrote(q, text, written.essay)
     form.answers[name] = text
     return Redone(q, text, checks=checks, kept=kept)
 

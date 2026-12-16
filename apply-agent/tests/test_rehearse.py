@@ -1207,6 +1207,39 @@ def test_fill_again_on_a_held_page_fills_its_form_once_more_in_the_same_browser(
     assert submissions == []
 
 
+class Typed(Counted):
+    """Counted that keeps what each fill typed, by question label."""
+
+    def __init__(self, filler):
+        super().__init__(filler)
+        self.typed: list[dict] = []
+
+    def fill(self, page, questions, answers):
+        labels = {q.name: q.label for q in questions}
+        self.typed.append({labels.get(name, name): value for name, value in answers.items()})
+        return super().fill(page, questions, answers)
+
+
+def test_fill_again_on_a_held_page_types_the_essays_its_first_fill_wrote(monkeypatch, tmp_path):
+    # Fault: each fill of a form gets a memory of its own, or none (rehearsal._one's worker.FormMemory), so Fill
+    # again writes the form's essays again, against the student's daily Usage cap (KAN-774).
+    from test_regenerate import EARLIER, LATER
+
+    filler = Typed(LeverFiller())
+    monkeypatch.setitem(FILLERS, "lever", filler)
+    lisul_on_the_held_page(monkeypatch, lambda n: ["Fill again"] if n == 1 else [])
+    mission = "What about our mission excites you?"
+    claude = FakeClaude(essays={mission: [EARLIER, LATER]})  # a second write would give LATER
+
+    with FakeLeverServer(HERMEUS_FORM) as fake:
+        lines = hold_until(fake, ApplicantProfile.load(profile_with(tmp_path)),
+                           lambda lines: sum("ready to submit" in line for line in lines) == 2, url=HERMEUS_URL,
+                           with_adapters={"claude": claude})
+
+    assert sum("ready to submit" in line for line in lines) == 2  # a summary line for each fill
+    assert {typed[mission] for typed in filler.typed} == {EARLIER}  # each fill typed what the first one wrote
+
+
 def test_fill_again_from_the_window_fills_its_form_once_more_with_no_click_on_the_page(monkeypatch, tmp_path):
     from apply.dashboard import Dashboard, NoFrames, Refused
 

@@ -31,6 +31,7 @@ from apply import (
     essays,
     home,
     probe,
+    regenerate,
     sameness,
     stock,
     story_map,
@@ -905,6 +906,80 @@ def test_a_draft_the_pre_submit_review_finds_wrong_leaves_the_answer_bank(monkey
 
     assert row.status == "held" and "Pre-submit review" in row.reason
     assert [e.answer for e in bank.entries()] == ([] if dropped else ["Yes"])
+
+
+NORTHWOOD = Posting("p", "Northwood Space", "Intern", "https://jobs.example.com/example/1")
+FRAMEWORK = "Which testing framework do you like most?"
+REWORDED = "I captained our Micromouse team at MIT, and we won Best Design with a 38 s run on his firmware."
+
+
+def written_for(form: ResearchForm, fill: int = -1) -> str:
+    """What fill `fill` of `form` typed into its project essay's box."""
+    return next(answer for label, answer in form.filled[fill].items() if label.startswith(PROJECT))
+
+
+def test_fill_again_types_what_the_ai_wrote_and_asks_no_model_to_write_it_again():
+    # Fault: Fill again writes the form's essays and drafts again, each essay's calls a second time against the
+    # student's daily Usage cap (KAN-774). Or a draft the Pre-submit review flagged, which left the Answer bank, is
+    # written again: what the review finds is only flagged, and flagged again.
+    form, bank, memory = ResearchForm("Northwood Space"), AnswerBank(), worker.FormMemory()
+    form.questions = form.questions + [Question("qd", FRAMEWORK, "text", True)]
+    flagged = [[f"{FRAMEWORK}: nothing in his sources says so"]]
+    fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), ApplicantProfile.load(PROFILE), claude,
+                                          rehearse=True, bank=bank, memory=memory)
+
+    fill(FakeClaude(essays={PROJECT: MICROMOUSE}, drafts={FRAMEWORK: "pytest"}, reviews=flagged))
+    again = FakeClaude(essays={PROJECT: "written again"}, drafts={FRAMEWORK: "unittest"}, reviews=flagged)
+    result = fill(again)
+
+    assert not [k["kind"] for k in again.kinds if k["kind"].startswith(("essays.", "writing."))]
+    assert written_for(form) == MICROMOUSE and form.filled[-1][FRAMEWORK] == "pytest"
+    assert result.status == "held" and f"Pre-submit review: {flagged[0][0]}" in result.reason
+
+
+class TakesOnly(ResearchForm):
+    """Northwood's form, whose project box shows only `takes` and cuts any other answer short (a box with a limit
+    of its own, say)."""
+
+    def __init__(self, takes: str):
+        super().__init__("Northwood Space")
+        self.takes = takes
+
+    def fill(self, page, questions, answers):
+        readback = super().fill(page, questions, answers)
+        for q in questions:
+            if q.label.startswith(PROJECT) and readback.get(q.name) != self.takes:
+                readback[q.name] = readback[q.name][:20]
+        return readback
+
+
+@pytest.mark.parametrize("takes, typed", [(REWORDED, REWORDED), ("", "written again")])
+def test_fill_again_types_an_answer_as_the_page_took_it_and_writes_one_it_refused_anew(takes, typed):
+    # Fault: Fill again types an essay as it was first written, though the page took only a replan's wording (a
+    # replan call on each Fill again); or it types one the page refused again and again, and the form never fills.
+    form, memory = TakesOnly(takes), worker.FormMemory()
+    fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), ApplicantProfile.load(PROFILE), claude,
+                                          rehearse=True, memory=memory)
+
+    fill(FakeClaude(essays={PROJECT: MICROMOUSE}, replans={PROJECT: REWORDED}))
+    fill(FakeClaude(essays={PROJECT: "written again"}))
+
+    assert written_for(form) == typed
+
+
+def test_fill_again_after_a_regenerate_types_the_new_answer():
+    # Fault: Regenerate's new answer never reaches the form's memory, so Fill again types the old one back.
+    form, memory, profile = ResearchForm("Northwood Space"), worker.FormMemory(), ApplicantProfile.load(PROFILE)
+    fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), profile, claude, rehearse=True, memory=memory)
+    held = fill(FakeClaude(essays={PROJECT: MICROMOUSE}))
+    [name] = [q.name for q in form.questions if q.label.startswith(PROJECT)]
+
+    redone = regenerate.regenerate(FakeClaude(essays={PROJECT: REWORDED}), held.regenerable, name,
+                                   "Say it shorter.", profile, AnswerBank(), NOW.date())
+    fill(FakeClaude(essays={PROJECT: "written again"}))
+
+    assert redone.text == REWORDED, redone.why
+    assert written_for(form) == REWORDED
 
 
 FAX = "Fax number"
