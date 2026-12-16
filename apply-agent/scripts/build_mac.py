@@ -49,7 +49,6 @@ import shutil
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -61,6 +60,7 @@ from build_common import (
     ENTRY,
     ICON,
     INPUTS,
+    LEAVE_OUT,
     NAME,
     NOTICES,
     OUT,
@@ -68,6 +68,7 @@ from build_common import (
     PYTHON,
     REPORT,
     ROOT,
+    check_app,
     committed,
     git,
     make_venv,
@@ -124,12 +125,6 @@ dmgbuild.build_dmg(sys.argv[1], sys.argv[2], settings=json.loads(sys.argv[3]))
 COMPILER_ENV = ("CC", "CXX", "CFLAGS", "CPPFLAGS", "CXXFLAGS", "LDFLAGS", "LIBRARY_PATH", "CPATH")
 # Apple's own tools only: with Anaconda first on the PATH, Nuitka ran its install_name_tool, which failed.
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
-# Package files the app doesn't ship: the Swift source (the app ships the program built from it), the tools Claude
-# drives a page with (apply.plain.mcp, which only `claude -p` starts: a developer part, W3), and Playwright's web UIs
-# (its trace viewer, HTML report, recorder and dashboard, 3.6 MB), which Apply never opens: its driver starts Chrome
-# and drives pages without them (checked 2026-11-21).
-LEAVE_OUT = ("apply/plain/window_capture.swift", "apply/plain/mcp_tools.json", "playwright/driver/package/lib/vite",
-             "apply/Apply.icns")  # the developer's Dock icon (dock_app): the app's own is ICON
 # Why the app sends Apple events, as macOS asks it: FocusKeeper (apply.focus) has System Events bring the student's
 # app back in front of a Worker's window. With no reason in Info.plist, macOS refuses the event and never asks.
 APPLE_EVENTS_REASON = ("WorkIt brings the app you were using back to the front when a Worker's Chrome window "
@@ -330,37 +325,16 @@ def sign_app(app: Path, identity: str) -> None:
 
 
 def check(developer: list[str], capture: str, probes: dict[str, str]) -> None:
-    """Refuse an app that carries a developer part, Python source or bytecode, a docstring, a page code comment or
-    the builder's home folder, or whose capture helper doesn't run."""
-    compiled = {module.get("name") for module in ET.parse(REPORT).getroot().iter("module")}
-    if found := sorted(compiled & set(developer)):
-        sys.exit(f"The app compiled in developer modules: {', '.join(found)}. Import them only where "
-                 "build.STUDENT never runs (apply-agent/CLAUDE.md).")
-    if found := sorted(str(p.relative_to(APP)) for p in APP.rglob("*") if p.suffix in (".py", ".pyc")):
-        sys.exit(f"The app holds Python source or bytecode, which reads back as code: {', '.join(found[:10])}")
-    if found := [path for path in LEAVE_OUT if (APP / "Contents" / "MacOS" / path).exists()]:
-        sys.exit(f"The app holds files it must leave out: {', '.join(found)}")
-    # --check answers 0 with Screen Recording permission and 3 without; anything else, it can't run here.
-    helper = APP / "Contents" / "MacOS" / capture
-    if subprocess.run([helper, "--check"], capture_output=True, check=False).returncode not in (0, 3):
-        sys.exit(f"The app's window capture helper ({capture}) doesn't run.")
+    """Refuse an app that fails the checks every OS's build makes (build_common.check_app), or whose capture helper
+    doesn't run."""
     folder = APP / "Contents" / "MacOS"
-    program = (folder / NAME).read_bytes()
-    if probes["constant"].encode() not in program:
-        sys.exit("The docstring check can't read the program's constants: it found no known string in it.")
-    if probes["docstring"].encode() in program:
-        sys.exit("The app still holds docstrings: Nuitka's no_docstrings flag didn't take.")
-    if probes["comment"].encode() in program:
-        sys.exit("The app still holds its page code's comments: scripts/strip_js_comments.py didn't take.")
-    # Only the files this build makes: third-party ones carry their own builders' paths (/Users/admin in Node,
-    # /Users/runner in cffi), which a teammate's home folder can match.
-    home = (str(Path.home()) + "/").encode()
+    # --check answers 0 with Screen Recording permission and 3 without; anything else, it can't run here.
+    if subprocess.run([folder / capture, "--check"], capture_output=True, check=False).returncode not in (0, 3):
+        sys.exit(f"The app's window capture helper ({capture}) doesn't run.")
     ours = [folder / NAME, folder / capture, *folder.glob("libpython*.dylib")]
-    if found := [p.name for p in ours if home in p.read_bytes()]:
-        sys.exit(f"The app names this Mac's home folder ({home.decode()}), and with it who built it: "
-                 f"{', '.join(found)}")
+    count = check_app(APP, folder, folder / NAME, ours, developer, probes)
     print(f"Checked: no developer module, no Python source or bytecode, no docstrings, no page code comments, "
-          f"no home folder ({len(compiled)} modules).")
+          f"no home folder ({count} modules).")
 
 
 def signer() -> str:

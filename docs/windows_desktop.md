@@ -410,7 +410,11 @@ an installer, updates, pywebview on WebView2, and a signature.
 1. Compile on Windows: `scripts/build_windows.py`, beside
    `build_mac.py`, with the stages they share from `build_common.py` (a
    Nuitka standalone folder, an `.ico`; no swiftc, Sparkle, codesign or
-   DMG).
+   DMG). **Written (2026-12-16), not yet built through:** on a 16 GB
+   laptop the shared stages ran, and the compile was stopped for low
+   memory. Not yet checked: the whole app compiles, `check_app` reads
+   the constants in a Windows program, the window opens, and the program
+   answers as a Worker's host.
 2. Velopack in the app: `velopack.App().run()` first in
    `scripts/app_entry.py`, the hooks above, and `updates.py`'s Windows
    entry (check at launch and daily, download in the background, apply

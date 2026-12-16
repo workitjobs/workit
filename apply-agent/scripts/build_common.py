@@ -9,12 +9,16 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
+import xml.etree.ElementTree as ET
+from io import BytesIO
 from pathlib import Path
 
+WINDOWS = sys.platform == "win32"
 ROOT = Path(__file__).resolve().parents[1]  # apply-agent/
 BUILD = ROOT / "build"
 VENV = BUILD / "venv"
-PYTHON = VENV / "bin" / "python"
+PYTHON = VENV / "Scripts" / "python.exe" if WINDOWS else VENV / "bin" / "python"
 DATA = BUILD / "data"  # the inputs the app reads beside its program, staged for Nuitka
 OUT = BUILD / "out"
 REPORT = OUT / "report.xml"
@@ -26,8 +30,10 @@ ENTRY = Path("scripts", "app_entry.py")
 ICON = Path("assets", "app-icon.png")
 # Where uv puts the build's Python. The app carries this path (Python's build settings, sysconfig, and libpython's
 # own name), so it names no one: in uv's default place, ~/.local/share/uv, every copy of the app held the user
-# name of whoever built it. It is also the same path on every Mac that builds.
-PYTHON_HOME = Path("/Users/Shared/workit-auto-apply-build/python")
+# name of whoever built it. It is also the same path on every computer of one OS that builds. On Windows,
+# %ProgramData% is the shared folder, as /Users/Shared is on the Mac: uv's default there is under C:\Users\<name>.
+PYTHON_HOME = (Path(os.environ.get("ProgramData", r"C:\ProgramData")) if WINDOWS else Path("/Users/Shared")) / \
+    "workit-auto-apply-build" / "python"
 NAME = "WorkIt"  # D19, revised 2026-12-21 (KAN-1126): it was "WorkIt Auto Apply"; the identifiers stay
 STUDENT_LINE = ("STUDENT = False\n", "STUDENT = True\n")
 # The checkout's inputs home.CODE names, staged as the app reads them. The Worker extension's vendor/ is what
@@ -36,6 +42,12 @@ STUDENT_LINE = ("STUDENT = False\n", "STUDENT = True\n")
 INPUTS = ("legal/EULA.txt", "policies.default.yaml", "worker-extension")
 SKIP = shutil.ignore_patterns("vendor", ".gitignore", ".DS_Store")
 NOTICES = "dist/THIRD-PARTY-NOTICES.txt"  # first_run.NOTICES
+# Package files the app doesn't ship: the Swift source (the app ships the program built from it), the tools Claude
+# drives a page with (apply.plain.mcp, which only `claude -p` starts: a developer part, W3), and Playwright's web UIs
+# (its trace viewer, HTML report, recorder and dashboard, 3.6 MB), which Apply never opens: its driver starts Chrome
+# and drives pages without them (checked 2026-11-21).
+LEAVE_OUT = ("apply/plain/window_capture.swift", "apply/plain/mcp_tools.json", "playwright/driver/package/lib/vite",
+             "apply/Apply.icns")  # the developer's Dock icon (dock_app): the app's own is ICON
 # Text the checks look for in the program, read from the build's copy before the compile (`probes`), so a reworded
 # docstring or comment can't make a check pass by finding nothing: a string constant that must be there
 # (student.NO_MODEL), a docstring's first line that must be gone (student.NoClaude's) and a page code comment that must
@@ -44,7 +56,7 @@ PROBES = r"""
 import ast, json, re, sys
 package = sys.argv[1]
 def body(module):
-    return ast.parse(open(f"{package}/{module}.py").read()).body
+    return ast.parse(open(f"{package}/{module}.py", encoding="utf-8").read()).body
 def value(module, name):
     return next(ast.literal_eval(n.value) for n in body(module) if isinstance(n, ast.Assign)
                 and getattr(n.targets[0], "id", None) == name)
@@ -79,7 +91,9 @@ def committed(commit: str) -> Path:
     top = git("rev-parse", "--show-toplevel")
     archive = subprocess.run(["git", "-C", top, "archive", "--format=tar", f"{commit}:{prefix}"], check=True,
                              capture_output=True).stdout
-    subprocess.run(["/usr/bin/tar", "-x", "-C", str(SOURCE)], input=archive, check=True)
+    # Python's own tar, the same on every OS. "data" refuses a path outside SOURCE; no symlink is tracked here.
+    with tarfile.open(fileobj=BytesIO(archive)) as tar:
+        tar.extractall(SOURCE, filter="data")
     return SOURCE
 
 
@@ -105,7 +119,8 @@ def store_files(package: Path, source: Path) -> str:
     tree = BUILD / "store-check"
     shutil.rmtree(tree, ignore_errors=True)
     shutil.copytree(package, tree / "src" / "apply")
-    (tree / "worker-extension").symlink_to(source / "worker-extension")
+    # A copy, not a symlink: Windows makes a symlink only with admin rights or Developer Mode.
+    shutil.copytree(source / "worker-extension", tree / "worker-extension")
     stamp = subprocess.run([PYTHON, "-c", "from apply.plain import extension; print(extension.store_stamp()['files'])"],
                            cwd=tree, env={**os.environ, "PYTHONPATH": str(tree / "src")}, check=True,
                            capture_output=True, text=True, encoding="utf-8").stdout.strip()
@@ -117,7 +132,7 @@ def strip_comments(package: Path, source: Path) -> None:
     """No JavaScript comments in the copy's page code, with the Worker extension's store copy unchanged: a plain
     Worker refuses guards or fixed functions whose sha256 isn't the store copy's."""
     before = store_files(package, source)
-    node = package.parent / "playwright" / "driver" / "node"
+    node = package.parent / "playwright" / "driver" / ("node.exe" if WINDOWS else "node")
     run([PYTHON, "-I", source / "scripts" / "strip_js_comments.py", package, node])
     if store_files(package, source) != before:
         sys.exit("Stripping comments changed the Worker extension's store files: a module that plain/fixed.py, "
@@ -139,3 +154,32 @@ def stage_inputs(source: Path, strict: bool) -> None:
     # `uv run`, it would also change the Python of the checkout's .venv.
     run([PYTHON, "-I", source / "scripts" / "third_party_notices.py", "--out", DATA / NOTICES,
          *(["--strict"] if strict else [])], cwd=source, env={**os.environ, "UV_PYTHON": str(PYTHON)})
+
+
+def check_app(bundle: Path, folder: Path, program: Path, ours: list[Path], developer: list[str],
+              probes: dict[str, str]) -> int:
+    """Refuse an app that carries a developer part, Python source or bytecode, a file of LEAVE_OUT, a docstring, a
+    page code comment or the builder's home folder; returns the count of compiled modules. `bundle` is the whole app,
+    `folder` the one that holds its program and Nuitka's files, and `ours` the files this build makes, the only ones
+    checked for the home folder: third-party ones carry their own builders' paths (/Users/admin in Node, /Users/runner
+    in cffi), which a teammate's home folder can match."""
+    compiled = {module.get("name") for module in ET.parse(REPORT).getroot().iter("module")}
+    if found := sorted(compiled & set(developer)):
+        sys.exit(f"The app compiled in developer modules: {', '.join(found)}. Import them only where "
+                 "build.STUDENT never runs (apply-agent/CLAUDE.md).")
+    if found := sorted(str(p.relative_to(bundle)) for p in bundle.rglob("*") if p.suffix in (".py", ".pyc")):
+        sys.exit(f"The app holds Python source or bytecode, which reads back as code: {', '.join(found[:10])}")
+    if found := [path for path in LEAVE_OUT if (folder / path).exists()]:
+        sys.exit(f"The app holds files it must leave out: {', '.join(found)}")
+    text = program.read_bytes()
+    if probes["constant"].encode() not in text:
+        sys.exit("The docstring check can't read the program's constants: it found no known string in it.")
+    if probes["docstring"].encode() in text:
+        sys.exit("The app still holds docstrings: Nuitka's no_docstrings flag didn't take.")
+    if probes["comment"].encode() in text:
+        sys.exit("The app still holds its page code's comments: scripts/strip_js_comments.py didn't take.")
+    home = (str(Path.home()) + os.sep).encode()
+    if found := [p.name for p in ours if home in p.read_bytes()]:
+        sys.exit(f"The app names this computer's home folder ({home.decode()}), and with it who built it: "
+                 f"{', '.join(found)}")
+    return len(compiled)
