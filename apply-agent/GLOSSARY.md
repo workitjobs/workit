@@ -29,7 +29,7 @@ One attempt to apply to one Match, from the first filled field to submission.
 _Avoid_: submission, app
 
 **Applicant profile**:
-The facts Lisul gives once (work authorization, graduation date, demographic answers and similar) that Claude draws on to answer questions. Claude never states a fact that is not in the profile, the master resume or a defensible claim.
+The facts Lisul gives once (work authorization, graduation date, demographic answers and similar) that Claude draws on to answer questions. Claude never states a fact that is not in the profile, the master resume or a defensible claim. A model reads each job in it once, with its employer, title and dates and no bullets: the Story bank tells each job's details.
 _Avoid_: personal info, answers file
 
 **Missing fact**:

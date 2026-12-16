@@ -759,12 +759,30 @@ NOT_FACTS = {"files", "stock_answers", "voluntary_self_id"}
 
 def profile_facts(profile: ApplicantProfile, posting: Posting | None = None) -> dict:
     """Lisul's Applicant profile as data for Claude: every fact they gave but NOT_FACTS and a secret they
-    answered. With `posting`, the Tracker's past applications and interviews join the screeners as the plan
-    joins them (fill_engine.with_past_applications)."""
-    facts = {key: value for key, value in profile.facts().items() if key not in NOT_FACTS}
+    answered, each job once with no bullets (_jobs_once). With `posting`, the Tracker's past applications and
+    interviews join the screeners as the plan joins them (fill_engine.with_past_applications)."""
+    facts = _jobs_once({key: value for key, value in profile.facts().items() if key not in NOT_FACTS})
     if isinstance(answered := facts.get("answered_questions"), dict):
         facts["answered_questions"] = {q: a for q, a in answered.items() if not SECRET.search(q)}
     return fill_engine.with_past_applications(facts, posting) if posting is not None else facts
+
+
+def _jobs_once(facts: dict) -> dict:
+    """`facts` with each job of the employment history once (by employer, title and start), without its
+    description. WorkIt's profile gives every bullet of a job again for each upload that holds it, and the Story
+    bank already tells each job once with its bullets (KAN-774): the profile keeps what a form asks of a job."""
+    held = facts.get("experience_facts")
+    if not isinstance(held, dict) or not isinstance(jobs := held.get("employment_history"), list):
+        return facts
+    seen, once = set(), []
+    for job in jobs:
+        line = {k: v for k, v in job.items() if k != "description"} if isinstance(job, dict) else job
+        key = tuple(str(line.get(k) or "").casefold().strip() for k in ("employer", "title", "start")) \
+            if isinstance(line, dict) else str(line)
+        if key not in seen:
+            seen.add(key)
+            once.append(line)
+    return {**facts, "experience_facts": {**held, "employment_history": once}}
 
 
 NAMED = "Named: "  # starts the line under an essay's heading that gives its Named fact

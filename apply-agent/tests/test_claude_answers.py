@@ -2429,3 +2429,20 @@ def test_the_pre_submit_review_runs_once_and_what_it_finds_is_the_students(monke
     assert row.status == "held" and f"Pre-submit review: {problem}" in row.reason
     assert [k["kind"] for k in claude.kinds if k["kind"].startswith("presubmit.")] == ["presubmit.review"]
     assert len(form.filled) == 1
+
+
+def test_the_profile_a_model_reads_gives_each_job_once_with_no_bullets():
+    # Fault: the profile a model reads sends a job's bullets, which the Story bank already tells, or a job again for
+    # each upload that holds it: about 6,400 tokens a call on the measured form (KAN-774). The profile itself, which
+    # the Fill engine fills from, keeps both.
+    job = {"employer": "Acme Rail", "title": "Software Engineer Intern", "start": "2026-06", "end": "2026-08",
+           "description": "Built the depot feed's adapters"}
+    other = dict(job, title="Data Intern")
+    profile = ApplicantProfile({"experience_facts": {"employment_history": [job, dict(job, employer="ACME RAIL"),
+                                                                            other]}}, home.HOME, {})
+
+    shown = json.loads(essays.profile_block(profile).removeprefix("<profile>\n").removesuffix("\n</profile>\n"))
+
+    bare = lambda j: {k: v for k, v in j.items() if k != "description"}
+    assert shown["experience_facts"]["employment_history"] == [bare(job), bare(other)]
+    assert [j["description"] for j in profile.get("experience_facts.employment_history")] == [job["description"]] * 3
