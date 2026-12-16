@@ -834,10 +834,13 @@ uv run apply fill-again <application id>  # the form on that tile
     After the fill's last read-back (`_Planned.remember_shown`), an answer the page took in other words (a
     replan's) is kept in those words. One the page did not take stays as it was: the read-back flags it, and
     the student's fix on the page is what the next fill types. Apply never presses Fill again by itself.
-  - **What the student put on the form** goes in too, and wins over the AI's: what they typed before a Resume
-    and a reopened form's own answers (`_Planned.keep`), and what they typed on the held form before Fill
-    again. The rehearsal reads the form as it hands it over (`as_handed`, with `sent_capture.Capture.read`),
-    and again as the student presses Fill again: a field whose value changed between the two is theirs. A
+  - **What the student put on the form** goes in too, and wins over the AI's: what they typed on a held or
+    paused form. The rehearsal reads the form as it hands it over (`as_handed`, with
+    `sent_capture.Capture.read`), and again as the student presses Resume or Fill again: a field whose value
+    changed between the two is theirs, and each later fill of the form keeps it (`_Planned.keep`), the fill
+    right after a Resume too, for every Filler. A value `_Planned.keep` takes from a Filler's own read of a
+    paused step (`resumed`) is not kept past that fill: with no read of the step at the pause, it can be one
+    the job site put there itself. A reopened form's own answers come with each of its fills (`draft`). A
     field whose value at the hand-over is unknown is never theirs (a step the fill never reached, a fill that
     failed before it was held): the site may show what it kept itself, and a wrong value would come back on
     each Fill again. Nor is the AI's own answer that Regenerate put on the page after the hand-over: what

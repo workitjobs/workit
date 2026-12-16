@@ -221,7 +221,8 @@ class FormMemory:
 
     - what the AI wrote (an essay, a draft), as the page took it (`took`: a replan's wording), and as Regenerate
       wrote it again (`rewrote`). An answer the page did not take stays as it was, and the read-back flags it again;
-    - what the student typed on the held page before Fill again (`typed`), which wins over the AI's;
+    - what the student typed on the held page, read as they press Resume or Fill again (`typed`), which wins over
+      the AI's;
     - the last Pre-submit review's problems (`problems`), shown again with no review until a model writes again.
 
     An answer is taken only where its field asks the same question now. The profile's and the Answer bank's answers
@@ -543,7 +544,7 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                             stuck.doing(f"Filling {_where(filler)}")
                             if draft is not None:  # a reopened form: what it held, and the site's saved draft (KAN-720)
                                 planned.keep(_held(draft, planned.questions) | _saved_draft(filler, page))
-                            if planned.memory is not None:  # what the student typed before Fill again: theirs
+                            if planned.memory is not None:  # what they typed on the held form (Resume, Fill again)
                                 planned.keep(planned.memory.theirs(planned.questions))
                             readback = filler.fill(page, planned.questions, planned.answers)
                         break
@@ -824,10 +825,6 @@ class _Planned:
         if not values:
             return
         self.lisuls |= values
-        if self.memory is not None:  # theirs on the next fill too (FormMemory), even should this one fail first
-            for q in self.questions:
-                if q.name in values:
-                    self.memory.mine(q, values[q.name])
         self.answers = self._answers
         missing = [q for q in self.questions if q.label.strip() in self.missing]
         self._missing(missing, [a for a in self.missing if a.startswith(essays.ASK)])

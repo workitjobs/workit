@@ -580,8 +580,9 @@ def rehearse(
                 handed.update(captured.read(page))
 
         def remember_typed() -> None:
-            """Before Fill again: what the student typed on the held form goes in its memory, for the new fill to
-            type as theirs (worker.FormMemory, KAN-774). The form as each press of theirs showed it, and as it is."""
+            """At Fill again and at Resume: what the student typed on the held form goes in its memory, for each
+            later fill to type as theirs (worker.FormMemory, KAN-774). The form as each press of theirs showed it,
+            and as it is."""
             if done is None or (page := site.page) is None:
                 return
             readback = done.saved.filled.readback if done.saved else {}
@@ -759,6 +760,7 @@ def rehearse(
                 unheld()
                 gate.acquire()
             if how == RESUME:
+                remember_typed()  # what they typed on the paused page: theirs on a later Fill again too
                 site.rearm()
                 return went[0]
             if not how:

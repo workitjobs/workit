@@ -974,21 +974,6 @@ def test_fill_again_reviews_an_answer_a_model_wrote_for_it():
     assert form.filled[-1][FRAMEWORK] == "unittest" and "presubmit.review" in [k["kind"] for k in rewritten.kinds]
 
 
-def test_fill_again_types_what_the_student_put_on_the_form_before_it():
-    # Fault: what the student put on the form before a Resume, or what a reopened form held (_Planned.keep), is not
-    # kept in its memory: Fill again has a model write that answer and types it over theirs.
-    form, memory = ResearchForm("Northwood Space"), worker.FormMemory()
-    form.questions = form.questions + [Question("qd", FRAMEWORK, "text", True)]
-    fill = lambda claude, **more: worker.apply_to(NORTHWOOD, form, Browser(), ApplicantProfile.load(PROFILE), claude,
-                                                  rehearse=True, bank=AnswerBank(), memory=memory, **more)
-    fill(FakeClaude(essays={PROJECT: MICROMOUSE}), draft={"qd": (FRAMEWORK, "Jest")})
-
-    again = FakeClaude(drafts={FRAMEWORK: "pytest"})
-    fill(again)
-
-    assert form.filled[-1][FRAMEWORK] == "Jest" and again.kinds == []
-
-
 def test_fill_again_types_what_the_student_typed_and_drops_the_flag_they_fixed():
     # Fault: Fill again types the AI's draft over what the student typed on the held form, or still flags the
     # answer they fixed. The student's answer is never sent to a model.

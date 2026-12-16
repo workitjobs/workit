@@ -94,7 +94,7 @@ from apply.fillers import FILLERS
 from apply.greenhouse import GreenhouseFiller
 from apply.keychain import InMemoryKeychain
 from apply.lever import LeverFiller
-from apply.model import Posting, Status
+from apply.model import Handoff, Posting, Status
 from apply.notify import RecordingNotifier
 from apply.profile import ApplicantProfile
 from apply.records import FolderRecords
@@ -1250,6 +1250,59 @@ def test_fill_again_types_what_the_first_fill_wrote_and_what_the_student_typed_o
     assert {typed[mission] for typed in filler.typed} == {EARLIER}  # each fill typed what the first one wrote
     [last] = [answer for label, answer in filler.typed[-1].items() if label.startswith(hmi)]
     assert last == mine
+
+
+class PausesFirst(Typed):
+    """Typed whose first fill stops for the student before it types anything: a step only they can do."""
+
+    def __init__(self, filler):
+        super().__init__(filler)
+        self.paused = False
+
+    def fill(self, page, questions, answers):
+        if not self.paused:
+            self.paused = True
+            raise Handoff("Do this step yourself, then press Resume")
+        return super().fill(page, questions, answers)
+
+
+def test_fill_again_types_what_the_student_typed_on_a_paused_page_before_resume(monkeypatch, tmp_path):
+    # Fault: what the student typed on a paused page is not read as they press Resume (rehearsal.remember_typed),
+    # so a Filler with no `resumed` read types the AI's answer over theirs, and so does each Fill again after.
+    filler = PausesFirst(LeverFiller())
+    monkeypatch.setitem(FILLERS, "lever", filler)
+    hmi = "What is your experience with human-machine interaction"
+    mine = "I built the ground-station UI for our rover team."
+
+    class Lisul(RecordingBoard):
+        typed, pressed = False, False
+
+        def resumed(self, worker):
+            if self.typed and not self.pressed:
+                self.pressed = True
+                return True
+            return False
+
+    board, real, handed = Lisul(), rehearsal.lift, []
+
+    def lift(page, **heard):  # paused: they type, then press Resume; held after it: they press Fill again
+        real(page, **heard)
+        handed.append(page)
+        if len(handed) == 1:
+            page.locator("textarea[name='cards[90697961-9f2c-498f-8738-0b02379d3dba][field0]']").fill(mine)
+            board.typed = True
+        elif len(handed) == 2:
+            page.get_by_role("button", name="Fill again").click()
+    monkeypatch.setattr(rehearsal, "lift", lift)
+
+    with FakeLeverServer(HERMEUS_FORM) as fake:
+        lines = hold_until(fake, ApplicantProfile.load(profile_with(tmp_path)),
+                           lambda lines: sum("ready to submit" in line for line in lines) == 2, url=HERMEUS_URL,
+                           with_adapters={"board": board})
+
+    assert board.pressed and sum("ready to submit" in line for line in lines) == 2  # after Resume, after Fill again
+    # The fill after Resume, and Fill again's, each type theirs: the memory's student answers go in on each pass.
+    assert {a for typed in filler.typed for label, a in typed.items() if label.startswith(hmi)} == {mine}
 
 
 def test_fill_again_from_the_window_fills_its_form_once_more_with_no_click_on_the_page(monkeypatch, tmp_path):
