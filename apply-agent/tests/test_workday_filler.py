@@ -17,7 +17,7 @@ from fake_workday import (
 )
 from fakes import GENERAL, FakeClaude, FakeClock, FakeMailbox
 
-from apply import workday
+from apply import stuck, workday
 from apply.accounts import Accounts
 from apply.keychain import InMemoryKeychain
 from apply.model import Closed, FillError, Handoff, MoreQuestions
@@ -538,6 +538,40 @@ def test_fills_a_follow_up_question_workday_shows_once_its_question_is_answered(
     assert [q.label for q in questions] == ["Are you legally authorized to work in the United States?", spouse]
     [sent] = server.submissions
     assert (sent.application["authorized"], sent.application["spouse"]) == ("Yes", "No")
+
+
+WHY = "Why do you want to work here?"
+ESSAY = "I want to build the software that keeps the rail lines I grew up riding on time."
+
+
+def test_a_step_takes_what_workit_writes_for_it_once_the_rest_is_filled_and_before_save_and_continue():
+    """Fault: the step is left before what WorkIt writes for it comes (stuck.written not asked, or asked after Save
+    and Continue), so Workday saves it without its essay, or refuses it; or it is asked before the rest of the step
+    is filled, so the step waits on WorkIt; or what it gives is put but not read back."""
+    steps = [("Application Questions", [
+        Field("authorized", "Are you legally authorized to work in the United States?", "dropdown", True, ("Yes", "No")),
+        Field("why", WHY, "textarea", True),
+    ])]
+    keychain, seen = InMemoryKeychain(GENERAL), []
+    filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
+
+    with FakeWorkdayServer(CACI_FORM, keychain=keychain, steps=steps) as server, OnePage(server) as site:
+        questions = filler.question_set(CACI_URL, site)
+        answers = {q.name: ANSWERS[q.label] for q in questions if q.label in ANSWERS}  # all but the essay
+        why = next(q.name for q in questions if q.label == WHY)
+
+        def take(names):
+            if why not in names:
+                return None
+            seen.append((page.locator("#authorized").inner_text(), server.saved(CACI).get("why")))
+            return answers | {why: ESSAY}
+
+        with site.open(CACI_URL) as page, stuck.by_step(take):
+            readback = filler.fill(page, questions, answers)
+        saved = server.saved(CACI)
+
+    assert seen == [("Yes", None)]  # the rest of the step filled, and the step not saved yet
+    assert saved["why"] == readback[why] == ESSAY
 
 
 def test_a_step_filled_again_keeps_its_resume_attached_once():

@@ -314,7 +314,7 @@ Work that needs no page can run beside it on a helper thread
   helper drops it in a `finally`.
 
 **A rehearsal fills the rest of its form while WorkIt writes its essays**
-(KAN-1055, built for one-page forms). On a Filler with `fill_more`
+(KAN-1055, built for one-page forms and Workday). On a Filler with `fill_more`
 (Greenhouse, Lever, Rippling), the first plan of a
 rehearsal (`_Planned.add(later=True)`) starts the essays and short
 questions on a helper and plans the rest at once. The form's thread
@@ -334,20 +334,21 @@ saved), but the engine's `readback` reads only the page, so a failed
 save would pass the check. An engine `readback` that reads the saved
 form would bring Ashby back.
 
-**A form in steps waits on each step** (a Filler with `by_step`;
-none has it yet). Each step's new questions (MoreQuestions) are planned beside
+**A form in steps waits on each step** (Workday, a Filler with
+`by_step`). Each step's new questions (MoreQuestions) are planned beside
 the fill too, as the first step's are. The Filler fills the rest of the
-step, then asks `stuck.written` with the step's fields before its
-Next: the worker (`_apply`'s `take`, through `stuck.by_step`) waits
+step, then asks `stuck.written` with the step's fields before Save and
+Continue: the worker (`_apply`'s `take`, through `stuck.by_step`) waits
 there for the helper ("Writing answers for '<step>'") only when it
 writes one of those fields, and gives back the form's answers with them.
 The Filler fills only the new ones, then reads the step back. The wait
-is before the step's Next: a step saved without its essay would need
-the fill to go back to it. The time saved is the fill of each step's
+is before Save and Continue: Workday saves a step with a blank essay,
+or refuses the step when the essay is required, and going back to a
+saved step costs a reload. The time saved is the fill of each step's
 other fields. Answers still being written when the fill ends are for
 questions no step showed: they are planned, with no field to fill.
 A run, and a Filler with neither `fill_more` nor `by_step` (Workable,
-Ashby, Workday, Amazon, Eightfold, the generic Filler), still write first and
+Ashby, Amazon, Eightfold, the generic Filler), still write first and
 fill once. The generic Filler's Next is a click path: `by_step` there
 needs the adversarial review (KAN-666).
 
@@ -372,6 +373,9 @@ a crash, and a form in steps that fills the rest of a step while its
 essay is written and leaves the step once, with it.
 `test_greenhouse_filler.py` (Chromium): `fill_more` reads a
 field changed after pass 1 on a saved Greenhouse form.
+`test_workday_filler.py` (Chromium): a step asks `stuck.written` once
+the rest of it is filled and before Save and Continue, and saves and
+reads back what it gives.
 `tests/test_trace.py`: listeners attached before the
 Application is traced still write (on Chromium, not in CI).
 
