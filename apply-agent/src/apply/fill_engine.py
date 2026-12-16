@@ -671,7 +671,8 @@ def fill_more(page: Page, site: Site, questions: QuestionSet, answers: Answers, 
     """Fill `answers` into the form an earlier fill filled on `page`, and read back those fields and the earlier
     fill's (`before`) again: what they all show now, as one fill's Readback would, though the page could change
     between the two fills (the student's typing, the site's own script). KAN-1055: a rehearsal's essays, filled
-    once WorkIt wrote them. Only for an engine whose fill changes no field it isn't given (not Workable's)."""
+    once WorkIt wrote them. Only for an engine whose fill changes no field it isn't given (not Workable's) and reads
+    back as `readback` does (not Ashby's, which reads its saved form)."""
     filled = fill(page, site, questions, answers, options) if answers else {}
     again = [name for name in before if name not in filled]
     return (call(page, "readback", site, questions_arg(questions), again) if again else {}) | filled

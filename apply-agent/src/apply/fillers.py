@@ -41,7 +41,8 @@ class Filler(Protocol):
     # Optional: fill_more(page, questions, answers, before) -> Readback, `answers` more into the form `fill` filled on
     # `page`, as it stands (no reload, no fresh form, no field outside `answers` changed: so not Workable, whose engine
     # blanks a text field it isn't given that changed since it typed it), and what those fields and the earlier
-    # fill's (`before`) show now (fill_engine.fill_more). A rehearsal's essays are then written while the rest of the
+    # fill's (`before`) show now (fill_engine.fill_more), read as `fill` reads them: so not Ashby, whose `fill` reads
+    # its saved form (an answer Ashby didn't save reads blank) while the engine's `readback` reads only the page. A rehearsal's essays are then written while the rest of the
     # form fills, and filled once they come (KAN-1055); without it, they're written first.
     # Optional: unasked(page, questions) -> list[str], the labels of the required
     # fields on the filled form that `questions` lacks; the Pre-submit check fails on any.

@@ -315,7 +315,7 @@ Work that needs no page can run beside it on a helper thread
 
 **A rehearsal fills the rest of its form while WorkIt writes its essays**
 (KAN-1055, built for one-page forms). On a Filler with `fill_more`
-(Greenhouse, Lever, Ashby, Rippling), the first plan of a
+(Greenhouse, Lever, Rippling), the first plan of a
 rehearsal (`_Planned.add(later=True)`) starts the essays and short
 questions on a helper and plans the rest at once. The form's thread
 fills the rest (pass 1, "Filling"), waits for the helper ("Writing
@@ -327,8 +327,13 @@ wait, and a site's script can change a field. `fill_more` never reloads
 or opens the form again, and changes no field it isn't given. So
 Workable has none: its engine blanks each text field a fill doesn't
 name whose value changed since the engine typed it, which would blank
-what the student fixed during the wait. A run, and a Filler without
-`fill_more` (Workable too), still write first and fill once. Stepped forms (Workday, the generic Filler) are not built
+what the student fixed during the wait. Its re-read must read as `fill`
+does, so Ashby has none either: its `fill` reads Ashby's saved form (an
+answer Ashby didn't save reads blank, and its submit sends only what it
+saved), but the engine's `readback` reads only the page, so a failed
+save would pass the check. An engine `readback` that reads the saved
+form would bring Ashby back. A run, and a Filler without `fill_more`
+(Workable and Ashby too), still write first and fill once. Stepped forms (Workday, the generic Filler) are not built
 yet: each step there must wait for its own answers before Next.
 
 - Resume during the wait leaves those questions to Lisul, as Resume
