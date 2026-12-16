@@ -947,7 +947,9 @@ def test_fill_again_types_what_the_ai_wrote_and_asks_no_model_anything():
 
 def test_fill_again_reviews_an_answer_a_model_wrote_for_it():
     # Fault: Fill again skips the review though a model wrote an answer no review has read: one to a question the
-    # form asks now and did not before, or a replan's new wording of an answer the page now takes only so.
+    # form asks now and did not before, a replan's new wording of an answer the page now takes only so, or
+    # Regenerate's new answer. The memory's last review goes stale with each, on a fill whose review then hit
+    # the Usage cap or never ran too.
     memory = worker.FormMemory()
     form, _, fill = flagged_fill(memory)
     form.questions = form.questions + [Question("qn", "Which robot did you build first?", "text", True)]
@@ -962,8 +964,14 @@ def test_fill_again_reviews_an_answer_a_model_wrote_for_it():
     replan = FakeClaude(replans={PROJECT: REWORDED})
     replanned(replan)
 
+    regenerated, rewritten = worker.FormMemory(), FakeClaude()
+    form, _, fill = flagged_fill(regenerated)
+    regenerated.rewrote(next(q for q in form.questions if q.label == FRAMEWORK), "unittest")
+    fill(rewritten)
+
     assert "presubmit.review" in [k["kind"] for k in again.kinds]
     assert written_for(reworded) == REWORDED and "presubmit.review" in [k["kind"] for k in replan.kinds]
+    assert form.filled[-1][FRAMEWORK] == "unittest" and "presubmit.review" in [k["kind"] for k in rewritten.kinds]
 
 
 def test_fill_again_types_what_the_student_put_on_the_form_before_it():

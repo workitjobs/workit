@@ -846,9 +846,12 @@ uv run apply fill-again <application id>  # the form on that tile
     answers are not kept: code plans them again, so a fix there, or a changed bank answer, reaches the new
     fill, unless the student typed over one. A flag never has an answer written again: a flagged answer is
     typed as it was and flagged again.
-  - **No review on Fill again** while no model wrote anything on it (`_Planned.reviewed_before`): the last
-    review's problems show again, but for one with an answer the student typed over. A model's new answer
-    (a question the form did not ask before, or a replan's wording) gets the review. So Fill again makes no
+  - **No review on Fill again** while no model wrote for the form since its last review
+    (`_Planned.reviewed_before`): the last review's problems show again, but for one with an answer the
+    student typed over. Each model write makes the memory's last review stale (`FormMemory.problems = None`):
+    an answer to a question the form did not ask before, a replan's wording, and Regenerate's new answer. So
+    the next fill reviews it, even when the fill that wrote it was never reviewed (its review hit the Usage
+    cap, or its read-back failed). A flag shown again is never one for an answer no review read. So Fill again makes no
     essay, draft or review call, which before cost a form's essays and its review again against the
     student's daily Usage cap. A form that failed before it was held takes its essays from `apply.unsent`
     (on disk) as before.

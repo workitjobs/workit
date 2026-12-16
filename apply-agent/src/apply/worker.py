@@ -222,7 +222,7 @@ class FormMemory:
     - what the AI wrote (an essay, a draft), as the page took it (`took`: a replan's wording), and as Regenerate
       wrote it again (`rewrote`). An answer the page did not take stays as it was, and the read-back flags it again;
     - what the student typed on the held page before Fill again (`typed`), which wins over the AI's;
-    - the last Pre-submit review's problems (`problems`), shown again with no review while no answer is new.
+    - the last Pre-submit review's problems (`problems`), shown again with no review until a model writes again.
 
     An answer is taken only where its field asks the same question now. The profile's and the Answer bank's answers
     are not kept: code plans them again, so a fix there reaches the form, unless the student typed over one. A
@@ -230,7 +230,7 @@ class FormMemory:
 
     def __init__(self):
         self._answers: dict[tuple[str, str], Remembered] = {}
-        self.problems: list[str] | None = None  # the last review's problems; None: no fill of it was reviewed yet
+        self.problems: list[str] | None = None  # the last review's problems; None: a model wrote since, or none ran
 
     def _get(self, q: Question) -> Remembered | None:
         return self._answers.get((q.name, one_line(q.label)))
@@ -265,6 +265,7 @@ class FormMemory:
     def rewrote(self, q: Question, text: str, essay: "essays.Essay | None" = None) -> None:
         """Regenerate wrote `q`'s answer again (apply.regenerate), and put it on the page: the next fill types it."""
         self._answers[(q.name, one_line(q.label))] = Remembered(text, essay=essay)
+        self.problems = None  # no review read it
 
     def took(self, q: Question, answer: str | list[str]) -> None:
         """The page shows the AI's answer to `q` as `answer` (a replan's wording): the next fill types it that way."""
@@ -581,7 +582,8 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                             with stuck.stoppable():
                                 planned.answers = replan(claude, questions, answers, readback, planned.accepted,
                                                          posting, planned.text)
-                                planned.wrote_new = True  # a model's new wording: a review reads it
+                                if planned.memory is not None:  # a model's new wording: a review reads it
+                                    planned.memory.problems = None
                         except stuck.Stopped:  # Resume: the answers stay as planned, and his from the page
                             go_on(page)
                         except UsageLimitHit as hit:  # the answers stay as planned
@@ -728,7 +730,6 @@ class _Planned:
                  memory: FormMemory | None = None):
         asking.ONLY_HERE.pop(posting.url, None)
         self.memory = memory  # this form's answers from its earlier fills (FormMemory)
-        self.wrote_new = False  # a model wrote an answer on this fill: a review reads it
         self._on_files, self._shown_files = on_files, None
         self._on_missing = on_missing
         self.posting, self._site, self.profile, self.claude = posting, site, profile, claude
@@ -931,7 +932,8 @@ class _Planned:
             answered = {q: given[q.name] for q in self.questions if q.name in given}  # "the area you picked above"
             if ask or to_draft:
                 stuck.doing(f"Writing answers for {where}")
-                self.wrote_new = True
+                if self.memory is not None:  # what a model writes now no review has read
+                    self.memory.problems = None
             written, drafted = essays.answer(self.claude, posting, ask, to_draft, profile, self.known(), self.text,
                                              answered=answered, sections=self.sections,
                                              mine=self._bank.own_lines()) if ask or to_draft else ([], [])
@@ -1104,9 +1106,9 @@ class _Planned:
                 self.memory.took(q, answer)
 
     def reviewed_before(self) -> list[str] | None:
-        """The form's last Pre-submit review's problems (FormMemory), for a fill that wrote nothing new: shown again
+        """The form's last Pre-submit review's problems (FormMemory), while no model wrote for it since: shown again
         with no review, but for a problem with an answer the student typed over. None: this fill is reviewed."""
-        if self.memory is None or self.memory.problems is None or self.wrote_new:
+        if self.memory is None or self.memory.problems is None:
             return None
         changed = [one_line(q.label) for q in self.questions if q.name in self.lisuls]
         return [p for p in self.memory.problems if not any(label in p for label in changed)]
