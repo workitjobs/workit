@@ -674,7 +674,8 @@ def fill_more(page: Page, site: Site, questions: QuestionSet, answers: Answers, 
     essays, filled once WorkIt wrote them.
     `read_again`: False for an engine whose `readback` can't read the earlier fill's fields as its fill read them
     (Ashby's fill reads its saved form, where an answer whose save failed is blank, and `readback` only the page;
-    Workable's reads an entry's field only as it fills it): what `before` read stands.
+    Workable's reads an entry's field only as it fills it; Eightfold's reads a file by the planned file's name, which
+    `readback` lacks): what `before` read stands.
     `only_given`: the fill gets only the questions it answers, for an engine whose fill changes a field of the
     Question set it isn't given (Workable's blanks each text field that changed since it typed it: a fix the student
     typed while WorkIt wrote)."""

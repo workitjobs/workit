@@ -326,20 +326,22 @@ fields again (`fill_engine.fill_more`), so the Readback is the page
 after the last fill, as one fill's is: the student can type in the tile
 during the wait, and a site's script can change a field. `fill_more`
 never reloads or opens the form again (Workable's and Eightfold's `fill`
-do), and changes no field it isn't given. Two engines need more:
+do), and changes no field it isn't given. Three engines need more:
 
 - **Workable** (`only_given`): its engine blanks each text field of the
   Question set it isn't given whose value changed since it typed it.
   Given the whole set, pass 2 blanked what the student fixed during the
   wait, so its fill gets only the new answers' questions.
-- **Ashby and Workable** (`read_again=False`): pass 1's read stands,
-  since the engine's `readback` can't read those fields as their `fill`
-  does. Ashby's `fill` reads Ashby's saved form, where an answer whose
-  save failed is blank, and its submit sends only what it saved; the
-  engine's `readback` reads only the page, where that answer still
-  shows. Workable's engine reads an entry's field only as it fills it. A
-  change during the wait then reaches the Readback no more than a change
-  after the hold does.
+- **Ashby, Workable and Eightfold** (`read_again=False`): pass 1's read
+  stands, since the engine's `readback` can't read those fields as their
+  `fill` does. Ashby's `fill` reads Ashby's saved form, where an answer
+  whose save failed is blank, and its submit sends only what it saved;
+  the engine's `readback` reads only the page, where that answer still
+  shows. Workable's engine reads an entry's field only as it fills it.
+  Eightfold's reads the résumé back only by the planned file's name, and
+  `readback` has no plan, so the résumé read blank and the form was
+  filled again. A change during the wait then reaches the Readback no
+  more than a change after the hold does.
 
 **A form in steps waits on each step** (Workday and Amazon, Fillers with
 `by_step`). Each step's new questions (MoreQuestions) are planned beside
@@ -383,7 +385,7 @@ field changed after pass 1 on a saved Greenhouse form.
 student changed after pass 1 and keeps pass 1's entries.
 `test_ashby_filler.py` (Chromium): `fill_more` keeps a lost save blank.
 `test_eightfold_filler.py` (in CI): `fill_more` never opens the form
-afresh.
+afresh and keeps pass 1's read of the résumé.
 `test_workday_filler.py` (Chromium): a step asks `stuck.written` once
 the rest of it is filled and before Save and Continue, and saves and
 reads back what it gives; a later change to that essay goes back to

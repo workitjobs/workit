@@ -41,9 +41,9 @@ class Filler(Protocol):
     # Optional: fill_more(page, questions, answers, before) -> Readback, `answers` more into the form `fill` filled on
     # `page`, as it stands (no reload, no fresh form, no field outside `answers` changed), and what those fields and
     # the earlier fill's (`before`, its Readback) show now, read as `fill` reads them, or as `before` read them where
-    # the engine's `readback` can't (fill_engine.fill_more: `only_given` and `read_again`, for Workable and Ashby). A
-    # rehearsal's essays are then written while the rest of the form fills, and filled once they come (KAN-1055);
-    # without it, they're written first.
+    # the engine's `readback` can't (fill_engine.fill_more: `only_given` and `read_again`, for Workable, Ashby and
+    # Eightfold). A rehearsal's essays are then written while the rest of the form fills, and filled once they come
+    # (KAN-1055); without it, they're written first.
     # Optional: by_step = True, a form in steps that asks stuck.written(names) with each step's fields once it filled
     # the rest of the step, before it leaves it, and fills what that gives: a rehearsal's essays are then written while
     # the rest of their step fills (Workday, Amazon, KAN-1055).

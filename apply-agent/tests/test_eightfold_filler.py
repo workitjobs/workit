@@ -31,22 +31,25 @@ def test_a_careers_search_is_no_posting():
     assert Posting("x", "", "", "https://explore.jobs.netflix.net/careers?query=intern").job_system == "other"
 
 
-def test_fill_more_fills_the_form_as_it_stands_never_afresh(monkeypatch):
+def test_fill_more_fills_the_form_as_it_stands_and_keeps_the_first_fills_read(monkeypatch):
     """Fault (KAN-1055: the essays, filled once WorkIt wrote them): fill_more opens the form afresh, as `fill` does,
-    so the first fill is lost."""
+    so the first fill is lost; or it reads the first fill's fields again with the engine's `readback`, which reads the
+    résumé only by the planned file's name and has none, so the résumé reads blank and the form is filled again."""
     class Page:
         url = form_url(NETFLIX)
 
         def goto(self, url):
             raise AssertionError("the form was opened afresh")
 
-    calls = []
-    monkeypatch.setattr(fill_engine, "fill_more", lambda page, site, questions, answers, before, options: (
-        calls.append(site), before | answers)[1])
+    def call(page, function, site, *args):
+        assert (function, site) == ("fill", "eightfold"), f"the engine's {function} was called"
+        return {"why": "Because."}
 
-    readback = EightfoldFiller().fill_more(Page(), [], {"why": "Because."}, {"first": "Test"})
+    monkeypatch.setattr(fill_engine, "call", call)
 
-    assert (calls, readback) == (["eightfold"], {"first": "Test", "why": "Because."})
+    readback = EightfoldFiller().fill_more(Page(), [], {"why": "Because."}, {"resume": "resume.pdf"})
+
+    assert readback == {"resume": "resume.pdf", "why": "Because."}
 
 
 def test_the_form_is_opened_from_the_postings_own_link():
