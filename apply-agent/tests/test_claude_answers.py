@@ -1499,17 +1499,23 @@ def test_an_earlier_forms_model_draft_in_the_answer_bank_is_reviewed_with_the_st
 
 
 def test_a_contact_detail_copied_from_the_profile_goes_to_no_review_and_a_form_of_only_those_costs_no_call():
-    # Fault: the review reads a typed field the profile's contact details or links filled as they are, which only
-    # the read-back check needs (KAN-774); or it is asked about a form with nothing else on it. A pick stays.
+    # Fault: the review reads a typed field the profile's contact details, links or a job's description (Workday's
+    # Role Description) filled as they are, which only the read-back check needs (KAN-774); or it is asked about a
+    # form with nothing else on it. A pick stays.
+    duties = "Built live-feed adapters in C#.\nRan the depot tracker demo."
     profile = ApplicantProfile({"identity": {"email": "Test.Person@Example.com", "phone": "555 0100"},
-                                "links": {"github_url": "https://github.com/test"}}, home.HOME, {})
+                                "links": {"github_url": "https://github.com/test"},
+                                "experience_facts": {"employment_history": [{"employer": "Acme", "description": duties}]}},
+                               home.HOME, {})
     email, github = Question("e", "Email", "text", True), Question("g", "GitHub", "text")
+    role = Question("r", "Work Experience 1: Role Description", "textarea")
     sponsor = Question("s", "Will you need sponsorship?", "select", True, ("Yes", "No"))
-    readback = {"e": "test.person@example.com", "g": "https://github.com/test", "s": "No"}
+    readback = {"e": "test.person@example.com", "g": "https://github.com/test", "s": "No",
+                "r": "Built live-feed adapters in C#. Ran the depot tracker demo."}
     claude = FakeClaude()
 
-    presubmit.review(claude, FIGMA, [email, github, sponsor], readback, copies=presubmit.copied(profile))
-    presubmit.review(claude, FIGMA, [email, github], readback, copies=presubmit.copied(profile))
+    presubmit.review(claude, FIGMA, [email, github, role, sponsor], readback, copies=presubmit.copied(profile))
+    presubmit.review(claude, FIGMA, [email, github, role], readback, copies=presubmit.copied(profile))
 
     [review] = claude.kinds
     assert [row["question"] for row in review["data"]["rows"]] == ["Will you need sponsorship?"]

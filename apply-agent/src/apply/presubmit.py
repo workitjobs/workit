@@ -38,9 +38,10 @@ def review(claude: Claude, posting: Posting, questions: QuestionSet, readback: R
 
 
 def copied(profile) -> frozenset[str]:
-    """Lisul's contact details and links, as the profile's identity and links sections hold them (folded): a typed
-    field that holds one as it is goes to no review (KAN-774), whose tokens count against his Usage cap. The
-    read-back check, which is code, still checks that the field shows it."""
+    """Lisul's contact details and links, as the profile's identity and links sections hold them, and each job's
+    description (Workday's Role Description rows), folded: a typed field that holds one as it is goes to no review
+    (KAN-774), whose tokens count against his Usage cap, and a review with no essay has no bullets to check a job's
+    against. The read-back check, which is code, still checks that the field shows it."""
     found: set[str] = set()
 
     def walk(value) -> None:
@@ -54,6 +55,8 @@ def copied(profile) -> frozenset[str]:
                 walk(inner)
     for section in ("identity", "links"):
         walk(profile.get(section))
+    for job in profile.get("experience_facts.employment_history") or []:
+        walk(job.get("description") if isinstance(job, dict) else None)
     return frozenset(found)
 
 

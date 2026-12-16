@@ -52,8 +52,9 @@ reads: it does not click, type or submit.
   from the Answer bank also gets the Story bank and Stock answers: that
   draft may quote them, and a false flag would take a true answer out of
   the bank (`drop_flagged`). A
-  typed field holding a contact detail or link copied from the profile as
-  it is (`presubmit.copied`) is not sent: the read-back checks it. A field
+  typed field holding a contact detail, a link or a job's description
+  (Workday's Role Description) copied from the profile as it is
+  (`presubmit.copied`) is not sent: the read-back checks it. A field
   with options always is, since a rule picked it. With no row left, there
   is no review call. The review reads no `policies.yaml`,
   so a problem it finds with a pay answer the `compensation` policy gave
