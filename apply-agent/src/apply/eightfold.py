@@ -56,6 +56,11 @@ class EightfoldFiller:
         page.goto(form_url(page.url))
         return fill_engine.fill(page, "eightfold", questions, answers, {"uploadWait": UPLOAD_WAIT})
 
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Readback) -> Readback:
+        """`answers` more into the form `fill` filled, as it stands: never afresh, which would lose that fill
+        (KAN-1055). An answer that brings on more questions is MoreQuestions, as in `fill`."""
+        return fill_engine.fill_more(page, "eightfold", questions, answers, before, {"uploadWait": UPLOAD_WAIT})
+
     def submit(self, page: Page) -> None:
         page.get_by_role("button", name=SUBMIT, exact=False).first.click()
         wait_for_confirmation(page, lambda: confirmed(page))

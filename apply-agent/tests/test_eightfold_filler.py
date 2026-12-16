@@ -7,6 +7,7 @@ import json
 import pytest
 from conftest import FORMS
 
+from apply import fill_engine
 from apply.eightfold import EightfoldFiller, _dom_id, form_url
 from apply.fill_engine import job_names, job_of
 from apply.model import MoreQuestions, Posting
@@ -28,6 +29,24 @@ def test_netflixs_and_lockheeds_careers_sites_are_eightfold(url):
 
 def test_a_careers_search_is_no_posting():
     assert Posting("x", "", "", "https://explore.jobs.netflix.net/careers?query=intern").job_system == "other"
+
+
+def test_fill_more_fills_the_form_as_it_stands_never_afresh(monkeypatch):
+    """Fault (KAN-1055: the essays, filled once WorkIt wrote them): fill_more opens the form afresh, as `fill` does,
+    so the first fill is lost."""
+    class Page:
+        url = form_url(NETFLIX)
+
+        def goto(self, url):
+            raise AssertionError("the form was opened afresh")
+
+    calls = []
+    monkeypatch.setattr(fill_engine, "fill_more", lambda page, site, questions, answers, before, options: (
+        calls.append(site), before | answers)[1])
+
+    readback = EightfoldFiller().fill_more(Page(), [], {"why": "Because."}, {"first": "Test"})
+
+    assert (calls, readback) == (["eightfold"], {"first": "Test", "why": "Because."})
 
 
 def test_the_form_is_opened_from_the_postings_own_link():

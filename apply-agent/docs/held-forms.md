@@ -315,17 +315,18 @@ Work that needs no page can run beside it on a helper thread
 
 **A rehearsal fills the rest of its form while WorkIt writes its
 essays** (KAN-1055, built for one-page forms and Workday). On a Filler
-with `fill_more` (Greenhouse, Lever, Rippling, Workable, Ashby), the
-first plan of a rehearsal (`_Planned.add(later=True)`) starts the essays
-and short questions on a helper and plans the rest at once. The form's
-thread fills the rest (pass 1, "Filling"), waits for the helper
-("Writing answers", `written_now`), and then fills only the new answers
-into the same page (`fill_more`, pass 2), given pass 1's Readback. Pass
-2 reads pass 1's fields again (`fill_engine.fill_more`), so the Readback
-is the page after the last fill, as one fill's is: the student can type
-in the tile during the wait, and a site's script can change a field.
-`fill_more` never reloads or opens the form again (Workable's `fill`
-does), and changes no field it isn't given. Two engines need more:
+with `fill_more` (Greenhouse, Lever, Rippling, Workable, Ashby,
+Eightfold), the first plan of a rehearsal (`_Planned.add(later=True)`)
+starts the essays and short questions on a helper and plans the rest at
+once. The form's thread fills the rest (pass 1, "Filling"), waits for
+the helper ("Writing answers", `written_now`), and then fills only the
+new answers into the same page (`fill_more`, pass 2), given pass 1's
+Readback. Pass 2 reads pass 1's fields again (`fill_engine.fill_more`),
+so the Readback is the page after the last fill, as one fill's is: the
+student can type in the tile during the wait, and a site's script can
+change a field. `fill_more` never reloads or opens the form again
+(Workable's and Eightfold's `fill` do), and changes no field it isn't
+given. Two engines need more:
 
 - **Workable** (`only_given`): its engine blanks each text field of the
   Question set it isn't given whose value changed since it typed it.
@@ -353,10 +354,9 @@ refuses the step when the essay is required, and going back to a saved
 step costs a reload. The time saved is the fill of each step's other
 fields. Answers still being written when the fill ends are for questions
 no step showed: they are planned, with no field to fill. A run, and a
-Filler with neither `fill_more` nor `by_step` (Amazon, Eightfold, the
-generic Filler), still write first and fill once. The generic Filler's
-Next is a click path: `by_step` there needs the adversarial review
-(KAN-666).
+Filler with neither `fill_more` nor `by_step` (Amazon, the generic
+Filler), still write first and fill once. The generic Filler's Next is a
+click path: `by_step` there needs the adversarial review (KAN-666).
 
 - Resume during the wait leaves those questions to Lisul, as Resume
   during the writing always did.
@@ -382,6 +382,8 @@ field changed after pass 1 on a saved Greenhouse form.
 `test_workable_filler.py` (Chromium): `fill_more` leaves a field the
 student changed after pass 1 and keeps pass 1's entries.
 `test_ashby_filler.py` (Chromium): `fill_more` keeps a lost save blank.
+`test_eightfold_filler.py` (in CI): `fill_more` never opens the form
+afresh.
 `test_workday_filler.py` (Chromium): a step asks `stuck.written` once
 the rest of it is filled and before Save and Continue, and saves and
 reads back what it gives; a later change to that essay goes back to
