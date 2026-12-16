@@ -571,13 +571,24 @@ def rehearse(
         # What the held form shows on each press of a button on it, for what it sent (apply.sent_capture, W11).
         captured = sent_capture.Capture()
         handed = {}  # what the held form showed as Apply handed it over, by field name: a change since is the student's
+        handed_document = [None]  # which document of the page that was: a blank in another one is no clear of theirs
+
+        def document_of(page) -> float | None:
+            """The page's document, by the time it began: a reload, or any new document, begins anew. None when it
+            can't be read."""
+            try:
+                return page.evaluate("() => performance.timeOrigin")
+            except Exception:
+                return None
 
         def as_handed() -> None:
             """Read the form as Apply hands it to the student, before they can touch it."""
             handed.clear()
+            handed_document[0] = None
             if (page := site.page) is not None:
                 captured.watch(page, list(done.questions))
                 handed.update(captured.read(page))
+                handed_document[0] = document_of(page)
 
         def remember_typed() -> None:
             """At Fill again and at Resume: what the student typed on the held form goes in its memory, for each
@@ -586,7 +597,9 @@ def rehearse(
             if done is None or (page := site.page) is None:
                 return
             readback = done.saved.filled.readback if done.saved else {}
-            memory.typed(list(done.questions), captured.values | captured.read(page), handed, readback)
+            document = document_of(page)
+            memory.typed(list(done.questions), captured.values | captured.read(page), handed, readback,
+                         same_document=document is not None and document == handed_document[0])
         # What Claude changed on the page is never Lisul's answer (KAN-693): the Watch starts again from it.
         asker = _Ask(lambda: done, adapters, profile, n, out, acted=watching.clear)
 

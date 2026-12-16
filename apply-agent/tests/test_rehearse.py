@@ -1224,6 +1224,7 @@ def test_fill_again_types_what_the_first_fill_wrote_and_what_the_student_typed_o
     # Fault: each fill of a form gets a memory of its own, or none (rehearsal._one's worker.FormMemory), so Fill
     # again writes the form's essays again, against the student's daily Usage cap (KAN-774). Or what the student
     # typed on the held page is lost, or read as Apply's: the form was read after they typed, not as handed over.
+    # Or a field they cleared there is filled again, though the page is the document Apply handed over.
     from test_regenerate import EARLIER, LATER
 
     filler = Typed(LeverFiller())
@@ -1237,6 +1238,7 @@ def test_fill_again_types_what_the_first_fill_wrote_and_what_the_student_typed_o
         handed.append(page)
         if len(handed) == 1:
             page.locator("textarea[name='cards[90697961-9f2c-498f-8738-0b02379d3dba][field0]']").fill(mine)
+            page.locator("input[name='urls[LinkedIn]']").fill("")
             page.get_by_role("button", name="Fill again").click()
     monkeypatch.setattr(rehearsal, "lift", lift)
     claude = FakeClaude(essays={mission: [EARLIER, LATER]})  # a second write would give LATER
@@ -1250,6 +1252,7 @@ def test_fill_again_types_what_the_first_fill_wrote_and_what_the_student_typed_o
     assert {typed[mission] for typed in filler.typed} == {EARLIER}  # each fill typed what the first one wrote
     [last] = [answer for label, answer in filler.typed[-1].items() if label.startswith(hmi)]
     assert last == mine
+    assert filler.typed[0]["LinkedIn URL"] and not filler.typed[-1].get("LinkedIn URL")  # cleared: stays clear
 
 
 class PausesFirst(Typed):
@@ -1303,6 +1306,47 @@ def test_fill_again_types_what_the_student_typed_on_a_paused_page_before_resume(
     assert board.pressed and sum("ready to submit" in line for line in lines) == 2  # after Resume, after Fill again
     # The fill after Resume, and Fill again's, each type theirs: the memory's student answers go in on each pass.
     assert {a for typed in filler.typed for label, a in typed.items() if label.startswith(hmi)} == {mine}
+
+
+def test_fill_again_after_the_held_page_loaded_anew_types_the_ai_answers_and_no_blanks(monkeypatch, tmp_path):
+    # Fault: a blank on the held page in a document loaded since the hand-over (the student reloaded it, or the
+    # site loaded it anew and kept one field, the email) is taken as an answer the student cleared, and every
+    # Fill again types blanks (rehearsal.document_of, FormMemory.typed's `same_document`).
+    from test_regenerate import EARLIER, LATER
+
+    filler = Typed(LeverFiller())
+    monkeypatch.setitem(FILLERS, "lever", filler)
+    mission = "What about our mission excites you?"
+
+    class Lisul(RecordingBoard):
+        loaded, asked = False, False
+
+        def fill_again_asked(self, worker):
+            if self.loaded and not self.asked:
+                self.asked = True
+                return True
+            return False
+
+    board, real, handed = Lisul(), rehearsal.lift, []
+
+    def lift(page, **heard):  # the first held page loads anew, and the site fills in their email again
+        real(page, **heard)
+        handed.append(page)
+        if len(handed) == 1:
+            email = page.locator("input[name=email]").input_value()
+            page.goto(page.url)
+            page.locator("input[name=email]").fill(email)
+            board.loaded = True
+    monkeypatch.setattr(rehearsal, "lift", lift)
+    claude = FakeClaude(essays={mission: [EARLIER, LATER]})
+
+    with FakeLeverServer(HERMEUS_FORM) as fake:
+        lines = hold_until(fake, ApplicantProfile.load(profile_with(tmp_path)),
+                           lambda lines: sum("ready to submit" in line for line in lines) == 2, url=HERMEUS_URL,
+                           with_adapters={"claude": claude, "board": board})
+
+    assert board.asked and sum("ready to submit" in line for line in lines) == 2
+    assert filler.typed[-1].get(mission) == EARLIER
 
 
 def test_fill_again_from_the_window_fills_its_form_once_more_with_no_click_on_the_page(monkeypatch, tmp_path):

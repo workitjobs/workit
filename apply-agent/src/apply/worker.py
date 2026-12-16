@@ -284,19 +284,22 @@ class FormMemory:
             self._answers[(q.name, one_line(q.label))] = Remembered(answer, theirs=True)
 
     def typed(self, questions: list[Question], now: dict[str, object], before: dict[str, object],
-              readback: dict[str, object]) -> None:
+              readback: dict[str, object], same_document: bool = False) -> None:
         """Keep what the student typed on the held form: each of `questions` whose field's value `now` differs
         from what the page showed as Apply handed it over (`before`), else from what the fill read back. A field
         whose earlier value is unknown (a step the fill never reached, a fill that failed first) is never theirs:
         the page may show what the job site kept, and typing it again would only repeat it. Nor is the AI's own
         answer, which Regenerate put on the page after the hand-over (KAN-693). A blank is theirs only where they
-        cleared an answer the page showed as Apply handed it over, on a form that still shows another such answer:
-        a page the site reset, or the student reloaded, reads blank everywhere, and no fill would fill it again."""
+        cleared an answer the page showed as Apply handed it over, in the page's document Apply handed over
+        (`same_document`), on a form that still shows another such answer. A page the student reloaded, or the
+        site loaded anew, reads blank where it kept nothing, though it may keep a field or two (a default, an
+        email from the account); one the site reset in place reads blank everywhere. Blanks kept from either
+        would leave the form empty on every Fill again."""
         shown = any(then not in (None, "", []) and now.get(name) == then for name, then in before.items())
         for q in questions:
             value = _picks(q, now.get(q.name))
             blank = value in ("", [])
-            if value is None or blank and not shown:
+            if value is None or blank and not (same_document and shown):
                 continue
             if (kept := self._get(q)) and not kept.theirs and shows(value, kept.answer):
                 continue
