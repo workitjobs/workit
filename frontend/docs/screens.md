@@ -636,12 +636,12 @@ Auto Apply button gets, so it costs no fetch of its own. A job posting
 already queued or applied stays as it is, and a toast says where it is.
 Saving never queues a job: Start Auto Apply's batches skip saved jobs, and
 only the job's own Auto Apply button queues one. The
-card's own row has Not Interested, Save, Ask
-Scout, Auto Apply, Tailor My Resume and Apply Now, on one row once the card's body
-is 576px (`@xl`). Below that (KAN-569) Apply Now has a row of its own across the
-card, under the icon buttons, Auto Apply and Tailor, which grow to fill their row
-and wrap whole: as one row the six fell into ragged rows with Apply Now alone, and
-one row needs about 540px. Tailor My Resume is the
+Cards view card has the header's buttons in the header's order
+(2026-12-16): the way to apply (the Auto Apply split button, or Apply Now)
+then Tailor My Resume, under the title, with Save and "⋯" at the card's top
+right. Under 448px of card (`@max-md`) the apply button takes a row across
+the card and Tailor one under it; until 2026-12-16 the card's buttons sat
+at its foot with Tailor first. Tailor My Resume is the
 page's button on the card too (KAN-241): it opens `/jobs/[jobId]/tailor`
 and reads "Tailored Resume" once the student has one for that job
 posting. /jobs and /search read the built resumes once beside the first
@@ -782,26 +782,31 @@ more", with all of them on the job posting's page. The tidying never
 guesses: a city with no state, or one abroad, prints as written, and a
 remote place keeps its country. No city is filtered on, as the team decided
 (2026-10-09): the label is display text only.
-A live card still has the full shape of a fixture card: its facts are two
-fixed rows of three (location, job type, salary; then work style, level,
-and start or years), each value in ink beside a grey glyph, so each fact sits in the same column on every card
-(KAN-157). Every `job_postings` fact the posting does not state (the scraper
-fills job type, salary and years when it does, plus job type Full-Time for a
-silent new-grad role, a measured rule in `scraper/CLAUDE.md`) is passed as `NOT_LISTED`
-from `components/job-posting-card.tsx` and leaves its slot empty; a screen
-reader still hears "Salary not listed". The slots used to print that in
-italic, and over half the feed's cards had at least one. Under 448px of card
-body the empty slots close up instead. The title is one line, trailing off
-with an ellipsis (a wrapped title made its card taller than the rest), two on
-a phone's card, where no card stands beside it (one cut every title to
-"Software Engine…", 2026-11-10), and a fact stops at its column's edge.
+A live card is laid out as the job's header card (2026-12-16, the header
+notes above): who is hiring, the title, the buttons, then the header's six
+named facts (`JobFacts`) in two fixed rows of three, Location, Job Type,
+Salary; then Workplace, Level, and Start Date or Experience, so each fact
+sits in the same column on every card (KAN-157). Every `job_postings` fact
+the posting does not state (the scraper fills job type, salary and years
+when it does, plus job type Full-Time for a silent new-grad role, a measured
+rule in `scraper/CLAUDE.md`) is passed as `NOT_LISTED` from
+`components/job-posting-card.tsx` and draws the header's faint dash under
+its name (`Missing`); a screen reader hears "Not listed". The slots printed
+"Not listed" in italic once, and over half the feed's cards had at least
+one; then they were empty, which read as a gap until the facts had names.
+Under 448px of facts they take two columns. The title is one line, trailing
+off with an ellipsis (a wrapped title made its card taller than the rest),
+two on a phone's card, where no card stands beside it (one cut every title
+to "Software Engine…", 2026-11-10), and each fact is one line, cut at its
+column's edge (`JobFacts oneLine`), so every card in the list is one height.
 Below 576px of card the match tile is a row, the 48px ring beside the tier
 and the reasons: the 88px ring stacked over them made a phone's card about
-650px tall. A title is whole on hover; a fact
-isn't, on a card that opens its job posting's page, since the card's click
-layer sits over the facts (the job posting's page shows every fact whole). An internship shows when it
-starts in place of years (the card's `startTerm` fact: "Start in Summer
-2027"). **An internship's job type is "Internship" and its level
+650px tall. A title is whole on hover; a fact isn't, on a card that opens
+its job posting's page, since the card's click layer sits over the facts
+(the job posting's page shows every fact whole). An internship shows when it
+starts in place of years: "Summer 2027" under Start Date, and any other role
+"2+ years" under Experience (`startTerm`, `formatMinYears`; they read "Start
+in Summer 2027" and "2+ yrs exp" beside a bare glyph until 2026-12-16). **An internship's job type is "Internship" and its level
 "Student"**, whatever hours its posting states, as Jobright shows it (decided
 2026-10-10: "Full-Time Internship" beside "Part-Time Internship" read as two
 kinds of internship). Since KAN-233 the data says so too: `job_type` holds

@@ -11,8 +11,24 @@ import {
 import { PlacesValue } from "@/components/places-value";
 import { FACT_LABEL, FACT_VALUE } from "@/components/ui/fact";
 import { Missing } from "@/components/ui/missing";
+import { cn } from "@/lib/cn";
 
 import type { JobPosting } from "./data";
+
+/** The six facts `JobFacts` reads: a job's header passes its whole posting,
+ *  a job card these alone (`JobPostingCard`). An empty string is a fact the
+ *  posting does not state. */
+export type JobFactsData = Pick<
+  JobPosting,
+  | "locationCity"
+  | "places"
+  | "jobType"
+  | "salary"
+  | "workStyle"
+  | "level"
+  | "starts"
+  | "startsLabel"
+>;
 
 /**
  * The facts under the header's title: each one's name, small and grey, over
@@ -25,7 +41,7 @@ import type { JobPosting } from "./data";
  * Under 448px of card it is two columns.
  *
  * NAMED, WITH THE CARD'S GLYPHS (2026-12-15). They were a glyph and a
- * value, the feed card's: "Student", "0+ yrs exp" and "Start in Summer
+ * value, as the feed card's were until 2026-12-16: "Student", "0+ yrs exp" and "Start in Summer
  * 2027" each needed its glyph decoded, and an unstated fact was an empty
  * slot that read as a gap in the layout. Named, a value can be bare
  * ("Summer 2027" under Start Date), and a dash under "Salary" says the
@@ -40,29 +56,47 @@ import type { JobPosting } from "./data";
  * The columns are equal, so the names line up as a table's headings do.
  * A long value wraps rather than losing its tail: a touch screen has no
  * hover to show the rest.
+ *
+ * The Jobs page's cards draw them too (`JobPostingCard`, 2026-12-16), so a
+ * card and the job it opens name each fact the same way, with `oneLine`:
+ * there each value is one line, cut short, so every card in the list is
+ * one height and a stack of them scans as a table. Wrapped, "Huntington
+ * Beach, CA +1 more" made its card 24px taller than the ones round it. A
+ * cut value shows no hover text: the card's click layer sits over the
+ * facts, so the job's own page is where a fact reads whole.
  */
-export function JobFacts({ posting }: { posting: JobPosting }) {
+export function JobFacts({
+  posting,
+  oneLine = false,
+}: {
+  posting: JobFactsData;
+  /** Each value on one line, cut short (a list's cards). */
+  oneLine?: boolean;
+}) {
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 @md:grid-cols-3">
-      <JobFact Icon={PinIcon} label="Location" value={posting.locationCity}>
+      <JobFact Icon={PinIcon} label="Location" value={posting.locationCity} oneLine={oneLine}>
         {(posting.places?.length ?? 0) > 1 && (
           // The first place, then "+N more", which opens every place: the
           // hover title only said "Novi, MI +1 more" again (2026-11-10).
-          <PlacesValue places={posting.places ?? []} wrap />
+          // On one line the first place is cut short and "+N more" never is.
+          <PlacesValue places={posting.places ?? []} wrap={!oneLine} />
         )}
       </JobFact>
-      <JobFact Icon={JobTypeIcon} label="Job Type" value={posting.jobType} />
-      <JobFact Icon={CoinIcon} label="Salary" value={posting.salary} />
+      <JobFact Icon={JobTypeIcon} label="Job Type" value={posting.jobType} oneLine={oneLine} />
+      <JobFact Icon={CoinIcon} label="Salary" value={posting.salary} oneLine={oneLine} />
       <JobFact
         Icon={workStyleIcon(posting.workStyle)}
         label="Workplace"
         value={posting.workStyle}
+        oneLine={oneLine}
       />
-      <JobFact Icon={LevelIcon} label="Level" value={posting.level} />
+      <JobFact Icon={LevelIcon} label="Level" value={posting.level} oneLine={oneLine} />
       <JobFact
         Icon={CalendarIcon}
         label={posting.startsLabel ?? "Start Date"}
         value={posting.starts}
+        oneLine={oneLine}
       />
     </dl>
   );
@@ -75,11 +109,13 @@ function JobFact({
   Icon,
   label,
   value,
+  oneLine,
   children,
 }: {
   Icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   label: string;
   value: string;
+  oneLine: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -88,7 +124,8 @@ function JobFact({
         <Icon aria-hidden className="size-3.5 shrink-0" />
         {label}
       </dt>
-      <dd className={`${FACT_VALUE} break-words`}>
+      {/* A place list cuts its own first place short. */}
+      <dd className={cn(FACT_VALUE, !oneLine ? "break-words" : !children && "truncate")}>
         {children || (value ? value : <Missing word="Not listed" />)}
       </dd>
     </div>

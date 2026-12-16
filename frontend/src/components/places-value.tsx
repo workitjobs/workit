@@ -13,8 +13,8 @@ import { cn } from "@/lib/cn";
  * The first place truncates and "+N more" never does, so the way to the
  * rest always shows. The trigger sits above a card's click layer
  * (`relative z-2`, components/job-posting-card.tsx), so a press on it opens
- * the list, not the job. Used by the job cards' facts (`JobFactGrid`) and a
- * job's own page (job-detail/job-facts.tsx).
+ * the list, not the job. Used by the facts of a job's own page and of the
+ * Jobs page's cards (job-detail/job-facts.tsx).
  */
 export function PlacesValue({ places, wrap = false }: { places: string[]; wrap?: boolean }) {
   const [first, ...rest] = places;

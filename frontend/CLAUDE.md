@@ -3592,15 +3592,32 @@ selling line that says what the product does** and "See how", a
   user wanted them fixed at the top, where they were. The switch, its
   cookie and the `new-look` variant are gone.
 - **The Cards view is 1008px wide at most** (`max-w-feed`, 2026-11-09): a
-  944px card at every window from there, its match rail 240px (sized to
-  its short labels; 288px left the tile mostly empty) beside a 704px body
-  whose actions and note fit one row. In the 1440px dashboard column a
-  card reached 1376px and its facts sat about 1,000px apart. **A card's
-  height is its body's, never its rail's**: each reason is a short label
-  from the API (`text`, its sentence in `detail`, the tooltip; matching's
-  CLAUDE.md), cut at two lines in case, and the body is a column whose
-  action row sits on its foot (`mt-auto`,
-  `components/job-posting-card.tsx`). **The card follows four rules**, taken
+  944px card at every window from there, its match tile 240px (sized to
+  its short labels; 288px left the tile mostly empty) beside a 640px
+  body. In the 1440px dashboard column a card reached 1376px and its
+  facts sat about 1,000px apart. **A Cards view card is the job's own
+  header card** (`components/job-posting-card.tsx`, 2026-12-16): the
+  40px logo, the company at 16px with the posting's age as quiet text
+  after it, Save and "⋯" at the top right, the title, the buttons with
+  the way to apply first and Tailor second, then the header's six named
+  facts under a rule (`JobFacts`), with the match tile beside all of
+  them (`MatchRail` with `p-0`, as in the header). At 944px the logo,
+  the buttons, the facts and the tile stand at the header's places, and
+  the card is 4px shorter: its title is `text-title`, since a list of
+  `text-heading` titles would be a page of h1s. Before, the card had a
+  look of its own (an 80px logo tile, a green age badge, bare values
+  beside glyphs, the buttons at its foot), so a student who opened a job
+  met a second layout for the same facts. **Every card in a list is one
+  height** (295px at 944px): each fact is one line, cut short
+  (`JobFacts oneLine`), and "+N more" is never cut. Wrapped, "Huntington
+  Beach, CA +1 more" made its card 24px taller than its neighbours. A cut
+  fact shows no hover text, since the click layer sits over the facts;
+  the job's own page shows it whole. Below a 768px window the buttons
+  wrap and heights vary a little, as the header's do. **A card's height
+  is its body's, never its rail's**: each reason is a short label from
+  the API (`text`, its sentence in `detail`, the tooltip; matching's
+  CLAUDE.md), cut at two lines in case, and the tile stretches to the
+  body. **The card follows four rules**, taken
   from Jobright's card without its look (2026-11-09): one main fact per
   area (the score is an 88px ring over its tier on an inset `bg-well` tile,
   not a 64px ring behind a rule; the ring, the tier in 14px ink and the
@@ -3634,12 +3651,11 @@ selling line that says what the product does** and "See how", a
   drawn with the menu's own rows as Up Next's ⋯ is (KAN-818);
   Report This Job Posting waits on a table to keep reports in, and Hide
   This Job on Not Interested being stored. Not taken: a dark
-  tile, capitals, a green action. The six facts are `size="md"` on this
-  card (`JobFactGrid`, `ui/fact.tsx`): 14px ink values beside 16px
-  ink-muted glyphs, since at 12px with grey glyphs they read as fine print
-  under the title; compact cards keep the small size. At 208px the rail's reasons ran to
-  four lines, the rail stood taller than the body, and the spare room fell
-  under the buttons. A right column of the Auto Apply queue beside the
+  tile, capitals, a green action. Compact cards keep `ui/fact.tsx`'s
+  small glyph and value facts; the Cards view's `size="md"` ones
+  (`JobFactGrid`) went with the header's look. At 208px the rail's
+  reasons ran to four lines, the rail stood taller than the body, and the
+  spare room fell under the buttons. A right column of the Auto Apply queue beside the
   cards was tried the same day and taken out: it took no width from a card
   on a wide window and squeezed one to two button rows on a 1280px one,
   and the split view had no room for it. The queue's status is the count on

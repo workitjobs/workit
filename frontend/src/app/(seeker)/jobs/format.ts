@@ -228,9 +228,11 @@ export function formatSalary(
   return `${range}/${period}`;
 }
 
-/** "2+ yrs exp", as the composer's preview prints it. */
+/** "2+ years", under a card's Experience (components/job-posting-card.tsx).
+ *  It was "2+ yrs exp" until 2026-12-16, when the card's facts had no names
+ *  and the phrase had to say what it was. */
 export function formatMinYears(years: number) {
-  return `${years}+ yrs exp`;
+  return `${years}+ years`;
 }
 
 export function formatPosted(uploadedAt: string) {
