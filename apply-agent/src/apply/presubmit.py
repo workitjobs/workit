@@ -13,28 +13,59 @@ MAX_OPTIONS_SHOWN = 30  # a long list (every school) only costs tokens
 
 def review(claude: Claude, posting: Posting, questions: QuestionSet, readback: Readback, sources: str = "",
            posting_text: str = "", own: set[str] | frozenset[str] = frozenset(),
-           self_ids: frozenset[str] = frozenset()) -> list[str]:
+           self_ids: frozenset[str] = frozenset(), copies: frozenset[str] = frozenset(),
+           essays: bool = True) -> list[str]:
     """Claude's review of the filled form: the problems it found, one line each.
     The fixes its answer also gives are never filled: the review runs once, and
     what it finds is the student's (KAN-774). `sources` is
-    what essays may draw on (essays.sources, with the Company material), given
-    when the form has essays; `posting_text` is the Posting's own text
-    (apply.description), always given; `own` names the questions answered in
-    Lisul's own words (his Answer bank answers). Secrets never leave Apply, nor does an answer that is exactly
+    what essays may draw on (essays.sources, with the Company material) when
+    the form has `essays`, else the profile alone (essays.profile_sources);
+    `posting_text` is the Posting's own text (apply.description), always
+    given, which a form with no essay reads only for its pay (description.head);
+    `own` names the questions answered in Lisul's own words (his Answer bank
+    answers). A typed field that holds one of `copies` (copied: his contact
+    details and links) is never sent, and with no row left there is no call.
+    Secrets never leave Apply, nor does an answer that is exactly
     one of his self-ID answers (`self_ids`: private.self_id, D8), and his private details go as placeholders
     (apply.private). The read-back check, which is code, still checks every field the engine typed."""
-    rows = _rows(questions, readback, own, self_ids)
+    rows = _rows(questions, readback, own, self_ids, copies)
     if not rows:
         return []
+    shown = description.block(posting, posting_text) if essays else description.head(posting, posting_text)
     # WorkIt's presubmit.review kind (D5, KAN-723): its prompt is on the server.
-    given = claude.ask_kind("presubmit.review", {"sources": sources, "posting": description.block(posting, posting_text),
-                                                 "rows": rows})
+    given = claude.ask_kind("presubmit.review", {"sources": sources, "posting": shown, "rows": rows})
     return [str(problem).strip() for problem in given.get("problems") or [] if str(problem).strip()]
 
 
+def copied(profile) -> frozenset[str]:
+    """Lisul's contact details and links, as the profile's identity and links sections hold them (folded): a typed
+    field that holds one as it is goes to no review (KAN-774), whose tokens count against his Usage cap. The
+    read-back check, which is code, still checks that the field shows it."""
+    found: set[str] = set()
+
+    def walk(value) -> None:
+        if isinstance(value, str) and len(value.strip()) > 2:
+            found.add(_folded(value))
+        elif isinstance(value, dict):
+            for inner in value.values():
+                walk(inner)
+        elif isinstance(value, list):
+            for inner in value:
+                walk(inner)
+    for section in ("identity", "links"):
+        walk(profile.get(section))
+    return frozenset(found)
+
+
+def _folded(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
 def _rows(questions: QuestionSet, readback: Readback, own: set[str] | frozenset[str],
-          self_ids: frozenset[str]) -> list[dict]:
-    """Each answered field as the review reads it: never a secret's answer, nor one that is a self-ID answer."""
+          self_ids: frozenset[str], copies: frozenset[str] = frozenset()) -> list[dict]:
+    """Each answered field as the review reads it: never a secret's answer, nor one that is a self-ID answer, nor a
+    typed one that is one of `copies` (copied). A field with options is always read: a rule picked it."""
+    copy = lambda q: not q.options and isinstance(answer := readback.get(q.name), str) and _folded(answer) in copies
     return [
         # Labelled, so a multi-select's ticked boxes never read as its options (Palantir, live).
         {"question": one_line(q.label),
@@ -45,6 +76,7 @@ def _rows(questions: QuestionSet, readback: Readback, own: set[str] | frozenset[
          **({"options": list(q.options)} if q.options and len(q.options) <= MAX_OPTIONS_SHOWN else {}),
          **({"his_own_answer": True} if q.name in own else {})}
         for q in questions if readback.get(q.name) not in (None, "", []) and not private.is_self_id(readback[q.name], self_ids)
+        and not copy(q)
     ]
 
 

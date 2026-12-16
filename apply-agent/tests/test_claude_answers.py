@@ -30,6 +30,7 @@ from apply import (
     asking,
     essays,
     home,
+    presubmit,
     probe,
     regenerate,
     sameness,
@@ -391,13 +392,15 @@ def test_the_drafts_only_call_gets_the_postings_description(monkeypatch):
     assert f"<description>\n{PORTAL}\n</description>" in call["prompt"]
 
 
-def test_the_pre_submit_review_gets_the_postings_description_on_a_form_claude_wrote_nothing_for(monkeypatch):
+def test_the_pre_submit_review_of_a_form_with_no_essay_reads_the_postings_role_and_not_its_description(monkeypatch):
+    # Fault: a form with no essay sends the review the posting's whole description, which no short answer needs
+    # (KAN-774). Its company and role still go.
     claude = FakeClaude()
 
     run(monkeypatch, ResearchForm("Anduril"), claude, site=Browser({POSTING_PAGE: f"<p>{PORTAL}</p>"}))
 
     [review] = [k for k in claude.kinds if k["kind"] == "presubmit.review"]
-    assert f"<description>\n{PORTAL}\n</description>" in review["prompt"]
+    assert PORTAL not in review["prompt"] and '"role": "Software Engineer Intern"' in review["prompt"]
 
 
 def test_an_essay_claude_leaves_blank_is_held_and_never_submitted_blank(monkeypatch):
@@ -1465,13 +1468,33 @@ def test_an_essays_question_answered_in_a_rehearsals_window_is_kept_for_that_for
     assert PICKED not in home.STORY_BANK.read_text()
 
 
-def test_the_pre_submit_review_checks_drafted_answers_against_the_profile(monkeypatch):
+def test_the_pre_submit_review_checks_drafted_answers_against_the_profile_alone(monkeypatch):
+    # Fault: a one-off draft on a form with no essay makes the review read the Story bank and Stock answers, which
+    # the draft never read (KAN-774: 5,100 tokens on the measured form).
     claude = FakeClaude(drafts={HOUSING: "Yes"})
 
     run(monkeypatch, ResearchForm("MetOx International"), claude)
 
     [review] = [k for k in claude.kinds if k["kind"] == "presubmit.review"]
     assert "<profile>" in review["prompt"] and "authorized_to_work_us" in review["prompt"]
+    assert "<story_bank>" not in review["prompt"] and "<stock_answers>" not in review["prompt"]
+
+
+def test_a_contact_detail_copied_from_the_profile_goes_to_no_review_and_a_form_of_only_those_costs_no_call():
+    # Fault: the review reads a typed field the profile's contact details or links filled as they are, which only
+    # the read-back check needs (KAN-774); or it is asked about a form with nothing else on it. A pick stays.
+    profile = ApplicantProfile({"identity": {"email": "Test.Person@Example.com", "phone": "555 0100"},
+                                "links": {"github_url": "https://github.com/test"}}, home.HOME, {})
+    email, github = Question("e", "Email", "text", True), Question("g", "GitHub", "text")
+    sponsor = Question("s", "Will you need sponsorship?", "select", True, ("Yes", "No"))
+    readback = {"e": "test.person@example.com", "g": "https://github.com/test", "s": "No"}
+    claude = FakeClaude()
+
+    presubmit.review(claude, FIGMA, [email, github, sponsor], readback, copies=presubmit.copied(profile))
+    presubmit.review(claude, FIGMA, [email, github], readback, copies=presubmit.copied(profile))
+
+    [review] = claude.kinds
+    assert [row["question"] for row in review["data"]["rows"]] == ["Will you need sponsorship?"]
 
 
 def test_the_pre_submit_review_gets_the_profile_on_a_form_with_no_drafted_answer(monkeypatch):

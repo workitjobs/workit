@@ -43,7 +43,15 @@ reads: it does not click, type or submit.
   the Pre-submit review call (`presubmit.SYSTEM`: contradictions, wrong
   answers); its findings join the flags. Its `<profile>` block holds
   the facts as the plan read them, the Tracker's past applications too
-  (`docs/fill-engine.md`, KAN-753). The review reads no `policies.yaml`,
+  (`docs/fill-engine.md`, KAN-753). **It reads only what the form's answers
+  came from** (KAN-774): the Story bank, Stock answers, Company material
+  and the posting's description only when the form has an essay; else
+  the profile (`essays.profile_sources`), which every one-off draft came
+  from, and the posting's company, role and pay (`description.head`). A
+  typed field holding a contact detail or link copied from the profile as
+  it is (`presubmit.copied`) is not sent: the read-back checks it. A field
+  with options always is, since a rule picked it. With no row left, there
+  is no review call. The review reads no `policies.yaml`,
   so a problem it finds with a pay answer the `compensation` policy gave
   (its `expectation`, the Posting's range, or `fallback_hourly` when the
   Posting names no pay) is dropped (`presubmit.backed_by_policies`):

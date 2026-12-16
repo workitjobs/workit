@@ -73,7 +73,7 @@ from apply.model import (
     job_title,
     one_line,
 )
-from apply.presubmit import backed_by_policies, replan, review
+from apply.presubmit import backed_by_policies, copied, replan, review
 from apply.profile import ApplicantProfile
 from apply.records import SECRET, Filled
 from apply.send_click import ATTEST
@@ -619,12 +619,12 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                     holds.insert(0, "Pre-submit check failed. " + "; ".join(problems))
                 else:
                     # Every answer is checked against his profile: a fact a rule answered from it (Sinhala,
-                    # spoken: "Other" on Point72's list) is no fact "no source" holds.
-                    drafted = bool(planned.drafted or planned.unbanked or planned.banked)
-                    # His facts as the plan read them: a past application the Tracker holds is no wrong Yes (KAN-753).
+                    # spoken: "Other" on Point72's list) is no fact "no source" holds. His facts as the plan read
+                    # them: a past application the Tracker holds is no wrong Yes (KAN-753). With no essay, the
+                    # profile alone, which every one-off draft came from (KAN-774).
                     sources = essays.sources(profile, planned.known(), facts=True,
                                               types=[e.plan.type for e in planned.written if e.plan], posting=posting) \
-                        if planned.written or drafted else essays.profile_block(profile, posting)
+                        if planned.written else essays.profile_sources(profile, posting)
                     # Fill again with nothing new written: the last review's problems again, with no review (KAN-774).
                     if (before := planned.reviewed_before()) is not None:
                         found = before
@@ -632,7 +632,8 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                         reviewer = as_applicant(claude, profile)  # its reasons say the applicant's own pronouns
                         try:
                             found = review(reviewer, posting, questions, readback, sources, planned.text,
-                                           planned.own(), private.self_id(profile))
+                                           planned.own(), private.self_id(profile), copied(profile),
+                                           bool(planned.written))
                         except UsageLimitHit as hit:  # filled and not reviewed
                             planned.without_ai(hit)
                         found = backed_by_policies(found, questions, readback, profile, planned.text)
