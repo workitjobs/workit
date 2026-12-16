@@ -210,6 +210,31 @@ the text by typing does not leave: the field's cross is told apart by its
 input event having no inputType (search/query-field.tsx), so backspacing to
 type a new search stays on the results.
 
+**Recently Viewed opens under the empty search field** (KAN-1070,
+2026-12-15): a click or focus in the field, while it is empty, opens a list
+of the last five jobs the student opened, newest first, each a 32px logo
+over two lines, the title, then "Company · 2h ago" (search/recent-jobs.tsx).
+The list is the field's combobox, as SuggestField's is: focus stays in the
+field, Up and Down pick a job, Enter opens it (with none picked, Enter
+searches as before), Escape, typing or a click away closes it, and a click
+on a row opens the job. The field lets go of focus as the job opens, or the
+arrow keys and Space moved its caret and not the job's page. The list is
+the field's width, as every dropdown in the app is: a wider one ran 64px
+past the field over the Role filter and shared no edge with anything. With
+no recent jobs nothing opens. **Only a job the student chose counts**: a
+job's own address records it (jobs/[jobId]/remember-viewed.tsx), never the
+list's first job, which the split view opens by itself, and the job open
+beside the field is left out of the list. The jobs are kept in this browser
+(localStorage, jobs/recently-viewed.ts) with no request to the API, so
+another browser starts empty. **Two lines, not one** (the user's pick of
+two looks shown in the page): many jobs share a title ("Software Engineering
+Intern" at two companies), so the company and the logo tell rows apart; on
+one line a phone cut most titles and two rows read the same. The line under
+the title has no "Viewed": the heading says it. It replaced the Search
+toolkit column (closed draft PR 857, KAN-1070's first design), whose Add a
+Job, Saved Searches and Recently Viewed stood beside the list and took the
+eye and the split view's room from the jobs.
+
 **A search's own filters show as chips** (KAN-308). The API reads some of a
 search's words as filters: "remote" is the Remote work style, "intern" the
 internships, "new grad" Entry Level / New Grad, "summer 2027" or "2027" a
