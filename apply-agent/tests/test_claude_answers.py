@@ -1862,22 +1862,21 @@ def test_a_slot_quote_must_be_in_the_sources_and_a_required_slot_needs_one():
     assert "project: no quote backs it" in essays.check_plan(short, BRIEF, bank)["q1"]["slots"]  # a word is no quote
 
 
-def test_a_slot_failing_its_check_is_planned_again_and_a_bad_optional_quote_is_left_out():
+def test_a_quote_no_source_holds_is_left_out_with_no_second_plan():
+    # Fault: a slot whose quote no source holds keeps it, or makes Apply ask the model for a second plan (KAN-774).
     invented = "he measured it at 99% accuracy on the depot feed"
     slot = lambda name, *quotes: {"slot": name, "quotes": list(quotes), "ask": ""}
     first = {"Tell us": {"slots": [slot("project", invented), slot("own-part", FIX), slot("hard-part", FIX),
                                    slot("decision", FIX), slot("effect", OUTAGE), slot("limit", invented)]}}
-    again = {"Tell us": {"slots": [slot("project", FIX), slot("own-part", FIX), slot("hard-part", FIX),
-                                   slot("decision", FIX), slot("effect", OUTAGE), slot("limit", invented)]}}
-    claude = FakeClaude(essays={"Tell us": "A project."}, plans=[first, again])
+    claude = FakeClaude(essays={"Tell us": "A project."}, plans=[first, first])
 
     [essay] = write_figma(claude, [PROUD])
 
-    _first_call, second_call = plans(claude)
-    assert "project: " in _block(second_call["prompt"], "replan")["q1"]["slots"]
-    assert essay.text == "A project." and essay.plan.asks == ()
-    assert [b.slot for b in essay.plan.slots] == ["project", "own-part", "hard-part", "decision", "effect"]
-    assert "limit" not in _block(asks(claude)[0]["prompt"], "plan")["q1"]["slots"]
+    assert len(plans(claude)) == 1
+    assert essay.text == "A project." and essay.plan.asks == ()  # the other slots back it: written from them
+    assert [b.slot for b in essay.plan.slots] == ["own-part", "hard-part", "decision", "effect"]
+    assert set(_block(asks(claude)[0]["prompt"], "plan")["q1"]["slots"]) == {"own-part", "hard-part", "decision",
+                                                                             "effect"}
 
 
 def test_an_essay_whose_required_slot_no_line_backs_waits_for_lisul_and_is_not_written():
@@ -1891,14 +1890,14 @@ def test_an_essay_whose_required_slot_no_line_backs_waits_for_lisul_and_is_not_w
 
     why, failed = write_figma(claude, [SHORT_WHY, failure])
 
-    assert len(plans(claude)) == 2  # asked again once, then it waits
+    assert len(plans(claude)) == 1  # never planned again: it waits
     assert failed.text == "" and f"Essay fact: {ask}" in failed.plan.asks
     assert why.text == OWN and why.plan.asks == ()
     [drafted] = asks(claude)
     assert list(drafted["data"]["questions"]) == ["q1"]  # the failure essay isn't written
     alone = FakeClaude(plans=[{"Tell us about a time": {"type": "failure", "slots": slots}}])
     [waiting] = write_figma(alone, [failure])
-    assert waiting.text == "" and kinds(alone) == ["plan", "plan"]  # nothing to write: no essay call
+    assert waiting.text == "" and kinds(alone) == ["plan"]  # nothing to write: no essay call
 
 
 def test_the_gates_run_again_on_the_edited_text(monkeypatch):
@@ -1915,27 +1914,16 @@ def test_a_company_fact_on_a_type_that_never_links_the_company_fails_the_check()
     assert set(found["q1"]) == {"company_fact"}
 
 
-def test_a_plan_that_fails_its_check_is_planned_again_once_with_the_failures_listed():
-    claude = FakeClaude(essays={"Why Figma?": "Because.", "Tell us": "A project."},
-                        plans=[{"Why Figma?": {"story": "A story he never told", "company_fact": "Figma Slides"}},
-                               {"Why Figma?": {"story": HITACHI, "company_fact": "Dev Mode"}}])
-
-    why, _ = write_figma(claude)
-
-    first, again = plans(claude)
-    assert "<replan>" not in first["prompt"]
-    failures = _block(again["prompt"], "replan")
-    assert set(failures) == {"q1"} and set(failures["q1"]) == {"story", "company_fact"}
-    assert why.plan.story == HITACHI and why.plan.company_fact == "Dev Mode"
-
-
-def test_a_plan_still_failing_after_the_replan_drops_the_bad_field_and_the_essay_is_still_written():
+def test_a_plan_failing_its_check_drops_the_bad_field_with_no_second_plan_and_the_essay_is_still_written():
+    # Fault: a failed field reaches the essay call, or Apply asks the model for a second plan (KAN-774).
     bad = {"Why Figma?": {"story": HITACHI, "company_fact": "Figma Slides", "parts": []}, "Tell us": {"story": HITACHI}}
-    claude = FakeClaude(essays={"Why Figma?": "Because.", "Tell us": "A project."}, plans=[bad, bad])
+    good = {"Why Figma?": {"story": HITACHI, "company_fact": "Dev Mode"}, "Tell us": {"story": FIX}}
+    claude = FakeClaude(essays={"Why Figma?": "Because.", "Tell us": "A project."}, plans=[bad, good])
 
     why, project = write_figma(claude)
 
-    assert len(plans(claude)) == 2
+    [planned] = plans(claude)
+    assert "<replan>" not in planned["prompt"]
     assert why.text == "Because." and project.text == "A project."
     assert why.plan.story == HITACHI and why.plan.company_fact == "" and why.plan.parts == ("Why Figma?",)
     assert project.plan.story == ""  # q1 already leads with it

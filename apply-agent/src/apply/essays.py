@@ -186,9 +186,9 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
     the gates it still fails after it, so its Application is held.
 
     Claude calls per form with essays: the default probe 0-1 Sonnet (only
-    for idea-driven types, and none when cached), the plan 1 Opus (+1 when
-    it fails its check), the draft 1 Opus, the claim check 1 Opus and the
-    editor 1-3 Opus: 4-7 calls. A form with no essays still costs one
+    for idea-driven types, and none when cached), the plan 1 Opus (never
+    again when it fails its check), the draft 1 Opus, the claim check 1 Opus
+    and the editor 1-3 Opus: 4-6 calls. A form with no essays still costs one
     Sonnet call."""
     if too_long := [q for q in drafts if len(q.options) > MAX_OPTIONS]:
         written, drafted = answer(claude, posting, essays, [q for q in drafts if q not in too_long], profile, company,
@@ -327,10 +327,10 @@ def plan(claude: Claude, posting: Posting, essays: list[Question], profile: Appl
     """The Plan of every essay in `essays`, from one Claude call over the
     whole form, checked in code (check_plan). `typical` is the default
     probe's answer to each idea-driven essay (apply.probe): the plan's angles
-    must steer away from its typical angles. A plan that fails a check is
-    asked for again once, with its failures listed; a field that still fails
-    is dropped (a story or company fact to "", parts to the question itself,
-    a quote no source holds) rather than hold the form. Only a required slot
+    must steer away from its typical angles. A field that fails a check is
+    dropped, never asked for again (a story or company fact to "", parts to
+    the question itself, a quote no source holds) rather than hold the form.
+    Only a required slot
     that no quote backs then waits: its question for Lisul goes in the Plan's
     asks, and the essay is written once they answer it (TOLD).
     `redo` is the earlier answer and Lisul's added context of each essay he
@@ -348,13 +348,11 @@ def plan(claude: Claude, posting: Posting, essays: list[Question], profile: Appl
                       json.dumps(shown or {}, ensure_ascii=False)])
     plans = _fact_quoted(_ask_plan(claude, posting, keys, classified, profile, company, posting_text, shown or {},
                                    mapped=mapped, angles=angles, led=led, redo=redo), company, held)
-    if failed := check_plan(plans, company, bank, mapped, held):
-        plans = _fact_quoted(_ask_plan(claude, posting, keys, classified, profile, company, posting_text, shown or {},
-                                       failed, mapped, angles, led, redo), company, held)
-        for key, fields in check_plan(plans, company, bank, mapped, held).items():
-            plans[key] = replace(plans[key], **{field: _DROPPED[field](keys[key])
-                                   for field in [*fields, *(["link_kind"] if "company_fact" in fields else [])]
-                                   if field != "slots"})
+    # One plan call (KAN-774): a second one cost 8,700 tokens a form and still failed often. Code drops what fails.
+    for key, fields in check_plan(plans, company, bank, mapped, held).items():
+        plans[key] = replace(plans[key], **{field: _DROPPED[field](keys[key])
+                               for field in [*fields, *(["link_kind"] if "company_fact" in fields else [])]
+                               if field != "slots"})
     return {q: _backed(plans[key], held, profile, posting.company, closest(q, profile)) for key, q in keys.items()}
 
 
@@ -378,7 +376,7 @@ def _fact_quoted(plans: dict[str, Plan], company: str, held: str) -> dict[str, P
     return {key: quoted(p) for key, p in plans.items()}
 
 
-# What a field of a Plan that fails its check twice becomes.
+# What a field of a Plan that fails its check becomes.
 _DROPPED = {"story": lambda q: "", "company_fact": lambda q: "", "parts": lambda q: (one_line(q.label),),
             "link_kind": lambda q: ""}
 
@@ -513,7 +511,6 @@ def _plain(text: str) -> str:
 
 def _ask_plan(claude: Claude, posting: Posting, keys: Mapping[str, Question], classified: Mapping[str, str],
               profile: ApplicantProfile, company: str, posting_text: str, shown: Mapping[str, object],
-              failed: Mapping[str, dict[str, str]] | None = None,
               mapped: Sequence[story_map.Entry] = (), angles: Mapping[str, list[str]] | None = None,
               led: Mapping[str, list[str]] | None = None,
               redo: Mapping[Question, tuple[str, str]] | None = None) -> dict[str, Plan]:
@@ -523,7 +520,7 @@ def _ask_plan(claude: Claude, posting: Posting, keys: Mapping[str, Question], cl
             "questions": {key: _sent(q, classified[key], closest(q, profile)) for key, q in keys.items()},
             "form_answers": {k[:2000]: v for k, v in shown.items()},
             "story_map": story_map.prompt_block(list(mapped)) if mapped else "", "typical": dict(angles or {}),
-            "led_before": dict(led or {}), "replan": dict(failed or {}), "redo": _redone(redo, keys)}
+            "led_before": dict(led or {}), "redo": _redone(redo, keys)}
     given = claude.ask_kind("essays.plan", data).get("plan") or {}
     plans = {key: _plan(given.get(key), classified[key], keys[key]) for key in keys}
     # An episode id names its line: the writer sees the Story bank, never the map.
