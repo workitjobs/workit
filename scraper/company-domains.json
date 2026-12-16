@@ -5,6 +5,12 @@
   "item": "Q131980386",
   "looked_up": "2026-11-14"
  },
+ "ashby/drivewealth": {
+  "company": "DriveWealth",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "ashby/envoy": {
   "company": "Envoy",
   "domain": null,
@@ -23,6 +29,12 @@
   "item": null,
   "looked_up": "2026-12-15"
  },
+ "ashby/zip": {
+  "company": "Zip",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "bamboohr/apollomce": {
   "company": "Apollo Mission Critical Engineering",
   "domain": null,
@@ -35,6 +47,12 @@
   "item": null,
   "looked_up": "2026-11-14"
  },
+ "bamboohr/berkshiregrey": {
+  "company": "Berkshire Grey",
+  "domain": "berkshiregrey.com",
+  "item": "Q107657781",
+  "looked_up": "2026-12-16"
+ },
  "bamboohr/bga": {
   "company": "BowerGroupAsia",
   "domain": null,
@@ -46,6 +64,18 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "bamboohr/conetec": {
+  "company": "ConeTec Group",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "bamboohr/dubak": {
+  "company": "Dubak Electrical",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "bamboohr/fispan": {
   "company": "FISPAN",
@@ -64,6 +94,12 @@
   "domain": "lunaroutpost.com",
   "item": "Q127220493",
   "looked_up": "2026-11-14"
+ },
+ "bamboohr/mujin": {
+  "company": "Mujin",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "bamboohr/nomadgcs": {
   "company": "Nomad GCS",
@@ -88,6 +124,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "bamboohr/psware": {
+  "company": "Performance Software",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "bamboohr/ruekertmielke": {
   "company": "Ruekert & Mielke",
@@ -130,6 +172,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "greenhouse/2k": {
+  "company": "2K",
+  "domain": "2k.com",
+  "item": "Q94937",
+  "looked_up": "2026-12-16"
  },
  "greenhouse/advancedtechnologyservices": {
   "company": "Advanced Technology Services",
@@ -185,6 +233,12 @@
   "item": null,
   "looked_up": "2026-11-14"
  },
+ "greenhouse/argmax": {
+  "company": "Argmax",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/asteraearlycareer2027": {
   "company": "Astera Labs",
   "domain": "asteralabs.com",
@@ -209,6 +263,12 @@
   "item": null,
   "looked_up": "2026-11-16"
  },
+ "greenhouse/baidu": {
+  "company": "Baidu USA",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/beauhurst": {
   "company": "Beauhurst",
   "domain": null,
@@ -220,6 +280,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "greenhouse/bottomlinetechnologies": {
+  "company": "Bottom Line",
+  "domain": "emeraldgrouppublishing.com",
+  "item": "Q15817804",
+  "looked_up": "2026-12-16"
  },
  "greenhouse/bracebridgecapital": {
   "company": "Bracebridge Capital",
@@ -263,11 +329,23 @@
   "item": null,
   "looked_up": "2026-11-14"
  },
+ "greenhouse/capvision": {
+  "company": "Capvision",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/centerforstrategicandinternationalstudiesinc": {
   "company": "Center for Strategic and International Studies",
   "domain": "csis.org",
   "item": "Q1053614",
   "looked_up": "2026-11-13"
+ },
+ "greenhouse/chaosindustries": {
+  "company": "CHAOS Industries",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/charlesriverassociates": {
   "company": "Charles River Associates (CRA)",
@@ -281,17 +359,47 @@
   "item": null,
   "looked_up": "2026-11-16"
  },
+ "greenhouse/clearwayjobs": {
+  "company": "Clearway Energy",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/clenera": {
   "company": "Cl\u0113nera",
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
  },
+ "greenhouse/cmt": {
+  "company": "Cambridge Mobile Telematics",
+  "domain": "cmtelematics.com",
+  "item": "Q136933434",
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/concentric": {
+  "company": "Concentric",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/constellationsoftwareinc": {
+  "company": "Constellation",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/cresta": {
   "company": "Cresta",
   "domain": null,
   "item": null,
   "looked_up": "2026-11-14"
+ },
+ "greenhouse/customcomputerspecialists": {
+  "company": "Custom Computer Specialists",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/darkwolfsolutions": {
   "company": "Dark Wolf Solutions",
@@ -328,6 +436,18 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-13"
+ },
+ "greenhouse/eikontherapeutics": {
+  "company": "Eikon Therapeutics",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/emergingtalent": {
+  "company": "Maven Securities",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/engineersgate": {
   "company": "Engineers Gate",
@@ -389,6 +509,12 @@
   "item": "Q21009903",
   "looked_up": "2026-11-14"
  },
+ "greenhouse/foundenergy": {
+  "company": "Found Energy",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/freedomconsulting": {
   "company": "Freedom Technology Solutions Group",
   "domain": null,
@@ -412,6 +538,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "greenhouse/gensyn": {
+  "company": "Gensyn",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/globalwebindex": {
   "company": "Global Web Index",
@@ -455,11 +587,23 @@
   "item": null,
   "looked_up": "2026-12-15"
  },
+ "greenhouse/hevenaerotech": {
+  "company": "Heven AeroTech",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/hivefinancialsystems": {
   "company": "Hive Financial Systems",
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "greenhouse/idme": {
+  "company": "ID.me",
+  "domain": "id.me",
+  "item": "Q22909112",
+  "looked_up": "2026-12-16"
  },
  "greenhouse/idmeuniversityrecruiting": {
   "company": "ID.me",
@@ -473,11 +617,23 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "greenhouse/industrialelectricmanufacturing": {
+  "company": "IEM",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/insomniac": {
   "company": "Insomniac Games",
   "domain": "insomniac.games",
   "item": "Q1141245",
   "looked_up": "2026-11-13"
+ },
+ "greenhouse/instead": {
+  "company": "Instead",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/integra": {
   "company": "Integra FEC",
@@ -509,11 +665,35 @@
   "item": "Q119857284",
   "looked_up": "2026-11-14"
  },
+ "greenhouse/katalyst": {
+  "company": "Katalyst Space Technologies",
+  "domain": "katalystspace.com",
+  "item": "Q138547445",
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/krollbondratingagency": {
   "company": "Kroll Bond Rating Agency",
   "domain": "krollbondratings.com",
   "item": "Q1789765",
   "looked_up": "2026-12-15"
+ },
+ "greenhouse/lgelectronics": {
+  "company": "LG Electronics",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/lunarenergy": {
+  "company": "Lunar Energy",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/m3": {
+  "company": "M3",
+  "domain": "m3.se",
+  "item": "Q10573235",
+  "looked_up": "2026-12-16"
  },
  "greenhouse/mantari": {
   "company": "Mantari",
@@ -532,6 +712,30 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "greenhouse/medicalinformaticsengineering": {
+  "company": "Medical Informatics Engineering",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/merqube": {
+  "company": "MerQube",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/metoxinternationalinc": {
+  "company": "MetOx International",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/metron": {
+  "company": "Metron",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/moxxidigital": {
   "company": "Moxxi Digital",
@@ -562,6 +766,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "greenhouse/ohio": {
+  "company": "OH.io",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/omnicomhealth": {
   "company": "Omnicom Health",
@@ -623,6 +833,24 @@
   "item": "Q103804007",
   "looked_up": "2026-11-14"
  },
+ "greenhouse/quince": {
+  "company": "Quince",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/rackner": {
+  "company": "Rackner",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/readystate": {
+  "company": "Readystate Asset Management",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/rendezvousrobotics": {
   "company": "Rendezvous Robotics",
   "domain": null,
@@ -653,6 +881,12 @@
   "item": "Q3442975",
   "looked_up": "2026-11-16"
  },
+ "greenhouse/rtwinvestments": {
+  "company": "RTW Investments",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/schonfeld": {
   "company": "Schonfeld",
   "domain": null,
@@ -665,11 +899,35 @@
   "item": null,
   "looked_up": "2026-12-15"
  },
+ "greenhouse/scmaea": {
+  "company": "SCM",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/secretariatadvisorsllc": {
   "company": "Secretariat",
   "domain": null,
   "item": null,
   "looked_up": "2026-11-13"
+ },
+ "greenhouse/sharpelectronics": {
+  "company": "Sharp Electronics",
+  "domain": "sharpusa.com",
+  "item": "Q140146625",
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/silananotechnologies": {
+  "company": "Sila Nanotechnologies",
+  "domain": "silanano.com",
+  "item": "Q64142529",
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/sirenopt": {
+  "company": "SirenOpt",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/sixgeninc": {
   "company": "SixGen",
@@ -682,6 +940,18 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-14"
+ },
+ "greenhouse/skildai-careers": {
+  "company": "Skild AI",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/skyryse": {
+  "company": "Skyryse",
+  "domain": "skyryse.com",
+  "item": "Q123505650",
+  "looked_up": "2026-12-16"
  },
  "greenhouse/snorkelai": {
   "company": "Snorkel AI",
@@ -713,11 +983,23 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "greenhouse/taxreliefadvocates": {
+  "company": "Tax Relief Advocates",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/tenstorrentuniversity": {
   "company": "Tenstorrent",
   "domain": "tenstorrent.com",
   "item": "Q126456640",
   "looked_up": "2026-11-13"
+ },
+ "greenhouse/thehealthmanagementacademy": {
+  "company": "The Health Management Academy",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/thehutgroup": {
   "company": "The Hut Group",
@@ -737,6 +1019,18 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "greenhouse/think-cell": {
+  "company": "think-cell",
+  "domain": "thinkcell.com",
+  "item": "Q7784435",
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/thinkcellsoftware": {
+  "company": "think-cell",
+  "domain": "thinkcell.com",
+  "item": "Q7784435",
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/toshibaglobalcommercesolutions": {
   "company": "Toshiba Global Commerce",
   "domain": null,
@@ -749,11 +1043,35 @@
   "item": "Q24960045",
   "looked_up": "2026-11-13"
  },
+ "greenhouse/trexsolutions": {
+  "company": "T-Rex Solutions",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/trillium": {
   "company": "Trillium",
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "greenhouse/trovebrands": {
+  "company": "Trove Brands",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/uareai": {
+  "company": "Uare.ai",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "greenhouse/unlimitedtechnology": {
+  "company": "Unlimited Technology",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/vast": {
   "company": "VAST",
@@ -773,11 +1091,23 @@
   "item": "Q133802652",
   "looked_up": "2026-11-14"
  },
+ "greenhouse/weissassetmanagement": {
+  "company": "Weiss Asset Management",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "greenhouse/workshop": {
   "company": "Workshop",
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "greenhouse/wurljobs": {
+  "company": "Wurl",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "greenhouse/xai": {
   "company": "xAI",
@@ -833,6 +1163,12 @@
   "item": "Q121610321",
   "looked_up": "2026-11-13"
  },
+ "icims/careers-affiniuscapital": {
+  "company": "Affinius Capital",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "icims/careers-aluminumdynamics": {
   "company": "Steel Dynamics",
   "domain": "steeldynamics.com",
@@ -862,6 +1198,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-14"
+ },
+ "icims/careers-arh": {
+  "company": "Appalachian Regional Healthcare",
+  "domain": "arh.org",
+  "item": "Q30255395",
+  "looked_up": "2026-12-16"
  },
  "icims/careers-barrios": {
   "company": "Barrios",
@@ -905,11 +1247,23 @@
   "item": "Q138212837",
   "looked_up": "2026-11-13"
  },
+ "icims/careers-bruno": {
+  "company": "Bruno Independent Living Aids",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "icims/careers-canada-secure": {
   "company": "SECURE",
   "domain": null,
   "item": null,
   "looked_up": "2026-11-14"
+ },
+ "icims/careers-captrust": {
+  "company": "CAPTRUST",
+  "domain": "captrust.com",
+  "item": "Q121878752",
+  "looked_up": "2026-12-16"
  },
  "icims/careers-carollo": {
   "company": "Carollo Engineers",
@@ -934,6 +1288,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "icims/careers-connection": {
+  "company": "Connection",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "icims/careers-consoreng": {
   "company": "Consor",
@@ -989,6 +1349,18 @@
   "item": "Q5270633",
   "looked_up": "2026-11-14"
  },
+ "icims/careers-dminc": {
+  "company": "DMI",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "icims/careers-e2optics": {
+  "company": "E2 Optics",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "icims/careers-eaglepicher": {
   "company": "EaglePicher Technologies",
   "domain": "eaglepicher.com",
@@ -1000,6 +1372,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-13"
+ },
+ "icims/careers-edgewaterit": {
+  "company": "Edgewater IT",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "icims/careers-empiricalfoods": {
   "company": "Empirical Foods",
@@ -1019,6 +1397,12 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "icims/careers-entarian": {
+  "company": "Entarian",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "icims/careers-epeconsulting": {
   "company": "Electric Power Engineers",
   "domain": null,
@@ -1036,6 +1420,12 @@
   "domain": "fredhutch.org",
   "item": "Q1452369",
   "looked_up": "2026-11-14"
+ },
+ "icims/careers-filtrationgroupcorp": {
+  "company": "Filtration Group",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "icims/careers-framatome": {
   "company": "Framatome",
@@ -1085,6 +1475,24 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "icims/careers-growfinancial": {
+  "company": "Grow Financial Federal Credit Union",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "icims/careers-hanger": {
+  "company": "Hanger",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "icims/careers-heart": {
+  "company": "American Heart Association",
+  "domain": "heart.org",
+  "item": "Q464880",
+  "looked_up": "2026-12-16"
+ },
  "icims/careers-here": {
   "company": "HERE Technologies",
   "domain": "here.com",
@@ -1103,11 +1511,29 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "icims/careers-humanscale": {
+  "company": "Humanscale",
+  "domain": "humanscale.com",
+  "item": "Q5939650",
+  "looked_up": "2026-12-16"
+ },
+ "icims/careers-i2xisys": {
+  "company": "ISYS Technologies",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "icims/careers-i3-corps": {
   "company": "Integration Innovation (i3)",
   "domain": "i3-corps.com",
   "item": "Q64141821",
   "looked_up": "2026-11-14"
+ },
+ "icims/careers-ideagenuk": {
+  "company": "Ideagen",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "icims/careers-iridium": {
   "company": "Iridium Communications",
@@ -1127,6 +1553,12 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "icims/careers-kemin": {
+  "company": "Kemin",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "icims/careers-kinaxis": {
   "company": "Kinaxis",
   "domain": "kinaxis.com",
@@ -1139,6 +1571,18 @@
   "item": null,
   "looked_up": "2026-12-15"
  },
+ "icims/careers-libertymutual": {
+  "company": "Liberty Mutual",
+  "domain": "libertymutualgroup.com",
+  "item": "Q1516450",
+  "looked_up": "2026-12-16"
+ },
+ "icims/careers-liro": {
+  "company": "LiRo",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "icims/careers-lmi": {
   "company": "LMI",
   "domain": "lmi.org",
@@ -1150,6 +1594,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "icims/careers-lynker": {
+  "company": "Lynker",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "icims/careers-magaero": {
   "company": "MAG Aerospace",
@@ -1174,6 +1624,18 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-14"
+ },
+ "icims/careers-mpr": {
+  "company": "MPR Associates",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "icims/careers-mtlcraft": {
+  "company": "Metalcraft of Mayville",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "icims/careers-nacg": {
   "company": "North American Construction Group",
@@ -1205,11 +1667,35 @@
   "item": "Q61876119",
   "looked_up": "2026-11-13"
  },
+ "icims/careers-parkhill": {
+  "company": "Parkhill",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "icims/careers-peopletec": {
+  "company": "PeopleTec",
+  "domain": "peopletec.com",
+  "item": "Q64142278",
+  "looked_up": "2026-12-16"
+ },
+ "icims/careers-pittohio": {
+  "company": "Pitt Ohio",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "icims/careers-primehealthcare": {
   "company": "Prime Healthcare",
   "domain": null,
   "item": null,
   "looked_up": "2026-11-13"
+ },
+ "icims/careers-qinetiqus": {
+  "company": "QinetiQ",
+  "domain": "qinetiq.com",
+  "item": "Q1759946",
+  "looked_up": "2026-12-16"
  },
  "icims/careers-rambus": {
   "company": "Rambus",
@@ -1253,11 +1739,23 @@
   "item": null,
   "looked_up": "2026-11-16"
  },
+ "icims/careers-sdsurf": {
+  "company": "SDSU Research Foundation",
+  "domain": "sdsu.edu",
+  "item": "Q7389485",
+  "looked_up": "2026-12-16"
+ },
  "icims/careers-sentinel": {
   "company": "Sentinel Technologies",
   "domain": null,
   "item": null,
   "looked_up": "2026-11-14"
+ },
+ "icims/careers-snapon": {
+  "company": "Snap-on",
+  "domain": "snapon.com",
+  "item": "Q1631922",
+  "looked_up": "2026-12-16"
  },
  "icims/careers-sri": {
   "company": "SRI International",
@@ -1276,6 +1774,18 @@
   "domain": "ssoe.com",
   "item": "Q7393036",
   "looked_up": "2026-11-13"
+ },
+ "icims/careers-steampunk": {
+  "company": "Steampunk",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "icims/careers-stonex": {
+  "company": "StoneX Group",
+  "domain": "stonex.com",
+  "item": "Q1666331",
+  "looked_up": "2026-12-16"
  },
  "icims/careers-strattec": {
   "company": "Strattec",
@@ -1349,6 +1859,12 @@
   "item": "Q110877094",
   "looked_up": "2026-12-15"
  },
+ "icims/careers-wuxiapptec": {
+  "company": "WuXi AppTec",
+  "domain": "wuxiapptec.com",
+  "item": "Q8038871",
+  "looked_up": "2026-12-16"
+ },
  "icims/careersapply-pennentertainment": {
   "company": "PENN Entertainment",
   "domain": "pngaming.com",
@@ -1378,6 +1894,24 @@
   "domain": "element.com",
   "item": "Q30284976",
   "looked_up": "2026-11-14"
+ },
+ "icims/expleo-jobs-gb-en": {
+  "company": "Expleo",
+  "domain": "expleogroup.com",
+  "item": "Q63148694",
+  "looked_up": "2026-12-16"
+ },
+ "icims/external-canoncareers": {
+  "company": "Canon",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "icims/facilityjobs-acadiahealthcare": {
+  "company": "Acadia Healthcare",
+  "domain": "acadiahealthcare.com",
+  "item": "Q28407181",
+  "looked_up": "2026-12-16"
  },
  "icims/global-portal-ttelectronics": {
   "company": "TT Electronics",
@@ -1409,6 +1943,12 @@
   "item": "Q464135",
   "looked_up": "2026-11-13"
  },
+ "icims/jobs-bylight": {
+  "company": "By Light Professional IT Services",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "icims/jobs-challp": {
   "company": "CHA Consulting",
   "domain": "cloughharbour.com",
@@ -1426,6 +1966,12 @@
   "domain": "selectmedical.com",
   "item": "Q16984522",
   "looked_up": "2026-11-13"
+ },
+ "icims/main-princeton": {
+  "company": "Princeton University",
+  "domain": "princeton.edu",
+  "item": "Q21578",
+  "looked_up": "2026-12-16"
  },
  "icims/non-clinical-emory": {
   "company": "Emory Healthcare",
@@ -1462,6 +2008,12 @@
   "domain": "waters.com",
   "item": "Q1322011",
   "looked_up": "2026-11-14"
+ },
+ "icims/uscareers-willkie": {
+  "company": "Willkie Farr & Gallagher",
+  "domain": "willkie.com",
+  "item": "Q8022168",
+  "looked_up": "2026-12-16"
  },
  "jibe/careers.comed.com": {
   "company": "Exelon",
@@ -1511,6 +2063,12 @@
   "item": "Q5452733",
   "looked_up": "2026-11-13"
  },
+ "jibe/githubinc.jibeapply.com": {
+  "company": "GitHub",
+  "domain": "github.com",
+  "item": "Q364",
+  "looked_up": "2026-12-16"
+ },
  "jibe/jobs.incommpayments.com": {
   "company": "InComm Payments",
   "domain": null,
@@ -1540,6 +2098,12 @@
   "domain": "windstarcruises.com",
   "item": "Q11045986",
   "looked_up": "2026-11-14"
+ },
+ "lever/artera": {
+  "company": "ArteraAI",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "lever/camstex": {
   "company": "CAMS",
@@ -1582,6 +2146,18 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-13"
+ },
+ "lever/lumotive": {
+  "company": "Lumotive",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "lever/salesdemo-jr": {
+  "company": "Parkdepot",
+  "domain": "park-depot.com",
+  "item": "Q142262742",
+  "looked_up": "2026-12-16"
  },
  "lever/sunsrce": {
   "company": "SunSource",
@@ -1631,11 +2207,23 @@
   "item": "Q29052",
   "looked_up": "2026-11-16"
  },
+ "oracle/ecvz.fa.us2/CX_1": {
+  "company": "Adventist Health",
+  "domain": "adventisthealth.org",
+  "item": "Q4686452",
+  "looked_up": "2026-12-16"
+ },
  "oracle/ecyq.fa.em2/CX_1": {
   "company": "DNV",
   "domain": "dnv.com",
   "item": "Q18455539",
   "looked_up": "2026-11-14"
+ },
+ "oracle/eczy.fa.us2/CX_1": {
+  "company": "Acosta Group",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "oracle/edel.fa.us2/CX_2001": {
   "company": "Fortinet",
@@ -1781,6 +2369,12 @@
   "item": "Q662174",
   "looked_up": "2026-11-13"
  },
+ "oracle/ekcf.fa.us6/CX_1": {
+  "company": "Powell",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "oracle/ekiz.fa.em2/CX": {
   "company": "Carmeuse",
   "domain": "carmeuse.com",
@@ -1835,11 +2429,35 @@
   "item": "Q7056650",
   "looked_up": "2026-11-14"
  },
+ "oracle/ertd.fa.us2/CX_1001": {
+  "company": "DeKalb County",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "oracle/ertr.fa.us2/CX_3001": {
   "company": "INTEGRIS Health",
   "domain": "integrishealth.org",
   "item": "Q19880883",
   "looked_up": "2026-11-16"
+ },
+ "oracle/etgi.fa.us8/CX_4005": {
+  "company": "Virginia Department of Transportation",
+  "domain": "virginia.gov",
+  "item": "Q7934247",
+  "looked_up": "2026-12-16"
+ },
+ "oracle/etyy.fa.ap2/CX_1": {
+  "company": "Kulicke & Soffa",
+  "domain": "kns.com",
+  "item": "Q17063707",
+  "looked_up": "2026-12-16"
+ },
+ "oracle/ewvl.fa.us8/CX_1": {
+  "company": "Savannah River National Laboratory",
+  "domain": "doe.gov",
+  "item": "Q7427872",
+  "looked_up": "2026-12-16"
  },
  "oracle/fa-emqh-saasfaprod1.fa.ocs/CX_1001": {
   "company": "Kent",
@@ -2003,6 +2621,12 @@
   "item": "Q463645",
   "looked_up": "2026-11-14"
  },
+ "oracle/hcbo.fa.us2/CX_1": {
+  "company": "Cohu",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "oracle/hcjy.fa.us2/CX_1": {
   "company": "Cooper Companies",
   "domain": "coopercos.com",
@@ -2063,6 +2687,12 @@
   "item": "Q7320324",
   "looked_up": "2026-11-16"
  },
+ "oracle/hdks.fa.ca2/CX_1": {
+  "company": "Definity Financial",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "oracle/hdow.fa.us6/CX_1001": {
   "company": "Newmark Group",
   "domain": "nmrk.com",
@@ -2111,6 +2741,12 @@
   "item": "Q1193547",
   "looked_up": "2026-11-16"
  },
+ "recruitee/hardrockdigital": {
+  "company": "Hard Rock Digital",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "rippling/4ag": {
   "company": "4AG Robotics",
   "domain": null,
@@ -2122,6 +2758,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-14"
+ },
+ "rippling/blue-robotics": {
+  "company": "Blue Robotics",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "rippling/boom-supersonic": {
   "company": "Boom Supersonic",
@@ -2141,17 +2783,47 @@
   "item": "Q1185863",
   "looked_up": "2026-11-14"
  },
+ "rippling/edgehog-trading": {
+  "company": "Edgehog Trading",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "rippling/fieldpulse": {
   "company": "FieldPulse",
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
  },
+ "rippling/foundation-robotics": {
+  "company": "Foundation",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "rippling/gofishdigital": {
   "company": "Go Fish Digital",
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "rippling/lightguide": {
+  "company": "LightGuide, Inc.",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "rippling/linea-energy": {
+  "company": "Linea Energy",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "rippling/lyte": {
+  "company": "Lyte AI",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "rippling/mei-employment": {
   "company": "Middle East Institute",
@@ -2194,6 +2866,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "rippling/zuckerman-investment-group": {
+  "company": "Zuckerman Investment Group",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "successfactors/assaabloy.jobs2web.com": {
   "company": "ASSA ABLOY",
@@ -2267,6 +2945,12 @@
   "item": "Q156238",
   "looked_up": "2026-11-13"
  },
+ "successfactors/jobs.farmersinsurance.com": {
+  "company": "Farmers Insurance",
+  "domain": "farmers.com",
+  "item": "Q1396863",
+  "looked_up": "2026-12-16"
+ },
  "successfactors/jobs.mcdonalds.com": {
   "company": "McDonald's",
   "domain": "mcdonalds.com",
@@ -2333,6 +3017,12 @@
   "item": "Q684825",
   "looked_up": "2026-11-13"
  },
+ "workday/aliaxis.wd3/aliaxis": {
+  "company": "Alliaxis",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "workday/altera.wd1/altera": {
   "company": "Altera Corporation",
   "domain": "altera.com",
@@ -2374,6 +3064,12 @@
   "domain": "aritzia.com",
   "item": "Q4791147",
   "looked_up": "2026-11-16"
+ },
+ "workday/arlo.wd12/external_careers": {
+  "company": "Arlo",
+  "domain": "arlo.hu",
+  "item": "Q676021",
+  "looked_up": "2026-12-16"
  },
  "workday/arrow.wd1/ac": {
   "company": "Arrow Electronics",
@@ -2417,6 +3113,12 @@
   "item": null,
   "looked_up": "2026-12-15"
  },
+ "workday/bacardi.wd3/jobs_bacardi": {
+  "company": "Bacardi",
+  "domain": "bacardi.com",
+  "item": "Q685395",
+  "looked_up": "2026-12-16"
+ },
  "workday/bankatfirst.wd1/ffb": {
   "company": "First Financial Bank",
   "domain": null,
@@ -2458,6 +3160,12 @@
   "domain": "beone.es",
   "item": "Q126180054",
   "looked_up": "2026-11-16"
+ },
+ "workday/belk.wd1/careers-collegecampus": {
+  "company": "Belk",
+  "domain": "belk.com",
+  "item": "Q127428",
+  "looked_up": "2026-12-16"
  },
  "workday/bhs.wd1/careers": {
   "company": "Baptist Health",
@@ -2501,11 +3209,23 @@
   "item": "Q152057",
   "looked_up": "2026-12-15"
  },
+ "workday/brandeis.wd5/jobs": {
+  "company": "Brandeis University",
+  "domain": "brandeis.edu",
+  "item": "Q49119",
+  "looked_up": "2026-12-16"
+ },
  "workday/bristolmyerssquibb.wd5/bms": {
   "company": "Bristol Myers Squibb",
   "domain": null,
   "item": null,
   "looked_up": "2026-11-13"
+ },
+ "workday/brooksauto.wd1/brooks_external_site": {
+  "company": "Brooks Automation",
+  "domain": "brooks.com",
+  "item": "Q16985452",
+  "looked_up": "2026-12-16"
  },
  "workday/brown.wd5/staff-careers-brown": {
   "company": "Brown University",
@@ -2530,6 +3250,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-13"
+ },
+ "workday/capri.wd1/jimmychoocareers": {
+  "company": "Jimmy Choo",
+  "domain": "jimmychoo.com",
+  "item": "Q5213855",
+  "looked_up": "2026-12-16"
  },
  "workday/cat.wd5/solarturbines": {
   "company": "Solar Turbines",
@@ -2597,6 +3323,18 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "workday/cisive.wd108/cisive": {
+  "company": "Cisive",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "workday/cityofvancouver.wd5/cov": {
+  "company": "City of Vancouver",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "workday/clearesult.wd1/clearesult_external_careers": {
   "company": "CLEAResult",
   "domain": null,
@@ -2614,6 +3352,18 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-13"
+ },
+ "workday/corteva.wd5/corteva": {
+  "company": "Corteva",
+  "domain": "corteva.com",
+  "item": "Q63197674",
+  "looked_up": "2026-12-16"
+ },
+ "workday/costar.wd1/confidential": {
+  "company": "CoStar Group",
+  "domain": "costargroup.com",
+  "item": "Q16988748",
+  "looked_up": "2026-12-16"
  },
  "workday/costar.wd1/costar_campus": {
   "company": "CoStar Group",
@@ -2711,6 +3461,12 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "workday/flutterbe.wd3/flutterint_external": {
+  "company": "Flutter",
+  "domain": "flutter.dev",
+  "item": "Q39072787",
+  "looked_up": "2026-12-16"
+ },
  "workday/fnbcorp.wd501/fnbcorp": {
   "company": "First National Bank",
   "domain": null,
@@ -2753,6 +3509,12 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "workday/gnw.wd1/gnw": {
+  "company": "Genworth Financial",
+  "domain": "genworth.com",
+  "item": "Q1502712",
+  "looked_up": "2026-12-16"
+ },
  "workday/greatamerica.wd12/greatamericacareers": {
   "company": "GreatAmerica Financial Services",
   "domain": "greatamerica.com",
@@ -2771,11 +3533,23 @@
   "item": "Q112860932",
   "looked_up": "2026-12-15"
  },
+ "workday/halma.wd3/halma": {
+  "company": "Ocean Optics",
+  "domain": "oceanoptics.com",
+  "item": "Q30298327",
+  "looked_up": "2026-12-16"
+ },
  "workday/hastingsdirect.wd3/external_careers": {
   "company": "Hastings Direct",
   "domain": "hastingsdirect.com",
   "item": "Q5680333",
   "looked_up": "2026-12-15"
+ },
+ "workday/hec.wd5/hilcorp_energy_company": {
+  "company": "Hilcorp",
+  "domain": "hilcorp.com",
+  "item": "Q30752849",
+  "looked_up": "2026-12-16"
  },
  "workday/hendrick.wd5/hmscareers": {
   "company": "Hendrick Motorsports",
@@ -2807,11 +3581,23 @@
   "item": "Q87070013",
   "looked_up": "2026-11-14"
  },
+ "workday/ibc.wd5/ibc_careers": {
+  "company": "IBC Bank",
+  "domain": "ibc.com",
+  "item": "Q6048697",
+  "looked_up": "2026-12-16"
+ },
  "workday/iberdrola.wd3/iberdrola": {
   "company": "Iberdrola Group",
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "workday/icon.wd3/broadbean_external": {
+  "company": "Icon",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "workday/iko.wd3/iko_careers": {
   "company": "IKO",
@@ -2843,11 +3629,23 @@
   "item": "Q14956773",
   "looked_up": "2026-11-13"
  },
+ "workday/jj.wd5/noncompetetivehiring": {
+  "company": "Johnson & Johnson",
+  "domain": "jnj.com",
+  "item": "Q333718",
+  "looked_up": "2026-12-16"
+ },
  "workday/juliusbaer.wd3/external": {
   "company": "Julius Baer",
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "workday/kencogroup.wd12/kenco": {
+  "company": "Kenco Management Services",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "workday/kengarff.wd1/external_site": {
   "company": "Ken Garff Auto Group",
@@ -2957,6 +3755,12 @@
   "item": "Q695087",
   "looked_up": "2026-12-15"
  },
+ "workday/massmutual.wd1/mmcareers": {
+  "company": "MassMutual Ascend",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "workday/mastercard.wd1/campus": {
   "company": "Mastercard",
   "domain": "mastercard.com",
@@ -2981,6 +3785,12 @@
   "item": "Q570473",
   "looked_up": "2026-12-15"
  },
+ "workday/mckesson.wd3/sourcer_on_req": {
+  "company": "McKesson",
+  "domain": "mckesson.com",
+  "item": "Q570473",
+  "looked_up": "2026-12-16"
+ },
  "workday/mdlz.wd3/external": {
   "company": "Mondelez International",
   "domain": "mondelezinternational.com",
@@ -2999,11 +3809,23 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "workday/memorialhermann.wd5/external": {
+  "company": "Memorial Hermann",
+  "domain": "memorialhermann.org",
+  "item": "Q6815444",
+  "looked_up": "2026-12-16"
+ },
  "workday/merceruniversity.wd1/student": {
   "company": "Mercer University",
   "domain": "mercer.edu",
   "item": "Q1798612",
   "looked_up": "2026-11-13"
+ },
+ "workday/meredith.wd5/ext": {
+  "company": "DotDash Meredith",
+  "domain": "people.inc",
+  "item": "Q124250582",
+  "looked_up": "2026-12-16"
  },
  "workday/mgmresorts.wd5/mgmcareers": {
   "company": "MGM Resorts International",
@@ -3143,11 +3965,23 @@
   "item": null,
   "looked_up": "2026-12-15"
  },
+ "workday/orchidortho.wd5/careers": {
+  "company": "Orchid Orthopedic Solutions",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "workday/oregon.wd5/sor_external_career_site": {
   "company": "Oregon State Government",
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "workday/orthofix.wd1/external_careers": {
+  "company": "Orthofix",
+  "domain": "orthofix.com",
+  "item": "Q1116464",
+  "looked_up": "2026-12-16"
  },
  "workday/ourhrconnect.wd501/scblues": {
   "company": "BlueCross BlueShield of South Carolina",
@@ -3178,6 +4012,18 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "workday/plastipak.wd1/plastipak": {
+  "company": "Plastipak",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
+ "workday/pmpediatrics.wd5/pmpeds": {
+  "company": "PM Pediatric Care",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "workday/pnc.wd5/external": {
   "company": "PNC Financial Services",
@@ -3419,6 +4265,12 @@
   "item": "Q3492619",
   "looked_up": "2026-11-16"
  },
+ "workday/standard.wd1/search": {
+  "company": "Standard Insurance",
+  "domain": "standard.com",
+  "item": "Q7598252",
+  "looked_up": "2026-12-16"
+ },
  "workday/starrcompanies.wd1/careers": {
   "company": "Starr Insurance",
   "domain": null,
@@ -3437,6 +4289,12 @@
   "item": "Q18737094",
   "looked_up": "2026-12-15"
  },
+ "workday/synnex.wd5/hyvecareers": {
+  "company": "Hyve Solutions",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "workday/talentmanagementsolution.wd3/jonassoftwarecanada": {
   "company": "Jonas Software",
   "domain": null,
@@ -3448,6 +4306,24 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "workday/taylor.wd1/external": {
+  "company": "Taylor Corporation",
+  "domain": "taylor.com",
+  "item": "Q17108752",
+  "looked_up": "2026-12-16"
+ },
+ "workday/tiaa.wd1/search": {
+  "company": "TIAA",
+  "domain": "tiaa.org",
+  "item": "Q740999",
+  "looked_up": "2026-12-16"
+ },
+ "workday/toppan.wd108/toppan-packaging": {
+  "company": "TOPPAN Packaging Americas",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "workday/transperfect.wd5/transperfect": {
   "company": "TransPerfect",
@@ -3466,6 +4342,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "workday/ubc.wd10/ubcstaffjobs": {
+  "company": "University of British Columbia",
+  "domain": "ubc.ca",
+  "item": "Q391028",
+  "looked_up": "2026-12-16"
  },
  "workday/ucar.wd5/ucar_careers": {
   "company": "University Corporation for Atmospheric Research",
@@ -3539,6 +4421,12 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "workday/vertexinc.wd1/vertexinc": {
+  "company": "Vertex",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
+ },
  "workday/vfc.wd5/northface_careers": {
   "company": "The North Face",
   "domain": "thenorthface.com",
@@ -3562,6 +4450,18 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-16"
+ },
+ "workday/volarisgroup.wd3/bibliocommons": {
+  "company": "BiblioCommons",
+  "domain": "bibliocommons.com",
+  "item": "Q4903302",
+  "looked_up": "2026-12-16"
+ },
+ "workday/volarisgroup.wd3/goassetworks": {
+  "company": "AssetWorks",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-16"
  },
  "workday/vst.wd5/vistra_careers": {
   "company": "Vistra",
