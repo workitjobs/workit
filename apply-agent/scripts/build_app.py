@@ -161,7 +161,7 @@ PROBES = r"""
 import ast, json, re, sys
 package = sys.argv[1]
 def body(module):
-    return ast.parse(open(f"{package}/{module}.py").read()).body
+    return ast.parse(open(f"{package}/{module}.py", encoding="utf-8").read()).body
 def value(module, name):
     return next(ast.literal_eval(n.value) for n in body(module) if isinstance(n, ast.Assign)
                 and getattr(n.targets[0], "id", None) == name)

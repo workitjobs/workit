@@ -866,6 +866,21 @@ notices strict (above).
   `tests/test_updates.py` (in CI) holds each of those faults. The `.dmg`
   file stays in Downloads: deleting it there needs the student's leave
   for that folder, one more prompt (the user's call, 2026-11-27).
+- **The Windows app is `scripts/build_windows.py`** (KAN-929, P10 of
+  `../docs/windows_desktop.md`), on 64-bit Windows with uv and Inno Setup
+  6. It imports `build_app.py` and runs its steps and checks, so both apps
+  hold the same code and `INPUTS`, `LEAVE_OUT` and `build.DEVELOPER` decide
+  both; a step that differs on Windows gets its own function there, never
+  a branch in `build_app.py`. It makes `build/out/WorkIt Auto Apply/` (a
+  standalone folder, no console window) and
+  `build/out/WorkIt-Auto-Apply-Setup.exe` from `scripts/windows/installer.iss`:
+  a per-user install, no administrator prompt, that claims
+  `workit-auto-apply://` and starts the program with the link, which only
+  hands it to the window (`scripts/app_entry.py`,
+  `sign_in_link.deliver`). Its icon is `assets/app-icon.ico`, the PNG's
+  shape without the Mac grid's margin. Releases come only from
+  `../.github/workflows/publish-app-windows.yml`. Unsigned and with no
+  updater yet: Sparkle and the Apple event handler start on a Mac only.
 - **The app's icon is `assets/app-icon.png`**: WorkIt's logo at 1024 px on
   Apple's macOS icon grid, an 824 px shape with a transparent margin, so it
   shows at the size of other apps' icons (the logo filled the whole canvas

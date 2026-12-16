@@ -1,7 +1,8 @@
 # WorkIt Auto Apply on Windows
 
 **Status (KAN-929):** being built. P1 to P5, P7 to P9, P12, P13 and
-P11's keep awake, notices and temp folder are built and tested on the Mac. The Windows checks began on 2026-11-29:
+P11's keep awake, notices and temp folder are built and tested on the Mac.
+P10's build, installer and publish workflow are built (2026-12-16), not yet published. The Windows checks began on 2026-11-29:
 P6 was measured and fixed there (KAN-973), and section 7's check list goes on. This note takes F4 and W4's "Found on the way" list
 (`desktop_application_auto_apply.md`) one problem at a time. Paths
 without a folder are under `apply-agent/src/apply/`.
@@ -360,13 +361,70 @@ reads `chrome_kind()`, and the Seed step comes only for Google Chrome
 - **Still open (Windows):** `uv run apply app` with `plain_chrome:
   testing` gets past first run with no seed.
 
-### P10. The Windows package
+### P10. The Windows package: built, not yet published
 
-What a user downloads. Today it is a notarized Mac DMG with Sparkle
-updates (D17), for Apple Silicon only (D18). Windows needs a Nuitka build
-(W8), a code-signing certificate so that SmartScreen doesn't warn, an
-installer, updates (WinSparkle or similar), pywebview on WebView2, and
-decisions beside D17 and D18.
+What a user downloads. On the Mac it is a notarized DMG with Sparkle
+updates (D17), for Apple Silicon only (D18). On Windows (2026-12-16):
+
+- **The build.** `apply-agent/scripts/build_windows.py` runs the Mac
+  build's own steps (`build_app.py`: the venv from `uv.lock`, `STUDENT =
+  True`, no page code comments, the inputs and notices), then Nuitka
+  `--mode=standalone` with no console window, and the Mac's checks (no
+  developer module, no source, no docstring, no comment). Its own check:
+  the program, started with a `workit-auto-apply://` link as Windows starts
+  it, hands the link on and exits. x64 only.
+- **The installer: Inno Setup 6** (`scripts/windows/installer.iss`), one
+  `WorkIt-Auto-Apply-Setup.exe`. Chosen over an MSI (WiX) and MSIX: Inno is
+  on GitHub's Windows images, makes one `.exe`, and installs per user with
+  no administrator prompt, which a school laptop often refuses. MSIX needs a
+  signature to install at all. The app goes to
+  `%LOCALAPPDATA%\Programs\WorkIt Auto Apply`, beside its data folder
+  (`%LOCALAPPDATA%\WorkIt Auto Apply`), which the install and the uninstall
+  never touch. **Never change its `AppId`:** a new one installs a second
+  copy beside the first.
+- **WorkIt's sign-in link.** The installer claims `workit-auto-apply://`
+  under `HKCU\Software\Classes`. Windows starts a second copy of the
+  program with the link, which writes it to the data folder's inbox
+  (`sign_in_link.deliver`) and exits; the window takes it as a checkout's
+  window takes the Mac helper's (`sign_in_link.take`). This closes the
+  sign-in question in section 8 for the installed app; a Developer
+  checkout on Windows still pastes the code.
+- **The uninstall** removes the link's key, the Workers' host key
+  (`HKCU\Software\Google\Chrome\NativeMessagingHosts\com.workit.apply_worker`)
+  and `native-hosts\` in the data folder, whose `.bat` starts the removed
+  program. The student's data stays: Remove All My Data deletes it.
+- **Mac-only parts are off.** Sparkle (`updates.start`) and the Apple
+  event handler (`sign_in_link.listen`) start only on a Mac: both import
+  PyObjC, which Windows lacks. The window capture helper is the Mac's; the
+  Windows tiles use the screencast (P11).
+- **Publish:** `.github/workflows/publish-app-windows.yml`, by hand. From
+  `main` it builds on `windows-2022`, installs the build silently, starts
+  the app and checks it is up 20 s later, uninstalls it, then uploads the
+  installer to the R2 bucket behind `downloads.workitjobs.ai`
+  (`WorkIt-Auto-Apply-Setup.exe`, and a copy under its build number). From
+  any other branch it only builds and keeps the installer as the run's
+  artifact for a week: the way to test a branch on Windows.
+- **The website's Download for Windows** is off
+  (`WINDOWS_DOWNLOAD_URL = null` in `frontend/src/app/(seeker)/auto-apply/desktop/page.tsx`)
+  until the first publish, and a Windows check of that build: install,
+  first run, sign-in, a rehearsal.
+- **Not yet: a code signature.** SmartScreen shows "Windows protected your
+  PC" for an unsigned download, and the student presses More info, then Run
+  anyway. Signing needs a certificate: Azure Trusted Signing (about $10 a
+  month, an organization or a verified individual) or an OV certificate
+  from a CA. With one, `signtool` signs the program and the installer in
+  the build (Inno's `SignTool=`). Still open: whose name and which
+  provider.
+- **Not yet: updates.** An installed app doesn't update itself: a student
+  downloads the newest installer and runs it over the old app (same
+  `AppId`, so it replaces it and closes a running app first). WinSparkle,
+  with the Mac's EdDSA feed, or a check in the app that offers the new
+  installer, comes once there is a signature: an update that installs
+  itself unsigned trains students to run unsigned programs.
+- **Still open (Windows):** everything after the build's own checks:
+  first run, the seed in Google Chrome (P8), and a rehearsal in the
+  installed app. The 15 failing tests of section 8 are a Developer
+  checkout's and may hide more that stop the app.
 
 ### P11. Smaller gaps
 
@@ -465,7 +523,7 @@ Windows entry, since the Mac has none.
 | P6 no startup window | Built: a Windows entry in `PlainWorkers.arguments` |
 | P7 clean quit | Built: `taskkill` with no `/F` in `ask_to_quit`'s Windows entry |
 | P8 wizard words | Built: a Windows text in the same function |
-| P10 package | Windows-only build, installer and signing scripts, outside Apply's code |
+| P10 package | Built: a Windows build script and an Inno Setup installer, outside Apply's code; a Windows entry in `updates.start`, `sign_in_link.listen` and `sign_in_link.take` |
 | P11 keep awake | Built: a Windows entry in `awake.awake` |
 | P12 Apply window | Built: one entry for the Mac and one for the rest, in each window function |
 | P13 encoding | Built: the same code on every OS |
