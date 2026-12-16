@@ -2521,3 +2521,13 @@ def test_a_plan_that_picked_nothing_reads_the_whole_story_bank():
     bank = home.STORY_BANK.read_text()
     nothing = essays.Plan("best-project", ("which",), "", "", "An angle.", slots=(), closest=True)
     assert essays.picked([nothing], bank, BRIEF) == (None, BRIEF)
+
+
+def test_a_story_bank_with_no_section_heading_still_gives_the_lines_its_plan_picked():
+    # Fault: picked skips the text before the first "## " heading, so a Developer checkout's own bank in another
+    # layout ("### " headings only) gives the essay and its claim check no facts (KAN-774 review).
+    bank = "# Story bank: Test\n### Acme Robotics: Software Intern\n- Built the arm's path planner in C++ for the demo.\n"
+    plan = essays.Plan("best-project", ("which",), "Acme Robotics: Software Intern", "", "An angle.",
+                       slots=(essays.Backed("project", ("Built the arm's path planner in C++",)),))
+    told, _ = essays.picked([plan], bank, "")
+    assert "Built the arm's path planner in C++" in told

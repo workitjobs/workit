@@ -756,10 +756,11 @@ def picked(plans: Sequence[Plan], bank: str, company: str) -> tuple[str | None, 
         return None, company
     quotes = [q for p in plans for b in p.slots for q in b.quotes]
     stories = [_plain(p.story) for p in plans if p.story]
+    # The text before the first "## " too: a Developer checkout's own bank may use other headings, or none.
     sections = re.split(r"(?m)^(?=## )", bank)
-    kept = [part for part in sections[1:]
-            if _plain(part.splitlines()[0]) in ALWAYS or any(story in _plain(part) for story in stories)
-            or any(_holds(_quotable(part), q) for q in quotes)]
+    kept = [part for part in sections if part.strip() and (
+            _plain(part.splitlines()[0]) in ALWAYS or any(story in _plain(part) for story in stories)
+            or any(_holds(_quotable(part), q) for q in quotes))]
     facts = {line for p in plans if (line := named_fact(p.company_fact, company))}
     lines, source, taken = [], "", []
     for line in company.splitlines():
