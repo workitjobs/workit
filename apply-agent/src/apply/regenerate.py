@@ -61,7 +61,7 @@ if TYPE_CHECKING:
 
 ESSAY, DRAFT, ONE_OFF = "essay", "draft", "one-off"  # an essay; a one-off in the Answer bank; one about this company only
 TEXT_KINDS = ("text", "textarea")  # the fields a written answer goes in: never a pick from a list, never a file
-ADDED = "## Added while reviewing answers"  # the Story bank's section of Lisul's added context (memory only in the app)
+ADDED = essays.ADDED  # the Story bank's section of Lisul's added context (memory only in the app)
 ADDED_SECTION = (f"{ADDED}\nWhat the applicant added, in their own words, when they asked Claude to write one answer "
                  "again.")
 CONTEXT_CHARS = 2_000  # the most of his context kept

@@ -160,8 +160,9 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
            sections: Mapping[str, str] | None = None, mine: Sequence[str] = ()) -> tuple[list[Essay], list[Draft]]:
     """One Claude call writing every essay in `essays` and drafting every
     one-off question in `drafts`, after one call planning the essays (plan),
-    unless `planned` gives their Plans already. Every call reads the Story bank
-    as it is at the start: an edit saved meanwhile reaches the next form, never
+    unless `planned` gives their Plans already. The plan reads the whole Story
+    bank; the draft, the claim check and the editor read what it picked
+    (picked). Every call reads the Story bank as it is at the start: an edit saved meanwhile reaches the next form, never
     this one (KAN-774: a whole second plan and write for an edit cost the
     student's Usage cap more than the edit was worth). `company` is the Application's <company>
     block (apply.company.gather), if any; `posting_text` the Posting's own
@@ -216,9 +217,12 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
     if not keys and not short:
         return [Essay(q, "", plan=plans[key]) for key, q in waiting.items()], []
     # WorkIt's essays.write kind (D5, KAN-723): its prompt, schema and guides are on the server.
-    # One-off questions alone read the profile only (profile_sources, KAN-774).
-    data = {"sources": sources(profile, company, facts=bool(drafts), types=types.values(), posting=posting) if keys
-            else profile_sources(profile, posting),
+    # Essays read only what their plans picked (picked); one-off questions alone, the profile (profile_sources).
+    bank, told_company = picked([plans[key] for key in keys], story_bank(posting.company), company) if keys \
+        else (None, "")
+    data = {"sources": sources(profile, told_company, facts=bool(drafts), types=types.values(), posting=posting,
+                               bank=bank)
+            if keys else profile_sources(profile, posting),
             "posting": description.block(posting, posting_text, essays),
             "style_card": writing.style_card() if keys else "", "form_answers": dict(shown) if keys else {},
             "questions": {key: _sent(q, types[key], closest(q, profile) or plans[key].closest) for key, q in keys.items()},
@@ -236,7 +240,8 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
     texts = {key: cover_letter.letter(written.get(key) or {}, posting, profile) if cover_letter.is_cover_letter(q)
              else str((written.get(key) or {}).get("answer") or "").strip() for key, q in keys.items()}
     texts |= {key: bare_url(texts[key]) for key, q in keys.items() if q.url}  # a web address field takes one URL only
-    material = "\n".join(filter(None, [sources(profile, company, types=types.values(), employer=posting.company),
+    material = "\n".join(filter(None, [sources(profile, told_company, types=types.values(), employer=posting.company,
+                                               bank=bank),
                                        description.block(posting, posting_text, essays)]))
     checked = {key: _Checked(keys[key], types[key], f"{prompt}\n{keys[key].label}\n{keys[key].description}",
                              posting.company, company, profile.get("files.resume_pdf"),
@@ -707,7 +712,7 @@ def giveaways(text: str) -> tuple[str, ...]:
 
 
 def sources(profile: ApplicantProfile, company: str = "", facts: bool = False, types: Iterable[str] = (),
-            posting: Posting | None = None, employer: str = "") -> str:
+            posting: Posting | None = None, employer: str = "", bank: str | None = None) -> str:
     """What essays may draw on: the Story bank and Lisul's Stock answers, their
     approved core answer (apply.stock) of each Question type in `types`, the
     Application's Company material when it has some, the town they live
@@ -716,18 +721,60 @@ def sources(profile: ApplicantProfile, company: str = "", facts: bool = False, t
     `facts`, their Applicant profile facts too, for drafted answers to
     one-off questions: with `posting`, as the plan reads them (profile_facts).
     The Story bank is `employer`'s (story_bank: `posting`'s company when no
-    `employer` is given)."""
+    `employer` is given), or `bank`, the part of it a call's plans picked
+    (picked)."""
     employer = employer or (posting.company if posting else "")
     own = {key: value for key, value in (profile.get("stock_answers") or {}).items() if value}
     return (
         (profile_block(profile, posting) if facts else "")
         + _home_and_graduation(profile)
-        + f"<story_bank>\n{story_bank(employer)}</story_bank>\n"
+        + f"<story_bank>\n{story_bank(employer) if bank is None else bank}</story_bank>\n"
         + _links(profile)
         + f"<stock_answers>\n{json.dumps(own, indent=1)}\n</stock_answers>"
         + (f"\n{core}" if (core := stock.material(types)) else "")
         + (f"\n{company}" if company else "")
     )
+
+
+ADDED = "## Added while reviewing answers"  # Regenerate's section of Lisul's added context (apply.regenerate)
+# Story bank sections every essay call reads, picked or not: an essay names the school, major, year and tools, and
+# the facts Lisul typed for an essay (Regenerate's context, an older Essay fact's answer) are his own words.
+ALWAYS = ("education", "skills", _plain(ADDED), _plain(ANSWERED))
+
+
+def picked(plans: Sequence[Plan], bank: str, company: str) -> tuple[str | None, str]:
+    """The Story bank and Company material that essays written from `plans`
+    read, and their claim check and editor too (KAN-774, option a): the
+    bank's sections that a plan's story or a quote names, with ALWAYS's, and
+    the <company> lines that hold a quote or a plan's named fact, each quote
+    no single line holds added as its own line. The plan picked these facts,
+    so the essay says only these, and the check judges it by the same facts.
+    The whole bank and `company` (None for the bank) when a plan picked
+    nothing: that essay is written from the closest facts the whole bank
+    holds."""
+    if not plans or any(not p.story and not any(b.quotes for b in p.slots) for p in plans):
+        return None, company
+    quotes = [q for p in plans for b in p.slots for q in b.quotes]
+    stories = [_plain(p.story) for p in plans if p.story]
+    sections = re.split(r"(?m)^(?=## )", bank)
+    kept = [part for part in sections[1:]
+            if _plain(part.splitlines()[0]) in ALWAYS or any(story in _plain(part) for story in stories)
+            or any(_holds(_quotable(part), q) for q in quotes)]
+    facts = {line for p in plans if (line := named_fact(p.company_fact, company))}
+    lines, source, taken = [], "", []
+    for line in company.splitlines():
+        if line.startswith("<source"):
+            source, taken = line, []
+        elif line == "</source>":
+            lines += [source, *taken, line] if taken else []
+            source = ""
+        elif not line.startswith("<") and (line.startswith("- ") and line[2:] in facts
+                                           or any(_holds(_quotable(line), q) for q in quotes)):
+            (taken if source else lines).append(line)
+    held = _quotable("\n".join(lines))
+    loose = [f"- {q}" for q in dict.fromkeys(quotes) if _holds(_quotable(company), q) and not _holds(held, q)]
+    shown = "<company>\n" + "\n".join([*lines, *loose]) + "\n</company>" if lines or loose else ""
+    return "".join(kept), shown
 
 
 def profile_sources(profile: ApplicantProfile, posting: Posting | None = None) -> str:

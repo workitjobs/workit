@@ -304,10 +304,11 @@ def test_essays_and_their_review_name_what_the_company_builds_from_its_company_b
 
     assert row.status == "submitted", row.reason
     assert ["<company>Northwood Space</company>" in p for p in claude.researched] == [True]
-    [call] = [c for c in asks(claude) if c["data"]["questions"]]
     [review] = [k for k in claude.kinds if k["kind"] == "presubmit.review"]
-    for prompt in (call["prompt"], review["prompt"]):
-        assert '<source from="a brief of what the company builds' in prompt and LOOKOUT["fact"] in prompt
+    assert '<source from="a brief of what the company builds' in review["prompt"] and LOOKOUT["fact"] in review["prompt"]
+    # The project essay's plan ties no company fact (its type never does), so its call reads none (essays.picked).
+    [call] = [c for c in asks(claude) if c["data"]["questions"]]
+    assert LOOKOUT["fact"] not in call["prompt"]
 
 
 LOOKOUT_PAGE = Browser({POSTING_PAGE: f"<p>{PORTAL}</p>", LOOKOUT["url"]: "<h1>Introducing Lookout</h1>"})
@@ -1387,10 +1388,13 @@ PICKED = "Buses park at angles in the depot, so rotated boxes kept all 14 side-b
 
 def proud_plan(decision: list[str], ask: str = "", others: bool = True) -> dict:
     """A best-project plan for PROJECT, its decision slot backed by `decision` (or asking `ask`), and its other
-    required slots backed by a Story bank line (or, without `others`, by none)."""
+    required slots backed by Story bank lines (or, without `others`, by none): the depot tracker's, and the
+    Micromouse result MICROMOUSE tells, since an essay reads only what its plan picked (essays.picked)."""
     bank = home.STORY_BANK.read_text()
     line = next(line for line in bank.splitlines() if "YOLOv8-OBB detector" in line)[2:80]
-    slots = [{"slot": s.name, "quotes": [line] if others else [], "ask": ""} for s in answering.load()["best-project"].slots
+    result = next(line for line in bank.splitlines() if "Placed 2nd of 15+" in line)[2:]
+    slots = [{"slot": s.name, "quotes": [line, result] if others else [], "ask": ""}
+             for s in answering.load()["best-project"].slots
              if s.required is True and s.name != "decision"]
     return {PROJECT: {"type": "best-project", "slots": [*slots, {"slot": "decision", "quotes": decision, "ask": ask}]}}
 
@@ -1860,7 +1864,7 @@ OUTAGE = "from the deployed system's logs he traced it to SQL files containing a
 
 
 def test_each_essay_is_drafted_once_from_its_plans_slots_with_no_pick_or_critic():
-    claude = FakeClaude(essays={"Why Figma?": OWN})
+    claude = FakeClaude(essays={"Why Figma?": OWN}, plans=[{"Why Figma?": {"company_fact": "Dev Mode"}}])
 
     [essay] = write_figma(claude, [SHORT_WHY])
 
@@ -2471,3 +2475,35 @@ def test_the_profile_a_model_reads_gives_each_job_once_with_no_bullets():
     bare = lambda j: {k: v for k, v in j.items() if k != "description"}
     assert shown["experience_facts"]["employment_history"] == [bare(job), bare(other)]
     assert [j["description"] for j in profile.get("experience_facts.employment_history")] == [job["description"]] * 3
+
+
+def test_an_essay_call_its_claim_check_and_its_editor_read_only_what_its_plan_picked():
+    # Fault: the essay call, the claim check or the editor reads every Story bank section and all the Company
+    # material, not only what the plan picked (KAN-774, option a: about 11,000 tokens over the edit passes on the
+    # measured form). Education and Skills always go; a company line goes inside its own source.
+    slots = [{"slot": s.name, "quotes": [HITACHI], "ask": ""} for s in answering.load()["why-company"].slots
+             if s.required is True]
+    claude = FakeClaude(essays={"Why Figma?": OWN},
+                        plans=[{"Why Figma?": {"story": HITACHI, "company_fact": "Dev Mode", "slots": slots}}])
+    company = ('<company>\n<source from="a brief of what the company builds">\n'
+               "- **Dev Mode** (2026-06): Dev Mode hands designs to engineers. https://figma.com/dev\n"
+               "- **Slides** (2026-05): Figma Slides makes decks from frames. https://figma.com/slides\n"
+               "</source>\n</company>")
+
+    [essay] = write_figma(claude, [SHORT_WHY], company)
+
+    assert essay.text == OWN and not essay.failed
+    read = [k["data"]["sources"] for k in claude.kinds if k["kind"] in ("essays.write", "writing.check", "writing.edit")]
+    assert len(read) == 3
+    for sources in read:
+        assert "## Hitachi Rail" in sources and "## Education" in sources and "## Skills" in sources
+        assert "## Clever Devices" not in sources and "## Micromouse" not in sources
+        assert '<source from="a brief of what the company builds">\n- **Dev Mode**' in sources
+        assert "Figma Slides makes decks" not in sources
+
+
+def test_a_plan_that_picked_nothing_reads_the_whole_story_bank():
+    # Fault: an essay written from the closest facts, whose plan quotes no line, reads only Education and Skills.
+    bank = home.STORY_BANK.read_text()
+    nothing = essays.Plan("best-project", ("which",), "", "", "An angle.", slots=(), closest=True)
+    assert essays.picked([nothing], bank, BRIEF) == (None, BRIEF)
