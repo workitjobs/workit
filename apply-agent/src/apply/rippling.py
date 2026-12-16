@@ -8,7 +8,6 @@ the page and never posted to the API.
 """
 
 import re
-from collections.abc import Iterable
 
 from playwright.sync_api import Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -43,7 +42,7 @@ class RipplingFiller:
         _open_form(page)
         return fill_engine.fill(page, "rippling", questions, answers)
 
-    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Iterable[str]) -> Readback:
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Readback) -> Readback:
         """Never through `_open_form`, which loads a form that shows no field again."""
         return fill_engine.fill_more(page, "rippling", questions, answers, before)
 

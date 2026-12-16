@@ -4,7 +4,6 @@ and read every field back. Submitting stays here.
 """
 
 import re
-from collections.abc import Iterable
 
 from playwright.sync_api import Page
 
@@ -26,7 +25,7 @@ class LeverFiller:
     def fill(self, page: Page, questions: QuestionSet, answers: Answers) -> Readback:
         return fill_engine.fill(page, "lever", questions, answers)
 
-    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Iterable[str]) -> Readback:
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Readback) -> Readback:
         return fill_engine.fill_more(page, "lever", questions, answers, before)
 
     def submit(self, page: Page) -> None:

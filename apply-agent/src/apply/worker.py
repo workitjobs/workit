@@ -461,7 +461,8 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                                             if name not in filled_now or filled_now[name] != answer}
                                     # Pass 1's fields read again too: the page could change while WorkIt wrote.
                                     readback = filler.fill_more(page, planned.questions, more,
-                                                                [name for name in readback if name in planned.answers])
+                                                                {name: shown for name, shown in readback.items()
+                                                                 if name in planned.answers})
                         break
                     except stuck.Stopped:  # Resume, while Apply waited inside the fill
                         go_on(page)

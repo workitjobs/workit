@@ -71,9 +71,9 @@ def test_fill_more_fills_the_filled_form_and_reads_the_first_fill_again(job_serv
     more = {"question_18871501008": "https://www.linkedin.com/in/test-person"}
 
     with job_server.open(ARC_URL) as page:
-        filler.fill(page, questions, first)
+        before = filler.fill(page, questions, first)
         page.locator("#last_name").fill("Person-Smith")
-        readback = filler.fill_more(page, questions, more, list(first))
+        readback = filler.fill_more(page, questions, more, before)
 
     assert readback == {**first, "last_name": "Person-Smith", "resume": "one-pager.pdf", **more}
     assert job_server.submissions == []

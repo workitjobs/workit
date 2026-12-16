@@ -9,7 +9,7 @@ and the form sent again. Without Gmail, or with no code, it is a Handoff.
 
 import json
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import replace
 from urllib.parse import urlsplit
 
@@ -155,7 +155,7 @@ class GreenhouseFiller:
         left out, and reads back blank."""
         return fill_engine.fill(page, "greenhouse", questions, answers)
 
-    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Iterable[str]) -> Readback:
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Readback) -> Readback:
         return fill_engine.fill_more(page, "greenhouse", questions, answers, before)
 
     def picked(self, answers: Answers, readback: Readback) -> dict[str, tuple[str, ...]]:

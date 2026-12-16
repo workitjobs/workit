@@ -39,7 +39,7 @@ import re
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from datetime import date
 from pathlib import Path
@@ -666,14 +666,21 @@ def parse_questions(site: Site, source: str) -> QuestionSet:
     return question_set(call_without_page("parseQuestions", site, source))
 
 
-def fill_more(page: Page, site: Site, questions: QuestionSet, answers: Answers, before: Iterable[str],
-              options: dict | None = None) -> Readback:
+def fill_more(page: Page, site: Site, questions: QuestionSet, answers: Answers, before: Readback,
+              options: dict | None = None, *, read_again: bool = True, only_given: bool = False) -> Readback:
     """Fill `answers` into the form an earlier fill filled on `page`, and read back those fields and the earlier
-    fill's (`before`) again: what they all show now, as one fill's Readback would, though the page could change
-    between the two fills (the student's typing, the site's own script). KAN-1055: a rehearsal's essays, filled
-    once WorkIt wrote them. Only for an engine whose fill changes no field it isn't given (not Workable's) and reads
-    back as `readback` does (not Ashby's, which reads its saved form)."""
-    filled = fill(page, site, questions, answers, options) if answers else {}
+    fill's (`before`, what it read back) again: what they all show now, as one fill's Readback would, though the page
+    could change between the two fills (the student's typing, the site's own script). KAN-1055: a rehearsal's
+    essays, filled once WorkIt wrote them.
+    `read_again`: False for an engine whose `readback` can't read the earlier fill's fields as its fill read them
+    (Workable's reads an entry's field only as it fills it): what `before` read stands.
+    `only_given`: the fill gets only the questions it answers, for an engine whose fill changes a field of the
+    Question set it isn't given (Workable's blanks each text field that changed since it typed it: a fix the student
+    typed while WorkIt wrote)."""
+    asked = [q for q in questions if q.name in answers] if only_given else questions
+    filled = fill(page, site, asked, answers, options) if answers else {}
+    if not read_again:
+        return {name: shown for name, shown in before.items() if name not in filled} | filled
     again = [name for name in before if name not in filled]
     return (call(page, "readback", site, questions_arg(questions), again) if again else {}) | filled
 
