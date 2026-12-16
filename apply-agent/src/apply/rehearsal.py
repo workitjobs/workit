@@ -493,7 +493,7 @@ def rehearse(
         # whichever Worker fills it then (worker.FormMemory, KAN-774). Gone with the form's thread.
         memory = FormMemory()
         first = []  # the link's first summary went to `finished` (at its first pause, else at its end)
-        after = []  # how the hold of a pause ended, when Lisul didn't press Resume: AGAIN, or "" (closed)
+        after = []  # how the hold of a pause ended, when user didn't press Resume: AGAIN, or "" (closed)
         may_be_in = False  # a Submit was pressed on its page, and nothing showed that it didn't go in (sending)
 
         def submitted(page) -> None:  # Lisul sent the form from the held page
@@ -570,6 +570,22 @@ def rehearse(
         watching = {}  # the held page's Watch (apply.on_page), anew for each page held
         # What the held form shows on each press of a button on it, for what it sent (apply.sent_capture, W11).
         captured = sent_capture.Capture()
+        handed = {}  # what the held form showed as Apply handed it over, by field name: a change since is the student's
+
+        def as_handed() -> None:
+            """Read the form as Apply hands it to the student, before they can touch it."""
+            handed.clear()
+            if (page := site.page) is not None:
+                captured.watch(page, list(done.questions))
+                handed.update(captured.read(page))
+
+        def remember_typed() -> None:
+            """Before Fill again: what the student typed on the held form goes in its memory, for the new fill to
+            type as theirs (worker.FormMemory, KAN-774). The form as each press of theirs showed it, and as it is."""
+            if done is None or (page := site.page) is None:
+                return
+            readback = done.saved.filled.readback if done.saved else {}
+            memory.typed(list(done.questions), captured.values | captured.read(page), handed, readback)
         # What Claude changed on the page is never Lisul's answer (KAN-693): the Watch starts again from it.
         asker = _Ask(lambda: done, adapters, profile, n, out, acted=watching.clear)
 
@@ -732,6 +748,7 @@ def rehearse(
                 return True
             went = [True]
             gate.release()  # a paused form holds no Worker's turn while it waits on him
+            as_handed()
             try:
                 how = site.hold(release, done.posting.job_system, submitted, done.warning(), done.wrong(),
                                 answers, fill, resume=wants, sent=sent, challenged=challenged, refused=turned_down, redo=redo, tend=tend,
@@ -835,6 +852,7 @@ def rehearse(
 
                 def hold() -> str:
                     offered = not anyway and ruled_out()
+                    as_handed()
                     how = site.hold(release, done.posting.job_system, submitted, done.warning(),
                                     done.wrong(), answers, fill,
                                     _email_code(adapters, done.posting.job_system, told),
@@ -869,6 +887,7 @@ def rehearse(
                         break
                     adapters.board.resumed(n)  # a Resume pressed for the fill before: the new fill never takes it
                     getattr(adapters.board, "ask_again", lambda k: None)(n)
+                    remember_typed()
                     captured.clear()  # the new fill's form: what the last one showed is not what this one sends
                     adapters.board.update(n, resume=None)  # nor its offer: each pause offers its own
                     # Its place went while nothing of it waited on him (Fill it anyway with no page, an unconfirmed
@@ -2035,6 +2054,14 @@ class _Kept:
     def worker(self) -> int:
         """The Worker whose profile this link's pages open in."""
         return self._worker
+
+    @property
+    def page(self):
+        """The form's page now, or None before one opens or once it closed."""
+        try:
+            return None if self._page is None or self._page.is_closed() else self._page
+        except Exception:
+            return None
 
     def move(self, worker: int) -> None:
         """This link's pages open in Worker `worker` from now on (its own Worker's Chrome went): its page closes."""

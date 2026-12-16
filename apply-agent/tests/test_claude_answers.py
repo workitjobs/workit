@@ -918,23 +918,98 @@ def written_for(form: ResearchForm, fill: int = -1) -> str:
     return next(answer for label, answer in form.filled[fill].items() if label.startswith(PROJECT))
 
 
-def test_fill_again_types_what_the_ai_wrote_and_asks_no_model_to_write_it_again():
-    # Fault: Fill again writes the form's essays and drafts again, each essay's calls a second time against the
-    # student's daily Usage cap (KAN-774). Or a draft the Pre-submit review flagged, which left the Answer bank, is
-    # written again: what the review finds is only flagged, and flagged again.
-    form, bank, memory = ResearchForm("Northwood Space"), AnswerBank(), worker.FormMemory()
+def flagged_fill(memory: worker.FormMemory, bank: AnswerBank | None = None):
+    """Northwood's form with a one-off question, filled for a test of Fill again: its first fill writes the essay and
+    the draft, and the review flags the draft. Returns the form, the flagged line and the fill."""
+    form = ResearchForm("Northwood Space")
     form.questions = form.questions + [Question("qd", FRAMEWORK, "text", True)]
-    flagged = [[f"{FRAMEWORK}: nothing in his sources says so"]]
+    flagged = f"{FRAMEWORK}: nothing in his sources says so"
     fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), ApplicantProfile.load(PROFILE), claude,
-                                          rehearse=True, bank=bank, memory=memory)
+                                          rehearse=True, bank=bank or AnswerBank(), memory=memory)
+    fill(FakeClaude(essays={PROJECT: MICROMOUSE}, drafts={FRAMEWORK: "pytest"}, reviews=[[flagged]]))
+    return form, flagged, fill
 
-    fill(FakeClaude(essays={PROJECT: MICROMOUSE}, drafts={FRAMEWORK: "pytest"}, reviews=flagged))
-    again = FakeClaude(essays={PROJECT: "written again"}, drafts={FRAMEWORK: "unittest"}, reviews=flagged)
+
+def test_fill_again_types_what_the_ai_wrote_and_asks_no_model_anything():
+    # Fault: Fill again writes the form's essays and drafts again, or reviews it again, a form's essays a second
+    # time against the student's daily Usage cap (KAN-774). Or a draft the review flagged, which left the Answer
+    # bank, is written again, or loses its flag: what the review finds is only flagged, and flagged again.
+    memory = worker.FormMemory()
+    form, flagged, fill = flagged_fill(memory)
+
+    again = FakeClaude(essays={PROJECT: "written again"}, drafts={FRAMEWORK: "unittest"})
     result = fill(again)
 
-    assert not [k["kind"] for k in again.kinds if k["kind"].startswith(("essays.", "writing."))]
+    assert again.kinds == []
     assert written_for(form) == MICROMOUSE and form.filled[-1][FRAMEWORK] == "pytest"
-    assert result.status == "held" and f"Pre-submit review: {flagged[0][0]}" in result.reason
+    assert result.status == "held" and f"Pre-submit review: {flagged}" in result.reason
+
+
+def test_fill_again_reviews_an_answer_a_model_wrote_for_it():
+    # Fault: Fill again skips the review though a model wrote an answer no review has read: one to a question the
+    # form asks now and did not before, or a replan's new wording of an answer the page now takes only so.
+    memory = worker.FormMemory()
+    form, _, fill = flagged_fill(memory)
+    form.questions = form.questions + [Question("qn", "Which robot did you build first?", "text", True)]
+    again = FakeClaude()
+    fill(again)
+
+    reworded, kept = TakesOnly(MICROMOUSE), worker.FormMemory()
+    replanned = lambda claude: worker.apply_to(NORTHWOOD, reworded, Browser(), ApplicantProfile.load(PROFILE),
+                                               claude, rehearse=True, memory=kept)
+    replanned(FakeClaude(essays={PROJECT: MICROMOUSE}))
+    reworded.takes = REWORDED
+    replan = FakeClaude(replans={PROJECT: REWORDED})
+    replanned(replan)
+
+    assert "presubmit.review" in [k["kind"] for k in again.kinds]
+    assert written_for(reworded) == REWORDED and "presubmit.review" in [k["kind"] for k in replan.kinds]
+
+
+def test_fill_again_types_what_the_student_put_on_the_form_before_it():
+    # Fault: what the student put on the form before a Resume, or what a reopened form held (_Planned.keep), is not
+    # kept in its memory: Fill again has a model write that answer and types it over theirs.
+    form, memory = ResearchForm("Northwood Space"), worker.FormMemory()
+    form.questions = form.questions + [Question("qd", FRAMEWORK, "text", True)]
+    fill = lambda claude, **more: worker.apply_to(NORTHWOOD, form, Browser(), ApplicantProfile.load(PROFILE), claude,
+                                                  rehearse=True, bank=AnswerBank(), memory=memory, **more)
+    fill(FakeClaude(essays={PROJECT: MICROMOUSE}), draft={"qd": (FRAMEWORK, "Jest")})
+
+    again = FakeClaude(drafts={FRAMEWORK: "pytest"})
+    fill(again)
+
+    assert form.filled[-1][FRAMEWORK] == "Jest" and again.kinds == []
+
+
+def test_fill_again_types_what_the_student_typed_and_drops_the_flag_they_fixed():
+    # Fault: Fill again types the AI's draft over what the student typed on the held form, or still flags the
+    # answer they fixed. The student's answer is never sent to a model.
+    memory = worker.FormMemory()
+    form, flagged, fill = flagged_fill(memory)
+    memory.typed(form.questions, {"qd": "Jest"}, {"qd": "pytest"}, {})
+
+    again = FakeClaude()
+    result = fill(again)
+
+    assert form.filled[-1][FRAMEWORK] == "Jest" and again.kinds == []
+    assert flagged not in result.reason
+
+
+def test_only_a_value_the_student_changed_on_the_held_form_is_theirs():
+    # Fault: a value the page shows that no one typed after Apply handed the form over (one a failed fill left on
+    # a step it never read, a blank it left) is taken as the student's, and every Fill again types it again. Or a
+    # field they cleared is typed back on each Fill again, or an attestation is ticked for them.
+    memory, ask = worker.FormMemory(), lambda name, label="": Question(name, label or f"Question {name}", "text", True)
+    asked = [ask("changed"), ask("same"), ask("never_read"), ask("cleared"), ask("left_blank"), ask("step_blank"),
+             ask("on_another_step"), ask("attest", "I certify that my answers are true")]
+    now = {"changed": "Mine", "same": "Apply's", "never_read": "What the site kept", "cleared": "", "left_blank": "",
+           "step_blank": "", "on_another_step": "Mine too", "attest": "Yes"}
+
+    memory.typed(asked, now, {"changed": "Apply's", "same": "Apply's", "cleared": "Apply's", "left_blank": "",
+                              "attest": ""},
+                 {"on_another_step": "Apply's", "step_blank": "Apply's"})
+
+    assert memory.theirs(asked) == {"changed": "Mine", "cleared": "", "on_another_step": "Mine too"}
 
 
 class TakesOnly(ResearchForm):
@@ -953,18 +1028,21 @@ class TakesOnly(ResearchForm):
         return readback
 
 
-@pytest.mark.parametrize("takes, typed", [(REWORDED, REWORDED), ("", "written again")])
-def test_fill_again_types_an_answer_as_the_page_took_it_and_writes_one_it_refused_anew(takes, typed):
+@pytest.mark.parametrize("takes, typed", [(REWORDED, REWORDED), ("", MICROMOUSE)])
+def test_fill_again_types_an_answer_as_the_page_took_it_and_one_it_refused_as_it_was(takes, typed):
     # Fault: Fill again types an essay as it was first written, though the page took only a replan's wording (a
-    # replan call on each Fill again); or it types one the page refused again and again, and the form never fills.
+    # replan call on each Fill again); or it has a model write again one the page refused, which the read-back
+    # flags for the student to fix on the page instead.
     form, memory = TakesOnly(takes), worker.FormMemory()
     fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), ApplicantProfile.load(PROFILE), claude,
                                           rehearse=True, memory=memory)
 
     fill(FakeClaude(essays={PROJECT: MICROMOUSE}, replans={PROJECT: REWORDED}))
-    fill(FakeClaude(essays={PROJECT: "written again"}))
+    again = FakeClaude(essays={PROJECT: "written again"})
+    fill(again)
 
     assert written_for(form) == typed
+    assert not [k for k in again.kinds if k["kind"].startswith(("essays.", "writing."))]
 
 
 def test_fill_again_after_a_regenerate_types_the_new_answer():

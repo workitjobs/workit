@@ -1220,15 +1220,25 @@ class Typed(Counted):
         return super().fill(page, questions, answers)
 
 
-def test_fill_again_on_a_held_page_types_the_essays_its_first_fill_wrote(monkeypatch, tmp_path):
+def test_fill_again_types_what_the_first_fill_wrote_and_what_the_student_typed_on_the_held_page(monkeypatch, tmp_path):
     # Fault: each fill of a form gets a memory of its own, or none (rehearsal._one's worker.FormMemory), so Fill
-    # again writes the form's essays again, against the student's daily Usage cap (KAN-774).
+    # again writes the form's essays again, against the student's daily Usage cap (KAN-774). Or what the student
+    # typed on the held page is lost, or read as Apply's: the form was read after they typed, not as handed over.
     from test_regenerate import EARLIER, LATER
 
     filler = Typed(LeverFiller())
     monkeypatch.setitem(FILLERS, "lever", filler)
-    lisul_on_the_held_page(monkeypatch, lambda n: ["Fill again"] if n == 1 else [])
-    mission = "What about our mission excites you?"
+    mission, hmi = "What about our mission excites you?", "What is your experience with human-machine interaction"
+    mine = "I built the ground-station UI for our rover team."
+    real, handed = rehearsal.lift, []
+
+    def lift(page, **heard):  # the student rewrites one essay on the first held page, then presses Fill again
+        real(page, **heard)
+        handed.append(page)
+        if len(handed) == 1:
+            page.locator("textarea[name='cards[90697961-9f2c-498f-8738-0b02379d3dba][field0]']").fill(mine)
+            page.get_by_role("button", name="Fill again").click()
+    monkeypatch.setattr(rehearsal, "lift", lift)
     claude = FakeClaude(essays={mission: [EARLIER, LATER]})  # a second write would give LATER
 
     with FakeLeverServer(HERMEUS_FORM) as fake:
@@ -1238,6 +1248,8 @@ def test_fill_again_on_a_held_page_types_the_essays_its_first_fill_wrote(monkeyp
 
     assert sum("ready to submit" in line for line in lines) == 2  # a summary line for each fill
     assert {typed[mission] for typed in filler.typed} == {EARLIER}  # each fill typed what the first one wrote
+    [last] = [answer for label, answer in filler.typed[-1].items() if label.startswith(hmi)]
+    assert last == mine
 
 
 def test_fill_again_from_the_window_fills_its_form_once_more_with_no_click_on_the_page(monkeypatch, tmp_path):
