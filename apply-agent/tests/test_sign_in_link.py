@@ -58,6 +58,7 @@ def test_the_built_app_takes_the_link_macos_hands_it_once_with_no_helper(inbox, 
     a link macOS handed it twice, or keeps one from an earlier sign-in. Its own Info.plist claims the scheme
     (scripts/build_app.py), and the Apple event's link stays in memory (W8)."""
     monkeypatch.setattr(sign_in_link, "BUNDLED", True)
+    monkeypatch.setattr(sign_in_link.sys, "platform", "darwin")
     monkeypatch.setattr(sign_in_link.subprocess, "run", lambda *a, **k: pytest.fail("made a helper"))
     assert sign_in_link.ready() is True
     sign_in_link.hand("workit-auto-apply://signed-in?code=old")
@@ -88,3 +89,15 @@ def test_an_open_url_event_with_no_link_keeps_nothing_and_raises_nothing(monkeyp
     assert sign_in_link.take() is None
     sign_in_link._listener.handle_withReply_(event("workit-auto-apply://signed-in?code=abc"), None)
     assert sign_in_link.take() == "workit-auto-apply://signed-in?code=abc"
+
+
+def test_the_built_app_on_windows_takes_the_link_a_second_copy_delivered(inbox, monkeypatch):
+    """Fault: on Windows the built app keeps the link in memory as on a Mac, so the link that Windows gave a second
+    copy of the program never reaches the window; or a copy writes whatever it was started with into the inbox."""
+    monkeypatch.setattr(sign_in_link, "BUNDLED", True)
+    monkeypatch.setattr(sign_in_link.sys, "platform", "win32")
+    sign_in_link.deliver("https://example.com/?code=abc")
+    assert not inbox.exists()
+    sign_in_link.deliver("workit-auto-apply://signed-in?code=abc")
+    assert sign_in_link.take() == "workit-auto-apply://signed-in?code=abc"
+    assert sign_in_link.take() is None and not inbox.exists()
