@@ -396,7 +396,8 @@ def apply_to(
     `draft` is what a reopened form held before Apply stopped (`apply reopen`, KAN-720: its Record's answers,
     by field name, each with its question, kept only where the field asks the same question now): before each fill, it and what the job system's own saved draft shows on the step
     (the Filler's `resumed`) are kept, as a Resume keeps Lisul's, so the form comes back as it was.
-    `memory` is what the AI wrote for this form on its earlier fills (FormMemory): taken, not written again."""
+    `memory` is this form's answers from its earlier fills (FormMemory): the AI's are taken, never written again,
+    and the student's win over them."""
     planned = _Planned(posting, site, profile, claude, answered or {}, approved, rehearse, bank or AnswerBank(),
                        today or date.today(), on_files, on_missing, memory=memory)
     planned.anyway = anyway
