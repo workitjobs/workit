@@ -287,12 +287,15 @@ class FormMemory:
         """Keep what the student typed on the held form: each of `questions` whose field's value `now` differs
         from what the page showed as Apply handed it over (`before`), else from what the fill read back. A field
         whose earlier value is unknown (a step the fill never reached, a fill that failed first) is never theirs:
-        the page may show what the job site kept, and typing it again would only repeat it. A blank is theirs only
+        the page may show what the job site kept, and typing it again would only repeat it. Nor is the AI's own
+        answer, which Regenerate put on the page after the hand-over (KAN-693). A blank is theirs only
         where the page showed an answer as Apply handed it over: they cleared it, so no fill types it back."""
         for q in questions:
             value = now.get(q.name)
             blank = value in ("", [])
             if value is None:
+                continue
+            if (kept := self._get(q)) and not kept.theirs and shows(value, kept.answer):
                 continue
             if q.name in before:
                 then = before[q.name]

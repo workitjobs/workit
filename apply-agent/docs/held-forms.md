@@ -840,7 +840,9 @@ uv run apply fill-again <application id>  # the form on that tile
     and again as the student presses Fill again: a field whose value changed between the two is theirs. A
     field whose value at the hand-over is unknown is never theirs (a step the fill never reached, a fill that
     failed before it was held): the site may show what it kept itself, and a wrong value would come back on
-    each Fill again. A field they cleared is theirs, as a blank, so no fill types it back. Never a file, which
+    each Fill again. Nor is the AI's own answer that Regenerate put on the page after the hand-over: what
+    Apply or Claude changed on the page is never the student's (KAN-693). A field they cleared is theirs, as
+    a blank, so no fill types it back. Never a file, which
     each fill gives again, nor an attestation, which stays theirs to tick.
   - **Only an answer whose field asks the same question now is taken.** The profile's and the Answer bank's
     answers are not kept: code plans them again, so a fix there, or a changed bank answer, reaches the new
