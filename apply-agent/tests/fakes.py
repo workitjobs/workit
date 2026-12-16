@@ -502,6 +502,9 @@ def _draft(asked: dict) -> dict:
 
 PLAN_STORIES = tuple(line.lstrip("# ") for line in (Path(__file__).parent / "fixtures" / "story-bank.md").read_text().splitlines()
                      if line.startswith(("## Cloud Data Pro", "## Clever Devices", "## Micromouse", "## WorkIt")))
+# Every job and project heading of the fixture Story bank, which a default plan quotes (essays.picked).
+BANK_STORIES = tuple(line.lstrip("# ") for line in (Path(__file__).parent / "fixtures" / "story-bank.md").read_text().splitlines()
+                     if line.startswith("## ") and "own " not in line and line not in ("## Education", "## Skills"))
 
 
 class FakeClaude:
@@ -641,8 +644,11 @@ class FakeClaude:
                 planned[key] = ({"type": asked["type"], "parts": ["What it asks"], "story": story, "company_fact": "",
                                  "angle": "A point only his own facts support.", "link_kind": ""}
                                 | next((p for start, p in given.items() if _label(asked).startswith(start)), {}))
+                # Every story quoted: a canned essay may tell any of them, and an essay call reads only what its
+                # plan picked (essays.picked, KAN-774).
                 planned[key].setdefault("slots", [
-                    {"slot": slot.name, "quotes": [story or PLAN_STORIES[n % len(PLAN_STORIES)]], "ask": ""}
+                    {"slot": slot.name, "quotes": list(dict.fromkeys([story or PLAN_STORIES[n % len(PLAN_STORIES)],
+                                                                      *BANK_STORIES])), "ask": ""}
                     for slot in answering.load()[planned[key]["type"]].slots if slot.required is True])
             return {"plan": planned}
         if kind == "essays.write":
