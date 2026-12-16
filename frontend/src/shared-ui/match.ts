@@ -38,10 +38,10 @@
  * clutter. Home's count of them is Excellent Matches.
  */
 const TIERS = [
-  { min: 80, label: "Excellent Match", color: "var(--color-match-excellent)" },
-  { min: 65, label: "Good Match", color: "var(--color-match-good)" },
-  { min: 40, label: "Fair Match", color: "var(--color-match-fair)" },
-  { min: 0, label: "Weak Match", color: "var(--color-match-weak)" },
+  { min: 80, label: "Excellent Match", band: "Excellent", color: "var(--color-match-excellent)" },
+  { min: 65, label: "Good Match", band: "Good", color: "var(--color-match-good)" },
+  { min: 40, label: "Fair Match", band: "Fair", color: "var(--color-match-fair)" },
+  { min: 0, label: "Weak Match", band: "Weak", color: "var(--color-match-weak)" },
 ] as const;
 
 /** The bands' names, best first: Up Next's Group By Match and its Match
@@ -54,6 +54,13 @@ function tierFor(score: number) {
 
 export function matchTier(score: number) {
   return tierFor(score).label;
+}
+
+/** The tier's band alone ("Excellent"), where a ring beside it already says
+ *  it is a match: the split view's list card, whose 88px tile "Excellent
+ *  Match" (92px at 12px semibold) ran past (2026-12-13). */
+export function matchBand(score: number) {
+  return tierFor(score).band;
 }
 
 /** The colour a match's ring, the match badge and the company Dashboard's

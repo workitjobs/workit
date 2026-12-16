@@ -76,6 +76,8 @@ import {
 } from "@/components/icons";
 import { SectionHeading } from "@/components/ui/section-heading";
 
+import { JobCard } from "./job-card";
+
 /** Each fixed section heading's icon (KAN-229). */
 const SECTION_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   Overview: OverviewIcon,
@@ -291,12 +293,15 @@ export function JobDescription({
   applyUrl,
   pay = null,
   companyElsewhere = false,
+  lead,
 }: {
   text: string;
   company: string;
   applyUrl: string;
   /** The card's pay ("$50–70/hr"), shown under Pay when the text has none. */
   pay?: string | null;
+  /** A line at the top of the first card (every place the job is open in). */
+  lead?: ReactNode;
   /** The page's Company tab shows About the Company (`companyFromPosting`),
    *  so the fold leaves it out. */
   companyElsewhere?: boolean;
@@ -330,45 +335,64 @@ export function JobDescription({
   );
   const draw = (block: Block, i: number) =>
     drawBlock(block, i, { sectioned, company, fullPosting });
+  // A CARD PER SECTION (the draft of 2026-12-15, after Glassdoor's): each
+  // fixed section's heading (Overview, Responsibilities, Requirements, Pay,
+  // Details) starts a card, and so does any heading of a description stored
+  // before KAN-229. An employer's own subheadings stay inside their section's
+  // card. The fold and the note on a cut posting close the last card.
+  const cards = sectionsOf(blocks, sectioned);
   // ITS OWN MEASURE IN THE SPLIT VIEW ONLY: 736px of 16px text, about 90
   // characters a line (KAN-1069). The split view fills the width now, and
-  // the job's panel fills its pane (./job-view.tsx, JOB_PAGE_WIDTH), so
-  // only the description stops, since a line past about 90 characters is
-  // hard to follow; the header and Key Requirements, short lines, run the
-  // pane. From 2026-11-09 the whole job stopped at 736px there (the user
-  // chose one width for every block, since 46ch of 14px text under the
-  // full-width facts read as cut short). On its own page the page is 944px
-  // and the text fills it. 16px because a line that long needs the larger
-  // size.
-  return (
-    <div className="mt-3 flex flex-col gap-3 text-base in-data-split:@4xl/main:max-w-[46rem]">
-      {blocks.map(draw)}
-      {extras.length > 0 && (
-        <details className="group border-border rounded-control mt-3 border">
-          <summary className="hover:bg-hover focus-visible:ring-brand-ring rounded-control flex cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-            {/* The sections' names go under the title on a phone: beside
-                it they were cut to a word or two. */}
-            <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2">
-              <span className="text-ink shrink-0 text-base font-semibold">
-                More from the posting
+  // the job's cards fill its pane (./job-view.tsx, JOB_PAGE_WIDTH), so only
+  // the text stops, since a line past about 90 characters is hard to follow;
+  // the header and Key Requirements, short lines, run the pane. On its own
+  // page the page is 944px and the text fills it. 16px because a line that
+  // long needs the larger size.
+  return cards.map((card, n) => (
+    <JobCard key={n}>
+      <div className="flex flex-col gap-3 text-base in-data-split:@4xl/main:max-w-[46rem] [&>:first-child]:mt-0">
+        {n === 0 && lead}
+        {card.map(draw)}
+        {n === cards.length - 1 && extras.length > 0 && (
+          <details className="group border-border rounded-control mt-3 border">
+            <summary className="hover:bg-hover focus-visible:ring-brand-ring rounded-control flex cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+              {/* The sections' names go under the title on a phone: beside
+                  it they were cut to a word or two. */}
+              <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2">
+                <span className="text-ink shrink-0 text-base font-semibold">
+                  More from the posting
+                </span>
+                <span className="text-note text-ink-meta min-w-0 truncate">
+                  {extraNames.join(", ")}
+                </span>
               </span>
-              <span className="text-note text-ink-meta min-w-0 truncate">
-                {extraNames.join(", ")}
-              </span>
-            </span>
-            <ChevronDownIcon className="text-ink-meta size-4 shrink-0 transition-transform duration-150 group-open:rotate-180" />
-          </summary>
-          <div className="flex flex-col gap-3 px-4 pb-4">{extras.map(draw)}</div>
-        </details>
-      )}
-      {cut && (
-        <p className="text-ink-meta text-base">
-          This is the start of the posting.{" "}
-          {fullPosting(`Read the full posting on ${company}'s site`)}.
-        </p>
-      )}
-    </div>
-  );
+              <ChevronDownIcon className="text-ink-meta size-4 shrink-0 transition-transform duration-150 group-open:rotate-180" />
+            </summary>
+            <div className="flex flex-col gap-3 px-4 pb-4">{extras.map(draw)}</div>
+          </details>
+        )}
+        {n === cards.length - 1 && cut && (
+          <p className="text-ink-meta text-base">
+            This is the start of the posting.{" "}
+            {fullPosting(`Read the full posting on ${company}'s site`)}.
+          </p>
+        )}
+      </div>
+    </JobCard>
+  ));
+}
+
+/** The description's blocks, a card's worth each: a new one at each fixed
+ *  section's heading (any heading, before KAN-229's format). Never none. */
+function sectionsOf(blocks: Block[], sectioned: boolean): Block[][] {
+  const cards: Block[][] = [];
+  for (const block of blocks) {
+    const opens =
+      block.kind === "heading" && (!sectioned || Object.hasOwn(SECTION_ICONS, block.text));
+    if (opens || cards.length === 0) cards.push([block]);
+    else cards[cards.length - 1].push(block);
+  }
+  return cards.length > 0 ? cards : [[]];
 }
 
 /** How a block draws, in the Overview and in the Company tab. */

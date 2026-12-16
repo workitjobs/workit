@@ -36,12 +36,16 @@ function useTab(): Tab {
   return tab === "job" || (tab === "emails" && INBOX_LIVE) ? tab : "application";
 }
 
-/** The tabs, in the action bar beside Back, where the job page's sit.
+/** The tabs, under the job's header card, ruled, where the job page's sit
+ *  (../../jobs/[jobId]/job-tabs.tsx says why): the header stays whichever
+ *  tab is open. They sat in the action bar beside Back until 2026-12-15.
  *  `base` is the page's own address, with no query. */
-export function ApplicationTabs({ base }: { base: string }) {
+export function ApplicationTabs({ base, className }: { base: string; className?: string }) {
   return (
     <TabLinks
       shallow
+      ruled
+      className={className}
       label="Application Tabs"
       value={useTab()}
       options={[

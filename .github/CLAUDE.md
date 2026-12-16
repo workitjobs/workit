@@ -495,7 +495,9 @@ cycle and the import (the concurrency group does that in CI).
   that page and the scrape's `metrics.json` from the week before.
 - **When a worker run fails:** the command exits 1 only when the cycle
   failed as a whole (more than half the boards read failed, the lease was
-  lost, or phase 2 crashed); some boards fail every cycle. Each batch
+  lost, or phase 2 crashed) or a batch could not be written (the writer
+  wrote the batches after it; the log names the batch's boards and the
+  error); some boards fail every cycle. Each batch
   commits on its own, so a run cut off by the timeout keeps what it wrote,
   where the scrape kept nothing, and its lease expires 30 minutes after its
   last renewal. A run that finds the lease held reads nothing and passes.

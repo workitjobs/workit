@@ -45,6 +45,10 @@ export type JobPosting = {
    *  different ways. */
   level: string;
   starts: string;
+  /** The sixth fact's name in the header (`JobFacts`): "Start Date" (the
+   *  default) for an internship's start term, "Experience" for the years a
+   *  role asks. */
+  startsLabel?: string;
   /** Always a display string, e.g. "Austin, TX" or "Remote" — never absent,
    *  since `JobFacts` always prints a location. */
   locationCity: string;
