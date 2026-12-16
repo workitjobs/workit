@@ -1001,8 +1001,11 @@ publish-app-windows.yml --ref main`.
   them as an artifact.
 - **Re-running an old run is refused** on `main`, as for the Mac: it would
   publish old code under a new build number.
-- **Cost:** a Windows minute counts double on a private repo; free while
-  the repo is public.
+- **Time and cost.** The first good run (2026-12-16, a branch build)
+  took 20 minutes: 19 to build (Nuitka on MSVC, no ccache), 30 s to
+  install and start the app. The app folder is 190 MB, the installer
+  45 MB. A Windows minute counts double on a private repo; free while the
+  repo is public.
 
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 

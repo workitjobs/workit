@@ -10,8 +10,6 @@ name: Publish WorkIt Auto Apply for Windows
 # keeps the installer as the run's artifact for a week, so a teammate can test a branch's app on Windows.
 on:
   workflow_dispatch:
-  push: # TEMPORARY: proves the build on this branch before merge; removed before review
-    branches: [KAN-929-windows-download]
 
 # One publish at a time, beside the Mac's (another group: they write different files).
 concurrency:
