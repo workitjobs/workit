@@ -8,9 +8,11 @@ import { ListingsError } from "../listing-card";
 import { JobActionBar } from "./action-bar";
 import { CompanyTab } from "./company-tab";
 import { companyFromPosting } from "./description";
+import { JobCard } from "./job-card";
 import { JobTabPanes, JobTabs } from "./job-tabs";
 import {
   JOB_PAGE_WIDTH,
+  JobBarSummary,
   JobViewActions,
   JobViewBody,
   JobCardActions,
@@ -66,19 +68,19 @@ export async function JobPage({
       {!listed && (
         <RememberViewed id={job.id} title={job.title} company={job.company} logo={jobLogo(job)} />
       )}
-      {/* Back and the job's actions, held at the top while the description
-          scrolls under them (./action-bar). */}
-      <JobActionBar>
-        <JobViewActions view={view} job={job} />
-      </JobActionBar>
-      {/* One white panel: the header, then the tabs on a rule, then the
-          open tab's pane (./job-view.tsx, JobPanel). */}
+      {/* Back, held at the top while the description scrolls under it, and
+          the job with its buttons once the card's have scrolled away
+          (./action-bar). */}
+      <JobActionBar condensed={<JobBarSummary view={view} job={job} />} />
+      {/* The header's card with the job's buttons, the tabs under it, then
+          the open tab's cards (./job-view.tsx, JobPanel). */}
       <div>
         <JobPanel
           header={
             <JobViewHeader
               job={job}
               actions={<JobCardActions view={view} job={job} notInterested />}
+              buttons={<JobViewActions view={view} job={job} />}
               titleAs={listed ? "h2" : "h1"}
               match={view.match}
             />
@@ -88,11 +90,13 @@ export async function JobPage({
           <JobTabPanes
             overview={<JobViewBody view={view} job={job} />}
             company={
-              <CompanyTab
-                name={job.company}
-                company={view.company}
-                about={job.description ? companyFromPosting(job.description, job.company) : null}
-              />
+              <JobCard as="div">
+                <CompanyTab
+                  name={job.company}
+                  company={view.company}
+                  about={job.description ? companyFromPosting(job.description, job.company) : null}
+                />
+              </JobCard>
             }
           />
         </JobPanel>

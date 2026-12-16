@@ -3,15 +3,10 @@ import type { ReactNode } from "react";
 
 import { formatPosted } from "@/app/(seeker)/jobs/format";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/cn";
 
 import { ClosesOn } from "./closes-on";
 import type { JobPosting } from "./data";
 import { JobFacts } from "./job-facts";
-
-/** The card drawn flat in the split view's panel: a box in a box read heavy. */
-export const JOB_CARD_IN_PANEL =
-  "in-data-split:@4xl/main:rounded-none in-data-split:@4xl/main:border-0 in-data-split:@4xl/main:p-0";
 
 type JobDetailHeaderProps = {
   posting: JobPosting;
@@ -29,11 +24,11 @@ type JobDetailHeaderProps = {
    *  leaves this off and keeps "Posted …". The day is the viewer's own, set
    *  in the browser by `ClosesOn`, since `closesAt` is a full timestamp. */
   showDeadline?: boolean;
-  /** The status badge and Edit on the company side, beside the title. The
-   *  seeker page passes its bare glyphs (Save and the like, `JobCardActions`);
-   *  its buttons sit in the bar pinned above this card
-   *  (`[jobId]/action-bar.tsx`), where six controls once squeezed the title to
-   *  a word a line (KAN-246). */
+  /** The status badge and Edit on the company side, at the company line's
+   *  right end. The seeker page passes its bare glyphs (Save and the like,
+   *  `JobCardActions`); its buttons are `buttons`, a row of their own under
+   *  the title, since beside it six controls once squeezed the title to a
+   *  word a line (KAN-246). */
   actions?: ReactNode;
   /** The right rail this job's audience gets: `MatchRail` (`standalone`) for
    *  a seeker, `ApplicantOverviewPanel` for the company managing the
@@ -48,6 +43,10 @@ type JobDetailHeaderProps = {
    *  job-view.tsx), not a card of its own: the panel is the card, and the
    *  rail stands beside the whole header, from the company line down. */
   inPanel?: boolean;
+  /** A seeker's buttons for the job (Auto Apply or Apply Now, then Tailor
+   *  My Resume), a row under the title, inside the card with the job they
+   *  act on (`inPanel` only). */
+  buttons?: ReactNode;
 };
 
 /**
@@ -77,12 +76,12 @@ type JobDetailHeaderProps = {
  * and the company shell has no `@container/main` to measure. Narrower than
  * that, the rail stacks under the facts, so it never squeezes the facts into
  * a sliver beside it. `actions` end the company line at every width. The
- * seeker page's buttons sit in the bar pinned above the card, since beside the
- * title they took the row's whole width, the title wrapped a word a line and
- * the posted date ran under the buttons (KAN-246).
+ * seeker page's buttons (`buttons`) are a row of their own under the title,
+ * never beside it: there they took the row's whole width, the title wrapped
+ * a word a line and the posted date ran under the buttons (KAN-246).
  *
- * `actions` and `rail` are the only things that differ between the company
- * and seeker pages that render this; everything else is shared.
+ * `actions`, `buttons` and `rail` are the only things that differ between
+ * the company and seeker pages that render this; everything else is shared.
  */
 export function JobDetailHeader({
   posting,
@@ -93,6 +92,7 @@ export function JobDetailHeader({
   rail,
   titleAs: Title = "h1",
   inPanel = false,
+  buttons,
 }: JobDetailHeaderProps) {
   const timing =
     showDeadline && posting.closesAt ? (
@@ -171,15 +171,25 @@ export function JobDetailHeader({
     </div>
   );
 
-  // In a seeker's job panel the rail stands beside the whole header, the
-  // company line to the facts, and stretches to its height (2026-11-10):
-  // beside the facts alone, a 200px rail left a 150px hole under two rows
-  // of facts.
+  // In a seeker's job header card the rail stands beside the whole header,
+  // the company line to the facts, and stretches to its height (2026-11-10):
+  // beside the facts alone, a 200px rail left a 150px hole under two rows of
+  // facts. The buttons are a row under the title (2026-12-15), the main
+  // action first, inside the card with the job they act on: they sat in a
+  // bar on the page's ground above the card (2026-10-17), which in the split
+  // view read as controls of the page, not of this job. When they scroll
+  // away, the bar shows them again beside the job's title
+  // (`[jobId]/action-bar.tsx` finds them by `data-job-buttons`).
   if (inPanel) {
     return (
       <header className="@container flex flex-col gap-4 @xl:flex-row @xl:items-stretch @xl:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           {top}
+          {buttons && (
+            <div data-job-buttons className="flex flex-wrap items-center gap-2">
+              {buttons}
+            </div>
+          )}
           <div className="border-border-subtle border-t pt-4">{facts}</div>
         </div>
         {rail}
@@ -188,12 +198,7 @@ export function JobDetailHeader({
   }
 
   return (
-    <Card
-      as="header"
-      padding="lg"
-      elevated={false}
-      className={cn("@container flex flex-col gap-4", JOB_CARD_IN_PANEL)}
-    >
+    <Card as="header" padding="lg" elevated={false} className="@container flex flex-col gap-4">
       {top}
       <div className="border-border-subtle flex flex-col gap-4 border-t pt-4 @xl:flex-row @xl:items-start">
         {facts}

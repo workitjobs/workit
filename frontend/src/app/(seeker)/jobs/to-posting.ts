@@ -27,7 +27,15 @@ export function toPosting(job: JobListing): JobPosting {
     jobType: factText(facts.jobType),
     workStyle: factText(facts.workStyle),
     level: factText(facts.experienceLevel),
-    starts: factText("startTerm" in facts ? facts.startTerm : facts.minYearsExperience),
+    // Bare, for the header's labels to name: "Summer 2027" under Start
+    // Date, "2+ years" under Experience. The cards print them as one phrase
+    // each ("Start in Summer 2027", "2+ yrs exp") beside a glyph.
+    ...(job.job_type === "internship"
+      ? { starts: job.start_term ?? "", startsLabel: "Start Date" }
+      : {
+          starts: job.min_years_experience != null ? `${job.min_years_experience}+ years` : "",
+          startsLabel: "Experience",
+        }),
     locationCity: factText(facts.location),
     places: facts.places,
     salary: factText(facts.salary),

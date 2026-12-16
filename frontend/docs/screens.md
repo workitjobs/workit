@@ -108,7 +108,7 @@ row the facets that stepped out showed their picks nowhere, and only Clear
 Filters' X said anything was on. The row
 holds four facets: Location, Role, Workplace and Job Type. Date Posted left it
 for All Filters on 2026-11-02, for the room. Job Type took Experience's place (KAN-284), since it is
-where Internship is picked, and Experience Level is in All Filters only. Each facet is at least 144px and as wide as its label needs. While any filter is on, Clear Filters sits just before All Filters
+where Internship is picked, and Experience Level is in All Filters only. **A facet says what it holds** (2026-12-15, after Glassdoor's filters; `facetText` in shared-ui/field-facet.tsx): its field's name with nothing picked, the pick's own name with one ("California"), and how many with more ("2 Roles"), in medium ink, at most 192px (which holds "Software Engineer"; a longer pick is cut short with its names in the tooltip). Until then a facet was at least 144px, its label never changed and the brand tint was the one sign of a pick, so a row of three tinted buttons said something was picked but not what. Every page's facets share this (the Tracker, Auto Apply, the Calendar, Resumes, the Company tables). While any filter is on, Clear Filters sits just before All Filters
 (KAN-252, asked for 2026-10-17), an outlined X at its height with "Clear
 filters" in its tooltip, and turns every filter off, keeping ?sort and ?q; a
 cleared /jobs with no ?sort lands on ?sort=match, since the bare URL would
@@ -300,8 +300,7 @@ found it easiest to find. **The pay is a neutral tag** (`<Badge
 variant="tag">`, 2026-12-13, the user's pick of four drawn on the list): as
 plain 13px ink it matched the company line and read as a stray footer. Green
 was one of the four and turned down: a fact about the job takes no colour,
-and green is an Excellent match and the Offer stage. The tag's fill is the
-open row's tint, so on the open row it is white (`bg-panel`). Save sits
+and green is an Excellent match and the Offer stage. Save sits
 alone in the top right of the text. The
 score is a small tile down the card's right side (`MatchScoreTile`,
 `jobs/match-rail.tsx`), the large card's tile in small: a 48px ring over its
@@ -335,37 +334,42 @@ whose job type took a row alone, and whose age was a green pill that
 outshouted the match.
 
 **The job list has no scrollbar** (`[scrollbar-width:none]` in `jobs-rail.tsx`): a
-scrollbar always takes room, and that 8px left the open job's tint short of the
-column's edge. The wheel and trackpad still scroll it.
+scrollbar always takes room, and that 8px left the open job's card short of the
+column's edge. The wheel and trackpad still scroll it. **The job pane's
+scrollbar stands in the page's margin** (`scrollbar-outside` in globals.css,
+2026-12-15): it is 8px wide with a mouse or trackpad, so the pane reaches 8px
+past the frame and its cards end on the filter row's edge. Once the white panel
+round the split view went, the bar sat inside the frame and the cards stopped
+8px short of everything above them.
 
 **The split view fills the width beside the rail** (KAN-1069, 2026-12-14;
-it was at most 86rem wide and centred from 2026-11-09), so its panel's edges
-are the top bar's title and account. The list takes what the job's 768px
-pane leaves, 320px to 544px (`clamp(20rem, 100% - 48rem, 34rem)` in
-`jobs-rail.tsx`), and the pane the rest: the job's panel fills it, and only
-its description stops at 736px, about 90 characters a line
-(`description.tsx`), where the whole job stopped until the split view
-filled the width. **From `@4xl/main` it is
-one panel, rounded at the top, that runs off the foot of the window** in the page's gutters, with no bottom edge (after
-Simplify's, 2026-11-02): the list and the job share its edge, and one rule
-runs under the list's heading and the job's action bar, both 60px, as one band
-across the panel, with the list's edge starting under it (2026-12-14, the
-user's ask: the cards scrolled under the heading with no edge, and the bar's
-rule alone, stopping at the list's edge, left the heading loose; from
-2026-11-03 the heading had no rule, since a rule under both crossed the list's
-edge in a "+", which a list edge starting under the rule avoids), and the job's card
-is drawn flat inside it (`JOB_CARD_IN_PANEL`). On /jobs the job's title is an
-h2 under the bar's "Jobs" h1 (KAN-560: both were h1); on the job's own address
-the bar is a plain line and the title is the h1. The header above it has no rule: a
-full-width line under the filters read as cutting the page in two. The panel's
-pane has a 16px gutter, so the bar's one row fits at a 1280px window beside a
-355px list. **In the panel each job in the list is its own card** (2026-11-03):
-edged in `border-control` as the Cards view's cards are, 8px apart and 12px in
-from the panel's edge, the open one edged in brand over its tint. Rows split by
-a hairline alone read as unboxed beside the dark-edged cards and buttons. The
-panel's own edge is `border-control` too, and so are the two lines that divide
-it, the list's edge and the rule under the job's action bar: in `border-subtle`
-inside the dark-edged panel they read as a different kind of line. 
+it was at most 86rem wide and centred from 2026-11-09), so its edges are the
+top bar's title and account. The list takes what the job's 768px pane leaves,
+320px to 544px (`clamp(20rem, 100% - 48rem, 34rem)` in `jobs-rail.tsx`), 24px
+from it, and the pane the rest: the job's cards fill it, and only the
+description's text stops at 736px, about 90 characters a line
+(`description.tsx`), where the whole job stopped until the split view filled
+the width. **From `@4xl/main` it stands on the page's ground, with no frame
+round it** (the draft of 2026-12-15, after Glassdoor's): the list is rows
+under hairlines, the open one a white card edged as every card is, and the
+job is its own stack of cards (`JobPanel`, below). The list's heading and the
+job's action bar are both 60px with no rule, so they read as one row, and the
+list's first row starts level with the job's header card. That band is
+empty at rest in the pane; once the job scrolls, it shows the job's name and
+its two buttons (the bar's `condensed`, below). On /jobs the job's
+title is an h2 under the bar's "Jobs" h1 (KAN-560: both were h1); on the job's
+own address the bar is a plain line and the title is the h1. The header above
+it has no rule: a full-width line under the filters read as cutting the page
+in two. **Why no frame**: from 2026-11-02 the list and the job sat in one
+white panel, rounded at the top and running off the window's foot (after
+Simplify's), with a rule under the heading and the bar across it and the
+list's edge under it; from 2026-11-03 each row in it was an edged card, 8px
+apart, the open one edged in brand over its tint (the user picked those cards
+over flat rows on 2026-12-14). With the job's sections each a card, the panel
+boxed the boxes: every card sat in a second frame whose edge did what the
+cards' edges already did. With the panel gone, edged rows beside the job's
+cards made every part of the page a box, so the rows went flat, and the open
+row is the one card in the list, the same white card as the job it opens.
 
 **/search has the same choice, Cards or Split, under the same names**
 (KAN-917). Its split view is the same frame: `search/layout.tsx` draws
@@ -411,8 +415,8 @@ one marked. Each is a compact card (`jobs/compact-job-card.tsx`, KAN-519, after
 Handshake's and then Simplify's lists): a 44px logo, a title of up to three lines,
 the company, place and work style, then pay, job type and age, with Not Interested
 and Save as bare glyphs at the top right and the match under them, as the team
-asked on 2026-11-02. Rows are split by hairlines, not boxed, and the open job is
-the whole row tinted. A fact the posting does not state closes up, and long lines
+asked on 2026-11-02. Rows stand under hairlines, and the open job is a white
+card (above, "The split view fills the width"). A fact the posting does not state closes up, and long lines
 wrap rather than cut off. The card replaced the feed card's six-fact grid, asked
 for on 2026-10-22. Not Interested is the large card's button, "Coming Soon" as
 that one is (`soon`, KAN-569), until something stores the choice. Tailor, Auto Apply, Ask Scout and Apply Now
@@ -440,17 +444,21 @@ It is the mock's `JobDetailHeader` with the card's own facts
 "About the Role": `[jobId]/description.tsx` reads the plain-text description's
 own shape (Title Case lines as subheadings, the short lines under one as a
 list), and a description the scraper cut at 8,000 characters (it ends " …")
-says so and links to the whole posting. **The whole posting is one white
-panel** (`JobPanel` in `[jobId]/job-view.tsx`, 2026-11-10, after Jobright's):
-the header, then under a rule across the panel Key Requirements and the
-description as sections with a rule between them, at the panel's whole
-width and 16px. They were two cards under the header that stopped where
-its rail started (`JOB_BODY`, 17.25rem short), so an empty column ran down
-the right; the page is the Cards view's 944px, as the card it was opened
+says so and links to the whole posting. **The posting is a stack of cards
+16px apart** (`JobPanel` in `[jobId]/job-view.tsx`, `JobCard` in
+`[jobId]/job-card.tsx`; the draft of 2026-12-15, after Glassdoor's): the
+header's card with the tabs at its foot, then a card each for the notes, Key
+Requirements and each of the description's sections (each fixed section's
+heading starts a card; an employer's own subheadings stay inside theirs), all
+at the header's whole width. The gaps say where a section ends, so the eye
+can drop to the one it wants. From 2026-11-10 it was one white panel, after
+Jobright's, its parts under rules across it. Before that they were two cards
+under the header that stopped where its rail started (`JOB_BODY`, 17.25rem
+short), so an empty column ran down the right; the page is the Cards view's 944px, as the card it was opened
 from (736px of content, `max-w-job`, the day before). With no Overview
 heading, the text before the first section goes under Overview; with no
 such text, Overview is left out: its "It may be in the text above" line
-stood first in the panel with no text above it. It stopped at
+stood first on the page with no text above it. It stopped at
 46ch of 14px text from KAN-569 while the blocks above it ran the page's
 whole width, and read as cut short. Its paragraphs and list items are
 ink, the headings' colour, not body copy's lighter ink-muted: a posting is
@@ -536,30 +544,50 @@ A job's Key Requirements list is read with the page's other reads
 (`loadJobView`) and handed to the card, not fetched by the card after them
 (KAN-368); it still answers an empty list on any failure, so the page draws
 without the card, and the application page's description tab skips the read.
-The page has a `loading.tsx` that draws the panel: its header with the
-match tile, then Key Requirements and About the Role as bars at the height
-of what replaces them; Tailor has its own, so this one never stands in for
+The page has a `loading.tsx` that draws the cards: the header's with its
+buttons and the match tile, the tabs on their rule, then Key Requirements'
+and the description's first section's,
+as bars at the height of what replaces them; Tailor has its own, so this one never stands in for
 it.
-The job's actions sit in one bar with Back, pinned at the top from md
-(`[jobId]/action-bar.tsx`, KAN-246): Auto Apply,
-Tailor My Resume and Apply Now, on one row at a 1280px
-window. Ask Scout, Not Interested and Save are bare glyphs at the top right of
-the job's panel (`JobCardActions`, after Simplify): in the bar they wrapped Apply
-Now onto a row of its own; they end the company line at every width (on a phone
-they took a row of their own under the title until 2026-11-10). Not Interested shows on the job's own page only, and
-is "Coming Soon", as on the compact card. **Below md Apply Now comes first** (KAN-569): the actions take a row of their
-own under Back, Apply Now across it, then Auto Apply and Tailor filling
-the row under it; wrapped in their old order they took three rows and Apply Now came
-last.
+**The job's buttons sit in its header card, under the title** (2026-12-15,
+`JobDetailHeader`'s `buttons`, `data-job-buttons`): the way to apply first
+(Auto Apply with its menu, or Apply Now where auto apply cannot fill the
+form), then Tailor My Resume, so the eye and the Tab key meet the main
+action first. From 2026-10-17 they sat in the bar over the card, Tailor
+first, on the page's ground; in the split view they read as the page's
+controls, not the job's, since nothing tied them to the card under them
+(the user's catch). **The bar shows them again once they scroll away**
+(`[jobId]/action-bar.tsx`, `condensed`, KAN-246's bar): pinned at the top
+from md, it holds Back, and once the card's buttons have gone under it,
+the job's logo, title and company with the same two buttons
+(`JobBarSummary`, Tailor then the apply button at the bar's right end, as
+a toolbar's main action sits). An observer on the card's row switches it,
+not a scroll height; hidden, the bar's copy is `inert`, so Tab and a
+screen reader meet one set at a time. It slides up 4px and fades in over
+200ms, still with reduced motion. So a student can apply or tailor from
+anywhere in a long posting without the buttons standing apart from the
+job at rest. Ask Scout, Not Interested and Save are bare glyphs at the top
+right of the job's header card (`JobCardActions`, after Simplify); they end
+the company line at every width (on a phone they took a row of their own
+under the title until 2026-11-10). Not Interested shows on the job's own
+page only, and is "Coming Soon", as on the compact card. **Below md the
+apply button runs across the card and Tailor fills the row under it**
+(KAN-569's order), and the bar shows Back alone and scrolls away: a phone
+has no room to hold the buttons at the top.
 An Already Applied? link sat here for a day (KAN-519, after Simplify) and was
 taken out for the room it took in the bar. So "Did You Apply?" comes only through
 Apply Now. An Applied button here once marked jobs on a misclick, with no undo
 (KAN-242).
 **The job's tabs are Overview and Company** (`[jobId]/job-tabs.tsx`), in `?tab=`,
-moved in place as the application page's are. They sit on the panel's rule
-under the header (`JobPanel`'s `tabs`, KAN-1029), not in the bar beside
-Back, where they read as one row with it and floated above the panel they
-change. Overview is the notes, Key
+moved in place as the application page's are. **They sit under the header
+card, on the page's ground, on a rule of their own** (`TabLinks ruled`,
+`JobPanel`'s `tabs`, 2026-12-15), 24px under the card and 16px over the
+first card they switch, as Documents' tabs head its lists: a tab row heads
+the content it changes, and the header card stays the same on both tabs.
+They were in the bar beside Back until KAN-1029, where they read as one
+row with it, then on the panel's rule under the header, then for a day
+inside the header card at its foot, where they read as the card's own
+controls (the user's catch). Overview is the notes, Key
 Requirements and About the Role. Company (`[jobId]/company-tab.tsx`, `GET
 /jobs/{id}/company`) is the employer's website and the shared company brief's
 checked facts by category, each with its source, after the posting's own
@@ -571,23 +599,30 @@ which has no Company tab, keeps it in its fold. A brief exists only once a
 student's Claude has researched the company, so most jobs show the website
 and the posting's words, or "WorkIt has no notes on … yet" when the posting
 has none. Its title is drawn as the Overview's sections' are (20px at 600
-beside the grey building glyph), since both sit in the job's one panel. Each fact's Source link is underlined,
+beside the grey building glyph), since the cards stand one under another. Each fact's Source link is underlined,
 since its brand colour against the ink text was the only cue (KAN-569). The application page draws no tabs. A "…" menu of Copy Link and an inert Report sat
-after Save until KAN-519, when the team removed it. Below md the bar scrolls away and wraps.
-The panel's header holds who is hiring, the title (`text-heading`, as every
-sub-page's h1; `text-display` until 2026-11-10, which is for numbers) and the
-facts, with the match tile beside all of them, the feed card's grey tile
+after Save until KAN-519, when the team removed it.
+The header card holds who is hiring, the title (`text-heading`, as every
+sub-page's h1; `text-display` until 2026-11-10, which is for numbers), the
+buttons and the facts under their rule, with the match tile beside all of
+them, the feed card's grey tile
 stretched to the header's height (a bordered white box beside the facts
 alone until 2026-11-10, which left a hole under them); its logo never
-shrinks. The Company tab's pane sits in the same panel. Its facts use the card's `JobFacts`: two rows of three fixed slots,
-two columns under 448px, with unstated facts leaving their slots empty, at
-the Jobs page card's size (14px values, 16px glyphs; 12px until 2026-11-10
-read as fine print beside the 16px description). **The three columns are as
-wide as their facts** (2026-12-13): beside the match tile the facts have
-about 464px, and as equal thirds of 144px "San Francisco, CA" took two lines
-and made the header 20px taller, while "Full-Time" used 85px and an unstated
-salary none. On 12 jobs of the split view no fact wraps now. The cost: the
-second and third columns start at a different place on each job.
+shrinks. The Company tab's pane is a card under the header's, as the Overview's
+sections are. **Each fact is named** (`components/job-detail/job-facts.tsx`,
+2026-12-15): Location, Job Type, Salary, Workplace, Level and Start Date
+(Experience for a full-time job), each name in the profile's fact grey
+(`FACT_LABEL`, 12px) with its glyph before it at 14px in the same grey,
+over its value at 14px (`FACT_VALUE`), the value flush with the glyph's
+edge; an unstated fact is a faint dash (`Missing`). Two rows of three equal
+columns, two columns under 448px. Before, each fact was a bare value beside
+a 16px glyph, and a student had to guess what "Student" or "Summer 2027"
+was; for a day the names stood with no glyphs, and the user missed them,
+since the feed card draws the same glyphs and they let the eye find a fact
+by shape. **Equal columns, not columns as wide as their facts** (2026-12-13
+until now): a name over each value makes the facts a grid, and a grid's
+columns must line up from job to job. The facts have more room now that the
+buttons sit above them, and "San Francisco, CA" fits one line at 1512px.
 Ask Scout, an icon beside Save (KAN-519), asks about the role; it is not
 drawn while `ASK_SCOUT_LIVE` is off (2026-11-09; it stood faded as "Coming
 Soon" until then), and Not Interested is not drawn while
@@ -1251,8 +1286,8 @@ filtered.
   Status, Highest Salary, Company (A to Z), the headings' own orders in
   the same `?sort=`), then a dropdown for Status
   and one per field (Job Type, Workplace), each the Jobs
-  page facet's look (glyph, label, chevron, brand tint while it holds a
-  pick) over checkbox rows. Status lists the four stages, each with its
+  page facet's look (glyph, its pick's name or how many, chevron) over
+  checkbox rows. Status lists the four stages, each with its
   stage's glyph in its colour; the fields list every value the tracked
   applications hold. **No Company filter** (2026-12-03, the user's call): the search
   matches the company, word by word (`shared-ui/search-words.ts`), so
@@ -1378,7 +1413,8 @@ one link: its role, stretched over it; a row opens on a click anywhere
 **An application has its own page, `/applications/[jobId]`** (KAN-256),
 which replaced the side panel: the panel had room for a timeline but not
 for the job. **Its job half is the job page itself**: the pinned action bar,
-the header and the Overview tab are the parts `/jobs/[jobId]` draws
+the header with its buttons, the tabs and the Overview tab are the parts
+`/jobs/[jobId]` draws
 (`jobs/[jobId]/job-view.tsx`: `loadJobView`, `JobViewActions`,
 `JobViewHeader`, `JobViewBody`), so the two pages look the same and cannot
 drift apart. They share the job page's width too (`JOB_PAGE_WIDTH`, 1120px,
@@ -1386,13 +1422,14 @@ KAN-279). Only Back differs (to the page that opened it, else the
 tracker, `JobActionBar`'s `back` slot; `(seeker)/back-link.tsx`). No match rail, as on the job page: an earlier draft added the
 Jobs card's ring, which made the same job look different by how it was
 opened. Analytics and explanations go on the Your Application tab only.
-**The tabs sit beside Back, as the job page's do, for every stage**
-(KAN-824): they moved by stage until then, into the bar's right end for an
-applied job and under the header for a saved one. A saved job with an open
-posting keeps the job page's actions at the bar's right end and its card's
+**The tabs sit under the header card, as the job page's do, for every
+stage** (2026-12-15; KAN-824 put them beside Back, and before it they moved
+by stage, into the bar's right end for an applied job and under the header
+for a saved one). A saved job with an open posting keeps the job page's
+buttons under its title, the bar's copy of them on scroll, and its card's
 Ask Scout and Save; an applied job, or a closed posting, has no use for
-Apply, Tailor, Save or Ask Scout, so that end is empty and its card has no
-glyphs. Three tabs, each a
+Apply, Tailor, Save or Ask Scout, so its card has no buttons row and no
+glyphs, and its bar holds Back alone. Three tabs, each a
 URL (`?tab=emails`, `?tab=job`; **Emails**, KAN-413, lists the job's
 emails as the Inbox does, `[jobId]/emails-tab.tsx`, each opening in the
 Inbox) that moves in place (KAN-368,

@@ -25,9 +25,13 @@ export function SearchFacet({
   labelOf,
   values,
   onChange,
+  plural,
   className,
 }: {
   label: string;
+  /** The field's name for several picks, where adding an s is wrong
+   *  ("Companies"). */
+  plural?: string;
   Icon: Glyph;
   /** The field's placeholder and accessible name: "Search companies". */
   searchLabel: string;
@@ -71,7 +75,12 @@ export function SearchFacet({
       }}
     >
       <ComboboxTrigger disabled={options.length === 0} className={facetClasses(active, className)}>
-        <FacetLabel Icon={Icon} label={label} active={active} count={values.length} />
+        <FacetLabel
+          Icon={Icon}
+          label={label}
+          plural={plural}
+          picked={values.map((value) => labelOf?.(value) ?? value)}
+        />
       </ComboboxTrigger>
       <ComboboxContent
         sideOffset={4}
