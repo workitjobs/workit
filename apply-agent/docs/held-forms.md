@@ -46,8 +46,12 @@ reads: it does not click, type or submit.
   (`docs/fill-engine.md`, KAN-753). **It reads only what the form's answers
   came from** (KAN-774): the Story bank, Stock answers, Company material
   and the posting's description only when the form has an essay; else
-  the profile (`essays.profile_sources`), which every one-off draft came
-  from, and the posting's company, role and pay (`description.head`). A
+  the profile (`essays.profile_sources`), which every one-off draft on
+  the form came from, and the posting's company, role and pay
+  (`description.head`). A form that takes an earlier form's model draft
+  from the Answer bank also gets the Story bank and Stock answers: that
+  draft may quote them, and a false flag would take a true answer out of
+  the bank (`drop_flagged`). A
   typed field holding a contact detail or link copied from the profile as
   it is (`presubmit.copied`) is not sent: the read-back checks it. A field
   with options always is, since a rule picked it. With no row left, there

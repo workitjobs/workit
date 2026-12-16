@@ -1484,6 +1484,20 @@ def test_the_pre_submit_review_checks_drafted_answers_against_the_profile_alone(
     assert "<story_bank>" not in review["prompt"] and "<stock_answers>" not in review["prompt"]
 
 
+def test_an_earlier_forms_model_draft_in_the_answer_bank_is_reviewed_with_the_story_bank(monkeypatch):
+    # Fault: a form with no essay reviews the Answer bank's model draft against the profile alone. That draft may
+    # quote the Story bank, and the false flag takes a true answer out of the bank (drop_flagged; KAN-774 review).
+    form = without_cover_letter(ResearchForm("MetOx International"))
+    bank = AnswerBank()
+    bank.add(next(q for q in form.questions if q.label.startswith(HOUSING)), "Yes", "Another Co")
+    claude = FakeClaude()
+
+    run(monkeypatch, form, claude, company="MetOx International", bank=bank)
+
+    [review] = [k for k in claude.kinds if k["kind"] == "presubmit.review"]
+    assert "<story_bank>" in review["prompt"] and "<company>" not in review["prompt"]
+
+
 def test_a_contact_detail_copied_from_the_profile_goes_to_no_review_and_a_form_of_only_those_costs_no_call():
     # Fault: the review reads a typed field the profile's contact details or links filled as they are, which only
     # the read-back check needs (KAN-774); or it is asked about a form with nothing else on it. A pick stays.
