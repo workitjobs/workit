@@ -377,10 +377,16 @@ class Pending:
             raise answer
         return answer
 
-    def drop(self) -> None:
-        """No one takes the answer: the work ends at its next look (Dropped), and a WorkIt call it has out is hung up.
-        Once it was taken, nothing."""
+    def drop(self) -> Any:
+        """No one waits for the answer: the work ends at its next look (Dropped), and a WorkIt call it has out is hung
+        up. Its answer if it had one already (None if not, or if it raised), so what it made is not lost. Once it was
+        taken, nothing."""
         self._dropped.set()
+        try:
+            done, answer = self._out.get_nowait()
+        except queue.Empty:
+            return None
+        return answer if done else None
 
 
 def beside(work: Callable[[], Any]) -> Pending:

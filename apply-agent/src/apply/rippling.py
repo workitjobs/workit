@@ -42,6 +42,11 @@ class RipplingFiller:
         _open_form(page)
         return fill_engine.fill(page, "rippling", questions, answers)
 
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers) -> Readback:
+        """`answers` more, into the form `fill` filled on `page` (KAN-1055: WorkIt's essays, written meanwhile),
+        never through `_open_form`, which loads a form that shows no field again."""
+        return fill_engine.fill(page, "rippling", questions, answers)
+
     def submit(self, page: Page) -> None:
         page.locator('[data-testid="Apply"]').click()
         wait_for_confirmation(page, lambda: _confirmed(page))

@@ -313,10 +313,35 @@ Work that needs no page can run beside it on a helper thread
   call it has out is hung up, as a Stop's is (KAN-988). Whoever starts a
   helper drops it in a `finally`.
 
+**A rehearsal fills the rest of its form while WorkIt writes its essays**
+(KAN-1055, built for one-page forms). On a Filler with `fill_more`
+(Greenhouse, Lever, Ashby, Rippling, Workable), the first plan of a
+rehearsal (`_Planned.add(later=True)`) starts the essays and short
+questions on a helper and plans the rest at once. The form's thread
+fills the rest (pass 1, "Filling"), waits for the helper ("Writing
+answers", `written_now`), and then fills only the new answers into the
+same page (`fill_more`, pass 2). `fill_more` never reloads or opens the
+form again: Workable's `fill` reloads it (`_fresh`), and a reload loses
+pass 1. A run, and a Filler without `fill_more`, still write first and
+fill once. Stepped forms (Workday, the generic Filler) are not built
+yet: each step there must wait for its own answers before Next.
+
+- Resume during the wait leaves those questions to Lisul, as Resume
+  during the writing always did.
+- A second plan (MoreQuestions) takes the helper's answers first, or it
+  would write the same essays again.
+- However the fill ends, `apply_to` drops the helper in a `finally`. The
+  essays it had already written are kept for the next attempt
+  (`unsettled`, with `written`), as a crashed fill's always were.
+
 **Tests.** `tests/test_beside.py` (in CI): a helper counts, traces and
 stops as its form does, from a thread with no counts yet; Write It Myself
 on its call leaves the form's own wait alone; a drop and Resume each hang
-up its call. `tests/test_trace.py`: listeners attached before the
+up its call. `tests/test_fill_while_writing.py` (in CI): pass 1 before the
+essays, pass 2 with them alone, Resume during the wait, a second plan,
+and the drop on a Handoff and on a crash. `test_workable_filler.py`
+(Chromium): `fill_more` keeps pass 1 on a saved Workable form.
+`tests/test_trace.py`: listeners attached before the
 Application is traced still write (on Chromium, not in CI).
 
 ## Write It Myself: one essay or short question at a time (KAN-1055)

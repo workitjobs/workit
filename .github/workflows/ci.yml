@@ -299,6 +299,7 @@ jobs:
             tests/test_stop_one.py \
             tests/test_write_myself.py \
             tests/test_beside.py \
+            tests/test_fill_while_writing.py \
             tests/test_keepalive.py \
             tests/test_left_behind.py \
             tests/test_locks.py \

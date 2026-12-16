@@ -118,6 +118,11 @@ class NeverSubmits:
     def fill(self, page, questions, answers):
         return self._filler.fill(page, questions, answers)
 
+    def __getattr__(self, name):  # the Filler's fill_more, as a rehearsal sees it (KAN-1055); AttributeError if none
+        if name == "fill_more":
+            return self._filler.fill_more
+        raise AttributeError(name)
+
     def submit(self, page):
         self.submitted = True
         pytest.fail("a rehearsal called the Filler's submit")
@@ -2283,7 +2288,8 @@ def test_stopping_one_application_mid_fill_ends_it_alone_and_the_next_job_fills(
 
         def update(self, worker: int, **caption: object) -> None:
             super().update(worker, **caption)
-            if str(caption.get("doing") or "").startswith("Filling"):
+            # Each form's fill once: a rehearsal fills its essays in a second pass, "Filling" too (KAN-1055).
+            if str(caption.get("doing") or "").startswith("Filling") and worker not in filled:
                 filled.append(worker)
                 if worker == 0:
                     self.pressed = self.pressed | {0}  # the student presses Stop on the first, as it fills

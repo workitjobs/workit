@@ -60,6 +60,11 @@ class AshbyFiller:
             _closed_if_gone(page)
             raise
 
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers) -> Readback:
+        """`answers` more, into the form `fill` filled on `page` (KAN-1055: WorkIt's essays, written meanwhile).
+        `fill` itself opens nothing anew, so it is the same call."""
+        return self.fill(page, questions, answers)
+
     def unasked(self, page: Page, questions: QuestionSet) -> list[str]:
         """The labels of the required fields on the open form that `questions`
         lacks: a field the Question set missed is left empty."""

@@ -38,6 +38,9 @@ class Filler(Protocol):
         (apply.bot_signals: Greenhouse's security code step)."""
         ...
 
+    # Optional: fill_more(page, questions, answers) -> Readback, `answers` more into the form `fill` filled on `page`,
+    # as it stands (no reload, no fresh form), and those fields read back. A rehearsal's essays are then written while
+    # the rest of the form fills, and filled once they come (KAN-1055); without it, they're written first.
     # Optional: unasked(page, questions) -> list[str], the labels of the required
     # fields on the filled form that `questions` lacks; the Pre-submit check fails on any.
     # Optional: picked(answers, readback) -> dict[str, tuple[str, ...]], by Question name, the option

@@ -6,7 +6,7 @@ import pytest
 from conftest import ENFOS_FORM, ENFOS_URL, PERRY_FORM, PERRY_URL, SCOUT_FORM, SCOUT_URL
 from fake_workable import FakeWorkableServer
 
-from apply import workable
+from apply import fill_engine, workable
 from apply.fillers import FILLERS
 from apply.model import FillError, Handoff, Posting, Question
 from apply.request import resolve
@@ -73,6 +73,23 @@ def test_fills_and_reads_back_a_saved_form_and_stops_before_submit(perry, one_pa
     assert perry.uploads == ["resume"]
     assert perry.submissions == []
 
+
+def test_fill_more_fills_an_essay_into_the_filled_form_and_the_rest_stays(perry, one_pager):
+    """Fault: fill_more reloads the form, as fill does (`_fresh`), or the engine blanks what the first fill typed as
+    a value Workable put in itself: the rest of the form, filled while WorkIt wrote the essay, is lost (KAN-1055)."""
+    filler = WorkableFiller()
+    questions = filler.question_set(PERRY_URL, perry)
+    rest = {"firstname": "Test", "lastname": "Person", "email": "test.person@example.com", "CA_36806": "Columbus",
+            "CA_51108": "Yes", "QA_12404607": "Bachelor's Degree", "resume": one_pager}
+    essay = {"cover_letter": "I would like to intern at Perry Homes.\nThank you."}
+
+    with perry.open(PERRY_URL) as page:
+        filler.fill(page, questions, rest)
+        assert filler.fill_more(page, questions, essay) == essay
+        shown = fill_engine.call(page, "readback", "workable", fill_engine.questions_arg(questions), [*rest, *essay])
+
+    assert shown == {**rest, **essay, "resume": "one-pager.pdf"}
+    assert perry.submissions == []
 
 def test_clears_the_unsent_draft_workable_restores_before_filling():
     stale = {"lastname": "Stale", "CA_36808": "Stale County", "experience": [{"id": "section-3", "title": "Stale Title"}]}

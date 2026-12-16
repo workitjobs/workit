@@ -1,0 +1,193 @@
+"""A rehearsal fills its form's other fields while WorkIt writes its essays and short questions on a helper thread,
+then fills those once they come (KAN-1055: worker._Planned.add(later=True), written_now, a Filler's fill_more).
+No browser: in CI."""
+
+import threading
+from pathlib import Path
+
+import pytest
+from fakes import FakeClaude, RecordingBoard
+from test_claude_answers import MICROMOUSE, PROFILE, PROJECT, Browser, ResearchForm
+
+from apply import stuck, worker
+from apply.model import Handoff, MoreQuestions, Posting
+from apply.profile import ApplicantProfile
+
+POSTING = Posting("p", "Northwood Space", "Intern", "https://jobs.example.com/example/1")
+
+
+class FillsMore(ResearchForm):
+    """A one-page form that can take more answers once filled (fill_more): each such call's answers, by label."""
+
+    def __init__(self, company: str):
+        super().__init__(company)
+        self.first_fill = threading.Event()
+        self.more: list[dict] = []
+
+    def fill(self, page, questions, answers):
+        readback = super().fill(page, questions, answers)
+        self.first_fill.set()
+        return readback
+
+    def fill_more(self, page, questions, answers):
+        labels = {q.name: q.label for q in questions}
+        self.more.append({labels[name]: value for name, value in answers.items()})
+        page.filled |= answers
+        return {name: value.name if isinstance(value, Path) else value for name, value in answers.items()}
+
+
+class WritesWhen(FakeClaude):
+    """FakeClaude whose essays.write answers once `ready` is set (or 5 s passed): `waited` says whether it was."""
+
+    def __init__(self, ready: threading.Event):
+        super().__init__(essays={PROJECT: MICROMOUSE})
+        self.ready, self.waited = ready, None
+
+    def ask_kind(self, kind: str, data: dict) -> dict:
+        if kind == "essays.write":
+            self.waited = self.ready.wait(5)
+        return super().ask_kind(kind, data)
+
+
+def essay_in(answers: dict) -> bool:
+    return any(label.startswith(PROJECT) for label in answers)
+
+
+def test_the_rest_of_the_form_fills_while_workit_writes_its_essay_then_the_essay_alone():
+    """Fault: the essays are written before the fill, as a run's are, so the form waits on them; or once written they
+    are never filled, or the whole form is filled again for them."""
+    form = FillsMore("Northwood Space")
+    claude = WritesWhen(form.first_fill)  # the essay comes only once the rest of the form is filled
+
+    result = worker.apply_to(POSTING, form, Browser(), ApplicantProfile.load(PROFILE), claude, rehearse=True)
+
+    assert claude.waited is True
+    assert len(form.filled) == 1 and not essay_in(form.filled[0])
+    assert [list(more.values()) for more in form.more] == [[MICROMOUSE]]
+    assert result.status == "held" and "Pre-submit check failed" not in result.reason, result.reason
+
+
+class Board(RecordingBoard):
+    """A board whose student presses Resume once the form waits on WorkIt's essays (`waits`)."""
+
+    def __init__(self):
+        super().__init__()
+        self.waits, self.taken = threading.Event(), threading.Event()
+
+    def letting_go(self, worker: int) -> bool:
+        return False
+
+    def resumed(self, worker: int) -> bool:
+        if self.waits.is_set() and not self.taken.is_set():
+            self.taken.set()
+            return True
+        return False
+
+    def update(self, worker: int, **caption: object) -> None:
+        if caption.get("waiting"):
+            self.waits.set()
+        super().update(worker, **caption)
+
+
+def test_resume_while_the_form_waits_on_its_essays_leaves_them_to_the_student():
+    """Fault: Resume is not heard while the form waits on WorkIt's essays, or the essays it stopped are neither
+    filled nor listed: the student is never asked them."""
+    form, board = FillsMore("Northwood Space"), Board()
+    claude = WritesWhen(board.taken)  # WorkIt is still writing when Resume is pressed
+
+    with stuck.watching(board, 0):
+        result = worker.apply_to(POSTING, form, Browser(), ApplicantProfile.load(PROFILE), stuck.Waits(claude),
+                                 rehearse=True)
+
+    assert board.taken.is_set() and form.more == []
+    assert not any(essay_in(filled) for filled in form.filled)
+    assert any(missing.startswith(PROJECT) for missing in result.missing)
+
+
+class HandsOffAtFill(ResearchForm):
+    """A form that hands off during its fill (a page Apply can't go on from), once WorkIt's plan call is out
+    (`planning`)."""
+
+    def __init__(self, company: str, planning: threading.Event):
+        super().__init__(company)
+        self.planning = planning
+
+    def fill(self, page, questions, answers):
+        self.planning.wait(5)
+        raise Handoff("a page Apply can't go on from")
+
+    def fill_more(self, page, questions, answers):
+        raise AssertionError("never reached")
+
+
+class PlansWhen(FakeClaude):
+    """FakeClaude whose essays.plan, once out (`planning`), answers once `ready` is set."""
+
+    def __init__(self, ready: threading.Event):
+        super().__init__(essays={PROJECT: MICROMOUSE})
+        self.ready, self.planning = ready, threading.Event()
+
+    def ask_kind(self, kind: str, data: dict) -> dict:
+        if kind == "essays.plan":
+            self.planning.set()
+            self.ready.wait(5)
+        return super().ask_kind(kind, data)
+
+
+def test_a_fill_that_hands_off_while_workit_writes_beside_it_asks_no_more():
+    """Fault: the helper is dropped only when the fill raises, so after a fill that ends with a Result (a Handoff) it
+    goes on asking for essays no one fills, and the student's usage is spent on them."""
+    ended = threading.Event()
+    claude = PlansWhen(ended)
+
+    result = worker.apply_to(POSTING, HandsOffAtFill("Northwood Space", claude.planning), Browser(),
+                             ApplicantProfile.load(PROFILE), stuck.Waits(claude), rehearse=True)
+    assert result.status == "handoff", result.reason
+    ended.set()  # the plan comes back only now, after the fill ended
+    for helper in [t for t in threading.enumerate() if t.name == "beside"]:
+        helper.join(5)
+
+    assert "essays.plan" in [k["kind"] for k in claude.kinds]
+    assert "essays.write" not in [k["kind"] for k in claude.kinds]
+
+
+class StepsOnce(FillsMore):
+    """A form whose first fill brings on a step of no new questions (MoreQuestions), as WorkIt still writes."""
+
+    def fill(self, page, questions, answers):
+        if not self.filled and not getattr(self, "stepped", False):
+            self.stepped = True
+            raise MoreQuestions([])
+        return super().fill(page, questions, answers)
+
+
+def test_a_step_planned_while_workit_writes_waits_for_its_essays_and_writes_none_again():
+    """Fault: the next step is planned while WorkIt still writes the last one's essays, so it writes them again,
+    and the student's usage pays twice."""
+    form, claude = StepsOnce("Northwood Space"), FakeClaude(essays={PROJECT: MICROMOUSE})
+
+    worker.apply_to(POSTING, form, Browser(), ApplicantProfile.load(PROFILE), claude, rehearse=True)
+
+    assert [k["kind"] for k in claude.kinds].count("essays.write") == 1
+    assert essay_in(form.filled[-1])
+
+
+class FailsOnceWritten(FillsMore):
+    """A form whose Worker goes away during its fill, once WorkIt has written its essays beside it."""
+
+    def fill(self, page, questions, answers):
+        for helper in [t for t in threading.enumerate() if t.name == "beside"]:
+            helper.join(5)
+        raise RuntimeError("the Worker went away")
+
+
+def test_essays_written_beside_a_fill_that_fails_are_kept_for_the_next_attempt(monkeypatch):
+    """Fault: what WorkIt wrote beside a fill that failed is lost with it, so the next attempt writes it again."""
+    kept = []
+    monkeypatch.setattr(worker.unsent, "keep", lambda posting, written, today: kept.extend(e.text for e in written))
+
+    with pytest.raises(RuntimeError):
+        worker.apply_to(POSTING, FailsOnceWritten("Northwood Space"), Browser(), ApplicantProfile.load(PROFILE),
+                        FakeClaude(essays={PROJECT: MICROMOUSE}), rehearse=True)
+
+    assert kept == [MICROMOUSE]
