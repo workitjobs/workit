@@ -529,8 +529,9 @@ test("the Submit card says how many answers the AI wrote for the student to revi
 });
 
 // "What we filled" on the held card. Its fault: an answer worth a glance (one WorkIt wrote, work authorization, EEO,
-// school, pay, a file) buried among the name and phone, or one marked that needs no glance.
-test("what we filled puts the answers worth a glance first, in their order, then the rest in the form's", () => {
+// school, pay, a file) buried among the name and phone, one marked that needs no glance, or one reason's answers split
+// into two groups.
+test("what we filled groups the answers worth a glance first, in their order, then the rest in the form's", () => {
   const answers: NonNullable<Shown["answers"]> = [
     { question: "First Name", answer: "Test", from: "profile", kind: "text", topic: "" },
     { question: "Resume", answer: "r.pdf", from: "profile", kind: "file", topic: "file" },
@@ -538,15 +539,16 @@ test("what we filled puts the answers worth a glance first, in their order, then
     { question: "Why us?", answer: "Because.", from: "written", kind: "textarea", topic: "" },
     { question: "Sponsorship?", answer: "No", from: "profile", kind: "select", topic: "legal" },
     { question: "Heard from?", answer: "WorkIt", from: "saved", kind: "select", topic: "" },
+    { question: "Veteran?", answer: "No", from: "profile", kind: "select", topic: "eeo" },
   ];
   const { look, rest } = filledIn(job({ tone: "ready", answers }));
-  assert.deepEqual(look.map((r) => [r.question, r.glance]), [
-    ["Why us?", "WorkIt wrote this"],
-    ["Sponsorship?", "Work authorization"],
-    ["Gender", "Demographics"],
-    ["Resume", "File attached"],
+  assert.deepEqual(look.map((g) => [g.name, g.rows.map((r) => r.question)]), [
+    ["Written answers", ["Why us?"]],
+    ["Work authorization", ["Sponsorship?"]],
+    ["Demographics", ["Gender", "Veteran?"]],
+    ["Files", ["Resume"]],
   ]);
-  assert.deepEqual(rest.map((r) => [r.question, r.glance]), [["First Name", ""], ["Heard from?", ""]]);
+  assert.deepEqual(rest.map((r) => r.question), ["First Name", "Heard from?"]);
   assert.deepEqual(filledIn(job({ tone: "ready" })), { look: [], rest: [] });
 });
 

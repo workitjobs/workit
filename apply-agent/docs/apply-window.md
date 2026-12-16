@@ -1479,13 +1479,21 @@ for a student, not from `dashboard_page.py`.
   application's essay only (`reuse`).
 - **What we filled** (the Submit and Check cards, `filledIn`): every
   answer the form was filled with, from the tile's `answers`
-  (`worker._Planned.listed`), each with where it came from (Your
-  profile, Your saved answer, Written by WorkIt). The ones worth a
-  glance come first and are marked, in this order: what WorkIt wrote,
-  work authorization and sponsorship, demographics, school and
-  graduation, pay, the files attached (`worker.topic`); the rest are
-  behind "Show the other N answers". An answer longer than 220
-  characters is cut at a word with Show more (`clip`). `listed` never
+  (`worker._Planned.listed`). **Only the answers, never where each came
+  from** (the user's call, 2026-12-16): a "Your profile" line under each
+  told the student nothing to act on. The ones worth a glance come first,
+  in groups named for what they are, in this order: Written answers (what
+  WorkIt wrote), Work authorization, Demographics, Education, Pay, Files
+  (`worker.topic`); the rest are behind "Show the other N answers", as
+  Other answers. Each group is a list with hairlines, never a box per
+  answer: the question in `ink-meta`, the answer beside it in `ink` at
+  600, so the eye runs down one column of answers to check them (the
+  design system's "rank with size and weight before colour"; violet
+  boxes on every answer broke "violet means acts, never important"). An
+  answer over 80 characters runs under its question at the body's
+  weight, and one longer than 220 characters is cut at a word with Show
+  more (`clip`). The columns need 36rem of the list's own width
+  (`@xl/filled`); narrower, every answer runs under its question. `listed` never
   holds a secret (`records.SECRET`: a job-site password Apply made) or
   a file's path, only its name, and it reaches the page only through
   `/state`. When the Pre-submit review changed answers after checking
@@ -1723,8 +1731,8 @@ for a student, not from `dashboard_page.py`.
   refused, never both (`Dashboard.auto_go`).
 - **Review card, Approve and submit** (ADR 0006). A form ready to submit
   is a Review card: what was checked, what the Pre-submit review changed,
-  the answers worth a look (Essays, work authorization, demographics,
-  school, pay, files), and every other answer folded under What we
+  the answers worth a look (written answers, work authorization,
+  demographics, education, pay, files), and every other answer folded under What we
   filled. The decision (Approve and submit, Fix here) sticks to
   the window's foot while the answers scroll by, so it never sits below
   the fold. Approve and submit (`POST /submit`) has the run press the held

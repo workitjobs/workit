@@ -339,33 +339,31 @@ export function aiReview(s: Shown): string | undefined {
 export const AI_OFF = "Filled while WorkIt AI was off. Check these answers.";
 export const submitNotes = (s: Shown) => [s.no_ai && AI_OFF, aiReview(s)].filter((line): line is string => !!line);
 
-// Where an answer came from, in the student's words.
-export const FROM: Record<Filled["from"], string> = { profile: "Your profile", saved: "Your saved answer", written: "Written by WorkIt" };
-
-// Why an answer is worth a glance before Submit, most first: what WorkIt wrote, then work authorization and
-// sponsorship, demographics, school and graduation, pay, and the files attached. A wrong one of these is what an
-// employer reads first; the rest (a name, a phone number) comes straight from the student's profile.
+// Why an answer is worth a glance before Submit, most first, each the name of its group: what WorkIt wrote, then work
+// authorization and sponsorship, demographics, school and graduation, pay, and the files attached. A wrong one of these
+// is what an employer reads first; the rest (a name, a phone number) comes straight from the student's profile. A name
+// says what the answers are, never where they came from (the user's call, 2026-12-16).
 const GLANCE: [(a: Filled) => boolean, string][] = [
-  [(a) => a.from === "written", "WorkIt wrote this"],
+  [(a) => a.from === "written", "Written answers"],
   [(a) => a.topic === "legal", "Work authorization"],
   [(a) => a.topic === "eeo", "Demographics"],
   [(a) => a.topic === "school", "Education"],
   [(a) => a.topic === "pay", "Pay"],
-  [(a) => a.topic === "file" || a.kind === "file", "File attached"],
+  [(a) => a.topic === "file" || a.kind === "file", "Files"],
 ];
 
-export type Row = Filled & { glance: string }; // glance: why to look at it, or "" for one that needs no glance
+export type Group = { name: string; rows: Filled[] }; // the answers worth a glance for one reason, under its name
 
-// "What we filled": the answers worth a glance first (`look`, in GLANCE's order, then the form's), then the rest in
-// the form's order. Only what Apply sent in the state: nothing the window reads or guesses itself.
-export function filledIn(s: Shown): { look: Row[]; rest: Row[] } {
-  const rows = (s.answers ?? []).map((a) => {
+// "What we filled": the answers worth a glance first, grouped in GLANCE's order and each group in the form's, then the
+// rest in the form's order. Only what Apply sent in the state: nothing the window reads or guesses itself.
+export function filledIn(s: Shown): { look: Group[]; rest: Filled[] } {
+  const look: Group[] = GLANCE.map(([, name]) => ({ name, rows: [] }));
+  const rest: Filled[] = [];
+  for (const a of s.answers ?? []) {
     const at = GLANCE.findIndex(([test]) => test(a));
-    return { ...a, glance: at < 0 ? "" : GLANCE[at][1], at };
-  });
-  const look = rows.filter((r) => r.at >= 0).sort((a, b) => a.at - b.at);
-  const strip = ({ at: _, ...row }: Row & { at: number }): Row => row;
-  return { look: look.map(strip), rest: rows.filter((r) => r.at < 0).map(strip) };
+    (at < 0 ? rest : look[at].rows).push(a);
+  }
+  return { look: look.filter((g) => g.rows.length), rest };
 }
 
 // A long answer (an essay) cut at a word to `max` characters, with whether it was cut: "Show more" shows the rest.
