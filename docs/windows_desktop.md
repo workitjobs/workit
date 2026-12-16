@@ -2,7 +2,8 @@
 
 **Status (KAN-929):** being built. P1 to P5, P7 to P9, P12, P13 and
 P11's keep awake, notices and temp folder are built and tested on the Mac. The Windows checks began on 2026-11-29:
-P6 was measured and fixed there (KAN-973), and section 7's check list goes on. This note takes F4 and W4's "Found on the way" list
+P6 was measured and fixed there (KAN-973), and section 7's check list goes on.
+P10, the package, is being built (KAN-859): Velopack, decided 2026-12-16. This note takes F4 and W4's "Found on the way" list
 (`desktop_application_auto_apply.md`) one problem at a time. Paths
 without a folder are under `apply-agent/src/apply/`.
 
@@ -360,13 +361,72 @@ reads `chrome_kind()`, and the Seed step comes only for Google Chrome
 - **Still open (Windows):** `uv run apply app` with `plain_chrome:
   testing` gets past first run with no seed.
 
-### P10. The Windows package
+### P10. The Windows package: being built (KAN-859)
 
-What a user downloads. Today it is a notarized Mac DMG with Sparkle
-updates (D17), for Apple Silicon only (D18). Windows needs a Nuitka build
-(W8), a code-signing certificate so that SmartScreen doesn't warn, an
-installer, updates (WinSparkle or similar), pywebview on WebView2, and
-decisions beside D17 and D18.
+What a user downloads. The Mac's is a notarized DMG with Sparkle updates
+(D17), for Apple Silicon only (D18). Windows needs a Nuitka build (W8),
+an installer, updates, pywebview on WebView2, and a signature.
+
+**Decided (2026-12-16):**
+
+- **Velopack installs and updates,** not Inno Setup with WinSparkle, nor
+  MSIX. One tool: a `Setup.exe` that installs for the one Windows user
+  with no admin prompt and no wizard, and opens the app at once; delta
+  updates from a static feed on R2. Its setup has no pages to configure:
+  what it does beyond copying files is Apply's own code, in Velopack's
+  hooks. MSIX is out: it moves an app's `HKCU` writes into its container,
+  so Chrome would never see the native host key (P5).
+- **The install folder is not the data folder.** Velopack's uninstall
+  deletes `%LOCALAPPDATA%\<packId>` whole, so the packId is
+  `WorkItAutoApply`, never `WorkIt Auto Apply` (`home.APP_FOLDER`). The
+  host's `.bat` names the program in Velopack's `current\` folder, whose
+  path stays the same across updates.
+- **Shortcuts:** the Start menu and the Desktop.
+- **Unsigned at first.** SmartScreen warns at the download ("Windows
+  protected your PC", then More info, Run anyway). The publish leaves a
+  place for a signature: Azure Trusted Signing is the likely one, since a
+  workflow can sign with it, as with the Mac's keys.
+- **Uninstall removes the student's data, but not the job-site
+  passwords unless the student says so.** Velopack's uninstall hook may
+  show no window, must end within 30 s, and can't stop the uninstall. So:
+  - **In the app,** Settings has Uninstall WorkIt Auto Apply beside
+    Remove All My Data: a warning and a tick box, "Also delete my saved
+    job-site passwords". It sends the waiting writes, removes the data
+    (with `secrets.bin` and its key only when ticked), then starts
+    Velopack's uninstall and quits.
+  - **From Windows' Settings** (the hook, no window): it deletes the data
+    folder except `secrets.bin`, the keychain item that opens it, and the
+    queue of writes waiting for WorkIt. A WorkIt server never holds the
+    passwords (`desktop_application_auto_apply.md`, 3.5), so a deletion
+    the student didn't choose would lock them out of each account Apply
+    made; a reinstall finds both files and sends the waiting writes.
+- **The install hook claims `workit-auto-apply://`** under
+  `HKCU\Software\Classes`, so sign-in finishes on Windows (section 8's
+  Developer sign-in problem is the same gap). The uninstall hook removes
+  it.
+
+**Steps:**
+
+1. Compile on Windows: `scripts/build_app.py` with a Windows entry (a
+   Nuitka standalone folder, an `.ico`; no swiftc, Sparkle, codesign or
+   DMG).
+2. Velopack in the app: `velopack.App().run()` first in
+   `scripts/app_entry.py`, the hooks above, and `updates.py`'s Windows
+   entry (check at launch and daily, download in the background, apply
+   when the student quits).
+3. `vpk pack` in the build: the Setup, the feed, the shortcuts.
+4. Settings' Uninstall, with its tick box.
+5. `publish-app.yml`: a Windows job beside the Mac's, to R2.
+6. The download page: a Windows link beside the Mac's.
+
+**To find out early:**
+
+- Velopack's guide builds with PyInstaller; no one has reported a
+  Nuitka build. Step 1 shows whether `App().run()` works in one.
+- Windows can't replace a running program, and Chrome starts the app's
+  program as each Worker's host, again every 2 s from an orphan Worker
+  (P7). An update must stop the Workers first, or it fails halfway.
+- How an app starts its own uninstall: Velopack's docs don't say.
 
 ### P11. Smaller gaps
 
