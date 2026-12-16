@@ -216,7 +216,9 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
     if not keys and not short:
         return [Essay(q, "", plan=plans[key]) for key, q in waiting.items()], []
     # WorkIt's essays.write kind (D5, KAN-723): its prompt, schema and guides are on the server.
-    data = {"sources": sources(profile, company, facts=bool(drafts), types=types.values(), posting=posting),
+    # One-off questions alone read the profile only (profile_sources, KAN-774).
+    data = {"sources": sources(profile, company, facts=bool(drafts), types=types.values(), posting=posting) if keys
+            else profile_sources(profile, posting),
             "posting": description.block(posting, posting_text, essays),
             "style_card": writing.style_card() if keys else "", "form_answers": dict(shown) if keys else {},
             "questions": {key: _sent(q, types[key], closest(q, profile) or plans[key].closest) for key, q in keys.items()},
@@ -719,14 +721,29 @@ def sources(profile: ApplicantProfile, company: str = "", facts: bool = False, t
     own = {key: value for key, value in (profile.get("stock_answers") or {}).items() if value}
     return (
         (profile_block(profile, posting) if facts else "")
-        + (f"<home>\n{place}\n</home>\n" if (place := home(profile)) else "")
-        + (f"<graduation>\n{graduates}\n</graduation>\n" if (graduates := asking.graduation(profile)) else "")
+        + _home_and_graduation(profile)
         + f"<story_bank>\n{story_bank(employer)}</story_bank>\n"
-        + (f"<links>\n{chr(10).join(held)}\n</links>\n" if (held := asking.links(profile)) else "")
+        + _links(profile)
         + f"<stock_answers>\n{json.dumps(own, indent=1)}\n</stock_answers>"
         + (f"\n{core}" if (core := stock.material(types)) else "")
         + (f"\n{company}" if company else "")
     )
+
+
+def profile_sources(profile: ApplicantProfile, posting: Posting | None = None) -> str:
+    """What a call with no essay reads (KAN-774): their Applicant profile facts (profile_block, with `posting`'s
+    past applications), town, graduation date and links, never the Story bank, Stock answers or Company material.
+    A one-off question about a job's details asks Lisul, never the Story bank, which cost 13,000 tokens a call."""
+    return profile_block(profile, posting) + _home_and_graduation(profile) + _links(profile)
+
+
+def _home_and_graduation(profile: ApplicantProfile) -> str:
+    return ((f"<home>\n{place}\n</home>\n" if (place := home(profile)) else "")
+            + (f"<graduation>\n{graduates}\n</graduation>\n" if (graduates := asking.graduation(profile)) else ""))
+
+
+def _links(profile: ApplicantProfile) -> str:
+    return f"<links>\n{chr(10).join(held)}\n</links>\n" if (held := asking.links(profile)) else ""
 
 
 def own_facts(profile: ApplicantProfile, types: Iterable[str] = (), mine: Sequence[str] = (), employer: str = "") -> str:

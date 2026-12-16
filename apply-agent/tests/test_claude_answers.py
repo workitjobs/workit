@@ -1179,6 +1179,8 @@ def test_lisuls_own_answer_to_a_company_question_is_still_used(monkeypatch):
 
 
 def test_a_form_with_only_one_off_questions_costs_one_small_call_from_the_profile(monkeypatch):
+    # Fault: one-off questions alone also read the Story bank, Stock answers and Company material: 13,064 tokens
+    # for one answer only the student could give, on the measured form (KAN-774).
     claude = FakeClaude()
 
     run(monkeypatch, without_cover_letter(ResearchForm("MetOx International")), claude)
@@ -1186,7 +1188,7 @@ def test_a_form_with_only_one_off_questions_costs_one_small_call_from_the_profil
     [call] = asks(claude)
     assert not call["data"]["questions"] and call["data"]["short_questions"]
     assert "<profile>" in call["prompt"] and "authorized_to_work_us" in call["prompt"]
-    assert "<story_bank>" in call["prompt"]
+    assert "<story_bank>" not in call["prompt"] and "<stock_answers>" not in call["prompt"]
     assert "one-pager.pdf" not in call["prompt"]  # no file path ever leaves Apply
     assert "<short_questions>" in call["prompt"] and "<questions>" not in call["prompt"]
 
