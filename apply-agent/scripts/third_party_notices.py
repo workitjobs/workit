@@ -185,7 +185,10 @@ print(json.dumps([str(pathlib.Path(playwright.__file__).parent / "driver"),
 
 
 def _run(*command: str, cwd: Path = ROOT) -> str:
-    return subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8").stdout
+    done = subprocess.run(command, cwd=cwd, check=False, capture_output=True, text=True, encoding="utf-8")
+    if done.returncode != 0:  # its own words: a bare CalledProcessError hid why pip-licenses failed on Windows
+        sys.exit(f"{command[0]} {command[1]} failed (exit {done.returncode}): {done.stderr.strip()[-3000:]}")
+    return done.stdout
 
 
 def build() -> tuple[str, list[str]]:
