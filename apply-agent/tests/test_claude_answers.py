@@ -1683,9 +1683,10 @@ def test_a_shorter_edit_with_a_number_only_the_sources_hold_is_kept(sources, kep
     assert writing.edit(claude, {"q1": drafted}, sources) == {"q1": edited if kept else drafted}
 
 
-def test_an_answer_still_holding_a_tell_is_edited_once_more_with_it_flagged():
+def test_an_answer_still_holding_a_tell_is_edited_once_more_with_it_flagged_and_never_twice():
+    # Fault: the editor is not told what still fails, or a third pass sends every source again (KAN-774).
     claude, sent = FakeClaude(), []
-    answers = iter(["It was a pivotal project!", "It was an important project."])
+    answers = iter(["It was a pivotal project!", "It was a robust project.", "It was an important project."])
 
     def ask_kind(kind, data):
         if kind == "writing.check":
@@ -1694,8 +1695,8 @@ def test_an_answer_still_holding_a_tell_is_edited_once_more_with_it_flagged():
         return {"edited": {"q1": next(answers)}}
     claude.ask_kind = ask_kind
 
-    assert writing.edit(claude, {"q1": "It was a project."}, "") == {"q1": "It was an important project."}
-    assert _flagged_with(sent[1], "pivotal")
+    assert writing.edit(claude, {"q1": "It was a project."}, "") == {"q1": "It was a robust project."}
+    assert len(sent) == 2 and _flagged_with(sent[1], "pivotal")
 
 
 def test_tells_and_copied_runs_are_found():

@@ -188,7 +188,7 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
     Claude calls per form with essays: the default probe 0-1 Sonnet (only
     for idea-driven types, and none when cached), the plan 1 Opus (never
     again when it fails its check), the draft 1 Opus, the claim check 1 Opus
-    and the editor 1-3 Opus: 4-6 calls. A form with no essays still costs one
+    and the editor 1-2 Opus: 4-5 calls. A form with no essays still costs one
     Sonnet call."""
     if too_long := [q for q in drafts if len(q.options) > MAX_OPTIONS]:
         written, drafted = answer(claude, posting, essays, [q for q in drafts if q not in too_long], profile, company,
