@@ -314,19 +314,19 @@ Work that needs no page can run beside it on a helper thread
   helper drops it in a `finally`.
 
 **A rehearsal fills the rest of its form while WorkIt writes its
-essays** (KAN-1055, built for one-page forms and Workday). On a Filler
-with `fill_more` (Greenhouse, Lever, Rippling, Workable, Ashby,
-Eightfold), the first plan of a rehearsal (`_Planned.add(later=True)`)
-starts the essays and short questions on a helper and plans the rest at
-once. The form's thread fills the rest (pass 1, "Filling"), waits for
-the helper ("Writing answers", `written_now`), and then fills only the
-new answers into the same page (`fill_more`, pass 2), given pass 1's
-Readback. Pass 2 reads pass 1's fields again (`fill_engine.fill_more`),
-so the Readback is the page after the last fill, as one fill's is: the
-student can type in the tile during the wait, and a site's script can
-change a field. `fill_more` never reloads or opens the form again
-(Workable's and Eightfold's `fill` do), and changes no field it isn't
-given. Two engines need more:
+essays** (KAN-1055, built for every job system with a Filler of its
+own). On a Filler with `fill_more` (Greenhouse, Lever, Rippling,
+Workable, Ashby, Eightfold), the first plan of a rehearsal
+(`_Planned.add(later=True)`) starts the essays and short questions on a
+helper and plans the rest at once. The form's thread fills the rest
+(pass 1, "Filling"), waits for the helper ("Writing answers",
+`written_now`), and then fills only the new answers into the same page
+(`fill_more`, pass 2), given pass 1's Readback. Pass 2 reads pass 1's
+fields again (`fill_engine.fill_more`), so the Readback is the page
+after the last fill, as one fill's is: the student can type in the tile
+during the wait, and a site's script can change a field. `fill_more`
+never reloads or opens the form again (Workable's and Eightfold's `fill`
+do), and changes no field it isn't given. Two engines need more:
 
 - **Workable** (`only_given`): its engine blanks each text field of the
   Question set it isn't given whose value changed since it typed it.
@@ -341,22 +341,22 @@ given. Two engines need more:
   change during the wait then reaches the Readback no more than a change
   after the hold does.
 
-**A form in steps waits on each step** (Workday, a Filler with
+**A form in steps waits on each step** (Workday and Amazon, Fillers with
 `by_step`). Each step's new questions (MoreQuestions) are planned beside
 the fill too, as the first step's are. The Filler fills the rest of the
 step, then asks `stuck.written` with the step's fields before Save and
-Continue: the worker (`_apply`'s `take`, through `stuck.by_step`) waits
-there for the helper ("Writing answers for '<step>'") only when it
-writes one of those fields, and gives back the form's answers with them.
-The Filler fills only the new ones, then reads the step back. The wait
-is before Save and Continue: Workday saves a step with a blank essay, or
-refuses the step when the essay is required, and going back to a saved
-step costs a reload. The time saved is the fill of each step's other
-fields. Answers still being written when the fill ends are for questions
-no step showed: they are planned, with no field to fill. A run, and a
-Filler with neither `fill_more` nor `by_step` (Amazon, the generic
-Filler), still write first and fill once. The generic Filler's Next is a
-click path: `by_step` there needs the adversarial review (KAN-666).
+Continue (Amazon's Continue): the worker (`_apply`'s `take`, through
+`stuck.by_step`) waits there for the helper ("Writing answers for
+'<step>'") only when it writes one of those fields, and gives back the
+form's answers with them. The Filler fills only the new ones, then reads
+the step back. The wait is before Save and Continue: Workday saves a
+step with a blank essay, or refuses the step when the essay is required,
+and going back to a saved step costs a reload. The time saved is the
+fill of each step's other fields. Answers still being written when the
+fill ends are for questions no step showed: they are planned, with no
+field to fill. A run, and the generic Filler, still write first and fill
+once. The generic Filler's Next is a click path: `by_step` there needs
+the adversarial review (KAN-666).
 
 - Resume during the wait leaves those questions to Lisul, as Resume
   during the writing always did.
@@ -387,7 +387,8 @@ afresh.
 `test_workday_filler.py` (Chromium): a step asks `stuck.written` once
 the rest of it is filled and before Save and Continue, and saves and
 reads back what it gives; a later change to that essay goes back to
-its step.
+its step. `test_amazon_filler.py` (Chromium): the same wait before
+Continue.
 `tests/test_trace.py`: listeners attached before the
 Application is traced still write (on Chromium, not in CI).
 

@@ -436,9 +436,9 @@ def by_step(take: Callable[[Collection[str]], "dict | None"]) -> Iterator[None]:
 
 
 def written(names: Collection[str]) -> "dict | None":
-    """For a form in steps (Workday), before it leaves the step that shows the fields `names`: the form's answers,
-    with what WorkIt wrote for those fields beside the fill, waited for here, so the step is saved with them (KAN-1055).
-    None when WorkIt writes none of them, or outside `by_step`: the step goes on as it is."""
+    """For a form in steps (Workday, Amazon), before it leaves the step that shows the fields `names`: the form's
+    answers, with what WorkIt wrote for those fields beside the fill, waited for here, so the step is saved with them
+    (KAN-1055). None when WorkIt writes none of them, or outside `by_step`: the step goes on as it is."""
     take = _STEP.get()
     return take(names) if take else None
 
