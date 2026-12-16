@@ -422,8 +422,24 @@ an installer, updates, pywebview on WebView2, and a signature.
 
 **To find out early:**
 
-- Velopack's guide builds with PyInstaller; no one has reported a
-  Nuitka build. Step 1 shows whether `App().run()` works in one.
+- **Measured (2026-12-16): Nuitka and Velopack work together, and a
+  GUI program gets its pipes.** A probe built as the app is (Nuitka
+  4.3.5, `--mode=standalone`, `--windows-console-mode=disable`, MSVC
+  14.3, velopack 1.2.161) echoed lines through the stdin and stdout it
+  was started with, one at a time as Chrome sends them, so the host
+  works from the app's one program with no console. `App().run()`
+  returned on a plain start, and on `--veloapp-install` it ran the hook
+  and exited in 0.5 s before any of the probe's own code. Two rules for
+  the build:
+  - **`--include-module=logging`.** `velopack.pyd` imports `logging`
+    from its Rust code, which Nuitka can't see: without it, every start
+    crashed with "Failed to initialize python logging".
+  - Nuitka downloaded Dependency Walker (`depends.exe`) from
+    dependencywalker.com on its first Windows build, as it would ccache
+    on the Mac: a release must not fetch a program with no check.
+  A start of a build that Velopack didn't install prints
+  `NotInstalled("Could not auto-locate app manifest")` to stderr and goes
+  on: that is no error.
 - Windows can't replace a running program, and Chrome starts the app's
   program as each Worker's host, again every 2 s from an orphan Worker
   (P7). An update must stop the Workers first, or it fails halfway.
