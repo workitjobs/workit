@@ -30,6 +30,15 @@ export type JobFactsData = Pick<
   | "startsLabel"
 >;
 
+/** A list card's six facts in one row once they have 800px, each column
+ *  sized to what its fact needs: over the feed's first page (2026-12-16)
+ *  nine places in ten fit 186px and salaries 128px, and no other fact
+ *  passed 81px, so the shares are 2.3, 1, 1.6, 1, 1 and 1. Equal columns
+ *  cut nine places and four salaries at a 1512px window, and shares of 2
+ *  and 1.25 eleven facts at 1366px. Exported for the cards' skeleton. */
+export const ONE_ROW_FACTS =
+  "@[50rem]:grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]";
+
 /**
  * The facts under the header's title: each one's name, small and grey, over
  * its value in ink (FACT_LABEL, FACT_VALUE), the way My Profile and
@@ -58,11 +67,15 @@ export type JobFactsData = Pick<
  * hover to show the rest.
  *
  * The Jobs page's cards draw them too (`JobPostingCard`, 2026-12-16), so a
- * card and the job it opens name each fact the same way, with `oneLine`:
- * there each value is one line, cut short, so every card in the list is
- * one height and a stack of them scans as a table. Wrapped, "Huntington
- * Beach, CA +1 more" made its card 24px taller than the ones round it. A
- * cut value shows no hover text: the card's click layer sits over the
+ * card and the job it opens name each fact the same way, with `oneLine`.
+ * From three columns each value is one line, cut short, so every card in
+ * the list is one height and a stack of them scans as a table: wrapped,
+ * "Huntington Beach, CA +1 more" made its card 24px taller than the ones
+ * round it. In two columns (a phone's or a tablet's card) a value still
+ * wraps: there the cards differ in height anyway, by their titles and
+ * buttons, and a cut only hid "Peachtree Corners, GA". From 800px the six
+ * stand in one row (`ONE_ROW_FACTS`), on the wide cards of a wide window.
+ * A cut value shows no hover text: the card's click layer sits over the
  * facts, so the job's own page is where a fact reads whole.
  */
 export function JobFacts({
@@ -70,17 +83,21 @@ export function JobFacts({
   oneLine = false,
 }: {
   posting: JobFactsData;
-  /** Each value on one line, cut short (a list's cards). */
+  /** Each value on one line, cut short, once the facts have 448px (three
+   *  columns), and the six in one row once they have 800px (a list's
+   *  cards). */
   oneLine?: boolean;
 }) {
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 @md:grid-cols-3">
+    <dl
+      className={cn("grid grid-cols-2 gap-x-6 gap-y-4 @md:grid-cols-3", oneLine && ONE_ROW_FACTS)}
+    >
       <JobFact Icon={PinIcon} label="Location" value={posting.locationCity} oneLine={oneLine}>
         {(posting.places?.length ?? 0) > 1 && (
           // The first place, then "+N more", which opens every place: the
           // hover title only said "Novi, MI +1 more" again (2026-11-10).
           // On one line the first place is cut short and "+N more" never is.
-          <PlacesValue places={posting.places ?? []} wrap={!oneLine} />
+          <PlacesValue places={posting.places ?? []} wrap={oneLine ? "narrow" : true} />
         )}
       </JobFact>
       <JobFact Icon={JobTypeIcon} label="Job Type" value={posting.jobType} oneLine={oneLine} />
@@ -124,8 +141,14 @@ function JobFact({
         <Icon aria-hidden className="size-3.5 shrink-0" />
         {label}
       </dt>
-      {/* A place list cuts its own first place short. */}
-      <dd className={cn(FACT_VALUE, !oneLine ? "break-words" : !children && "truncate")}>
+      {/* A place list cuts its own first place short. On a list card the
+          value wraps below 448px of facts (`JobFacts`). */}
+      <dd
+        className={cn(
+          FACT_VALUE,
+          !oneLine ? "break-words" : !children && "break-words @md:truncate",
+        )}
+      >
         {children || (value ? value : <Missing word="Not listed" />)}
       </dd>
     </div>

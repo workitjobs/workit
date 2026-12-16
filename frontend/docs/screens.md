@@ -454,7 +454,7 @@ at the header's whole width. The gaps say where a section ends, so the eye
 can drop to the one it wants. From 2026-11-10 it was one white panel, after
 Jobright's, its parts under rules across it. Before that they were two cards
 under the header that stopped where its rail started (`JOB_BODY`, 17.25rem
-short), so an empty column ran down the right; the page is the Cards view's 944px, as the card it was opened
+short), so an empty column ran down the right; the page is the Cards view's old 944px, as the card it was opened
 from (736px of content, `max-w-job`, the day before). With no Overview
 heading, the text before the first section goes under Overview; with no
 such text, Overview is left out: its "It may be in the text above" line
@@ -797,8 +797,13 @@ one; then they were empty, which read as a gap until the facts had names.
 Under 448px of facts they take two columns. The title is one line, trailing
 off with an ellipsis (a wrapped title made its card taller than the rest),
 two on a phone's card, where no card stands beside it (one cut every title
-to "Software Engine…", 2026-11-10), and each fact is one line, cut at its
-column's edge (`JobFacts oneLine`), so every card in the list is one height.
+to "Software Engine…", 2026-11-10), and from three columns of facts each
+fact is one line, cut at its column's edge (`JobFacts oneLine`), so every
+card in the list is one height; in two columns a fact wraps. On a card wider
+than about 1190px the six facts stand in one row and the match tile is a
+320px row beside them (2026-12-16, when the Cards view came to fill the
+page's width; `frontend/CLAUDE.md`, "The Cards view fills the page's
+column").
 Below 576px of card the match tile is a row, the 48px ring beside the tier
 and the reasons: the 88px ring stacked over them made a phone's card about
 650px tall. A title is whole on hover; a fact isn't, on a card that opens

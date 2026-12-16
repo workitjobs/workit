@@ -16,13 +16,35 @@ import { cn } from "@/lib/cn";
  * the list, not the job. Used by the facts of a job's own page and of the
  * Jobs page's cards (job-detail/job-facts.tsx).
  */
-export function PlacesValue({ places, wrap = false }: { places: string[]; wrap?: boolean }) {
+export function PlacesValue({
+  places,
+  wrap = false,
+}: {
+  places: string[];
+  /** The first place wraps instead of trailing off; `"narrow"` only below
+   *  448px of its container (a list card's facts in two columns). */
+  wrap?: boolean | "narrow";
+}) {
   const [first, ...rest] = places;
   return (
     <span
-      className={cn("inline-flex max-w-full min-w-0 items-baseline gap-1", wrap && "flex-wrap")}
+      className={cn(
+        "inline-flex max-w-full min-w-0 items-baseline gap-1",
+        wrap === true && "flex-wrap",
+        wrap === "narrow" && "flex-wrap @md:flex-nowrap",
+      )}
     >
-      <span className={wrap ? "break-words" : "truncate"}>{first}</span>
+      <span
+        className={
+          wrap === true
+            ? "break-words"
+            : wrap === "narrow"
+              ? "break-words @md:truncate"
+              : "truncate"
+        }
+      >
+        {first}
+      </span>
       <Popover>
         <PopoverTrigger
           openOnHover

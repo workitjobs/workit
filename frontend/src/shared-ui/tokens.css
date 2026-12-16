@@ -290,7 +290,7 @@
    * but not tokens yet (frontend/docs/design.md). To bring a cap back,
    * set it here: every page's frame reads this one value. */
   --container-dashboard: none;
-  --container-feed: 63rem; /* 1008px: the Jobs page's Cards view and a job's own page (2026-11-10), a 944px card inside the gutters (2026-11-09): a 240px match rail, sized to its short labels, beside a 704px body, room for its six actions and the note at the row's left end ("Auto Apply ready") on one line */
+  --container-feed: 63rem; /* 1008px: a job's own page (2026-11-10), and the Jobs page's Cards view until it came to fill the width (2026-12-16), a 944px card inside the gutters (2026-11-09): a 240px match rail, sized to its short labels, beside a 704px body, room for its six actions and the note at the row's left end ("Auto Apply ready") on one line */
 
   /* The seeker Dashboard's tiles (KAN-173): white on the white page panel,
    * with no outline, set apart by a soft violet-tinted shadow alone. An

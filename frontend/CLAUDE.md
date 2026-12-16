@@ -2727,10 +2727,11 @@ selling line that says what the product does** and "See how", a
   `max-w-app` (1024px), before 2026-10-27, pages sat centred between wide
   empty margins beside the rail. **The Jobs page follows the same edges**
   (the user's picks, 2026-12-14): the Split View fills the width too (it
-  stopped at 86rem, centred), and the Cards view and a posting's own page
-  keep their 1008px column (`max-w-feed`) but start it at the page's left
-  edge, under the title, with the spare room on the right. **A job's page is the
-  exception: it takes the Cards view's column and its card's shape**
+  stopped at 86rem, centred), a posting's own page keeps its 1008px column
+  (`max-w-feed`) but starts it at the page's left edge, under the title,
+  with the spare room on the right, and the Cards view fills the width
+  since 2026-12-16 (below). **A job's page is the
+  exception: it takes the 1008px column the Cards view had until 2026-12-16, and its card's shape**
   (`max-w-feed`, `JOB_PAGE_WIDTH` in `jobs/[jobId]/job-view.tsx`,
   2026-11-10), shared with the application's own page: the action bar and
   the job's panel take the whole 944px. **The posting is one white panel**
@@ -3591,25 +3592,41 @@ selling line that says what the product does** and "See how", a
   first, and showed the bar's copy only once those scrolled away; the
   user wanted them fixed at the top, where they were. The switch, its
   cookie and the `new-look` variant are gone.
-- **The Cards view is 1008px wide at most** (`max-w-feed`, 2026-11-09): a
-  944px card at every window from there, its match tile 240px (sized to
-  its short labels; 288px left the tile mostly empty) beside a 640px
-  body. In the 1440px dashboard column a card reached 1376px and its
-  facts sat about 1,000px apart. **A Cards view card is the job's own
+- **The Cards view fills the page's column** (`max-w-dashboard`,
+  2026-12-16, as /search's does), and a wide card is shorter, not
+  emptier. From 2026-11-09 it stopped at 1008px (`max-w-feed`), since a
+  card 1376px wide set its two rows of facts about 1,000px apart; that
+  left 448px of bare ground on the right of a 1512px window, which the
+  user disliked. Now, on a card wider than about 1190px, the six facts
+  stand in one row (`ONE_ROW_FACTS`, from 800px of facts), each column
+  sized to what its fact needs (the location 2.3 shares, the salary 1.6,
+  the rest 1, measured over the feed's first page: equal columns cut nine
+  places at a 1512px window), and from 1024px of card the match tile is a
+  320px row, the 88px ring beside the tier and the reasons (`MatchRail
+  rowWhenWide`, the Jobs page's cards only): stacked, a tile with three
+  reasons needs 224px, and the one-row body is 199px, so it made its card
+  taller than the rest. The tile turns before the facts do, so a stacked
+  tile never stands beside one row. Measured: 241px a card at 1366, 1440,
+  1512 and 1920px windows, 295px at 1024 and 1280px, with only a street
+  address ("665 Clyde Avenue, Mountain View, CA") cut at 1440px and up.
+  Below 448px of facts (two columns, a phone's or a tablet's card) a
+  value wraps again, since those cards differ in height anyway by their
+  titles and buttons. **A Cards view card is the job's own
   header card** (`components/job-posting-card.tsx`, 2026-12-16): the
   40px logo, the company at 16px with the posting's age as quiet text
   after it, Save and "⋯" at the top right, the title, the buttons with
   the way to apply first and Tailor second, then the header's six named
   facts under a rule (`JobFacts`), with the match tile beside all of
-  them (`MatchRail` with `p-0`, as in the header). At 944px the logo,
-  the buttons, the facts and the tile stand at the header's places, and
-  the card is 4px shorter: its title is `text-title`, since a list of
+  them (`MatchRail` with `p-0`, as in the header). At 944px (the old
+  column) the logo, the buttons, the facts and the tile stood at the
+  header's places, and the card was 4px shorter: its title is `text-title`, since a list of
   `text-heading` titles would be a page of h1s. Before, the card had a
   look of its own (an 80px logo tile, a green age badge, bare values
   beside glyphs, the buttons at its foot), so a student who opened a job
   met a second layout for the same facts. **Every card in a list is one
-  height** (295px at 944px): each fact is one line, cut short
-  (`JobFacts oneLine`), and "+N more" is never cut. Wrapped, "Huntington
+  height** from three columns of facts up (295px with two rows, 241px
+  with one): each fact is one line, cut short (`JobFacts oneLine`), and
+  "+N more" is never cut. Wrapped, "Huntington
   Beach, CA +1 more" made its card 24px taller than its neighbours. A cut
   fact shows no hover text, since the click layer sits over the facts;
   the job's own page shows it whole. Below a 768px window the buttons

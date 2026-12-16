@@ -199,7 +199,7 @@ export default function DisplayPage() {
 
       <Group
         title="Job Postings"
-        note="One card for the seeker's Jobs feed, its search results and the company composer's preview, laid out as a job's own header card: the employer and the posting's age, the title, the buttons with the way to apply first, then six named facts in two fixed rows (location, job type, salary; then workplace, level, start date or experience), each value one line, so every card is one height. What the board never said is a dash under its name, which a screen reader hears as “not listed”, and the match tile waits for scoring."
+        note="One card for the seeker's Jobs feed, its search results and the company composer's preview, laid out as a job's own header card: the employer and the posting's age, the title, the buttons with the way to apply first, then six named facts in two fixed rows (location, job type, salary; then workplace, level, start date or experience), each value one line, so every card is one height. On a card wider than about 1190px the facts stand in one row, the location and the salary given the most room, and the match tile turns into a row beside them, so a wide card is shorter, not emptier. Below 448px of facts a value wraps. What the board never said is a dash under its name, which a screen reader hears as “not listed”, and the match tile waits for scoring."
       >
         <Row name="<JobPostingCard>" role="A fixture role, every fact known, with its match rail">
           <div className="w-full">
@@ -223,6 +223,7 @@ export default function DisplayPage() {
                     { text: "New grad friendly", met: true },
                     { text: "Wants Go experience", met: false },
                   ]}
+                  rowWhenWide
                   className="p-0"
                 />
               }
@@ -249,7 +250,7 @@ export default function DisplayPage() {
                 experienceLevel: "Experienced",
                 minYearsExperience: NOT_LISTED,
               }}
-              rail={<MatchRail score={null} highlights={[]} className="p-0" />}
+              rail={<MatchRail score={null} highlights={[]} rowWhenWide className="p-0" />}
             />
           </div>
         </Row>

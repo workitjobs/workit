@@ -4,11 +4,13 @@ import { TailorIcon } from "@/components/icons";
 import IntentLink from "@/components/intent-link";
 import { TailoredChip } from "@/components/tailored-chip";
 import { JobPostingCard, NOT_LISTED } from "@/components/job-posting-card";
+import { ONE_ROW_FACTS } from "@/components/job-detail/job-facts";
 import { AskScoutButton } from "@/components/scout/scout-buttons";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { cn } from "@/lib/cn";
 
 import {
   formatExperienceLevel,
@@ -128,9 +130,16 @@ export function ListingCard({
           />
         </div>
       }
-      // The card's padding is the tile's margin, as in the job's header.
+      // The card's padding is the tile's margin, as in the job's header. On
+      // a wide card the tile is a row, so the body's one row of facts sets
+      // the card's height.
       rail={
-        <MatchRail score={job.match ?? null} highlights={job.highlights ?? []} className="p-0" />
+        <MatchRail
+          score={job.match ?? null}
+          highlights={job.highlights ?? []}
+          rowWhenWide
+          className="p-0"
+        />
       }
       // A tailored job is saved, so it is rarely here: one auto apply holds
       // stays on the feed (./feed-stages), and the chip says it has a resume.
@@ -296,7 +305,14 @@ export function ListingsSkeleton() {
                   {/* Each fact's name on its 16px line over its value's 20px
                       one (components/job-detail/job-facts.tsx). */}
                   <div className="border-border-subtle @container border-t pt-4">
-                    <div className="grid grid-cols-2 gap-x-6 gap-y-4 @md:grid-cols-3">
+                    {/* One row of six once they have 800px, in the facts'
+                        own column sizes. */}
+                    <div
+                      className={cn(
+                        "grid grid-cols-2 gap-x-6 gap-y-4 @md:grid-cols-3",
+                        ONE_ROW_FACTS,
+                      )}
+                    >
                       {Array.from({ length: 6 }, (_, fact) => (
                         <div key={fact} className="flex flex-col gap-0.5">
                           <div className="flex h-4 items-center">
@@ -311,8 +327,9 @@ export function ListingsSkeleton() {
                   </div>
                 </div>
                 {/* The match tile: beside the card's whole height from @xl,
-                    a row about 88px tall under the facts below it. */}
-                <Skeleton className="rounded-card h-22 shrink-0 @xl:h-auto @xl:w-60" />
+                    320px wide from @5xl, a row about 88px tall under the
+                    facts below @xl. */}
+                <Skeleton className="rounded-card h-22 shrink-0 @xl:h-auto @xl:w-60 @5xl:w-80" />
               </div>
             </Card>
           </li>
