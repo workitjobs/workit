@@ -291,22 +291,30 @@ class FormMemory:
         answer, which Regenerate put on the page after the hand-over (KAN-693). A blank is theirs only
         where the page showed an answer as Apply handed it over: they cleared it, so no fill types it back."""
         for q in questions:
-            value = now.get(q.name)
+            value = _picks(q, now.get(q.name))
             blank = value in ("", [])
             if value is None:
                 continue
             if (kept := self._get(q)) and not kept.theirs and shows(value, kept.answer):
                 continue
             if q.name in before:
-                then = before[q.name]
+                then = _picks(q, before[q.name])
             elif q.name in readback and not blank:  # a step's field the site may not have kept
-                then = readback[q.name]
+                then = _picks(q, readback[q.name])
             else:
                 continue
             if value == then or blank and then in (None, "", []) \
                     or not blank and then not in (None, "", []) and shows(value, then):
                 continue
             self.mine(q, value)
+
+
+def _picks(q: Question, value: object) -> object:
+    """A multi-select's value as the list of its picks: the page reads it as one string, "; " between picks
+    (on_page.FIELD), and a Filler fills a list. Any other value as it is."""
+    if q.kind == "multi_select" and isinstance(value, str):
+        return [pick for pick in value.split("; ") if pick]
+    return value
 
 
 def apply_to(

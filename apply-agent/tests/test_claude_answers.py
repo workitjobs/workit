@@ -1005,22 +1005,26 @@ def test_fill_again_types_what_the_student_typed_and_drops_the_flag_they_fixed()
 
 def test_only_a_value_the_student_changed_on_the_held_form_is_theirs():
     # Fault: a value the page shows that no one typed after Apply handed the form over (one a failed fill left on
-    # a step it never read, a blank it left) is taken as the student's, and every Fill again types it again. Or a
+    # a step it never read, a blank it left, an untouched multi-select read in other words) is taken as the student's, and every Fill again types it again. Or a
     # field they cleared is typed back on each Fill again, or an attestation is ticked for them.
     # Or the AI's answer that Regenerate put there after the hand-over is taken as theirs (KAN-693).
+    # Or a multi-select is kept as the one string the page reads, which no Filler can pick.
     memory, ask = worker.FormMemory(), lambda name, label="": Question(name, label or f"Question {name}", "text", True)
+    langs = lambda name: Question(name, f"Languages {name}", "multi_select", False, ("Python", "Go", "Rust"))
     regenerated = ask("regenerated")
     asked = [ask("changed"), ask("same"), ask("never_read"), ask("cleared"), ask("left_blank"), ask("step_blank"),
-             ask("on_another_step"), ask("attest", "I certify that my answers are true"), regenerated]
+             ask("on_another_step"), ask("attest", "I certify that my answers are true"), regenerated,
+             langs("picked"), langs("untouched")]
     memory.rewrote(regenerated, "New AI text")
     now = {"changed": "Mine", "same": "Apply's", "never_read": "What the site kept", "cleared": "", "left_blank": "",
-           "step_blank": "", "on_another_step": "Mine too", "attest": "Yes", "regenerated": "New AI text"}
+           "step_blank": "", "on_another_step": "Mine too", "attest": "Yes", "regenerated": "New AI text",
+           "picked": "Python; Rust", "untouched": "Python; Go"}
 
     memory.typed(asked, now, {"changed": "Apply's", "same": "Apply's", "cleared": "Apply's", "left_blank": "",
-                              "attest": "", "regenerated": "Old AI text"},
-                 {"on_another_step": "Apply's", "step_blank": "Apply's"})
+                              "attest": "", "regenerated": "Old AI text", "picked": "Python; Go"},
+                 {"on_another_step": "Apply's", "step_blank": "Apply's", "untouched": ["Python", "Go"]})
 
-    assert memory.theirs(asked) == {"changed": "Mine", "cleared": "", "on_another_step": "Mine too"}
+    assert memory.theirs(asked) == {"changed": "Mine", "cleared": "", "on_another_step": "Mine too", "picked": ["Python", "Rust"]}
     assert memory.ai(regenerated)
 
 

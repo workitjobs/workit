@@ -843,7 +843,9 @@ uv run apply fill-again <application id>  # the form on that tile
     each Fill again. Nor is the AI's own answer that Regenerate put on the page after the hand-over: what
     Apply or Claude changed on the page is never the student's (KAN-693). A field they cleared is theirs, as
     a blank, so no fill types it back. Never a file, which
-    each fill gives again, nor an attestation, which stays theirs to tick.
+    each fill gives again, nor an attestation, which stays theirs to tick. A multi-select is kept as the
+    list of its picks (`_picks`): the page reads it as one string with "; " between picks, which no Filler
+    can pick, and an untouched one compared as that string with the read-back's list looked changed.
   - **Only an answer whose field asks the same question now is taken.** The profile's and the Answer bank's
     answers are not kept: code plans them again, so a fix there, or a changed bank answer, reaches the new
     fill, unless the student typed over one. A flag never has an answer written again: a flagged answer is
