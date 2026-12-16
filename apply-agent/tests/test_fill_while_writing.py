@@ -10,7 +10,7 @@ from fakes import FakeClaude, RecordingBoard
 from test_claude_answers import MICROMOUSE, PROFILE, PROJECT, Browser, ResearchForm
 
 from apply import stuck, worker
-from apply.model import Handoff, MoreQuestions, Posting
+from apply.model import Handoff, MoreQuestions, Posting, Question
 from apply.profile import ApplicantProfile
 
 POSTING = Posting("p", "Northwood Space", "Intern", "https://jobs.example.com/example/1")
@@ -269,3 +269,32 @@ def test_a_form_in_steps_fills_the_rest_of_a_step_while_workit_writes_its_essay_
     # Step 1 left as the fill reached step 2, then after step 2's plan; step 2 left once, with its essay.
     assert [essay_in(labels) for labels in form.nexts] == [False, False, True]
     assert result.status == "held" and "Pre-submit check failed" not in result.reason, result.reason
+
+
+class ThreeSteps(TwoSteps):
+    """TwoSteps whose essay has a step of its own, and a third step after it that asks a short question WorkIt
+    writes too. `given`: each fill's answers, by label."""
+
+    def __init__(self, company: str):
+        super().__init__(company)
+        self.questions.append(Question("q99", "Which of our products would you most like to work on?", "text", True))
+        self.steps = [self.steps[0], self.steps[1][:1], self.steps[1][1:] + self.questions[-1:]]
+        self.given: list[dict] = []
+
+    def fill(self, page, questions, answers):
+        labels = {q.name: q.label for q in self.questions}
+        self.given.append({labels[name]: value for name, value in answers.items()})
+        return super().fill(page, questions, answers)
+
+
+def test_a_step_planned_beside_the_fill_keeps_what_workit_wrote_for_the_steps_before():
+    """Fault: a step whose questions WorkIt writes beside the fill is planned with the plan's answers alone, so the
+    fill loses what WorkIt wrote for the steps before it: a fill that puts those steps again leaves them blank, and
+    its Readback costs a replan and a fill again."""
+    form = ThreeSteps("Northwood Space")
+
+    worker.apply_to(POSTING, form, Browser(), ApplicantProfile.load(PROFILE), FakeClaude(essays={PROJECT: MICROMOUSE}),
+                    rehearse=True)
+
+    # The fills that reach step 2, then step 3, and the step 2 essay in the one that reaches step 3: no fill after it.
+    assert [essay_in(answers) for answers in form.given] == [False, False, True]

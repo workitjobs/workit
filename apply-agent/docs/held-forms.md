@@ -364,6 +364,11 @@ the adversarial review (KAN-666).
   during the writing always did.
 - A second plan (MoreQuestions) takes the helper's answers first, or it
   would write the same essays again.
+- A plan beside the fill keeps what WorkIt wrote for the steps before
+  (`_Planned._wrote`: the drafts, the follow-ups it settled and the
+  essays that `_settle` put over the plan's answers). It once gave the
+  fill the new plan's answers alone: a fill that put those steps again
+  left them blank, and its Readback cost a replan and a fill again.
 - However the fill ends, `apply_to` drops the helper in a `finally`. The
   essays it had already written are kept for the next attempt
   (`unsettled`, with `written`), as a crashed fill's always were. A

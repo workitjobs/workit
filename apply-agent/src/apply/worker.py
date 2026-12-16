@@ -804,6 +804,7 @@ class _Planned:
         self.handoffs: list[str] = []  # what Lisul must answer himself; the rest is still filled
         self.written: list[essays.Essay] = []
         self._writing: _Writing | None = None  # essays WorkIt writes beside the fill now (`add(later=True)`, KAN-1055)
+        self._wrote: dict = {}  # what `_settle` put over the plan's answers (drafts, settled follow-ups, essays), by name
         self.unsettled: list[essays.Essay] = []  # what it wrote that no fill took before the fill ended (`drop`)
         self.drafted: list[essays.Draft] = []  # one-off answers Claude drafted, sent to the Answer bank
         self.unbanked: list[essays.Draft] = []  # Claude's answers to bare dates no section places: never banked
@@ -952,7 +953,9 @@ class _Planned:
         if later and (new or to_draft):  # written beside the fill, which fills the rest now (KAN-1055)
             self._writing = _Writing(stuck.beside(lambda: self._write(planned, new, taken, to_draft, where, quiet=True)),
                                      planned, new, taken, to_draft, where)
-            self.answers = {n: a for n, a in planned.answers.items() if n not in self._skipped}  # `_settle`'s, less theirs
+            # `_settle`'s answers, less the ones being written: what WorkIt wrote for the steps before stays. Without
+            # it, a fill that put those steps again left them blank, and its Readback cost a replan and a fill again.
+            self.answers = {n: a for n, a in (planned.answers | self._wrote).items() if n not in self._skipped}
             return None
         try:
             wrote = self._write(planned, new, taken, to_draft, where)
@@ -1083,9 +1086,9 @@ class _Planned:
             if isinstance(draft.answer, str) and (tools := essays.names_tools(draft.answer)):
                 self.holds.append(f"'{one_line(draft.question.label)}' names {', '.join(tools)}, which says the "
                                   "application was automated")
-        answers = dict(planned.answers) | {d.question.name: d.answer for d in self.drafted + self.unbanked
-                                           if not left_blank(d.question, d.answer) and d.question not in moot}
-        answers |= {q.name: answer for q, answer in moot.items() if answer is not None}
+        wrote = {d.question.name: d.answer for d in self.drafted + self.unbanked
+                 if not left_blank(d.question, d.answer) and d.question not in moot}
+        wrote |= {q.name: answer for q, answer in moot.items() if answer is not None}
         self.left |= {q.name for q in moot} | {d.question.name for d in self.drafted + self.unbanked
                                                if left_blank(d.question, d.answer)}
         for n, essay in enumerate(self.written):
@@ -1099,10 +1102,11 @@ class _Planned:
             if q.kind == "file":  # each in its own folder, so the employer still sees its own file name
                 folder = self.scratch / str(n)
                 folder.mkdir(exist_ok=True)
-                answers[q.name] = self._letter_file(essay.text, folder)
+                wrote[q.name] = self._letter_file(essay.text, folder)
             else:
-                answers[q.name] = essay.text
-        self.answers = {name: answer for name, answer in answers.items() if name not in self._skipped}
+                wrote[q.name] = essay.text
+        self._wrote = wrote
+        self.answers = {name: answer for name, answer in (planned.answers | wrote).items() if name not in self._skipped}
         return None
 
     def _other_roles(self, planned) -> None:
