@@ -440,7 +440,6 @@ def _job(shown: dict, status: str, asked: str, k: int | None, tile: dict | None,
         "answers": answers,
         "essays": shown.get("essays") or [{"question": a["question"], "text": a["answer"]}
                                           for a in answers if a["source"] == "written"],
-        "fixed": shown.get("fixed") or [],
         "files": [{"label": f.get("label") or "", "name": f.get("name") or ""} for f in shown.get("files") or []],
         "record": str(record) if record else shown.get("record") or "",
         "screenshot": str(record / "form.png") if record and (record / "form.png").is_file() else "",

@@ -124,7 +124,7 @@ zero-width characters and lookalike letters made plain. The engine's plan
 never answers one, whatever a rule, `tick_consent_when_true`, the Answer
 bank or `answered_questions` holds, and names each in `Plan.attestations`
 with its exact wording. Apply keeps it out of every answer
-(`_Planned.answers`), the review's fixes, Claude fill and the essays. It
+(`_Planned.answers`), Claude fill and the essays. It
 stays blank and unticked, and the form holds with a "Yours to tick:
 <wording>" line on its Check before Submit list (`_Planned.to_tick`,
 dashboard `TO_CHECK`). The pattern is the engine's (`asksAttestation`,

@@ -1497,10 +1497,7 @@ for a student, not from `dashboard_page.py`.
   characters is cut at a word with Show more (`clip`). `listed` never
   holds a secret (`records.SECRET`: a job-site password Apply made) or
   a file's path, only its name, and it reaches the page only through
-  `/state`. When the Pre-submit review changed answers after checking
-  (the tile's `fixed`, from `_Planned.fix`), the card says "We changed
-  N answers after checking" with each "question: old → new"
-  (`changes`).
+  `/state`.
 - **The Check card** (`toCheck`) lists every flag verifying says needs
   the student, each with its question, in WorkIt's words (`flagged`).
   With no flags it lists each part of the form's reason in the same

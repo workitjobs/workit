@@ -80,11 +80,18 @@ class Capture:
 
     def read_now(self, page) -> None:
         """Read the form as it is now (Approve and submit, just before Apply presses)."""
+        self.values |= self.read(page)
+
+    def read(self, page) -> dict[str, str]:
+        """Each question's field as the form shows it now, by name, kept nowhere: as Apply hands the form over,
+        and before Fill again, so the new fill knows what the student typed (worker.FormMemory, KAN-774)."""
+        seen: dict[str, str] = {}
         for frame in _frames(page):
             try:
-                self._keep(frame.evaluate(READ, self._questions))
+                seen |= self._asked(frame.evaluate(READ, self._questions))
             except Exception:
                 continue
+        return seen
 
     def clear(self) -> None:
         """A new fill (Fill again): its values come anew."""
@@ -94,16 +101,15 @@ class Capture:
         if not isinstance(said, str) or len(said) > MOST:
             return  # not the listener's own words: any script on the page may call the binding
         try:
-            self._keep(json.loads(said))
+            self.values |= self._asked(json.loads(said))
         except (TypeError, ValueError):
             pass
 
-    def _keep(self, seen) -> None:
+    def _asked(self, seen) -> dict[str, str]:
         """Only this form's questions are kept, so a page's own calls can't grow Apply's memory past them."""
         asked = {name for name, _ in self._questions}
-        for pair in seen if isinstance(seen, list) else []:
-            if isinstance(pair, list) and len(pair) == 2 and pair[0] in asked and isinstance(pair[1], str):
-                self.values[pair[0]] = pair[1][:20000]
+        return {pair[0]: pair[1][:20000] for pair in (seen if isinstance(seen, list) else [])
+                if isinstance(pair, list) and len(pair) == 2 and pair[0] in asked and isinstance(pair[1], str)}
 
 
 def _frames(page) -> list:

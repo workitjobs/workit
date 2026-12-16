@@ -151,15 +151,6 @@ def write(claude: Claude, posting: Posting, questions: list[Question], profile: 
     return answer(claude, posting, questions, [], profile, company, posting_text)[0]
 
 
-BANK_EDITS = 2  # times one answer() starts again on a Story bank edit, so an edit made each minute can't loop it
-
-
-def bank_stamp() -> int:
-    """The Story bank as it reads now (`data_folder.story_bank()`: WorkIt's in WorkIt Auto Apply, held in memory,
-    else the data folder's file), so an edit made while an answer runs shows in either."""
-    return hash(data_folder.story_bank())
-
-
 def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: list[Question], profile: ApplicantProfile,
            company: str = "", posting_text: str = "",
            redraft: dict[Question, tuple[str, ...]] | None = None,
@@ -167,31 +158,12 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
            planned: Mapping[Question, "Plan"] | None = None,
            redo: Mapping[Question, tuple[str, str]] | None = None,
            sections: Mapping[str, str] | None = None, mine: Sequence[str] = ()) -> tuple[list[Essay], list[Draft]]:
-    """`_answer`, from the Story bank as it is when it returns. Its plan, draft, claim check and
-    editor read the bank once, at the start, and take minutes: an edit Lisul saves meanwhile
-    would leave his removed facts in the answers. So when the bank changed while it ran, it
-    plans and writes again from the new bank, up to BANK_EDITS times (ENFOS, 2026-11-26: the
-    WorkIt facts moved out of the bank at 19:50:03, and the editor's passes at 19:50:24 and
-    19:50:55 still kept them, read at 19:48)."""
-    for tries in range(BANK_EDITS + 1):
-        stamp = bank_stamp()
-        result = _answer(claude, posting, essays, drafts, profile, company, posting_text, redraft, answered,
-                         planned, redo, sections, mine)
-        if bank_stamp() == stamp or tries == BANK_EDITS:
-            return result
-        planned = None  # its plans quote the old bank
-
-
-def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: list[Question], profile: ApplicantProfile,
-            company: str = "", posting_text: str = "",
-            redraft: dict[Question, tuple[str, ...]] | None = None,
-            answered: Mapping[Question, object] | None = None,
-            planned: Mapping[Question, "Plan"] | None = None,
-            redo: Mapping[Question, tuple[str, str]] | None = None,
-            sections: Mapping[str, str] | None = None, mine: Sequence[str] = ()) -> tuple[list[Essay], list[Draft]]:
     """One Claude call writing every essay in `essays` and drafting every
     one-off question in `drafts`, after one call planning the essays (plan),
-    unless `planned` gives their Plans already. `company` is the Application's <company>
+    unless `planned` gives their Plans already. Every call reads the Story bank
+    as it is at the start: an edit saved meanwhile reaches the next form, never
+    this one (KAN-774: a whole second plan and write for an edit cost the
+    student's Usage cap more than the edit was worth). `company` is the Application's <company>
     block (apply.company.gather), if any; `posting_text` the Posting's own
     text (apply.description), which the call gets in its <posting> block.
     `answered` is the form's answers already planned, by Question: the
@@ -223,9 +195,9 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
                                   posting_text, redraft, answered, planned, redo, sections)
         return written, drafted + [Draft(q, "", needs_applicant=True) for q in too_long]
     if lean(claude) and essays and drafts:  # a smaller model's request limit: the one-off questions go alone
-        written, _ = _answer(claude, posting, essays, [], profile, company, posting_text, redraft, answered, planned,
+        written, _ = answer(claude, posting, essays, [], profile, company, posting_text, redraft, answered, planned,
                              redo, sections, mine)
-        return written, _answer(claude, posting, [], drafts, profile, company, posting_text, answered=answered,
+        return written, answer(claude, posting, [], drafts, profile, company, posting_text, answered=answered,
                                 sections=sections, mine=mine)[1]
     claude = as_applicant(claude, profile)  # every prompt says the profile's name and school
     keys = {f"q{i}": q for i, q in enumerate(essays, 1)}
@@ -304,7 +276,7 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
               for key, q in {**keys, **waiting}.items()]
     result.sort(key=lambda e: essays.index(e.question))
     if again := {e.question: e.giveaways for e in result if e.giveaways and redraft is None}:
-        redone = {e.question: e for e in _answer(claude, posting, list(again), [], profile, company, posting_text, again,
+        redone = {e.question: e for e in answer(claude, posting, list(again), [], profile, company, posting_text, again,
                                                  answered, planned, redo, sections, mine)[0]}
         result = [redone.get(e.question, e) for e in result]
     return result, [_draft(q, drafted.get(key) or {}, prompt, profile, own, closest(q, profile)) for key, q in short.items()]

@@ -6,7 +6,7 @@ import type { App, Bridge, Upload } from "./bridge.ts";
 import { Report } from "./report.tsx";
 import { said } from "./words.ts";
 import { Button, Logo, Select, cx, pressed } from "./ui.tsx";
-import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, AI_OFF, answerOf, asking, changes, checks, clip, fileIn, filledIn, openLabel, reuse, sends, submitNotes, toCheck, wantedFields } from "./view.ts";
+import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, AI_OFF, answerOf, asking, checks, clip, fileIn, filledIn, openLabel, reuse, sends, submitNotes, toCheck, wantedFields } from "./view.ts";
 
 // `look` opens a form's live view (live.tsx), in a window that has one: Fix here, over a form held for the student.
 type Props = { job: Job; bridge: Bridge; app: App; at: number; of: number; skip?: () => void; look?: (job: Job) => void; fail: (message: string) => void };
@@ -464,7 +464,7 @@ function Approve(props: Props) {
   );
 }
 
-// The Review card (ADR 0006): what was checked, what changed, the answers worth a look first, then the decision.
+// The Review card (ADR 0006): what was checked, the answers worth a look first, then the decision.
 function Submit(props: Props) {
   const s = props.job.source;
   return (
@@ -483,7 +483,6 @@ function Submit(props: Props) {
       {submitNotes(s).map((line) => (
         <InfoLine key={line}>{line}</InfoLine>
       ))}
-      <Changed {...props} />
       <WhatWeFilled {...props} />
       <Decide {...props} />
     </>
@@ -666,26 +665,9 @@ function Check(props: Props) {
       </ul>
       {props.job.source.no_ai && <InfoLine>{AI_OFF}</InfoLine>}
       <p className="mt-3 font-medium">{FIX_IN_FORM}</p>
-      <Changed {...props} />
       <WhatWeFilled {...props} />
       <Decide fix {...props} />
     </>
-  );
-}
-
-// What the Pre-submit review changed after checking, from what to what.
-function Changed({ job }: Props) {
-  const changed = changes(job.source);
-  if (!changed) return null;
-  return (
-    <div className="mt-4 rounded-card bg-surface px-3.5 py-3">
-      <div className="font-semibold">{changed.heading}</div>
-      <ul className="mt-1.5 grid gap-1 text-ink-muted">
-        {changed.lines.map((line, i) => (
-          <li key={i}>{line}</li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

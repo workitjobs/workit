@@ -31,6 +31,7 @@ from apply import (
     essays,
     home,
     probe,
+    regenerate,
     sameness,
     stock,
     story_map,
@@ -44,7 +45,7 @@ from apply.cover_letter import is_cover_letter
 from apply.essays import giveaways
 from apply.feed import SimplifyFeed
 from apply.fillers import FILLERS
-from apply.model import Answers, Posting, Question
+from apply.model import Answers, Posting, Question, one_line
 from apply.notify import RecordingNotifier
 from apply.profile import ApplicantProfile
 from apply.records import InMemoryRecords
@@ -892,6 +893,182 @@ def test_a_one_off_question_is_drafted_by_claude_sent_with_the_form_and_banked(m
     assert f"Claude drafted: {entry.question} → Yes" in row.reason
 
 
+@pytest.mark.parametrize("flagged, dropped", [(HOUSING, True), ("Email", False)])
+def test_a_draft_the_pre_submit_review_finds_wrong_leaves_the_answer_bank(monkeypatch, flagged, dropped):
+    # Fault: the review only holds the form, and the student's fix on the page never reaches the bank, so the draft
+    # it found wrong fills the next form that asks its question (KAN-774 took away the fix that dropped it). Or a
+    # problem about another question takes a good draft out.
+    form, bank = ResearchForm("MetOx International"), AnswerBank()
+    label = next(one_line(q.label) for q in form.questions if q.label.startswith(flagged))
+    claude = FakeClaude(drafts={HOUSING: "Yes"}, reviews=[[f"{label}: nothing in his sources says so"]])
+
+    row = run(monkeypatch, form, claude, company="MetOx International", bank=bank)
+
+    assert row.status == "held" and "Pre-submit review" in row.reason
+    assert [e.answer for e in bank.entries()] == ([] if dropped else ["Yes"])
+
+
+NORTHWOOD = Posting("p", "Northwood Space", "Intern", "https://jobs.example.com/example/1")
+FRAMEWORK = "Which testing framework do you like most?"
+REWORDED = "I captained our Micromouse team at MIT, and we won Best Design with a 38 s run on his firmware."
+
+
+def written_for(form: ResearchForm, fill: int = -1) -> str:
+    """What fill `fill` of `form` typed into its project essay's box."""
+    return next(answer for label, answer in form.filled[fill].items() if label.startswith(PROJECT))
+
+
+def flagged_fill(memory: worker.FormMemory, bank: AnswerBank | None = None):
+    """Northwood's form with a one-off question, filled for a test of Fill again: its first fill writes the essay and
+    the draft, and the review flags the draft. Returns the form, the flagged line and the fill."""
+    form = ResearchForm("Northwood Space")
+    form.questions = form.questions + [Question("qd", FRAMEWORK, "text", True)]
+    flagged = f"{FRAMEWORK}: nothing in his sources says so"
+    fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), ApplicantProfile.load(PROFILE), claude,
+                                          rehearse=True, bank=bank or AnswerBank(), memory=memory)
+    fill(FakeClaude(essays={PROJECT: MICROMOUSE}, drafts={FRAMEWORK: "pytest"}, reviews=[[flagged]]))
+    return form, flagged, fill
+
+
+def test_fill_again_types_what_the_ai_wrote_and_asks_no_model_anything():
+    # Fault: Fill again writes the form's essays and drafts again, or reviews it again, a form's essays a second
+    # time against the student's daily Usage cap (KAN-774). Or a draft the review flagged, which left the Answer
+    # bank, is written again, or loses its flag: what the review finds is only flagged, and flagged again.
+    memory = worker.FormMemory()
+    form, flagged, fill = flagged_fill(memory)
+
+    again = FakeClaude(essays={PROJECT: "written again"}, drafts={FRAMEWORK: "unittest"})
+    result = fill(again)
+
+    assert again.kinds == []
+    assert written_for(form) == MICROMOUSE and form.filled[-1][FRAMEWORK] == "pytest"
+    assert result.status == "held" and f"Pre-submit review: {flagged}" in result.reason
+
+
+def test_fill_again_reviews_an_answer_a_model_wrote_for_it():
+    # Fault: Fill again skips the review though a model wrote an answer no review has read: one to a question the
+    # form asks now and did not before, a replan's new wording of an answer the page now takes only so, or
+    # Regenerate's new answer. The memory's last review goes stale with each, on a fill whose review then hit
+    # the Usage cap or never ran too.
+    memory = worker.FormMemory()
+    form, _, fill = flagged_fill(memory)
+    form.questions = form.questions + [Question("qn", "Which robot did you build first?", "text", True)]
+    again = FakeClaude()
+    fill(again)
+
+    reworded, kept = TakesOnly(MICROMOUSE), worker.FormMemory()
+    replanned = lambda claude: worker.apply_to(NORTHWOOD, reworded, Browser(), ApplicantProfile.load(PROFILE),
+                                               claude, rehearse=True, memory=kept)
+    replanned(FakeClaude(essays={PROJECT: MICROMOUSE}))
+    reworded.takes = REWORDED
+    replan = FakeClaude(replans={PROJECT: REWORDED})
+    replanned(replan)
+
+    regenerated, rewritten = worker.FormMemory(), FakeClaude()
+    form, _, fill = flagged_fill(regenerated)
+    regenerated.rewrote(next(q for q in form.questions if q.label == FRAMEWORK), "unittest")
+    fill(rewritten)
+
+    assert "presubmit.review" in [k["kind"] for k in again.kinds]
+    assert written_for(reworded) == REWORDED and "presubmit.review" in [k["kind"] for k in replan.kinds]
+    assert form.filled[-1][FRAMEWORK] == "unittest" and "presubmit.review" in [k["kind"] for k in rewritten.kinds]
+
+
+def test_fill_again_types_what_the_student_typed_and_drops_the_flag_they_fixed():
+    # Fault: Fill again types the AI's draft over what the student typed on the held form, or still flags the
+    # answer they fixed. The student's answer is never sent to a model.
+    memory = worker.FormMemory()
+    form, flagged, fill = flagged_fill(memory)
+    memory.typed(form.questions, {"qd": "Jest"}, {"qd": "pytest"}, {})
+
+    again = FakeClaude()
+    result = fill(again)
+
+    assert form.filled[-1][FRAMEWORK] == "Jest" and again.kinds == []
+    assert flagged not in result.reason
+
+
+def test_only_a_value_the_student_changed_on_the_held_form_is_theirs():
+    # Fault: a value the page shows that no one typed after Apply handed the form over (one a failed fill left on
+    # a step it never read, a blank it left, an untouched multi-select read in other words) is taken as the student's, and every Fill again types it again. Or a
+    # field they cleared is typed back on each Fill again, or an attestation is ticked for them.
+    # Or the AI's answer that Regenerate put there after the hand-over is taken as theirs (KAN-693).
+    # Or a multi-select is kept as the one string the page reads, which no Filler can pick.
+    # Or a page the site reset reads blank everywhere, or a page loaded anew blank where it kept nothing (it
+    # kept the email, say), and each blank is taken as theirs: no fill would fill the form again.
+    memory, ask = worker.FormMemory(), lambda name, label="": Question(name, label or f"Question {name}", "text", True)
+    langs = lambda name: Question(name, f"Languages {name}", "multi_select", False, ("Python", "Go", "Rust"))
+    regenerated = ask("regenerated")
+    asked = [ask("changed"), ask("same"), ask("never_read"), ask("cleared"), ask("left_blank"), ask("step_blank"),
+             ask("on_another_step"), ask("attest", "I certify that my answers are true"), regenerated,
+             langs("picked"), langs("untouched")]
+    memory.rewrote(regenerated, "New AI text")
+    now = {"changed": "Mine", "same": "Apply's", "never_read": "What the site kept", "cleared": "", "left_blank": "",
+           "step_blank": "", "on_another_step": "Mine too", "attest": "Yes", "regenerated": "New AI text",
+           "picked": "Python; Rust", "untouched": "Python; Go"}
+
+    memory.typed(asked, now, {"changed": "Apply's", "same": "Apply's", "cleared": "Apply's", "left_blank": "",
+                              "attest": "", "regenerated": "Old AI text", "picked": "Python; Go"},
+                 {"on_another_step": "Apply's", "step_blank": "Apply's", "untouched": ["Python", "Go"]},
+                 same_document=True)
+
+    assert memory.theirs(asked) == {"changed": "Mine", "cleared": "", "on_another_step": "Mine too", "picked": ["Python", "Rust"]}
+    assert memory.ai(regenerated)
+    handed = {"changed": "Apply's", "same": "Apply's", "cleared": "Apply's"}
+    reset, reloaded = worker.FormMemory(), worker.FormMemory()
+    reset.typed(asked, {q.name: "" for q in asked}, handed, {}, same_document=True)
+    reloaded.typed(asked, {q.name: "" for q in asked} | {"same": "Apply's"}, handed, {})
+    assert reset.theirs(asked) == reloaded.theirs(asked) == {}
+
+
+class TakesOnly(ResearchForm):
+    """Northwood's form, whose project box shows only `takes` and cuts any other answer short (a box with a limit
+    of its own, say)."""
+
+    def __init__(self, takes: str):
+        super().__init__("Northwood Space")
+        self.takes = takes
+
+    def fill(self, page, questions, answers):
+        readback = super().fill(page, questions, answers)
+        for q in questions:
+            if q.label.startswith(PROJECT) and readback.get(q.name) != self.takes:
+                readback[q.name] = readback[q.name][:20]
+        return readback
+
+
+@pytest.mark.parametrize("takes, typed", [(REWORDED, REWORDED), ("", MICROMOUSE)])
+def test_fill_again_types_an_answer_as_the_page_took_it_and_one_it_refused_as_it_was(takes, typed):
+    # Fault: Fill again types an essay as it was first written, though the page took only a replan's wording (a
+    # replan call on each Fill again); or it has a model write again one the page refused, which the read-back
+    # flags for the student to fix on the page instead.
+    form, memory = TakesOnly(takes), worker.FormMemory()
+    fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), ApplicantProfile.load(PROFILE), claude,
+                                          rehearse=True, memory=memory)
+
+    fill(FakeClaude(essays={PROJECT: MICROMOUSE}, replans={PROJECT: REWORDED}))
+    again = FakeClaude(essays={PROJECT: "written again"})
+    fill(again)
+
+    assert written_for(form) == typed
+    assert not [k for k in again.kinds if k["kind"].startswith(("essays.", "writing."))]
+
+
+def test_fill_again_after_a_regenerate_types_the_new_answer():
+    # Fault: Regenerate's new answer never reaches the form's memory, so Fill again types the old one back.
+    form, memory, profile = ResearchForm("Northwood Space"), worker.FormMemory(), ApplicantProfile.load(PROFILE)
+    fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), profile, claude, rehearse=True, memory=memory)
+    held = fill(FakeClaude(essays={PROJECT: MICROMOUSE}))
+    [name] = [q.name for q in form.questions if q.label.startswith(PROJECT)]
+
+    redone = regenerate.regenerate(FakeClaude(essays={PROJECT: REWORDED}), held.regenerable, name,
+                                   "Say it shorter.", profile, AnswerBank(), NOW.date())
+    fill(FakeClaude(essays={PROJECT: "written again"}))
+
+    assert redone.text == REWORDED, redone.why
+    assert written_for(form) == REWORDED
+
+
 FAX = "Fax number"
 
 
@@ -1668,31 +1845,6 @@ def test_each_essay_is_drafted_once_from_its_plans_slots_with_no_pick_or_critic(
     assert [b.slot for b in essay.plan.slots] == list(slots)
 
 
-WORKIT = "- Built the WorkIt front end from Figma frames and the FastAPI endpoints behind its job search.\n"
-
-
-class EditsTheBank(FakeClaude):
-    """Lisul moves a fact out of the Story bank while the editor's pass runs, as he did during ENFOS's."""
-
-    def ask_kind(self, kind: str, data: dict) -> dict:
-        if kind == "writing.edit" and WORKIT in (bank := home.STORY_BANK.read_text()):
-            home.STORY_BANK.write_text(bank.replace(WORKIT, ""))
-        return super().ask_kind(kind, data)
-
-
-def test_a_story_bank_edit_while_an_essay_is_written_has_it_planned_and_written_again():
-    # Fault: answer() returns the essay its plan and editor wrote from the bank as it was before the edit.
-    claude = EditsTheBank(essays={"Why Figma?": OWN})
-
-    write_figma(claude, [SHORT_WHY])
-
-    assert kinds(claude) == ["typical", "plan", "essays", "unsupported", "edited",
-                             "plan", "essays", "unsupported", "edited"]  # the typical answer is cached
-    first, again = plans(claude)
-    assert WORKIT.strip() in first["prompt"] and WORKIT.strip() not in again["prompt"]
-    assert WORKIT.strip() not in asks(claude)[-1]["prompt"]
-
-
 def test_a_slot_quote_must_be_in_the_sources_and_a_required_slot_needs_one():
     bank = home.STORY_BANK.read_text()
     slots = lambda *given: {"q1": essays.Plan("best-project", ("which",), HITACHI, "", "An angle.",
@@ -2090,7 +2242,6 @@ def test_a_question_for_facts_apply_already_holds_never_reaches_lisul():
     planned = worker._Planned.__new__(worker._Planned)
     planned.questions = [Question("g", "GitHub profile URL", "text", True), Question("w", "Why us?", "text", True)]
     planned._rehearse, planned._approved, planned.written, planned.lisuls, planned.found = True, None, [], {}, {}
-    planned.fixes = {}  # no Pre-submit review has run (KAN-595)
     planned.missing, planned._on_missing, planned._answers, planned._shown_files = (), lambda *heard: None, {}, None
     planned.attestations = {}
     planned._on_files = lambda files: None
@@ -2154,7 +2305,7 @@ def test_setting_the_answers_keeps_the_forms_files_and_no_attestation(tmp_path):
     resume.write_bytes(b"%PDF")
     planned = worker._Planned.__new__(worker._Planned)
     planned.questions = [Question("r", "Resume", "file", True), Question("a", "I certify this is true", "checkbox", True)]
-    planned.found, planned.fixes, planned.lisuls = {}, {}, {}
+    planned.found, planned.lisuls = {}, {}
     planned.attestations = {"a": "I certify this is true"}
     planned.posting, planned._today, planned._shown_files = FIGMA, NOW.date(), None
     shown = []
@@ -2237,58 +2388,6 @@ def test_a_web_address_field_gets_only_a_bare_url(monkeypatch):
 
 
 
-RELOCATE = "Are you based in the SF / Bay Area, or willing to relocate there?"
-RELOCATE_OPTIONS = ("Yes, I'm based in the SF / Bay Area", "Yes, I'd relocate within 1-2 months", "No")
-SAYS_PROFILE = f"{RELOCATE}: the profile says he lives in New York and will relocate"
-
-
-def _relocating(monkeypatch, reason: str, *more: list[str]) -> tuple[ResearchForm, FakeClaude, str, str]:
-    """The form with RELOCATE added, what the plan alone answers it with, and a review that fixes it to the other
-    Yes for `reason`, then gives `more` reviews."""
-    form = ResearchForm("Northwood Space")
-    form.questions = form.questions + [Question("qr", RELOCATE, "select", True, RELOCATE_OPTIONS)]
-    alone = ResearchForm("Northwood Space")
-    alone.questions = form.questions
-    run_all(monkeypatch, alone, FakeClaude(essays={PROJECT: MICROMOUSE}), ["Pylon"])
-    planned = alone.filled[-1][RELOCATE]
-    fix = RELOCATE_OPTIONS[1] if planned != RELOCATE_OPTIONS[1] else RELOCATE_OPTIONS[0]
-    review = {"problems": [reason], "fixes": [{"question": RELOCATE, "answer": fix}]}
-    return form, FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[review, *more]), planned, fix
-
-
-def test_the_reviews_fix_over_a_profile_choice_its_profile_reason_backs_is_kept_once_reviewed_again(monkeypatch):
-    # Pylon (2026-11-26): the plan picked "based in the Bay Area" for a home in New York, and the review's fix, the
-    # relocate option, was refused as over a profile answer. A fix over a profile-derived choice is filled when the
-    # review's reason rests on the profile, and kept once the second review passes it.
-    form, claude, planned, fix = _relocating(monkeypatch, SAYS_PROFILE)
-
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
-
-    assert planned in RELOCATE_OPTIONS and fix != planned
-    assert row.status == "submitted", row.reason
-    assert sent_answer(form, RELOCATE) == fix
-    assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 2
-
-
-def test_a_trial_fix_whose_second_review_is_refused_at_the_usage_limit_goes_back_to_the_plans_answer(monkeypatch):
-    # Fault: a fix over a profile answer, kept only once the second review passes it, stays on the form unreviewed.
-    form, claude, planned, fix = _relocating(monkeypatch, SAYS_PROFILE)
-    ask, reviews = claude.ask_kind, []
-
-    def ask_kind(kind, data):
-        if kind == "presubmit.review":
-            reviews.append(kind)
-            if len(reviews) > 1:
-                raise UsageLimitHit(None)
-        return ask(kind, data)
-    claude.ask_kind = ask_kind
-
-    result = worker.apply_to(Posting("p", "Pylon", "Software Engineer Intern", "https://jobs.example.com/example/1"), form,
-                             Browser(), ApplicantProfile.load(PROFILE), claude, rehearse=True)
-
-    assert [filled[RELOCATE] for filled in form.filled] == [planned, fix, planned]
-    assert result.no_ai and result.status == "held" and not any(RELOCATE in p for p in result.problems)
-
 
 def test_only_what_ai_was_refused_is_kept_on_its_form_alone_and_only_till_it_is_planned_anew():
     # Fault: the student's own facts are no longer saved at the usage limit, or an essay's answer still isn't after it.
@@ -2311,15 +2410,14 @@ def test_only_what_ai_was_refused_is_kept_on_its_form_alone_and_only_till_it_is_
     assert not any(asking.only_here(posting.url, q) for q in here)
 
 
-@pytest.mark.parametrize("refused", ["presubmit.replan", "presubmit.fix"])
-def test_a_rehearsal_goes_on_when_the_usage_limit_refuses_a_second_look_at_its_answers(refused):
-    # Fault: a filled form ends paused as AI is refused a replan or a fix, and what the review found is lost.
-    form = ResearchForm("Northwood Space", glitches=1 if refused == "presubmit.replan" else 0)
-    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[] if form._glitches else [["First name: not the legal one"]])
+def test_a_rehearsal_goes_on_when_the_usage_limit_refuses_a_replan():
+    # Fault: a filled form ends paused as AI is refused a replan.
+    form = ResearchForm("Northwood Space", glitches=1)
+    claude = FakeClaude(essays={PROJECT: MICROMOUSE})
     ask = claude.ask_kind
 
     def ask_kind(kind, data):
-        if kind == refused:
+        if kind == "presubmit.replan":
             raise UsageLimitHit(None)
         return ask(kind, data)
     claude.ask_kind = ask_kind
@@ -2328,78 +2426,17 @@ def test_a_rehearsal_goes_on_when_the_usage_limit_refuses_a_second_look_at_its_a
                              ApplicantProfile.load(PROFILE), claude, rehearse=True)
 
     assert result.status == "held" and result.no_ai and result.filled is not None
-    assert ("First name: not the legal one" in result.reason) is (refused == "presubmit.fix")
 
 
-def test_the_reviews_fix_is_filled_on_a_question_and_its_repeat_when_its_reason_quotes_them(monkeypatch):
-    # Honeywell (Oracle, live 2026-11-27): the review wrote its problem as "'<question>' (and its 'Application
-    # Questions:' repeat) is answered Yes...", with no "<question>:" lead, and fixed both. Neither fix was taken as
-    # backed by the profile, so the form was held for what Apply could fix itself.
-    repeat = f"Application Questions: {RELOCATE}"
-    reason = f"'{RELOCATE}' (and its 'Application Questions:' repeat) is answered wrong. His profile says New York."
-    form, _, _, fix = _relocating(monkeypatch, reason)
-    form.questions = form.questions + [Question("qr2", repeat, "select", True, RELOCATE_OPTIONS)]
-    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[
-        {"problems": [reason], "fixes": [{"question": q, "answer": fix} for q in (RELOCATE, repeat)]}])
+def test_the_pre_submit_review_runs_once_and_what_it_finds_is_the_students(monkeypatch):
+    # Fault: Apply asks a fix call for what the review found, fills it and reviews the form again: up to three
+    # reviews and two fix calls a form (KAN-774). What the review finds holds the form for the student instead.
+    problem = "Legal Name (First Name Last Name): gives a middle name too"
+    form = ResearchForm("Northwood Space")
+    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[[problem]] * 3)
 
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
+    [row] = run_all(monkeypatch, form, claude, ["Northwood Space"])
 
-    assert row.status == "submitted", row.reason
-    assert sent_answer(form, RELOCATE) == fix and sent_answer(form, repeat) == fix
-    assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 2
-
-
-@pytest.mark.parametrize("reason", [
-    SAYS_PROFILE,
-    # Honeywell's (live 2026-11-27): no word of the profile, but the form's own graduation date, which is the profile's.
-    f"{RELOCATE}: answered wrong, which contradicts 'Where do you live?' (New York).",
-])
-def test_the_reviews_fix_to_a_question_is_filled_on_its_repeat_in_another_section(monkeypatch, reason):
-    # Honeywell (Oracle, live 2026-11-27): the review fixed the question but not its "Application Questions:" repeat,
-    # then held the form as the two said different things.
-    repeat = f"Application Questions: {RELOCATE}"
-    form, _, _, fix = _relocating(monkeypatch, reason)
-    form.questions = form.questions + [Question("qr2", repeat, "select", True, RELOCATE_OPTIONS)]
-    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[
-        {"problems": [reason], "fixes": [{"question": RELOCATE, "answer": fix}]}])
-
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
-
-    assert row.status == "submitted", row.reason
-    assert sent_answer(form, RELOCATE) == fix and sent_answer(form, repeat) == fix
-    assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 2
-
-
-def test_a_repeat_is_undone_with_its_questions_trial_fix(monkeypatch):
-    repeat = f"Application Questions: {RELOCATE}"
-    still = f"{RELOCATE}: still wrong, the profile says he lives in New York"
-    form, _, planned, fix = _relocating(monkeypatch, SAYS_PROFILE)
-    form.questions = form.questions + [Question("qr2", repeat, "select", True, RELOCATE_OPTIONS)]
-    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[
-        {"problems": [SAYS_PROFILE], "fixes": [{"question": RELOCATE, "answer": fix}]}, [still], [still]])
-
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
-
-    assert row.status == "held"
-    assert [(filled[RELOCATE], filled[repeat]) for filled in form.filled][-1] == (planned, planned)
-
-
-def test_a_fix_over_a_profile_choice_the_second_review_still_flags_is_undone_and_held(monkeypatch):
-    still = f"{RELOCATE}: still wrong, the profile says he lives in New York"
-    form, claude, planned, fix = _relocating(monkeypatch, SAYS_PROFILE, [still], [still])
-
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
-
-    assert row.status == "held" and f"Pre-submit review: {still}" in row.reason
-    assert [filled[RELOCATE] for filled in form.filled] == [planned, fix, planned]  # the plan's again, reviewed again
-    assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 3
-
-
-def test_a_fix_over_a_profile_choice_whose_reason_isnt_the_profile_is_never_taken(monkeypatch):
-    # General Motors' degree (live): a reason of the review's own reading, not the profile, never changes his answer.
-    form, claude, planned, _ = _relocating(monkeypatch, f"{RELOCATE}: Bay Area roles usually want locals")
-
-    [row] = run_all(monkeypatch, form, claude, ["Pylon"])
-
-    assert row.status == "held" and [filled[RELOCATE] for filled in form.filled] == [planned]
-    assert sum(k["kind"] == "presubmit.review" for k in claude.kinds) == 1
+    assert row.status == "held" and f"Pre-submit review: {problem}" in row.reason
+    assert [k["kind"] for k in claude.kinds if k["kind"].startswith("presubmit.")] == ["presubmit.review"]
+    assert len(form.filled) == 1

@@ -836,13 +836,17 @@ its own instructions or a hostile schema.
   | `writing.edit` | `writing._pass` | drafts, sources, flagged problems, the questions, their lengths |
   | `probe.typical` | `probe.typical` | the questions, the posting and its text, Company material |
   | `recording.brief` | `recording.brief` | a video link question, the prompts its posting lists, sources, the posting |
-  | `presubmit.review` | `presubmit` | the filled form's answers read back, sources, the posting |
-  | `presubmit.fix` | `presubmit` | the review's problems, the answers it read, sources, the posting |
+  | `presubmit.review` | `presubmit` (version 2 since KAN-774: no `fixes` asked) | the filled form's answers read back, sources, the posting |
+  | `presubmit.fix` | none since KAN-774 | the review's problems, the answers it read, sources, the posting (kept on the server for older app copies) |
   | `presubmit.replan` | `presubmit` | the flagged fields, the posting |
   | `story_map.tag` | `story_map` | the Story bank (the server knows the Question types) |
-  | `brief.team` | `brief.name_team` | the posting's title and text |
   | `own_application.find` | `own_application` | the page's text and address |
   | `claude_fill.sent` | `claude_fill` | the page's text after a send |
+
+  `brief.team`, which named the team a posting is for, went in KAN-774
+  (2026-12-15): the app does no research, so it never read the team's
+  name, and the brief pipeline is to be redesigned. A brief is now the
+  company's section alone.
 
   `applicant.as_applicant` (the name and the pronouns note on every
   call) becomes a `pronouns` field the server reads. The prompts say
@@ -2120,8 +2124,9 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
       the `job_id` the queue gave the run's Posting (only a queued job
       has the application the `job_id` must name), else its `company`;
       the app no longer decides itself which draft is about the company.
-      The pre-submit review's fix sends a delete, Regenerate a flagged
-      draft, Ask Claude's saved offer the student's own answer.
+      A Pre-submit review problem that names a draft sends a delete,
+      Regenerate a flagged draft, Ask Claude's saved offer the student's
+      own answer.
     - **Where the student sees and edits the bank** (decided
       2026-11-24): both on WorkIt's website and in WorkIt Auto Apply's
       window, with one design. The website comes first, as Application
