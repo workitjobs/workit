@@ -407,7 +407,8 @@ an installer, updates, pywebview on WebView2, and a signature.
 
 **Steps:**
 
-1. Compile on Windows: `scripts/build_app.py` with a Windows entry (a
+1. Compile on Windows: `scripts/build_windows.py`, beside
+   `build_mac.py`, with the stages they share from `build_common.py` (a
    Nuitka standalone folder, an `.ico`; no swiftc, Sparkle, codesign or
    DMG).
 2. Velopack in the app: `velopack.App().run()` first in

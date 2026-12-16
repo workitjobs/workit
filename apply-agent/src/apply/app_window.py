@@ -89,7 +89,7 @@ from apply.tracker import FileTracker, Row
 TITLE = "WorkIt"  # WorkIt Auto Apply until 2026-12-21 (KAN-1126); its identifiers kept their old names
 # The student page, built from window/ by Vite (`npm run build`) into one file: CI checks it matches its source.
 STUDENT_PAGE = Path(__file__).with_name("student_page") / "index.html"
-# WorkIt's logo, the built app's icon (scripts/build_app.py's ICON): a checkout's window shows it in the Dock too.
+# WorkIt's logo, the built app's icon (scripts/build_mac.py's ICON): a checkout's window shows it in the Dock too.
 ICON = Path(__file__).parents[2] / "assets" / "app-icon.png"
 # How long Bridge.frames waits for a new frame before it answers none, so the page asks again.
 FRAMES_WAIT = 1.0
@@ -1215,7 +1215,7 @@ def badge(count: int) -> None:
 def look_like_the_app(icon: Path = ICON) -> bool:
     """A Developer checkout's window as WorkIt Auto Apply in the Dock and the menu bar: its process is Python, so
     macOS showed Python's name and a blank page for its icon. The built app's bundle names it and gives its icon
-    (scripts/build_app.py), and has no `icon` file beside its code, so this changes nothing there. On a Mac only, and
+    (scripts/build_mac.py), and has no `icon` file beside its code, so this changes nothing there. On a Mac only, and
     before webview.start, so the menu bar reads the name as it starts. True when the icon was set."""
     if sys.platform != "darwin" or build.STUDENT or not icon.is_file():
         return False

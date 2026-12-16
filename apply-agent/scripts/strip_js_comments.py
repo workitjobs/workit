@@ -2,7 +2,7 @@
 
     python scripts/strip_js_comments.py <apply package folder> <node>
 
-scripts/build_app.py runs it on its own copy of Apply (build/venv), never on the checkout: the comments stay in
+scripts/build_mac.py runs it on its own copy of Apply (build/venv), never on the checkout: the comments stay in
 the source for development, and the app ships no sentence that explains how its page code works.
 
 What it removes, inside each Python string literal that holds page code:
@@ -17,7 +17,7 @@ template literal (an odd number of backticks before it) is text, not a comment, 
 
 It never touches the modules in STORE_CODE, whose page code goes into the Worker extension's store copy
 (plain/fixed.py, plain/guards.py, plain/extension.py): the extension checks those files by sha256 against Apply's,
-and the guards are public in the store copy anyway. build_app.py checks that the store copy's files are the same
+and the guards are public in the store copy anyway. build_mac.py checks that the store copy's files are the same
 after this ran.
 """
 

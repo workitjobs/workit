@@ -11,8 +11,8 @@ and uv:
 
 | Command | What it builds | Time |
 |---|---|---|
-| `python3 scripts/build_app.py` | A test build from the working tree, uncommitted changes too | About 1.5 minutes with a warm compile cache, 6 to 7 from cold |
-| `python3 scripts/build_app.py --release` | A build for students, from the current commit's files only, with complete notices and no ccache. It refuses to start while `scripts/build_app.py` has uncommitted changes | 6 to 7 minutes, as a cold test build (it compiles every C file) |
+| `python3 scripts/build_mac.py` | A test build from the working tree, uncommitted changes too | About 1.5 minutes with a warm compile cache, 6 to 7 from cold |
+| `python3 scripts/build_mac.py --release` | A build for students, from the current commit's files only, with complete notices and no ccache. It refuses to start while `scripts/build_mac.py` or `scripts/build_common.py` has uncommitted changes | 6 to 7 minutes, as a cold test build (it compiles every C file) |
 
 Each build signs every program in the app with the hardened runtime, with
 no flag: with the Developer ID when the Mac's keychains hold one (only
@@ -36,8 +36,8 @@ Three lists decide what the app holds. Change only these:
 
 | To | Change | Then |
 |---|---|---|
-| Ship, or stop shipping, a file or folder that the app reads beside its program (`home.CODE`) | `INPUTS` in `scripts/build_app.py` | Launch the built app (below). |
-| Keep out a file that would come in by itself: Apply's package data (any non-Python file in `src/apply`) or a library's data | `LEAVE_OUT` in `scripts/build_app.py` | The build refuses an app that still holds it. |
+| Ship, or stop shipping, a file or folder that the app reads beside its program (`home.CODE`) | `INPUTS` in `scripts/build_mac.py` | Launch the built app (below). |
+| Keep out a file that would come in by itself: Apply's package data (any non-Python file in `src/apply`) or a library's data | `LEAVE_OUT` in `scripts/build_mac.py` | The build refuses an app that still holds it. |
 | Keep a Python module out of the compile | `DEVELOPER` in `src/apply/build.py` | `tests/test_student_build.py` fails while the Student path still imports it. |
 
 - **A module is compiled only when the Student path imports it**, from
@@ -126,7 +126,7 @@ source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
 A GitHub-hosted Mac builds, signs and publishes every release (D32), and
 every installed app installs it, with no question.
 
-1. Test `main`: pull it, `python3 scripts/build_app.py`, launch the app and
+1. Test `main`: pull it, `python3 scripts/build_mac.py`, launch the app and
    run it (above). The workflow builds the same commit, with the same
    hardened runtime. Two things differ: the signer, and library
    validation, which a test build turns off (`../CLAUDE.md`, "Every
@@ -162,7 +162,7 @@ it out of git, and delete the test build afterwards: it allows plain HTTP.
    private key's 32 raw bytes, base64, to a file, and keep the public key's
    32 bytes, base64. `build/sparkle-2.10.1/bin/sign_update --ed-key-file
    <file>` takes that file.
-2. Build through a small driver that imports `scripts/build_app.py`, sets
+2. Build through a small driver that imports `scripts/build_mac.py`, sets
    `SPARKLE_PUBLIC_KEY` to the throwaway public key and `FEED` to
    `http://127.0.0.1:8765/appcast.xml`, adds
    `NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}` to the

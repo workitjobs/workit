@@ -1,6 +1,6 @@
 """WorkIt Auto Apply's updates and install (W8 steps 3 and 4, KAN-941, KAN-950), in the built app only.
 
-scripts/build_app.py puts Sparkle.framework in the app and its settings in Info.plist: the feed's address
+scripts/build_mac.py puts Sparkle.framework in the app and its settings in Info.plist: the feed's address
 (SUFeedURL), the update key's public half (SUPublicEDKey), and checks with no question asked
 (SUEnableAutomaticChecks) that download a newer build in the background and install it when the student quits
 (SUAutomaticallyUpdate). `start` starts Sparkle's own updater with them, which then checks at launch and each day.

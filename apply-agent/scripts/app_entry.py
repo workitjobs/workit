@@ -1,4 +1,4 @@
-"""WorkIt Auto Apply's program (KAN-833, W8): scripts/build_app.py compiles this file into the app.
+"""WorkIt Auto Apply's program (KAN-833, W8): scripts/build_mac.py compiles this file into the app.
 
 The app has no Python, so the one program does both jobs. Started by the student, it opens the window
 (apply.student.app). Started by Chrome through a plain Worker's wrapper with the host flag first

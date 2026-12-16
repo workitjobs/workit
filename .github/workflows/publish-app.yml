@@ -95,10 +95,10 @@ jobs:
           fi
 
       # The commit's own files, complete notices, no ccache, every program signed with the hardened runtime and the
-      # Developer ID (apply-agent/scripts/build_app.py).
+      # Developer ID (apply-agent/scripts/build_mac.py).
       - name: Build the release
         working-directory: apply-agent
-        run: python3 scripts/build_app.py --release
+        run: python3 scripts/build_mac.py --release
 
       # Before Sparkle's signature: stapling the ticket changes the DMG. A step that times out leaves Apple's check
       # running; a new run submits again.
@@ -126,7 +126,7 @@ jobs:
           LIVE=$(curl -fsS --retry 5 --retry-connrefused --retry-delay 5 --max-time 60 "$SITE/appcast.xml" \
             | grep -o '<sparkle:version>[0-9]*' | grep -o '[0-9]*$' || true)
           if [ -n "$LIVE" ] && [ "$LIVE" -ge "$BUILD" ]; then
-            echo "::error::The live build is $LIVE, not lower than this one ($BUILD): every app would ignore it. Fix the build number (apply-agent/scripts/build_app.py, CFBundleVersion)."
+            echo "::error::The live build is $LIVE, not lower than this one ($BUILD): every app would ignore it. Fix the build number (apply-agent/scripts/build_mac.py, CFBundleVersion)."
             exit 1
           fi
           echo "Live build: ${LIVE:-none}. This build: $BUILD."

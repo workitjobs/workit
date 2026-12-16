@@ -232,7 +232,7 @@ this folder's `CLAUDE.md` for its area.
 - `docs/todo-tracker.md`: the developer-only application to-do tracker (`todos.py`, `todo_scan.py`, `apply app --todos`, `APPLY_DEV_TODOS`, the window's To-dos, `apply window todos`).
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
 - `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`: the secrets file, its one key in the keychain through `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
-- `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_app.py`), changing what goes into the app, or launching and testing the built app.
+- `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_mac.py`), changing what goes into the app, or launching and testing the built app.
 - `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt Auto Apply's window with no port (`apply app`, `app_window.py`), the website's pages in the window (`site_view.py`, D36), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
 - `docs/plain-workers/guide.md`: `apply/plain/`, `worker_mode`, `--into`, or the worker extension; `docs/plain-workers/worker-extension-todo.md` for its store package and what is left.
@@ -712,7 +712,7 @@ app's build (W8) finds them.
   does. Code that ships without a Python package (a macOS framework, a
   font, Nuitka's runtime) joins `BY_HAND` in the script, with its license
   text in `legal/licenses/`. The build runs the script with `--strict`
-  (`build_app.py --release`), which fails while a text is missing. The
+  (`build_mac.py --release`), which fails while a text is missing. The
   build runs it on its own Python with `UV_PYTHON` set to it, so the
   notices name the Python the app ships: on uv's first-found 3.12 they
   named Anaconda's 3.12.2 for an app that ships 3.12.14 (2026-11-24).
@@ -732,10 +732,16 @@ app's build (W8) finds them.
 
 ## Building the app
 
-`python3 scripts/build_app.py`, on an Apple Silicon Mac, builds WorkIt Auto
+`python3 scripts/build_mac.py`, on an Apple Silicon Mac, builds WorkIt Auto
 Apply into `build/out/WorkIt.app` (KAN-833, W8 of
 `../docs/desktop_application_auto_apply.md`). Its docstring lists the steps.
-Any teammate's Mac builds the same app: it needs only Xcode's Command Line
+**One build script for each OS, one file of shared stages** (KAN-859,
+2026-12-16): `scripts/build_common.py` holds what every OS's build does
+alike (the venv, `STUDENT = True`, the comment strip, the inputs, the
+release's copy of the commit), and each OS's script (`build_mac.py`, and
+`build_windows.py` with P10 of `../docs/windows_desktop.md`) imports it
+and keeps its own compile, signing and package. A change to a shared
+stage changes every OS's app, so it is tested on each. Any teammate's Mac builds the same app: it needs only Xcode's Command Line
 Tools, uv and the network, and any `python3` runs the script, macOS's own
 3.9 too (standard library only; checked 2026-11-21 in an empty environment
 with only the system folders and uv on the `PATH`).
@@ -747,7 +753,7 @@ the certificate. Sparkle (step 3) is in every build. `--release` makes the
 notices strict (above).
 
 - **What ships is decided in three places only**: `INPUTS` and `LEAVE_OUT`
-  in `scripts/build_app.py`, and `build.DEVELOPER`; beyond those, the
+  in `scripts/build_mac.py`, and `build.DEVELOPER`; beyond those, the
   modules the Student path imports and every non-Python file in
   `src/apply`. Remove a file from `INPUTS` only after the code stops
   reading it, then launch the built app: the build doesn't check what the
@@ -759,7 +765,7 @@ notices strict (above).
   an untracked or uncommitted file can't get in, and says when the working
   tree has changes it leaves out. Only the inputs come from the commit: the
   build script itself runs from the working tree, so a release refuses to
-  start while `scripts/build_app.py` has uncommitted changes, which would
+  start while `scripts/build_mac.py` or `scripts/build_common.py` has uncommitted changes, which would
   decide what the app holds while `WorkItCommit` names another commit. Before, Apply installed from its folder
   with every untracked file in it (hatchling takes any file git doesn't
   ignore), Nuitka shipped every data file of the package, and the inputs

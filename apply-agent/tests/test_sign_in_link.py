@@ -56,7 +56,7 @@ def test_the_applet_writes_the_link_it_is_handed_to_the_inbox():
 def test_the_built_app_takes_the_link_macos_hands_it_once_with_no_helper(inbox, monkeypatch):
     """Fault: the built app makes the checkout's helper (osacompile, a second bundle claiming the scheme), or takes
     a link macOS handed it twice, or keeps one from an earlier sign-in. Its own Info.plist claims the scheme
-    (scripts/build_app.py), and the Apple event's link stays in memory (W8)."""
+    (scripts/build_mac.py), and the Apple event's link stays in memory (W8)."""
     monkeypatch.setattr(sign_in_link, "BUNDLED", True)
     monkeypatch.setattr(sign_in_link.subprocess, "run", lambda *a, **k: pytest.fail("made a helper"))
     assert sign_in_link.ready() is True

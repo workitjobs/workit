@@ -10,7 +10,7 @@ The helper only carries the link: its code is bound to this sign-in's PKCE chall
 to INBOX trades for nothing (workit.trade). Pasting the code still works where the helper can't be made (not a Mac,
 a data folder in a temp folder, where LaunchServices won't look for apps).
 
-The built app (W8, KAN-833) needs no helper: its own Info.plist claims the scheme (scripts/build_app.py), so macOS
+The built app (W8, KAN-833) needs no helper: its own Info.plist claims the scheme (scripts/build_mac.py), so macOS
 opens the app itself and hands it the link as an Apple event, which `listen` takes on the main thread and keeps in
 memory for `take` (`hand`). No file holds it.
 """
