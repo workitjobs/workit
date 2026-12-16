@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/shadcn/skeleton";
 import { Card } from "@/components/ui/card";
 import { SectionHeadingSkeleton } from "@/components/ui/section-heading";
 
+import { AutoApplySection } from "./auto-apply/section";
 import { IntegrationsSection } from "./integrations/section";
 import { NotificationsSection } from "./notifications/section";
 import { PersonalSection } from "./personal/section";
@@ -72,6 +73,11 @@ export function allSections() {
     preferences: (
       <Suspense fallback={<SectionSkeleton title="Job Preferences" fields={4} />}>
         <PreferencesSection />
+      </Suspense>
+    ),
+    "auto-apply": (
+      <Suspense fallback={<SectionSkeleton title="Auto Apply" fields={1} />}>
+        <AutoApplySection />
       </Suspense>
     ),
   };

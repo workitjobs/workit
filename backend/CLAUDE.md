@@ -117,10 +117,12 @@ closes for `board_gone`.
 `../.github/CLAUDE.md`, "Scheduled scrape and import"). For it, the command
 (`app/scripts/scrape_worker.py`):
 - **exits 1 only when the cycle failed as a whole** (`failure`): more than
-  half the boards read failed, the lease was lost, or phase 2 crashed
-  (`errors`). It exited 1 when any board failed, and some fail every
-  cycle, so every scheduled run would have shown red. A held lease is no
-  failure: another cycle is doing the work.
+  half the boards read failed, the lease was lost, phase 2 crashed
+  (`errors`), or a batch could not be written (`batches_failed`; the
+  writer goes on past it, "Reader/writer architecture" below). It exited 1
+  when any board failed, and some fail every cycle, so every scheduled run
+  would have shown red. A held lease is no failure: another cycle is doing
+  the work.
 - **has a dry run that reads**: every due board is read and each batch
   written and rolled back, so the summary counts what a cycle would write
   (`jobs_changed`) and the pages due (`descriptions_due`); it adds no
@@ -167,15 +169,45 @@ hold or Lever's one-second Crawl-delay kept all four readers from
 Greenhouse. **A lane with a budget starts no board once it has run out**
 (`Provider.budget_s`: Workday, Oracle, Eightfold and Jibe have 12 minutes);
 each board left keeps its schedule as it was, so it is due, and first in
-its lane, next cycle (`boards_deferred` in the summary). A board started in
-time is read whole. One writer task collects results, batches
+its lane, next cycle (`boards_deferred` in the summary). **And no board's
+read goes on past `READS_SECONDS`** (15 minutes from phase 1's start, for
+every lane, as the scrape's `READS_UNTIL_S`): the reader hands
+`read_board` a `_ReadsUntil`, whose `pace` raises once the time is up, so
+a read that pages stops at its next page, and no lane starts a board after
+it. A read stopped so is left for the next cycle as one never started: the
+cycle's clock stopped it, not the board, so it counts no failure and never
+rests the board. **A retry is a new start**: a board whose read failed
+for a passing reason (timeout, connection, incomplete) is read again only
+while its lane may still start boards. On the first worker dry run
+(2026-12-14) the budget only stopped Workday starting boards: three of
+some 2,100 postings each, started near its end, read on under Workday's
+429 slowdown (a request every 4 seconds) for 46 minutes past it, each one
+twice after an "incomplete" first read, and phase 1 took 58 minutes, not
+the lanes' 9 to 15. Keep `READS_SECONDS` above every budget
+(`test_no_lane_budget_reaches_past_the_cycles_reads`), and above the
+slowest lane without one (Lever, 8 minutes for all 378 boards that day).
+The limit only stops a read: Workday's pace and its 429 holds stay as
+they are. **Still open:** a board cut short every cycle stays first in
+its lane and never rests; watch `boards_deferred` in the run's table.
+
+One writer task collects results, batches
 them (`BATCH_BOARDS` = 50 or `BATCH_SECONDS` = 60) and writes each batch
 in one transaction: the changed boards' rows (`rows.publish`, whose
 `pick` merges a posting two boards list), `update_sources` for changed
 boards with each kept posting stored, each board's site read, bulk schedule updates
 (`advance_reads` for all boards, `advance_fingerprint`, failures, missing),
 a task-log INSERT via `bulk_log_tasks`, and a lease renewal. `--workers N`
-overrides the default.
+overrides the default. **A batch that fails is rolled back and the writer
+goes on with the next** (`_writer`): its boards count as failed and keep
+their schedules, so they are read again next cycle, and the run fails
+(`batches_failed`, `scrape_worker.failure`) so a person reads the error. A
+board read fails every cycle; a batch never should. The writer stopped at
+any failed batch and counted every later board failed: on the first
+worker dry run one task-log row failed the first batch seven seconds in,
+and all 3,437 boards read counted as failed. A real cycle would have
+written nothing more for the hour. **Only a lost lease stops the writer**
+(H2): another cycle holds the boards, and a batch written after would race
+it.
 
 **A cycle lease** (`scraper_cycle_leases`, D5) prevents two workers from
 running at the same time: `take_lease` at the start, `renew_lease` inside
@@ -198,7 +230,17 @@ computed in Python from the same rows.
 **`scraper_tasks` is a log of finished reads** (D4): one row per board
 (status done or failed, started_at, finished_at, boards_s, error) inserted
 in bulk per batch. No create/claim/mark cycle: boards come from the
-in-memory queue. Source tracking (`update_sources`) records every URL the
+in-memory queue. **Every row `bulk_log_tasks` inserts carries every key**,
+None where a board has none. A multi-row INSERT takes its columns from
+the first row: a later row without one of them fails the statement
+(`CompileError ... explicitly rendered as a boundparameter`), and a later
+row's key the first lacks is dropped without a word. It added `error` only
+to a failed board's row, so a batch with a failed board first failed
+whole, and one with a done board first lost the later boards' errors from
+the admin page's scrape health. A new multi-row INSERT builds its rows the
+same way (`bulk_update_sources` does). Tests:
+`test_the_task_log_takes_rows_with_and_without_an_error`, against
+Postgres. Source tracking (`update_sources`) records every URL the
 board listed (with its `external_id`), not just the shortlisted ones that
 were published: the shortlist decides what to publish, the full listing
 decides what the board says exists. A board returning more than
@@ -605,7 +647,13 @@ Find files with a directory listing; these are the rules for where code goes.
   them (`queries/engine_student.py` reads the rows its routes answer,
   `services/engine_profile.py` ports its `engineProfile` and
   `enginePolicies`), and where each file the profile names is read. The
-  app reads it at each Start and keeps no profile file. **A change to the
+  app reads it at each Start and keeps no profile file. **Its
+  `cover_letter` policy is the student's Settings switch** (KAN-1075,
+  `applicant_profiles.optional_cover_letters`): `always` when on, else
+  `only_when_required`, set in the route over everything else, so the
+  port stays the extension's mapping and an imported `fill_policies` never
+  decides it. Off by default: one optional letter used 60,112 of a form's
+  86,742 tokens (KAN-774). **A change to the
   extension's mapping changes the port**: `tests/test_engine_profile.py`
   runs both on the same students (the extension's in Node,
   `tests/engine_profile_parity.mjs`) and fails when they differ. `PATCH

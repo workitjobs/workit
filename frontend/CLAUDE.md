@@ -2914,7 +2914,8 @@ selling line that says what the product does** and "See how", a
   "+": a column's edge and a row's rule never both run through the point
   where they meet (`docs/design.md`, Components); the rail's logo header, the
   company bar's corner and the split view's list heading each crossed one
-  until 2026-11-03. The seeker top bar's rule and the rail's edge are
+  until 2026-11-03. The list heading has its rule again since 2026-12-14,
+  with the list's edge starting under it. The seeker top bar's rule and the rail's edge are
   `border-surface`, as the cards are (2026-11-09); the company shell keeps its lavender
   `rail-border`. A "·" between facts is round: Inter's own is (the "Round
   Dot" face that borrowed Georgia's for Jakarta's square one went with the
@@ -2975,8 +2976,23 @@ selling line that says what the product does** and "See how", a
   About the Role among the bars stood out as the one finished thing on the
   page. Draw the title as `SectionHeadingSkeleton` (`ui/section-heading.tsx`)
   and name the section with `aria-label`. What stays real is what works or
-  stays the same while it waits: the top bar's title, Back, tabs, filters, the
-  Tailor steps, and a sentence that says what a long wait is doing.
+  stays the same while it waits: the top bar's title, Back, the tabs that head
+  a page (Documents'), filters, the Tailor steps, and a sentence that says
+  what a long wait is doing. **Tabs inside a panel that is loading are bars
+  with it** (2026-12-14, the user's catch): the job's Overview and Company,
+  live under a header of bars, read as the one finished thing on the page,
+  as About the Role had; the application page's tabs were a bar already.
+  **Every match tile loads as one bar of the tile's size** (the job header's,
+  the split view's list rows', the Cards view's), never a ring and lines
+  drawn inside it. **A skeleton follows its card in the same change**: the
+  Cards view's still drew six buttons and the white match rail of early
+  November a month after Save moved up and the rail became a grey tile, and
+  the list rows had no score tile, so the right column popped in as it
+  landed. Check a skeleton by holding the read (a short delay in the page's
+  loader, taken out after) and measuring each bar against what replaces it:
+  on 2026-12-14 the rows and the cards moved 0px, and the job's tile and
+  tabs 0px on a job with two match reasons (a tile with three is 24px
+  taller).
   **A page with child routes keeps its page and `loading.tsx` in a route
   group** (`resumes/(list)`, `auto-apply/(queue)`, the company's
   `jobs/(list)` and `jobs/[jobId]/(detail)`; KAN-561): a `loading.tsx` wraps
@@ -3522,7 +3538,9 @@ selling line that says what the product does** and "See how", a
   768px pane leaves**, 320px to 544px, the pane the rest: the job's panel
   fills it, its description held to 736px; each list card shows its score
   as a small tile (`MatchScoreTile`), as the large card does, without the
-  reasons; a card under 26rem shows the ring alone under Save and lets its
+  reasons, and names the band alone ("Excellent", `matchBand`: the whole
+  tier ran past the 88px tile, 2026-12-13), with the pay as a neutral tag
+  (`docs/screens.md`, the compact card); a card under 26rem shows the ring alone under Save and lets its
   title take three lines (`MatchScoreRing`, KAN-917), since at the 320px list
   (a 1180px window) the tile left the title about 64px ("Business Develop…").
   The card is its own `@container/card` with the grid inside it: a container's
@@ -3559,6 +3577,24 @@ selling line that says what the product does** and "See how", a
   was a list alone named List View (`listOnly`), half a 1440px window empty,
   and a job opened from it dropped the list; the switch now says Split View
   on both pages.
+- **The split view's list after a trial of two looks** (2026-12-13 to
+  2026-12-14, after the user set it beside Glassdoor's): a switch drawn
+  under `next dev` showed a "new" look beside the current one, and the
+  user kept one change from each. **The list's cards stay edged and
+  rounded** (`SPLIT_LIST`, `SPLIT_ROW`): flat rows under hairlines lost,
+  since the edged cards are the Cards view's own. **The list card's title
+  is 600**, the weight `text-subtitle` and `docs/design.md` give a title;
+  at `font-medium` (450) it read as barely heavier than the company under
+  it. **The list heading has a rule** (the user's ask, 2026-12-14): it
+  runs on as the job bar's rule, so the two read as one band across the
+  panel, and the cards scroll under an edge, where they were cut off with
+  no line. The list's edge is the scroller's, so it starts under that
+  rule and the rules meet in a T, never a "+" (`docs/design.md`). **The
+  job's buttons stay in the pinned bar** (the user's call, 2026-12-13):
+  the trial first moved them under the job's title and facts, Auto Apply
+  first, and showed the bar's copy only once those scrolled away; the
+  user wanted them fixed at the top, where they were. The switch, its
+  cookie and the `new-look` variant are gone.
 - **The Cards view is 1008px wide at most** (`max-w-feed`, 2026-11-09): a
   944px card at every window from there, its match rail 240px (sized to
   its short labels; 288px left the tile mostly empty) beside a 704px body

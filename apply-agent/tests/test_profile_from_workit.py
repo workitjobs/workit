@@ -30,7 +30,8 @@ class WorkIt:
             raise Unreachable("api.workitjobs.ai: timed out")
         return {"profile": {"identity": {"legal_first_name": "Sam"}},
                 "policies": {"how_heard": {"text": "WorkIt"}, "high_stakes_job_systems": [], "us_roles_only": True,
-                             "tick": {"marketing": True, "privacy": True}, "auto_submit": True},
+                             "tick": {"marketing": True, "privacy": True}, "auto_submit": True,
+                             "cover_letter": "always"},
                 "files": {"resume": {"name": "../Sam_Resume.pdf", "uploaded_resume_id": "r1"}},
                 "writing": {"story_bank": STORY, "voice": "Short sentences. No dashes."}}
 
@@ -49,8 +50,10 @@ class WorkIt:
 
 def test_a_start_reads_the_profile_and_its_files_from_workit(tmp_path, monkeypatch):
     """Fault: the profile or its resume came from the Mac, WorkIt's empty list wiped one of Apply's own, the
-    extension's "WorkIt" answered "How did you hear about us?" in place of Apply's own answer, or WorkIt's tick
-    defaults and Auto-submit undid the student's own switches in Settings (KAN-1037)."""
+    extension's "WorkIt" answered "How did you hear about us?" in place of Apply's own answer, WorkIt's tick
+    defaults and Auto-submit undid the student's own switches in Settings (KAN-1037), or Apply's default
+    `cover_letter: only_when_required` won over the student's Optional Cover Letters switch, on on WorkIt
+    (KAN-1075)."""
     monkeypatch.setattr(student, "FILES", tmp_path / "files")
     monkeypatch.setattr(tick_settings, "STATE", tmp_path / "app.json")
     (tmp_path / "app.json").write_text(json.dumps({"tick": {"privacy": False}}), encoding="utf-8")  # Settings' switch
@@ -66,6 +69,7 @@ def test_a_start_reads_the_profile_and_its_files_from_workit(tmp_path, monkeypat
     assert (profile.policy("tick.privacy"), profile.policy("tick.marketing"), profile.policy("auto_submit")) == (
         False, False, False)
     assert profile.policy("how_heard.text") == "Company careers page"
+    assert profile.policy("cover_letter") == "always"
 
 
 def test_a_start_workit_doesnt_answer_says_so_and_changes_nothing(tmp_path):

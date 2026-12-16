@@ -456,11 +456,23 @@ def test_a_required_cover_letter_is_written_and_attached_as_a_file(monkeypatch):
     assert sent["Cover Letter"].name == "Test_Person_Cover_Letter.pdf"
 
 
-def test_an_optional_cover_letter_is_written_and_attached_too(monkeypatch):
-    form = ResearchForm("MetOx International")
+def test_an_optional_cover_letter_is_written_and_attached_only_under_always(monkeypatch, tmp_path):
+    """KAN-1075: off by default, since one optional letter used most of a day's Usage cap. Fault: the default writes
+    one, or `cover_letter: always` doesn't write it or doesn't attach it."""
     letter = "Superconducting wire is the kind of hard, physical problem my firmware work points at."
+    off = ResearchForm("MetOx International")
 
-    row = run(monkeypatch, form, FakeClaude(essays={"Cover Letter": letter}), company="MetOx International")
+    row = run(monkeypatch, off, FakeClaude(essays={"Cover Letter": letter}), company="MetOx International")
+
+    assert row.status == "submitted", row.reason
+    assert "Cover Letter" not in off.submitted[0]  # the default leaves it blank
+    form, profile = ResearchForm("MetOx International"), tmp_path / PROFILE.name
+    for fixture in (PROFILE, PROFILE.parent / "policies.yaml"):
+        (tmp_path / fixture.name).write_text(fixture.read_text())
+    with (tmp_path / "policies.yaml").open("a", encoding="utf-8") as policies:
+        policies.write("\ncover_letter: always\n")
+
+    [row] = run_all(monkeypatch, form, FakeClaude(essays={"Cover Letter": letter}), ["MetOx International"], profile)
 
     assert row.status == "submitted", row.reason
     [files] = form.files

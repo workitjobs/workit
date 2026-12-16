@@ -36,10 +36,19 @@ import type { JobPosting } from "./data";
  * print, which the user found too small beside the body text. A long value
  * wraps (`wrap`) rather than losing its tail, as a phone's two columns cut
  * one at this size.
+ *
+ * The three columns are as wide as their facts (`auto`), and the room left
+ * over is shared between them. They were three equal thirds (2026-12-13):
+ * beside the match tile the facts have about 464px, so each column was
+ * 144px, and "San Francisco, CA" (145px with its glyph) took two lines while
+ * "Full-Time" used 85px of its column and an unstated salary none. The wrap
+ * made the header 20px taller. Sized to their facts, the three need about
+ * 362px there, so a fact wraps only when the facts truly do not fit; then the
+ * widest columns share what the narrow ones leave. Each fact keeps its column.
  */
 export function JobFacts({ posting }: { posting: JobPosting }) {
   return (
-    <div className="text-body grid grid-cols-2 gap-x-4 gap-y-2.5 @md:grid-cols-3">
+    <div className="text-body grid grid-cols-2 gap-x-4 gap-y-2.5 @md:grid-cols-[repeat(3,auto)]">
       {(posting.places?.length ?? 0) > 1 ? (
         // The first place, then "+N more", which opens every place: the
         // hover title only said "Novi, MI +1 more" again (2026-11-10).

@@ -85,7 +85,15 @@ export function JobActionBar({
         // surface edge (`border-surface`), as the list's edge beside it is: a
         // lighter rule inside the edged panel read as a different line
         // (2026-11-03). A narrow window wraps it taller.
-        "in-data-split:@4xl/main:after:bg-border-surface in-data-split:@4xl/main:-mx-4! in-data-split:@4xl/main:mb-5 in-data-split:@4xl/main:px-4! in-data-split:@4xl/main:pt-3 in-data-split:@4xl/main:after:opacity-100",
+        // THE RULE IS A BORDER HERE, NOT THE 1PX BOX ABOVE (2026-12-14): it
+        // runs on as the list heading's border (../jobs-rail.tsx), and at a
+        // browser zoom under 100% Chrome draws a 1px border as one device
+        // pixel but a 1px box as two, so this half read twice as thick. The
+        // border takes 1px of the 60, so the foot's padding is 11px, and the
+        // 60px is a minimum as the heading's is a height: summed from its
+        // padding and button, at 80% zoom it came out 1px short, and its
+        // rule sat a step above the heading's.
+        "in-data-split:@4xl/main:border-border-surface in-data-split:@4xl/main:-mx-4! in-data-split:@4xl/main:mb-5 in-data-split:@4xl/main:min-h-15 in-data-split:@4xl/main:border-b in-data-split:@4xl/main:px-4! in-data-split:@4xl/main:pt-3 in-data-split:@4xl/main:pb-2.75 in-data-split:@4xl/main:after:hidden",
       )}
     >
       {/* The split view's list is Back's list, already on screen. */}

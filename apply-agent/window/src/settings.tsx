@@ -57,6 +57,7 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
             <Row label="Auto-submit" id="auto-submit" note="Presses Submit 10 minutes after a form is ready, unless you press Cancel. Only when nothing is left for you to check or tick.">
               <Switch id="auto-submit" on={state.auto_submit} set={(on) => change({ auto_submit: on }, () => app.set_auto_submit?.(on))} />
             </Row>
+            <CoverLetters app={app} fail={fail} />
           </Section>
           <Ticks app={app} state={state} change={change} />
           {state.claude && (
@@ -90,6 +91,46 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
         </>
       )}
     </>
+  );
+}
+
+// Write optional cover letters (KAN-1075), the website's Settings' Optional Cover Letters: kept on WorkIt, not in
+// app.json, so the two show one choice, and the next Start sends it to the Fill engine. Read as Settings opens, in a
+// call of its own, so a slow WorkIt never holds back the rows above; each change saves as it is made and goes back,
+// with WorkIt's reason, when it isn't saved. Off by default: one optional letter used most of a day's AI (KAN-774).
+// The box is off while a save runs, and the row shows what WorkIt kept: pywebview runs each call on a thread of its
+// own, so two quick clicks sent two saves at once, and WorkIt could keep the first while the row showed the second.
+function CoverLetters({ app, fail }: { app: App; fail: (message: string) => void }) {
+  const [on, setOn] = useState<boolean | Error | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let live = true;
+    app.cover_letters?.().then(
+      (got) => live && setOn(got.on),
+      (e: Error) => live && setOn(e),
+    );
+    return () => void (live = false);
+  }, [app]);
+  const save = app.set_cover_letters;
+  if (!app.cover_letters || !save) return null;
+  const toggle = (next: boolean) => {
+    setOn(next);
+    setSaving(true);
+    save(next)
+      .then(
+        (got) => setOn(got.on),
+        (e: Error) => (setOn(!next), fail(e.message)),
+      )
+      .finally(() => setSaving(false));
+  };
+  return (
+    <Row
+      label="Write optional cover letters"
+      id="cover-letters"
+      note={on instanceof Error ? on.message : "When a form asks for one but doesn't require it. Each uses a large part of today's AI. A required one is always written."}
+    >
+      <input id="cover-letters" type="checkbox" checked={on === true} disabled={saving || typeof on !== "boolean"} onChange={(e) => toggle(e.target.checked)} className="size-4.5 accent-brand" />
+    </Row>
   );
 }
 

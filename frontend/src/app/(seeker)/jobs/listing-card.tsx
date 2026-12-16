@@ -253,12 +253,21 @@ function salary(job: JobListing) {
 
 /**
  * A list's place while the feed loads: four cards in the listing card's own
- * shape (the tall logo tile; badge, title and company; the ruled fact grid;
- * the ruled action row; and the match rail), so the page does not jump when
- * the real ones land. It is nested as the card is (a card container, a row
- * that puts the rail beside the body from 576px of card, and a body
- * container), so the tile, the grid and the rail break at the same widths.
- * Stated once for a screen reader; the shapes themselves are hidden.
+ * shape (components/job-posting-card.tsx): the tall logo tile; the age's
+ * pill, the title and the company; the ruled fact grid, each fact a bar on
+ * its 20px line; the ruled action row with Tailor My Resume and Auto Apply
+ * with its arrow at their widths (../[jobId]/loading.tsx says why those);
+ * and the match tile as one bar, inset in the rail as the real grey tile
+ * is. It is nested as the card is (a card container, a row that puts the
+ * rail beside the body from 576px of card, and a body container), so the
+ * tile, the grid and the rail break at the same widths. Stated once for a
+ * screen reader; the shapes themselves are hidden.
+ *
+ * Until 2026-12-14 it drew the card of November: three icon buttons and
+ * three buttons in the action row, where Save and More moved up beside the
+ * title, and a white rail with a rule and a 64px ring, where the rail is a
+ * grey tile (./match-rail.tsx). A change to the card changes this in the
+ * same change.
  */
 export function ListingsSkeleton() {
   return (
@@ -269,40 +278,31 @@ export function ListingsSkeleton() {
           <li key={index}>
             <Card padding="none" className="@container overflow-hidden">
               <div className="flex flex-col @xl:flex-row">
-                <div className="@container min-w-0 flex-1 p-4">
+                <div className="@container flex min-w-0 flex-1 flex-col p-4">
                   <div className="flex items-start gap-3">
                     <Skeleton className="rounded-card size-14 shrink-0 self-start @md:size-20" />
                     <div className="flex-1 space-y-2">
-                      <Skeleton className="h-6 w-32 rounded-full" />
+                      <Skeleton className="h-6 w-20 rounded-full" />
                       <Skeleton className="h-6 w-2/3" />
                       <Skeleton className="h-4 w-1/3" />
                     </div>
                   </div>
-                  <div className="border-border-subtle mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t pt-3 @md:grid-cols-3">
+                  <div className="border-border-subtle mt-3 mb-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-3 @md:grid-cols-3">
                     {Array.from({ length: 6 }, (_, fact) => (
-                      <Skeleton key={fact} className="h-3.5 w-4/5" />
+                      <div key={fact} className="flex h-5 items-center">
+                        <Skeleton className="h-3.5 w-4/5" />
+                      </div>
                     ))}
                   </div>
-                  <div className="border-border-subtle mt-3 flex justify-end gap-2 border-t pt-3">
-                    <Skeleton className="size-9" />
-                    <Skeleton className="size-9" />
-                    <Skeleton className="size-9" />
-                    <Skeleton className="h-9 w-28" />
-                    <Skeleton className="h-9 w-36" />
-                    <Skeleton className="h-9 w-24" />
+                  <div className="border-border-subtle mt-auto flex justify-end gap-2 border-t pt-3">
+                    <Skeleton className="h-9 w-40" />
+                    <Skeleton className="h-9 w-38" />
                   </div>
                 </div>
-                {/* The match rail's box: the ring, the tier line, three rows. */}
-                <div className="bg-panel border-border-subtle flex shrink-0 flex-col items-center gap-2 border-t p-4 @xl:w-60 @xl:border-t-0 @xl:border-l">
-                  <div className="flex items-center gap-3 self-stretch">
-                    <Skeleton className="size-16 rounded-full" />
-                    <Skeleton className="h-3 w-24" />
-                  </div>
-                  <div className="border-border-subtle mt-1 flex w-full flex-col gap-1.5 border-t pt-3">
-                    <Skeleton className="h-2 w-full" />
-                    <Skeleton className="h-2 w-4/5" />
-                    <Skeleton className="h-2 w-11/12" />
-                  </div>
+                {/* The match tile, inset in the rail (./match-rail.tsx's
+                    MatchRail): beside the body from @xl, under it below. */}
+                <div className="flex shrink-0 p-2 @max-xl:pt-0 @xl:w-60">
+                  <Skeleton className="rounded-card min-h-24 flex-1" />
                 </div>
               </div>
             </Card>
