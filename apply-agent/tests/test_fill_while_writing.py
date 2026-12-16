@@ -26,14 +26,16 @@ class FillsMore(ResearchForm):
 
     def fill(self, page, questions, answers):
         readback = super().fill(page, questions, answers)
+        self.page = page
         self.first_fill.set()
         return readback
 
-    def fill_more(self, page, questions, answers):
+    def fill_more(self, page, questions, answers, before):
         labels = {q.name: q.label for q in questions}
         self.more.append({labels[name]: value for name, value in answers.items()})
         page.filled |= answers
-        return {name: value.name if isinstance(value, Path) else value for name, value in answers.items()}
+        shown = {name: page.filled[name] for name in before} | answers  # as the page shows them now
+        return {name: value.name if isinstance(value, Path) else value for name, value in shown.items()}
 
 
 class WritesWhen(FakeClaude):
@@ -65,6 +67,32 @@ def test_the_rest_of_the_form_fills_while_workit_writes_its_essay_then_the_essay
     assert len(form.filled) == 1 and not essay_in(form.filled[0])
     assert [list(more.values()) for more in form.more] == [[MICROMOUSE]]
     assert result.status == "held" and "Pre-submit check failed" not in result.reason, result.reason
+
+
+class TypesWhileWriting(WritesWhen):
+    """WritesWhen whose student, as WorkIt writes, types over a field the first fill filled (`typed`)."""
+
+    def __init__(self, form: FillsMore):
+        super().__init__(form.first_fill)
+        self.form, self.typed = form, None
+
+    def ask_kind(self, kind: str, data: dict) -> dict:
+        if kind == "essays.write" and self.ready.wait(5):
+            page = self.form.page
+            self.typed = next(name for name, value in page.filled.items() if isinstance(value, str))
+            page.filled[self.typed] += " (typed over)"
+        return super().ask_kind(kind, data)
+
+
+def test_a_field_that_changed_while_workit_wrote_is_read_back_as_it_is_now():
+    """Fault: the first fill's Readback stands for its fields, so what changed on the page while WorkIt wrote (the
+    student's typing, the site's own script) never reaches the Pre-submit check, the review or the Record."""
+    form = FillsMore("Northwood Space")
+    claude = TypesWhileWriting(form)
+
+    worker.apply_to(POSTING, form, Browser(), ApplicantProfile.load(PROFILE), claude, rehearse=True)
+
+    assert claude.typed and "presubmit.replan" in [k["kind"] for k in claude.kinds]  # seen, so planned again
 
 
 class Board(RecordingBoard):

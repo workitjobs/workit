@@ -872,6 +872,10 @@ class MisreadOnce(Counted):
         readback = super().fill(page, questions, answers)
         return {**readback, "first_name": ""} if self.fills == 1 else readback
 
+    def fill_more(self, page, questions, answers, before):  # its read of the first fill's fields again (KAN-1055)
+        readback = self._filler.fill_more(page, questions, answers, before)
+        return {**readback, "first_name": ""} if self.fills == 1 and "first_name" in readback else readback
+
 
 def test_a_second_fill_after_a_misread_fills_the_same_window_not_a_new_one(monkeypatch, tmp_path):
     filler = MisreadOnce(GreenhouseFiller())

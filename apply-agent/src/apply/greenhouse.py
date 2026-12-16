@@ -9,7 +9,7 @@ and the form sent again. Without Gmail, or with no code, it is a Handoff.
 
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from urllib.parse import urlsplit
 
@@ -155,9 +155,8 @@ class GreenhouseFiller:
         left out, and reads back blank."""
         return fill_engine.fill(page, "greenhouse", questions, answers)
 
-    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers) -> Readback:
-        """`answers` more, into the form `fill` filled on `page` (KAN-1055: WorkIt's essays, written meanwhile)."""
-        return fill_engine.fill(page, "greenhouse", questions, answers)
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Iterable[str]) -> Readback:
+        return fill_engine.fill_more(page, "greenhouse", questions, answers, before)
 
     def picked(self, answers: Answers, readback: Readback) -> dict[str, tuple[str, ...]]:
         """The search results the fill picked that word an answer in the form's own way, by Question name

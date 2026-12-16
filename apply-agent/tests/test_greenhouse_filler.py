@@ -62,6 +62,23 @@ def test_fills_and_reads_back_a_saved_form_and_stops_before_submit(job_server, o
     assert job_server.submissions == []
 
 
+def test_fill_more_fills_the_filled_form_and_reads_the_first_fill_again(job_server, one_pager):
+    """Fault: fill_more reads back only what it filled, so a field that changed after the first fill (the student's
+    typing while WorkIt wrote its essays, KAN-1055) reaches the Pre-submit check as the first fill read it."""
+    filler = GreenhouseFiller()
+    questions = filler.question_set(ARC_URL, job_server)
+    first = {"first_name": "Test", "last_name": "Person", "email": "test.person@example.com", "resume": one_pager}
+    more = {"question_18871501008": "https://www.linkedin.com/in/test-person"}
+
+    with job_server.open(ARC_URL) as page:
+        filler.fill(page, questions, first)
+        page.locator("#last_name").fill("Person-Smith")
+        readback = filler.fill_more(page, questions, more, list(first))
+
+    assert readback == {**first, "last_name": "Person-Smith", "resume": "one-pager.pdf", **more}
+    assert job_server.submissions == []
+
+
 def test_picks_the_phone_numbers_country_beside_phone(job_server):
     # Seen live on Scale AI's form: the Country picker beside Phone was left blank.
     filler = GreenhouseFiller()

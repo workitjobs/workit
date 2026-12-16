@@ -39,7 +39,7 @@ import re
 import subprocess
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from datetime import date
 from pathlib import Path
@@ -664,6 +664,17 @@ def parse_questions(site: Site, source: str) -> QuestionSet:
     Rippling: its job API's JSON; Workable: its form API's JSON;
     Eightfold: its questions API's JSON)."""
     return question_set(call_without_page("parseQuestions", site, source))
+
+
+def fill_more(page: Page, site: Site, questions: QuestionSet, answers: Answers, before: Iterable[str],
+              options: dict | None = None) -> Readback:
+    """Fill `answers` into the form an earlier fill filled on `page`, and read back those fields and the earlier
+    fill's (`before`) again: what they all show now, as one fill's Readback would, though the page could change
+    between the two fills (the student's typing, the site's own script). KAN-1055: a rehearsal's essays, filled
+    once WorkIt wrote them. Only for an engine whose fill changes no field it isn't given (not Workable's)."""
+    filled = fill(page, site, questions, answers, options) if answers else {}
+    again = [name for name in before if name not in filled]
+    return (call(page, "readback", site, questions_arg(questions), again) if again else {}) | filled
 
 
 def fill(page: Page, site: Site, questions: QuestionSet, answers: Answers, options: dict | None = None) -> Readback:

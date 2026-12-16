@@ -12,6 +12,7 @@ Ashby's saved form lacks as blank.
 """
 
 import re
+from collections.abc import Iterable
 from contextlib import contextmanager
 
 from playwright.sync_api import Page
@@ -52,18 +53,16 @@ class AshbyFiller:
                 return fill_engine.read_questions(page, "ashby")
 
     def fill(self, page: Page, questions: QuestionSet, answers: Answers) -> Readback:
+        return self.fill_more(page, questions, answers, ())
+
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Iterable[str]) -> Readback:
         _closed_if_gone(page)
         try:
             with _no_form_is_a_handoff():
-                return fill_engine.fill(page, "ashby", questions, answers, {"uploadWait": UPLOAD_WAIT})
+                return fill_engine.fill_more(page, "ashby", questions, answers, before, {"uploadWait": UPLOAD_WAIT})
         except FillError:
             _closed_if_gone(page)
             raise
-
-    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers) -> Readback:
-        """`answers` more, into the form `fill` filled on `page` (KAN-1055: WorkIt's essays, written meanwhile).
-        `fill` itself opens nothing anew, so it is the same call."""
-        return self.fill(page, questions, answers)
 
     def unasked(self, page: Page, questions: QuestionSet) -> list[str]:
         """The labels of the required fields on the open form that `questions`

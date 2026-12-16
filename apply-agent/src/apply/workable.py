@@ -40,12 +40,6 @@ class WorkableFiller:
         _fresh(page)
         return fill_engine.fill(page, "workable", questions, answers, {"uploadWait": SHOWN_WAIT})
 
-    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers) -> Readback:
-        """`answers` more, into the form `fill` filled on `page` (KAN-1055: WorkIt's essays, written meanwhile),
-        never through `_fresh`, whose reload would lose every answer `fill` typed. The engine keeps what it typed on
-        the page, so its blanking of what Workable put in itself leaves those alone."""
-        return fill_engine.fill(page, "workable", questions, answers, {"uploadWait": SHOWN_WAIT})
-
     def submit(self, page: Page) -> None:
         """Press Submit and wait for Workable's confirmation. Its toast "Something went wrong. We are working on
         this, please try again later." (Digital Control, Infleqtion, live 2026-11-27) is its refusal: nothing went

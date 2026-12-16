@@ -315,15 +315,20 @@ Work that needs no page can run beside it on a helper thread
 
 **A rehearsal fills the rest of its form while WorkIt writes its essays**
 (KAN-1055, built for one-page forms). On a Filler with `fill_more`
-(Greenhouse, Lever, Ashby, Rippling, Workable), the first plan of a
+(Greenhouse, Lever, Ashby, Rippling), the first plan of a
 rehearsal (`_Planned.add(later=True)`) starts the essays and short
 questions on a helper and plans the rest at once. The form's thread
 fills the rest (pass 1, "Filling"), waits for the helper ("Writing
 answers", `written_now`), and then fills only the new answers into the
-same page (`fill_more`, pass 2). `fill_more` never reloads or opens the
-form again: Workable's `fill` reloads it (`_fresh`), and a reload loses
-pass 1. A run, and a Filler without `fill_more`, still write first and
-fill once. Stepped forms (Workday, the generic Filler) are not built
+same page (`fill_more`, pass 2). Pass 2 reads pass 1's fields again
+(`fill_engine.fill_more`), so the Readback is the page after the last
+fill, as one fill's is: the student can type in the tile during the
+wait, and a site's script can change a field. `fill_more` never reloads
+or opens the form again, and changes no field it isn't given. So
+Workable has none: its engine blanks each text field a fill doesn't
+name whose value changed since the engine typed it, which would blank
+what the student fixed during the wait. A run, and a Filler without
+`fill_more` (Workable too), still write first and fill once. Stepped forms (Workday, the generic Filler) are not built
 yet: each step there must wait for its own answers before Next.
 
 - Resume during the wait leaves those questions to Lisul, as Resume
@@ -341,9 +346,10 @@ stops as its form does, from a thread with no counts yet; Write It Myself
 on its call leaves the form's own wait alone; a drop and Resume each hang
 up its call; a dropped helper shows nothing on its tile.
 `tests/test_fill_while_writing.py` (in CI): pass 1 before the
-essays, pass 2 with them alone, Resume during the wait, a second plan,
-and the drop on a Handoff and on a crash. `test_workable_filler.py`
-(Chromium): `fill_more` keeps pass 1 on a saved Workable form.
+essays, pass 2 with them alone, a field changed during the wait,
+Resume during the wait, a second plan, and the drop on a Handoff and on
+a crash. `test_greenhouse_filler.py` (Chromium): `fill_more` reads a
+field changed after pass 1 on a saved Greenhouse form.
 `tests/test_trace.py`: listeners attached before the
 Application is traced still write (on Chromium, not in CI).
 
