@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import text
 
 from app.db import get_engine
-from app.scraper.closures import detect_and_close, update_sources
+from app.scraper.closures import bulk_update_sources, detect_and_close, update_sources
 
 pytestmark = pytest.mark.anyio
 
@@ -233,3 +233,76 @@ async def test_update_sources_empty_list_is_noop(database):
             "SELECT count(*) FROM job_sources WHERE schedule_id = :sid"
         ), {"sid": board})).scalar()
         assert count == 0
+
+
+async def test_a_listed_posting_not_kept_stores_no_posting(database):
+    """KAN-1066: a posting the shortlist does not keep is stored as SQL NULL,
+    not the JSON value null, which `posting IS NOT NULL` let through: the first
+    real worker cycle (2026-12-15) wrote one for every such posting, and
+    phase 2 read it as a posting and crashed. A kept posting is its object."""
+    async with get_engine().begin() as conn:
+        board = await _seed_schedule(conn)
+        await bulk_update_sources(
+            conn, [(board, [(URL_A, "a"), (URL_B, "b")], None, {URL_A: {"title": "Intern"}})]
+        )
+        stored = dict(
+            (
+                await conn.execute(
+                    text("SELECT apply_url, jsonb_typeof(posting) FROM job_sources")
+                )
+            ).all()
+        )
+        assert stored == {URL_A: "object", URL_B: None}
+        assert await conn.scalar(
+            text("SELECT posting IS NULL FROM job_sources WHERE apply_url = :url"), {"url": URL_B}
+        )
+
+
+async def test_the_migration_clears_the_json_nulls_written_before(database):
+    """a4c9e2f7d1b6 turns the JSON nulls the first cycles wrote into SQL NULL
+    and leaves every kept posting, and every site, as it was."""
+    import importlib.util
+    from pathlib import Path
+
+    path = next(
+        (Path(__file__).parents[1] / "alembic" / "versions").glob("a4c9e2f7d1b6_*.py")
+    )
+    spec = importlib.util.spec_from_file_location("clear_json_null_postings", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    async with get_engine().begin() as conn:
+        board = await _seed_schedule(conn)
+        await conn.execute(
+            text("UPDATE scraper_schedules SET site = 'null'::jsonb WHERE id = :sid"),
+            {"sid": board},
+        )
+        other = await _seed_schedule(conn)
+        await conn.execute(
+            text("UPDATE scraper_schedules SET site = '{\"logo\": null}'::jsonb WHERE id = :sid"),
+            {"sid": other},
+        )
+        for url, posting in ((URL_A, "null"), (URL_B, '{"title": "Intern"}')):
+            await conn.execute(
+                text(
+                    "INSERT INTO job_sources (schedule_id, apply_url, posting)"
+                    " VALUES (:sid, :url, CAST(:posting AS jsonb))"
+                ),
+                {"sid": board, "url": url, "posting": posting},
+            )
+        await conn.execute(text(migration.CLEAR_POSTINGS))
+        await conn.execute(text(migration.CLEAR_SITES))
+        # A JSON null reads back as None too, so ask the database what it holds.
+        postings = {
+            url: (gone, kind)
+            for url, gone, kind in await conn.execute(
+                text("SELECT apply_url, posting IS NULL, jsonb_typeof(posting) FROM job_sources")
+            )
+        }
+        sites = {
+            sid: (gone, kind)
+            for sid, gone, kind in await conn.execute(
+                text("SELECT id, site IS NULL, jsonb_typeof(site) FROM scraper_schedules")
+            )
+        }
+    assert postings == {URL_A: (True, None), URL_B: (False, "object")}
+    assert sites == {board: (True, None), other: (False, "object")}

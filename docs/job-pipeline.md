@@ -167,7 +167,8 @@ switch, one run copies the scrape's `jobs.json` into the worker's columns,
 so the worker starts with every page and logo the scrape already read. **Each row is built by the scrape's own code**
 (`store.carry`, `shortlist.pick`, `feed.row`), so a job's row is the same
 whichever path wrote it: what the scrape keeps in `jobs.json`, the worker
-keeps in `job_sources.posting` (each kept posting with its page) and
+keeps in `job_sources.posting` (each kept posting with its page; SQL NULL
+for a listed posting the shortlist does not keep) and
 `scraper_schedules.site` (each board's logo and website).
 
 | | CLI scraper | Backend worker |
@@ -203,7 +204,9 @@ the rest, newest first in each. Workday gets up to 600 a cycle and every
 other system up to 500 together, each system in its own 8 threads, and no
 page read starts after 10 minutes. The page is stored with the posting and
 the board's rows are built again, so its description, pay and other facts
-reach the job. After the lease is released, the cycle's new and changed
+reach the job. Pages are written as they come in, 50 to a transaction, and
+a batch that fails is rolled back alone: its pages are read again next
+cycle, the other batches stay written, and the run fails. After the lease is released, the cycle's new and changed
 jobs get their match vectors and Tailor's keywords, as the scheduled import
 gives its own. Version tracking on `job_sources.description_version` means
 only new or stale descriptions are fetched. A failed page is tried on 3

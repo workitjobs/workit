@@ -31,7 +31,6 @@ from concurrent.futures import Executor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from sqlalchemy import bindparam, select, update
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from workit_scraper.board_read import BoardRead, ReadStatus, read_board
 from workit_scraper.polite import Robots
@@ -483,7 +482,7 @@ async def _write_batch(
             await conn.execute(
                 update(_schedules)
                 .where(_schedules.c.id == bindparam("b_id"))
-                .values(site=bindparam("b_site", type_=JSONB)),
+                .values(site=bindparam("b_site", type_=_schedules.c.site.type)),
                 sites_read,
             )
 
@@ -747,6 +746,7 @@ async def run_cycle(
         "boards_missing": 0,
         "boards_failed": 0,
         "batches_failed": 0,
+        "page_batches_failed": 0,
         "boards_changed": 0,
         "jobs_scraped": 0,
         "descriptions_due": 0,
