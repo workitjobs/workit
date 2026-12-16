@@ -332,12 +332,15 @@ yet: each step there must wait for its own answers before Next.
   would write the same essays again.
 - However the fill ends, `apply_to` drops the helper in a `finally`. The
   essays it had already written are kept for the next attempt
-  (`unsettled`, with `written`), as a crashed fill's always were.
+  (`unsettled`, with `written`), as a crashed fill's always were. A
+  dropped helper shows nothing on its tile (`stuck._show`): by its next
+  look, the tile may show the Worker's next form.
 
 **Tests.** `tests/test_beside.py` (in CI): a helper counts, traces and
 stops as its form does, from a thread with no counts yet; Write It Myself
 on its call leaves the form's own wait alone; a drop and Resume each hang
-up its call. `tests/test_fill_while_writing.py` (in CI): pass 1 before the
+up its call; a dropped helper shows nothing on its tile.
+`tests/test_fill_while_writing.py` (in CI): pass 1 before the
 essays, pass 2 with them alone, Resume during the wait, a second plan,
 and the drop on a Handoff and on a crash. `test_workable_filler.py`
 (Chromium): `fill_more` keeps pass 1 on a saved Workable form.

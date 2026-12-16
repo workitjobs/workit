@@ -11,6 +11,7 @@ import pytest
 from fakes import RecordingBoard
 
 from apply import stuck, trace, usage
+from apply.model import Question
 
 
 class Board(RecordingBoard):
@@ -99,3 +100,24 @@ def test_a_helper_the_form_drops_or_resume_stops_hangs_up_its_call(ends):
             assert hung_up.wait(5)
     finally:
         release.set()
+
+
+def test_a_dropped_helper_shows_nothing_on_its_tile():
+    """Fault: a helper its form dropped still shows its rows, or clears them, on the tile until its next look, when
+    that tile may show the Worker's next form."""
+    board, inside, release = Board(), threading.Event(), threading.Event()
+    with stuck.watching(board, 0):
+        def work():
+            with stuck.writing([Question("q1", "Why us?", "textarea")]):
+                inside.set()
+                release.wait(5)
+                stuck.stage(["q1"], "planning")
+
+        pending = stuck.beside(work)
+        assert inside.wait(5)
+        pending.drop()
+        board.update(0, writing=["the next form's"])
+        release.set()
+        for helper in [t for t in threading.enumerate() if t.name == "beside"]:
+            helper.join(5)
+    assert board.captions[0]["writing"] == ["the next form's"]

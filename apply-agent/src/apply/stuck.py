@@ -156,7 +156,7 @@ def check() -> None:
     watch = _watch()
     if watch and getattr(watch.board, "letting_go", lambda worker: False)(watch.worker):
         raise LetGo
-    if (dropped := _DROPPED.get()) is not None and dropped.is_set():
+    if _dropped():
         raise Dropped
 
 
@@ -300,7 +300,8 @@ def writing(questions: Iterable) -> Iterator[None]:
         yield
     finally:
         watch.rows = {}
-        watch.board.update(watch.worker, writing=[])
+        if not _dropped():  # a dropped helper's tile may show the Worker's next form by now
+            watch.board.update(watch.worker, writing=[])
 
 
 def stage(names: Iterable[str], at: str) -> None:
@@ -347,7 +348,13 @@ def sending() -> None:
 
 
 def _show(watch: _Watch) -> None:
-    watch.board.update(watch.worker, writing=[dict(row) for row in watch.rows.values()])
+    if not _dropped():  # a dropped helper's tile may show the Worker's next form by now
+        watch.board.update(watch.worker, writing=[dict(row) for row in watch.rows.values()])
+
+
+def _dropped() -> bool:
+    """Whether this is a helper (`beside`) its form dropped."""
+    return (dropped := _DROPPED.get()) is not None and dropped.is_set()
 
 
 class Pending:

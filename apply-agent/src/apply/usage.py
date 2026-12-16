@@ -41,6 +41,9 @@ class Counts:
         self.lock = threading.Lock()
 
 
+# Workers stay apart only because a new thread starts with an empty context (Python 3.12, which the app ships). A
+# Python whose threads copy their parent's (3.14's thread_inherit_context, on in free-threaded builds) would give
+# every Worker the one the main thread made first: then each Worker's thread must set its own.
 _COUNTS: ContextVar[Counts] = ContextVar("counts")
 
 
