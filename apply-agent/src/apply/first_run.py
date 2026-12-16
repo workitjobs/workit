@@ -11,7 +11,8 @@ the window checks after sign-in and before the Apply window, one step at a time,
 
 Chrome and the seed are looked at again at each launch; the Screen Recording ask is kept as done in the data folder
 (STATE), with Settings' Worker count (`workers`). The terms are no step here: signing in agrees to them
-(app_window.sign_in_page). Nor is the Safety level (apply.safety): it is balanced until Settings changes it.
+(app_window.sign_in_page). Nor are the tick settings and Auto-submit (apply.tick_settings): they keep
+policies.default.yaml's defaults until Settings changes them.
 
 `remove_all_data` is Settings' Remove All My Data (D25), in the Student build only: with the data folder, it removes
 the secrets file's key from the keychain.
@@ -26,12 +27,12 @@ from pathlib import Path
 
 import psutil
 
-from apply import build, chrome_finder, safety
+from apply import build, chrome_finder, tick_settings
 from apply.home import CODE, HOME
 from apply.keychain import KEY, SECRETS, SecretsFile
 from apply.workit import QUEUE, Stage, WaitingWrites, waiting_writes
 
-STATE = safety.STATE
+STATE = tick_settings.STATE
 EULA = CODE / "legal" / "EULA.txt"
 # The third-party notices: W8 puts them in the app's bundle; a checkout makes them with scripts/third_party_notices.py.
 NOTICES = CODE / "dist" / "THIRD-PARTY-NOTICES.txt"
@@ -57,11 +58,13 @@ def _kept(state: Path) -> dict:
 _writing = threading.Lock()  # one change of app.json at a time: the window's calls each come in a thread of their own
 
 
-def _keep(state: Path, **values: object) -> None:
-    """`values` over what `state` keeps (None: no longer kept), written whole or not at all: a level that can't be read
-    is Balanced, so a file emptied by a full disk had Auto Apply agree to what a Careful student kept to themselves."""
+def _keep(state: Path, change: Callable[[dict], None] | None = None, **values: object) -> None:
+    """`values` over what `state` keeps (None: no longer kept), then `change` made to it, written whole or not at all:
+    a file emptied by a full disk would turn a student's tick setting that was off back to its default."""
     with _writing:
         kept = {key: value for key, value in (_kept(state) | values).items() if value is not None}
+        if change:
+            change(kept)
         state.parent.mkdir(parents=True, exist_ok=True)
         part = state.with_name(state.name + ".new")
         part.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
@@ -117,37 +120,57 @@ def set_best_model(on: bool, state: Path | None = None) -> bool:
     return best_model(state)
 
 
-def safety_level(state: Path | None = None) -> str:
-    """The Safety level (apply.safety): a Developer checkout's policies.yaml's, else the window's, else the default."""
-    return safety.level_of({} if build.STUDENT else _own_policies(), state or STATE) or safety.DEFAULT
+def tick_choices(state: Path | None = None) -> dict:
+    """The tick settings and Auto-submit in use (apply.tick_settings): {tick: {category: on}, auto_submit: on}."""
+    import yaml
+
+    from apply import profile
+
+    defaults = yaml.safe_load(profile.POLICIES.read_text(encoding="utf-8")) or {}
+    chosen = tick_settings.resolve(defaults, {} if build.STUDENT else _own_policies(), state or STATE)
+    return {"tick": chosen[tick_settings.TICK], "auto_submit": chosen.get(tick_settings.AUTO_SUBMIT) is True}
 
 
-def set_safety_level(level: str, state: Path | None = None) -> str:
-    """Keep `level` where it is read: the window's app.json, and in a Developer checkout its policies.yaml too
-    (round trip, its comments kept), whose own key would win over the window's."""
-    if level not in safety.LEVELS:
-        raise ValueError(f"no Safety level {level!r}: {', '.join(safety.LEVELS)}")
-    if not build.STUDENT:  # first, so a policies.yaml that can't take it leaves app.json as it was
-        import io
+def set_tick(name: str, on: bool, state: Path | None = None) -> dict:
+    """Keep one category's switch (apply.tick_settings) where policies are read, and return the tick settings in use."""
+    if name not in tick_settings.NAMES:
+        raise ValueError(f"no tick setting {name!r}: {', '.join(tick_settings.NAMES)}")
+    _choose(lambda kept: kept.update({tick_settings.TICK: {**(kept.get(tick_settings.TICK) or {}), name: bool(on)}}),
+            state)
+    return tick_choices(state)[tick_settings.TICK]
 
-        from apply import profile
 
-        y = profile._yaml()
+def set_auto_submit(on: bool, state: Path | None = None) -> bool:
+    """Keep Auto-submit's switch (apply.auto_submit) where policies are read, and return it as it is now in use."""
+    _choose(lambda kept: kept.update({tick_settings.AUTO_SUBMIT: bool(on)}), state)
+    return tick_choices(state)[tick_settings.AUTO_SUBMIT]
+
+
+def _choose(change: Callable[[dict], None], state: Path | None) -> None:
+    """Make `change` where policies are read: the Student build's app.json, or a Developer checkout's policies.yaml
+    (round trip, its comments kept), whose own keys win over app.json's."""
+    if build.STUDENT:
+        _keep(state or STATE, change)
+        return
+    import io
+
+    from apply import profile
+
+    y = profile._yaml()
+    with _writing:  # two quick switch changes: each reads what the other wrote, and neither loses its .new file
         try:
             kept = (y.load(profile.OVERRIDE.read_text(encoding="utf-8")) if profile.OVERRIDE.is_file() else None) or {}
         except Exception as e:  # ruamel's errors share no base class
             raise ValueError(f"{profile.OVERRIDE} isn't YAML Apply can read: {e}") from e
-        if not isinstance(kept, dict):
-            raise ValueError(f"{profile.OVERRIDE} isn't a mapping of policies")
-        kept[safety.KEY] = level
+        if not isinstance(kept, dict):  # a ValueError, as every refusal the window's Settings shows (app_window.Bridge)
+            raise ValueError(f"{profile.OVERRIDE} isn't a mapping of policies")  # noqa: TRY004
+        change(kept)
         out = io.StringIO()
         y.dump(kept, out)
         profile.OVERRIDE.parent.mkdir(parents=True, exist_ok=True)
         written = profile.OVERRIDE.with_name(profile.OVERRIDE.name + ".new")
         written.write_text(out.getvalue(), encoding="utf-8")
         written.replace(profile.OVERRIDE)  # whole or not at all: a Worker never reads half a file
-    _keep(state or STATE, **{safety.KEY: level})
-    return level
 
 
 def _own_policies() -> dict:

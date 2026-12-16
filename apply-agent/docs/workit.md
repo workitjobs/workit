@@ -408,7 +408,10 @@ the app fills as the extension does. The policies lie over the app's own,
 and an empty one never wipes Apply's (`high_stakes_job_systems: [ashby]`
 stays). "How did you hear about us?" stays Apply's, "Company careers
 page": WorkIt's answer, "WorkIt", is the extension's alone (decided
-2026-11-26). The `cover_letter` policy is WorkIt's, and it always wins
+2026-11-26). So do the tick settings and Auto-submit (`tick`,
+`auto_submit`, KAN-1037): the window's Settings keep the student's
+switches in `app.json`, and WorkIt's `tick`, the extension's defaults,
+would undo each one at every Start. The `cover_letter` policy is WorkIt's, and it always wins
 over Apply's default (`only_when_required`, off too): the student's Optional Cover Letters switch in WorkIt's Settings
 sends `always` when on and `only_when_required` when off, the default
 (KAN-1075), since one optional letter used most of a day's Usage cap

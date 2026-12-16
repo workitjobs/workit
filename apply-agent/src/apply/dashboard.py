@@ -190,7 +190,7 @@ IDLE = "Waiting for the next job"
 TO_CHECK = ("Not filled", "Pre-submit check failed", "Pre-submit review", "Verify: ", "Yours to tick", "Attested from sources")
 OPTIONAL_ASK = "Answer an optional question, or skip it"  # what no source holds, on a form that goes on without it
 TICK_YOURS = "Tick or sign what is yours before it's sent"  # an attestation Apply left for Lisul, his alone
-ATTESTED_CHECK = "Check what Apply attested from your facts before it's sent"  # attest_from_sources (KAN-761)
+ATTESTED_CHECK = "Check what Apply attested from your facts before it's sent"  # facts' boxes: listed, no hold (KAN-1037)
 # Each part of a Hold's reason in plain words.
 HOLD_WORDS = [
     (re.compile(r"^Target company: (.+)$"), r"\1 is on your check-first list"),

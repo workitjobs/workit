@@ -45,7 +45,7 @@ def test_each_step_comes_in_order_and_what_is_done_stays_done(tmp_path):
     run = mac.first_run(state)
     assert run.step() == CHROME
     mac.chrome = CHROME_BINARY
-    assert run.step() == SCREEN  # the Safety level is Settings' alone
+    assert run.step() == SCREEN  # the tick settings are Settings' alone
     run.skip_screen()
     assert run.step() == SEED and mac.asked == 0
     mac.problem = None
@@ -69,14 +69,15 @@ def test_allow_asks_macos_once_and_a_granted_or_other_os_skips_the_step(tmp_path
         assert other.step() == SEED
 
 
-# Fault: a full disk, or a crash, as the Worker count is kept empties app.json, and a Careful student is on Balanced.
-def test_a_change_that_cant_be_written_leaves_the_safety_level_as_it_was(tmp_path, monkeypatch):
+# Fault: a full disk, or a crash, as the Worker count is kept empties app.json, and a switch the student turned off is
+# back on.
+def test_a_change_that_cant_be_written_leaves_the_tick_settings_as_they_were(tmp_path, monkeypatch):
     monkeypatch.setattr(build, "STUDENT", True)
     state = tmp_path / "app.json"
-    first_run.set_safety_level("careful", state)
+    first_run.set_tick("privacy", False, state)
     first_run.set_workers(3, state)
     first_run.set_workers(None, state)
-    assert json.loads(state.read_text()) == {"safety_level": "careful"}  # Automatic keeps no count
+    assert json.loads(state.read_text()) == {"tick": {"privacy": False}}  # Automatic keeps no count
 
     def full(path, *args, **kwargs):  # what write_text does on a full disk: it empties the file, then fails
         path.open("w").close()
@@ -85,32 +86,60 @@ def test_a_change_that_cant_be_written_leaves_the_safety_level_as_it_was(tmp_pat
     monkeypatch.setattr(Path, "write_text", full)
     with pytest.raises(OSError, match="No space left"):
         first_run.set_workers(2, state)
-    assert first_run.safety_level(state) == "careful"
+    assert first_run.tick_choices(state)["tick"]["privacy"] is False
 
 
-# Fault: Settings' Safety level kept where it isn't read, or read before one is chosen as another than balanced.
-def test_the_safety_level_is_balanced_until_settings_changes_it_and_kept_where_it_is_read(tmp_path, monkeypatch):
+# Fault: Settings' switches kept where they aren't read, one switch's change losing another's, or a switch read
+# before one is chosen as another than its default.
+def test_the_tick_settings_keep_their_defaults_until_settings_changes_them_where_they_are_read(tmp_path, monkeypatch):
     state = tmp_path / "app.json"
-    assert first_run.safety_level(state) == "balanced" and not state.exists()
+    assert first_run.tick_choices(state) == {"tick": profile.load_policies()["tick"], "auto_submit": False}
     profile.OVERRIDE.write_text("# mine\nlive_runs: true\n")
-    first_run.set_safety_level("full_auto", state)
-    assert json.loads(state.read_text())["safety_level"] == "full_auto"
-    assert profile.OVERRIDE.read_text() == "# mine\nlive_runs: true\nsafety_level: full_auto\n"  # comments kept
-    assert profile.load_policies()["sign_self_id"] is True
+    assert first_run.set_tick("marketing", True, state)["marketing"] is True
+    assert first_run.set_tick("checks", True, state)["marketing"] is True
+    assert first_run.set_auto_submit(True, state) is True
+    assert profile.OVERRIDE.read_text().startswith("# mine\nlive_runs: true\n")  # comments kept
+    rules = profile.load_policies()
+    assert (rules["tick"]["marketing"], rules["tick"]["checks"], rules["auto_submit"]) == (True, True, True)
+    assert not state.exists()  # a Developer checkout's are its policies.yaml's
     with pytest.raises(ValueError):
-        first_run.set_safety_level("reckless", state)
+        first_run.set_tick("everything", True, state)
     mine = profile.OVERRIDE.read_text()
-    profile.OVERRIDE.write_text("- not a mapping\n")  # never overwritten, nor app.json moved off its level
+    profile.OVERRIDE.write_text("- not a mapping\n")  # never overwritten
     with pytest.raises(ValueError):
-        first_run.set_safety_level("careful", state)
-    assert json.loads(state.read_text())["safety_level"] == "full_auto"
+        first_run.set_tick("marketing", False, state)
+    assert profile.OVERRIDE.read_text() == "- not a mapping\n"
     profile.OVERRIDE.write_text(mine)
-    other = tmp_path / "other.json"  # a policies.yaml names one
-    assert first_run.safety_level(other) == "full_auto"
     monkeypatch.setattr(build, "STUDENT", True)  # the Student build reads no policies.yaml: kept in app.json
-    assert first_run.safety_level(other) == "balanced"
-    first_run.set_safety_level("careful", other)
-    assert first_run.safety_level(other) == "careful" and "careful" not in profile.OVERRIDE.read_text()
+    assert first_run.tick_choices(state) == {"tick": profile.load_policies()["tick"], "auto_submit": False}
+    first_run.set_tick("texts", False, state)
+    assert first_run.tick_choices(state)["tick"]["texts"] is False and "texts" not in profile.OVERRIDE.read_text()
+
+
+def test_two_quick_switch_changes_in_a_checkout_both_stay(tmp_path, monkeypatch):
+    """Fault: a Developer checkout's policies.yaml changed with no lock: the second change reads the file before the
+    first writes it, so the first is lost (or its replace finds no .new file, and the window undoes a kept switch).
+    The first change waits for the second to start, up to its timeout, which a lock makes it reach."""
+    monkeypatch.setattr(build, "STUDENT", False)
+    monkeypatch.setattr(profile, "OVERRIDE", tmp_path / "policies.yaml")
+    first_in, second_in = threading.Event(), threading.Event()
+
+    def first(kept):
+        first_in.set()
+        second_in.wait(0.5)
+        kept.setdefault("tick", {})["privacy"] = False
+
+    def second(kept):
+        second_in.set()
+        kept.setdefault("tick", {})["checks"] = True
+
+    one = threading.Thread(target=first_run._choose, args=(first, None))
+    one.start()
+    first_in.wait(5)
+    first_run._choose(second, None)
+    one.join()
+    kept = profile.load_policies()["tick"]
+    assert (kept["privacy"], kept["checks"]) == (False, True)
 
 
 def test_the_seed_runs_in_its_own_thread_and_try_again_answers_it(tmp_path):

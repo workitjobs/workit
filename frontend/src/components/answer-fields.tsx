@@ -269,6 +269,7 @@ export function ScreenerCard({
                   <p className={cn("text-ink-meta mt-0.5", lg ? "text-body" : "text-note")}>
                     {s.question}
                   </p>
+                  {s.note && <p className="text-note text-ink-meta mt-1 max-w-prose">{s.note}</p>}
                 </div>
                 <YesNoChips
                   size={size}

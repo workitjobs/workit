@@ -275,7 +275,7 @@ class WorkdayFiller:
         self._back_to_changed(page, questions, answers)
         refilled: set[str] = set()  # the steps Workday refused once, filled again
         crashed: set[str] = set()  # the steps whose Save and Continue showed Workday's error page once
-        attests = {name for name in fill_engine.attestations(questions) if name not in answers}  # Lisul's to tick
+        attests = {name for name in fill_engine.attestations(questions, self._accounts.company) if name not in answers}  # Lisul's to tick
         # The last step is Review, or whichever step's footer button sends (a tenant may name it
         # otherwise): filling stops there, and only submit() clicks that button.
         while not (shown := self._shown(page))["review"] and not (shown["sends"] and not shown["questions"]):
@@ -413,7 +413,7 @@ class WorkdayFiller:
         shown = self._shown(page)
         values = self._values(page, shown)
         at_pause = self.paused if self.paused is not None and self._paused_step == shown["step"] else None
-        attests = fill_engine.attestations(shown["questions"]) if at_pause is None else set()
+        attests = fill_engine.attestations(shown["questions"], self._accounts.company) if at_pause is None else set()
         kept = {name: value for name, value in values.items() if value not in (None, "", [])
                 and (value != at_pause.get(name) if at_pause is not None else name not in attests)}
         self._his = (shown["step"], set(kept))

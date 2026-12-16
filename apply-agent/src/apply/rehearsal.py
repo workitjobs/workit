@@ -70,6 +70,7 @@ from apply import (
     stuck,
     submit_guard,
     tailored,
+    tick_settings,
     trace,
     upload_origin,
     usage,
@@ -1392,8 +1393,7 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
             try:
                 from apply.rescue import Rescue
 
-                rescue = Rescue(adapters.claude, sms_opt_in=profile.policy("sms_opt_in") is True,
-                                marketing_opt_in=profile.policy("marketing_opt_in") is True)
+                rescue = Rescue(adapters.claude, **tick_settings.opt_ins(profile))
                 blank = RuntimeError("left blank: the applicant answered it in the Apply window after the form was filled")
                 # Not on the step showing: it may be on an earlier one, which a form in steps saved without it (KAN-686).
                 filled = rescue.field(page, question, answer, blank) or rescue.field(page, question, answer, blank, elsewhere=held)
@@ -1643,10 +1643,8 @@ class _Ask:
             replied(n, item["id"], state="failed", reply="The form is gone.")
             return
         replied(n, item["id"], state="working")
-        policy = self._profile.policy
         if self._guard is None or self._guard[0] != id(page):
-            self._guard = (id(page), DriveGuard(page, sms_opt_in=policy("sms_opt_in") is True,
-                                                marketing_opt_in=policy("marketing_opt_in") is True))
+            self._guard = (id(page), DriveGuard(page, **tick_settings.opt_ins(self._profile)))
         message = str(item["message"])
         # Ask Claude is a Developer checkout's (apply.build): never on the Student path.
         from apply import ask
@@ -1931,7 +1929,7 @@ class _Auto:
 
     def __init__(self, done: Rehearsed, adapters: Adapters, profile: ApplicantProfile, n: int, tracker: Tracker):
         self._board, self._n, self._at = adapters.board, n, 0.0
-        if build.STUDENT or not auto_submit.on(profile) or done.outcome != READY:
+        if not auto_submit.on(profile) or done.outcome != READY:
             return
         why = auto_submit.why_not(done, READY, profile, tracker, adapters.clock.now().date())
         if why:

@@ -19,7 +19,7 @@ import { LiveForm } from "./live.tsx";
 import { AutoApply, Queue } from "./progress.tsx";
 import { Report } from "./report.tsx";
 import { topOnSwitch } from "./scroll.ts";
-import { Mode, Settings, useSettings } from "./settings.tsx";
+import { Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
 import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
@@ -257,12 +257,7 @@ export function App({ bridge }: { bridge: Bridge }) {
               pathname={site ? sitePath : PATH[page]}
               linkAs={WindowLink}
               brand={<RailMark href="/home" LinkAs={WindowLink} className="[html[data-lights]_&]:hidden" />}
-              foot={
-                <>
-                  <Mode app={app} settings={settings} />
-                  <UsageMeter usage={usage} run={state?.run} />
-                </>
-              }
+              foot={<UsageMeter usage={usage} run={state?.run} />}
             />
           </div>
           <div className={SHELL_COLUMN}>
@@ -385,7 +380,7 @@ function Paused({ usage, run }: { usage: Usage | null; run?: Run }) {
 }
 
 // Usage, today's AI, at the rail's foot (2026-12-02, the user's picks, and its name, "Usage": a ring round Auto Apply's bolt, since Auto Apply is what
-// spends it, then the rail's foot, where there is room, with Mode above it). The ring fills as the day's AI is used,
+// spends it, then the rail's foot, where there is room). The ring fills as the day's AI is used,
 // amber from 80%; never a number on the rail, which read as a quota. A press opens the bell's own popover
 // (shared-ui/popover.tsx) beside the rail: what is left in words, when it starts again, and what the limit means.
 const RING = 2 * Math.PI * 12; // the ring's length: r 12 in a 28px box

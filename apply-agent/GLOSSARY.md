@@ -61,7 +61,7 @@ The student's approval of a Hold in the Apply window, after which Apply itself s
 _Avoid_: one-click apply, confirm, send
 
 **Auto-submit**:
-Apply submitting a filled Application with no approval, after a countdown the student can cancel. Only an Application that passed the Pre-submit check with no flags, no Essay and no reason to Hold is eligible; it is an opt-in policy, in a Developer checkout first.
+Apply submitting a filled Application with no approval, after a countdown the student can cancel. Only an Application that passed the Pre-submit check with no flags, no Essay and no reason to Hold is eligible. It is a switch in the window's Settings, off until the student turns it on, in the Student build too (KAN-1037).
 _Avoid_: autopilot, full auto, blind submit
 
 **Best model**:
@@ -184,9 +184,9 @@ _Avoid_: session, browser, Chrome profile
 The extension through which a plain Worker reads and fills a form. It lives only in Apply's Worker profiles, never in the applicant's own Chrome.
 _Avoid_: helper extension, plugin, "the extension" (that is WorkIt's)
 
-**Safety level**:
-The one setting "How careful should Auto Apply be?", changed in the window's Settings or as `safety_level` in policies.yaml. It is balanced until the applicant changes it. Careful leaves every attestation and acknowledgment to the applicant. Balanced ticks arbitration and privacy acknowledgments, and answers opinion questions from the closest backed facts. Full_auto also ticks every other agreement, signs, and lifts the High-stakes essay and Calibration run holds; a Developer checkout then auto-submits ready forms. It sets those policies' defaults (`apply.safety`); a key set in policies.yaml wins. No level touches the hard guards: bot checks and captchas, invented facts or essays naming the tools that wrote them, take-home tests, and the company and daily caps.
-_Avoid_: autonomy level, mode, risk setting
+**Tick settings**:
+Eight switches in the window's Settings, one for each kind of box: privacy, truth, policies, texts, job alerts, marketing, checks and signatures. A box is ticked only when the student allows every kind it asks. An opt-in that is off is answered No. Marketing and checks are off until the student turns them on; the others are on. A Developer checkout can set them as `tick` in policies.yaml (`apply.tick_settings`). No switch ticks a legal waiver or a confidentiality agreement, and a required box that only states the profile's facts is ticked and listed. They replaced the Safety level (KAN-1037, 2026-12-15). A Careful level kept from before turns every switch off; a switch turned on since still counts.
+_Avoid_: safety level, mode, consent policy
 
 **Seed**:
 The Worker profile that gets the Worker extension once, by the applicant's own clicks. Each new plain Worker's profile starts as a copy of it.

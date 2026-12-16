@@ -335,7 +335,6 @@ jobs:
             tests/test_rescue_elsewhere.py \
             tests/test_resume_check.py \
             tests/test_restart.py \
-            tests/test_safety.py \
             tests/test_sameness.py \
             tests/test_schedule.py \
             tests/test_send_click.py \
@@ -347,6 +346,7 @@ jobs:
             tests/test_tailored_resume.py \
             tests/test_temp_state.py \
             tests/test_third_party_notices.py \
+            tests/test_tick_settings.py \
             tests/test_strip_js_comments.py \
             tests/test_todo_scan.py \
             tests/test_todos.py \
