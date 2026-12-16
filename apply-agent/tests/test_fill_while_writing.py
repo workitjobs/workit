@@ -219,3 +219,53 @@ def test_essays_written_beside_a_fill_that_fails_are_kept_for_the_next_attempt(m
                         FakeClaude(essays={PROJECT: MICROMOUSE}), rehearse=True)
 
     assert kept == [MICROMOUSE]
+
+
+class TwoSteps(ResearchForm):
+    """A form in two steps, as Workday's (`by_step`): its Question set is the first step's, and the second (the essay
+    and the questions after it) asks its own once reached (MoreQuestions). Each step asks stuck.written with its
+    fields once it filled the rest, before its Next. `nexts`: each Next, with the labels its step held then;
+    `rest_filled` is set once the second step's other fields are."""
+
+    by_step = True
+
+    def __init__(self, company: str):
+        super().__init__(company)
+        at = next(i for i, q in enumerate(self.questions) if q.label.startswith(PROJECT))
+        self.steps = [self.questions[:at], self.questions[at:]]
+        self.nexts: list[list[str]] = []
+        self.rest_filled = threading.Event()
+
+    def question_set(self, url, site):
+        return self.steps[0]
+
+    def fill(self, page, questions, answers):
+        known, labels = {q.name for q in questions}, {q.name: q.label for q in self.questions}
+        page.filled = {}
+        for n, step in enumerate(self.steps):
+            if new := [q for q in step if q.name not in known]:
+                raise MoreQuestions(new)
+            names = [q.name for q in step]
+            page.filled |= {name: answers[name] for name in names if name in answers}
+            if n == 1:
+                self.rest_filled.set()
+            if (written := stuck.written(names)) is not None:
+                answers = written
+                page.filled |= {name: answers[name] for name in names if name in answers}
+            self.nexts.append([labels[name] for name in names if name in page.filled])
+        return {name: value.name if isinstance(value, Path) else value for name, value in page.filled.items()}
+
+
+def test_a_form_in_steps_fills_the_rest_of_a_step_while_workit_writes_its_essay_then_leaves_it_with_it():
+    """Fault: a step's essays are written before the step fills, as a run's are (the step's plan not beside the
+    fill), so the form waits on them; or the step is left before they come, so it is saved without them and the form
+    filled again for them."""
+    form = TwoSteps("Northwood Space")
+    claude = WritesWhen(form.rest_filled)  # the essay comes only once the rest of its step is filled
+
+    result = worker.apply_to(POSTING, form, Browser(), ApplicantProfile.load(PROFILE), claude, rehearse=True)
+
+    assert claude.waited is True
+    # Step 1 left as the fill reached step 2, then after step 2's plan; step 2 left once, with its essay.
+    assert [essay_in(labels) for labels in form.nexts] == [False, False, True]
+    assert result.status == "held" and "Pre-submit check failed" not in result.reason, result.reason

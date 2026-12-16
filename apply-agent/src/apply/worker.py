@@ -10,7 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -414,8 +414,20 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
             return stop
         form_url = getattr(filler, "form_url", lambda url: url)(posting.url)  # where its form is, if not the posting
         # A rehearsal's essays are written while the rest of its form fills, on a Filler that can fill more into a form
-        # it filled (KAN-1055); on any other, before the fill, as a run's are.
-        beside = rehearse and hasattr(filler, "fill_more")
+        # it filled, or that takes them on their own step before it leaves it (KAN-1055); on any other, before the
+        # fill, as a run's are.
+        beside = rehearse and (hasattr(filler, "fill_more") or getattr(filler, "by_step", False))
+
+        def take(names) -> dict | None:
+            """The step that shows the fields `names` waits here, before its Filler leaves it, for what WorkIt writes
+            beside the fill for them (stuck.written): the form's answers with it; None when it writes none of them."""
+            if not planned.writes(names):
+                return None
+            stuck.doing(f"Writing answers for {_where(filler)}")  # the window's "Writing answers"
+            if stop := planned.written_now():
+                raise _Ended(stop)
+            stuck.doing(f"Filling {_where(filler)}")
+            return dict(planned.answers)
         replanned, self_fixed = False, 0  # a fill again after a readback mismatch, once; after the review's fixes, twice
         attempts = 2 + SELF_FIXES  # the first fill, the replan's and each self-fix's
         for attempt in range(attempts):
@@ -434,23 +446,29 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                             stuck.doing(f"Filling {_where(filler)}")
                             if draft is not None:  # a reopened form: what it held, and the site's saved draft (KAN-720)
                                 planned.keep(_held(draft, planned.questions) | _saved_draft(filler, page))
-                            readback = filler.fill(page, planned.questions, planned.answers)
+                            with stuck.by_step(take):
+                                readback = filler.fill(page, planned.questions, planned.answers)
                             if planned.writing:  # filled, but for the answers WorkIt writes beside it (KAN-1055)
                                 filled_now = dict(planned.answers)
                                 stuck.doing(f"Writing answers for {_where(filler)}")  # the window's "Writing answers"
                                 if stop := planned.written_now():
                                     return stop
-                                stuck.doing(f"Filling WorkIt's answers into {_where(filler)}")
-                                more = {name: answer for name, answer in planned.answers.items()
-                                        if name not in filled_now or filled_now[name] != answer}
-                                # Pass 1's fields read again too: the page could change while WorkIt wrote.
-                                readback = filler.fill_more(page, planned.questions, more,
-                                                            [name for name in readback if name in planned.answers])
+                                # A form in steps took each step's answers on that step (`take`): any left here are
+                                # for questions no step it passed showed, so they have no field to go to.
+                                if hasattr(filler, "fill_more"):
+                                    stuck.doing(f"Filling WorkIt's answers into {_where(filler)}")
+                                    more = {name: answer for name, answer in planned.answers.items()
+                                            if name not in filled_now or filled_now[name] != answer}
+                                    # Pass 1's fields read again too: the page could change while WorkIt wrote.
+                                    readback = filler.fill_more(page, planned.questions, more,
+                                                                [name for name in readback if name in planned.answers])
                         break
                     except stuck.Stopped:  # Resume, while Apply waited inside the fill
                         go_on(page)
+                    except _Ended as ended:  # while a step waited on what WorkIt wrote for it
+                        return ended.result
                     except MoreQuestions as more:  # the form's next step asks these
-                        if stop := _plan(planned, more.questions, filler, page, go_on):
+                        if stop := _plan(planned, more.questions, filler, page, go_on, beside):
                             return stop
                     except FillError as error:
                         # A rehearsal goes on without the field and says so; a run stops.
@@ -716,6 +734,15 @@ def _flagged(q: Question, problems: Sequence[str]) -> list[str]:
     return reasons
 
 
+class _Ended(BaseException):
+    """The Application ends while a step of its form waits on what WorkIt wrote for it (`_apply`'s `take`): `result`
+    says how. Not an Exception, as stuck.LetGo, so no step of the Filler takes it for a failure and goes on."""
+
+    def __init__(self, result: Result):
+        super().__init__(result.reason)
+        self.result = result
+
+
 @dataclass
 class _Writing:
     """A step's essays (`new`) and short questions (`to_draft`) WorkIt writes beside the fill (KAN-1055), with what
@@ -941,6 +968,11 @@ class _Planned:
     def writing(self) -> bool:
         """Whether WorkIt writes this step's essays and short questions beside the fill now (`add(later=True)`)."""
         return self._writing is not None
+
+    def writes(self, names: Collection[str]) -> bool:
+        """Whether WorkIt writes any of the questions `names` beside the fill now."""
+        writing = self._writing
+        return writing is not None and any(q.name in names for q in writing.new + writing.to_draft)
 
     def written_now(self) -> Result | None:
         """Wait for the essays and short questions WorkIt writes beside the fill (`add(later=True)`), and plan the form

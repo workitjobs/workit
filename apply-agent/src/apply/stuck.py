@@ -28,7 +28,8 @@ while its other fields fill) sees the same watch, trace and counts: a Stop
 reaches it, and what it does and spends is the form's. Each context keeps its
 own stoppable depth and model call (`asking`): a helper's wait is never one
 that Resume stops, and Write It Myself hangs up only the call that carries
-the student's questions.
+the student's questions. A form in steps asks `written` before it leaves
+each step, so the step waits there for what the helper writes for it.
 """
 
 import contextvars
@@ -113,6 +114,8 @@ _WATCH: contextvars.ContextVar["_Watch | None"] = contextvars.ContextVar("watch"
 _STOPPABLE = contextvars.ContextVar("stoppable", default=0)  # how deep in steps of the fill that can stop a wait
 _ASKING: contextvars.ContextVar[frozenset[str]] = contextvars.ContextVar("asking", default=frozenset())  # its call's
 _DROPPED: contextvars.ContextVar["threading.Event | None"] = contextvars.ContextVar("dropped", default=None)  # beside's
+_STEP: contextvars.ContextVar["Callable[[Collection[str]], dict | None] | None"] = contextvars.ContextVar(
+    "step", default=None)  # while `by_step`, on the form's thread
 
 
 def _watch() -> "_Watch | None":
@@ -418,6 +421,26 @@ def beside(work: Callable[[], Any]) -> Pending:
 
     threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True, name="beside").start()
     return pending
+
+
+@contextmanager
+def by_step(take: Callable[[Collection[str]], "dict | None"]) -> Iterator[None]:
+    """A form in steps fills in here (KAN-1055). `take(names)`: the form's answers once WorkIt wrote those of the
+    fields `names` that it writes beside the fill (`beside`), waited for; None when it writes none of them. The
+    Filler asks it through `written`, on each step, before it leaves the step."""
+    token = _STEP.set(take)
+    try:
+        yield
+    finally:
+        _STEP.reset(token)
+
+
+def written(names: Collection[str]) -> "dict | None":
+    """For a form in steps, before it leaves the step that shows the fields `names`: the form's answers,
+    with what WorkIt wrote for those fields beside the fill, waited for here, so the step is saved with them (KAN-1055).
+    None when WorkIt writes none of them, or outside `by_step`: the step goes on as it is."""
+    take = _STEP.get()
+    return take(names) if take else None
 
 
 class Waits:

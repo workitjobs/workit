@@ -44,6 +44,9 @@ class Filler(Protocol):
     # fill's (`before`) show now (fill_engine.fill_more), read as `fill` reads them: so not Ashby, whose `fill` reads
     # its saved form (an answer Ashby didn't save reads blank) while the engine's `readback` reads only the page. A rehearsal's essays are then written while the rest of the
     # form fills, and filled once they come (KAN-1055); without it, they're written first.
+    # Optional: by_step = True, a form in steps that asks stuck.written(names) with each step's fields once it filled
+    # the rest of the step, before it leaves it, and fills what that gives: a rehearsal's essays are then written while
+    # the rest of their step fills (KAN-1055).
     # Optional: unasked(page, questions) -> list[str], the labels of the required
     # fields on the filled form that `questions` lacks; the Pre-submit check fails on any.
     # Optional: picked(answers, readback) -> dict[str, tuple[str, ...]], by Question name, the option

@@ -332,9 +332,24 @@ does, so Ashby has none either: its `fill` reads Ashby's saved form (an
 answer Ashby didn't save reads blank, and its submit sends only what it
 saved), but the engine's `readback` reads only the page, so a failed
 save would pass the check. An engine `readback` that reads the saved
-form would bring Ashby back. A run, and a Filler without `fill_more`
-(Workable and Ashby too), still write first and fill once. Stepped forms (Workday, the generic Filler) are not built
-yet: each step there must wait for its own answers before Next.
+form would bring Ashby back.
+
+**A form in steps waits on each step** (a Filler with `by_step`;
+none has it yet). Each step's new questions (MoreQuestions) are planned beside
+the fill too, as the first step's are. The Filler fills the rest of the
+step, then asks `stuck.written` with the step's fields before its
+Next: the worker (`_apply`'s `take`, through `stuck.by_step`) waits
+there for the helper ("Writing answers for '<step>'") only when it
+writes one of those fields, and gives back the form's answers with them.
+The Filler fills only the new ones, then reads the step back. The wait
+is before the step's Next: a step saved without its essay would need
+the fill to go back to it. The time saved is the fill of each step's
+other fields. Answers still being written when the fill ends are for
+questions no step showed: they are planned, with no field to fill.
+A run, and a Filler with neither `fill_more` nor `by_step` (Workable,
+Ashby, Workday, Amazon, Eightfold, the generic Filler), still write first and
+fill once. The generic Filler's Next is a click path: `by_step` there
+needs the adversarial review (KAN-666).
 
 - Resume during the wait leaves those questions to Lisul, as Resume
   during the writing always did.
@@ -352,8 +367,10 @@ on its call leaves the form's own wait alone; a drop and Resume each hang
 up its call; a dropped helper shows nothing on its tile.
 `tests/test_fill_while_writing.py` (in CI): pass 1 before the
 essays, pass 2 with them alone, a field changed during the wait,
-Resume during the wait, a second plan, and the drop on a Handoff and on
-a crash. `test_greenhouse_filler.py` (Chromium): `fill_more` reads a
+Resume during the wait, a second plan, the drop on a Handoff and on
+a crash, and a form in steps that fills the rest of a step while its
+essay is written and leaves the step once, with it.
+`test_greenhouse_filler.py` (Chromium): `fill_more` reads a
 field changed after pass 1 on a saved Greenhouse form.
 `tests/test_trace.py`: listeners attached before the
 Application is traced still write (on Chromium, not in CI).
