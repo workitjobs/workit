@@ -421,3 +421,87 @@ async def test_description_refresh_invalidates_only_changed_caches(
             assert cached.keywords_hash == "cached-hash"
         else:
             assert tuple(cached) == (None, None, None)
+
+
+async def test_a_json_null_posting_is_no_posting_to_any_reader(database):
+    """KAN-1066: the first real worker cycle (2026-12-15) stored the JSON value
+    null for each listed posting not kept, which `posting IS NOT NULL` let
+    through. Phase 2's republish read one as a posting and crashed, and phase
+    1's next batch would have too. Every reader asks `rows.KEPT` instead, so
+    the nulls already stored read as no posting."""
+    async with get_engine().connect() as conn:
+        board = await _seed_schedule(conn)
+        await _store(conn, board, _intern())
+        await _seed_posting(conn, URL_B)
+        await conn.execute(
+            text(
+                "INSERT INTO job_sources (schedule_id, apply_url, external_id, posting)"
+                " VALUES (:sid, :url, 'b', 'null'::jsonb)"
+            ),
+            {"sid": board, "url": URL_B},
+        )
+        await conn.commit()
+
+        stored = await rows.stored_postings(conn, [board])
+        assert [job.apply_url for job in stored.values()] == [URL_A]
+        due = (
+            await conn.execute(
+                descriptions._STALE_QUERY,
+                {"version": providers.PAGE_VERSION, "cap": 5, "workday_cap": 5, "max_attempts": 3},
+            )
+        ).all()
+        assert [row.apply_url for row in due] == [URL_A]
+        await rows.republish(conn, [board])
+
+
+async def test_a_batch_of_pages_that_fails_leaves_the_others_written(database, monkeypatch):
+    """KAN-1066: phase 2 writes its pages a batch at a time, each in its own
+    transaction. A batch that fails is rolled back alone: its page stays due
+    (no stamp, no try used), the other batches stay written, and the run
+    fails (`page_batches_failed`). The first real cycle (2026-12-15) read
+    some 600 pages, wrote none before its first batch failed, and lost them
+    all."""
+    jobs = {
+        URL_A: _intern(),
+        URL_B: replace(_intern(), external_id="b", title="Data Science Intern", apply_url=URL_B),
+    }
+    async with get_engine().connect() as conn:
+        boards = {url: await _seed_schedule(conn) for url in jobs}
+        for url, job in jobs.items():
+            await _store(conn, boards[url], job)
+        await conn.commit()
+
+    page = Page(providers.PAGE_VERSION, "Fresh description", Facts())
+
+    def describe(row, robots):
+        return row, replace(rows.stored_job(row.posting, None), page=page), None
+
+    real_republish = rows.republish
+
+    async def republish(conn, schedule_ids, **kwargs):
+        if boards[URL_B] in schedule_ids:
+            raise RuntimeError("this board's rows could not be written")
+        return await real_republish(conn, schedule_ids, **kwargs)
+
+    monkeypatch.setattr(descriptions, "_describe_one", describe)
+    monkeypatch.setattr(descriptions, "DESCRIPTION_BATCH_SIZE", 1)
+    monkeypatch.setattr(rows, "republish", republish)
+    summary = {"descriptions_fetched": 0, "descriptions_failed": 0}
+    touched: list = []
+
+    async with get_engine().connect() as conn:
+        await descriptions.fetch_descriptions(conn, summary, robots=Mock(), touched=touched)
+        stamps = {
+            url: (version, attempts)
+            for url, version, attempts in await conn.execute(
+                text("SELECT apply_url, description_version, description_attempts FROM job_sources")
+            )
+        }
+        written = await conn.scalar(
+            text("SELECT id FROM job_postings WHERE apply_url = :url"), {"url": URL_A}
+        )
+
+    assert summary["page_batches_failed"] == 1
+    assert (summary["descriptions_fetched"], summary["descriptions_failed"]) == (1, 0)
+    assert stamps == {URL_A: (providers.PAGE_VERSION, 0), URL_B: (None, 0)}
+    assert touched == [written]
