@@ -134,6 +134,10 @@ reads: it does not click, type or submit.
   hold a new run of the same Application: `verify.check(dismissed=...)`
   keeps it in `verification.json` with `dismissed: true`. When every flag
   of a live run's Hold is dismissed, the Hold shows Approve.
+  A legal flag's hold on Submit (`Rehearsed.holding`) goes only with its
+  Dismiss or Send anyway: no code reads the flagged field again, so the
+  student's fix on the page or in the window leaves it. `HELD_FIRST`
+  says so: check the answer, then dismiss the note.
 - The Record keeps `verification.json` and a Verification section in its
   README.
 
