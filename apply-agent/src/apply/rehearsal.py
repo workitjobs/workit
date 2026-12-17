@@ -109,6 +109,7 @@ from apply.submit_guard import (
 from apply.tracker import Row
 from apply.verify import verifying
 from apply.worker import (
+    FormMemory,
     Result,
     apply_to,
     keep_sent,
@@ -488,8 +489,11 @@ def rehearse(
         with writing:
             used.add(site.worker)
         done = None
+        # What the AI wrote for this form, for each fill of it: Fill again, or the fill after its Chrome closed, in
+        # whichever Worker fills it then (worker.FormMemory, KAN-774). Gone with the form's thread.
+        memory = FormMemory()
         first = []  # the link's first summary went to `finished` (at its first pause, else at its end)
-        after = []  # how the hold of a pause ended, when Lisul didn't press Resume: AGAIN, or "" (closed)
+        after = []  # how the hold of a pause ended, when user didn't press Resume: AGAIN, or "" (closed)
         may_be_in = False  # a Submit was pressed on its page, and nothing showed that it didn't go in (sending)
 
         def submitted(page) -> None:  # Lisul sent the form from the held page
@@ -566,6 +570,36 @@ def rehearse(
         watching = {}  # the held page's Watch (apply.on_page), anew for each page held
         # What the held form shows on each press of a button on it, for what it sent (apply.sent_capture, W11).
         captured = sent_capture.Capture()
+        handed = {}  # what the held form showed as Apply handed it over, by field name: a change since is the student's
+        handed_document = [None]  # which document of the page that was: a blank in another one is no clear of theirs
+
+        def document_of(page) -> float | None:
+            """The page's document, by the time it began: a reload, or any new document, begins anew. None when it
+            can't be read."""
+            try:
+                return page.evaluate("() => performance.timeOrigin")
+            except Exception:
+                return None
+
+        def as_handed() -> None:
+            """Read the form as Apply hands it to the student, before they can touch it."""
+            handed.clear()
+            handed_document[0] = None
+            if (page := site.page) is not None:
+                captured.watch(page, list(done.questions))
+                handed.update(captured.read(page))
+                handed_document[0] = document_of(page)
+
+        def remember_typed() -> None:
+            """At Fill again and at Resume: what the student typed on the held form goes in its memory, for each
+            later fill to type as theirs (worker.FormMemory, KAN-774). The form as each press of theirs showed it,
+            and as it is."""
+            if done is None or (page := site.page) is None:
+                return
+            readback = done.saved.filled.readback if done.saved else {}
+            document = document_of(page)
+            memory.typed(list(done.questions), captured.values | captured.read(page), handed, readback,
+                         same_document=document is not None and document == handed_document[0])
         # What Claude changed on the page is never Lisul's answer (KAN-693): the Watch starts again from it.
         asker = _Ask(lambda: done, adapters, profile, n, out, acted=watching.clear)
 
@@ -728,6 +762,7 @@ def rehearse(
                 return True
             went = [True]
             gate.release()  # a paused form holds no Worker's turn while it waits on him
+            as_handed()
             try:
                 how = site.hold(release, done.posting.job_system, submitted, done.warning(), done.wrong(),
                                 answers, fill, resume=wants, sent=sent, challenged=challenged, refused=turned_down, redo=redo, tend=tend,
@@ -738,6 +773,7 @@ def rehearse(
                 unheld()
                 gate.acquire()
             if how == RESUME:
+                remember_typed()  # what they typed on the paused page: theirs on a later Fill again too
                 site.rearm()
                 return went[0]
             if not how:
@@ -793,7 +829,7 @@ def rehearse(
             used.add(site.worker)  # its turn taken: this run fills in this Worker
         fill_form = lambda gone_raises, history: _rehearse(
             url, site, adapters, profile, calibration.hold, accounts, n, held, "getting ready" if together else "",
-            pause=paused, force=force, draft=draft, reopened=history, gone_raises=gone_raises)
+            pause=paused, force=force, draft=draft, reopened=history, gone_raises=gone_raises, memory=memory)
         try:
             try:
                 try:
@@ -831,6 +867,7 @@ def rehearse(
 
                 def hold() -> str:
                     offered = not anyway and ruled_out()
+                    as_handed()
                     how = site.hold(release, done.posting.job_system, submitted, done.warning(),
                                     done.wrong(), answers, fill,
                                     _email_code(adapters, done.posting.job_system, told),
@@ -865,6 +902,7 @@ def rehearse(
                         break
                     adapters.board.resumed(n)  # a Resume pressed for the fill before: the new fill never takes it
                     getattr(adapters.board, "ask_again", lambda k: None)(n)
+                    remember_typed()
                     captured.clear()  # the new fill's form: what the last one showed is not what this one sends
                     adapters.board.update(n, resume=None)  # nor its offer: each pause offers its own
                     # Its place went while nothing of it waited on him (Fill it anyway with no page, an unconfirmed
@@ -873,7 +911,7 @@ def rehearse(
                         break
                     with gate:
                         done = _rehearse(url, site, adapters, profile, calibration.hold, accounts, n, pause=paused,
-                                         anyway=anyway, force=force, draft=draft)
+                                         anyway=anyway, force=force, draft=draft, memory=memory)
                     if not after:
                         out(done.line())
                     how = after.pop() if after else hold()
@@ -1110,7 +1148,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
               before_fill: Callable[[], None] = lambda: None, stage: str = "",
               pause: Callable[[Rehearsed, Callable[[object], str]], bool | str] = lambda stopped, blocked: False,
               anyway: str = "", force: bool = False, draft: dict | None = None, reopened: str = "",
-              gone_raises: bool = False) -> Rehearsed:
+              gone_raises: bool = False, memory: FormMemory | None = None) -> Rehearsed:
     """One fill of the link. A stop mid-form for Lisul goes to `pause` with its
     summary and why Resume can't go on (apply_to's `on_pause`): True, he
     pressed Resume, and the fill goes on on the same page. Each pause and
@@ -1118,7 +1156,8 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
     `anyway` is why an earlier fill ruled him out, when he pressed Fill it anyway:
     the form is filled all the same, and its note says why. `draft` is what a reopened form held (apply_to's),
     and `reopened` its first history line. With `gone_raises`, a Worker's Chrome gone mid-fill (WorkerGone) raises,
-    for the caller to start it again and fill anew, instead of ending the fill failed."""
+    for the caller to start it again and fill anew, instead of ending the fill failed. `memory` is what the AI wrote
+    for the form on its earlier fills (worker.FormMemory): typed again, not written again."""
     claude, board = adapters.claude, adapters.board
     if fill_engine.fresh():  # a merged engine fix since the last posting: planned with it, no restart (KAN-645)
         trace.event("engine reloaded")
@@ -1259,7 +1298,8 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
                                                        on_verify=lambda verification: board.update(
                                                            n, **verifying(verification)),
                                                        on_pause=on_pause, on_captcha=on_captcha,
-                                                       anyway=bool(anyway), fetched=fetched, draft=draft),
+                                                       anyway=bool(anyway), fetched=fetched, draft=draft,
+                                                       memory=memory),
                     signed_in=adapters.signed_in,
                 )
                 stuck.check()  # stopped as it ended: never shown, or told, as a form to submit
@@ -1304,9 +1344,8 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
                  where=result.where, history=list(history), blocked=bot_signals.BLOCKED in result.bot_signals,  # Open in my Chrome, on his press
                  planned=_planned(rehearsed.left_behind),
                  written=rehearsed.form.shown() if rehearsed.form else [],
-                 # What the student page's held card lists: each answer filled, and each the Pre-submit review changed.
-                 answers=list(result.listed),
-                 fixed=[{"question": q, "was": was, "now": now} for q, was, now in result.fixed])
+                 # What the student page's held card lists: each answer filled.
+                 answers=list(result.listed))
     _noted(url, site, adapters, posting, rehearsed.outcome, rehearsed)
     return rehearsed
 
@@ -1337,7 +1376,7 @@ def _save_record(rehearsed: Rehearsed, result: Result, filled: Filled, adapters:
         saved = Record(rehearsed.posting, result.status, _record_reason(rehearsed), filled, adapters.clock.now().date(),
                        result.essay, result.drafted, result.named_facts,
                        result.verification.as_json() if result.verification else None, rehearsed.history,
-                       usage=rehearsed.usage or None, briefs=result.briefs, fixed=result.fixed)
+                       usage=rehearsed.usage or None, briefs=result.briefs)
         rehearsed.record, rehearsed.saved = adapters.records.save(saved), saved
         for summary in shown:
             summary.record, summary.saved = rehearsed.record, saved
@@ -2030,6 +2069,14 @@ class _Kept:
     def worker(self) -> int:
         """The Worker whose profile this link's pages open in."""
         return self._worker
+
+    @property
+    def page(self):
+        """The form's page now, or None before one opens or once it closed."""
+        try:
+            return None if self._page is None or self._page.is_closed() else self._page
+        except Exception:
+            return None
 
     def move(self, worker: int) -> None:
         """This link's pages open in Worker `worker` from now on (its own Worker's Chrome went): its page closes."""

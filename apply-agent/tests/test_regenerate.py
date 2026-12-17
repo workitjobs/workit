@@ -129,7 +129,7 @@ def test_only_answers_the_ai_wrote_into_a_text_field_are_marked_and_can_be_regen
     reviewed, unreviewed = Question("mine", "Why this team?", "text"), Question("draft", "Why this city?", "text")
 
     class Planned:
-        posting, text, material = POSTING, "", None
+        posting, text, material, memory = POSTING, "", None, None
         pick = Question("pick", "Which team?", "select", True, ("A", "B"))
         questions = [WHY, CLUB, pick, FROM, reviewed, unreviewed]
         answers = {"why": EARLIER, "club": "The coding club", "pick": "A", "from": "May 2027",

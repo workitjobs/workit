@@ -151,15 +151,6 @@ def write(claude: Claude, posting: Posting, questions: list[Question], profile: 
     return answer(claude, posting, questions, [], profile, company, posting_text)[0]
 
 
-BANK_EDITS = 2  # times one answer() starts again on a Story bank edit, so an edit made each minute can't loop it
-
-
-def bank_stamp() -> int:
-    """The Story bank as it reads now (`data_folder.story_bank()`: WorkIt's in WorkIt Auto Apply, held in memory,
-    else the data folder's file), so an edit made while an answer runs shows in either."""
-    return hash(data_folder.story_bank())
-
-
 def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: list[Question], profile: ApplicantProfile,
            company: str = "", posting_text: str = "",
            redraft: dict[Question, tuple[str, ...]] | None = None,
@@ -167,31 +158,13 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
            planned: Mapping[Question, "Plan"] | None = None,
            redo: Mapping[Question, tuple[str, str]] | None = None,
            sections: Mapping[str, str] | None = None, mine: Sequence[str] = ()) -> tuple[list[Essay], list[Draft]]:
-    """`_answer`, from the Story bank as it is when it returns. Its plan, draft, claim check and
-    editor read the bank once, at the start, and take minutes: an edit Lisul saves meanwhile
-    would leave his removed facts in the answers. So when the bank changed while it ran, it
-    plans and writes again from the new bank, up to BANK_EDITS times (ENFOS, 2026-11-26: the
-    WorkIt facts moved out of the bank at 19:50:03, and the editor's passes at 19:50:24 and
-    19:50:55 still kept them, read at 19:48)."""
-    for tries in range(BANK_EDITS + 1):
-        stamp = bank_stamp()
-        result = _answer(claude, posting, essays, drafts, profile, company, posting_text, redraft, answered,
-                         planned, redo, sections, mine)
-        if bank_stamp() == stamp or tries == BANK_EDITS:
-            return result
-        planned = None  # its plans quote the old bank
-
-
-def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: list[Question], profile: ApplicantProfile,
-            company: str = "", posting_text: str = "",
-            redraft: dict[Question, tuple[str, ...]] | None = None,
-            answered: Mapping[Question, object] | None = None,
-            planned: Mapping[Question, "Plan"] | None = None,
-            redo: Mapping[Question, tuple[str, str]] | None = None,
-            sections: Mapping[str, str] | None = None, mine: Sequence[str] = ()) -> tuple[list[Essay], list[Draft]]:
     """One Claude call writing every essay in `essays` and drafting every
     one-off question in `drafts`, after one call planning the essays (plan),
-    unless `planned` gives their Plans already. `company` is the Application's <company>
+    unless `planned` gives their Plans already. The plan reads the whole Story
+    bank; the draft, the claim check and the editor read what it picked
+    (picked). Every call reads the Story bank as it is at the start: an edit saved meanwhile reaches the next form, never
+    this one (KAN-774: a whole second plan and write for an edit cost the
+    student's Usage cap more than the edit was worth). `company` is the Application's <company>
     block (apply.company.gather), if any; `posting_text` the Posting's own
     text (apply.description), which the call gets in its <posting> block.
     `answered` is the form's answers already planned, by Question: the
@@ -214,18 +187,18 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
     the gates it still fails after it, so its Application is held.
 
     Claude calls per form with essays: the default probe 0-1 Sonnet (only
-    for idea-driven types, and none when cached), the plan 1 Opus (+1 when
-    it fails its check), the draft 1 Opus, the claim check 1 Opus and the
-    editor 1-3 Opus: 4-7 calls. A form with no essays still costs one
+    for idea-driven types, and none when cached), the plan 1 Opus (never
+    again when it fails its check), the draft 1 Opus, the claim check 1 Opus
+    and the editor 1-2 Opus: 4-5 calls. A form with no essays still costs one
     Sonnet call."""
     if too_long := [q for q in drafts if len(q.options) > MAX_OPTIONS]:
         written, drafted = answer(claude, posting, essays, [q for q in drafts if q not in too_long], profile, company,
                                   posting_text, redraft, answered, planned, redo, sections)
         return written, drafted + [Draft(q, "", needs_applicant=True) for q in too_long]
     if lean(claude) and essays and drafts:  # a smaller model's request limit: the one-off questions go alone
-        written, _ = _answer(claude, posting, essays, [], profile, company, posting_text, redraft, answered, planned,
+        written, _ = answer(claude, posting, essays, [], profile, company, posting_text, redraft, answered, planned,
                              redo, sections, mine)
-        return written, _answer(claude, posting, [], drafts, profile, company, posting_text, answered=answered,
+        return written, answer(claude, posting, [], drafts, profile, company, posting_text, answered=answered,
                                 sections=sections, mine=mine)[1]
     claude = as_applicant(claude, profile)  # every prompt says the profile's name and school
     keys = {f"q{i}": q for i, q in enumerate(essays, 1)}
@@ -244,7 +217,12 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
     if not keys and not short:
         return [Essay(q, "", plan=plans[key]) for key, q in waiting.items()], []
     # WorkIt's essays.write kind (D5, KAN-723): its prompt, schema and guides are on the server.
-    data = {"sources": sources(profile, company, facts=bool(drafts), types=types.values(), posting=posting),
+    # Essays read only what their plans picked (picked); one-off questions alone, the profile (profile_sources).
+    bank, told_company = picked([plans[key] for key in keys], story_bank(posting.company), company) if keys \
+        else (None, "")
+    data = {"sources": sources(profile, told_company, facts=bool(drafts), types=types.values(), posting=posting,
+                               bank=bank)
+            if keys else profile_sources(profile, posting),
             "posting": description.block(posting, posting_text, essays),
             "style_card": writing.style_card() if keys else "", "form_answers": dict(shown) if keys else {},
             "questions": {key: _sent(q, types[key], closest(q, profile) or plans[key].closest) for key, q in keys.items()},
@@ -262,7 +240,8 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
     texts = {key: cover_letter.letter(written.get(key) or {}, posting, profile) if cover_letter.is_cover_letter(q)
              else str((written.get(key) or {}).get("answer") or "").strip() for key, q in keys.items()}
     texts |= {key: bare_url(texts[key]) for key, q in keys.items() if q.url}  # a web address field takes one URL only
-    material = "\n".join(filter(None, [sources(profile, company, types=types.values(), employer=posting.company),
+    material = "\n".join(filter(None, [sources(profile, told_company, types=types.values(), employer=posting.company,
+                                               bank=bank),
                                        description.block(posting, posting_text, essays)]))
     checked = {key: _Checked(keys[key], types[key], f"{prompt}\n{keys[key].label}\n{keys[key].description}",
                              posting.company, company, profile.get("files.resume_pdf"),
@@ -304,7 +283,7 @@ def _answer(claude: Claude, posting: Posting, essays: list[Question], drafts: li
               for key, q in {**keys, **waiting}.items()]
     result.sort(key=lambda e: essays.index(e.question))
     if again := {e.question: e.giveaways for e in result if e.giveaways and redraft is None}:
-        redone = {e.question: e for e in _answer(claude, posting, list(again), [], profile, company, posting_text, again,
+        redone = {e.question: e for e in answer(claude, posting, list(again), [], profile, company, posting_text, again,
                                                  answered, planned, redo, sections, mine)[0]}
         result = [redone.get(e.question, e) for e in result]
     return result, [_draft(q, drafted.get(key) or {}, prompt, profile, own, closest(q, profile)) for key, q in short.items()]
@@ -355,10 +334,10 @@ def plan(claude: Claude, posting: Posting, essays: list[Question], profile: Appl
     """The Plan of every essay in `essays`, from one Claude call over the
     whole form, checked in code (check_plan). `typical` is the default
     probe's answer to each idea-driven essay (apply.probe): the plan's angles
-    must steer away from its typical angles. A plan that fails a check is
-    asked for again once, with its failures listed; a field that still fails
-    is dropped (a story or company fact to "", parts to the question itself,
-    a quote no source holds) rather than hold the form. Only a required slot
+    must steer away from its typical angles. A field that fails a check is
+    dropped, never asked for again (a story or company fact to "", parts to
+    the question itself, a quote no source holds) rather than hold the form.
+    Only a required slot
     that no quote backs then waits: its question for Lisul goes in the Plan's
     asks, and the essay is written once they answer it (TOLD).
     `redo` is the earlier answer and Lisul's added context of each essay he
@@ -376,13 +355,11 @@ def plan(claude: Claude, posting: Posting, essays: list[Question], profile: Appl
                       json.dumps(shown or {}, ensure_ascii=False)])
     plans = _fact_quoted(_ask_plan(claude, posting, keys, classified, profile, company, posting_text, shown or {},
                                    mapped=mapped, angles=angles, led=led, redo=redo), company, held)
-    if failed := check_plan(plans, company, bank, mapped, held):
-        plans = _fact_quoted(_ask_plan(claude, posting, keys, classified, profile, company, posting_text, shown or {},
-                                       failed, mapped, angles, led, redo), company, held)
-        for key, fields in check_plan(plans, company, bank, mapped, held).items():
-            plans[key] = replace(plans[key], **{field: _DROPPED[field](keys[key])
-                                   for field in [*fields, *(["link_kind"] if "company_fact" in fields else [])]
-                                   if field != "slots"})
+    # One plan call (KAN-774): a second one cost 8,700 tokens a form and still failed often. Code drops what fails.
+    for key, fields in check_plan(plans, company, bank, mapped, held).items():
+        plans[key] = replace(plans[key], **{field: _DROPPED[field](keys[key])
+                               for field in [*fields, *(["link_kind"] if "company_fact" in fields else [])]
+                               if field != "slots"})
     return {q: _backed(plans[key], held, profile, posting.company, closest(q, profile)) for key, q in keys.items()}
 
 
@@ -406,7 +383,7 @@ def _fact_quoted(plans: dict[str, Plan], company: str, held: str) -> dict[str, P
     return {key: quoted(p) for key, p in plans.items()}
 
 
-# What a field of a Plan that fails its check twice becomes.
+# What a field of a Plan that fails its check becomes.
 _DROPPED = {"story": lambda q: "", "company_fact": lambda q: "", "parts": lambda q: (one_line(q.label),),
             "link_kind": lambda q: ""}
 
@@ -541,7 +518,6 @@ def _plain(text: str) -> str:
 
 def _ask_plan(claude: Claude, posting: Posting, keys: Mapping[str, Question], classified: Mapping[str, str],
               profile: ApplicantProfile, company: str, posting_text: str, shown: Mapping[str, object],
-              failed: Mapping[str, dict[str, str]] | None = None,
               mapped: Sequence[story_map.Entry] = (), angles: Mapping[str, list[str]] | None = None,
               led: Mapping[str, list[str]] | None = None,
               redo: Mapping[Question, tuple[str, str]] | None = None) -> dict[str, Plan]:
@@ -551,7 +527,7 @@ def _ask_plan(claude: Claude, posting: Posting, keys: Mapping[str, Question], cl
             "questions": {key: _sent(q, classified[key], closest(q, profile)) for key, q in keys.items()},
             "form_answers": {k[:2000]: v for k, v in shown.items()},
             "story_map": story_map.prompt_block(list(mapped)) if mapped else "", "typical": dict(angles or {}),
-            "led_before": dict(led or {}), "replan": dict(failed or {}), "redo": _redone(redo, keys)}
+            "led_before": dict(led or {}), "redo": _redone(redo, keys)}
     given = claude.ask_kind("essays.plan", data).get("plan") or {}
     plans = {key: _plan(given.get(key), classified[key], keys[key]) for key in keys}
     # An episode id names its line: the writer sees the Story bank, never the map.
@@ -736,7 +712,7 @@ def giveaways(text: str) -> tuple[str, ...]:
 
 
 def sources(profile: ApplicantProfile, company: str = "", facts: bool = False, types: Iterable[str] = (),
-            posting: Posting | None = None, employer: str = "") -> str:
+            posting: Posting | None = None, employer: str = "", bank: str | None = None) -> str:
     """What essays may draw on: the Story bank and Lisul's Stock answers, their
     approved core answer (apply.stock) of each Question type in `types`, the
     Application's Company material when it has some, the town they live
@@ -745,19 +721,77 @@ def sources(profile: ApplicantProfile, company: str = "", facts: bool = False, t
     `facts`, their Applicant profile facts too, for drafted answers to
     one-off questions: with `posting`, as the plan reads them (profile_facts).
     The Story bank is `employer`'s (story_bank: `posting`'s company when no
-    `employer` is given)."""
+    `employer` is given), or `bank`, the part of it a call's plans picked
+    (picked)."""
     employer = employer or (posting.company if posting else "")
     own = {key: value for key, value in (profile.get("stock_answers") or {}).items() if value}
     return (
         (profile_block(profile, posting) if facts else "")
-        + (f"<home>\n{place}\n</home>\n" if (place := home(profile)) else "")
-        + (f"<graduation>\n{graduates}\n</graduation>\n" if (graduates := asking.graduation(profile)) else "")
-        + f"<story_bank>\n{story_bank(employer)}</story_bank>\n"
-        + (f"<links>\n{chr(10).join(held)}\n</links>\n" if (held := asking.links(profile)) else "")
+        + _home_and_graduation(profile)
+        + f"<story_bank>\n{story_bank(employer) if bank is None else bank}</story_bank>\n"
+        + _links(profile)
         + f"<stock_answers>\n{json.dumps(own, indent=1)}\n</stock_answers>"
         + (f"\n{core}" if (core := stock.material(types)) else "")
         + (f"\n{company}" if company else "")
     )
+
+
+ADDED = "## Added while reviewing answers"  # Regenerate's section of Lisul's added context (apply.regenerate)
+# Story bank sections every essay call reads, picked or not: an essay names the school, major, year and tools, and
+# the facts Lisul typed for an essay (Regenerate's context, an older Essay fact's answer) are his own words.
+ALWAYS = ("education", "skills", _plain(ADDED), _plain(ANSWERED))
+
+
+def picked(plans: Sequence[Plan], bank: str, company: str) -> tuple[str | None, str]:
+    """The Story bank and Company material that essays written from `plans`
+    read, and their claim check and editor too (KAN-774, option a): the
+    bank's sections that a plan's story or a quote names, with ALWAYS's, and
+    the <company> lines that hold a quote or a plan's named fact, each quote
+    no single line holds added as its own line. The plan picked these facts,
+    so the essay says only these, and the check judges it by the same facts.
+    The whole bank and `company` (None for the bank) when a plan picked
+    nothing: that essay is written from the closest facts the whole bank
+    holds."""
+    if not plans or any(not p.story and not any(b.quotes for b in p.slots) for p in plans):
+        return None, company
+    quotes = [q for p in plans for b in p.slots for q in b.quotes]
+    stories = [_plain(p.story) for p in plans if p.story]
+    # The text before the first "## " too: a Developer checkout's own bank may use other headings, or none.
+    sections = re.split(r"(?m)^(?=## )", bank)
+    kept = [part for part in sections if part.strip() and (
+            _plain(part.splitlines()[0]) in ALWAYS or any(story in _plain(part) for story in stories)
+            or any(_holds(_quotable(part), q) for q in quotes))]
+    facts = {line for p in plans if (line := named_fact(p.company_fact, company))}
+    lines, source, taken = [], "", []
+    for line in company.splitlines():
+        if line.startswith("<source"):
+            source, taken = line, []
+        elif line == "</source>":
+            lines += [source, *taken, line] if taken else []
+            source = ""
+        elif not line.startswith("<") and (line.startswith("- ") and line[2:] in facts
+                                           or any(_holds(_quotable(line), q) for q in quotes)):
+            (taken if source else lines).append(line)
+    held = _quotable("\n".join(lines))
+    loose = [f"- {q}" for q in dict.fromkeys(quotes) if _holds(_quotable(company), q) and not _holds(held, q)]
+    shown = "<company>\n" + "\n".join([*lines, *loose]) + "\n</company>" if lines or loose else ""
+    return "".join(kept), shown
+
+
+def profile_sources(profile: ApplicantProfile, posting: Posting | None = None) -> str:
+    """What a call with no essay reads (KAN-774): their Applicant profile facts (profile_block, with `posting`'s
+    past applications), town, graduation date and links, never the Story bank, Stock answers or Company material.
+    A one-off question about a job's details asks Lisul, never the Story bank, which cost 13,000 tokens a call."""
+    return profile_block(profile, posting) + _home_and_graduation(profile) + _links(profile)
+
+
+def _home_and_graduation(profile: ApplicantProfile) -> str:
+    return ((f"<home>\n{place}\n</home>\n" if (place := home(profile)) else "")
+            + (f"<graduation>\n{graduates}\n</graduation>\n" if (graduates := asking.graduation(profile)) else ""))
+
+
+def _links(profile: ApplicantProfile) -> str:
+    return f"<links>\n{chr(10).join(held)}\n</links>\n" if (held := asking.links(profile)) else ""
 
 
 def own_facts(profile: ApplicantProfile, types: Iterable[str] = (), mine: Sequence[str] = (), employer: str = "") -> str:
@@ -790,12 +824,30 @@ NOT_FACTS = {"files", "stock_answers", "voluntary_self_id"}
 
 def profile_facts(profile: ApplicantProfile, posting: Posting | None = None) -> dict:
     """Lisul's Applicant profile as data for Claude: every fact they gave but NOT_FACTS and a secret they
-    answered. With `posting`, the Tracker's past applications and interviews join the screeners as the plan
-    joins them (fill_engine.with_past_applications)."""
-    facts = {key: value for key, value in profile.facts().items() if key not in NOT_FACTS}
+    answered, each job once with no bullets (_jobs_once). With `posting`, the Tracker's past applications and
+    interviews join the screeners as the plan joins them (fill_engine.with_past_applications)."""
+    facts = _jobs_once({key: value for key, value in profile.facts().items() if key not in NOT_FACTS})
     if isinstance(answered := facts.get("answered_questions"), dict):
         facts["answered_questions"] = {q: a for q, a in answered.items() if not SECRET.search(q)}
     return fill_engine.with_past_applications(facts, posting) if posting is not None else facts
+
+
+def _jobs_once(facts: dict) -> dict:
+    """`facts` with each job of the employment history once (by employer, title and start), without its
+    description. WorkIt's profile gives every bullet of a job again for each upload that holds it, and the Story
+    bank already tells each job once with its bullets (KAN-774): the profile keeps what a form asks of a job."""
+    held = facts.get("experience_facts")
+    if not isinstance(held, dict) or not isinstance(jobs := held.get("employment_history"), list):
+        return facts
+    seen, once = set(), []
+    for job in jobs:
+        line = {k: v for k, v in job.items() if k != "description"} if isinstance(job, dict) else job
+        key = tuple(str(line.get(k) or "").casefold().strip() for k in ("employer", "title", "start")) \
+            if isinstance(line, dict) else str(line)
+        if key not in seen:
+            seen.add(key)
+            once.append(line)
+    return {**facts, "experience_facts": {**held, "employment_history": once}}
 
 
 NAMED = "Named: "  # starts the line under an essay's heading that gives its Named fact
