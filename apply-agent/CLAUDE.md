@@ -748,8 +748,8 @@ scripts/build_windows.py` makes a Windows test build in
 `.ico` comes from Pillow, which the `build` group holds for Windows only.
 **Every tool the build runs has a pinned version** (found 2026-12-16):
 `third_party_notices.py` ran `uvx pip-licenses` unpinned, and 6.0.2
-failed every build, the Mac's too, with `KeyError: 'license_text'`; it is
-`PIP_LICENSES` now. The notices' tests use sample rows, so CI never runs
+failed the first Windows build with `KeyError: 'license_text'` (the Mac's
+release still built); it is `PIP_LICENSES` now. The notices' tests use sample rows, so CI never runs
 the tool. Any teammate's Mac builds the same app: it needs only Xcode's Command Line
 Tools, uv and the network, and any `python3` runs the script, macOS's own
 3.9 too (standard library only; checked 2026-11-21 in an empty environment

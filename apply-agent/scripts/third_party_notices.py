@@ -188,8 +188,8 @@ print(json.dumps([str(pathlib.Path(playwright.__file__).parent / "driver"),
                   str(pathlib.Path(sysconfig.get_paths()["stdlib"]) / "LICENSE.txt"), platform.python_version()]))"""
 
 
-# One version, as the build pins Nuitka and Sparkle: uvx took the newest, and 6.0.2 (2026-12) failed every build with
-# KeyError: 'license_text', while 5.5.1 wrote the same notices as before (KAN-859, 2026-12-16).
+# One version, as the build pins Nuitka and Sparkle: uvx took the newest, and 6.0.2 (2026-12) failed the first Windows
+# build with KeyError: 'license_text', while 5.5.1 wrote the same notices as before (KAN-859, 2026-12-16).
 PIP_LICENSES = "pip-licenses==5.5.1"
 
 
