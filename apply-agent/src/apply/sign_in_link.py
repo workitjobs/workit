@@ -22,7 +22,10 @@ import threading
 from apply.home import HOME, in_temp
 
 SCHEME = "workit-auto-apply"
-BUNDLED = "__compiled__" in globals()  # the built app, which claims SCHEME itself
+# The built Mac app, which claims SCHEME in its Info.plist and takes the link as an Apple event (PyObjC). The built
+# Windows app is not one: it would load PyObjC, which Windows lacks, and stopped at its start (KAN-859, 2026-12-16).
+# Its installer claims the scheme (docs/windows_desktop.md, P10); till then it takes the pasted code.
+MAC_APP = "__compiled__" in globals() and sys.platform == "darwin"
 GURL = int.from_bytes(b"GURL", "big")  # the Apple event's class and id: open this URL (kInternetEventClass, kAEGetURL)
 DIRECT = int.from_bytes(b"----", "big")  # the event's URL (keyDirectObject)
 _lock = threading.Lock()
@@ -46,7 +49,7 @@ PLIST = (("CFBundleIdentifier", "-string", "ai.workitjobs.autoapply.signin"),
 def ready() -> bool:
     """The helper made (once, or again when its inbox moved) and registered with LaunchServices; False where it
     can't be, and then the student pastes the code. The built app claims the scheme itself."""
-    if BUNDLED:
+    if MAC_APP:
         return True
     if sys.platform != "darwin" or in_temp(HOME):
         return False
@@ -85,7 +88,7 @@ def hand(link: str | None) -> None:
 def take() -> str | None:
     """The link the helper (or, in the built app, macOS) was handed, once; None till then."""
     global _handed
-    if BUNDLED:
+    if MAC_APP:
         with _lock:
             link, _handed = _handed, None
     else:
@@ -101,7 +104,7 @@ def listen() -> None:
     """In the built app, keep each link macOS opens in it (`hand`). It is set up once the app's run loop runs: an
     Apple event handler set before AppKit finishes launching can be replaced by AppKit's own. A link that starts the
     app is lost, which costs nothing: its sign-in's verifier went with the app that started it."""
-    if not BUNDLED:
+    if not MAC_APP:
         return
     from PyObjCTools import AppHelper
 

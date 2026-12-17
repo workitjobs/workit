@@ -19,13 +19,15 @@ from pathlib import Path
 
 import psutil
 
-BUNDLED = "__compiled__" in globals()  # the built app
+# The built Mac app, the one with Sparkle (PyObjC, which Windows lacks). The built Windows app updates through
+# Velopack (docs/windows_desktop.md, P10).
+MAC_APP = "__compiled__" in globals() and sys.platform == "darwin"
 _updater = None  # Sparkle's controller, kept: it stops checking once nothing holds it
 
 
 def start() -> None:
     """Start Sparkle's updater in the built app once its run loop runs: Sparkle asks for the main thread."""
-    if not BUNDLED:
+    if not MAC_APP:
         return
     from PyObjCTools import AppHelper
 
@@ -51,7 +53,7 @@ def _start() -> None:
 
 def eject_installer() -> None:
     """In the built app on a Mac, eject its installer's disk image in a thread of its own: `hdiutil` takes a moment."""
-    if not BUNDLED or sys.platform != "darwin":
+    if not MAC_APP:
         return
     app = Path(psutil.Process().exe()).parents[2]  # .app/Contents/MacOS/<program>; never sys.executable in Nuitka
     threading.Thread(target=_eject, args=(app,), daemon=True, name="eject-installer").start()

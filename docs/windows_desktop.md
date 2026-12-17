@@ -410,11 +410,21 @@ an installer, updates, pywebview on WebView2, and a signature.
 1. Compile on Windows: `scripts/build_windows.py`, beside
    `build_mac.py`, with the stages they share from `build_common.py` (a
    Nuitka standalone folder, an `.ico`; no swiftc, Sparkle, codesign or
-   DMG). **Written (2026-12-16), not yet built through:** on a 16 GB
-   laptop the shared stages ran, and the compile was stopped for low
-   memory. Not yet checked: the whole app compiles, `check_app` reads
-   the constants in a Windows program, the window opens, and the program
-   answers as a Worker's host.
+   DMG). **Built (2026-12-17):** on a 16 GB laptop with `--jobs 6`, 490
+   C files, 936 modules, 190 MB, and `check_app` passed. The program
+   opened its window on WebView2 at the sign-in page, closed cleanly,
+   and with `--worker-host` took the relay path and opened no window.
+   Found by the build, and fixed:
+   - **"Built" meant "built for the Mac."** `sign_in_link` and `updates`
+     loaded PyObjC in any built app, so the Windows app stopped at its
+     start with "No module named 'PyObjCTools'". Their flag is
+     `MAC_APP` now, true only on the Mac: the Windows app has no updater
+     and signs in with the pasted code until step 2.
+   - **The build's Pillow shipped:** pypdf imports it when it is there,
+     so the app held it with no notice. The build doesn't follow `PIL`,
+     and refuses an app that holds it (`BUILD_ONLY`).
+   Not yet checked: a real Worker's Chrome starting the program as its
+   host, and a Mac's build after the shared code moved.
 2. Velopack in the app: `velopack.App().run()` first in
    `scripts/app_entry.py`, the hooks above, and `updates.py`'s Windows
    entry (check at launch and daily, download in the background, apply
@@ -714,6 +724,9 @@ says so.
     may not exist (now the temp folder off POSIX).
   - **Still open (Windows):** run step 2 again and write each failure
     that is left here, with its error.
+- `tests/test_updates.py`'s installer test fails on Windows (2026-12-17):
+  it checks the Mac's `/AppTranslocation/` path, which a Windows path
+  never holds. The code it tests runs on the Mac only.
 - **A Developer checkout's sign-in on Windows** (found 2026-11-29).
   Nothing claims the page's `workit-auto-apply://` link, and the page
   shows its code only to WorkIt's admins, so `apply login` can't finish

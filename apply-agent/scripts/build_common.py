@@ -1,5 +1,5 @@
-"""The stages of WorkIt Auto Apply's build that are the same on every OS (W8 of
-../docs/desktop_application_auto_apply.md): the build's own venv from uv.lock, STUDENT = True in its copy of Apply,
+"""The stages of WorkIt Auto Apply's build that are the same on every OS:
+the build's own venv from uv.lock, STUDENT = True in its copy of Apply,
 no JavaScript comments in its page code, the inputs the app reads beside its program, and the release's copy of the
 commit's own files. Each OS's build script imports them and keeps its own compile, signing and package:
 scripts/build_mac.py for the Mac. Standard library only, as each build script.
