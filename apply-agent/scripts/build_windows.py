@@ -1,7 +1,7 @@
 """Build WorkIt Auto Apply, the Student build of Apply, as a Windows program (KAN-859, P10 of
 ../docs/windows_desktop.md).
 
-    python scripts/build_windows.py            (from apply-agent\\, on 64-bit Windows)
+    python scripts/build_windows.py [--jobs N]   (from apply-agent\\, on 64-bit Windows)
 
 It needs Visual Studio's C++ build tools (MSVC: Nuitka finds them), uv, and the network. Any Python runs it: it uses
 the standard library only, and builds with a Python of its own. It writes build\\out\\WorkIt Auto Apply\\, a folder that
@@ -18,6 +18,7 @@ It makes test builds only, from the working tree: a release, Velopack's installe
 P10's later steps.
 """
 
+import argparse
 import json
 import os
 import platform
@@ -87,7 +88,7 @@ def file_version(version: str) -> str:
     return ".".join(numbers + ["0"] * (4 - len(numbers)))
 
 
-def compile_app(source: Path, developer: list[str], version: str, commit: str) -> None:
+def compile_app(source: Path, developer: list[str], version: str, commit: str, jobs: int | None) -> None:
     # No PYTHON* variable: PYTHONPATH comes before the venv, so a teammate's could make Nuitka compile the checkout's
     # Apply (STUDENT False, comments in) or another copy of a library.
     env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
@@ -112,13 +113,16 @@ def compile_app(source: Path, developer: list[str], version: str, commit: str) -
          "--python-flag=no_docstrings", "--python-flag=isolated", "--python-flag=safe_path",
          # Dependency Walker, which Nuitka reads each DLL's imports with. ponytail: a test build lets Nuitka fetch it
          # with no check; a release (a later step) must bring it with a pinned hash, as the Mac's refuses ccache.
-         "--assume-yes-for-downloads", f"--report={REPORT}",
+         "--assume-yes-for-downloads", f"--report={REPORT}", *([f"--jobs={jobs}"] if jobs else []),
          *(f"--nofollow-import-to={module}" for module in developer), *data, source / ENTRY], cwd=source, env=env)
     dist.rename(APP)
     (APP / BUILD_INFO).write_text(json.dumps({"commit": commit, "release": False}), encoding="utf-8")
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--jobs", type=int, help="parallel C compile jobs (default: one per CPU); 6 fits 16 GB")
+    args = parser.parse_args()
     preflight()
     commit = git("rev-parse", "HEAD")
     if git("status", "--porcelain", "--untracked-files=all", "--", "."):
@@ -131,7 +135,7 @@ def main() -> None:
     developer = sorted(venv_python("import apply.build as b; print(*b.DEVELOPER)").split())
     version = venv_python("import importlib.metadata as m; print(m.version('apply'))")
     stage_inputs(source, strict=False)
-    compile_app(source, developer, version, commit)
+    compile_app(source, developer, version, commit, args.jobs)
     count = check_app(APP, APP, PROGRAM, [PROGRAM], developer, probes)
     print(f"Checked: no developer module, no Python source or bytecode, no docstrings, no page code comments, "
           f"no home folder ({count} modules).")

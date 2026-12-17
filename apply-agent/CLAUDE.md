@@ -746,6 +746,8 @@ stage changes every OS's app, so it is tested on each. `python
 scripts/build_windows.py` makes a Windows test build in
 `build\out\WorkIt Auto Apply\`, unsigned, with no installer yet; its
 `.ico` comes from Pillow, which the `build` group holds for Windows only.
+On a 16 GB laptop, pass `--jobs 6`: Nuitka runs one C compile per CPU by
+default, and 24 at once used up the memory, so the compile was stopped.
 **Every tool the build runs has a pinned version** (found 2026-12-16):
 `third_party_notices.py` ran `uvx pip-licenses` unpinned, and 6.0.2
 failed the first Windows build with `KeyError: 'license_text'` (the Mac's
