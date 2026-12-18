@@ -34,10 +34,24 @@ export const metadata: Metadata = {
  */
 const DOWNLOAD_URL: string | null = "https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg";
 
+/**
+ * Where `WorkIt Auto Apply Setup.exe` downloads from, on the same R2 bucket:
+ * the newest Windows installer, which each run of
+ * .github/workflows/publish-app-windows.yml from main replaces (P10 of
+ * docs/windows_desktop.md). Null hides Download for Windows and keeps the
+ * line that sends Windows users to the extension. Set it only after the
+ * first publish, once a teammate has installed that build on Windows and
+ * finished first run: the URL answers 404 until then.
+ */
+const WINDOWS_DOWNLOAD_URL: string | null = null;
+
 /** What the app needs (D17, D21 and W8 of the design doc), and its price
  *  (D6: a free beta with a daily Usage cap). */
 const NEEDS: { Icon: ComponentType<{ className?: string }>; text: string }[] = [
   { Icon: LaptopIcon, text: "Apple Silicon Mac (M1 and later), macOS 13 or later" },
+  ...(WINDOWS_DOWNLOAD_URL
+    ? [{ Icon: LaptopIcon, text: "Or a Windows 10 or 11 PC (64-bit)" }]
+    : []),
   { Icon: GoogleChromeLogoIcon, text: "Google Chrome" },
   { Icon: CheckCircleIcon, text: "Free during the beta, with a daily usage limit" },
 ];
@@ -130,7 +144,7 @@ export default async function AutoApplyDesktopPage() {
             personal questions too. You check each one and press Submit.
           </p>
 
-          <div className="mt-8">
+          <div className="mt-8 flex flex-wrap gap-3">
             {DOWNLOAD_URL ? (
               <a href={DOWNLOAD_URL} download className={buttonClasses({ size: "lg" })}>
                 <DownloadSimpleIcon />
@@ -142,6 +156,18 @@ export default async function AutoApplyDesktopPage() {
                 Download for Mac
               </Button>
             )}
+            {WINDOWS_DOWNLOAD_URL && (
+              <a
+                href={WINDOWS_DOWNLOAD_URL}
+                download
+                className={buttonClasses({ size: "lg", variant: "secondary" })}
+              >
+                <DownloadSimpleIcon />
+                Download for Windows
+              </a>
+            )}
+          </div>
+          <div>
             {!DOWNLOAD_URL && (
               <p className="text-body text-ink-meta mt-3">
                 Coming soon. The download opens here when the app is ready.
@@ -158,7 +184,7 @@ export default async function AutoApplyDesktopPage() {
             ))}
           </ul>
           <p className="text-body text-ink-meta mt-6">
-            On Windows or an Intel Mac?{" "}
+            {WINDOWS_DOWNLOAD_URL ? "On an Intel Mac?" : "On Windows or an Intel Mac?"}{" "}
             <TextLink href={EXTENSION_INSTALL_URL} target="_blank" rel="noreferrer">
               Use the WorkIt extension for Chrome
             </TextLink>

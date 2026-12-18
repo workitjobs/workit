@@ -13,6 +13,11 @@ a data folder in a temp folder, where LaunchServices won't look for apps).
 The built app (W8, KAN-833) needs no helper: its own Info.plist claims the scheme (scripts/build_app.py), so macOS
 opens the app itself and hands it the link as an Apple event, which `listen` takes on the main thread and keeps in
 memory for `take` (`hand`). No file holds it.
+
+The built app on Windows (P10 of docs/windows_desktop.md) claims the scheme through its installer's registry key
+(scripts/windows/installer.iss), and Windows starts a second copy of the program with the link as its argument. That
+copy only `deliver`s the link to INBOX and exits (scripts/app_entry.py), and the window's copy takes it from there as a
+checkout's does. The inbox is in the student's own %LOCALAPPDATA%, which other users can't read.
 """
 
 import subprocess
@@ -82,10 +87,19 @@ def hand(link: str | None) -> None:
         _handed = link
 
 
+def deliver(link: str) -> None:
+    """The built app on Windows, started for a link: leave it in INBOX for the window's copy (`take`)."""
+    if not link.startswith(f"{SCHEME}://"):
+        return
+    INBOX.parent.mkdir(parents=True, exist_ok=True)
+    INBOX.write_text(link, encoding="utf-8")
+
+
 def take() -> str | None:
-    """The link the helper (or, in the built app, macOS) was handed, once; None till then."""
+    """The link the helper (or, in the built app, macOS or a second copy of the app) was handed, once; None till
+    then."""
     global _handed
-    if BUNDLED:
+    if BUNDLED and sys.platform == "darwin":
         with _lock:
             link, _handed = _handed, None
     else:
@@ -101,7 +115,7 @@ def listen() -> None:
     """In the built app, keep each link macOS opens in it (`hand`). It is set up once the app's run loop runs: an
     Apple event handler set before AppKit finishes launching can be replaced by AppKit's own. A link that starts the
     app is lost, which costs nothing: its sign-in's verifier went with the app that started it."""
-    if not BUNDLED:
+    if not BUNDLED or sys.platform != "darwin":  # Windows hands the link to a second copy (`deliver`)
         return
     from PyObjCTools import AppHelper
 

@@ -184,8 +184,15 @@ print(json.dumps([str(pathlib.Path(playwright.__file__).parent / "driver"),
                   str(pathlib.Path(sysconfig.get_paths()["stdlib"]) / "LICENSE.txt"), platform.python_version()]))"""
 
 
+# Pinned: 6.0.2 (2026-12-12) fails with KeyError 'license_text' on --with-license-file, on every OS, so every build
+# failed at its notices.
+PIP_LICENSES = "pip-licenses==6.0.1"
+
 def _run(*command: str, cwd: Path = ROOT) -> str:
-    return subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8").stdout
+    done = subprocess.run(command, cwd=cwd, check=False, capture_output=True, text=True, encoding="utf-8")
+    if done.returncode != 0:  # its own words: a bare CalledProcessError hid why pip-licenses failed on Windows
+        sys.exit(f"{command[0]} {command[1]} failed (exit {done.returncode}): {done.stderr.strip()[-3000:]}")
+    return done.stdout
 
 
 def build() -> tuple[str, list[str]]:
@@ -196,7 +203,7 @@ def build() -> tuple[str, list[str]]:
         _run("uv", "venv", "--quiet", str(env))
         python = next(p for p in (env / "bin" / "python", env / "Scripts" / "python.exe") if p.exists())
         _run("uv", "pip", "install", "--quiet", "--python", str(python), "-r", str(requirements))
-        rows = json.loads(_run("uvx", "pip-licenses", "--python", str(python), "--from=mixed", "--with-urls",
+        rows = json.loads(_run("uvx", PIP_LICENSES, "--python", str(python), "--from=mixed", "--with-urls",
                                "--with-license-file", "--no-license-path", "--with-notice-file", "--format=json"))
         driver_folder, python_license, python_version = json.loads(_run(str(python), "-c", WHERE))
         driver_folder, python_license = Path(driver_folder), Path(python_license)

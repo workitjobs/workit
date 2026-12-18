@@ -203,3 +203,26 @@ it out of git, and delete the test build afterwards: it allows plain HTTP.
   during a run on a host outside `plain_worker_hosts`.
 - The app doesn't yet check that it runs from Applications; Sparkle can't
   update a copy that macOS runs from a translocated, read-only folder.
+
+## Build for Windows
+
+From `apply-agent\`, on 64-bit Windows 10 or 11 with uv and Inno Setup 6
+(`winget install JRSoftware.InnoSetup`):
+
+| Command | What it builds |
+|---|---|
+| `uv run --no-project --python 3.12 python scripts\build_windows.py` | A test build from the working tree |
+| the same with `--release` | A build for students, from the current commit's files, with complete notices and no ccache |
+
+Nuitka uses Visual Studio's C compiler when the computer has one, else it
+downloads its own MinGW once. Both write `build\out\WorkIt Auto Apply\`
+(the program and what it reads) and `build\out\WorkIt-Auto-Apply-Setup.exe`.
+Run the installer to test the app as a student gets it: it installs into
+`%LOCALAPPDATA%\Programs\WorkIt Auto Apply` with no administrator prompt,
+and its data folder is `%LOCALAPPDATA%\WorkIt Auto Apply`. Uninstall it
+from Settings, Apps. Without a Windows computer: run
+`gh workflow run publish-app-windows.yml --ref <branch>` and download the
+run's `WorkIt-Auto-Apply-Setup` artifact. Only a run from `main` publishes
+(`../../.github/CLAUDE.md`). The installer is unsigned, so Windows shows
+"Windows protected your PC": More info, then Run anyway.
+
