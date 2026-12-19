@@ -206,7 +206,8 @@ robots and pacing.
   text, and fails when the page has none.** SuccessFactors' reader looked for
   `<span itemprop="description"`, and its newer sites write `lang` first, so
   most of its pages were stored read, with no description, under the current
-  `PAGE_VERSION`, and never read again. Rippling's record moved from the API
+  `PAGE_VERSION`, and never read again until a backend migration marked them
+  unread (`../backend/CLAUDE.md`, phase 2). Rippling's record moved from the API
   to the posting's own page (`docs/providers.md`). A reader that finds nothing
   raises (`_rippling_record`, `describe_successfactors`), so the posting stays
   unread and is asked again, and the log says why.

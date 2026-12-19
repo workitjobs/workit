@@ -211,7 +211,10 @@ jobs get their match vectors and Tailor's keywords, as the scheduled import
 gives its own. Version tracking on `job_sources.description_version` means
 only new or stale descriptions are fetched. A failed page is tried on 3
 cycles, then only on the next `PAGE_VERSION` bump; a 429, or a page the
-cycle had no time for, uses no try.
+cycle had no time for, uses no try. A page stored with no description counts
+as read: after a reader fix, a data migration marks that one hiring system's
+empty pages unread (SuccessFactors', 2026-12-19), so the others are not read
+again.
 
 **One Workday job is one row** even when it is on two of a company's careers
 sites that are written in different batches: each batch picks its Workday
