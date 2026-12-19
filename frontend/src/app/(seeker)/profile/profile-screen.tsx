@@ -44,7 +44,7 @@ import { Missing } from "@/components/ui/missing";
  * (../profile-cache.tsx) and refetches it behind the scenes. ./page.tsx, a
  * server page, draws this screen and hands it what it reads on the server
  * (./profile-facts.tsx): `school`, the identity card's school line, and
- * `extras`, the Job Preferences and Top Skills cards, each streamed in its
+ * `extras`, the Top Skills card, each streamed in its
  * own <Suspense> so the profile never waits for them.
  *
  * WHITE CARDS ON THE GREY GROUND, TWO COLUMNS FROM @4xl/main (KAN-550):
@@ -56,8 +56,9 @@ import { Missing } from "@/components/ui/missing";
  *   Links           the four links (CONTACT_LINKS), each under a visible
  *                   label; its Edit turns the values into text fields in
  *                   place
- *   Job Prefs and   what the student is looking for and their skills
- *   Top Skills      (`extras`, ./profile-facts.tsx)
+ *   Top Skills      the student's skills (`extras`, ./profile-facts.tsx;
+ *                   Job Preferences stood beside it until KAN-1104, when
+ *                   it became the Jobs page's saved filters)
  *   More of you     a card each for Resumes, Experiences and Application
  *                   Info, each a link to where that part is kept
  *                   (./more-of-you.tsx)

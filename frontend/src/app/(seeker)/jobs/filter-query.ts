@@ -359,18 +359,18 @@ export function filterEntries(filters: FeedFilters): [string, string][] {
 }
 
 /**
- * A seeker's saved preferences as the API holds them (KAN-231,
- * backend/app/schemas/preferences.py): GET /jobs' own query names, so they
- * map to and from `FeedFilters` with the readers above. Date Posted is never
- * saved, since a fixed "past 24 hours" would empty the feed within days.
+ * One saved filter's picks as the API holds them (KAN-1104,
+ * backend/app/schemas/saved_filters.py `FilterValues`): GET /jobs' own query
+ * names, so they map to and from `FeedFilters` with the readers above. Date
+ * Posted and Auto Apply Supported are never saved (the user's call,
+ * 2026-12-19): they stay filters of one visit.
  */
-export type SavedPreferences = {
+export type FilterValues = {
   location: string[];
   work_style: string[];
   role: string[];
-  /** Absent when none: the API before 2026-11-16 refuses a key it does not
-   *  know (`extra="forbid"`), so a web deployed ahead of it could still save
-   *  every set of preferences without a typed role. Absent reads as none. */
+  /** Absent when none: the API before 2026-11-16 refused a key it did not
+   *  know (`extra="forbid"`). Absent reads as none. */
   custom_role?: string[];
   experience: string[];
   job_type: string[];
@@ -381,12 +381,27 @@ export type SavedPreferences = {
   visa: Visa | null;
 };
 
+/** One of the student's saved filters (GET /applicants/{id}/saved-filters):
+ *  up to MAX_SAVED_FILTERS, one of them the default, which a fresh visit to
+ *  /jobs opens and Home's Top Matches follow. */
+export type SavedFilter = {
+  id: string;
+  name: string;
+  is_default: boolean;
+  filters: FilterValues;
+  updated_at: string;
+};
+
+/** As the API caps them (schemas/saved_filters.py). */
+export const MAX_SAVED_FILTERS = 5;
+export const MAX_SAVED_FILTER_NAME = 60;
+
 /** To the cent, as the API stores pay (numeric(12,2)), so a typed
  *  "100000.555" is saved rather than refused. */
 const cents = (n: number | null) => (n == null ? null : Math.round(n * 100) / 100);
 
-/** The filters as the body PUT /applicants/{id}/preferences takes. */
-export function preferencesBody(filters: FeedFilters): SavedPreferences {
+/** The filters as a saved filter's picks, the body the API takes. */
+export function filterValues(filters: FeedFilters): FilterValues {
   return {
     location: filters.places,
     work_style: filters.workStyles,
@@ -402,14 +417,60 @@ export function preferencesBody(filters: FeedFilters): SavedPreferences {
   };
 }
 
-/** Saved preferences as filters, read through readFilters like any query,
- *  so a saved value the feed no longer offers is dropped, not sent. */
-export function filtersFromPreferences(saved: SavedPreferences): FeedFilters {
+/** A saved filter's picks as filters, read through readFilters like any
+ *  query, so a saved value the feed no longer offers is dropped, not sent. */
+export function filtersFromValues(saved: FilterValues): FeedFilters {
   const params: Params = {};
   for (const [key, value] of Object.entries(saved)) {
     if (value != null) params[key] = Array.isArray(value) ? value : String(value);
   }
   return readFilters(params);
+}
+
+/** Whether these filters hold any pick a saved filter keeps: Save as New
+ *  and Update have nothing to keep without one, since Date Posted and Auto
+ *  Apply Supported are never saved (KAN-1104). */
+export function holdsSavedPicks(filters: FeedFilters): boolean {
+  return isFiltered({ ...filters, postedWithin: null, autoApply: false });
+}
+
+/** A saved filter's picks applied over the filters in force: Date Posted
+ *  and Auto Apply Supported stay as the student set them, since a saved
+ *  filter holds neither. */
+export function withSavedPicks(filters: FeedFilters, saved: FilterValues): FeedFilters {
+  return {
+    ...filtersFromValues(saved),
+    postedWithin: filters.postedWithin,
+    autoApply: filters.autoApply,
+  };
+}
+
+/** Whether these filters are exactly a saved filter's picks, read the way
+ *  a page reads them: what the Saved Filters menu ticks, and what decides
+ *  whether it offers Update. Date Posted and Auto Apply Supported are left
+ *  out on both sides, since no saved filter holds them, so a student can
+ *  narrow a saved filter by date and still see it named. A pay range with
+ *  no end compares no unit: the address drops it (`filterEntries`). The
+ *  lists compare as sets: a pick's order says nothing. */
+export function sameSavedFilters(filters: FeedFilters, saved: FilterValues): boolean {
+  const key = (f: FeedFilters) => {
+    const sorted = (list: readonly string[]) => [...list].sort();
+    const paid = f.minPay != null || f.maxPay != null;
+    return JSON.stringify([
+      sorted(statesNarrowCountries(f).places),
+      sorted(f.workStyles),
+      sorted(f.roles),
+      sorted(f.customRoles.map((r) => r.toLowerCase())),
+      sorted(f.levels),
+      sorted(f.jobTypes),
+      f.minPay,
+      f.maxPay,
+      paid ? f.payPer : null,
+      sorted(f.startTerms),
+      f.visa,
+    ]);
+  };
+  return key(filters) === key(filtersFromValues(saved));
 }
 
 /** `?location=US-CA&work_style=remote`, or "" for no filters. */

@@ -2731,6 +2731,17 @@ go then. A change needs to work on Cloudflare only.
   and the role resolver use stays. A database without it still shows "AI
   Machine Learning Engineer", which wraps onto two lines on onboarding's
   role tile.
+- **Apply `0e7b3c9d5a21` (saved filters, KAN-1104) right before the deploy
+  that reads it.** It adds `saved_filters`, `saved_filter_roles` and
+  `saved_filter_places` and copies each student's `applicant_preferences`
+  row in as their default saved filter (`app/models/CLAUDE.md`, "Saved
+  filters"). It only adds: the API before it never reads the new tables,
+  and the API after it never reads the old ones. Deployed first, the new
+  API finds no saved filter for anyone, so the Jobs page opens with no
+  filters and Top Matches look at every job until it runs. Applied long
+  before, a student who saves Job Preferences on the old API meanwhile
+  loses that save, since the copy already ran. A later migration drops the
+  three old tables.
 - **Apply `a3c6e9f1b274` (`built_resumes.page_settings`, KAN-435) as soon as
   it merges.** It only adds a JSONB column whose default `{}` is Jake's own
   page, and no code maps it yet, so it is safe for every deploy. The Format

@@ -3,9 +3,7 @@ import "server-only";
 import { GraduationCapIcon } from "@phosphor-icons/react/ssr";
 import Link from "@/components/intent-link";
 
-import { getRoleOptions } from "@/app/onboarding/applicant/role-options";
 import { Skeleton } from "@/components/shadcn/skeleton";
-import { PencilIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -15,15 +13,7 @@ import type { Bank } from "@/lib/bank-actions";
 import type { Result } from "@/lib/applicant-call";
 import { schoolYear } from "@/lib/school-year";
 
-import {
-  EXPERIENCE_OPTIONS,
-  JOB_TYPE_OPTIONS,
-  seasonLabel,
-  WORKPLACE_OPTIONS,
-  type FeedFilters,
-} from "../jobs/filter-query";
 import { SECTION_CARD } from "./field-styles";
-import { SectionActionLink } from "./section-action-link";
 
 /**
  * What My Profile reads on the server (KAN-550), each streamed into the
@@ -102,129 +92,29 @@ export function SchoolLineSkeleton() {
 }
 
 /**
- * Job Preferences and Top Skills, side by side where they fit (as the link
- * cards under them, ./more-of-you.tsx).
+ * Top Skills, under Contact & Links. Job Preferences stood beside it until
+ * KAN-1104: what a student looks for is now their saved filters, kept on
+ * the Jobs page where they are used.
  */
-export async function ProfileExtras({
-  bank,
-  preferences,
-}: {
-  bank: Promise<Result<Bank>>;
-  preferences: Promise<FeedFilters | null>;
-}) {
-  const [{ data, error }, saved, options] = await Promise.all([
-    bank,
-    preferences,
-    getRoleOptions(),
-  ]);
+export async function ProfileExtras({ bank }: { bank: Promise<Result<Bank>> }) {
+  const { data, error } = await bank;
   return (
-    <div className={EXTRAS_GRID}>
-      <JobPreferences saved={saved} options={options} />
-      <TopSkills skills={data?.skills.map((skill) => skill.name) ?? null} failed={error != null} />
-    </div>
+    <TopSkills skills={data?.skills.map((skill) => skill.name) ?? null} failed={error != null} />
   );
 }
 
-const EXTRAS_GRID = "grid gap-4 @3xl/main:grid-cols-2 @4xl/main:grid-cols-1 @6xl/main:grid-cols-2";
-
-/** Both cards while they load, at about their height. */
+/** Top Skills while it loads, at about its height. */
 export function ProfileExtrasSkeleton() {
   return (
-    <div className={EXTRAS_GRID}>
-      {["Job Preferences", "Top Skills"].map((title) => (
-        <Card key={title} as="section" padding="none" aria-label={title} className={SECTION_CARD}>
-          <SectionHeadingSkeleton />
-          <div aria-hidden className="mt-4 flex flex-col gap-3">
-            {Array.from({ length: 4 }, (_, i) => (
-              <Skeleton key={i} className="h-4 w-3/4" />
-            ))}
-          </div>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
-/**
- * Job Preferences: what onboarding saved and Settings' Job Preferences
- * edits (KAN-326), read only here. Its Edit opens that Settings section, so
- * the preferences keep one editor. Roles and places are slugs and codes in
- * the saved filters; their names come from the Jobs page's own options
- * (getRoleOptions), and one the options no longer list prints as saved.
- * `saved` is null both when nothing is saved and when the read failed: the
- * API's read cannot tell the two apart, so the card says only that none
- * show.
- */
-function JobPreferences({
-  saved,
-  options,
-}: {
-  saved: FeedFilters | null;
-  options: Awaited<ReturnType<typeof getRoleOptions>>;
-}) {
-  const name = (list: { value: string; label: string }[], value: string) =>
-    list.find((option) => option.value === value)?.label ?? value;
-  const rows = saved
-    ? [
-        {
-          label: "Roles",
-          // The listed roles, then the student's own typed ones.
-          value: [...saved.roles.map((role) => name(options.roles, role)), ...saved.customRoles],
-        },
-        { label: "Job Type", value: saved.jobTypes.map((type) => name(JOB_TYPE_OPTIONS, type)) },
-        {
-          label: "Workplace",
-          value: saved.workStyles.map((style) => name(WORKPLACE_OPTIONS, style)),
-        },
-        {
-          label: "Experience",
-          value: saved.levels.map((level) => name(EXPERIENCE_OPTIONS, level)),
-        },
-        { label: "Locations", value: saved.places.map((place) => name(options.places, place)) },
-        { label: "Start", value: saved.startTerms.map(seasonLabel) },
-        { label: "Salary", value: payRange(saved) },
-      ].filter((row) => row.value.length > 0)
-    : [];
-
-  return (
-    <Card as="section" padding="none" aria-labelledby="job-preferences" className={SECTION_CARD}>
-      <div className="flex items-baseline justify-between gap-4">
-        <SectionHeading id="job-preferences">Job Preferences</SectionHeading>
-        <SectionActionLink
-          href="/settings/preferences"
-          label="Edit Job Preferences in Settings"
-          tooltip="Edit in Settings"
-        >
-          <PencilIcon />
-        </SectionActionLink>
+    <Card as="section" padding="none" aria-label="Top Skills" className={SECTION_CARD}>
+      <SectionHeadingSkeleton />
+      <div aria-hidden className="mt-4 flex flex-col gap-3">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-4 w-3/4" />
+        ))}
       </div>
-      {rows.length > 0 ? (
-        <dl className="mt-4 flex flex-col gap-3">
-          {rows.map((row) => (
-            <div key={row.label} className="grid gap-x-4 gap-y-0.5 @lg/main:grid-cols-[6rem_1fr]">
-              <dt className="text-label text-ink-meta">{row.label}</dt>
-              <dd className="text-body text-ink-muted min-w-0">{row.value.join(", ")}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <p className="text-body text-ink-meta mt-4">
-          No job preferences to show. Set them so the Jobs page starts with your roles and places.
-        </p>
-      )}
     </Card>
   );
-}
-
-/** The saved salary range as a row's one value, "$80,000 – $120,000 a year"
- *  or "$25+ an hour" with no top; empty when neither end is saved. */
-function payRange({ minPay, maxPay, payPer }: FeedFilters): string[] {
-  if (minPay == null && maxPay == null) return [];
-  const dollars = (n: number) => `$${n.toLocaleString("en-US")}`;
-  const per = payPer === "hour" ? "an hour" : "a year";
-  if (minPay != null && maxPay != null) return [`${dollars(minPay)} – ${dollars(maxPay)} ${per}`];
-  if (minPay != null) return [`${dollars(minPay)}+ ${per}`];
-  return [`Up to ${dollars(maxPay!)} ${per}`];
 }
 
 /**

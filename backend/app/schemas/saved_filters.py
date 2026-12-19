@@ -1,19 +1,28 @@
 """
-A seeker's saved job preferences, for GET and PUT
-/applicants/{applicant_id}/preferences (routers/preferences.py).
+A seeker's saved filters (KAN-1104), for /applicants/{applicant_id}/saved-filters
+and the older /applicants/{applicant_id}/preferences (routers/saved_filters.py).
 
-THE FIELDS ARE GET /jobs' QUERY PARAMETERS, names and values alike (`location`,
-`work_style`, `role`...; routers/jobs.py read_filters), so the frontend turns a
-saved set straight into the Jobs page's filters and back with the one mapping
-it already has (frontend/src/app/(seeker)/jobs/filter-query.ts). The caps
-match read_filters' too. Date Posted is left out on purpose: a saved "past 24
-hours" would empty the feed within days, so it stays a per-visit filter.
+THE FILTER FIELDS ARE GET /jobs' QUERY PARAMETERS, names and values alike
+(`location`, `work_style`, `role`...; routers/jobs.py read_filters), so the
+frontend turns a saved set straight into the Jobs page's filters and back with
+the one mapping it already has (frontend/src/app/(seeker)/jobs/filter-query.ts).
+The caps match read_filters' too. Date Posted and Auto Apply Supported are left
+out on purpose (the user's call, 2026-12-19): they stay filters of one visit.
 """
 
+import datetime
+import uuid
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    StringConstraints,
+    model_validator,
+)
 
 from app.models import dto
 from app.schemas.jobs import (
@@ -36,7 +45,9 @@ Pay = Annotated[
 ]
 
 
-class JobPreferences(BaseModel):
+class FilterValues(BaseModel):
+    '''one saved filter's picks, in GET /jobs' query names'''
+
     model_config = ConfigDict(extra="forbid")
 
     location: list[PlaceCode] = Field(default_factory=list, max_length=60)
@@ -56,7 +67,7 @@ class JobPreferences(BaseModel):
     visa: Literal["sponsors"] | None = None
 
     @model_validator(mode="after")
-    def _tidy(self) -> "JobPreferences":
+    def _tidy(self) -> "FilterValues":
         # Each pick once, in the order given; a range typed backwards is the
         # range meant, as read_filters reads it.
         for name in ("location", "work_style", "role", "experience", "job_type", "start_term"):
@@ -73,3 +84,46 @@ class JobPreferences(BaseModel):
         if self.min_pay is not None and self.max_pay is not None and self.min_pay > self.max_pay:
             self.min_pay, self.max_pay = self.max_pay, self.min_pay
         return self
+
+
+# How many saved filters a student keeps (KAN-1104), as custom sections cap
+# theirs at five per owner: enough for a few searches, few enough that the
+# menu stays one short list.
+MAX_SAVED_FILTERS = 5
+
+# A saved filter's name: trimmed, 1 to 60 characters (a CHECK too).
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
+class SavedFilter(BaseModel):
+    """One saved filter as the API answers it."""
+
+    id: uuid.UUID
+    name: str
+    is_default: bool
+    filters: FilterValues
+    updated_at: datetime.datetime
+
+
+class NewSavedFilter(BaseModel):
+    """POST's body: Save as New. The first a student saves is the default
+    whatever `make_default` says."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name
+    filters: FilterValues
+    make_default: bool = False
+
+
+class SavedFilterChange(BaseModel):
+    """PATCH's body: Rename (`name`), Update (`filters`), Make Default
+    (`is_default: true`). A field left out keeps its value. No default can be
+    unset here: another becomes the default instead, so a student always has
+    one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name | None = None
+    filters: FilterValues | None = None
+    is_default: Literal[True] | None = None

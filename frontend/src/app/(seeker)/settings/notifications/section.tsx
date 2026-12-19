@@ -42,7 +42,7 @@ export async function NotificationsSection() {
               New Matches
             </p>
             <p id="new-matches-line" className="text-note text-ink-meta">
-              Email me when new job postings fit my job preferences.
+              Email me when new job postings match my experience.
             </p>
           </div>
           {/* One flag gates both the bell and the daily email (KAN-298): to the

@@ -62,7 +62,7 @@ export type Sort = "match" | "newest";
 // What Find jobs keeps when the window loads its page again, as a run starts or ends: what narrows its list, the picks
 // and the ids of the jobs hidden. find_kept gives `lists` too: the lists keep_list kept, each by its key, oldest first.
 export type FindKept = { filters: Filters; sort: Sort; picked: Match[]; hidden: string[] };
-// The student's saved preferences, as WorkIt holds them (backend/app/schemas/preferences.py).
+// The student's default saved filter, as WorkIt holds it (backend/app/schemas/saved_filters.py, KAN-1104).
 export type SavedFilters = Partial<Record<"location" | "work_style" | "role" | "custom_role" | "experience" | "job_type" | "start_term", string[]>> & {
   min_pay?: number | null;
   max_pay?: number | null;

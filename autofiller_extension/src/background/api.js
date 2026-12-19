@@ -241,12 +241,12 @@ async function getBank(applicantId) {
 }
 
 /**
- * The onboarding "Visa Sponsorship" job-search filter
- * (backend/app/schemas/preferences.py's JobPreferences.visa) — "which
- * postings do I want to see", not a work-authorization status. Read here
- * only as a fallback for fetchAutofillProfile's merge below, for a student
- * who hasn't done onboarding's Profile step (KAN-283) yet. Never 404s: an
- * applicant who hasn't saved preferences gets one back with every field
+ * The "Visa Sponsorship" filter of the student's default saved filter
+ * (KAN-1104; backend/app/schemas/saved_filters.py's FilterValues.visa) —
+ * "which postings do I want to see", not a work-authorization status. Read
+ * here only as a fallback for fetchAutofillProfile's merge below, for a
+ * student who hasn't done onboarding's Profile step (KAN-283) yet. Never
+ * 404s: an applicant with no saved filter gets one back with every field
  * empty/null.
  */
 async function getPreferences(applicantId) {

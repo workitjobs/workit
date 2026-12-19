@@ -3,7 +3,6 @@ import { Suspense } from "react";
 
 import { getBank } from "@/lib/bank-actions";
 
-import { getSavedFilters } from "../jobs/listings";
 import {
   ProfileExtras,
   ProfileExtrasSkeleton,
@@ -20,7 +19,7 @@ export const metadata: Metadata = {
 /**
  * /profile, My Profile (./profile-screen.tsx has the screen and its rules).
  * A server page since KAN-550, so the parts read on the server (the school
- * line, Job Preferences and Top Skills, ./profile-facts.tsx) stream into the
+ * line and Top Skills, ./profile-facts.tsx) stream into the
  * client screen, each in its own <Suspense>, while the screen's own read
  * fills the identity card and Contact & Links. Both reads start here, before
  * anything waits, and the experience bank is read once for both parts that
@@ -29,7 +28,6 @@ export const metadata: Metadata = {
  */
 export default function ProfilePage() {
   const bank = getBank();
-  const preferences = getSavedFilters();
   return (
     <ProfileScreen
       school={
@@ -39,7 +37,7 @@ export default function ProfilePage() {
       }
       extras={
         <Suspense fallback={<ProfileExtrasSkeleton />}>
-          <ProfileExtras bank={bank} preferences={preferences} />
+          <ProfileExtras bank={bank} />
         </Suspense>
       }
     />

@@ -1,7 +1,10 @@
 '''
-a seeker's saved job preferences: what onboarding asked (KAN-231), in the
-vocabulary GET /jobs filters on, so the Jobs page can hand them straight back
-to it as filters. docs/search.md and models/CLAUDE.md have the design.
+RETIRED (KAN-1104, 2026-12-19): a seeker's one set of job preferences, which
+saved filters (models/saved_filters.py) replaced. No code reads or writes
+these tables any more. Migration 0e7b3c9d5a21 copied each row into the
+student's first saved filter; the tables stay, mapped here so autogenerate
+doesn't propose dropping them, until a later migration drops them once the
+saved filters' deploy is out (models/CLAUDE.md, "Saved filters").
 '''
 import uuid
 from decimal import Decimal

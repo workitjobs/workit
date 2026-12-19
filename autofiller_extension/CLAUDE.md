@@ -15,8 +15,9 @@ build, `store/build.mjs`, minifies a copy). It's loaded into Chrome
 as an unpacked extension and talks to the **existing** WorkIt backend over
 HTTP. Nearly everything it fills is read-only against data that already
 had an endpoint: `applicant_profiles`, the **experience bank** (`GET
-/applicants/{id}/bank`, KAN-212), the onboarding **job preferences** (`GET
-/applicants/{id}/preferences`, KAN-231), and the **Application answers**
+/applicants/{id}/bank`, KAN-212), the student's **default saved filter** (`GET
+/applicants/{id}/preferences`, KAN-231; the route reads the default of
+the saved filters since KAN-1104), and the **Application answers**
 (`GET /applicants/{id}/autofill-answers`, KAN-283) — the same rows the
 Experience Bank and onboarding screens read and write, never an uploaded
 resume's `parsed_json`. Same rule the recommender and Scout follow
@@ -2007,8 +2008,8 @@ the bank, with no new input: `experience_facts.prior_internships_count`
   (workitjobs/fill-engine#205) and reaches students when the pointer moves
   to it.
 - **`work_authorized_us`/`needs_sponsorship` fall back to the onboarding
-  "Visa Sponsorship" job-search filter** (`applicant_preferences.visa`,
-  KAN-231) when a student hasn't answered KAN-283's questions yet —
+  "Visa Sponsorship" job-search filter** (the default saved filter's `visa`,
+  `saved_filters.visa`, KAN-231 and KAN-1104) when a student hasn't answered KAN-283's questions yet —
   `background/api.js`'s `inferredAnswers`. `null` ("I Don't Need One")
   means authorized and no sponsorship needed; `"sponsors"` means
   sponsorship will be needed (it says nothing about current work

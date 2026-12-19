@@ -526,7 +526,7 @@ with **and**.
 |---|---|---|
 | `location` | `US`, `US-CA` | A place row there, **or a remote job posting that names no place** (it can be done from anywhere) |
 | `work_style` | `remote` | That work style |
-| `experience` | `new_grad`, `experienced` | That level. `new_grad` (Entry Level / New Grad) also matches every internship, whose level is `student` (KAN-284); `student` is still accepted, for old links and saved preferences |
+| `experience` | `new_grad`, `experienced` | That level. `new_grad` (Entry Level / New Grad) also matches every internship, whose level is `student` (KAN-284); `student` is still accepted, for old links and saved filters |
 | `job_type` | `full_time`, `internship` | That type; every internship is `internship` (KAN-233) |
 | `role` | `software_engineer`, `civil_engineer` | A job posting tagged with that `job_roles` role in `job_role_tags` (section 5.3, KAN-155). Before KAN-155 this read the scraper's `roles` keys |
 | `posted_within` | `7` | Posted in the last 7 days |
@@ -540,6 +540,12 @@ with **and**.
 **A filter hides job postings that don't state that fact.** Picking a salary
 range hides the roughly 40% that give no pay. That's deliberate: a job posting
 can't be shown as matching a fact it never stated.
+
+**A student can save the filters they pick** (KAN-1104): up to five named
+saved filters, one of them the default, kept in `saved_filters` in these
+same parameter values. A fresh visit to the Jobs page applies the default,
+and Home's Top Matches score only the jobs it keeps, falling back to every
+job when it keeps too few. `posted_within` and `auto_apply` are never saved.
 
 ---
 

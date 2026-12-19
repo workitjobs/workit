@@ -529,7 +529,7 @@ open choices (Settled choices, near the end).
   exit names what it does ("Skip" moves one step; "Skip Setup" leaves).
   **A form with a required field marks one way**: a red * on each required
   one (`RequiredMark`) and nothing on the rest, never "Optional" beside a *
-  (KAN-829; Settings' Job Preferences and onboarding's Role step did both).
+  (KAN-829; Settings' old Job Preferences and onboarding's Role step did both).
   On the Jobs screens a posting is a "job" or "job posting", never a
   "role", tooltips and counts included. Labels are Title Case, tooltips
   too, in US spelling. A public page that looks like the app (a marketing
@@ -1647,8 +1647,8 @@ screen's own `<input>`, `<textarea>` or `FIELD_CONTROL` string:
   own action is `IconButton place="heading"` (next rule) with a tooltip,
   wherever a card has one, never a glyph with a word: Job Preferences'
   "Edit in Settings" was the one card on My Profile whose Edit had a word
-  until 2026-11-12 (`profile/section-action-link.tsx` for an Edit that
-  opens another page).
+  until 2026-11-12. The card went with KAN-1104, and with it
+  `profile/section-action-link.tsx`, its Edit that opened another page.
 - **Where a bare glyph button sits sets its size** (2026-11-12,
   `IconButton`'s `place`, shown on `/design-kit/buttons`): `heading`, a
   card's or section's own action at its heading's end, 32px round with a

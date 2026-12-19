@@ -18,12 +18,25 @@ API refuses (403). Newest (`?sort=newest`) is the plain feed. Each option keeps
 the filters as they stand. Until KAN-288 these were two views, Recommended and
 All Jobs, behind a switcher (KAN-231); they drew the same filter row and cards,
 so students read them as one page. An old `?view=all` link opens Newest and
-`?view=recommended` opens Best Match (`readSort` in jobs/page.tsx). **Saved
-preferences apply on a fresh visit only**: a bare /jobs visit draws Best
-Match with the saved filters in the same response, where the row shows them
+`?view=recommended` opens Best Match (`readSort` in jobs/page.tsx). **The
+default saved filter applies on a fresh visit only** (KAN-1104): a bare /jobs
+visit draws Best Match with it in the same response, where the row shows them
 checked, then writes that exact address into the address bar in place (a
 shallow replace, `jobs/canonical-url.tsx`; KAN-368). From then on the URL is
 the truth, so Clear All clears rather than bringing the saved ones back.
+**Saved Filters is the filter row's menu after Sort** (KAN-1104,
+2026-12-19, `jobs/saved-filters.tsx`). Its trigger names the saved filter
+whose picks the row shows, or says Saved Filters. The menu lists the
+student's saved filters (up to five, the default marked), then Update “X”
+when the row has changed since X was picked, Save as New (a dialog asks the
+name; off at five, or with nothing picked that a saved filter keeps), and
+Rename, Make Default and Delete for the one in use. Picking one sets the
+row's filters to it and keeps Date Posted and Auto Apply Supported, which
+are never saved. Each write shows a toast and the menu's list at once.
+With none saved the menu says what saving does. Below 29.75rem of the row
+the trigger is its icon alone, and each facet after Sort shows 12.5rem
+later than before, so on most laptops Job Type sits in All Filters. It
+replaced Settings' Job Preferences and My Profile's card of it.
 **A filtered list with no jobs offers Clear Filters** (KAN-823), as Up
 Next's and Documents' empty states do: "No Jobs Match These Filters" said
 "clear them all" with no button. It lands where the row's Clear does,
@@ -50,10 +63,10 @@ what kind of job it is (Internship, Full-Time, Part-Time, Contract);
 Experience Level how much experience it asks for (Entry Level / New Grad,
 Experienced). Experience used to offer Student, which meant exactly the
 internships, so Student with Full-Time matched no job; with Job Type in All
-Filters only, a fresh visit on those saved preferences opened on "No Roles
+Filters only, a fresh visit on those saved picks opened on "No Roles
 Match These Filters" and the seeker never saw the pick that caused it. Every
 internship counts as entry level (the API's `filter_levels`), so Internship
-with Entry Level / New Grad shows the internships. A saved preference or link
+with Entry Level / New Grad shows the internships. A saved filter or link
 that still says `?experience=student` reads as Internship
 (`withLegacyStudent` in jobs/filter-query.ts): beside other job types it
 joins them, alone it becomes them, and with no job type and another level it
@@ -112,7 +125,7 @@ where Internship is picked, and Experience Level is in All Filters only. **A fac
 (KAN-252, asked for 2026-10-17), an outlined X at its height with "Clear
 filters" in its tooltip, and turns every filter off, keeping ?sort and ?q; a
 cleared /jobs with no ?sort lands on ?sort=match, since the bare URL would
-bring the saved preferences back. As the words "Clear Filters" it took
+bring the default saved filter back. As the words "Clear Filters" it took
 a facet's room at every width and wrapped the row on a phone. The
 widths at which the facets step in leave room for it whether or not it shows,
 so a pick never pushes a facet out of the row (filters.tsx lists them). Role
@@ -2374,7 +2387,7 @@ of facts with grey glyphs: the home location, when set, and the school
 (the latest education entry's school, its degree and field, and "Senior ·
 Class of 2026" from `lib/school-year`), or Add Your School, a link to
 Experiences, without one. The right column holds Contact & Links, then
-**Job Preferences** and **Top Skills** side by side where they fit, then
+**Top Skills**, then
 three link cards, each a whole-card link (`<Card href>`) with a grey glyph and an ink arrow:
 Resumes, Experiences and Application Info (`profile/more-of-you.tsx`),
 three across where they fit and stacked beside the identity card until
@@ -2385,18 +2398,14 @@ and the identity card draws its photo, name and headline as bars (KAN-561).
 - **The page is a server page around a client screen** (`profile/page.tsx`,
   `profile-screen.tsx`). The screen still reads the photo and profile
   through `getProfilePage` and its cache; the page reads the experience
-  bank and the saved preferences on the server and streams the school row
-  and the two cards (`profile-facts.tsx`) into it, each in its own
-  `<Suspense>` over a skeleton, so neither the identity card nor Contact &
-  Links waits for them. The bank is read once for both.
-- **Job Preferences** shows what onboarding saved and Settings' Job
-  Preferences edits: roles, job type, workplace, experience, locations, start
-  and pay ("$80,000 – $120,000 a year"), each row only when set, names
-  taken from the Jobs page's own
-  options. Its Edit in Settings opens Settings there, so the preferences
-  keep one editor; the label says where it goes, since Contact & Links'
-  Edit edits in place. With none saved (or a failed read, which the API's read cannot
-  tell apart) it says none show.
+  bank on the server and streams the school row and Top Skills
+  (`profile-facts.tsx`) into it, each in its own `<Suspense>` over a
+  skeleton, so neither the identity card nor Contact & Links waits for
+  them. The bank is read once for both.
+- **Job Preferences went** (KAN-1104, 2026-12-19): the card showed the
+  one saved set of filters that Settings edited. A student now keeps
+  several named saved filters on the Jobs page (Saved Filters, in the
+  filter row), so My Profile shows none.
 - **Top Skills** shows up to 12 skills from the bank as tag pills
   (`<Badge variant="tag" pill>`, KAN-558), those on
   the most uploads first, each name once (ADR 0005 gives each upload its
@@ -4955,10 +4964,10 @@ nothing, and it did not say a role could be typed. **A role WorkIt doesn't
 list can be typed** (2026-11-16): when no role has the typed name, the
 list's last row is "Add “UX Researcher” as your own role" (Enter or a
 click), and the role becomes a pill, a filter chip and the preview's card
-titles like any other. It is saved with the preferences (`custom_role`, at
+titles like any other. It is saved in the first saved filter (`custom_role`, at
 most 5) and the Jobs page finds it in job titles, as one Role filter with
 the listed roles; its Role dropdown lists the typed ones first, to untick,
-and All Filters and Settings add them the same way. A typed role satisfies
+and All Filters adds them the same way. A typed role satisfies
 "Pick a role to continue". **Contact's Find Jobs saves
 everything and opens /jobs**, so a student goes from sign-up to their jobs
 with no install in between. Until 2026-11-16 the first page held all seven
@@ -5067,7 +5076,7 @@ Contact pages pin a card over the window's corner: the resume's state, the
 two answers, and the location with a tile per link. The postings, their
 pay and the scores are made up, as the landing page's are, so the panel is
 `aria-hidden`. **Every visit starts blank** (2026-11-16): a student who
-saved preferences before (a finished onboarding, or Settings' Job
+saved answers before (a finished onboarding, or Settings' old Job
 Preferences) found their chips and cards filled on the first page with no
 reason given, so the wizard no longer opens on them (below). The extension track's right half is the
 showcase (`showcase.tsx`): three scenes of what WorkIt does on one clock,
@@ -5149,7 +5158,10 @@ Asked at sign-up, they were five more questions before a student had seen a
 single form; asked on the form, the student sees why. Application Info's
 Voluntary Self-Identification card still shows and edits them all.
 
-**The job preferences are the Jobs page's filters.** Every question takes
+**The role questions' answers are the Jobs page's filters**, and they become
+the student's first saved filter, the default (KAN-1104), named after the
+first role picked, else the first typed role, else "My Filters". The Role
+page says so. Every question takes
 `FeedFilters` and the options in `jobs/filter-query.ts`, and Role, Location,
 Start Date and Salary use All Filters' own pickers
 (`components/filter-controls.tsx`), so the saved answers fill the feed's
@@ -5309,20 +5321,21 @@ still runs on the Experiences view for what the resume missed.
 Authorization answers go to the answer bank first (`PATCH
 /applicants/{id}/autofill-answers`, only the ones answered here that differ
 from the saved ones, KAN-283), then Contact's filled fields to the profile
-the same way, then the job preferences (`PUT
+the same way, then the default saved filter (`PUT
 /applicants/{id}/preferences`, KAN-231, which also marks onboarding
-complete). The preferences go last because a finished seeker is never sent
+complete; a second visit's answers replace the default's picks). It goes last because a finished seeker is never sent
 back here. The button stays on Saving… until the Jobs page replaces the
 wizard. A failed save or upload leaves the seeker on the page, saying why in
 the API's words (a sixth upload's 409 among them), and a retry saves the
 answers again harmlessly. A student who leaves before Find Jobs keeps a
-saved resume but no preferences, so sign-in brings them back to a wizard
+saved resume but no saved filter, so sign-in brings them back to a wizard
 that starts blank. Date Posted is not asked: a saved "past 24 hours" would
 empty the feed within days. Sign-in sends an applicant here until they
 finish (`docs/auth.md`); a finished one who opens the page again finds it
 blank too. The saved answers are only the baseline Find Jobs compares with:
 a question or field left blank is never sent, so it never erases a saved
-answer or link, while the preferences are replaced whole by the new ones.
+answer or link, while the default saved filter's picks are replaced whole by
+the new ones.
 To clear a saved answer, the student uses Application Info or My Profile.
 **Every page has an address, `?step=<slug>`** (`PAGE_SLUGS` in `steps.ts`:
 `role`, `job-type`, `level`, `where`, `pay`, `resume`, `authorization`,
@@ -5410,10 +5423,9 @@ Settings address opens it over Home** (`(seeker)/settings/layout.tsx`
 draws Home page under it), and closing goes to Home. A
 full Settings page came first; the user asked for the modal on every way
 in. Escape, the close button and a click outside all close. **The modal opens
-before its sections have read** (KAN-368): Personal Details and Job
-Preferences stream in their own `<Suspense>` over section-shaped skeletons,
-so it no longer waits for the slowest of the profile, photo, preferences and
-role option reads. There is no `loading.tsx` for the modal: one drew a second
+before its sections have read** (KAN-368): Personal Details streams in its
+own `<Suspense>` over a section-shaped skeleton, so it no longer waits for
+the slowest of its reads. There is no `loading.tsx` for the modal: one drew a second
 modal and backdrop over the first.
 
 **Every section is drawn when the modal opens and stays mounted**
@@ -5445,8 +5457,7 @@ three columns) read the modal's width. Each section is cards in a column.
 the title and h1 of the page behind (`bar-title.tsx`).
 
 **Unsaved edits are guarded** (`settings/unsaved-changes.tsx`): a form with
-unsaved changes (Personal Details' names and headline, Job Preferences)
-reports them, and closing the modal asks "Discard Your Changes?" (Keep
+unsaved changes (Personal Details' names and headline) reports them, and closing the modal asks "Discard Your Changes?" (Keep
 Editing, Discard Changes); closing the tab or reloading gets the browser's
 own warning. Switching sections needs no question, since nothing unmounts.
 A history Back is not caught: the browser gives a page no way to hold it.
@@ -5455,8 +5466,9 @@ The question is a bar across the modal's foot, never a dialog over it
 section with no edge of its own. Keep Editing takes the focus, and Escape
 or a click outside answers it.
 **Save and Discard sit in a bar pinned to the foot of what scrolls**, so
-Job Preferences' Save is in view however far down the student is; at the
-end of seven fields it sat below the fold. The modal's scroller carries no
+a section's Save is in view however far down the student is; at the end
+of Job Preferences' seven fields (the section went with KAN-1104) it sat
+below the fold. The modal's scroller carries no
 padding of its own for the same reason: a sticky bar stops at the
 scroller's padding edge, and with 24px there the fields showed through
 under it.
@@ -5528,21 +5540,12 @@ not it scrolls.
   unverified-app warning, and the user found it too much text and the
   Connect button bare without the app's logo. That detail belongs in the
   step Connect opens.
-- **Job Preferences** (`/settings/preferences`): onboarding's own first
-  step (`RoleStep` in `onboarding/applicant/role-step.tsx`, `dense`), on
-  the saved preferences, drawn at Settings' size, not onboarding's: 14px h3
-  headings with a 16px glyph, 16px apart, the pickers at their default
-  42px, and the answers (job type, experience, workplace) as the Jobs
-  page's filter chips in a wrapping row, not onboarding's 56px tiles
-  (2026-11-03). `dense` shrank only the headings until then, and the
-  section read as onboarding dropped into Settings. The three required
-  answers carry a red *, the four others no mark (KAN-829; it said
-  "Optional" on those too). With Save
-  and Discard; Save needs the role, job type and workplace onboarding
-  requires, and saves as onboarding does (PUT, a picked state narrowing its
-  country). The pickers' options come from `role-options.ts`, which
-  onboarding reads too, so the two offer the same roles, places and start
-  dates. No other screen edits saved preferences.
+- **Job Preferences went** (KAN-1104, 2026-12-19): it edited the one saved
+  set of filters onboarding made, with onboarding's own controls at
+  Settings' size. A student now keeps several named saved filters and
+  changes them in the Jobs page's Saved Filters menu, so
+  `/settings/preferences` redirects to `/jobs` (`next.config.ts`) and the
+  nav has no row for it.
 - **Auto Apply** (`/settings/auto-apply`, KAN-1075): how WorkIt Auto
   Apply, the Mac app, fills forms. One row, **Optional Cover Letters**,
   with a switch (`settings/profile-switch.tsx`, the one New Matches uses:

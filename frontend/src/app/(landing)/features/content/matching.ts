@@ -65,7 +65,7 @@ const content: FeatureContent = {
     },
     {
       title: "Your best match, every time",
-      // A target: an aim set (the student's preferences) and a job that
+      // A target: an aim set (the student's default saved filter) and a job that
       // lands on it (the user's picks, 2026-11-21, who wanted a mark for the
       // best match, not a filter or a slider). New: the saved filters (role,
       // place, workplace, job type, pay, start term, visa sponsorship), which
