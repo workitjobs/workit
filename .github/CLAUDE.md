@@ -359,7 +359,11 @@ one's code and the API on the other's.
   saw it too (KAN-1106). A new step that calls wrangler or the Cloudflare
   API names both in its own `env`; without them wrangler stops with "you
   must be logged in" in CI. The workflow's `GITHUB_TOKEN` is
-  `contents: read`.
+  `contents: read`, and its actions are pinned to full commit SHAs with
+  the release in a comment (`actions/checkout@<sha> # v4.4.0`), since a
+  tag can be moved to other code. To update one, take the SHA from
+  `gh api repos/<owner>/<action>/git/ref/tags/<tag>` (an annotated tag
+  answers with a tag object; follow it to its commit).
 - **The API's runtime values are the `API_*` repo secrets** that Infisical's
   `workit-prod/api` sync writes (key schema `API_{{secretKey}}`,
   `../docs/secrets.md`, which lists every key). The step names each
