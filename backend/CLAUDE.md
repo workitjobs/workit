@@ -2475,7 +2475,9 @@ go then. A change needs to work on Cloudflare only.
   never `wrangler.jsonc`, which is committed. The
   Worker's `Api` class copies the names in its `FORWARDED` list into the
   container's environment, skipping any the Worker lacks so the code's
-  default applies. **A new setting the API reads must join `FORWARDED`**, or
+  default applies. **A new setting the API reads must join `FORWARDED`**,
+  and one that is no `vars` entry also gets its `API_<NAME>` line in `deploy.yml`'s
+  "Set runtime secrets" step (CI checks the two match, KAN-1106), or
   the container never sees it: the connector's `CONNECTOR_*` were left out,
   so production's OAuth issuer and MCP address read `http://localhost:8000`
   and no student's Claude could sign in (KAN-377, found 2026-10-31). A public

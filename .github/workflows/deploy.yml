@@ -54,19 +54,57 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # The runtime values are the API_* repo secrets that Infisical's
-      # workit-prod/api sync writes (docs/secrets.md). Each goes to the Worker
-      # without its prefix; an empty one is dropped, since GitHub passes a
-      # missing secret as "". They go on before the deploy: the image rollout
-      # restarts the containers with the secrets of that moment, and a
-      # secrets-only version restarts none (.github/CLAUDE.md, "Deploy to
-      # Cloudflare").
+      # workit-prod/api sync writes (docs/secrets.md), one per name in the
+      # Worker's FORWARDED list (src/index.ts) less its wrangler.jsonc vars.
+      # They are named one by one, never toJSON(secrets), so this step gets no
+      # other repo secret; CI's api-worker job fails when the list and
+      # FORWARDED differ (.github/scripts/check-deploy-secrets.mjs). Each goes
+      # to the Worker without its prefix; an empty one is dropped, since
+      # GitHub passes a missing secret as "". They go on before the deploy:
+      # the image rollout restarts the containers with the secrets of that
+      # moment, and a secrets-only version restarts none (.github/CLAUDE.md,
+      # "Deploy to Cloudflare").
       - name: Set runtime secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ALL_SECRETS: ${{ toJSON(secrets) }}
+          API_DATABASE_URL: ${{ secrets.API_DATABASE_URL }}
+          API_SUPABASE_URL: ${{ secrets.API_SUPABASE_URL }}
+          API_SUPABASE_SERVICE_KEY: ${{ secrets.API_SUPABASE_SERVICE_KEY }}
+          API_TURNSTILE_SECRET_KEY: ${{ secrets.API_TURNSTILE_SECRET_KEY }}
+          API_WORKIT_ADMINS: ${{ secrets.API_WORKIT_ADMINS }}
+          API_DESKTOP_APP_DEVELOPERS: ${{ secrets.API_DESKTOP_APP_DEVELOPERS }}
+          API_SCOUT_ENDPOINTS: ${{ secrets.API_SCOUT_ENDPOINTS }}
+          API_SCOUT_ENDPOINTS_LARGE: ${{ secrets.API_SCOUT_ENDPOINTS_LARGE }}
+          API_SCOUT_ENDPOINTS_SMALL: ${{ secrets.API_SCOUT_ENDPOINTS_SMALL }}
+          API_SCOUT_BASE_URL: ${{ secrets.API_SCOUT_BASE_URL }}
+          API_SCOUT_MODEL: ${{ secrets.API_SCOUT_MODEL }}
+          API_SCOUT_API_KEY: ${{ secrets.API_SCOUT_API_KEY }}
+          API_SCOUT_REASONING_EFFORT: ${{ secrets.API_SCOUT_REASONING_EFFORT }}
+          API_SCOUT_DAILY_TURNS: ${{ secrets.API_SCOUT_DAILY_TURNS }}
+          API_EMBEDDING_PROVIDER: ${{ secrets.API_EMBEDDING_PROVIDER }}
+          API_GEMINI_API_KEY: ${{ secrets.API_GEMINI_API_KEY }}
+          API_AI_DAILY_POOL: ${{ secrets.API_AI_DAILY_POOL }}
+          API_AI_SCOUT_CAP: ${{ secrets.API_AI_SCOUT_CAP }}
+          API_AI_INTAKE_CAP: ${{ secrets.API_AI_INTAKE_CAP }}
+          API_AI_TAILOR_CAP: ${{ secrets.API_AI_TAILOR_CAP }}
+          API_AI_PARSING_CAP: ${{ secrets.API_AI_PARSING_CAP }}
+          API_AI_ASSISTANT_CAP: ${{ secrets.API_AI_ASSISTANT_CAP }}
+          API_AI_TAILOR_SHARE: ${{ secrets.API_AI_TAILOR_SHARE }}
+          API_AI_INTAKE_SHARE: ${{ secrets.API_AI_INTAKE_SHARE }}
+          API_AI_SCOUT_SHARE: ${{ secrets.API_AI_SCOUT_SHARE }}
+          API_AI_PARSING_SHARE: ${{ secrets.API_AI_PARSING_SHARE }}
+          API_AI_ASSISTANT_SHARE: ${{ secrets.API_AI_ASSISTANT_SHARE }}
+          API_FILL_REPORT_DAILY_CAP: ${{ secrets.API_FILL_REPORT_DAILY_CAP }}
+          API_JOB_SYSTEM_REQUEST_DAILY_CAP: ${{ secrets.API_JOB_SYSTEM_REQUEST_DAILY_CAP }}
+          API_FILL_EVENT_DAILY_CAP: ${{ secrets.API_FILL_EVENT_DAILY_CAP }}
+          API_MIN_EXTENSION_VERSION: ${{ secrets.API_MIN_EXTENSION_VERSION }}
+          API_MODEL_PRICES: ${{ secrets.API_MODEL_PRICES }}
+          API_MODEL_LIMITS: ${{ secrets.API_MODEL_LIMITS }}
+          API_CONNECTOR_CHAT_CAP: ${{ secrets.API_CONNECTOR_CHAT_CAP }}
+          API_CONNECTOR_LOOPBACK_REDIRECTS: ${{ secrets.API_CONNECTOR_LOOPBACK_REDIRECTS }}
         run: |
-          RUNTIME=$(printf '%s' "$ALL_SECRETS" | jq -c 'with_entries(select((.key | startswith("API_")) and .value != "") | .key |= ltrimstr("API_"))')
+          RUNTIME=$(jq -nc 'env | with_entries(select((.key | startswith("API_")) and .value != "") | .key |= ltrimstr("API_"))')
           if [ "$RUNTIME" = "{}" ]; then
             echo "::error::No API_* secrets: the Infisical workit-prod/api sync wrote nothing (docs/secrets.md)."
             exit 1
@@ -161,15 +199,16 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # The website's runtime secrets: the WEB_* repo secrets that Infisical's
-      # workit-prod/web sync writes (docs/secrets.md), without the prefix.
-      # With none, the Worker keeps what it has: secret bulk never deletes.
+      # workit-prod/web sync writes (docs/secrets.md), without the prefix, each
+      # named here as the API step names its own. With none, the Worker keeps
+      # what it has: secret bulk never deletes.
       - name: Set runtime secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ALL_SECRETS: ${{ toJSON(secrets) }}
+          WEB_GOOGLE_CLIENT_SECRET: ${{ secrets.WEB_GOOGLE_CLIENT_SECRET }}
         run: |
-          RUNTIME=$(printf '%s' "$ALL_SECRETS" | jq -c 'with_entries(select((.key | startswith("WEB_")) and .value != "") | .key |= ltrimstr("WEB_"))')
+          RUNTIME=$(jq -nc 'env | with_entries(select((.key | startswith("WEB_")) and .value != "") | .key |= ltrimstr("WEB_"))')
           if [ "$RUNTIME" = "{}" ]; then
             echo "No WEB_* secrets; the Worker keeps the ones it has."
             exit 0

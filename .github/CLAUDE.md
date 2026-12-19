@@ -9,7 +9,8 @@ way and what bites.
 `scout/` has no job of its own: the backend installs it, so the backend job
 lints and tests it too. The `api-worker` job type-checks the API's Cloudflare
 Worker (`backend/cloudflare/`, `npm run check`), which nothing else builds
-before the deploy on `main`.
+before the deploy on `main`, and checks that `deploy.yml` sends every
+`FORWARDED` name (Deploy to Cloudflare).
 
 The backend job runs `pgvector/pgvector:pg15` as a service on port 54330,
 the same image and port as the local test container, and sets
@@ -357,9 +358,12 @@ one's code and the API on the other's.
   `contents: read`.
 - **The API's runtime values are the `API_*` repo secrets** that Infisical's
   `workit-prod/api` sync writes (key schema `API_{{secretKey}}`,
-  `../docs/secrets.md`, which lists every key). The job collects every
-  `API_*` secret, drops the prefix and any empty value (GitHub passes a
-  missing secret as `""`), and pipes the JSON to `wrangler secret bulk`
+  `../docs/secrets.md`, which lists every key). The step names each
+  `API_*` secret in its `env`, one per name in the Worker's `FORWARDED`
+  list (`backend/cloudflare/src/index.ts`) less the `vars` in
+  `wrangler.jsonc`, drops the prefix and any empty value (GitHub passes a
+  missing secret as `""`, so a name Infisical doesn't hold costs nothing),
+  and pipes the JSON to `wrangler secret bulk`
   **before** the deploy: the image rollout restarts the containers with the
   secrets of that moment, and a secrets-only version restarts none, so set
   after, the new values reach no container until each sleeps (found
@@ -371,7 +375,14 @@ one's code and the API on the other's.
   next sync overwrites, and never put a value in the workflow. `DIRECT_URL`
   never goes in `/api`: migrations stay a local step. The web job does the
   same with the `WEB_*` secrets (`workit-prod/web`) and skips when there is
-  none. `/web` holds `GOOGLE_CLIENT_SECRET` since 2026-12-19 (KAN-1105), so
+  none. **Never `toJSON(secrets)`:** until KAN-1106 both steps read every
+  repo secret that way, the Chrome, fill-engine and Cloudflare keys
+  included, and on 2026-12-19 GitHub held a push's deploy as "may be
+  malicious" for it (a by-hand run went through). **A new API key joins
+  the step in the PR that adds it to `FORWARDED`**; CI's `api-worker` job
+  fails when the two differ (`scripts/check-deploy-secrets.mjs`). A new
+  `/web` key gets its `WEB_<NAME>` line in the web step by hand, with no
+  check. `/web` holds `GOOGLE_CLIENT_SECRET` since 2026-12-19 (KAN-1105), so
   each deploy sets it from there. The old single secret, `CF_API_SECRETS_JSON`, is no longer
   read; delete it after the first good deploy from the `API_*` secrets.
 - **`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
