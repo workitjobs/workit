@@ -344,7 +344,11 @@ one's code and the API on the other's.
 - **The API job checks out the fill-engine submodule** with
   `FILL_ENGINE_TOKEN`, pinned to the commit `main` records, because the image
   copies the engine's Rules table from it (`backend/Dockerfile`, KAN-756). A
-  missing table fails the image build, never a deploy without it.
+  missing table fails the image build, never a deploy without it. The pin
+  step's fetch needs the token the checkout leaves in the git config, so
+  the next step removes it (KAN-1106); `persist-credentials: false` would
+  make that fetch fail on the private repo. A step that must reach
+  fill-engine again goes before the removal.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (account token from the "Edit Cloudflare
   Workers" template, scoped to the WorkIt account and the `workitjobs.ai`
   zone) and `CLOUDFLARE_ACCOUNT_ID`, which wrangler reads from the env.

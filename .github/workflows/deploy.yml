@@ -45,6 +45,19 @@ jobs:
           git -C autofiller_extension/fill-engine fetch --depth 1 origin "$PINNED"
           git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
+      # The checkout left FILL_ENGINE_TOKEN in .git/config (and the
+      # submodule's), which the pin above needs and nothing after it does:
+      # remove it, so npm ci's install scripts and the image build can't read
+      # it. persist-credentials: false would break the pin's fetch.
+      - name: Drop the fill-engine token from the git config
+        working-directory: .
+        run: |
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git submodule foreach --recursive 'git config --local --unset-all http.https://github.com/.extraheader || true'
+          if grep -rqi --include=config extraheader .git; then
+            echo "::error::A git config under .git still holds the checkout's token."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
