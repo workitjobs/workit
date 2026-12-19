@@ -43,7 +43,9 @@ from app.scraper.schedules import lease_held
 
 BATCH = 5000
 
-_POSTINGS = text("""\
+# A row with no posting (SQL NULL, or the JSON null the first worker cycles
+# wrote, `rows.KEPT`) is filled; one the worker keeps is left as it is.
+_POSTINGS = text(f"""\
     INSERT INTO job_sources AS js
         (schedule_id, apply_url, external_id, posting, description_version,
          description_fetched_at, first_seen_at, last_seen_at)
@@ -63,7 +65,7 @@ _POSTINGS = text("""\
         description_fetched_at = COALESCE(js.description_fetched_at, EXCLUDED.description_fetched_at),
         first_seen_at = LEAST(js.first_seen_at, EXCLUDED.first_seen_at),
         last_seen_at = GREATEST(js.last_seen_at, EXCLUDED.last_seen_at)
-    WHERE js.posting IS NULL
+    WHERE ({rows.KEPT}) IS NOT TRUE
     RETURNING (xmax = 0) AS inserted, js.description_version IS NOT NULL AS paged
 """)
 
@@ -118,7 +120,7 @@ async def backfill(conn: AsyncConnection, store: scrape_store.Store) -> dict:
     """Write the store into the empty columns, in the caller's transaction."""
     if await lease_held(conn):
         raise Refused("a cycle holds the lease")
-    if await conn.scalar(text("SELECT EXISTS (SELECT 1 FROM job_sources WHERE posting IS NOT NULL)")):
+    if await conn.scalar(text(f"SELECT EXISTS (SELECT 1 FROM job_sources js WHERE {rows.KEPT})")):
         raise Refused("the worker already keeps postings of its own, newer than the store")
     counts = {"postings_in_store": 0, "sources_filled": 0, "sources_added": 0, "with_page": 0, "sites": 0}
     found = postings(store)
