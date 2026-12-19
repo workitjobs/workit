@@ -8,8 +8,8 @@ workflow writes. A copy can be lost; the value in Infisical cannot.
 and `publish-engine.yml` read its `API_*` secrets, as do the scrape, the
 purge and the job alerts. The `/github` sync is on and holds all 8 of its
 keys (2026-11-28)** (Syncs). Developers pull their `.env` files with `npm run env`. The
-`/web` sync is still open, and so are the Apple keys of the
-`auto-apply-desktop` environment (end of this file).
+`/web` sync is on since 2026-12-19 (KAN-1105). The Apple keys of the
+`auto-apply-desktop` environment are still open (end of this file).
 A key that no folder holds yet is still set with `gh secret set`.
 
 ## Rules
@@ -179,7 +179,7 @@ writes its model calls into the admins' AI call log, KAN-439),
 
 | Key | Read by | Needed | Value or source |
 |---|---|---|---|
-| `GOOGLE_CLIENT_SECRET` | Google sign-in's own callback (`/auth/google/callback`) | Optional: unset, Google sign-in goes through Supabase's screen, which names supabase.co | The "WorkIt web sign-in" client in Google Cloud project `workit-auth-518218` (WorkIt Auth), owned by workitjobs.team@gmail.com (KAN-1105, 2026-12-19); its ID is in `frontend/wrangler.jsonc`. In `workit-prod/web`; the deploy's `/web` step sets it on the Worker. The same ID and secret go on Supabase's Google provider. |
+| `GOOGLE_CLIENT_SECRET` | Google sign-in's own callback (`/auth/google/callback`) | Optional: unset, Google sign-in goes through Supabase's screen, which names supabase.co | The "WorkIt web sign-in" client in Google Cloud project `workit-auth-518218` (WorkIt Auth), owned by workitjobs.team@gmail.com (KAN-1105, 2026-12-19); its ID is in `frontend/wrangler.jsonc`. The deploy's `/web` step sets it on the Worker. The same ID and secret go on Supabase's Google provider. |
 
 Nothing else goes in this folder: the website reads no database or model
 key. It held `DATABASE_URL` and `SCOUT_ENDPOINTS` as references until
