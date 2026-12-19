@@ -347,6 +347,14 @@ one's code and the API on the other's.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (account token from the "Edit Cloudflare
   Workers" template, scoped to the WorkIt account and the `workitjobs.ai`
   zone) and `CLOUDFLARE_ACCOUNT_ID`, which wrangler reads from the env.
+  **Only the steps that call Cloudflare get them** (`ensure-worker.sh`,
+  `wrangler whoami`, the runtime-secrets steps and the two deploys), never
+  as workflow-level `env`: the token can rewrite both production Workers,
+  and at workflow level `npm ci`'s install scripts and the website's build
+  saw it too (KAN-1106). A new step that calls wrangler or the Cloudflare
+  API names both in its own `env`; without them wrangler stops with "you
+  must be logged in" in CI. The workflow's `GITHUB_TOKEN` is
+  `contents: read`.
 - **The API's runtime values are the `API_*` repo secrets** that Infisical's
   `workit-prod/api` sync writes (key schema `API_{{secretKey}}`,
   `../docs/secrets.md`, which lists every key). The job collects every

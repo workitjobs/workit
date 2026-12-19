@@ -15,9 +15,12 @@ concurrency:
   group: deploy-cloudflare
   cancel-in-progress: false
 
-env:
-  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+# The Cloudflare token can rewrite both production Workers, so only the steps
+# that call Cloudflare get it: never npm ci (its packages' install scripts),
+# the website's build or the checkout (.github/CLAUDE.md, "Deploy to
+# Cloudflare").
+permissions:
+  contents: read
 
 jobs:
   api:
@@ -47,6 +50,9 @@ jobs:
           node-version-file: .nvmrc
       - run: npm ci
       - run: ../../.github/scripts/ensure-worker.sh workit-api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # The runtime values are the API_* repo secrets that Infisical's
       # workit-prod/api sync writes (docs/secrets.md). Each goes to the Worker
       # without its prefix; an empty one is dropped, since GitHub passes a
@@ -56,6 +62,8 @@ jobs:
       # Cloudflare").
       - name: Set runtime secrets
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ALL_SECRETS: ${{ toJSON(secrets) }}
         run: |
           RUNTIME=$(printf '%s' "$ALL_SECRETS" | jq -c 'with_entries(select((.key | startswith("API_")) and .value != "") | .key |= ltrimstr("API_"))')
@@ -67,6 +75,9 @@ jobs:
       # wrangler builds backend/Dockerfile (context: the repo root) with the
       # runner's Docker and pushes it to Cloudflare's registry.
       - run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Health check
         run: |
           for i in $(seq 1 30); do
@@ -142,12 +153,20 @@ jobs:
       # Prints the token's account and scopes (never the token), so a
       # permission error below can be read straight from the log.
       - run: npx wrangler whoami
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - run: ../.github/scripts/ensure-worker.sh workit-web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # The website's runtime secrets: the WEB_* repo secrets that Infisical's
       # workit-prod/web sync writes (docs/secrets.md), without the prefix.
       # With none, the Worker keeps what it has: secret bulk never deletes.
       - name: Set runtime secrets
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ALL_SECRETS: ${{ toJSON(secrets) }}
         run: |
           RUNTIME=$(printf '%s' "$ALL_SECRETS" | jq -c 'with_entries(select((.key | startswith("WEB_")) and .value != "") | .key |= ltrimstr("WEB_"))')
@@ -157,3 +176,6 @@ jobs:
           fi
           printf '%s' "$RUNTIME" | npx wrangler secret bulk
       - run: npm run cf:deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
