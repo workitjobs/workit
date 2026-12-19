@@ -202,6 +202,14 @@ robots and pacing.
   none, so `rippling` sets `Job.work_style` and `describe_rippling` reads the
   page's facts with it. Read off the location instead, a remote job named
   "NY" would have been filed on site.
+- **A page reader finds its element by what names it, never by a tag's exact
+  text, and fails when the page has none.** SuccessFactors' reader looked for
+  `<span itemprop="description"`, and its newer sites write `lang` first, so
+  most of its pages were stored read, with no description, under the current
+  `PAGE_VERSION`, and never read again. Rippling's record moved from the API
+  to the posting's own page (`docs/providers.md`). A reader that finds nothing
+  raises (`_rippling_record`, `describe_successfactors`), so the posting stays
+  unread and is asked again, and the log says why.
 - **A title only a URL gave is replaced by the page's, and kept.** iCIMS's
   list is its sitemap, which names a job by its URL's slug
   ("reliability-engineering-intern"); that classifies the same, so only kept

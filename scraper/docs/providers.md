@@ -54,15 +54,28 @@ the one board we read, so its cards show initials.
 ## Rippling (KAN-301)
 
 Added 2026-10-26. About 165 companies in the curated lists use it (268 apply links
-on `ats.rippling.com`). Its robots.txt disallows only `/internal/`.
+on `ats.rippling.com`). Its robots.txt disallows only `/internal/` (read again
+2026-12-19).
 
 - **The API is what its careers page reads, not a documented one** (an accepted
   risk, like Workday's): `GET /api/v2/board/{slug}/jobs?page=0&pageSize=1000` lists
-  a board, and `GET /api/v2/board/{slug}/jobs/{id}` is one job's record. The page's
-  own client caps `pageSize` at 1,000, so one request reads a board; one that
-  reports a second page is skipped as too large rather than read in part. The
-  largest of the 7 boards read on 2026-10-26 had 102 postings. A missing board is a
-  404.
+  a board. The page's own client caps `pageSize` at 1,000, so one request reads a
+  board; one that reports a second page is skipped as too large rather than read in
+  part. The largest of the 7 boards read on 2026-10-26 had 102 postings. A missing
+  board is a 404.
+- **A job's record comes from its own page, `/{slug}/jobs/{id}`** (the list's
+  `url`), not the API. `GET /api/v2/board/{slug}/jobs/{id}` answered 404 for every
+  posting by December 2026 while the list still answered, so no Rippling job on
+  WorkIt had a description (0 of 86 on 2026-12-16; every page read in that day's
+  scheduled run logged `BoardNotFound`). The careers site now builds a job's page
+  on its server, Next.js, and puts the same record in the page's data
+  (`<script id="__NEXT_DATA__">`, `props.pageProps.apiData.jobPost`), with the
+  same fields. A page is about 220 KB. A page with no record raises
+  (`_rippling_record`), so the posting stays without a page and is asked again.
+- **Rippling's Cloudflare answers some networks with a bot check** ("Just a
+  moment...", a 403), for the list and the page alike: a developer's home network
+  got it on 2026-12-19, while the team computer's scheduled run read the list the
+  same week. Never get around it. A read that meets it fails like any 403.
 - **The list has a job once per office, under one id** (Kraken Robotics'
   internships: Mount Pearl and Dartmouth), so rows are merged on it, as Workable's
   are, and their places joined with "; ".
@@ -229,6 +242,16 @@ added its own iCIMS and Oracle readers. KAN-301's are the canonical ones:
   938, some read twice; Oracle's ecvz.fa.us2: 1,418 of 1,418). Its robots.txt
   disallows the RSS feed (`/services/`), so the search page is the only list.
   A posting's id is its path, as on Workday: a bare id redirects to an error page.
+  **The description is the posting page's `<span ... itemprop="description">`**,
+  found by that attribute wherever it falls in the tag (`successfactors._DESCRIPTION`).
+  Older sites open it `<span itemprop="description" class="jobdescription">`
+  (Grainger, Paccar, Nucor); newer ones name its language first, `<span
+  xml:lang="en-US" lang="en-US" itemprop="description" ...>` (Cintas, Nestle, CHS,
+  Westinghouse, Zurich, Halliburton, ExxonMobil, Huntington Ingalls, Capgemini).
+  Matched as the older tag's exact text, the newer sites' pages were read and
+  stored with no description: 364 of 1,458 open SuccessFactors jobs had one on
+  2026-12-16. Zurich's and Nestle's pages show the description twice, the same
+  text; the first is read.
 
 Not read: **SmartRecruiters** (robots.txt disallows us, above); **Waymo** needs
 nothing new, since its postings are on the Greenhouse board `waymo` (build_boards'

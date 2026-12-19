@@ -7,8 +7,10 @@ fields the reader uses. The one exception is marked where it appears.
 
 from __future__ import annotations
 
+import json
 import urllib.error
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -408,8 +410,30 @@ class TestBambooHR:
 
 
 class TestRippling:
-    """Real responses from 2026-10-26, trimmed. Rippling's list states the work
-    model and its job's own record does not, so the list's is carried to the page."""
+    """Real responses from 2026-10-26, trimmed; the posting's own page from
+    2026-12-19. Rippling's list states the work model and its job's own record
+    does not, so the list's is carried to the page. The record is read from the
+    posting's page since the API's own record answered 404 (December 2026)."""
+
+    PAGE = Path(__file__).parent / "fixtures" / "providers" / "rippling-job.html"
+
+    @staticmethod
+    def page_of(record: dict) -> str:
+        """A posting's page as Rippling's careers site serves it: the record in
+        the page's Next.js data, with `<`, `>` and `&` escaped as Next.js writes
+        them."""
+        data = json.dumps({"props": {"pageProps": {"apiData": {"jobPost": record}}}})
+        for char, escaped in (("&", "\\u0026"), ("<", "\\u003c"), (">", "\\u003e")):
+            data = data.replace(char, escaped)
+        return (
+            '<html><body><div id="__next"></div>'
+            f'<script id="__NEXT_DATA__" type="application/json">{data}</script></body></html>'
+        )
+
+    def serve_page(self, monkeypatch, page: str) -> list[str]:
+        asked: list[str] = []
+        monkeypatch.setattr(providers.fetch, "_get_text", lambda url: asked.append(url) or page)
+        return asked
 
     # Kraken Robotics lists one internship once per office, under one id.
     KRAKEN = {
@@ -489,11 +513,10 @@ class TestRippling:
         assert job.work_style == "Remote"
 
     def test_its_record_gives_text_date_type_and_pay(self, monkeypatch) -> None:
-        asked = serve(monkeypatch, self.TAVERN)
+        asked = self.serve_page(monkeypatch, self.page_of(self.TAVERN))
         job = providers.describe(self.listed())
-        assert asked == [
-            "https://ats.rippling.com/api/v2/board/tavernresearch/jobs/1a3cfbeb-973a-4528-8fc6-43c04e179ea8"
-        ]
+        # The posting's own page, the address its list gives as `url`.
+        assert asked == [self.listed().apply_url]
         assert job.posted_at == "2026-01-19T15:59:15.209000+00:00"
         facts = job.facts
         assert (facts.work_style, facts.job_type) == ("On site", "full_time")
@@ -507,6 +530,42 @@ class TestRippling:
             "About the Company\n"
             "Tavern Research is a political tech startup building tools and insights."
         )
+
+    def test_its_page_carries_the_record(self, monkeypatch) -> None:
+        # Aalyria's account executive, 2026-12-19: three offices, each with its
+        # own range, in one currency and period, so the card shows the widest.
+        self.serve_page(monkeypatch, self.PAGE.read_text(encoding="utf-8"))
+        listed = Job(
+            ats="rippling",
+            token="aalyria-careers",
+            company="Aalyria",
+            external_id="bcdc3b35-8c19-4b00-9db2-7ead8315eb02",
+            title="Commercial Sales Senior Account Executive",
+            apply_url="https://ats.rippling.com/aalyria-careers/jobs/bcdc3b35-8c19-4b00-9db2-7ead8315eb02",
+            location="Washington, D.C., San Francisco, CA or Colorado Springs, CO",
+            work_style="Remote",
+        )
+        job = providers.describe(listed)
+        assert job.posted_at == "2026-12-19T00:59:10.837000+00:00"
+        assert (job.facts.work_style, job.facts.job_type) == ("Remote", "full_time")
+        assert job.facts.pay == Pay("USD", 157_000, 215_000, "year")
+        assert (job.description or "").startswith(
+            "Overview\nAalyria is seeking a Commercial Sales Senior Account Executive"
+        )
+        assert "• Own an individual quota" in (job.description or "")
+        assert (job.description or "").endswith(
+            "About the Company\nAalyria is a leading technology company that supplies laser "
+            "communications technology and temporospatial software-defined networking "
+            "platforms to the aerospace industry."
+        )
+
+    def test_a_page_with_no_record_is_no_description(self, monkeypatch) -> None:
+        # Constructed: a bot check's page, or a page Rippling built another way.
+        # It raises, so the posting stays without a page and is asked again,
+        # rather than storing an empty description as read.
+        self.serve_page(monkeypatch, "<html><head><title>Just a moment...</title></head></html>")
+        with pytest.raises(ValueError, match="no job record"):
+            providers.describe(self.listed())
 
     def test_no_such_board_is_not_found(self, monkeypatch) -> None:
         def missing(url: str):
