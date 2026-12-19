@@ -92,9 +92,11 @@ Auth directly. Set these on any new Supabase project:
   self-report its type, at the same trust as the signup form, and a type-less
   account can do nothing protected (`get_current_account` 401s it).
 - **OAuth providers** (Authentication → Providers): Client ID/Secret from
-  Google Cloud Console for `google`, and from a LinkedIn Developer app with
-  "Sign In with LinkedIn using OpenID Connect" for `linkedin_oidc` (the older
-  `linkedin` provider is deprecated).
+  the "WorkIt web sign-in" client in Google Cloud project `workit-auth-518218`
+  (owned by workitjobs.team@gmail.com since KAN-1105; the first client sat in a
+  teammate's personal project and was deleted in December 2026) for `google`,
+  and from a LinkedIn Developer app with "Sign In with LinkedIn using OpenID
+  Connect" for `linkedin_oidc` (the older `linkedin` provider is deprecated).
 - **Email (KAN-293)**: Providers → Email → "Confirm email" ON; a custom SMTP
   provider (the built-in one sends a handful an hour); Attack Protection's
   CAPTCHA OFF (the app checks Turnstile itself); each origin's
