@@ -76,6 +76,14 @@ stored, so it has what the list said (Rippling's work model, a Workday
 posting's places). Description is pure enrichment: it never filters
 a posting out.
 
+**A page stored read with no description is never read again by itself**:
+its stamp is current. When a reader fix finds text that one hiring system's
+pages were missing, mark only those rows unread (`description_version`
+NULL, `description_attempts` 0) in a data migration, as `775d206d9d01` does
+for SuccessFactors' empty pages (KAN-1066). Raising `PAGE_VERSION` instead
+reads every system's kept pages again, about 13,000 in December 2026,
+Workday's among them, while Workday's unread pages are the backlog.
+
 ### Each row is the scheduled scrape's own (KAN-1066)
 
 **The worker builds a job's row with the scrape's own code**

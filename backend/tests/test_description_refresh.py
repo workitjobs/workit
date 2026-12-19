@@ -505,3 +505,64 @@ async def test_a_batch_of_pages_that_fails_leaves_the_others_written(database, m
     assert (summary["descriptions_fetched"], summary["descriptions_failed"]) == (1, 0)
     assert stamps == {URL_A: (providers.PAGE_VERSION, 0), URL_B: (None, 0)}
     assert touched == [written]
+
+
+async def test_the_migration_marks_only_empty_successfactors_pages_unread(database):
+    """775d206d9d01 marks unread a SuccessFactors page stored with no
+    description, whatever its tries, and nothing else: a described page,
+    another hiring system's empty one and a page never read keep their
+    stamps."""
+    import importlib.util
+    from pathlib import Path
+
+    path = next(
+        (Path(__file__).parents[1] / "alembic" / "versions").glob("775d206d9d01_*.py")
+    )
+    spec = importlib.util.spec_from_file_location("reread_empty_successfactors_pages", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    def stored(description):
+        page = {"version": 18, "description": description, "facts": {}}
+        return json.dumps({"title": "Intern", "page": page})
+
+    empty, blank, described, unread = (
+        f"https://careers.example.com/job/{n}/" for n in range(1, 5)
+    )
+    async with get_engine().begin() as conn:
+        site = await _seed_schedule(conn)
+        await conn.execute(
+            text("UPDATE scraper_schedules SET ats = 'successfactors' WHERE id = :sid"),
+            {"sid": site},
+        )
+        greenhouse = await _seed_schedule(conn)
+        seeded = {
+            empty: (site, stored(None), 18, 0),
+            blank: (site, stored("  \n "), 18, 2),
+            described: (site, stored("Overview\nBuild ships."), 18, 0),
+            unread: (site, json.dumps({"title": "Intern"}), None, 1),
+            URL_A: (greenhouse, stored(None), 18, 0),
+        }
+        for url, (sid, posting, version, tries) in seeded.items():
+            await conn.execute(
+                text(
+                    "INSERT INTO job_sources (schedule_id, apply_url, posting,"
+                    " description_version, description_attempts)"
+                    " VALUES (:sid, :url, CAST(:posting AS jsonb), :version, :tries)"
+                ),
+                {"sid": sid, "url": url, "posting": posting, "version": version, "tries": tries},
+            )
+        await conn.execute(text(migration.REREAD_EMPTY_PAGES))
+        after = {
+            url: (version, tries)
+            for url, version, tries in await conn.execute(
+                text("SELECT apply_url, description_version, description_attempts FROM job_sources")
+            )
+        }
+    assert after == {
+        empty: (None, 0),
+        blank: (None, 0),
+        described: (18, 0),
+        unread: (None, 1),
+        URL_A: (18, 0),
+    }

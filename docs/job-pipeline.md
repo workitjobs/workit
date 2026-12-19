@@ -95,7 +95,7 @@ How the refresh behaves:
 | Workable | 178 | Small and mid-size companies | Its list, then each kept job posting's own page (for hybrid and pay) |
 | BambooHR | 42 | Small and mid-size companies | Its list, then each kept job posting's own page (the list has no description) |
 | Recruitee | 2 | Small companies, mostly in Europe | One request, everything included |
-| Rippling | about 165 | Small and mid-size companies | One request, then each kept job posting's own record (the list has no description, date or pay) |
+| Rippling | about 165 | Small and mid-size companies | One request, then each kept job posting's own page, which carries its record (the list has no description, date or pay) |
 | iCIMS | about 320 | Large employers, many in defense and government work | Its sitemap in one request (each job's URL only), then each kept job posting's own page |
 | Oracle Cloud | about 190 | Large employers: chips, banks, insurers, retailers | 200 job postings a request, so a run reads as many company job boards whole as fit in 12 minutes, the least recently read first, as Workday's; then each kept job posting's own record |
 | Workday | 1,700 | Large companies and most non-tech employers: banks, defense, chips, cars, retail, hospitals | 20 job postings a request, so a run reads as many company job boards whole as fit in 12 minutes, the least recently read first; then each kept job posting's own page |
@@ -211,7 +211,10 @@ jobs get their match vectors and Tailor's keywords, as the scheduled import
 gives its own. Version tracking on `job_sources.description_version` means
 only new or stale descriptions are fetched. A failed page is tried on 3
 cycles, then only on the next `PAGE_VERSION` bump; a 429, or a page the
-cycle had no time for, uses no try.
+cycle had no time for, uses no try. A page stored with no description counts
+as read: after a reader fix, a data migration marks that one hiring system's
+empty pages unread (SuccessFactors', 2026-12-19), so the others are not read
+again.
 
 **One Workday job is one row** even when it is on two of a company's careers
 sites that are written in different batches: each batch picks its Workday
