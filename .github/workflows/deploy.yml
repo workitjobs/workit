@@ -15,9 +15,12 @@ concurrency:
   group: deploy-cloudflare
   cancel-in-progress: false
 
-env:
-  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+# The Cloudflare token can rewrite both production Workers, so only the steps
+# that call Cloudflare get it: never npm ci (its packages' install scripts),
+# the website's build or the checkout (.github/CLAUDE.md, "Deploy to
+# Cloudflare").
+permissions:
+  contents: read
 
 jobs:
   api:
@@ -29,7 +32,7 @@ jobs:
       # The image copies the Fill engine's Rules table from the private
       # fill-engine submodule (backend/Dockerfile, KAN-756), so the deploy
       # checks it out at the commit main records.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: true
           fetch-depth: 0
@@ -42,23 +45,79 @@ jobs:
           git -C autofiller_extension/fill-engine fetch --depth 1 origin "$PINNED"
           git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
-      - uses: actions/setup-node@v4
+      # The checkout left FILL_ENGINE_TOKEN in .git/config (and the
+      # submodule's), which the pin above needs and nothing after it does:
+      # remove it, so npm ci's install scripts and the image build can't read
+      # it. persist-credentials: false would break the pin's fetch.
+      - name: Drop the fill-engine token from the git config
+        working-directory: .
+        run: |
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git submodule foreach --recursive 'git config --local --unset-all http.https://github.com/.extraheader || true'
+          if grep -rqi --include=config extraheader .git; then
+            echo "::error::A git config under .git still holds the checkout's token."
+            exit 1
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
       - run: npm ci
       - run: ../../.github/scripts/ensure-worker.sh workit-api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # The runtime values are the API_* repo secrets that Infisical's
-      # workit-prod/api sync writes (docs/secrets.md). Each goes to the Worker
-      # without its prefix; an empty one is dropped, since GitHub passes a
-      # missing secret as "". They go on before the deploy: the image rollout
-      # restarts the containers with the secrets of that moment, and a
-      # secrets-only version restarts none (.github/CLAUDE.md, "Deploy to
-      # Cloudflare").
+      # workit-prod/api sync writes (docs/secrets.md), one per name in the
+      # Worker's FORWARDED list (src/index.ts) less its wrangler.jsonc vars.
+      # They are named one by one, never toJSON(secrets), so this step gets no
+      # other repo secret; CI's api-worker job fails when the list and
+      # FORWARDED differ (.github/scripts/check-deploy-secrets.mjs). Each goes
+      # to the Worker without its prefix; an empty one is dropped, since
+      # GitHub passes a missing secret as "". They go on before the deploy:
+      # the image rollout restarts the containers with the secrets of that
+      # moment, and a secrets-only version restarts none (.github/CLAUDE.md,
+      # "Deploy to Cloudflare").
       - name: Set runtime secrets
         env:
-          ALL_SECRETS: ${{ toJSON(secrets) }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          API_DATABASE_URL: ${{ secrets.API_DATABASE_URL }}
+          API_SUPABASE_URL: ${{ secrets.API_SUPABASE_URL }}
+          API_SUPABASE_SERVICE_KEY: ${{ secrets.API_SUPABASE_SERVICE_KEY }}
+          API_TURNSTILE_SECRET_KEY: ${{ secrets.API_TURNSTILE_SECRET_KEY }}
+          API_WORKIT_ADMINS: ${{ secrets.API_WORKIT_ADMINS }}
+          API_DESKTOP_APP_DEVELOPERS: ${{ secrets.API_DESKTOP_APP_DEVELOPERS }}
+          API_SCOUT_ENDPOINTS: ${{ secrets.API_SCOUT_ENDPOINTS }}
+          API_SCOUT_ENDPOINTS_LARGE: ${{ secrets.API_SCOUT_ENDPOINTS_LARGE }}
+          API_SCOUT_ENDPOINTS_SMALL: ${{ secrets.API_SCOUT_ENDPOINTS_SMALL }}
+          API_SCOUT_BASE_URL: ${{ secrets.API_SCOUT_BASE_URL }}
+          API_SCOUT_MODEL: ${{ secrets.API_SCOUT_MODEL }}
+          API_SCOUT_API_KEY: ${{ secrets.API_SCOUT_API_KEY }}
+          API_SCOUT_REASONING_EFFORT: ${{ secrets.API_SCOUT_REASONING_EFFORT }}
+          API_SCOUT_DAILY_TURNS: ${{ secrets.API_SCOUT_DAILY_TURNS }}
+          API_EMBEDDING_PROVIDER: ${{ secrets.API_EMBEDDING_PROVIDER }}
+          API_GEMINI_API_KEY: ${{ secrets.API_GEMINI_API_KEY }}
+          API_AI_DAILY_POOL: ${{ secrets.API_AI_DAILY_POOL }}
+          API_AI_SCOUT_CAP: ${{ secrets.API_AI_SCOUT_CAP }}
+          API_AI_INTAKE_CAP: ${{ secrets.API_AI_INTAKE_CAP }}
+          API_AI_TAILOR_CAP: ${{ secrets.API_AI_TAILOR_CAP }}
+          API_AI_PARSING_CAP: ${{ secrets.API_AI_PARSING_CAP }}
+          API_AI_ASSISTANT_CAP: ${{ secrets.API_AI_ASSISTANT_CAP }}
+          API_AI_TAILOR_SHARE: ${{ secrets.API_AI_TAILOR_SHARE }}
+          API_AI_INTAKE_SHARE: ${{ secrets.API_AI_INTAKE_SHARE }}
+          API_AI_SCOUT_SHARE: ${{ secrets.API_AI_SCOUT_SHARE }}
+          API_AI_PARSING_SHARE: ${{ secrets.API_AI_PARSING_SHARE }}
+          API_AI_ASSISTANT_SHARE: ${{ secrets.API_AI_ASSISTANT_SHARE }}
+          API_FILL_REPORT_DAILY_CAP: ${{ secrets.API_FILL_REPORT_DAILY_CAP }}
+          API_JOB_SYSTEM_REQUEST_DAILY_CAP: ${{ secrets.API_JOB_SYSTEM_REQUEST_DAILY_CAP }}
+          API_FILL_EVENT_DAILY_CAP: ${{ secrets.API_FILL_EVENT_DAILY_CAP }}
+          API_MIN_EXTENSION_VERSION: ${{ secrets.API_MIN_EXTENSION_VERSION }}
+          API_MODEL_PRICES: ${{ secrets.API_MODEL_PRICES }}
+          API_MODEL_LIMITS: ${{ secrets.API_MODEL_LIMITS }}
+          API_CONNECTOR_CHAT_CAP: ${{ secrets.API_CONNECTOR_CHAT_CAP }}
+          API_CONNECTOR_LOOPBACK_REDIRECTS: ${{ secrets.API_CONNECTOR_LOOPBACK_REDIRECTS }}
         run: |
-          RUNTIME=$(printf '%s' "$ALL_SECRETS" | jq -c 'with_entries(select((.key | startswith("API_")) and .value != "") | .key |= ltrimstr("API_"))')
+          RUNTIME=$(jq -nc 'env | with_entries(select((.key | startswith("API_")) and .value != "") | .key |= ltrimstr("API_"))')
           if [ "$RUNTIME" = "{}" ]; then
             echo "::error::No API_* secrets: the Infisical workit-prod/api sync wrote nothing (docs/secrets.md)."
             exit 1
@@ -67,6 +126,9 @@ jobs:
       # wrangler builds backend/Dockerfile (context: the repo root) with the
       # runner's Docker and pushes it to Cloudflare's registry.
       - run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Health check
         run: |
           for i in $(seq 1 30); do
@@ -81,8 +143,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
       - run: npm ci
@@ -142,18 +204,30 @@ jobs:
       # Prints the token's account and scopes (never the token), so a
       # permission error below can be read straight from the log.
       - run: npx wrangler whoami
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - run: ../.github/scripts/ensure-worker.sh workit-web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # The website's runtime secrets: the WEB_* repo secrets that Infisical's
-      # workit-prod/web sync writes (docs/secrets.md), without the prefix.
-      # With none, the Worker keeps what it has: secret bulk never deletes.
+      # workit-prod/web sync writes (docs/secrets.md), without the prefix, each
+      # named here as the API step names its own. With none, the Worker keeps
+      # what it has: secret bulk never deletes.
       - name: Set runtime secrets
         env:
-          ALL_SECRETS: ${{ toJSON(secrets) }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WEB_GOOGLE_CLIENT_SECRET: ${{ secrets.WEB_GOOGLE_CLIENT_SECRET }}
         run: |
-          RUNTIME=$(printf '%s' "$ALL_SECRETS" | jq -c 'with_entries(select((.key | startswith("WEB_")) and .value != "") | .key |= ltrimstr("WEB_"))')
+          RUNTIME=$(jq -nc 'env | with_entries(select((.key | startswith("WEB_")) and .value != "") | .key |= ltrimstr("WEB_"))')
           if [ "$RUNTIME" = "{}" ]; then
             echo "No WEB_* secrets; the Worker keeps the ones it has."
             exit 0
           fi
           printf '%s' "$RUNTIME" | npx wrangler secret bulk
       - run: npm run cf:deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -9,7 +9,8 @@ way and what bites.
 `scout/` has no job of its own: the backend installs it, so the backend job
 lints and tests it too. The `api-worker` job type-checks the API's Cloudflare
 Worker (`backend/cloudflare/`, `npm run check`), which nothing else builds
-before the deploy on `main`.
+before the deploy on `main`, and checks that `deploy.yml` sends every
+`FORWARDED` name (Deploy to Cloudflare).
 
 The backend job runs `pgvector/pgvector:pg15` as a service on port 54330,
 the same image and port as the local test container, and sets
@@ -343,15 +344,34 @@ one's code and the API on the other's.
 - **The API job checks out the fill-engine submodule** with
   `FILL_ENGINE_TOKEN`, pinned to the commit `main` records, because the image
   copies the engine's Rules table from it (`backend/Dockerfile`, KAN-756). A
-  missing table fails the image build, never a deploy without it.
+  missing table fails the image build, never a deploy without it. The pin
+  step's fetch needs the token the checkout leaves in the git config, so
+  the next step removes it (KAN-1106); `persist-credentials: false` would
+  make that fetch fail on the private repo. A step that must reach
+  fill-engine again goes before the removal.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (account token from the "Edit Cloudflare
   Workers" template, scoped to the WorkIt account and the `workitjobs.ai`
   zone) and `CLOUDFLARE_ACCOUNT_ID`, which wrangler reads from the env.
+  **Only the steps that call Cloudflare get them** (`ensure-worker.sh`,
+  `wrangler whoami`, the runtime-secrets steps and the two deploys), never
+  as workflow-level `env`: the token can rewrite both production Workers,
+  and at workflow level `npm ci`'s install scripts and the website's build
+  saw it too (KAN-1106). A new step that calls wrangler or the Cloudflare
+  API names both in its own `env`; without them wrangler stops with "you
+  must be logged in" in CI. The workflow's `GITHUB_TOKEN` is
+  `contents: read`, and its actions are pinned to full commit SHAs with
+  the release in a comment (`actions/checkout@<sha> # v4.4.0`), since a
+  tag can be moved to other code. To update one, take the SHA from
+  `gh api repos/<owner>/<action>/git/ref/tags/<tag>` (an annotated tag
+  answers with a tag object; follow it to its commit).
 - **The API's runtime values are the `API_*` repo secrets** that Infisical's
   `workit-prod/api` sync writes (key schema `API_{{secretKey}}`,
-  `../docs/secrets.md`, which lists every key). The job collects every
-  `API_*` secret, drops the prefix and any empty value (GitHub passes a
-  missing secret as `""`), and pipes the JSON to `wrangler secret bulk`
+  `../docs/secrets.md`, which lists every key). The step names each
+  `API_*` secret in its `env`, one per name in the Worker's `FORWARDED`
+  list (`backend/cloudflare/src/index.ts`) less the `vars` in
+  `wrangler.jsonc`, drops the prefix and any empty value (GitHub passes a
+  missing secret as `""`, so a name Infisical doesn't hold costs nothing),
+  and pipes the JSON to `wrangler secret bulk`
   **before** the deploy: the image rollout restarts the containers with the
   secrets of that moment, and a secrets-only version restarts none, so set
   after, the new values reach no container until each sleeps (found
@@ -363,7 +383,14 @@ one's code and the API on the other's.
   next sync overwrites, and never put a value in the workflow. `DIRECT_URL`
   never goes in `/api`: migrations stay a local step. The web job does the
   same with the `WEB_*` secrets (`workit-prod/web`) and skips when there is
-  none. `/web` holds `GOOGLE_CLIENT_SECRET` since 2026-12-19 (KAN-1105), so
+  none. **Never `toJSON(secrets)`:** until KAN-1106 both steps read every
+  repo secret that way, the Chrome, fill-engine and Cloudflare keys
+  included, and on 2026-12-19 GitHub held a push's deploy as "may be
+  malicious" for it (a by-hand run went through). **A new API key joins
+  the step in the PR that adds it to `FORWARDED`**; CI's `api-worker` job
+  fails when the two differ (`scripts/check-deploy-secrets.mjs`). A new
+  `/web` key gets its `WEB_<NAME>` line in the web step by hand, with no
+  check. `/web` holds `GOOGLE_CLIENT_SECRET` since 2026-12-19 (KAN-1105), so
   each deploy sets it from there. The old single secret, `CF_API_SECRETS_JSON`, is no longer
   read; delete it after the first good deploy from the `API_*` secrets.
 - **`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
@@ -424,6 +451,10 @@ on a branch, it deploys that branch to production.
   `scripts/ensure-worker.sh` from its own commit on `main` over it. So a
   branch whose own `wrangler.jsonc` adds a binding deploys without it until
   `wrangler.preview.jsonc` gets it too.
+- **Only the wrangler steps get the Cloudflare token** (`wrangler whoami`,
+  `ensure-worker.sh` and the deploy), never workflow-level `env`: the
+  workflow runs any branch's `npm ci` and build, and the token can rewrite
+  the production Workers too (KAN-1106).
 - **Search engines are kept out** by a `robots.txt` that disallows every
   path, written into the branch's `public/` before the build. The app has
   no robots file of its own, so nothing is overwritten.
@@ -1048,3 +1079,27 @@ removes the wrong ones before merging; the rules and why are in
   with none it fails and says so.
 - **It stops silently after 60 days without a commit** to `main`, like every
   schedule here (`gh workflow enable company-domains.yml`).
+
+## Dependabot (`dependabot.yml`, KAN-1106)
+
+Dependabot alerts and security updates are on for the repo (Settings, Code
+security). **The config keeps its PRs few**, since each one runs CI on
+Actions minutes: the Actions in `workflows/` get at most one grouped version
+PR a week, and the npm and uv directories get no version PRs at all
+(`open-pull-requests-limit: 0`), only security PRs, grouped into one per
+ecosystem and directory. A new `package-lock.json` or `uv.lock` joins its
+ecosystem's `directories`, or Dependabot still alerts on it but opens one
+PR per advisory. Dependabot's PRs read Dependabot secrets, not Actions
+secrets, so the jobs that need `FILL_ENGINE_TOKEN` skip on them.
+
+## Main is protected (ruleset "Protect main", KAN-1106)
+
+`main` takes changes only through a PR: no direct push, force-push or
+deletion. A PR needs no approval (each person merges their own) but needs
+CI's `frontend` and `api-worker` checks, the two jobs that run on every PR.
+Repo admins may bypass only through a PR ("Merge without waiting for
+requirements"), which is how a bot PR merges: a PR the workflows open with
+`GITHUB_TOKEN` (`harvest-commoncrawl.yml`, `discover-boards.yml`,
+`company-domains.yml`) starts no CI of its own. No workflow pushes to
+`main`. To require another CI job, add it to the ruleset (Settings, Rules); a job
+skipped by the `changes` filter counts as passed.
