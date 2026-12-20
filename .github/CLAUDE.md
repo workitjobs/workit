@@ -451,6 +451,10 @@ on a branch, it deploys that branch to production.
   `scripts/ensure-worker.sh` from its own commit on `main` over it. So a
   branch whose own `wrangler.jsonc` adds a binding deploys without it until
   `wrangler.preview.jsonc` gets it too.
+- **Only the wrangler steps get the Cloudflare token** (`wrangler whoami`,
+  `ensure-worker.sh` and the deploy), never workflow-level `env`: the
+  workflow runs any branch's `npm ci` and build, and the token can rewrite
+  the production Workers too (KAN-1106).
 - **Search engines are kept out** by a `robots.txt` that disallows every
   path, written into the branch's `public/` before the build. The app has
   no robots file of its own, so nothing is overwritten.
