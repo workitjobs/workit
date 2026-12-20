@@ -750,7 +750,7 @@ card (a Setup ring on the rail: upload a resume, add a photo) until
 bank prompt (`(seeker)/jobs/bank-prompt.tsx`). Only messages backed by real data belong in
 the bar — deadlines go first once the tracker has a backend, and not before.
 The seeker panel holds only the search (Home, Jobs, Auto Apply,
-Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
+Application Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
 the tools for applying, then what comes back, KAN-426; the Inbox is
 archived for now, KAN-428), with no caption over it. Settings and Sign Out (and Help, hidden
 until its page has guides), once its General group, live in the bar's account menu and nowhere else. The
@@ -765,7 +765,8 @@ is real, but its name is still hard-coded in `company/layout.tsx`.
 **The seeker panel is a rail that is always open** (2026-10-27): 88px,
 each section an icon over its name, after Jobright's and LinkedIn's
 navigation, so it never covers the page and never moves it. Each section has
-one name, short enough for the 72px tile (Tracker, Resumes, Profile), and
+one name, short enough for the 72px tile in at most two lines
+(Application Tracker, Resumes, Profile), and
 the phone's sheet shows the same one: until 2026-11-05 the sheet showed
 longer names ("Applications Tracker"), two sets for one app. Page titles,
 the bar's title and Back links use the same names. The rail's icons draw a

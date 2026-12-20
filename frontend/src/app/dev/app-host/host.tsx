@@ -32,7 +32,7 @@ const APP_RAIL: { label: string; path: string }[] = [
   { label: "Jobs", path: "/jobs" },
   { label: "Queue", path: QUEUE },
   { label: "Application Info", path: "/auto-apply/info/work-authorization" },
-  { label: "Tracker", path: "/applications" },
+  { label: "Application Tracker", path: "/applications" },
   { label: "Experiences", path: "/experiences" },
   { label: "Documents", path: "/resumes" },
 ];

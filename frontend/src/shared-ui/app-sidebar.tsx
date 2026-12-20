@@ -261,7 +261,8 @@ export type SidebarNavGroup = { label?: string; items: SidebarNavItem[] };
  * 88px wide (--sidebar-width, set by the shell), white, flush with the
  * window and ruled off by one hairline. Each row is a 72px by 64px tile:
  * a 24px icon over a 12px name, centred, with 8px of panel either side.
- * Each row has one name, short enough for that tile ("Tracker"), and the
+ * Each row has one name, short enough for that tile in two lines
+ * ("Application Tracker"), and the
  * sheet below shows the same one. Rows had a `short` for the tile and a
  * longer name for the sheet ("Applications Tracker") until 2026-11-05: the
  * user found two sets of names for the same sections confusing.
