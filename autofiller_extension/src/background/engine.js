@@ -715,8 +715,11 @@ async function planBasic({ job, url, profile, bank, today, call, fetchText, jobT
 /**
  * Holds back the answers of the Fields to autofill categories the student
  * switched off (KAN-480): each category's are the answers a Plan without its
- * facts doesn't give the same (`planWithout(id)`), so which questions are a
- * category's is the engine's to say. They leave the Plan's answers for
+ * facts doesn't give the same, from the same source (`planWithout(id)`), so
+ * which questions are a category's is the engine's to say. The source counts
+ * since engine v0.3.51 answers an optional Yes/No it has no fact for as No, a
+ * guess: the profile's No to Hispanic/Latino is the guessed No without it,
+ * and is still the Demographics category's. They leave the Plan's answers for
  * `plan.off`, each with its question and category, and the form keeps them
  * blank. The saved answers themselves are never touched.
  */
@@ -726,7 +729,8 @@ function holdBack(plan, questions, off, planWithout) {
   for (const category of CATEGORIES.filter((c) => off.includes(c.id))) {
     const without = planWithout(category.id);
     for (const [name, value] of Object.entries(plan.answers)) {
-      if (name in without.answers && JSON.stringify(without.answers[name]) === JSON.stringify(value)) continue;
+      const same = name in without.answers && JSON.stringify(without.answers[name]) === JSON.stringify(value);
+      if (same && without.sources?.[name] === plan.sources?.[name]) continue;
       const q = byName.get(name);
       plan.off.push({ name, label: q?.label ?? name, required: Boolean(q?.required), category: category.id, categoryLabel: category.label });
       delete plan.answers[name];
