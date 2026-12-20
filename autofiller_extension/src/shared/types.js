@@ -117,7 +117,7 @@
 /**
  * The one object the content script actually fills a page from. Assembled
  * in src/background/api.js by combining existing WorkIt endpoints (auth,
- * profile, the experience bank, the default saved filter, and the autofill answer
+ * profile, the experience bank, job preferences, and the autofill answer
  * bank) — nothing here is new data, it's a read-only reshaping of what
  * WorkIt's own database already holds.
  * @typedef {Object} AutofillProfile

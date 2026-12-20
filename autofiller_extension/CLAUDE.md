@@ -2014,7 +2014,11 @@ the bank, with no new input: `experience_facts.prior_internships_count`
   means authorized and no sponsorship needed; `"sponsors"` means
   sponsorship will be needed (it says nothing about current work
   authorization, so that one stays unanswered). A real saved answer always
-  wins.
+  wins. **`api.js`'s and `shared/types.js`'s comments still say "job
+  preferences" and name `schemas/preferences.py`** (now
+  `schemas/saved_filters.py`'s `FilterValues`): KAN-1104 changed no code
+  here, and a comment edit in `src/` needs a `store/store.json` bump,
+  which publishes a Store build. Fix the comments with the next bump.
 - **An unanswered question is the student's, never a guess** — a wrong
   answer on a legal-eligibility or self-identification question is worse
   than one the student fills in. The Plan lists it as a Missing fact; the
