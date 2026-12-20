@@ -125,7 +125,11 @@ async function checkSystem(browser, system) {
   if (!saved.length) return { system, error: `no saved form for ${system.site} under fill-engine/test/fixtures/forms` };
   let listed;
   try {
-    listed = await LISTINGS[system.site](system.board);
+    // A listing that times out or answers 5xx once is a blip, not a change: ask once more.
+    listed = await LISTINGS[system.site](system.board).catch((error) => {
+      if (error.status !== undefined && error.status < 500) throw error;
+      return LISTINGS[system.site](system.board);
+    });
   } catch (error) {
     return { system, error: `the board's postings could not be listed: ${error.message}` };
   }

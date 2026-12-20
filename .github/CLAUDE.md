@@ -700,6 +700,9 @@ them with those saved forms.
 - **A closed posting is not a change.** A pinned posting the board no longer
   lists is reported in the run's summary as "posting closed" and another
   listed one is read instead; replace it in `postings.json` when convenient.
+- **A listing is asked twice.** A board's listing that times out or answers
+  5xx is asked once more before the run reports it, since a single slow
+  answer opened #646 (Greenhouse) and the first #501 (Lever).
 - **A board with no open posting is a dead test board**, not a change: the
   run reports "`<board>` lists no open posting" and fails. Swap in another
   board of the same job system that has a saved form and open postings
