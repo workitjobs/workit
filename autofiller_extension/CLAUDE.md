@@ -3061,8 +3061,8 @@ Both of the extension's surfaces, the popup and the panel, follow
 WorkIt's design system (`frontend/docs/design.md`). **The tokens are
 defined once, in `src/shared/tokens.js`**: WorkIt's `--color-*`,
 `--radius-*`, `--shadow-lift` and type-scale values, copied by hand from
-`frontend/src/app/globals.css` (no build step can import its Tailwind
-`@theme`), in px where globals.css has rem, since the overlay sits on an
+`frontend/src/shared-ui/tokens.css`, which `globals.css` imports (no build
+step can import its Tailwind `@theme`), in px where tokens.css has rem, since the overlay sits on an
 employer's page whose root font size isn't WorkIt's. Change a value in
 both; `test/tokens.spec.ts` fails when they differ, and when the popup or
 the overlay writes a colour of its own (a hex, `rgb()` or `hsl()`). The
