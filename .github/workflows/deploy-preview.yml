@@ -31,12 +31,12 @@ jobs:
         working-directory: frontend
     steps:
       # The branch to show.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.branch }}
       # The preview's config and scripts come from this workflow's own commit,
       # so a branch made before they existed still deploys to the preview.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: preview-tools
           sparse-checkout: |
@@ -50,7 +50,7 @@ jobs:
       - name: Keep search engines out
         run: |
           printf 'User-agent: *\nDisallow: /\n' > public/robots.txt
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - run: npm ci

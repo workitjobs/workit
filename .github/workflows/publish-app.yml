@@ -44,9 +44,9 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@v7
 
       # In a keychain of this run's own, unlocked with a password made here, and only codesign may use the key. The
       # runner is thrown away after the job. The build finds the identity there itself.
