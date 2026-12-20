@@ -71,7 +71,7 @@ export function siteName(url: string): string | null {
   return null;
 }
 
-/** How a phone number prints on My Profile: a U.S. number of 10 digits, or
+/** How a phone number prints on Home's profile card: a U.S. number of 10 digits, or
  *  11 starting with 1, as "+1 646-736-8801" however it was typed (the bare
  *  "16467368801" read as an account number); any other as typed. Display
  *  only: the saved value, which resumes print, is never changed. */

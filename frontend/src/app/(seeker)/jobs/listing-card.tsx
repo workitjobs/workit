@@ -259,7 +259,8 @@ function salary(job: JobListing) {
 }
 
 /**
- * A list's place while the feed loads: four cards in the listing card's own
+ * A list's place while the feed loads: four cards (`count`; Home's Top
+ * Matches draws its own number) in the listing card's own
  * shape (components/job-posting-card.tsx), each part a bar of its line's
  * height: the 40px logo beside the company line, the title, the buttons at
  * their widths (Auto Apply with its arrow, 151px, which most cards show,
@@ -274,12 +275,12 @@ function salary(job: JobListing) {
  * layout until the card took the job header's (2026-12-16). A change to the
  * card changes this in the same change.
  */
-export function ListingsSkeleton() {
+export function ListingsSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div role="status" className="mt-4">
       <span className="sr-only">Loading jobs</span>
       <ul aria-hidden="true" className="flex flex-col gap-4">
-        {Array.from({ length: 4 }, (_, index) => (
+        {Array.from({ length: count }, (_, index) => (
           <li key={index}>
             <Card padding="lg" elevated={false} className="@container">
               <div className="flex flex-col gap-4 @xl:flex-row @xl:items-stretch @xl:gap-6">

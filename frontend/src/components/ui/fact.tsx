@@ -28,8 +28,8 @@ import { cn } from "@/lib/cn";
  * glyph on the first line: a job's own page, where a phone's two columns cut
  * "Start in Spring 2027" at 14px and a touch screen has no hover to show it.
  */
-/** A fact's name, small and grey, over its value (FACT_VALUE): My Profile's
- *  and Application Info's cards and a job's header facts. */
+/** A fact's name, small and grey, over its value (FACT_VALUE): Application
+ *  Info's cards and a job's header facts. */
 export const FACT_LABEL = "text-note text-ink-meta";
 /** A fact's value, the line the student reads, in ink at body size. */
 export const FACT_VALUE = "text-body text-ink mt-0.5 min-w-0";

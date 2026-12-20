@@ -30,19 +30,23 @@ export type JobFactsData = Pick<
   | "startsLabel"
 >;
 
-/** A list card's six facts in one row once they have 800px, each column
- *  sized to what its fact needs: over the feed's first page (2026-12-16)
- *  nine places in ten fit 186px and salaries 128px, and no other fact
- *  passed 81px, so the shares are 2.3, 1, 1.6, 1, 1 and 1. Equal columns
- *  cut nine places and four salaries at a 1512px window, and shares of 2
- *  and 1.25 eleven facts at 1366px. Exported for the cards' skeleton. */
-export const ONE_ROW_FACTS =
-  "@[50rem]:grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]";
+/** A list card's six facts in one row once they have 800px: Location
+ *  twice as wide as each of the five after it, which share one width, so
+ *  their columns start at even steps (2026-12-19). Over the feed's first
+ *  page nine places in ten fit 186px, and every other fact fits 110px once
+ *  a salary range is written short ("$105K–$155K/yr", `formatSalary`).
+ *  Until then Salary had 1.6 shares of its own (2.3, 1, 1.6, 1, 1, 1), to
+ *  fit "$105.4K - $155K/yr" at 128px: its columns started 131px and then
+ *  196px apart, so it looked pushed to the left, and half the cards give no
+ *  salary, so the widest middle column was often only a dash (the user's
+ *  catch). A wide column belongs at the row's start or end, never in its
+ *  middle. Exported for the cards' skeleton. */
+export const ONE_ROW_FACTS = "@[50rem]:grid-cols-[minmax(0,2fr)_repeat(5,minmax(0,1fr))]";
 
 /**
  * The facts under the header's title: each one's name, small and grey, over
- * its value in ink (FACT_LABEL, FACT_VALUE), the way My Profile and
- * Application Info show a fact, and a fact the posting does not state a
+ * its value in ink (FACT_LABEL, FACT_VALUE), the way Application Info
+ * shows a fact, and a fact the posting does not state a
  * faint dash (`Missing`). Two fixed rows of three, in the feed card's order
  * (`JobPostingCard`, KAN-157): location, job type and salary, then
  * workplace, level and the start date (an internship) or the years asked
@@ -59,10 +63,11 @@ export const ONE_ROW_FACTS =
  * the same fact (components/icons.tsx), so the eye finds a fact by its
  * shape on both, and the value under it stays the one line in ink. The
  * value starts at the glyph's edge, not the name's, so each column has one
- * left edge. For a day they had names and no glyphs, as My Profile has,
+ * left edge. For a day they had names and no glyphs, as My Profile had,
  * and the user missed them.
  *
- * The columns are equal, so the names line up as a table's headings do.
+ * In two or three columns they are equal, so the names line up as a
+ * table's headings do; in one row (`ONE_ROW_FACTS`) Location is wider.
  * A long value wraps rather than losing its tail: a touch screen has no
  * hover to show the rest.
  *

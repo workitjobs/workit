@@ -60,7 +60,7 @@ function RoleSpecimen({ row }: { row: RoleRow }) {
     case "textLink":
       return (
         <span className={TEXT.body}>
-          Add it on your <TextLink href="/profile">{row.sample}</TextLink>.
+          Add it in <TextLink href="/settings/personal">{row.sample}</TextLink>.
         </span>
       );
   }

@@ -492,7 +492,7 @@ export const ROLE_GROUPS: { title: string; note?: string; rows: RoleRow[] }[] = 
         name: "<TextLink>",
         part: "textLink",
         role: "A link inside a sentence; it takes the sentence's size",
-        sample: "Profile",
+        sample: "Personal Details",
         differs: "No underline; design.md: a link in running text is underlined.",
       },
     ],

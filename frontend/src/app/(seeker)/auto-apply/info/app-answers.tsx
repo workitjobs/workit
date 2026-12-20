@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import { boxText, factLabel, parseValue, valueText, type FactValue } from "@/lib/app-answers";
 import { changeAppAnswers, getAppAnswers } from "@/lib/app-answers-actions";
 
-import { SectionAction } from "../../profile/section-action";
+import { SectionAction } from "../../section-action";
 import { INFO_CARD, InfoCardHead } from "./card-head";
 import { useUnsavedChanges } from "../../settings/unsaved-changes";
 

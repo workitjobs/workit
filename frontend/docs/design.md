@@ -631,9 +631,10 @@ The two shells are separate layouts on purpose, and they no longer look
 alike. The seeker shell is flat: the section panel flush with the window's
 left edge and running the full height with the logo in its header, the top
 bar along the top beside it, and the page under the bar, ruled apart by
-`--color-border-subtle` hairlines. The panel and the bar are white and the
-page is `--color-app` grey (2026-11-02, after Simplify and Jobright), since
-white cards blended into a white page. The panel's header
+`--color-border-subtle` hairlines. The panel, the bar and the page are white
+(KAN-1107, 2026-12-19): the page was `--color-app` grey from 2026-11-02,
+after Simplify and Jobright, then near white, which read as a dirty grey
+beside white cards; a card stands on its `border-surface` edge. The panel's header
 and the bar are both 64px with their bottom rule, so the two rules run as
 one line. It floated until 2026-10-27, each part a white `rounded-shell`
 panel 12px apart on the lavender `--color-frame`; the user found that

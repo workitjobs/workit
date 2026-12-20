@@ -197,33 +197,52 @@ export function formatJobLocation(job: Pick<Recommendation, "locationCity" | "lo
 
 const PERIOD_LABEL = { hour: "hr", week: "wk", month: "mo", year: "yr" } as const;
 
+/**
+ * A posting's pay, as short as it reads clearly: "$105K–$155K/yr",
+ * "$27.50/hr". A range's ends meet at a dash with no spaces, and an amount
+ * of $1,000 or more keeps three figures ("$105.4K" reads "$105K"), since
+ * 2026-12-19: a list card gives Salary the width of the four short facts
+ * beside it (about 110px), and "$105.4K - $155K/yr" (128px) had set that
+ * column wider than theirs, so the columns started at uneven steps and
+ * Salary looked out of place (the user's catch). The job's page and the
+ * Tracker read the same text, so a salary looks alike on every screen.
+ */
 export function formatSalary(
   job: Pick<Recommendation, "salary" | "salaryMin" | "salaryMax" | "salaryCurrency"> & {
     /** Wider than `Recommendation`'s: a scraped internship can pay by the month. */
     salaryPeriod: keyof typeof PERIOD_LABEL;
   },
 ) {
-  const fmt = new Intl.NumberFormat("en-US", {
+  const cents = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: job.salaryCurrency,
     /* 2, not 0: compact notation only abbreviates above four digits, so an
        hourly rate under $1,000 prints uncompacted — at 0 digits, cents like
-       $27.50/hr would silently round to $28/hr. A whole-dollar Year salary
-       never had a fractional part, so raising this changes nothing for it. */
+       $27.50/hr would silently round to $28/hr. */
     maximumFractionDigits: 2,
     // Explicit across Node/browser Intl versions: currency defaults can pad
     // compact values differently ($55.50K vs $55.5K), breaking hydration.
     minimumFractionDigits: 0,
     notation: "compact",
   });
+  // Three figures from $1,000: "$105K", "$55.3K", "$1.25K". Rounding 105,400
+  // to 105K moves the figure by under half a percent.
+  const thousands = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: job.salaryCurrency,
+    maximumSignificantDigits: 3,
+    minimumSignificantDigits: 1,
+    notation: "compact",
+  });
+  const amount = (n: number) => (Math.abs(n) >= 1000 ? thousands : cents).format(n);
 
   const period = PERIOD_LABEL[job.salaryPeriod];
   // A range whose ends meet is one amount: scraped pay always arrives as a
   // range (scraper/workit_scraper/feed.py `salary`).
   const range =
     job.salaryMin != null && job.salaryMax != null && job.salaryMin !== job.salaryMax
-      ? `${fmt.format(job.salaryMin)} - ${fmt.format(job.salaryMax)}`
-      : fmt.format(job.salary ?? job.salaryMin ?? 0);
+      ? `${amount(job.salaryMin)}–${amount(job.salaryMax)}`
+      : amount(job.salary ?? job.salaryMin ?? 0);
 
   return `${range}/${period}`;
 }
