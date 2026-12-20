@@ -5329,6 +5329,13 @@ are in `docs/auth.md`.
   (the Applications list's column layout, KAN-282): one key prefix, cleared by Sign Out in
   `account-menu.tsx` and in Settings, by Delete Account, and on the login
   page, which an expired session also reaches. A draft stored under any other key outlives sign-out.
+- **The Last Used badge on the Google and LinkedIn buttons** (KAN-1114,
+  `lib/last-sign-in.ts`) is the one per-browser value kept outside that
+  prefix on purpose: it helps the next sign-in, so Sign Out must not clear
+  it. It holds only the method's name (`google`, `linkedin_oidc` or
+  `email`), written when the button or the email form's Sign In is pressed.
+  `OAuthSubmit` reads it after hydration with `useSyncExternalStore`, so the
+  prerendered marketing pages stay static and the server draws no badge.
 - **To test a page behind sign-in, use the shared test account**:
   `TEST_ACCOUNT_EMAIL` / `TEST_ACCOUNT_PASSWORD` in the root `.env`. It is a
   normal applicant with test data only, on the one shared Supabase project, so

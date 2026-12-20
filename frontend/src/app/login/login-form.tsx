@@ -7,6 +7,7 @@ import { AuthSubmit } from "@/components/auth-submit";
 import { Turnstile } from "@/components/turnstile";
 import { TextField } from "@/components/ui/text-field";
 import { TextLink } from "@/components/ui/text-link";
+import { rememberSignIn } from "@/lib/last-sign-in";
 import { clearLocalDrafts } from "@/lib/local-drafts";
 
 import { signIn, type LoginState } from "./actions";
@@ -29,7 +30,14 @@ export function LoginForm({ formId, next }: { formId: string; next?: string }) {
   const describedBy = state.error ? "login-error" : undefined;
 
   return (
-    <form id={formId} action={formAction} className="mt-5 flex flex-col">
+    // Signing in with email clears Google's or LinkedIn's Last Used badge
+    // (lib/last-sign-in.ts, KAN-1114).
+    <form
+      id={formId}
+      action={formAction}
+      onSubmit={() => rememberSignIn("email")}
+      className="mt-5 flex flex-col"
+    >
       {next && <input type="hidden" name="next" value={next} />}
       <div className="auth-rows flex flex-col gap-2.5">
         <TextField
