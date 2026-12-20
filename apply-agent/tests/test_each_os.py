@@ -259,6 +259,13 @@ def test_on_windows_the_repairer_starts_npm_and_claude_by_their_cmd_files(tmp_pa
     assert [Path(path).name for path in started] == ["npm.cmd", "npm.cmd", "claude.cmd", "claude.cmd"]
 
 
+def test_a_rehearsals_first_lines_say_where_each_oss_apply_window_is():
+    """Fault: a rehearsal said "open it from Apply in the Dock" on Windows and Linux too, which have no Dock."""
+    assert dashboard.shown_in("darwin") == "Apply in the Dock"
+    assert dashboard.shown_in("win32") == "Apply in the taskbar"
+    assert "Dock" not in dashboard.shown_in("linux")
+
+
 def test_on_windows_apply_writes_utf8_to_a_pipe_or_a_file():
     """Fault: on Windows a pipe or a file takes the code page (cp1252), so `apply rehearse ... > run.log` stopped at
     its first "→" with UnicodeEncodeError."""
