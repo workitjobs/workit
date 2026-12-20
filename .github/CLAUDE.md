@@ -1068,3 +1068,15 @@ removes the wrong ones before merging; the rules and why are in
   with none it fails and says so.
 - **It stops silently after 60 days without a commit** to `main`, like every
   schedule here (`gh workflow enable company-domains.yml`).
+
+## Dependabot (`dependabot.yml`, KAN-1106)
+
+Dependabot alerts and security updates are on for the repo (Settings, Code
+security). **The config keeps its PRs few**, since each one runs CI on
+Actions minutes: the Actions in `workflows/` get at most one grouped version
+PR a week, and the npm and uv directories get no version PRs at all
+(`open-pull-requests-limit: 0`), only security PRs, grouped into one per
+ecosystem and directory. A new `package-lock.json` or `uv.lock` joins its
+ecosystem's `directories`, or Dependabot still alerts on it but opens one
+PR per advisory. Dependabot's PRs read Dependabot secrets, not Actions
+secrets, so the jobs that need `FILL_ENGINE_TOKEN` skip on them.
