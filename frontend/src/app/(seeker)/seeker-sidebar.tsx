@@ -69,8 +69,9 @@ import { INBOX_LIVE } from "./inbox/live";
  * The rows themselves are `seekerRail` in ../../shared-ui/shell.tsx, so
  * WorkIt Auto Apply's window draws the same rail (KAN-944, D36).
  *
- * One set of names (2026-11-05): Tracker, Experiences and Documents on the
- * rail and on the phone's sheet alike. They were the rail's short names,
+ * One set of names (2026-11-05): Application Tracker (Tracker until
+ * KAN-1113), Experiences and Documents on the rail and on the phone's sheet
+ * alike. They were the rail's short names,
  * beside "Applications Tracker", "Resumes & Experiences" and "My Profile"
  * on the sheet, and the user found two names for one section
  * confusing. The bar's title, page titles, Back links and breadcrumbs use

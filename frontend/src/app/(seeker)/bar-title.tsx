@@ -12,7 +12,7 @@ const TITLES = [
   ["/jobs", "Jobs"],
   ["/auto-apply/answers", "Written Answers"],
   ["/auto-apply", "Auto Apply"],
-  ["/applications", "Tracker"],
+  ["/applications", "Application Tracker"],
   ["/resumes", "Documents"],
   ["/cover-letters", "Documents"],
   ["/experiences", "Experiences"],

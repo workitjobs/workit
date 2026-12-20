@@ -25,7 +25,7 @@ const PAGES: [RegExp, string][] = [
   [/^\/search$/, "Search"],
   [/^\/auto-apply$/, "Auto Apply"],
   [/^\/auto-apply\/info(\/[^/]+)?$/, "Application Info"],
-  [/^\/applications$/, "Tracker"],
+  [/^\/applications$/, "Application Tracker"],
   [/^\/applications\/[^/]+$/, "Application"],
   [/^\/inbox$/, "Inbox"],
   [/^\/calendar$/, "Calendar"],

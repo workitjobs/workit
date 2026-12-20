@@ -2709,11 +2709,12 @@ selling line that says what the product does** and "See how", a
   `bg-panel`, never `bg-well`. Each
   rail tile is an icon over its name, and below md the rail is a sheet of
   rows with the same names. **Each section has one name in the panel**
-  (Tracker, Experiences, Documents), short enough for a tile: a `short` for the
-  tile beside a longer name in the sheet ("Applications Tracker") read as
-  two sets of names for one app (2026-11-05). A name may take two lines on
-  its tile, no more (`RAIL_BUTTON` wraps one where shadcn cut it); no row
-  is that long since "Auto Apply Desktop" (KAN-835) left the rail. **The
+  (Application Tracker, Experiences, Documents), short enough for a tile: a
+  `short` for the tile beside a longer name in the sheet ("Applications
+  Tracker") read as two sets of names for one app (2026-11-05). A name may
+  take two lines on its tile, no more (`RAIL_BUTTON` wraps one where shadcn
+  cut it): "Application Tracker" takes two (KAN-1113), and the bar's title
+  is cut short with an ellipsis on a 375px phone. **The
   rail lists the places a student works in** (2026-11-23): a page read one
   time (a download, a promotion) is a tab or a link inside the section it
   belongs to, as the desktop app's page is Auto Apply's Desktop App tab.

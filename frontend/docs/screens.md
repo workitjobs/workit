@@ -1159,16 +1159,19 @@ Select All clears the pick. The pick is shared through
 `TrackerPickProvider` around the filter bar and the list, which are
 siblings on the page. The grid (Cards) has no boxes.
 
-**Its name on screen is Tracker** (2026-11-05): in the panel, the bar's
-title, the browser tab, and "Back to Tracker" on an application's page
+**Its name on screen is Application Tracker** (KAN-1113, 2026-12-19, at
+Xiang's ask, the feature's name on the marketing site; it was Tracker from
+2026-11-05): in the panel, the bar's title, the browser tab, and "Back to
+Application Tracker" on an application's page
 when the tracker opened it (its Back names the page that did, KAN-363). It
 was "Applications", the word the Home also used for a count, so the page
 and the number read as one thing; then "Tracker" in the sidebar with
 "Application Tracker" as its heading; then "Applications Tracker"
 everywhere (KAN-342) but on the rail, which kept "Tracker" for its 72px
 tile. Two names for one page read as inconsistent, so the user chose the
-short one for every place, as with Resumes and Profile. The marketing
-site still calls the feature "Application Tracker". The URL, the folder
+short one for every place, as with Resumes and Profile, until KAN-1113
+made the long one the name everywhere: it wraps to two lines on the rail's
+tile. The URL, the folder
 and the code keep `applications`: moving the folder would collide with
 every open branch that edits the page. Say "the Tracker" in copy; a stage
 is one of Saved, Applied, Interviewing, Offer and Rejected (`GLOSSARY.md`).

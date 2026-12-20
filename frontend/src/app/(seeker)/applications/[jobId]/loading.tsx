@@ -33,7 +33,7 @@ export default function ApplicationLoading() {
       <JobActionBar
         back={
           <BackLink
-            parent={{ href: "/applications", name: "Tracker" }}
+            parent={{ href: "/applications", name: "Application Tracker" }}
             named
             className="group/back"
           />
