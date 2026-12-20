@@ -2236,6 +2236,13 @@ submits, and the essay names nothing about the company beyond its posting,
 since company facts wait on W9. The drawings are `aria-hidden` with no headings. Their one motion
 is each progress bar drawing out once on load.
 
+**Download for Windows** (KAN-929) sits beside Download for Mac, as a
+secondary button, when `WINDOWS_DOWNLOAD_URL` in `page.tsx` is set; the
+needs list then adds a Windows 10 or 11 PC, and the extension line asks
+only "On an Intel Mac?". It is null until the first publish of
+`publish-app-windows.yml` and a Windows check of that build
+(`docs/windows_desktop.md`, P10): null, the page is as before.
+
 **Setup is one line under the tiles** (2026-11-23): open the download,
 sign in with WorkIt, add the app's Chrome extension, and the app guides
 the rest. A Set Up WorkIt Auto Apply section closed the page until then,

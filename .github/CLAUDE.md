@@ -1055,6 +1055,41 @@ give each step's mechanism; these are its rules.
   for step 2, not done yet: the Apple enrollment and its five keys
   (`../docs/secrets.md`, Load the Apple keys).
 
+## Publish WorkIt Auto Apply for Windows (`workflows/publish-app-windows.yml`, KAN-929)
+
+Builds the Windows app and its Inno Setup installer on `windows-2022`
+(`apply-agent/scripts/build_windows.py --release`), and from `main` puts
+`WorkIt-Auto-Apply-Setup.exe` in the same R2 bucket as the Mac's DMG, where
+the website's Download for Windows links it (P10 of
+`../docs/windows_desktop.md`). By hand only: `gh workflow run
+publish-app-windows.yml --ref main`.
+
+- **From any other branch it only builds.** The run keeps the installer
+  as its artifact for a week, so a teammate tests a branch's app on
+  Windows with no publish. The `publish` job runs only on `main`, in the
+  `auto-apply-desktop` environment, which holds the R2 keys and takes jobs
+  from `main` only.
+- **Every run installs the build and starts it.** The build job runs the
+  installer silently, checks the sign-in link's registry key names the
+  installed program, starts the app (with `APPLY_HOME` in the runner's temp
+  folder), refuses it if it quit within 20 s, and uninstalls it. That is
+  the only check that the compiled app opens: the build's own checks never
+  open its window.
+- **No signature and no updates yet** (P10): SmartScreen warns on the
+  download, and a student runs a newer installer over the old app. An
+  installed app reads no feed, so a publish reaches only new downloads.
+- **The build and the upload are two jobs:** the R2 keys never reach the
+  Windows runner, which runs the build's downloads (uv, Nuitka's own
+  compiler when Visual Studio's is missing). The installer passes between
+  them as an artifact.
+- **Re-running an old run is refused** on `main`, as for the Mac: it would
+  publish old code under a new build number.
+- **Time and cost.** The first good run (2026-12-16, a branch build)
+  took 20 minutes: 19 to build (Nuitka on MSVC, no ccache), 30 s to
+  install and start the app. The app folder is 190 MB, the installer
+  45 MB. A Windows minute counts double on a private repo; free while the
+  repo is public.
+
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 
 Runs `scraper/harvest_commoncrawl.py` on the 1st and 15th of each month at
