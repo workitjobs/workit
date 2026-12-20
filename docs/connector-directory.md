@@ -24,8 +24,13 @@ connector**. Any paid Claude plan can submit. Escalations: `mcp-review@anthropic
 2. **Deploy the finished Privacy Policy.** `/privacy` has a section on the
    connector (what Claude reads, what WorkIt keeps, how to stop it), and
    the KAN-462 answers fill every open item on `/privacy` and `/terms`
-   (contact email `team@workitjobs.ai`). Anthropic rejects a submission
-   with an incomplete privacy policy, so deploy them before you send.
+   (contact email `team@workitjobs.ai`). KAN-474 (2026-12-19) added what
+   the code collects that the page left out: the extension's storage,
+   requests, fill numbers and problem reports with the Limited Use
+   statement, every Application answer, the connector's full reads and
+   saves, and each retention period in `backend/app/services/retention.py`.
+   Anthropic rejects a submission with an incomplete privacy policy, so
+   deploy them before you send.
 3. **Make the reviewer account** (see "Test & launch" below) and check it
    once through Claude yourself.
 4. **Test every tool in Claude** as a custom connector (Auto Apply's Add to
