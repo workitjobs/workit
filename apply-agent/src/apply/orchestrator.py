@@ -177,7 +177,7 @@ class _Run:
             while True:
                 while not sent_in.empty():
                     url, worker = sent_in.get_nowait()
-                    posting, result = resolve(url, self._adapters.site)
+                    posting, result = resolve(url, self._adapters.site, self._adapters.feed)
                     if result:
                         self._write(posting, result.status, result.reason)
                         continue
@@ -301,7 +301,7 @@ class _Run:
         tracker = self._adapters.tracker
         taken = []
         for url in tracker.requests():
-            posting, result = resolve(url, self._adapters.site)
+            posting, result = resolve(url, self._adapters.site, self._adapters.feed)
             if not repost_keys(posting.id, posting.url) & self._keys:
                 if result:
                     self._write(posting, result.status, result.reason)

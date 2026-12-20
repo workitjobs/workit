@@ -1178,7 +1178,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
         noted = len(refused)
     shown: list[Rehearsed] = []  # each pause's summary, already handed out: the fill's Record goes on them too
     vaulted: set[str] = set()  # the hosts this fill signed in to from the vault: each once (apply.vault_sign_in)
-    posting, result = resolve(url, site)
+    posting, result = resolve(url, site, adapters.feed)
     posting = replace(posting, job_id=adapters.jobs.get(url, ""))
     # Before any page opens (form_behind opens one for an unknown job system): never fill a form sent already.
     applied = adapters.applied_before.of(posting, url)
@@ -1190,7 +1190,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
         behind = embedded.form_behind(posting, site, fetched)  # a job system's form in the page
     if behind != posting:
         fetched = None  # the form's own job system's text is read instead
-        form = resolve(behind.url, site)[0]  # named by its job system now, where it names the job
+        form = resolve(behind.url, site, adapters.feed)[0]  # named by its job system now, where it names the job
         posting = replace(form, id=posting.id, company=form.company or posting.company, title=form.title or posting.title,
                           job_id=posting.job_id)
         applied = applied or adapters.applied_before.of(posting, url)

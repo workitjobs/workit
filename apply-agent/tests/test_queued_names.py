@@ -90,3 +90,35 @@ def test_a_link_is_named_by_workit_first_then_its_job_board_else_by_nothing(tmp_
         assert queued_names.names(AIRBNB, client, site) == {
             "company": "Airbnb", "title": "Software Engineer, Intern", "company_domain": "airbnb.com"}
         assert queued_names.names("https://www.lucidmotors.com/careers/1234", client, site) == {}
+
+
+def test_links_sent_in_together_share_one_feed_read_and_a_later_one_reads_it_again(monkeypatch):
+    """Fault: each link the window names downloads Simplify's Feed again (live_feed, flagged 2026-11-29); or the
+    window, which outlives its runs, keeps its first Feed for good."""
+    from types import SimpleNamespace
+
+    from apply.feed import LIVE
+
+    class Feed:
+        def __init__(self):
+            self.reads = 0
+
+        def fetch(self, url, body=None):
+            if url != LIVE:
+                raise OSError("HTTP 404")
+            self.reads += 1
+            return b"[]"
+
+    unlisted = SimpleNamespace(listed_by_link=lambda link: [])  # WorkIt names none of them
+    links = ["https://acme.wd1.myworkdayjobs.com/External/job/Austin-TX/Intern_R1", "https://jobs.example.com/2",
+             "https://jobs.example.com/3"]
+    site = Feed()
+    name = queued_names.namer(unlisted, site)
+    assert [name(link) for link in links] == [{"company": "Acme", "title": "Intern"}, {}, {}]
+    assert site.reads == 1
+    monkeypatch.setattr(queued_names, "FEED_AGE", -1)  # every read is too old
+    site = Feed()
+    name = queued_names.namer(unlisted, site)
+    for link in links:
+        name(link)
+    assert site.reads >= len(links)  # each link read a fresh Feed
