@@ -186,8 +186,8 @@ sign-in started there comes back too (KAN-723, `lib/sign-in-next.ts`):
 Google's flow cookie and LinkedIn's `redirectTo` carry `next`. A first
 sign-in, a new account, goes to onboarding instead.
 
-The student disconnects from WorkIt, not only from Claude: My Profile's
-Disconnect calls `DELETE /applicants/{id}/connector`, which deletes every
+The student disconnects from WorkIt, not only from Claude: Settings'
+Integrations' Disconnect calls `DELETE /applicants/{id}/connector`, which deletes every
 access and refresh token given for them (every client) and any sign-in
 they allowed whose code wasn't traded, so the next `/mcp` call is a 401
 and a refresh fails. Removing the connector in Claude alone leaves

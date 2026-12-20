@@ -2,8 +2,9 @@ import { GithubLogoIcon, GlobeIcon, LinkedinLogoIcon, LinkIcon } from "@phosphor
 
 type IconProps = { className?: string };
 
-/* The glyphs only My Profile's contact row draws (KAN-262), one per link
- * field. LinkedIn and GitHub are Phosphor's outline logos: the same stroke as
+/* The glyphs of the four link fields (KAN-262), one per field: Home's
+ * profile card, Settings' Contact & Links, onboarding's links and the resume
+ * header. LinkedIn and GitHub are Phosphor's outline logos: the same stroke as
  * the mail and phone glyphs beside them, not the coloured LinkedIn logo in
  * @/components/icons, which would be the one coloured mark in a grey row.
  * (Under Lucide, which dropped its brand icons in 1.x, they were drawn by

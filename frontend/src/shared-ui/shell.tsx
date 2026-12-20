@@ -6,7 +6,6 @@ import {
   ListChecksIcon,
   StackIcon,
   TrayIcon,
-  UserCircleIcon,
 } from "@phosphor-icons/react/ssr";
 import type { CSSProperties, ReactNode } from "react";
 
@@ -160,7 +159,6 @@ export function seekerRail({
         { href: "/resumes", also: ["/cover-letters"], label: "Documents", Icon: FileTextIcon },
         ...(inbox ? [{ href: "/inbox", label: "Inbox", Icon: TrayIcon }] : []),
         ...(calendar ? [{ href: "/calendar", label: "Calendar", Icon: CalendarDotsIcon }] : []),
-        { href: "/profile", label: "Profile", Icon: UserCircleIcon },
       ],
     },
   ];

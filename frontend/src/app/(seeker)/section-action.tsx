@@ -4,7 +4,7 @@ import { IconButton } from "@/components/ui/icon-button";
 
 /**
  * A card's own action at the top right of its heading: Edit, Show Answers,
- * Upload, Add, Remove, on My Profile and Application Info. A glyph with
+ * Upload, Add, Remove, on Application Info's cards. A glyph with
  * its word in a tooltip, no button around it (2026-11-11, the user's
  * call), in Experiences' heading action's look and size (`place="heading"`:
  * a 32px round target, a 20px glyph, a grey disc under the pointer), so

@@ -30,7 +30,7 @@ import {
 import { saveAutofillAnswers } from "@/lib/autofill-answers-actions";
 import { schoolYear, type SchoolYear } from "@/lib/school-year";
 
-import { FACT_LABEL, FACT_VALUE, FIELD_GRID, GROUP_HEADING } from "../../profile/field-styles";
+import { FACT_LABEL, FACT_VALUE, FIELD_GRID, GROUP_HEADING } from "../../field-styles";
 import { useUnsavedChanges } from "../../settings/unsaved-changes";
 import { AnsweredCount } from "./answered-count";
 import { INFO_CARD, InfoCardHead } from "./card-head";
@@ -260,8 +260,8 @@ export function ApplicationAnswers({
               />
             ))}
             <Note>
-              With no city, state or country here, WorkIt uses your location in Contact & Links, on
-              your Profile, when it is written as City, State.
+              With no city, state or country here, WorkIt uses your location in Contact & Links, in
+              Settings, when it is written as City, State.
             </Note>
           </Group>
 
@@ -427,7 +427,7 @@ function SchoolYearGroup({ year }: { year: SchoolYear }) {
   );
 }
 
-/** A group of facts under its name (../../profile/field-styles.ts,
+/** A group of facts under its name (../../field-styles.ts,
  *  GROUP_HEADING), with no glyph since 2026-11-11: ten glyphs named what
  *  the names already said. */
 function Group({ title, children }: { title: string; children: ReactNode }) {
@@ -452,7 +452,7 @@ function Question({ id, label, children }: { id: string; label: string; children
 
 type FactRow = { label: string; value: string | null | undefined };
 
-/** A fact's name over its value (../../profile/field-styles.ts): the value
+/** A fact's name over its value (../../field-styles.ts): the value
  *  in ink, a missing one a faint dash with its word for a screen reader. */
 function Fact({
   label,
