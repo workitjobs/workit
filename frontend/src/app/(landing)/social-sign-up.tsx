@@ -66,11 +66,13 @@ export function SocialSignUpButton({
   return (
     <OAuthForm
       action={signInWithOAuth.bind(null, provider, next)}
+      provider={provider}
       className={wide ? "w-full" : "w-full max-w-72 sm:w-auto"}
     >
       <OAuthSubmit
         label={`${verb} with ${name}`}
         pendingLabel={`Opening ${name}…`}
+        provider={provider}
         className={cn(
           BUTTON_SHAPE,
           BUTTON_SIZES.md,
