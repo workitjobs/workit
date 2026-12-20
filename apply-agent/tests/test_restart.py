@@ -1,6 +1,7 @@
 """Restart recovery (docs/restart-recovery.md): what survives a quit or a restart of the Mac. No browser."""
 
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -25,7 +26,8 @@ def test_a_form_is_kept_as_it_goes_and_leaves_once_it_went_in(tmp_path):
     [one, two] = batch.forms(path)
     assert (one["application_id"], one["job_system"], one["status"], one["left"]) == ("a1", "workday", "needs sign-in", ["Degree"])
     assert two["link"] == "https://jobs.example/2" and two["worker"] == 1
-    assert oct(path.stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":  # Windows keeps no Unix mode: the data folder's own access list guards the file
+        assert oct(path.stat().st_mode & 0o777) == "0o600"
     batch.done("https://jobs.example/1", path)
     assert [f["link"] for f in batch.forms(path)] == ["https://jobs.example/2"]
 
