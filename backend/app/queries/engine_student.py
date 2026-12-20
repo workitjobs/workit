@@ -2,9 +2,9 @@
 One student as the WorkIt extension assembles them for the Fill engine
 (autofiller_extension/src/background/api.js, `fetchAutofillProfile`), read
 here from the same rows its routes answer: the profile row, the experience
-bank as `GET .../bank` answers it, the Application answers, the job
-preferences' visa (which fills two unanswered work questions, as the
-extension does) and the names of the default resume and the transcript.
+bank as `GET .../bank` answers it, the Application answers, the
+default saved filter's visa (which fills two unanswered work questions, as
+the extension does) and the names of the default resume and the transcript.
 `services/engine_profile.py` maps it to the engine's profile for WorkIt
 Auto Apply (`GET /apply-app/profile`, W11). Each value is its JSON, as the
 extension receives it, so the two map the same input.
@@ -19,7 +19,7 @@ from app.models.documents import Student_Document
 from app.models.profiles import Applicant_Profile
 from app.models.resume import Resume
 from app.queries.autofill_answers import fetch_bank
-from app.queries.preferences import fetch_preferences
+from app.queries.saved_filters import fetch_default
 from app.schemas.autofill_answers import answers_from_bank
 from app.services.bank import bank_response, load_bank, load_holdings
 
@@ -31,7 +31,8 @@ async def engine_student(db: AsyncSession, applicant_id: uuid.UUID, account_emai
         return None
     bank = bank_response(await load_bank(db, applicant_id), await load_holdings(db, applicant_id)).model_dump(mode="json")
     answers = answers_from_bank(await fetch_bank(db, applicant_id)).model_dump(mode="json")
-    visa = getattr(await fetch_preferences(db, applicant_id), "visa", None)
+    default = await fetch_default(db, applicant_id)
+    visa = default.filters.visa if default else None
     # A real saved answer always wins; the job search's visa filter answers only these two while they're unanswered.
     if answers.get("work_authorized_us") is None:
         answers["work_authorized_us"] = "yes" if visa is None else None

@@ -246,6 +246,10 @@ _Avoid_: closed inventory (as a synonym)
 What kind of job a job posting is: Full-Time, Part-Time, Contract or Internship. The Jobs page and the Tracker both filter on it under this name.
 _Avoid_: Track, employment type, position type
 
+**Saved filter**:
+A named set of the Jobs page's filters a student keeps, up to five, picked from the filter row's Saved Filters menu. One is the default: a fresh visit to the Jobs page opens with it, and Home's Top Matches and Excellent Matches follow it. Onboarding's answers are the first. Date Posted and Auto Apply Supported are never part of one.
+_Avoid_: Job Preferences (its name until 2026-12-19, when one set became several), preferences, saved search
+
 **Job board**:
 A site that lists other employers' job postings, such as LinkedIn or Indeed. Their terms ban automated applications, so batch apply never opens one: it fills a job board's posting only through the employer's own form that the posting names, and refuses it otherwise. Not a company job board, which is one company's page on a hiring system.
 _Avoid_: job site, aggregator, calling a hiring system a job board

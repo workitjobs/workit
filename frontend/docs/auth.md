@@ -15,7 +15,8 @@ signup or OAuth path.
   on onboarding; a returning one (login, or a returning OAuth sign-in in
   `auth/callback/route.ts`) goes there until `onboarding_completed`, then to
   `/home`. Saving onboarding's answers (`PUT
-  /applicants/{id}/preferences`) is what sets it (KAN-231, which ended
+  /applicants/{id}/preferences`, which writes the student's default saved
+  filter since KAN-1104) is what sets it (KAN-231, which ended
   KAN-141's skip). The onboarding page lets a finished applicant back in,
   with their saved answers filled in. Companies skip the onboarding check because
   nothing sets their `onboarding_completed_at` yet, so it would send every

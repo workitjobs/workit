@@ -53,9 +53,9 @@ export default function PrivacyPage() {
           add to your experience bank.
         </li>
         <li>
-          <strong>Your job preferences.</strong> The work styles, experience levels, job types,
-          start dates, pay range, roles and locations you want, and whether you need visa
-          sponsorship.
+          <strong>Your saved filters.</strong> The name you give each set of Jobs page filters you
+          save, and the work styles, experience levels, job types, start dates, pay range, roles and
+          locations it holds, and whether you need visa sponsorship.
         </li>
         <li>
           <strong>Your application answers.</strong> Answers to questions that hiring systems ask on
@@ -304,7 +304,7 @@ export default function PrivacyPage() {
       <h2>Your Choices</h2>
       <ul>
         <li>
-          You can change or delete your profile, profile photo, resumes, experiences, preferences,
+          You can change or delete your profile, profile photo, resumes, experiences, saved filters,
           application answers and tracked applications in WorkIt at any time.
         </li>
         <li>

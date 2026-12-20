@@ -667,8 +667,8 @@ class Bridge:
         return detail
 
     def saved_filters(self) -> dict:
-        """The student's saved preferences on WorkIt, which Find jobs opens with as the website's Jobs page does; or
-        {error}."""
+        """The student's default saved filter on WorkIt (KAN-1104), which Find jobs opens with as the website's Jobs
+        page does; or {error}."""
         try:
             return self._client.call("GET", f"/applicants/{self._client.applicant_id()}/preferences")
         except workit.WorkItError as error:

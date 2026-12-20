@@ -8,7 +8,7 @@ import type { FeedFilters } from "@/app/(seeker)/jobs/filter-query";
  * put seven questions on its first page and seven more on Profile, and the
  * student scrolled a long form under one heading. Setup ends on Contact,
  * whose Finish saves the answers and opens the Jobs page: once the
- * preferences and the resume are in, the student can browse, tailor and
+ * first saved filter and the resume are in, the student can browse, tailor and
  * apply, so nothing more stands between them and the jobs.
  *
  * The resume comes before Authorization and Contact (KAN-372) because

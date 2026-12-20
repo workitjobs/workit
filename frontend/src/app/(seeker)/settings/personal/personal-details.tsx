@@ -276,7 +276,7 @@ export function PersonalDetails({
           </p>
         </div>
 
-        {/* Pinned to the foot of what scrolls, as Job Preferences' is. */}
+        {/* Pinned to the foot of what scrolls. */}
         <div className="bg-panel border-border-subtle sticky bottom-0 z-10 flex flex-col gap-3 border-t py-4">
           {error && (
             <p role="alert" className="text-note text-danger">

@@ -1248,7 +1248,7 @@ selling line that says what the product does** and "See how", a
     before you apply"; the rows are Every job, scored on your experience
     (a score ring; the score and the ranking in one), See why a job fits,
     or why it does not (ticked lines), Your best match, every time (a
-    target: the saved preferences, new) and Every job, in one place
+    target: the default saved filter, new) and Every job, in one place
     (buildings: the answer to the problems' scattered jobs). **A body
     starts from the student, not from how the feature works**: the user
     turned down every description that explained bands and reasons, and
@@ -3048,11 +3048,12 @@ selling line that says what the product does** and "See how", a
   on click and redirects with `homePath()`; the label is always "Back to
   Home".
 - **A fresh visit to `/jobs` draws in one round trip** (KAN-368). The page
-  draws Best Match with the saved filters in the same response, and
+  draws Best Match with the default saved filter (KAN-1104,
+  `getDefaultFilters` in `jobs/listings.ts`) in the same response, and
   `jobs/canonical-url.tsx` then writes that address in place (a shallow
   replace). The address it writes must equal `sortHref('match', saved)`
   exactly, and the page must read its sort and filters from that address
-  (`paramsOf`), not from the saved filters: `RememberFeed`, `ScrollMemory`
+  (`paramsOf`), not from the saved filter: `RememberFeed`, `ScrollMemory`
   and Load More's kept pages key on the address, so a drifted one loses the
   list on Back or a reload, and a saved `pay_per` of `hour` with no range
   reads back as `year`. For the same reason the no-results state's Clear
@@ -3705,6 +3706,29 @@ selling line that says what the product does** and "See how", a
   seconds says it is still working** (`jobs/still-loading.tsx`, KAN-916),
   in the Card View's fallback and the split view's rail: a skeleton alone
   once held 49 seconds and never said so. Best Match says it is scoring.
+- **Saved Filters is a menu in the Jobs page's filter row, after Sort**
+  (KAN-1104, 2026-12-19, `jobs/saved-filters.tsx`). It replaced Job
+  Preferences, the one saved set Settings and My Profile showed: a student
+  keeps up to five named saved filters (`MAX_SAVED_FILTERS`), one the
+  default, and picks one, saves the row's picks as new (named in a
+  dialog), updates the one in use when the row has changed, renames,
+  deletes and makes one the default, all from the menu. It is the app's
+  `DropdownMenu` with a radio group, `facetClasses` on its trigger, the
+  `RowMoreMenu` pattern for opening a dialog after the menu closes and the
+  resumes' `DeleteDialog`: no look of its own. **The list is read once per
+  visit** (`getSavedFilters` in `jobs/layout.tsx`, `SavedFiltersProvider`),
+  and each write's answer is the whole list again, kept until the layout
+  reads it anew. **Which saved filter is in use is worked out from the
+  row**, never stored: the one whose picks equal the row's
+  (`sameSavedFilters`, which skips Date Posted and Auto Apply Supported,
+  never saved), else the last one picked, which then offers Update.
+  Picking one keeps the row's Date Posted and Auto Apply Supported
+  (`withSavedPicks`). Save as New wants a pick a saved filter keeps
+  (`holdsSavedPicks`). **It took a facet's room**: below 29.75rem of the
+  row it is an icon, and every facet past Sort shows 12.5rem later (one
+  192px facet and its gap), so on most laptops Job Type moves into All
+  Filters, whose count shows its picks. Settings' `/settings/preferences`
+  redirects to `/jobs` (`next.config.ts`).
 - **A filter or sort change on /jobs asks the API for its list alone**
   (KAN-916, `jobs/list-data.tsx`). What no filter changes is read once per
   visit in a layout, which Next draws again only on a hard load, a
@@ -5188,22 +5212,22 @@ are in `docs/auth.md`.
   one question, or two that belong together, never a third on an existing
   page: the old first page held seven and the student scrolled a form. Its
   controls come from `role-step.tsx`'s pieces (`JobTypeChoices`,
-  `WorkplaceChoices`...), which Settings' Job Preferences draws whole
-  (`RoleStep`), so the two ask the same questions. Role is the one
-  difference: onboarding shows eight hand-picked roles as tiles
+  `WorkplaceChoices`...). Settings drew them too, as Job Preferences,
+  until KAN-1104 (2026-12-19) made the answers the student's first saved
+  filter, the default, kept and changed on the Jobs page from then on
+  (the Saved Filters menu, below). Role: onboarding shows eight hand-picked roles as tiles
   (`POPULAR_ROLES`, by slug; not the eight with the most postings, which
   put Sales Representative and Nurse first) over the search
   (`PopularRoleChoices`, with the rest behind Search All Roles, a
   dialog with its list already open, `SearchDialog`, as Location's other
-  places are: on the page each list scrolled the page), Settings
-  the search alone (`RolePicker`). **A role WorkIt doesn't list can be
+  places are: on the page each list scrolled the page). **A role WorkIt doesn't list can be
   typed** (2026-11-16): `FeedFilters.customRoles`, `?custom_role=` and the
-  saved preferences' `custom_role`, which the API finds in job titles, one
+  saved filters' `custom_role`, which the API finds in job titles, one
   Role filter with the picked roles. Every Role picker holds both in one
   list of values, a typed role as `custom:<text>` (`roleValues`,
   `roleOptions`, `splitRoleValues` in `jobs/filter-query.ts`);
   `SearchPicker`'s `create` adds one ("Add “UX Researcher” as your own
-  role", `addCustomRole`) in onboarding, Settings and All Filters, and the
+  role", `addCustomRole`) in onboarding and All Filters, and the
   Jobs page's Role dropdown lists them first, to untick. Anything that
   checks for a role counts both. The preview's chips show only the answered ones and the
   current page's, and its score rings only once a resume is saved.

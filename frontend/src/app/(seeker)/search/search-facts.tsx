@@ -80,7 +80,7 @@ function factLabel({ facet, value }: SearchFact): string {
 /** The search without this fact's words, the row's filters kept. When they
  *  were the whole search there is nothing left to search for, so it is the
  *  Jobs page under the same filters (with its default order when there are
- *  none: a bare /jobs brings back the saved preferences, as ../jobs/filters
+ *  none: a bare /jobs brings back the default saved filter, as ../jobs/filters
  *  explains). */
 function hrefWithout(fact: SearchFact, filters: FeedFilters): string {
   const kept = filterEntries(filters);

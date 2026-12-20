@@ -44,6 +44,9 @@ const nextConfig: NextConfig = {
       // became the home page (KAN-933, 2026-12-02); links to it were shared.
       { source: "/new", destination: "/", permanent: true },
       { source: "/new/download", destination: "/download", permanent: true },
+      // Settings' Job Preferences section went when saved filters replaced
+      // it on the Jobs page (KAN-1104, 2026-12-19).
+      { source: "/settings/preferences", destination: "/jobs", permanent: true },
       // The Pricing page is hidden for now (KAN-1044, src/app/(landing)/
       // pricing/live.ts). Not permanent: a browser keeps a permanent
       // redirect, and would still skip the page once it is back.

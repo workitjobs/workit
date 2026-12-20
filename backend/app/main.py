@@ -44,11 +44,11 @@ from app.routers.job_system_requests import router as job_system_requests_router
 from app.routers.jobs import router as jobs_router
 from app.routers.notifications import router as notifications_router
 from app.routers.pasted_answers import router as pasted_answers_router
-from app.routers.preferences import router as preferences_router
 from app.routers.profiles import router as profile_router
 from app.routers.resume_reading import router as resume_reading_router
 from app.routers.resumes import router as resume_router
 from app.routers.rules_anomalies import router as rules_anomalies_router
+from app.routers.saved_filters import router as saved_filters_router
 from app.routers.scout import router as scout_router
 from app.routers.scrape_health import router as scrape_health_router
 from app.routers.sent_applications import router as sent_applications_router
@@ -125,7 +125,7 @@ app.include_router(built_resumes_router)
 app.include_router(sent_resumes_router)
 app.include_router(tailor_router)
 app.include_router(assistant_router)
-app.include_router(preferences_router)
+app.include_router(saved_filters_router)
 app.include_router(autofill_answers_router)
 app.include_router(notifications_router)
 app.include_router(connector_router)
