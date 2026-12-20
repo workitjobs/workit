@@ -197,7 +197,7 @@ reference text (References).
 | `CHROME_CLIENT_SECRET` | `publish-extension.yml` | Required to publish the extension | The same client. Google shows it once, when the client is made: click Download JSON and copy it into Infisical from that file. If Google does not show it, add a new secret and disable the old one after a publish works. |
 | `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client, signed in as the team Gmail (`.github/CLAUDE.md`, Publish extension). Set 2026-11-30; `chrome-publish-check.yml` checks it weekly. |
 | `CHROME_EXTENSION_ID` | `publish-extension.yml` | Required to publish the extension | `nejadaaigpkenldhafhhogbmhlfhabda`, the Store item's ID, which `manifest.json`'s key gives (`node autofiller_extension/store/extension-id.mjs`). Not a secret. Until 2026-11-26 this table said `cpklhdkoafegnndlafmiceehfloodjgi`, a dev key's ID: a value loaded from it reached GitHub through this folder's sync. |
-| `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings: `33d83b6f-70bb-435b-945e-27e96e0b20e3`, the WorkIt publisher (the team Gmail, 2026-11-30). Publishing works only once the Store item is transferred to it (Still open). Not a secret. |
+| `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings: `33d83b6f-70bb-435b-945e-27e96e0b20e3`, the WorkIt publisher (the team Gmail, 2026-11-30). The item it publishes is the one KAN-1087 made under it, not the old item, which stays under a team member's own publisher. Not a secret. |
 | `NEXT_PUBLIC_SUPABASE_URL` | `deploy.yml`, `deploy-preview.yml` (the website's build) | Required: they stop unless the pair works (`.github/CLAUDE.md`) | The Supabase project's URL, typed as the value itself: `/frontend_env`'s is a reference to `/root_env`, which resolves only inside `workit-dev` (References). Public. A GitHub variable set by hand until 2026-11-29, deleted then. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `deploy.yml`, `deploy-preview.yml` | Required: they stop unless the pair works | The same key as `/frontend_env`'s, typed. Public by design, but never the secret or service key, which would ship to every browser: the deploys refuse one. A GitHub variable until 2026-11-29. |
 | `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | `deploy.yml`, `deploy-preview.yml` | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal; the same as `/frontend_env`'s. Public. |
@@ -593,7 +593,7 @@ a deploy for the first, the extension's next publish for the second.
 5. **Load `workit-logins`**: a folder per service, the team Gmail's first,
    each with `EMAIL`, `PASSWORD` and `RECOVERY_CODES`; then move the root
    key `Cloudflare` into a `/cloudflare` folder.
-7. **Transfer the Chrome Web Store item** to the WorkIt publisher
-   (`CHROME_PUBLISHER_ID`). Its current owner files Google's transfer form
-   from the Developer Dashboard. Until then every publish and
+7. **Publish to the WorkIt publisher's own Store item** (KAN-1087), not
+   the old one, which a team member's personal publisher owns. Until
+   `CHROME_EXTENSION_ID` names the new item, every publish and
    `chrome-publish-check.yml` fail with `PERMISSION_DENIED`.

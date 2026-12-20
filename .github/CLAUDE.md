@@ -817,8 +817,9 @@ not a re-run.
   In production, then mint a new token (above). Done 2026-11-30 under
   the team Gmail: a new Google Cloud project with its consent
   screen In production, a new client and token, and a new publisher
-  (`docs/secrets.md`). Publishing now waits on the Store item's transfer
-  to that publisher.
+  (`docs/secrets.md`). The old item stays under a team member's own
+  publisher, so instead of a transfer the WorkIt publisher got a new item
+  (KAN-1087); publishing waits on that item's first review.
 
 ## Chrome publish check (`workflows/chrome-publish-check.yml`, KAN-949)
 
