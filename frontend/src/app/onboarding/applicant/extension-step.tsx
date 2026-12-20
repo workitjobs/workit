@@ -6,6 +6,7 @@ import { CheckIcon, ExternalLinkIcon, ToolbarPinIcon } from "@/components/icons"
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { extensionState, type ExtensionState } from "@/lib/autofill-extension";
+import { cn } from "@/lib/cn";
 
 /**
  * Where the student adds the WorkIt extension (KAN-378). Unset until the
@@ -51,6 +52,13 @@ export function useExtensionState(active: boolean): ExtensionState | null {
  * the student does it, with no reload. Pinning is asked for, not required:
  * the extension is what batch apply runs in, and the pin keeps it one click
  * away on any form; Chrome has no way for a page to pin it.
+ *
+ * SHORT ON PURPOSE (KAN-1123, Brian's ask, 2026-11-16): each line holds only
+ * what the student acts on, the Add to Chrome button and the pin's one-line
+ * how. The page's own line under the title already says what the extension
+ * does, and the badges say when the page sees it, so the paragraphs that
+ * repeated both (it fills each form in its own tab, it never submits, this
+ * page sees it as soon as it is added) are gone.
  */
 export function ExtensionStep({ state }: { state: ExtensionState | null }) {
   const installed = state?.installed === true;
@@ -63,35 +71,20 @@ export function ExtensionStep({ state }: { state: ExtensionState | null }) {
         done={installed}
         status={state === null ? null : installed ? "Added" : "Not Added Yet"}
       >
-        {installed ? (
-          <p>WorkIt sees the extension.</p>
+        {installed ? null : INSTALL_URL ? (
+          <ButtonLink
+            href={INSTALL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="secondary"
+            size="sm"
+            className="self-start"
+          >
+            Add to Chrome
+            <ExternalLinkIcon className="size-4" />
+          </ButtonLink>
         ) : (
-          <>
-            <p>
-              The extension fills each application form in its own tab. You review every tab and
-              press the form&apos;s Submit yourself; it never submits for you.
-            </p>
-            {INSTALL_URL ? (
-              <ButtonLink
-                href={INSTALL_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                variant="secondary"
-                size="sm"
-                className="mt-3 self-start"
-              >
-                Add to Chrome
-                <ExternalLinkIcon className="size-4" />
-              </ButtonLink>
-            ) : (
-              <p className="text-body text-ink-meta mt-2">
-                The extension isn&apos;t in the Chrome Web Store yet. Ask the WorkIt team for it.
-              </p>
-            )}
-            <p className="text-body text-ink-meta mt-2">
-              This page sees it as soon as it is added.
-            </p>
-          </>
+          <p>The extension isn&apos;t in the Chrome Web Store yet. Ask the WorkIt team for it.</p>
         )}
       </Line>
       <Line
@@ -100,10 +93,12 @@ export function ExtensionStep({ state }: { state: ExtensionState | null }) {
         done={pinned === true}
         status={pinned === null ? null : pinned ? "Pinned" : "Not Pinned"}
       >
-        <p className="flex items-start gap-2">
-          <ToolbarPinIcon className="text-ink-meta mt-0.5 size-5 shrink-0" />
-          Click the puzzle piece beside the address bar, then the pin beside WorkIt.
-        </p>
+        {pinned === true ? null : (
+          <p className="flex items-start gap-2">
+            <ToolbarPinIcon className="text-ink-meta mt-0.5 size-5 shrink-0" />
+            Click the puzzle piece beside the address bar, then the pin beside WorkIt.
+          </p>
+        )}
       </Line>
       {installed && !state.signedIn && (
         <p role="alert" className="text-body text-warning">
@@ -135,7 +130,8 @@ export function Line({
   status: string | null;
   /** "Optional" at the title's right end, where the other steps' Field puts it. */
   optional?: boolean;
-  children: ReactNode;
+  /** What the student does on this line; none once it is done. */
+  children?: ReactNode;
 }) {
   return (
     <li className="border-border-surface bg-panel rounded-card flex gap-4 border p-5">
@@ -150,7 +146,7 @@ export function Line({
         {done ? <CheckIcon className="size-4" /> : n}
       </span>
       <div className="text-subtitle text-ink-muted flex min-w-0 flex-1 flex-col font-normal">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div className={cn("flex flex-wrap items-center gap-2", children != null && "mb-2")}>
           <h2 className="text-title text-ink font-semibold">{title}</h2>
           {status && <Badge tone={done ? "positive" : "inert"}>{status}</Badge>}
           {optional && <span className="text-body text-ink-meta ml-auto">Optional</span>}

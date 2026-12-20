@@ -5310,7 +5310,10 @@ Its own progress bar counts its three pages, and Back stops at its first.
 Chrome and Pin It to the Toolbar, each turning done (a green check and an
 Added or Pinned badge) as the page sees it: the page asks the extension
 (`ping`, `lib/autofill-extension.ts`'s `extensionState`) every 1.5 seconds,
-so no reload is needed. Add to Chrome opens
+so no reload is needed. **Each line holds only what the student acts on**
+(KAN-1123, Brian's ask, 2026-11-16): the Add to Chrome button, and the
+pin's one-line how, each gone once its badge says done; the page's line
+under the title says what the extension does. Add to Chrome opens
 `NEXT_PUBLIC_EXTENSION_INSTALL_URL`, the Chrome Web Store listing once there
 is one; unset, the line says to ask the WorkIt team for it. Chrome lets no
 page pin an extension, so the pin line says how (the puzzle piece, then the
