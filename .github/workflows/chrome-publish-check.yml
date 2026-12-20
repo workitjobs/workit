@@ -1,0 +1,55 @@
+name: Chrome publish check
+
+# KAN-949: checks the CHROME_* secrets that publish-extension.yml needs,
+# weekly, so a dead refresh token or a lost Store item shows up before a
+# release instead of at one. The refresh token stopped working on
+# 2026-11-10 and nothing showed it until a publish ran. Sends the same two
+# requests the publish job starts with: an access token from the refresh
+# token, then the item's fetchStatus. Uploads nothing.
+# .github/CLAUDE.md, "Chrome publish check", has what each failure means.
+on:
+  schedule:
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get an access token
+        id: token
+        env:
+          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        run: |
+          RESPONSE=$(curl -sS -X POST https://oauth2.googleapis.com/token \
+            -d client_id="$CLIENT_ID" \
+            -d client_secret="$CLIENT_SECRET" \
+            -d refresh_token="$REFRESH_TOKEN" \
+            -d grant_type=refresh_token)
+          TOKEN=$(echo "$RESPONSE" | jq -r .access_token)
+          if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ]; then
+            echo "::error::The refresh token no longer works: $(echo "$RESPONSE" | jq -c '{error, error_description}')"
+            exit 1
+          fi
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+
+      - name: Read the Store item's status
+        env:
+          TOKEN: ${{ steps.token.outputs.token }}
+          PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+        run: |
+          RESPONSE=$(curl -sS -H "Authorization: Bearer $TOKEN" \
+            "https://chromewebstore.googleapis.com/v2/publishers/$PUBLISHER_ID/items/$EXTENSION_ID:fetchStatus")
+          ERROR=$(echo "$RESPONSE" | jq -c '.error // empty | {status, message}')
+          if [ -n "$ERROR" ]; then
+            echo "::error::The Store refused the item: $ERROR"
+            exit 1
+          fi
+          echo "$RESPONSE" | jq -c .
