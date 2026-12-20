@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 
+import { publicPageMetadata } from "@/lib/share-card";
+
 import { LegalPage } from "../legal-page";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
   title: "Privacy Policy",
   description: "What WorkIt collects, why, who it shares it with, and the choices you have.",
-};
+  path: "/privacy",
+});
 
 /**
  * The public Privacy Policy. Every statement describes what the code does

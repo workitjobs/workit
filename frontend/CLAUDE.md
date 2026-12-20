@@ -351,6 +351,18 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   2026-11-20).
   After a deploy, check a link in a preview debugger: a platform caches the
   old card for days.
+- **Search engines read `app/sitemap.ts` and `app/robots.ts`** (KAN-1112),
+  both on `SITE_URL` in `lib/share-card.ts`, the root layout's
+  `metadataBase` too. The sitemap lists the public marketing pages only,
+  `featurePages` for the feature pages and `/pricing` only while
+  `PRICING_LIVE`; the coming-soon placeholders ask not to be indexed and stay
+  out. robots.txt disallows each top-level app, admin, sign-in, onboarding,
+  API and developer route, so a new one joins its list. A rule there
+  matches by prefix: the seeker's Help is `/help$` and `/help/`, since a
+  bare `/help` would block `/help-center`. A public page's metadata comes
+  from `publicPageMetadata` (title, description, canonical address and a
+  share card that carries both); the home page sets its own. The proxy's
+  matcher leaves both files out.
 - **The redesign is the home page** (2026-12-02, KAN-933). The team
   reverted it on 2026-11-23 (KAN-937) and showed it at `/new` beside the
   old page from 2026-11-30; then it moved over `(landing)` in one PR, so
