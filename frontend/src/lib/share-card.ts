@@ -1,3 +1,7 @@
+/** The production site's origin: the root layout's `metadataBase`, and the
+ *  host the sitemap and robots.txt name (KAN-1112). */
+export const SITE_URL = "https://workitjobs.ai";
+
 /**
  * The card a link to WorkIt unfurls into, in iMessage, Slack, LinkedIn and the
  * like. A plain file in `public/`, not a generated `opengraph-image`: it is
