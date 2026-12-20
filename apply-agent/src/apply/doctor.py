@@ -41,6 +41,7 @@ from apply.orchestrator import SUBMITTING
 from apply.plain import extension as worker_extension
 from apply.plain.launcher import SEED, developer_mode
 from apply.profile import ApplicantProfile, load_policies
+from apply.programs import program
 from apply.records import BRANCH, CLONE
 from apply.tracker import FileTracker
 from apply.workit import (
@@ -134,7 +135,7 @@ def claude_auth_status() -> str:
     """What `claude auth status` prints, run as a run's calls are: without
     ANTHROPIC_API_KEY, which would win over the Max login."""
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
-    done = subprocess.run(["claude", "auth", "status"], env=env, capture_output=True, text=True, timeout=30, encoding="utf-8")
+    done = subprocess.run([program("claude"), "auth", "status"], env=env, capture_output=True, text=True, timeout=30, encoding="utf-8")
     return done.stdout or done.stderr
 
 

@@ -2710,6 +2710,16 @@ def _dispatch(page, event: dict) -> dict | None:
     return None
 
 
+# Where a developer finds the Apply window that open_window left behind his work, on each OS: the Dock app on the
+# Mac, Chrome's own app window elsewhere (`_open_elsewhere`).
+SHOWN_IN = {"darwin": "Apply in the Dock", "win32": "Apply in the taskbar"}
+
+
+def shown_in(system: str = sys.platform) -> str:
+    """Where the window open_window opened is, in words for a developer: "Apply in the Dock" on the Mac."""
+    return SHOWN_IN.get(system, "Apply in your taskbar or window list")
+
+
 def open_window(url: str, profile: Path, front: bool = True, system: str = sys.platform) -> None:
     """Open the dashboard as a Chrome app window, in a plain profile of its
     own (never a Worker profile), as the Apply app in the Dock (dock_app),

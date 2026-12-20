@@ -45,6 +45,9 @@ from apply.plain.bridge import PortError
 from apply.plain.launcher import PlainWorker, PlainWorkers
 
 MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+# The Mac's entries build their commands with Path, so on Windows these tests read "\Applications\...": each compares
+# with str(Path(...)), never a literal "/" path, and runs the Mac's entry on any OS (section 8's step 2, 2026-11-29).
+MAC_APP = MAC_CHROME.parents[2]
 
 
 def made(path: Path) -> Path:
@@ -94,7 +97,7 @@ def test_chromes_version_is_read_each_oss_way(tmp_path):
         return subprocess.CompletedProcess(argv, 0, stdout="Google Chrome 142.0.7444.59 \n")
 
     assert chrome_finder.version(Path("/usr/bin/google-chrome"), "linux", run=run) == "142.0.7444.59"
-    assert asked == [["/usr/bin/google-chrome", "--version"]]
+    assert asked == [[str(Path("/usr/bin/google-chrome")), "--version"]]
 
     assert chrome_finder.version(None, "darwin") is None
     assert chrome_finder.version(tmp_path / "none/MacOS/Google Chrome", "darwin") is None
@@ -226,6 +229,44 @@ def test_on_windows_claude_and_its_mcp_server_are_killed_as_a_tree():
         claude.stdout.close()
         with contextlib.suppress(psutil.Error):
             mcp.kill()
+
+
+def test_on_windows_the_repairer_starts_npm_and_claude_by_their_cmd_files(tmp_path, monkeypatch):
+    """Fault: the Repairer started `npm` and `claude` by their bare names, which subprocess finds on Windows only as an
+    .exe: npm, and claude from npm, are npm.cmd and claude.cmd there (P11), so each start raised FileNotFoundError."""
+    import shutil
+
+    from apply import repairer
+
+    for name in ("npm.cmd", "claude.cmd"):
+        made(tmp_path / name).chmod(0o755)
+    started = []
+
+    def start(argv, *_, **__):
+        started.append(argv[0])
+        raise FileNotFoundError(argv[0])  # nothing runs: only which file it would start counts
+
+    monkeypatch.setenv("PATH", str(tmp_path))
+    # Windows' ";" is os.pathsep; lower case, as the files are, since Linux's file names are case-sensitive
+    monkeypatch.setenv("PATHEXT", os.pathsep.join([".com", ".exe", ".bat", ".cmd"]))
+    monkeypatch.setattr(shutil, "_win_path_needs_curdir", lambda *_: False, raising=False)  # Windows' own API
+    monkeypatch.setattr(subprocess, "run", start)
+    monkeypatch.setattr(subprocess, "Popen", start)
+    monkeypatch.setattr(sys, "platform", "win32")  # shutil.which reads it at each call
+    for call in (lambda: repairer.run_engine_suite(tmp_path), lambda: repairer.install_engine(tmp_path),
+                 lambda: claude_cli.run_claude(["claude", "-p"], "", {"PATH": str(tmp_path)}),
+                 lambda: next(claude_cli.stream_claude(["claude", "-p"], "", {"PATH": str(tmp_path)}, tmp_path))):
+        with contextlib.suppress(Exception):
+            call()
+    monkeypatch.undo()
+    assert [Path(path).name for path in started] == ["npm.cmd", "npm.cmd", "claude.cmd", "claude.cmd"]
+
+
+def test_a_rehearsals_first_lines_say_where_each_oss_apply_window_is():
+    """Fault: a rehearsal said "open it from Apply in the Dock" on Windows and Linux too, which have no Dock."""
+    assert dashboard.shown_in("darwin") == "Apply in the Dock"
+    assert dashboard.shown_in("win32") == "Apply in the taskbar"
+    assert "Dock" not in dashboard.shown_in("linux")
 
 
 def test_on_windows_apply_writes_utf8_to_a_pipe_or_a_file():
@@ -442,7 +483,7 @@ def test_on_the_mac_chrome_starts_through_open_g(tmp_path, monkeypatch):
                                            popen=lambda *a, **k: pytest.fail("the binary itself, on the Mac"))
 
     assert isinstance(process, launcher.Chrome) and process.pid == 4242
-    assert ran[0][:5] == ["/usr/bin/open", "-g", "-n", "-a", "/Applications/Google Chrome.app"]
+    assert ran[0][:5] == ["/usr/bin/open", "-g", "-n", "-a", str(MAC_APP)]
     assert ran[0][-2:] == ["--args", f"--user-data-dir={tmp_path}"]
 
 
@@ -456,7 +497,7 @@ def test_on_the_mac_the_seeds_chrome_starts_through_open_in_front_never_as_this_
     monkeypatch.setattr(launcher.subprocess, "run", lambda argv, **kwargs: ran.append(argv))
     monkeypatch.setattr(launcher, "chrome_pid", lambda profile: 4242)
     seed_setup.Desk(tmp_path / "plain-seed", MAC_CHROME).open_chrome(seed_setup.EXTENSIONS_PAGE, "darwin")
-    assert ran[0][:4] == ["/usr/bin/open", "-n", "-a", "/Applications/Google Chrome.app"]
+    assert ran[0][:4] == ["/usr/bin/open", "-n", "-a", str(MAC_APP)]
 
 
 class Port:
@@ -550,9 +591,10 @@ def test_activate_is_false_when_no_chrome_answers():
 def test_off_the_mac_the_everyday_chrome_gets_the_link_and_no_profile_flag(monkeypatch, system):
     started, url = [], "https://asml.wd3.myworkdayjobs.com/en-US/ASMLExternal/job/X_R1"
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("`open` off the Mac"))
-    captcha.to_everyday_chrome(url, Path("/opt/google/chrome/google-chrome"), system,
+    chrome = Path("/opt/google/chrome/google-chrome")
+    captcha.to_everyday_chrome(url, chrome, system,
                                popen=lambda argv, **kwargs: started.append((argv, kwargs["start_new_session"])))
-    assert started == [(["/opt/google/chrome/google-chrome", url], True)]  # a running Chrome takes it in its own profile
+    assert started == [([str(chrome), url], True)]  # a running Chrome takes it in its own profile
 
 
 def test_on_the_mac_the_everyday_chrome_opens_the_link_as_its_own_app(monkeypatch):
@@ -560,7 +602,7 @@ def test_on_the_mac_the_everyday_chrome_opens_the_link_as_its_own_app(monkeypatc
     monkeypatch.setattr(subprocess, "run", lambda argv, **kwargs: ran.append(argv))
     captcha.to_everyday_chrome(url, MAC_CHROME, "darwin",
                                popen=lambda *a, **k: pytest.fail("its binary would make it Apply's child process"))
-    assert ran == [["open", "-a", "/Applications/Google Chrome.app", url]]  # Launch Services starts it: no Apply's permissions
+    assert ran == [["open", "-a", str(MAC_APP), url]]  # Launch Services starts it: no Apply's permissions
 
 
 def test_with_no_chrome_the_everyday_chrome_says_how_to_get_it(monkeypatch):
@@ -570,9 +612,9 @@ def test_with_no_chrome_the_everyday_chrome_says_how_to_get_it(monkeypatch):
 
 
 @pytest.mark.parametrize("system, command", [
-    ("darwin", ["open", "-R", "/a/worker-extension"]),
-    ("win32", 'explorer /select,"/a/worker-extension"'),  # one string: a path with a space stays one
-    ("linux", ["xdg-open", "/a"]),
+    ("darwin", ["open", "-R", str(Path("/a/worker-extension"))]),
+    ("win32", f'explorer /select,"{Path("/a/worker-extension")}"'),  # one string: a path with a space stays one
+    ("linux", ["xdg-open", str(Path("/a"))]),
 ])
 def test_the_seed_guide_shows_the_folder_each_oss_way(monkeypatch, system, command):
     ran = []
@@ -584,11 +626,14 @@ def test_the_seed_guide_shows_the_folder_each_oss_way(monkeypatch, system, comma
 def test_on_windows_a_folder_with_a_space_in_its_path_is_shown_whole(monkeypatch):
     ran = []
     monkeypatch.setattr(subprocess, "run", lambda command, **kwargs: ran.append(command))
-    seed_setup.Desk(Path("/seed")).reveal(Path("/Users/Jane Doe/profiles/worker-extension"), "win32")
+    folder = Path("/Users/Jane Doe/profiles/worker-extension")
+    seed_setup.Desk(Path("/seed")).reveal(folder, "win32")
     # Python would quote the whole "/select,<path>" argument, and Explorer would open its default folder.
-    assert ran == ['explorer /select,"/Users/Jane Doe/profiles/worker-extension"']
+    assert ran == [f'explorer /select,"{folder}"']
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows' Chrome makes no SingletonLock (P3), and a symlink "
+                    "there needs Developer Mode")
 def test_a_stale_lock_whose_pid_another_user_took_leaves_the_profile_free(tmp_path, monkeypatch):
     """Fault: chrome_pid counts a live PID whose arguments Apply may not read as the profile's Chrome. A Chrome that
     crashed left its lock, the OS gave its PID to another user's process (root's, on a Mac: AccessDenied), and the
