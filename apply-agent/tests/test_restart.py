@@ -72,6 +72,10 @@ def test_the_reopen_plan_gives_each_workers_forms_back_to_it_the_first_at_once(t
     said = "\n".join(batch.lines(planned))
     assert "4 open forms to reopen here" in said and "APPLY_PROFILES=/elsewhere uv run apply reopen" in said
     assert batch.lines(batch.plan([], Path(FOLDER))) == ["No open form on the list: nothing to reopen."]
+    # The same folder written another way is ours: on Windows FOLDER itself reads C:\Users\x\..., and a temp
+    # folder's 8.3 name (RUNNER~1) resolves to its long one. Fault: plan compared the texts, so all went elsewhere.
+    again = [{"link": "https://f.example/1", "worker": 0, "profiles": FOLDER + "/../profiles", "plain": True}]
+    assert batch.plan(again, Path(FOLDER)).firsts == ["https://f.example/1"]
 
 
 def test_a_reopened_forms_draft_is_its_records_answers_but_no_file_or_secret(tmp_path):
