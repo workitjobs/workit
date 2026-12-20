@@ -237,7 +237,7 @@ export default function ButtonsPage() {
       >
         <Row
           name={'<IconButton place="heading">'}
-          role="A card's or a section's own action at its heading's end: Experiences' Add, Edit and ⋯, My Profile's and Application Info's cards"
+          role="A card's or a section's own action at its heading's end: Experiences' Add, Edit and ⋯, and Application Info's cards"
         >
           <IconButton place="heading" label="Add">
             <PlusIcon />

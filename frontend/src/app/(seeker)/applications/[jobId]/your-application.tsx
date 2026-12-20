@@ -162,7 +162,10 @@ export function YourApplication({
         as="section"
         padding="lg"
         aria-label="Your Application"
-        className={cn("@container mt-4", STAGE_COLOR[app.stage].panel)}
+        // Saved has no colour, so its panel
+        // is the plain white card, not the grey well (bg-well) STAGE_COLOR
+        // gives the archived board's Saved column.
+        className={cn("@container mt-4", app.stage !== "saved" && STAGE_COLOR[app.stage].panel)}
       >
         {/* Stretched, not top-aligned: the match box runs the full height of the
             left side, so it never stops short and leaves an empty corner. */}

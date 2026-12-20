@@ -33,9 +33,7 @@ export function JobPreview({ draft, locations }: { draft: JobDraft; locations: S
   const title = draft.title.trim() || EXAMPLE.title;
   const location = locationLabel(draft, locations);
   const salary = formatSalary(draft);
-  const minYearsExperience = draft.minYearsExperience
-    ? `${draft.minYearsExperience}+ yrs exp`
-    : null;
+  const minYearsExperience = draft.minYearsExperience ? `${draft.minYearsExperience}+ years` : null;
   /** No `uploadedAt` exists until the posting is actually published — the
    *  preview assumes that happens the moment Publish is pressed. */
   const closeDate = parseCloseDate(draft.closesAt);

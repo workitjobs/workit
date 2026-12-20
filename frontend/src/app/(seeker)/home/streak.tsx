@@ -120,11 +120,16 @@ const onServer = () => false;
 export function Streak({
   applied,
   className,
+  framed = true,
 }: {
   /** Each sent application (`StreakFailed` stands in when the tracker
    *  can't be read). */
   applied: AppliedApplication[];
   className?: string;
+  /** False draws it with no card
+   *  and no heading, for the Past Year dialog of Home's rail
+   *  (./activity-rail.tsx), whose title names it. */
+  framed?: boolean;
 }) {
   const today = useSyncExternalStore(noSubscription, localToday, utcToday);
   const local = useSyncExternalStore(noSubscription, inBrowser, onServer);
@@ -254,17 +259,15 @@ export function Streak({
     },
   ];
 
-  return (
-    <Card
-      as="section"
-      tone="tile"
-      padding="lg"
-      ref={rootRef}
-      aria-labelledby="streak"
-      className={cn("@container/streak", className)}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionHeader id="streak" title="Activity" />
+  const inner = (
+    <>
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-3",
+          framed ? "justify-between" : "justify-end",
+        )}
+      >
+        {framed && <SectionHeader id="streak" title="Activity" />}
         <SegmentedToggle
           label="Chart View"
           options={VIEW_OPTIONS}
@@ -371,7 +374,24 @@ export function Streak({
           onClose={() => setDay({ ...day, open: false })}
         />
       )}
+    </>
+  );
+
+  return framed ? (
+    <Card
+      as="section"
+      tone="tile"
+      padding="lg"
+      ref={rootRef}
+      aria-labelledby="streak"
+      className={cn("@container/streak", className)}
+    >
+      {inner}
     </Card>
+  ) : (
+    <section ref={rootRef} aria-label="Activity" className={cn("@container/streak", className)}>
+      {inner}
+    </section>
   );
 }
 

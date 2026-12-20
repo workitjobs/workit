@@ -175,12 +175,14 @@
    * They are now pure greys, R = G = B, so the only colour in the shell is
    * colour something means: brand on an action, positive on an offer.
    *
-   * The page is near white (#fcfcfc), as Simplify's is (2026-11-03). It was
-   * #f5f5f5 so a white card had an edge to sit on, and the whole signed-in
-   * app read as muted: white cards and light edges blended into the grey. A
-   * card now stands on its --color-border-surface edge (ui/card.tsx), and the
-   * well is the old page grey, kept for fills inside a white surface. */
-  --color-app: #fcfcfc; /* page ground behind the cards, near white as Simplify's (2026-11-03); never a fill inside a white surface (that is --color-well) */
+   * The page is white (KAN-1107, 2026-12-19), as the cards are: a near-white
+   * ground (#fcfcfc, as Simplify's, from 2026-11-03) behind white cards read
+   * as grey on Home and the Jobs page. Before that it was #f5f5f5 so a white
+   * card had an edge to sit on, and the whole signed-in app read as muted:
+   * white cards and light edges blended into the grey. A card stands on its
+   * --color-border-surface edge (ui/card.tsx), and the well is the old page
+   * grey, kept for fills inside a white surface. */
+  --color-app: #ffffff; /* page ground behind the cards; never a fill inside a white surface (that is --color-well) */
   --color-panel: #ffffff; /* top bar, cards and secondary buttons */
   --color-well: #f5f5f5; /* a grey fill inside a white surface: the dropzone, an uploaded-file row, a calendar day outside the month, a bar button's hover */
 
@@ -290,7 +292,7 @@
    * but not tokens yet (frontend/docs/design.md). To bring a cap back,
    * set it here: every page's frame reads this one value. */
   --container-dashboard: none;
-  --container-feed: 63rem; /* 1008px: the Jobs page's Cards view and a job's own page (2026-11-10), a 944px card inside the gutters (2026-11-09): a 240px match rail, sized to its short labels, beside a 704px body, room for its six actions and the note at the row's left end ("Auto Apply ready") on one line */
+  --container-feed: 63rem; /* 1008px: a job's own page (2026-11-10), and the Jobs page's Cards view until it came to fill the width (2026-12-16), a 944px card inside the gutters (2026-11-09): a 240px match rail, sized to its short labels, beside a 704px body, room for its six actions and the note at the row's left end ("Auto Apply ready") on one line */
 
   /* The seeker Dashboard's tiles (KAN-173): white on the white page panel,
    * with no outline, set apart by a soft violet-tinted shadow alone. An

@@ -124,7 +124,7 @@ A fact a written answer's essay plan needs for a required slot that nothing in t
 _Avoid_: missing info, follow-up question, gap
 
 **Application answers**:
-The facts screening questions ask, which the student gives once and every form reuses: on-site and full-time availability, the start window, relocation and where they would work, street address, languages, and the screener facts (relatives, referrals, government work, a non-compete, pending offers). A screener fact is always the student's own answer, never a default. Profile shows them in a section of that name, with the class year WorkIt works out from education.
+The facts screening questions ask, which the student gives once and every form reuses: on-site and full-time availability, the start window, relocation and where they would work, street address, languages, and the screener facts (relatives, referrals, government work, a non-compete, pending offers). A screener fact is always the student's own answer, never a default. Application Info shows them in a card of that name, with the class year WorkIt works out from education.
 _Avoid_: screening questions (for the answers), extra questions, eligibility
 
 **Batch apply**:

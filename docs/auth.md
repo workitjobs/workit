@@ -92,9 +92,13 @@ Auth directly. Set these on any new Supabase project:
   self-report its type, at the same trust as the signup form, and a type-less
   account can do nothing protected (`get_current_account` 401s it).
 - **OAuth providers** (Authentication → Providers): Client ID/Secret from
-  Google Cloud Console for `google`, and from a LinkedIn Developer app with
-  "Sign In with LinkedIn using OpenID Connect" for `linkedin_oidc` (the older
-  `linkedin` provider is deprecated).
+  the team-owned Google client (`docs/secrets.md`, `workit-prod/web`) for
+  `google`,
+  and from a LinkedIn Developer app with "Sign In with LinkedIn using OpenID
+  Connect" for `linkedin_oidc` (the older `linkedin` provider is deprecated).
+  Keep each provider's app in a project the team account owns: the first
+  Google client sat in a teammate's personal project, nobody else could
+  reach it, and its deletion broke every Google sign-in (KAN-1105).
 - **Email (KAN-293)**: Providers → Email → "Confirm email" ON; a custom SMTP
   provider (the built-in one sends a handful an hour); Attack Protection's
   CAPTCHA OFF (the app checks Turnstile itself); each origin's
@@ -182,8 +186,8 @@ sign-in started there comes back too (KAN-723, `lib/sign-in-next.ts`):
 Google's flow cookie and LinkedIn's `redirectTo` carry `next`. A first
 sign-in, a new account, goes to onboarding instead.
 
-The student disconnects from WorkIt, not only from Claude: My Profile's
-Disconnect calls `DELETE /applicants/{id}/connector`, which deletes every
+The student disconnects from WorkIt, not only from Claude: Settings'
+Integrations' Disconnect calls `DELETE /applicants/{id}/connector`, which deletes every
 access and refresh token given for them (every client) and any sign-in
 they allowed whose code wasn't traded, so the next `/mcp` call is a 401
 and a refresh fails. Removing the connector in Claude alone leaves

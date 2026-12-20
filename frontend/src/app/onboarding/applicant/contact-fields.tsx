@@ -5,7 +5,7 @@ import {
   LinkedInGlyph,
   OtherLinkGlyph,
   WebsiteGlyph,
-} from "@/app/(seeker)/profile/icons";
+} from "@/app/(seeker)/link-glyphs";
 import { PinIcon } from "@/components/icons";
 import { TextField, TextInput } from "@/components/ui/text-field";
 import type { ApplicantProfile } from "@/lib/profile-actions";
@@ -15,10 +15,10 @@ import { Field, fieldId } from "./role-step";
 /**
  * The Profile step's location and links (KAN-372): facts most application
  * forms ask and a resume often leaves out. They save to the profile (PATCH
- * /applicants/{id}/profile), where My Profile edits them too, and the
+ * /applicants/{id}/profile), where Settings' Contact & Links edits them too, and the
  * autofiller reads them from there. Location is where the student lives,
  * as forms ask it ("Stony Brook, NY"); the places they want to work are
- * step 1's Location filter. Other Link stays on My Profile: forms ask for
+ * step 1's Location filter. Other Link is in Settings only: forms ask for
  * these three by name.
  */
 export type Contact = Pick<

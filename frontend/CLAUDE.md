@@ -109,8 +109,9 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   `workit-web-preview`, configured in `wrangler.preview.jsonc`: keep that
   file in step with `wrangler.jsonc` (the same settings but the name, the
   self-reference and the address). It reads the production API, so it is
-  for the marketing pages; to sign in there, its `/auth/callback` and
-  `/auth/google/callback` must first be allow-listed (below).
+  for the marketing pages; to sign in there, its `/auth/callback` must
+  first be on Supabase's redirect list (below). It has no
+  `GOOGLE_CLIENT_SECRET`, so Google sign-in there goes through Supabase.
 - **Scripts**: `cf:build` runs `next build` and turns `.next/` into
   `.open-next/`; `cf:preview` serves that output in the local Workers runtime;
   `cf:deploy` uploads it. Each is one binary, so `cf:preview` and `cf:deploy`
@@ -225,10 +226,14 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   but localhost when `x-forwarded-proto` is missing; Supabase silently falls
   back to its Site URL for any origin not on the list.
 - **Google sign-in needs each origin's `/auth/google/callback` on the
-  Google OAuth client** (Google Cloud Console, Credentials, Authorized
-  redirect URIs): `https://workitjobs.ai/auth/google/callback` and
-  `http://localhost:3000/auth/google/callback`. Google takes no wildcards,
-  so a preview origin signs in with Google only once it is added. The
+  Google OAuth client** ("WorkIt web sign-in" in Google Cloud project
+  `workit-auth-518218`, docs/secrets.md; Credentials, Authorized redirect
+  URIs): `https://workitjobs.ai/auth/google/callback`,
+  `https://preview.workitjobs.ai/auth/google/callback`,
+  `http://localhost:3000/auth/google/callback` and Supabase's
+  `https://zhdrvdrojipkluhzgsea.supabase.co/auth/v1/callback`, which the
+  fallback uses. Google takes no wildcards, so any new origin signs in with
+  Google only once it is added. The
   Worker needs the `GOOGLE_CLIENT_SECRET` secret (`GOOGLE_CLIENT_ID` is a
   var in `wrangler.jsonc`); without it, Google falls back to Supabase's
   callback (docs/auth.md).
@@ -2683,14 +2688,16 @@ selling line that says what the product does** and "See how", a
 - **The seeker shell is flat, and its panel is a rail that is always
   open** (2026-10-27, `docs/design.md`, The two shells): the 88px rail, the
   bar, the page and Scout's panel ruled apart by hairlines, with no lavender
-  frame, gaps, rounded corners or shadows. **The rail and the bar are white
-  and the page is `--color-app` grey** (2026-11-02, after Simplify and
-  Jobright), or white cards blended into a white page. So a control on the
-  page takes `bg-panel`, never `bg-app` or `bg-well` (it vanishes), and a
-  sticky bar on the page takes `bg-app`, or it shows as a white strip. Each
+  frame, gaps, rounded corners or shadows. **The rail, the bar and the page are
+  all white** (KAN-1107, 2026-12-19): the page was `--color-app` grey from
+  2026-11-02 (after Simplify and Jobright), then near white, which beside
+  the white rail and cards read as a dirty grey; a card stands on its
+  `border-surface` edge. `--color-app` stays the page's token: a sticky
+  bar on the page takes `bg-app`, and a control on the page takes
+  `bg-panel`, never `bg-well`. Each
   rail tile is an icon over its name, and below md the rail is a sheet of
   rows with the same names. **Each section has one name in the panel**
-  (Tracker, Experiences, Documents, Profile), short enough for a tile: a `short` for the
+  (Tracker, Experiences, Documents), short enough for a tile: a `short` for the
   tile beside a longer name in the sheet ("Applications Tracker") read as
   two sets of names for one app (2026-11-05). A name may take two lines on
   its tile, no more (`RAIL_BUTTON` wraps one where shadcn cut it); no row
@@ -2700,8 +2707,8 @@ selling line that says what the product does** and "See how", a
   belongs to, as the desktop app's page is Auto Apply's Desktop App tab.
   **The same names are used
   everywhere a student reads them**: the bar's title, page titles, Back
-  links, breadcrumbs and any line that sends them there ("on your Profile",
-  "on Experiences"). Never "Applications Tracker", "Resumes & Experiences" or
+  links, breadcrumbs and any line that sends them there ("in Personal
+  Details", "on Experiences"). Never "Applications Tracker", "Resumes & Experiences" or
   "My Profile" again. Documents' tabs, Resumes and Cover Letters
   (KAN-766), name its two pages and their Back links ("Back to
   Resumes"). On hover
@@ -2727,10 +2734,11 @@ selling line that says what the product does** and "See how", a
   `max-w-app` (1024px), before 2026-10-27, pages sat centred between wide
   empty margins beside the rail. **The Jobs page follows the same edges**
   (the user's picks, 2026-12-14): the Split View fills the width too (it
-  stopped at 86rem, centred), and the Cards view and a posting's own page
-  keep their 1008px column (`max-w-feed`) but start it at the page's left
-  edge, under the title, with the spare room on the right. **A job's page is the
-  exception: it takes the Cards view's column and its card's shape**
+  stopped at 86rem, centred), a posting's own page keeps its 1008px column
+  (`max-w-feed`) but starts it at the page's left edge, under the title,
+  with the spare room on the right, and the Cards view fills the width
+  since 2026-12-16 (below). **A job's page is the
+  exception: it takes the 1008px column the Cards view had until 2026-12-16, and its card's shape**
   (`max-w-feed`, `JOB_PAGE_WIDTH` in `jobs/[jobId]/job-view.tsx`,
   2026-11-10), shared with the application's own page: the action bar and
   the job's panel take the whole 944px. **The posting is one white panel**
@@ -3226,8 +3234,8 @@ selling line that says what the product does** and "See how", a
   the page go together**: a card that reads first is short and fits one
   page with the others (2026-11-23, for a day); a card that is an open
   form is tall and gets a page. Application Info sets WorkIt up, so its
-  cards are forms; My Profile is what an employer sees, so its cards read
-  first with a pencil. Never mix them: six open forms down one page is the
+  cards are forms; My Profile was what an employer sees, so its cards read
+  first with a pencil (it went into Home, 2026-12-19). Never mix them: six open forms down one page is the
   long form of 2026-11-11. **Save is a button, never each pick**: these
   answers go into real applications, and an open picker can change on a
   stray click. Self-Identification alone stays closed until Show
@@ -3592,16 +3600,56 @@ selling line that says what the product does** and "See how", a
   first, and showed the bar's copy only once those scrolled away; the
   user wanted them fixed at the top, where they were. The switch, its
   cookie and the `new-look` variant are gone.
-- **The Cards view is 1008px wide at most** (`max-w-feed`, 2026-11-09): a
-  944px card at every window from there, its match rail 240px (sized to
-  its short labels; 288px left the tile mostly empty) beside a 704px body
-  whose actions and note fit one row. In the 1440px dashboard column a
-  card reached 1376px and its facts sat about 1,000px apart. **A card's
-  height is its body's, never its rail's**: each reason is a short label
-  from the API (`text`, its sentence in `detail`, the tooltip; matching's
-  CLAUDE.md), cut at two lines in case, and the body is a column whose
-  action row sits on its foot (`mt-auto`,
-  `components/job-posting-card.tsx`). **The card follows four rules**, taken
+- **The Cards view fills the page's column** (`max-w-dashboard`,
+  2026-12-16, as /search's does), and a wide card is shorter, not
+  emptier. From 2026-11-09 it stopped at 1008px (`max-w-feed`), since a
+  card 1376px wide set its two rows of facts about 1,000px apart; that
+  left 448px of bare ground on the right of a 1512px window, which the
+  user disliked. Now, on a card wider than about 1190px, the six facts
+  stand in one row (`ONE_ROW_FACTS`, from 800px of facts): Location 2
+  shares and the five after it 1 each, so their columns start at even
+  steps (266px, then 145px at a 1512px window; 2026-12-19). Salary had
+  1.6 shares of its own until then, to fit "$105.4K - $155K/yr", and its
+  columns started 131px and then 196px apart, so it looked pushed left
+  (the user's catch): **a wide column goes at a row's start or end, never
+  its middle; shorten the value before widening its column.** So
+  `formatSalary` writes a range short ("$105K–$155K/yr", 108px at most),
+  on every screen. Equal columns for all six cut nine places at 1512px.
+  From 1024px of card the match tile is a
+  320px row, the 88px ring beside the tier and the reasons (`MatchRail
+  rowWhenWide`, the Jobs page's cards only): stacked, a tile with three
+  reasons needs 224px, and the one-row body is 199px, so it made its card
+  taller than the rest. The tile turns before the facts do, so a stacked
+  tile never stands beside one row. Measured: 241px a card at 1366, 1440,
+  1512 and 1920px windows, 295px at 1024 and 1280px, with only a street
+  address cut at 1440px and up; at 1366px six of the longer salary
+  ranges are cut by a few pixels too (measured 2026-12-19).
+  Below 448px of facts (two columns, a phone's or a tablet's card) a
+  value wraps again, since those cards differ in height anyway by their
+  titles and buttons. **A Cards view card is the job's own
+  header card** (`components/job-posting-card.tsx`, 2026-12-16): the
+  40px logo, the company at 16px with the posting's age as quiet text
+  after it, Save and "⋯" at the top right, the title, the buttons with
+  the way to apply first and Tailor second, then the header's six named
+  facts under a rule (`JobFacts`), with the match tile beside all of
+  them (`MatchRail` with `p-0`, as in the header). At 944px (the old
+  column) the logo, the buttons, the facts and the tile stood at the
+  header's places, and the card was 4px shorter: its title is `text-title`, since a list of
+  `text-heading` titles would be a page of h1s. Before, the card had a
+  look of its own (an 80px logo tile, a green age badge, bare values
+  beside glyphs, the buttons at its foot), so a student who opened a job
+  met a second layout for the same facts. **Every card in a list is one
+  height** from three columns of facts up (295px with two rows, 241px
+  with one): each fact is one line, cut short (`JobFacts oneLine`), and
+  "+N more" is never cut. Wrapped, "Huntington
+  Beach, CA +1 more" made its card 24px taller than its neighbours. A cut
+  fact shows no hover text, since the click layer sits over the facts;
+  the job's own page shows it whole. Below a 768px window the buttons
+  wrap and heights vary a little, as the header's do. **A card's height
+  is its body's, never its rail's**: each reason is a short label from
+  the API (`text`, its sentence in `detail`, the tooltip; matching's
+  CLAUDE.md), cut at two lines in case, and the tile stretches to the
+  body. **The card follows four rules**, taken
   from Jobright's card without its look (2026-11-09): one main fact per
   area (the score is an 88px ring over its tier on an inset `bg-well` tile,
   not a 64px ring behind a rule; the ring, the tier in 14px ink and the
@@ -3616,8 +3664,9 @@ selling line that says what the product does** and "See how", a
   Dec 5 scrape it filled 89% of job postings, so it sat on nearly every
   card and said nothing the Auto Apply button doesn't. Bring a mark back
   only for the exception (a job it can't fill), never for the common case.
-  **An icon button has a circle only on the grey page ground**
-  (2026-11-09, the user's rule): there it is IconButton's `soft`, round
+  **An icon button has a circle only on the page ground**
+  (2026-11-09, the user's rule; the ground is white since KAN-1107, and
+  the circle's edge still marks it): there it is IconButton's `soft`, round
   with a secondary Button's white fill and `border-surface` edge (the Jobs
   page's and the Tracker's Clear Filters and All Filters). On a white card,
   header or panel it is a bare glyph, `quiet` (a card's Save and "⋯",
@@ -3635,12 +3684,11 @@ selling line that says what the product does** and "See how", a
   drawn with the menu's own rows as Up Next's ⋯ is (KAN-818);
   Report This Job Posting waits on a table to keep reports in, and Hide
   This Job on Not Interested being stored. Not taken: a dark
-  tile, capitals, a green action. The six facts are `size="md"` on this
-  card (`JobFactGrid`, `ui/fact.tsx`): 14px ink values beside 16px
-  ink-muted glyphs, since at 12px with grey glyphs they read as fine print
-  under the title; compact cards keep the small size. At 208px the rail's reasons ran to
-  four lines, the rail stood taller than the body, and the spare room fell
-  under the buttons. A right column of the Auto Apply queue beside the
+  tile, capitals, a green action. Compact cards keep `ui/fact.tsx`'s
+  small glyph and value facts; the Cards view's `size="md"` ones
+  (`JobFactGrid`) went with the header's look. At 208px the rail's
+  reasons ran to four lines, the rail stood taller than the body, and the
+  spare room fell under the buttons. A right column of the Auto Apply queue beside the
   cards was tried the same day and taken out: it took no width from a card
   on a wide window and squeezed one to two button rows on a 1280px one,
   and the split view had no room for it. The queue's status is the count on
@@ -4736,35 +4784,36 @@ are in `docs/auth.md`.
   any text, a `javascript:` one included. The same file holds `webLink`, the
   browser's copy of the API's check, and `linkText`, the resume header's way
   of printing a link.
-- **My Profile's cache (`(seeker)/profile-cache.tsx`) lives in the seeker
-  layout, never a module variable**: sign-out leaving the shell is what drops
-  it, and a module variable would show one account's profile to the next
-  person in that tab. My Profile loads through one server action,
-  `getProfilePage` (`lib/profile-page-actions.ts`; KAN-368): its photo,
-  profile and Application answers ran in a row on a first visit, and a Save waited
-  behind them. A read added to My Profile joins that action. It reads the
-  photo and the profile only since KAN-550; the Application answers went with
-  Application Info, which reads it on the server.
-- **My Profile is what an employer sees; Application Info is what the
-  autofiller reads** (KAN-550, `docs/screens.md`, My Profile and Auto
-  Apply). My Profile holds the identity card (with the location and the
-  school), Contact & Links (with Location), Top Skills
-  and three link cards (Resumes, Experiences, Application Info). The page
-  is a server page (`profile/page.tsx`) that streams the parts it reads
-  on the server (`profile-facts.tsx`: the school row and the two cards)
-  into the client screen (`profile-screen.tsx`) in their own
-  `<Suspense>`; a server read added to My Profile goes there, not into
-  `getProfilePage`, which the client screen calls. The work
-  authorization and self-identification answers, Application Answers, the
-  Answer Bank (W11), the Transcript and Writing Samples live in Application Info
-  (`/auto-apply/info`, `(seeker)/auto-apply/info/`), one white card each,
-  under the feature that uses them: on My Profile they made a long form
-  the student scrolled past to find their own name. A new fact that only
-  forms ask goes in Application Info, not on My Profile. **The
-  self-identification card is closed while reading** (`concealed`): it
-  says how many are answered, and Show Answers opens it, since race and
-  disability in plain view showed on any shared screen. Both pages share
-  `profile/field-styles.ts` (`SECTION_CARD`) and `profile/section-action.tsx`.
+- **There is no My Profile page** (2026-12-19, when Home and Profile
+  merged): Home's right rail shows the student (`home/rail.tsx`: the
+  photo, the name, the headline, the home location, the school and
+  Contact & Links' values), and Settings' Personal Details is the one
+  editor of all of it, in two cards with a Save each
+  (`settings/personal/`): Personal Details (the photo, the name, the
+  headline) and Contact & Links (the contact email, the phone, the home
+  location and the four links). Contact & Links had been edited only on
+  My Profile, and Auto Apply, the extension and the resume header read
+  it, so it moved before the page went. `/profile` is a client page that
+  forwards to Home, and `/profile#writing-samples` to Application Info
+  (Writing samples, below): a hash never reaches the server, so
+  `next.config.ts` cannot do it. The page's cache (`profile-cache.tsx`)
+  and its one server action (`getProfilePage`) went with it. **No account
+  data in a module variable**: it outlives a sign-out and shows one
+  account's data to the next person in the tab; state that must outlive
+  a page lives in the seeker layout, which signing out unmounts.
+- **Application Info is what the autofiller reads** (KAN-550,
+  `docs/screens.md`, Auto Apply): the work authorization and
+  self-identification answers, Application Answers, the Answer Bank
+  (W11), the Transcript and Writing Samples (`/auto-apply/info`,
+  `(seeker)/auto-apply/info/`), one white card each, under the feature
+  that uses them: on My Profile they made a long form the student
+  scrolled past to find their own name. A new fact that only forms ask
+  goes in Application Info. **The self-identification card is closed
+  while reading** (`concealed`): it says how many are answered, and Show
+  Answers opens it, since race and disability in plain view showed on
+  any shared screen. Application Info's cards and Home's rail share
+  `(seeker)/field-styles.ts` (`SECTION_CARD`); Application Info's cards'
+  heading actions are `(seeker)/section-action.tsx`.
 - **Resume facts are edited in the experience bank only** (KAN-211). An
   upload writes its reading into the bank itself (ADR 0003); no screen holds
   a second copy of an upload's facts to edit. Two editors of the same facts
@@ -5112,8 +5161,8 @@ are in `docs/auth.md`.
   the other uploads' copies of the same entries. Every other upload screen
   calls `uploadResume` plain and keeps ADR 0005's one-owner rule. Its
   Contact page then saves the home `location` and the links through
-  `updateProfile`, checked with `webLink` first, the same fields My Profile
-  edits. Screen: `docs/screens.md`, Applicant onboarding.
+  `updateProfile`, checked with `webLink` first, the same fields Settings'
+  Contact & Links edits. Screen: `docs/screens.md`, Applicant onboarding.
 - **Onboarding never asks the self-identification** (KAN-387): its
   Authorization page asks only work authorization and sponsorship, never
   `SELF_ID_KEYS` (gender, Hispanic or Latino, race, veteran,
@@ -5205,8 +5254,8 @@ are in `docs/auth.md`.
   `lib/writing-samples-actions.ts`, KAN-387, KAN-550): the extension's ask
   after a first written batch links to `/auto-apply/info#writing-samples`,
   which opens Add. Keep that anchor. Versions before KAN-550 link to
-  `/profile#writing-samples`; My Profile forwards that hash with a full
-  load (`window.location.replace`), since a hash never reaches the server
+  `/profile#writing-samples`; `(seeker)/profile/page.tsx` forwards that
+  hash with a full load (`window.location.replace`), since a hash never reaches the server
   and Writing Samples reads it only as it mounts. Keep the forward while
   those versions are installed. The samples go to the student's own
   Claude only: never send them to a WorkIt AI route. Remove's Undo adds
@@ -5765,7 +5814,7 @@ passing. Shared constants go in `lib/`. `ScrapeHealth` is in
 ## Screens, design and motion
 
 - **Screens**: before changing how a screen behaves (Jobs page and filters, job
-  posting page and card, seeker Home, Applications, Calendar, My Profile,
+  posting page and card, seeker Home, Applications, Calendar,
   Resumes & Experiences, Scout's panel, applicant onboarding, Settings,
   company screens), read its section in `docs/screens.md`.
 - **Design**: before changing a shell, a page's layout or widths, a colour

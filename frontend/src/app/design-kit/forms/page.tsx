@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ShallowRouting } from "@/components/shallow-routing";
 import { Stepper } from "@/components/stepper";
 import { CheckRowBox, checkRowClasses } from "@/components/ui/check-row";
-import { LinkedInGlyph } from "@/app/(seeker)/profile/icons";
+import { LinkedInGlyph } from "@/app/(seeker)/link-glyphs";
 import { SearchField } from "@/components/ui/search-field";
 import { TextField, TextInput } from "@/components/ui/text-field";
 

@@ -1,6 +1,8 @@
 /**
- * The look My Profile's and Application Info's cards share (Contact & Links,
- * the question cards, Application Answers), in one place so they cannot drift.
+ * The look Application Info's cards and Home's rail share (the question
+ * cards, Application Answers, the profile card, Activity), in one place so
+ * they cannot drift. My Profile's cards drew with it until Profile went into
+ * Home (2026-12-19).
  *
  * Each card is a white `Card` on the grey ground (KAN-550), drawn with
  * `padding="none"` and SECTION_CARD: 20px of padding, 24px where the page is

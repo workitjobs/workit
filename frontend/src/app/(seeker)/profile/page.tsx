@@ -1,45 +1,28 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
+"use client";
 
-import { getBank } from "@/lib/bank-actions";
-
-import {
-  ProfileExtras,
-  ProfileExtrasSkeleton,
-  SchoolLine,
-  SchoolLineSkeleton,
-} from "./profile-facts";
-import { ProfileScreen } from "./profile-screen";
-
-export const metadata: Metadata = {
-  title: "Profile",
-  description: "What employers see and what WorkIt fills in for you.",
-};
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
 /**
- * /profile, My Profile (./profile-screen.tsx has the screen and its rules).
- * A server page since KAN-550, so the parts read on the server (the school
- * line and Top Skills, ./profile-facts.tsx) stream into the
- * client screen, each in its own <Suspense>, while the screen's own read
- * fills the identity card and Contact & Links. Both reads start here, before
- * anything waits, and the experience bank is read once for both parts that
- * use it. It was a client page with a layout.tsx only to carry the tab
- * title, which this page now exports itself.
+ * /profile, a forward only. My Profile went into Home on 2026-12-19: Home's
+ * right rail shows the student's card, and Settings' Personal Details edits
+ * the photo, the name, the headline and Contact & Links. The address stays
+ * for old links and bookmarks, and goes to Home.
+ *
+ * The forward runs here, not in next.config.ts: extension versions before
+ * KAN-550 open /profile#writing-samples, and a hash never reaches the
+ * server, so only the page can send that one to Application Info's Writing
+ * Samples. A full load there, since Writing Samples reads the hash once, as
+ * it mounts.
  */
 export default function ProfilePage() {
-  const bank = getBank();
-  return (
-    <ProfileScreen
-      school={
-        <Suspense fallback={<SchoolLineSkeleton />}>
-          <SchoolLine bank={bank} />
-        </Suspense>
-      }
-      extras={
-        <Suspense fallback={<ProfileExtrasSkeleton />}>
-          <ProfileExtras bank={bank} />
-        </Suspense>
-      }
-    />
-  );
+  const router = useRouter();
+  useEffect(() => {
+    if (window.location.hash === "#writing-samples") {
+      window.location.replace("/auto-apply/info#writing-samples");
+    } else {
+      router.replace("/home");
+    }
+  }, [router]);
+  return null;
 }

@@ -363,8 +363,8 @@ one's code and the API on the other's.
   next sync overwrites, and never put a value in the workflow. `DIRECT_URL`
   never goes in `/api`: migrations stay a local step. The web job does the
   same with the `WEB_*` secrets (`workit-prod/web`) and skips when there is
-  none, so `GOOGLE_CLIENT_SECRET`, set on the Worker by hand, stays until
-  `/web` holds it. The old single secret, `CF_API_SECRETS_JSON`, is no longer
+  none. `/web` holds `GOOGLE_CLIENT_SECRET` since 2026-12-19 (KAN-1105), so
+  each deploy sets it from there. The old single secret, `CF_API_SECRETS_JSON`, is no longer
   read; delete it after the first good deploy from the `API_*` secrets.
 - **`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (KAN-442) and

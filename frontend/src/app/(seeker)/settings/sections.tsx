@@ -38,7 +38,14 @@ import { SecuritySection } from "./security/section";
 export function allSections() {
   return {
     personal: (
-      <Suspense fallback={<SectionSkeleton title="Personal Details" photo />}>
+      <Suspense
+        fallback={
+          <>
+            <SectionSkeleton title="Personal Details" photo />
+            <SectionSkeleton title="Contact & Links" fields={4} />
+          </>
+        }
+      >
         <PersonalSection />
       </Suspense>
     ),
