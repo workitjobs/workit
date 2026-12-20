@@ -212,15 +212,47 @@ def test_merged_pr_starts_new_cycle_with_rejections_remembered(repository):
     assert "lever,next" not in repo.show(publishing.CATALOG, main=True)
 
 
-def test_closed_unmerged_pr_blocks_reproposal(repository):
+def close_unmerged(repo):
+    """Close the latest PR unmerged, keeping its head where GitHub keeps it."""
+    pr = repo.prs[-1]
+    repo.git("fetch", "origin", pr["head"]["ref"])
+    repo.git("push", "origin", f"FETCH_HEAD:refs/pull/{pr['number']}/head")
+    repo.git("push", "origin", "--delete", pr["head"]["ref"])
+    pr["state"] = "closed"
+
+
+def test_closed_unmerged_pr_rejects_its_boards_and_opens_a_new_cycle(repository):
     repo = repository
     repo.rows = [candidate("acme")]
     repo.run()
-    repo.prs[0]["state"] = "closed"
-    with pytest.raises(ValueError, match="closed without merging"):
-        repo.run()
-    assert repo.calls == 1
-    assert repo.creates == 1
+    old_branch = repo.prs[-1]["head"]["ref"]
+    close_unmerged(repo)
+    repo.rows = [candidate("acme"), candidate("next")]
+    repo.run()
+    assert repo.creates == 2
+    assert repo.prs[-1]["head"]["ref"] != old_branch
+    assert repo.excluded["lever/acme"]["decision"] == "rejected"
+    assert repo.excluded["lever/acme"]["rejected_by"] == "closed PR #1"
+    assert "lever,next,Next" in repo.show(publishing.CATALOG)
+    assert "lever,acme" not in repo.show(publishing.CATALOG)
+    ledger = json.loads(repo.show(publishing.LEDGER))
+    assert ledger["lever/acme"]["decision"] == "rejected"
+    assert ledger["lever/next"]["decision"] == "proposed"
+
+
+def test_closed_pr_with_only_rejections_still_opens_a_pr_to_record_them(repository):
+    repo = repository
+    repo.rows = [candidate("acme")]
+    repo.run()
+    close_unmerged(repo)
+    repo.run()
+    assert repo.creates == 2
+    assert json.loads(repo.show(publishing.LEDGER))["lever/acme"]["decision"] == "rejected"
+    repo.merge()
+    repo.rows = [candidate("acme")]
+    assert repo.run() == 0
+    assert repo.excluded["lever/acme"]["decision"] == "rejected"
+    assert repo.creates == 2
 
 
 def test_reviewer_commit_during_discovery_blocks_publish(repository):

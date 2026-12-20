@@ -81,9 +81,13 @@ There is no trusted-company manifest and no automated ownership approval.
 Repeated daily runs update the same `codex/board-discovery-<cycle>` branch using
 normal pushes. Main updates are merged into the proposal branch without force
 pushes; conflicts stop the run for review. Once the PR is merged, the next
-proposal starts a new cycle. Closing the PR without merging pauses automation
-rather than opening a replacement that discards the review; reopen it to resume,
-or merge the rejection ledger before closing the cycle.
+proposal starts a new cycle. Closing the PR without merging counts as a review
+that rejects every board it proposed: the next run starts a new cycle whose
+ledger marks each of them `rejected` (with `rejected_by: closed PR #N`, read from
+the closed PR's head) and proposes only boards never rejected. That PR opens even
+when it holds only those rejections, so merging it records them on main. To let
+discovery propose a closed PR's board again, delete its ledger entry in the new
+PR. The bot still never merges; nothing reaches the catalog without a person.
 
 The workflow does not approve or merge PRs, or push catalog changes to main.
 The three-hour workflow reads only the catalog already committed on main and no
