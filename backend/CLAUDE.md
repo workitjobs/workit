@@ -62,12 +62,27 @@ up to `MAX_DESCRIPTION_ATTEMPTS` (3) times before it gives up. **A 429, or a
 page the cycle had no time for, uses no try** (`HELD`, `NOT_READ`): a 429
 says the host is busy, not that the page is broken, and three of them gave
 a Workday page up for good. The summary counts them
-(`descriptions_held`, `descriptions_left`). Results commit in batches of 50
-(`DESCRIPTION_BATCH_SIZE`). Enrichment failures roll back the active batch
-and still allow closure detection. A page is read for the posting as
+(`descriptions_held`, `descriptions_left`). **Pages are written as they
+come in**, `DESCRIPTION_BATCH_SIZE` (50) to a transaction
+(`descriptions._write`), and **a batch that fails is rolled back alone**:
+its pages keep their stamps and tries, so they are read again next cycle,
+the phase goes on with the next batch, and the run fails
+(`page_batches_failed`), as phase 1's writer does with a batch of boards.
+The first real worker cycle (2026-12-15) read every page before writing
+any, then wrote the batches in turn: its first batch failed, and the some
+600 pages it had read for ten minutes were lost. A crash outside a batch
+(`errors: ["pages"]`) still leaves closure detection to run. A page is read for the posting as
 stored, so it has what the list said (Rippling's work model, a Workday
 posting's places). Description is pure enrichment: it never filters
 a posting out.
+
+**A page stored read with no description is never read again by itself**:
+its stamp is current. When a reader fix finds text that one hiring system's
+pages were missing, mark only those rows unread (`description_version`
+NULL, `description_attempts` 0) in a data migration, as `775d206d9d01` does
+for SuccessFactors' empty pages (KAN-1066). Raising `PAGE_VERSION` instead
+reads every system's kept pages again, about 13,000 in December 2026,
+Workday's among them, while Workday's unread pages are the backlog.
 
 ### Each row is the scheduled scrape's own (KAN-1066)
 
@@ -88,6 +103,18 @@ posting as the store writes it (`Job.to_row`, its page included; NULL for
 one the shortlist cannot keep, so phase 2 reads no page for it), and
 `scraper_schedules.site`, the board's `logo`, `website`, `address` and
 `logo_version` as the store's maps hold them, a key present once read.
+**No posting is SQL NULL, never the JSON value null, and a reader asks
+`rows.KEPT`** (`jsonb_typeof(js.posting) = 'object'`), never `posting IS
+NOT NULL`. A plain JSONB column writes Python's None as the JSON null,
+which `IS NOT NULL` lets through: the first real worker cycle (2026-12-15)
+stored one for each of some 292,000 listed postings not kept
+(`bulk_update_sources`), phase 2's `republish` read one as a posting and
+crashed (`stored_job(None)`), and phase 1's next batches would have too
+(`stored_postings`). Both columns are `JSONB(none_as_null=True)` now, a
+write binds the column's own type (`_STAMP_OK`, the site update), and
+`a4c9e2f7d1b6` clears the nulls already stored. Tests:
+`test_a_json_null_posting_is_no_posting_to_any_reader`,
+`test_a_listed_posting_not_kept_stores_no_posting`.
 **A board's site is read once**, in the reader's thread with the cycle's
 `Robots` (`rows.read_site`: `logos.fetch`, then `check_addresses` for a
 board with no domain yet), so it is paced with the board reads; a failure
@@ -118,8 +145,9 @@ closes for `board_gone`.
 (`app/scripts/scrape_worker.py`):
 - **exits 1 only when the cycle failed as a whole** (`failure`): more than
   half the boards read failed, the lease was lost, phase 2 crashed
-  (`errors`), or a batch could not be written (`batches_failed`; the
-  writer goes on past it, "Reader/writer architecture" below). It exited 1
+  (`errors`), or a batch could not be written (`batches_failed` for boards,
+  `page_batches_failed` for pages; each phase goes on past it,
+  "Reader/writer architecture" below and "Scraper cycle phases" above). It exited 1
   when any board failed, and some fail every cycle, so every scheduled run
   would have shown red. A held lease is no failure: another cycle is doing
   the work.

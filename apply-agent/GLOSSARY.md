@@ -29,7 +29,7 @@ One attempt to apply to one Match, from the first filled field to submission.
 _Avoid_: submission, app
 
 **Applicant profile**:
-The facts Lisul gives once (work authorization, graduation date, demographic answers and similar) that Claude draws on to answer questions. Claude never states a fact that is not in the profile, the master resume or a defensible claim.
+The facts Lisul gives once (work authorization, graduation date, demographic answers and similar) that Claude draws on to answer questions. Claude never states a fact that is not in the profile, the master resume or a defensible claim. A model reads each job in it once, with its employer, title and dates and no bullets: the Story bank tells each job's details.
 _Avoid_: personal info, answers file
 
 **Missing fact**:
@@ -45,7 +45,7 @@ The button on a Needs you question whose form is still open in its Worker's brow
 _Avoid_: jump, show field
 
 **Answer bank**:
-Every answer to a one-off question (a required question no Applicant profile fact or rule answers), kept by the question's wording so the same question gets the same answer on every form. It is the student's on WorkIt, which the WorkIt extension fills from too, and Apply reads it once into memory. The first time a form asks one, the model drafts the answer from the student's facts and the Story bank in the Application's one model call, and it fills the form and goes to WorkIt, which keeps it in the bank flagged as a draft until the student reviews it, and it fills every later form that asks it. By default a draft never holds an Application; only with the `unreviewed_answers: hold` policy does an Application that takes a draft no one has reviewed wait as a Hold, until it is reviewed. The student reviews, edits, deletes or adds answers in the Answers tab of the Apply window (`apply answers`), and their answer is used word for word from then on. WorkIt decides what may enter: never an essay, a follow-up of another question, or an answer about one company.
+Every answer to a one-off question (a required question no Applicant profile fact or rule answers), kept by the question's wording so the same question gets the same answer on every form. It is the student's on WorkIt, which the WorkIt extension fills from too, and Apply reads it once into memory. The first time a form asks one, the model drafts the answer in the Application's one model call: from the student's profile facts alone, or with the Story bank when an essay shares that call, and it fills the form and goes to WorkIt, which keeps it in the bank flagged as a draft until the student reviews it, and it fills every later form that asks it. By default a draft never holds an Application; only with the `unreviewed_answers: hold` policy does an Application that takes a draft no one has reviewed wait as a Hold, until it is reviewed. The student reviews, edits, deletes or adds answers in the Answers tab of the Apply window (`apply answers`), and their answer is used word for word from then on. WorkIt decides what may enter: never an essay, a follow-up of another question, or an answer about one company.
 _Avoid_: cache, saved answers, FAQ
 
 **Hold**:
@@ -221,7 +221,7 @@ The kind of question an Essay answers, which decides what a great answer to it h
 _Avoid_: question category, prompt kind, essay kind
 
 **Essay plan**:
-What one Essay will say, picked for the whole form before any is written: its Question type, the Story bank story it leads with, the Company brief fact it ties to him (if any), its angle (a point away from the typical applicant's answer), and its slots: the parts a great answer of that type holds (a claim, a decision and its reason, a result), each with the Story bank or Company brief lines that back it, quoted. An Essay says only what its slots' quotes back: a required slot with no backing becomes a Missing fact for Lisul, and an optional one (a lesson, a feeling, why he cared) is left out. Code checks every quote is word for word in the sources. No two essays on a form lead with the same story. A held row shows each essay's plan above its text.
+What one Essay will say, picked for the whole form before any is written: its Question type, the Story bank story it leads with, the Company brief fact it ties to him (if any), its angle (a point away from the typical applicant's answer), and its slots: the parts a great answer of that type holds (a claim, a decision and its reason, a result), each with the Story bank or Company brief lines that back it, quoted. An Essay says only what its slots' quotes back: a required slot with no backing becomes a Missing fact for Lisul, and an optional one (a lesson, a feeling, why he cared) is left out. Code checks every quote is word for word in the sources. When a field fails a check, code drops it, and the model makes no second plan. The essay's draft, claim check and editor read only the Story bank sections and company lines the plan picked. No two essays on a form lead with the same story. A held row shows each essay's plan above its text.
 _Avoid_: outline, essay brief, strategy
 
 **Catch-all box**:

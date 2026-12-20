@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable
 from dataclasses import replace
@@ -63,9 +64,9 @@ def _rippling_work_style(kinds: Iterable[object]) -> str | None:
 def describe_rippling(job: Job) -> Job:
     """The same Rippling posting with what only its own record says: the
     description (the company's part, then the role's, as its page shows them),
-    the date it went up, its employment type and its pay ranges."""
-    payload = fetch._get_json(job_url("rippling", job.token, job.external_id))
-    assert isinstance(payload, dict)
+    the date it went up, its employment type and its pay ranges. The record is
+    read from the posting's own page (`_rippling_record`)."""
+    payload = _rippling_record(fetch._get_text(job_url("rippling", job.token, job.external_id)))
     text = payload.get("description") or {}
     full, roles = _described("".join(text.get(part) or "" for part in ("company", "role")))
     return replace(
@@ -80,6 +81,26 @@ def describe_rippling(job: Job) -> Job:
             stated_pay=_rippling_pay(payload.get("payRangeDetails") or []),
         ),
     )
+
+
+# The data a Next.js page is built from. Next.js writes `<` inside it as `\u003c`,
+# so the first `</script>` ends it.
+_PAGE_DATA = re.compile(r'<script[^>]*\bid="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+
+
+def _rippling_record(page: str) -> dict:
+    """A posting's record, from the data its own page is built from
+    (`props.pageProps.apiData.jobPost`), in the shape the API's record had. The
+    API's record (`/api/v2/board/{board}/jobs/{id}`) answered 404 for every
+    posting by December 2026, while the list still answered. A page with no
+    record raises, so the posting stays without a page and the run says why,
+    instead of storing an empty description."""
+    found = _PAGE_DATA.search(page)
+    data = json.loads(found[1]) if found else {}
+    record = data.get("props", {}).get("pageProps", {}).get("apiData", {}).get("jobPost")
+    if not isinstance(record, dict):
+        raise ValueError("no job record in the page")
+    return record
 
 
 def _rippling_pay(ranges: list[dict]) -> details.Pay | None:
@@ -98,15 +119,16 @@ def _rippling_pay(ranges: list[dict]) -> details.Pay | None:
 PROVIDER = Provider(
     # What a Rippling careers page itself reads (`/api/v2/board/...`), not a
     # documented public API (an accepted risk, like Workday's). Its robots.txt
-    # disallows only `/internal/` (2026-10-26).
+    # disallows only `/internal/` (2026-10-26, again 2026-12-19).
     listing_url="https://ats.rippling.com/api/v2/board/{token}/jobs?page=0&pageSize=1000",
     read=rippling,
     # ats.rippling.com/{locale}/{board}/jobs/{id}. The locale ("en-GB") is
     # optional, so it is skipped only when a board and `/jobs` follow it.
     apply_link=re.compile(r"ats\.rippling\.com/(?:[a-z]{2}-[a-z]{2}/)?([a-z0-9_-]+)/jobs", re.I),
     # The list has the title, offices and work model; the description, date,
-    # employment type and pay are on the posting's own record.
-    job_url="https://ats.rippling.com/api/v2/board/{token}/jobs/{job_id}",
+    # employment type and pay are on the posting's own record, which its own page
+    # carries (`_rippling_record`). The same address as the list's `url`.
+    job_url="https://ats.rippling.com/{token}/jobs/{job_id}",
     describe=describe_rippling,
     # No logo: the board's is a signed URL that expires, so a stored one would
     # break. Its cards show initials.

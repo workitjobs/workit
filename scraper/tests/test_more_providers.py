@@ -154,6 +154,44 @@ class TestSuccessFactors:
         assert "10-week, paid program" in (described.description or "")
         assert (described.facts.pay.low, described.facts.pay.period) == (36.0, "hour")
 
+    def test_a_newer_site_names_the_language_first(self, monkeypatch) -> None:
+        # Huntington Ingalls, 2026-12-19, trimmed: the newer career-site layout
+        # opens the description `<span xml:lang="en-US" lang="en-US"
+        # itemprop="description" ...>`. Read as the exact text
+        # `<span itemprop="description"`, nine sites' pages gave no description.
+        job = providers.Job(
+            ats="successfactors",
+            token="careers.huntingtoningalls.com",
+            company="Huntington Ingalls Industries",
+            external_id="/job/Pascagoula-2027-COLLEGE-SUMMER-INTERN-COMMUNICATIONS-Miss/1430056000/",
+            title="2027 COLLEGE SUMMER INTERN - COMMUNICATIONS",
+            apply_url="https://careers.huntingtoningalls.com/job/Pascagoula-2027-COLLEGE-SUMMER-INTERN-COMMUNICATIONS-Miss/1430056000/",
+        )
+        page = fixture("successfactors-job-lang.html")
+        monkeypatch.setattr(providers.fetch, "_get_text", lambda url: page)
+        described = providers.describe(job)
+        assert described.posted_at == "2026-12-11T08:00:00+00:00"
+        text = described.description or ""
+        assert "Ingalls Shipbuilding offers internships" in text
+        assert "Work a 40-hour work week for a minimum of 10 weeks" in text
+
+    def test_a_page_with_no_description_is_no_page(self, monkeypatch) -> None:
+        # Constructed: a page the reader cannot find a description in raises, so
+        # the posting is asked again rather than stored as read with none, which
+        # is how nine sites' postings stayed empty until 2026-12-19.
+        job = providers.Job(
+            ats="successfactors",
+            token="jobs.grainger.com",
+            company="Grainger",
+            external_id="/job/CHICAGO-GTG-Intern-Software-Engineer-IL-60661-4555/1419930800/",
+            title="GTG Intern - Software Engineer",
+            apply_url="https://jobs.grainger.com/job/CHICAGO-GTG-Intern-Software-Engineer-IL-60661-4555/1419930800/",
+        )
+        page = '<html><body><span class="jobdescription"><p>Text</p></span></body></html>'
+        monkeypatch.setattr(providers.fetch, "_get_text", lambda url: page)
+        with pytest.raises(ValueError, match="no description"):
+            providers.describe(job)
+
 
 class TestBoardsFromLinks:
     @pytest.mark.parametrize(

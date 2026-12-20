@@ -363,8 +363,8 @@ one's code and the API on the other's.
   next sync overwrites, and never put a value in the workflow. `DIRECT_URL`
   never goes in `/api`: migrations stay a local step. The web job does the
   same with the `WEB_*` secrets (`workit-prod/web`) and skips when there is
-  none, so `GOOGLE_CLIENT_SECRET`, set on the Worker by hand, stays until
-  `/web` holds it. The old single secret, `CF_API_SECRETS_JSON`, is no longer
+  none. `/web` holds `GOOGLE_CLIENT_SECRET` since 2026-12-19 (KAN-1105), so
+  each deploy sets it from there. The old single secret, `CF_API_SECRETS_JSON`, is no longer
   read; delete it after the first good deploy from the `API_*` secrets.
 - **`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (KAN-442) and
@@ -495,9 +495,11 @@ cycle and the import (the concurrency group does that in CI).
   that page and the scrape's `metrics.json` from the week before.
 - **When a worker run fails:** the command exits 1 only when the cycle
   failed as a whole (more than half the boards read failed, the lease was
-  lost, or phase 2 crashed) or a batch could not be written (the writer
-  wrote the batches after it; the log names the batch's boards and the
-  error); some boards fail every cycle. Each batch
+  lost, or phase 2 crashed) or a batch could not be written, of boards
+  (the writer wrote the batches after it; the log names the batch's boards
+  and the error) or of pages (phase 2 wrote the other batches; the
+  batch's pages are read again next cycle); some boards fail every cycle.
+  Each batch
   commits on its own, so a run cut off by the timeout keeps what it wrote,
   where the scrape kept nothing, and its lease expires 30 minutes after its
   last renewal. A run that finds the lease held reads nothing and passes.

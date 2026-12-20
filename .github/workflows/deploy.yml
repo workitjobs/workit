@@ -145,8 +145,7 @@ jobs:
       - run: ../.github/scripts/ensure-worker.sh workit-web
       # The website's runtime secrets: the WEB_* repo secrets that Infisical's
       # workit-prod/web sync writes (docs/secrets.md), without the prefix.
-      # With none, the Worker keeps what it has: GOOGLE_CLIENT_SECRET was set
-      # on it by hand, and secret bulk never deletes.
+      # With none, the Worker keeps what it has: secret bulk never deletes.
       - name: Set runtime secrets
         env:
           ALL_SECRETS: ${{ toJSON(secrets) }}

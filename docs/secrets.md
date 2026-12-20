@@ -8,8 +8,8 @@ workflow writes. A copy can be lost; the value in Infisical cannot.
 and `publish-engine.yml` read its `API_*` secrets, as do the scrape, the
 purge and the job alerts. The `/github` sync is on and holds all 8 of its
 keys (2026-11-28)** (Syncs). Developers pull their `.env` files with `npm run env`. The
-`/web` sync is still open, and so are the Apple keys of the
-`auto-apply-desktop` environment (end of this file).
+`/web` sync is on since 2026-12-19 (KAN-1105). The Apple keys of the
+`auto-apply-desktop` environment are still open (end of this file).
 A key that no folder holds yet is still set with `gh secret set`.
 
 ## Rules
@@ -179,7 +179,7 @@ writes its model calls into the admins' AI call log, KAN-439),
 
 | Key | Read by | Needed | Value or source |
 |---|---|---|---|
-| `GOOGLE_CLIENT_SECRET` | Google sign-in's own callback (`/auth/google/callback`) | Optional: unset, Google sign-in goes through Supabase's screen, which names supabase.co | Google Cloud Console, Credentials, the web client whose ID is in `frontend/wrangler.jsonc`. It was set on the Worker by hand. Wait for the `/web` deploy step before you replace it. |
+| `GOOGLE_CLIENT_SECRET` | Google sign-in's own callback (`/auth/google/callback`) | Optional: unset, Google sign-in goes through Supabase's screen, which names supabase.co | The "WorkIt web sign-in" client in Google Cloud project `workit-auth-518218` (WorkIt Auth), owned by workitjobs.team@gmail.com (KAN-1105, 2026-12-19); its ID is in `frontend/wrangler.jsonc`. The deploy's `/web` step sets it on the Worker. The same ID and secret go on Supabase's Google provider. |
 
 Nothing else goes in this folder: the website reads no database or model
 key. It held `DATABASE_URL` and `SCOUT_ENDPOINTS` as references until
@@ -507,7 +507,7 @@ folder to one place:
 |---|---|---|---|
 | `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked: GitHub holds the folder's 7 keys as `API_*` |
 | `workit-prod/github` | Repository | none | on, checked: all 11 keys, the three `NEXT_PUBLIC_*` synced 2026-11-29 (KAN-928) |
-| `workit-prod/web` | Repository | `WEB_{{secretKey}}` | off: the folder is empty until `GOOGLE_CLIENT_SECRET` is issued again |
+| `workit-prod/web` | Repository | `WEB_{{secretKey}}` | on since 2026-12-19 (KAN-1105), checked: GitHub holds `WEB_GOOGLE_CLIENT_SECRET` |
 | `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 5 keys; the 5 `APPLE_*` keys are still to come (Still open) |
 
 **Every `/github` key is in Infisical since 2026-11-28.** Until then
@@ -586,11 +586,10 @@ a deploy for the first, the extension's next publish for the second.
    the old one on 2026-11-03 and have them revoke it.
 2. **Revoke the old Cloudflare token.** "Deploy to Cloudflare" passed with
    the new one on 2026-11-21.
-3. **The `/web` sync,** when `GOOGLE_CLIENT_SECRET` is issued again.
-4. **Load the five `APPLE_*` keys** (W8 step 2, KAN-950), once the Apple
+3. **Load the five `APPLE_*` keys** (W8 step 2, KAN-950), once the Apple
    enrollment is done (Load the Apple keys). Until then, every run of
    `publish-app.yml` stops at its first signing step.
-5. **Rotate** every value that was sent over Slack.
-6. **Load `workit-logins`**: a folder per service, the team Gmail's first,
+4. **Rotate** every value that was sent over Slack.
+5. **Load `workit-logins`**: a folder per service, the team Gmail's first,
    each with `EMAIL`, `PASSWORD` and `RECOVERY_CODES`; then move the root
    key `Cloudflare` into a `/cloudflare` folder.

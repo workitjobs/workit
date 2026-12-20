@@ -74,6 +74,18 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   it during ENFOS's form (2026-11-26): each time a whole second essay
   pipeline against the student's daily Usage cap. A Student build reads
   the bank once a Start, with the profile (`student.profile_from_workit`).
+- **The draft, the claim check and the editor read only what the plan
+  picked** (`essays.picked`, KAN-774, option a): the Story bank sections
+  that a plan's story or quote names, plus Education, Skills and the
+  sections of Lisul's own typed facts (`essays.ALWAYS`), and the
+  `<company>` lines that hold a quote or the plan's named fact, inside
+  their `<source>`. The plan reads the whole bank, picks the facts, and
+  the essay says only those, so the claim check judges it by the same
+  facts. An essay whose plan quotes nothing (written from the closest
+  facts) reads the whole bank, as before. The names and numbers gates
+  read the same picked text; the truth check, which is code, still reads
+  every source (`essays.own_facts`). A call that drafts one-off
+  questions alone reads the profile only (`essays.profile_sources`).
 - The names gate (`gates.traced`) checks each run of capitalized words
   against the essay's sources: the drafting prompt (Story bank, Stock
   answers, Company material with the Company brief, the posting) and the

@@ -109,8 +109,9 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   `workit-web-preview`, configured in `wrangler.preview.jsonc`: keep that
   file in step with `wrangler.jsonc` (the same settings but the name, the
   self-reference and the address). It reads the production API, so it is
-  for the marketing pages; to sign in there, its `/auth/callback` and
-  `/auth/google/callback` must first be allow-listed (below).
+  for the marketing pages; to sign in there, its `/auth/callback` must
+  first be on Supabase's redirect list (below). It has no
+  `GOOGLE_CLIENT_SECRET`, so Google sign-in there goes through Supabase.
 - **Scripts**: `cf:build` runs `next build` and turns `.next/` into
   `.open-next/`; `cf:preview` serves that output in the local Workers runtime;
   `cf:deploy` uploads it. Each is one binary, so `cf:preview` and `cf:deploy`
@@ -225,10 +226,14 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   but localhost when `x-forwarded-proto` is missing; Supabase silently falls
   back to its Site URL for any origin not on the list.
 - **Google sign-in needs each origin's `/auth/google/callback` on the
-  Google OAuth client** (Google Cloud Console, Credentials, Authorized
-  redirect URIs): `https://workitjobs.ai/auth/google/callback` and
-  `http://localhost:3000/auth/google/callback`. Google takes no wildcards,
-  so a preview origin signs in with Google only once it is added. The
+  Google OAuth client** ("WorkIt web sign-in" in Google Cloud project
+  `workit-auth-518218`, docs/secrets.md; Credentials, Authorized redirect
+  URIs): `https://workitjobs.ai/auth/google/callback`,
+  `https://preview.workitjobs.ai/auth/google/callback`,
+  `http://localhost:3000/auth/google/callback` and Supabase's
+  `https://zhdrvdrojipkluhzgsea.supabase.co/auth/v1/callback`, which the
+  fallback uses. Google takes no wildcards, so any new origin signs in with
+  Google only once it is added. The
   Worker needs the `GOOGLE_CLIENT_SECRET` secret (`GOOGLE_CLIENT_ID` is a
   var in `wrangler.jsonc`); without it, Google falls back to Supabase's
   callback (docs/auth.md).
