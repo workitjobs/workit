@@ -993,6 +993,10 @@ shard files instead.
   a `chore/commoncrawl-harvest-<crawl>` branch and opens a PR. A person
   reviews the diff and merges; the daily `discover-boards.yml` reads the file
   on main with no HTTP.
+- **Transient reads are retried.** Each CDX or shard read gets four attempts
+  (2, 4, 8 s backoff) on a 429, a 5xx, a timeout, a dropped connection or a
+  body cut short (`IncompleteRead`); a page that fails all four is skipped
+  and logged, and a client error such as 404 is not retried.
 - **No secrets needed.** Uses only `github.token` for the PR.
 - **Needs "Allow GitHub Actions to create and approve pull requests"**, same
   as discovery and company-domains.
