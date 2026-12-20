@@ -228,6 +228,37 @@ def test_on_windows_claude_and_its_mcp_server_are_killed_as_a_tree():
             mcp.kill()
 
 
+def test_on_windows_the_repairer_starts_npm_and_claude_by_their_cmd_files(tmp_path, monkeypatch):
+    """Fault: the Repairer started `npm` and `claude` by their bare names, which subprocess finds on Windows only as an
+    .exe: npm, and claude from npm, are npm.cmd and claude.cmd there (P11), so each start raised FileNotFoundError."""
+    import shutil
+
+    from apply import repairer
+
+    for name in ("npm.cmd", "claude.cmd"):
+        made(tmp_path / name).chmod(0o755)
+    started = []
+
+    def start(argv, *_, **__):
+        started.append(argv[0])
+        raise FileNotFoundError(argv[0])  # nothing runs: only which file it would start counts
+
+    monkeypatch.setenv("PATH", str(tmp_path))
+    # Windows' ";" is os.pathsep; lower case, as the files are, since Linux's file names are case-sensitive
+    monkeypatch.setenv("PATHEXT", os.pathsep.join([".com", ".exe", ".bat", ".cmd"]))
+    monkeypatch.setattr(shutil, "_win_path_needs_curdir", lambda *_: False, raising=False)  # Windows' own API
+    monkeypatch.setattr(subprocess, "run", start)
+    monkeypatch.setattr(subprocess, "Popen", start)
+    monkeypatch.setattr(sys, "platform", "win32")  # shutil.which reads it at each call
+    for call in (lambda: repairer.run_engine_suite(tmp_path), lambda: repairer.install_engine(tmp_path),
+                 lambda: claude_cli.run_claude(["claude", "-p"], "", {"PATH": str(tmp_path)}),
+                 lambda: next(claude_cli.stream_claude(["claude", "-p"], "", {"PATH": str(tmp_path)}, tmp_path))):
+        with contextlib.suppress(Exception):
+            call()
+    monkeypatch.undo()
+    assert [Path(path).name for path in started] == ["npm.cmd", "npm.cmd", "claude.cmd", "claude.cmd"]
+
+
 def test_on_windows_apply_writes_utf8_to_a_pipe_or_a_file():
     """Fault: on Windows a pipe or a file takes the code page (cp1252), so `apply rehearse ... > run.log` stopped at
     its first "→" with UnicodeEncodeError."""

@@ -43,6 +43,7 @@ from apply.adapters import Notifier, Tracker, Usage, UsageLimitHit
 from apply.home import CODE, HOME
 from apply.model import Status, one_line
 from apply.orchestrator import FIVE_HOUR_STOP, WEEKLY_STOP
+from apply.programs import program
 from apply.repair import (
     FIXED,
     MISSING,
@@ -174,14 +175,17 @@ def run_suite(folder: Path) -> tuple[bool, str]:
 
 def run_engine_suite(engine: Path) -> tuple[bool, str]:
     """The Fill engine's tests in its worktree (`npm test` rebuilds dist/ first)."""
-    done = subprocess.run(["npm", "test"], cwd=engine, capture_output=True, text=True, timeout=3600, env=_node_env(), encoding="utf-8")
+    env = _node_env()
+    done = subprocess.run([program("npm", env.get("PATH")), "test"], cwd=engine, capture_output=True, text=True,
+                          timeout=3600, env=env, encoding="utf-8")
     return done.returncode == 0, (done.stdout + done.stderr).strip()[-1500:]
 
 
 def install_engine(engine: Path) -> None:
     """The engine's dependencies, as its lock file pins them, for its tests."""
-    subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=engine, check=True, capture_output=True, text=True,
-                   timeout=900, env=_node_env(), encoding="utf-8")
+    env = _node_env()
+    subprocess.run([program("npm", env.get("PATH")), "ci", "--no-audit", "--no-fund"], cwd=engine, check=True,
+                   capture_output=True, text=True, timeout=900, env=env, encoding="utf-8")
 
 
 def _node_env() -> dict:
