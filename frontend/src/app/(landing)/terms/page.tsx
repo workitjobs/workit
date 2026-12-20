@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { publicPageMetadata } from "@/lib/share-card";
+
 import { LegalPage } from "../legal-page";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
   title: "Terms of Service",
   description: "The rules for using WorkIt.",
-};
+  path: "/terms",
+});
 
 /**
  * The public Terms of Service. Like /privacy, it describes only what WorkIt

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 
 import { cn } from "@/lib/cn";
+import { publicPageMetadata } from "@/lib/share-card";
 
 import { PrimaryButton, OnFillButton } from "../buttons";
 import { FaqList } from "../faq-list";
@@ -20,11 +21,12 @@ import {
 } from "./data";
 import { RowArrival } from "./row-arrival";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
   title: "Pricing",
   description:
     "WorkIt's plans for students: start free with every feature, or raise your daily Auto Apply and Tailor limits with Plus or Pro.",
-};
+  path: "/pricing",
+});
 
 /**
  * /pricing, after Jobright's pricing page: one board where the plans head

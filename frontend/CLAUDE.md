@@ -359,8 +359,10 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   out. robots.txt disallows each top-level app, admin, sign-in, onboarding,
   API and developer route, so a new one joins its list. A rule there
   matches by prefix: the seeker's Help is `/help$` and `/help/`, since a
-  bare `/help` would block `/help-center`. The proxy's matcher leaves both
-  files out.
+  bare `/help` would block `/help-center`. A public page's metadata comes
+  from `publicPageMetadata` (title, description, canonical address and a
+  share card that carries both); the home page sets its own. The proxy's
+  matcher leaves both files out.
 - **The redesign is the home page** (2026-12-02, KAN-933). The team
   reverted it on 2026-11-23 (KAN-937) and showed it at `/new` beside the
   old page from 2026-11-30; then it moved over `(landing)` in one PR, so
