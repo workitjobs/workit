@@ -710,6 +710,16 @@ them with those saved forms.
 - **Covered:** Greenhouse, Lever, Ashby, Rippling, Workable, the systems
   whose form opens with no sign-in and whose saved forms have a Question
   set.
+- **Rippling is read by its Question set only.** Since 2026-12
+  `ats.rippling.com` (its form pages and its `/api/v1` and `/api/v2` board
+  API) answers every headless client, curl and headless Chrome alike, with a
+  Cloudflare challenge (403 "Just a moment..."). `api.rippling.com/platform/
+  api/ats/v1/board` serves the same posting document with no challenge, so
+  `run.mjs` lists Rippling boards there and sends the engine's Rippling
+  reads there too. Its `onPage` is empty, which tells `run.mjs` not to open
+  the form page. So the canary still catches a changed Rippling form, but no
+  longer sees that the engine's own host is challenged; whether the engine
+  should read `api.rippling.com` itself is a Fill engine question.
 - **Skipped, and why:**
   - **Workday, Oracle, iCIMS, SuccessFactors, TikTok:** the form sits behind
     an Apply button or a sign-in, which the canary never presses.

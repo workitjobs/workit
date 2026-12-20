@@ -27,7 +27,7 @@
         "https://ats.rippling.com/rippling/jobs/84d388b6-7656-434c-8862-0312eb6b97ac",
         "https://ats.rippling.com/rippling/jobs/70657987-b405-4f86-9a55-276c524d461d"
       ],
-      "onPage": ["first_name", "last_name", "email", "phone_number", "resume"]
+      "onPage": []
     },
     {
       "site": "workable",
