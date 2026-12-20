@@ -942,7 +942,10 @@ export function planRows({ plan, questions = [] }) {
   const waiting = Object.keys(plan.waiting ?? {}).map((name) => byName.get(name)).filter(Boolean);
   const handed = Object.entries(plan.handed ?? {}).filter(([name]) => byName.has(name));
   const notes = (plan.handoffs ?? []).filter((text) => !handed.some(([, h]) => h.handoff === text));
-  if (plan.not_eligible) notes.push(`You may not meet this requirement: ${plan.not_eligible}`);
+  // A required field with no true answer is handed to the student, and since engine v0.3.51 is the Plan's
+  // not_eligible too ("No true answer: <label> (<why>)"), for Apply to skip the form: here its row says it, once.
+  const handedNoAnswer = handed.some(([name, h]) => plan.not_eligible === `No true answer: ${byName.get(name).label.trim()} (${h.reason})`);
+  if (plan.not_eligible && !handedNoAnswer) notes.push(`You may not meet this requirement: ${plan.not_eligible}`);
   return {
     written: [
       ...plan.essays.map((q) => ({ ...row(q), max_length: q.maxLength ?? null })),
