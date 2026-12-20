@@ -993,6 +993,17 @@ shard files instead.
   a `chore/commoncrawl-harvest-<crawl>` branch and opens a PR. A person
   reviews the diff and merges; the daily `discover-boards.yml` reads the file
   on main with no HTTP.
+- **A rerun replaces its own branch.** The branch is named per crawl, so a
+  second harvest of the same crawl (or one whose `gh pr create` failed) finds
+  it pushed already. The push uses `--force-with-lease` pinned to the SHA it
+  just listed, so it replaces the bot's last harvest but never a commit
+  someone pushed meanwhile, and it skips `gh pr create` when that branch
+  already has an open PR. Run 49717455894 failed on exactly this ("fetch
+  first").
+- **Transient reads are retried.** Each CDX or shard read gets four attempts
+  (2, 4, 8 s backoff) on a 429, a 5xx, a timeout, a dropped connection or a
+  body cut short (`IncompleteRead`); a page that fails all four is skipped
+  and logged, and a client error such as 404 is not retried.
 - **No secrets needed.** Uses only `github.token` for the PR.
 - **Needs "Allow GitHub Actions to create and approve pull requests"**, same
   as discovery and company-domains.
