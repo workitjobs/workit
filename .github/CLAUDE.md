@@ -1080,3 +1080,15 @@ ecosystem and directory. A new `package-lock.json` or `uv.lock` joins its
 ecosystem's `directories`, or Dependabot still alerts on it but opens one
 PR per advisory. Dependabot's PRs read Dependabot secrets, not Actions
 secrets, so the jobs that need `FILL_ENGINE_TOKEN` skip on them.
+
+## Main is protected (ruleset "Protect main", KAN-1106)
+
+`main` takes changes only through a PR: no direct push, force-push or
+deletion. A PR needs no approval (each person merges their own) but needs
+CI's `frontend` and `api-worker` checks, the two jobs that run on every PR.
+Repo admins may bypass only through a PR ("Merge without waiting for
+requirements"), which is how a bot PR merges: a PR the workflows open with
+`GITHUB_TOKEN` (`harvest-commoncrawl.yml`, `discover-boards.yml`,
+`company-domains.yml`) starts no CI of its own. No workflow pushes to
+`main`. To require another CI job, add it to the ruleset (Settings, Rules); a job
+skipped by the `changes` filter counts as passed.
