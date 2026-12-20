@@ -156,7 +156,7 @@ open choices (Settled choices, near the end).
   `components/ui/tip.tsx` (a tooltip for any control), `components/side-nav.tsx`
   (a page's menu of its parts: Settings, Application Info, and Experiences,
   whose items carry a count),
-  `profile/section-action.tsx` (a card's own action, a bare glyph with a
+  `(seeker)/section-action.tsx` (a card's own action, a bare glyph with a
   tooltip), `components/selection-bar.tsx` (a table's picked rows: the
   row's `PickBox` and the bar of actions over the filters, after
   Notion's: "N selected" in brand ink, then a glyph and word per action,
@@ -1641,7 +1641,7 @@ screen's own `<input>`, `<textarea>` or `FIELD_CONTROL` string:
   page's Pay section is the posting's own heading and stays. A page table has no section heading of its own over the
   toolbar: Auto Apply's "Up Next" went on 2026-11-11.
 - **A card's facts read their value first** (2026-11-11,
-  `profile/field-styles.ts`, My Profile and Application Info): the name
+  `(seeker)/field-styles.ts`, Application Info and Home's rail): the name
   small and grey (`FACT_LABEL`), the value in ink under it (`FACT_VALUE`),
   a missing one a faint dash (`components/ui/missing.tsx`, the Tracker's
   too), and no glyph per field where its name already says it. A card's
