@@ -654,6 +654,15 @@ retention section quotes the same numbers (KAN-474): change both together.
 A rule whose table does not exist yet (`fill_events`, until KAN-476) is
 skipped and logged as such.
 
+- **Closed job postings go too** (KAN-1117, `purge_closed_postings`): a
+  scraped posting closed for more than `JOB_POSTING_RETENTION_DAYS` (default
+  60) and untouched since, unless an application, a tailored or sent resume
+  or a tailored bullet names it (`KEEPS`). Its locations, role tags and team
+  brief go with it. It deletes 500 a batch, commits each and pauses 2 s
+  after it, at most 20,000 a run, so it never spends Supabase's disk I/O
+  budget in one burst; a backlog takes several days. A published posting is
+  never deleted: closing it is the scrape's job.
+
 - **It never runs from a PR.** Every run reaches the production database,
   so unlike the scrape and job alerts there is no `pull_request` trigger.
   Only the schedule, on `main`, deletes. A manual run (Actions → Retention
