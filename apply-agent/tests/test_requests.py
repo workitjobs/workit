@@ -93,8 +93,9 @@ def test_a_request_skips_the_match_filters_and_the_per_company_cap(monkeypatch):
 
     rows = run(
         monkeypatch,
-        feed_record(id="acme in london", company_name="Acme", url="https://jobs.example.com/acme/4",
-                locations=["London, UK"], category="Product"),
+        # Not a Match (a Product role), but in the US: a pasted link the Feed lists only abroad ends Not eligible (#785).
+        feed_record(id="acme product", company_name="Acme", url="https://jobs.example.com/acme/4",
+                    locations=["Austin, TX"], category="Product"),
         requests=["https://jobs.example.com/acme/4", "https://jobs.example.com/acme/5"],
         tracker=tracker,
     )
@@ -440,3 +441,35 @@ def test_a_pasted_link_the_feed_lists_in_the_us_too_goes_ahead():
     both = feed_record(company_name="Apple", url=pasted, locations=["London, UK", "Cupertino, CA"])
 
     assert resolve(pasted, Pages({LIVE: json.dumps([both]).encode()}))[1] is None
+
+
+def test_a_run_reads_the_feed_once_for_its_matches_and_every_pasted_link(monkeypatch):
+    # Fault: the Feed was downloaded on every lookup (live_feed, flagged 2026-11-29): the run's Matches, then each
+    # pasted link's places and each Workday link's names, so one run read the same listings.json again and again.
+    monkeypatch.setitem(FILLERS, "other", EmptyFormFiller())
+    monkeypatch.setitem(FILLERS, "workday", EmptyFormFiller())
+    workday = "https://acme.wd1.myworkdayjobs.com/External/job/Austin-TX/Software-Engineer-Intern_R123"
+    abroad = "https://jobs.apple.com/en-us/details/200696199"
+    records = [feed_record(id="match", url="https://jobs.example.com/match/1"),
+               feed_record(id="wd", company_name="Acme", title="Software Engineer Intern", url=workday),
+               feed_record(id="uk", company_name="Apple", url=abroad, locations=["Cambridge, UK"])]
+    site = Pages()
+
+    def one_run() -> tuple[int, list[Row]]:
+        reads = []
+        tracker = InMemoryTracker()
+        for url in (workday, abroad, "https://jobs.example.com/pasted/2"):
+            tracker.paste_request(url)
+        main(["run", "--profile", str(FIXTURES / "profile.yaml")], adapters=Adapters(
+            feed=SimplifyFeed(lambda: reads.append(1) or json.dumps(records).encode()), tracker=tracker, site=site,
+            claude=FakeClaude(), mailbox=FakeMailbox(), usage=ScriptedUsage(), clock=FakeClock(NOW)))
+        return len(reads), tracker.rows()
+
+    first, rows = one_run()
+    assert first == 1
+    assert LIVE not in site.fetched  # no lookup went around the run's Feed
+    by_url = {row.posting_url: row for row in rows}
+    assert by_url[abroad].status == Status.NOT_ELIGIBLE  # the pasted links were checked against that one read
+    assert by_url[workday].company == "Acme"
+    second, _ = one_run()
+    assert second == 1  # the next run reads the Feed again: no run sees an older run's Feed

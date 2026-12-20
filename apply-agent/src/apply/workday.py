@@ -55,6 +55,7 @@ or Google's sign-in page), Resume waits for him to sign in
 import json
 import re
 import time
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -133,15 +134,16 @@ def site_of(url: str) -> str:
     return account_site(fill_engine.job_of(url)["tenant"])
 
 
-def names(url: str, site: JobSite) -> tuple[str, str]:
+def names(url: str, site: JobSite, listings: Callable[[], bytes] | None = None) -> tuple[str, str]:
     """The company and role the Feed lists for a Workday Posting: Workday's own
     pages name no company, or a legal entity ("2100 NVIDIA USA", live). One the
     Feed lacks is named by Workday's job API, its legal entity trimmed to the
     company (ASML's "ASML US, LP. (US30)", live): unnamed, its Record had no company.
     One the job API has no longer (a closed Posting: Smith+Nephew's, live 2026-11-25,
-    whose Record was "# : ") is named by its link: the Workday site's name and the job's."""
+    whose Record was "# : ") is named by its link: the Workday site's name and the job's.
+    `listings` reads the run's Feed (feed.reader); with none, the Feed is fetched through `site`."""
     try:
-        if found := feed.names(url, site.fetch(feed.LIVE)):
+        if found := feed.names(url, (listings or feed.reader(None, site))()):
             return found
     except Exception:
         pass  # the Feed unreachable: the job API still names it
