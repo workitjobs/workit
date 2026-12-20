@@ -473,6 +473,14 @@ worker's week stopped listing (the half-of-all-jobs guard still holds).
 Never run the two ways at once: the lease keeps two cycles apart, not a
 cycle and the import (the concurrency group does that in CI).
 
+**A PR run has a concurrency group of its own** (`scrape-jobs-pr-<number>`,
+KAN-1118), and a newer push cancels its older run. GitHub keeps one waiting
+run per group and cancels the one already waiting: in the shared group, a
+PR's push cancelled the waiting scheduled run, and the PR's check waited
+hours behind the team computer's run (2026-12-19). A PR run is a dry run on
+GitHub's runner. Its import rolls back, and a worker dry run stops while a
+cycle holds the lease, so it can overlap a scheduled run.
+
 - **The switch, in order:** (1) the PR merged and migration `44bba7e46be1`
   applied (the worker's `posting` and `site` columns; a cycle fails
   without them); (2) a manual run with `scraper: worker` and `dry_run` and
