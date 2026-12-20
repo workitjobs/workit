@@ -5,20 +5,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CheckIcon, ExternalLinkIcon, ToolbarPinIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { extensionState, type ExtensionState } from "@/lib/autofill-extension";
+import {
+  EXTENSION_INSTALL_URL,
+  extensionState,
+  type ExtensionState,
+} from "@/lib/autofill-extension";
 import { cn } from "@/lib/cn";
-
-/**
- * Where the student adds the WorkIt extension (KAN-378). Unset until the
- * extension has a Chrome Web Store listing; the step then says where to get
- * it instead of offering a button.
- */
-const INSTALL_URL = process.env.NEXT_PUBLIC_EXTENSION_INSTALL_URL;
-
-/** Whether the step can offer the extension at all. Without a listing Next
- *  can never turn on, so the wizard makes Skip Setup its main button
- *  (./onboarding-form). */
-export const CAN_INSTALL = Boolean(INSTALL_URL);
 
 /** How often the step asks the extension again, so it sees an install or a pin without a reload. */
 const POLL_MS = 1500;
@@ -71,9 +63,9 @@ export function ExtensionStep({ state }: { state: ExtensionState | null }) {
         done={installed}
         status={state === null ? null : installed ? "Added" : "Not Added Yet"}
       >
-        {installed ? null : INSTALL_URL ? (
+        {installed ? null : (
           <ButtonLink
-            href={INSTALL_URL}
+            href={EXTENSION_INSTALL_URL}
             target="_blank"
             rel="noopener noreferrer"
             variant="secondary"
@@ -83,8 +75,6 @@ export function ExtensionStep({ state }: { state: ExtensionState | null }) {
             Add to Chrome
             <ExternalLinkIcon className="size-4" />
           </ButtonLink>
-        ) : (
-          <p>The extension isn&apos;t in the Chrome Web Store yet. Ask the WorkIt team for it.</p>
         )}
       </Line>
       <Line

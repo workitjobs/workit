@@ -5314,8 +5314,10 @@ so no reload is needed. **Each line holds only what the student acts on**
 (KAN-1123, Brian's ask, 2026-11-16): the Add to Chrome button, and the
 pin's one-line how, each gone once its badge says done; the page's line
 under the title says what the extension does. Add to Chrome opens
-`NEXT_PUBLIC_EXTENSION_INSTALL_URL`, the Chrome Web Store listing once there
-is one; unset, the line says to ask the WorkIt team for it. Chrome lets no
+`EXTENSION_INSTALL_URL` (`lib/autofill-extension.ts`): the Chrome Web Store
+listing, as Auto Apply's notice does. Until KAN-1123 the step read only
+`NEXT_PUBLIC_EXTENSION_INSTALL_URL` and, with it unset, told the student to
+ask the WorkIt team for an extension the store already listed. Chrome lets no
 page pin an extension, so the pin line says how (the puzzle piece, then the
 pin) and the extension reports whether it is pinned
 (`chrome.action.getUserSettings`); a pin is asked for, not required. Next
