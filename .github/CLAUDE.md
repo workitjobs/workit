@@ -700,6 +700,13 @@ them with those saved forms.
 - **A closed posting is not a change.** A pinned posting the board no longer
   lists is reported in the run's summary as "posting closed" and another
   listed one is read instead; replace it in `postings.json` when convenient.
+- **A board with no open posting is a dead test board**, not a change: the
+  run reports "`<board>` lists no open posting" and fails. Swap in another
+  board of the same job system that has a saved form and open postings
+  (Lever's `shieldai` emptied in 2026-12 and was replaced by `hermeus`). Pin
+  postings whose form asks what the saved forms share: an employer can drop
+  an optional field from one posting (one in about twelve Rippling postings
+  has no `linkedin_link`), which reads as a change.
 - **Covered:** Greenhouse, Lever, Ashby, Rippling, Workable, the systems
   whose form opens with no sign-in and whose saved forms have a Question
   set.
