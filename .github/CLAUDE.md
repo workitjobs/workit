@@ -740,9 +740,29 @@ them with those saved forms.
 - **A closed posting is not a change.** A pinned posting the board no longer
   lists is reported in the run's summary as "posting closed" and another
   listed one is read instead; replace it in `postings.json` when convenient.
+- **A listing is asked twice.** A board's listing that times out or answers
+  5xx is asked once more before the run reports it, since a single slow
+  answer opened #646 (Greenhouse) and the first #501 (Lever).
+- **A board with no open posting is a dead test board**, not a change: the
+  run reports "`<board>` lists no open posting" and fails. Swap in another
+  board of the same job system that has a saved form and open postings
+  (Lever's `shieldai` emptied in 2026-12 and was replaced by `hermeus`). Pin
+  postings whose form asks what the saved forms share: an employer can drop
+  an optional field from one posting (one in about twelve Rippling postings
+  has no `linkedin_link`), which reads as a change.
 - **Covered:** Greenhouse, Lever, Ashby, Rippling, Workable, the systems
   whose form opens with no sign-in and whose saved forms have a Question
   set.
+- **Rippling is read by its Question set only.** Since 2026-12
+  `ats.rippling.com` (its form pages and its `/api/v1` and `/api/v2` board
+  API) answers every headless client, curl and headless Chrome alike, with a
+  Cloudflare challenge (403 "Just a moment..."). `api.rippling.com/platform/
+  api/ats/v1/board` serves the same posting document with no challenge, so
+  `run.mjs` lists Rippling boards there and sends the engine's Rippling
+  reads there too. Its `onPage` is empty, which tells `run.mjs` not to open
+  the form page. So the canary still catches a changed Rippling form, but no
+  longer sees that the engine's own host is challenged; whether the engine
+  should read `api.rippling.com` itself is a Fill engine question.
 - **Skipped, and why:**
   - **Workday, Oracle, iCIMS, SuccessFactors, TikTok:** the form sits behind
     an Apply button or a sign-in, which the canary never presses.
