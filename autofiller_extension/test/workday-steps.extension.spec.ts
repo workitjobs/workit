@@ -57,10 +57,11 @@ async function answerLeft(tab: Page, steps: Step[], n: number): Promise<string[]
 }
 
 // What the made-up profile has no answer for, which the student answers: a
-// country and the company's former workers (not in the profile), and a terms
-// box, which WorkIt never ticks for the student.
+// country (not in the profile), and a terms box, which WorkIt never ticks for
+// the student. Whether they worked for the company is No: a tie the profile
+// doesn't record is assumed not to exist (engine v0.3.51).
 const LEFT: Record<string, string[]> = {
-  "My Information": ["Have you previously worked for this company?", "Country"],
+  "My Information": ["Country"],
   "Voluntary Disclosures": ["Yes, I have read and consent to the terms and conditions"],
 };
 
