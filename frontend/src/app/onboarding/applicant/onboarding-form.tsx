@@ -41,7 +41,7 @@ import {
 import { saveOnboardingFilters } from "./actions";
 import { ClaudeStep, useClaudeConnected } from "./claude-step";
 import { LinkFields, LINKS, LocationField, NO_CONTACT, type Contact } from "./contact-fields";
-import { CAN_INSTALL, ExtensionStep, useExtensionState } from "./extension-step";
+import { ExtensionStep, useExtensionState } from "./extension-step";
 import { nextPracticeTab, practiceDone, PracticeStep, usePracticeStatus } from "./practice-step";
 import { PreviewPanel } from "./preview-panel";
 import { APPLICATION_PAGES, ApplicationPanel } from "./application-panel";
@@ -147,7 +147,7 @@ import {
  * forward button is off the line there says why, which the button names as
  * its description. The skip sits beside the forward button in muted ink;
  * where the forward button can never turn on (Add Claude before Claude is
- * added, Extension with no store listing), the skip is the main button.
+ * added), the skip is the main button.
  * NOTHING UNDER THE FOOTER (2026-11-17): "Signed in as … Not you? Sign
  * Out" sat there (KAN-259) and crowded the buttons; a first-time student
  * needs only the questions. Sign Out is in the app's account menu.
@@ -763,8 +763,7 @@ export function OnboardingForm({
   // Where the forward button can never turn on here, the skip is the main
   // button in its place.
   const skipClaude = page === "Claude" && claude !== true;
-  const skipSetup = page === "Extension" && !CAN_INSTALL && extension?.installed !== true;
-  const skipIsMain = skipClaude || skipSetup;
+  const skipIsMain = skipClaude;
 
   /** The page's skip beside the forward button, or null (`skipPage` runs it). */
   const skipLabel = isUnsurePage(page)
@@ -775,7 +774,7 @@ export function OnboardingForm({
         : savedResume
           ? null
           : "Decide Later"
-      : page === "Extension" && !skipSetup
+      : page === "Extension"
         ? "Skip Setup"
         : page === "Practice" && !done
           ? "Skip Practice"
@@ -833,7 +832,6 @@ export function OnboardingForm({
       return;
     }
     if (skipClaude) return goTo(PRACTICE);
-    if (skipSetup) return router.push("/jobs");
     if (madeHere) return leaveMade();
     if (page === "Resume") return resumeNext();
     if (page === "Links") return finish();
@@ -849,17 +847,15 @@ export function OnboardingForm({
       ? "Saving…"
       : skipClaude
         ? "Skip for Now"
-        : skipSetup
-          ? "Skip Setup"
-          : madeHere
-            ? "Continue"
-            : page === "Resume"
-              ? resumeLabel
-              : page === "Links"
-                ? "Find Jobs"
-                : page === "Practice"
-                  ? practiceLabel
-                  : "Continue";
+        : madeHere
+          ? "Continue"
+          : page === "Resume"
+            ? resumeLabel
+            : page === "Links"
+              ? "Find Jobs"
+              : page === "Practice"
+                ? practiceLabel
+                : "Continue";
 
   const first = step === trackStart(step);
   const setupTrack = step < SETUP_PAGES.length;
