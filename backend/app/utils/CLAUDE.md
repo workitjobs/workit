@@ -392,9 +392,27 @@ would read "Marketing - May 2026" as a range.
   (`schemas/bank.py`'s `SECTION_FIELDS`); a role's tools are skills only.
   A built resume prints them on a line of their own under the project's
   heading (`resume_render/CLAUDE.md`), so the heading's first line keeps
-  its organization and link. An upload read before KAN-738 keeps its
-  stack only as skills until it is read again (Import Updated Resume or
-  Import Again).
+  its organization and link. **An upload read before these rules is
+  fixed in place, not read again** (KAN-1131,
+  `app/scripts/fix_project_tools.py`): readings before KAN-732
+  (2026-11-09) saved the stack line as the project's first bullet,
+  readings before KAN-738 left its tools empty, and readings before
+  2026-12-01 kept "Name | phrase" whole in the title. Import Again would
+  read them right but replaces every entry the upload owns, which deletes
+  the student's edits and drops those entries from built resumes. The
+  script moves a project's leading stack bullets into its empty tools,
+  splits the title into the name and its Context, adds the tools the
+  upload's skills lack, and leaves a project the student typed as it is.
+  It takes a bullet as a stack line only when at least half its items are
+  catalog skills, since the tools-line shape alone takes "Mentored 3
+  interns, ran standups, wrote docs", and a run that deletes saved
+  bullets must not. A phrase before a stack line's semicolon
+  ("Full-Stack Recruiting Platform; Next.js, Python") is the Context when
+  the project has none, or the bullet stays: read whole, it made
+  "Full-Stack Recruiting Platform; Next.js" a tool in the first dry run
+  (2026-12-21). **The import still has that gap**: `with_tools_split`
+  reads such a bullet whole. A person runs the script against the shared
+  database, the dry run first (`backend/CLAUDE.md`, Commands).
 - **A role's tools** work the same way: "Software Engineer Intern| C++, Go"
   keeps only the role as the title, and the list goes to
   `Experience.technologies` (jobs and leadership), then to ungrouped skills.
