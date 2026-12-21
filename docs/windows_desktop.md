@@ -433,7 +433,15 @@ an installer, updates, pywebview on WebView2, and a signature.
    host check (so Chrome's relay loads none of it), and the build takes
    `--include-module=logging`. The built program opened its window, ran
    `--veloapp-install` and exited in 1.1 s with no window, and still took
-   the relay path on `--worker-host`. The hooks and the updater are next.
+   the relay path on `--worker-host`. **The hooks (2026-12-21,
+   `apply.windows_setup`):** the install hook writes the link's key, with
+   the program's path; the uninstall hook deletes it and the Workers' host
+   key, stops every Chrome on a profile in the data folder (Windows
+   deletes no open file), and deletes the data folder but for
+   `secrets.bin` and `workit-queue.json`; the keychain item stays, since
+   no hook touches it. A Developer checkout keeps its data. On the built
+   program both hooks exited 0, the uninstall in 1 s. Until the link's
+   hand-off (next), the link starts a second app. The updater is last.
    Open for the release (step 5): velopack's wheel ships no license text
    (only an SBOM of its Rust crates), so the strict notices refuse it
    until its text joins `legal/licenses/`; and the notices made on

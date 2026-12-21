@@ -103,7 +103,9 @@ has neither.
   `--app` elsewhere, found by its profile), showing a folder
   (`plain/seed_setup.reveal`), a tile's capture (`window_capture.mode`),
   and keeping the computer awake during a run
-  (`awake.awake`: `caffeinate` on the Mac, `SetThreadExecutionState` on Windows). FocusKeeper (`focus.py`) is the
+  (`awake.awake`: `caffeinate` on the Mac, `SetThreadExecutionState` on Windows), and what the Windows
+  installer adds and its uninstall removes (`windows_setup`: Velopack's hooks; the Mac's are the `.app`'s
+  `Info.plist` and the Trash). FocusKeeper (`focus.py`) is the
   Mac's only: elsewhere `focus.KEEPER` is a `NoKeeper`. So is ejecting the
   installer's disk image (`updates.eject_installer`, `hdiutil`): elsewhere
   it does nothing. A new Chrome path or OS

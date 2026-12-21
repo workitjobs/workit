@@ -20,7 +20,10 @@ else:
     if sys.platform == "win32":
         import velopack
 
-        velopack.App().run()
+        from apply import windows_setup
+
+        (velopack.App().on_after_install_fast_callback(windows_setup.installed)
+         .on_before_uninstall_fast_callback(windows_setup.uninstalling).run())
     from apply.student import app
 
     app()
