@@ -1044,7 +1044,7 @@ class _Planned:
         try:
             wrote = self._write(planned, new, taken, to_draft, where)
         except stuck.Stopped:
-            self._to_lisul(planned.answers, planned.missing, new + to_draft)
+            self._to_lisul(planned, new + to_draft, taken, again, theirs)
             raise
         except UsageLimitHit as hit:
             wrote = self._refused(hit, new, to_draft)
@@ -1075,7 +1075,7 @@ class _Planned:
             with stuck.waiting():  # Resume stops the wait: they are Lisul's
                 wrote = writing.pending.take()
         except stuck.Stopped:
-            self._to_lisul(writing.planned.answers, writing.planned.missing, writing.new + writing.to_draft)
+            self._to_lisul(writing.planned, writing.new + writing.to_draft, writing.taken, writing.again, writing.theirs)
             raise
         except UsageLimitHit as hit:
             wrote = self._refused(hit, writing.new, writing.to_draft)
@@ -1136,10 +1136,11 @@ class _Planned:
         return [], []
 
     def _settle(self, planned, new: list[Question], taken: list, to_draft: list[Question], written: list,
-                drafted: list, again: list, theirs: set[str]) -> Result | None:
+                drafted: list, again: list, theirs: set[str], stopped: bool = False) -> Result | None:
         """Plan the form with what WorkIt wrote for it (`_write`), this form's earlier drafts (`again`, FormMemory)
         and what the student typed before Fill again (`theirs`): the holds, the Answer bank, the follow-ups it
-        settles and the Missing facts. A Result if the Application ends here."""
+        settles and the Missing facts. A Result if the Application ends here; never once a Resume `stopped` the
+        writing (`_to_lisul`), whose Missing facts are listed and the form goes on."""
         posting = self.posting
         # Write It Myself (KAN-1055): theirs to write in Needs you, for this form alone, whatever WorkIt wrote of it
         if yours := {q for q in new + to_draft if q.name in stuck.yours()}:
@@ -1175,12 +1176,16 @@ class _Planned:
         moot = {q: answer for q in planned.drafts + waiting
                 for is_moot, answer in [not_called_for(q, self.questions, planned.answers | given)] if is_moot}
         called_for = [q for q in waiting if q not in moot and planned.waiting[q.name] in planned.answers | given]
-        self.left |= {q.name for q in waiting if q not in moot and q not in called_for}
+        # Never one whose question is now the student's (a Resume, Write It Myself): they may answer Yes on the page,
+        # and the Pre-submit check flags the follow-up if it stays blank (`verify._blanks` skips what is `left`).
+        students = {q.name for q in self._yours}
+        self.left |= {q.name for q in waiting if q not in moot and q not in called_for
+                      and planned.waiting[q.name] not in students}
         answered = {d.question for d in self.drafted + self.unbanked} | set(moot) \
             | {q for q in planned.drafts if q.name in self.kept_blank or q.name in theirs}
         asks = [asked for essay in self.written if essay.plan for asked in essay.plan.asks]
-        if stop := self._missing(planned.missing + planned.optional + [q for q in planned.drafts if q not in answered]
-                                 + list(self._yours) + called_for, asks):
+        if (stop := self._missing(planned.missing + planned.optional + [q for q in planned.drafts if q not in answered]
+                                  + list(self._yours) + called_for, asks)) and not stopped:
             return stop
         for essay in written:
             self.holds += self._holds(essay, essay.question in planned.high_stakes)
@@ -1259,15 +1264,15 @@ class _Planned:
             raise hit
         self.no_ai = True
 
-    def _to_lisul(self, answers: dict, missing: list[Question], questions: list[Question]) -> None:
-        """A Resume stopped Claude before it answered `questions`: they are
-        Lisul's, as he fills them on the page, and listed as Missing facts till
-        he does; the plan's other answers, and Claude's from before, stay."""
+    def _to_lisul(self, planned, questions: list[Question], taken: list, again: list, theirs: set[str]) -> None:
+        """A Resume stopped WorkIt before it wrote `questions`: they are Lisul's, as he fills them on the page, and
+        listed as Missing facts till he does. The plan's other answers and WorkIt's from before stay, and what
+        needed no model is settled as `_settle` does once WorkIt wrote: this form's earlier essays (`taken`) and
+        drafts (`again`). Left out, Fill again's Resume during the wait left those fields blank, and listed them
+        nowhere, and the next attempt wrote them again."""
         self._yours |= set(questions)
         self._asked |= set(questions)
-        before = {n: a for n, a in self._answers.items() if n not in answers}
-        self.answers = {n: a for n, a in (answers | before).items() if n not in self._skipped}
-        self._missing(missing + list(self._yours))
+        self._settle(planned, [], taken, [], [], [], again=again, theirs=theirs, stopped=True)
 
     def verify(self, readback: dict, review: list[str], rescued: tuple[str, ...]) -> "verify.Verification":
         """Verify the filled form (apply.verify), with the Pre-submit review's findings and what Claude guessed."""

@@ -3,6 +3,7 @@ then fills those once they come (KAN-1055: worker._Planned.add(later=True), writ
 No browser: in CI."""
 
 import threading
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from fakes import FakeClaude, RecordingBoard
 from test_claude_answers import MICROMOUSE, PROFILE, PROJECT, Browser, ResearchForm
 
 from apply import essays, stuck, worker
+from apply.answer_bank import AnswerBank
 from apply.model import Handoff, MoreQuestions, Posting, Question
 from apply.profile import ApplicantProfile
 
@@ -134,26 +136,68 @@ class FixesThenResumes(Board):
         return super().resumed(worker)
 
 
+ROBOT = "Which robot did you build first?"
+FAILED = "Tell us about a time a build failed."
+REMEMBERED = "Our first rover tipped over on the ramp, so I moved its battery lower."
+
+
 def test_resume_while_the_form_waits_on_its_essays_leaves_them_to_the_student():
     """Fault: Resume is not heard while the form waits on WorkIt's essays, or the essays it stopped are neither
     filled nor listed: the student is never asked them; or the form is filled again from the top, over what the
     student fixed or typed while WorkIt wrote (Workable and Eightfold load the form afresh); or a field they fixed
-    reads as a mismatch, which plans it again and fills the form again in a new page, over their fix."""
+    reads as a mismatch, which plans it again and fills the form again in a new page, over their fix; or what this
+    form's earlier fill wrote (FormMemory, Fill again), which needs no model, is dropped with what WorkIt was
+    still writing: its field stays blank, and no Missing fact names it."""
     form = FillsMore("Northwood Space")
+    robot = Question("qn", ROBOT, "text", True)
+    failed = Question("qf", FAILED, "textarea", True)
+    form.questions = form.questions + [robot, failed]
+    memory = worker.FormMemory()
+    # An earlier fill's essay and draft: Fill again types them as they were.
+    memory.wrote([essays.Essay(failed, REMEMBERED)], [essays.Draft(robot, "Zephyr")])
     board = FixesThenResumes(form)
     claude = WritesWhen(board.taken)  # WorkIt is still writing when Resume is pressed
 
     with stuck.watching(board, 0):
         result = worker.apply_to(POSTING, form, Browser(), ApplicantProfile.load(PROFILE), stuck.Waits(claude),
-                                 rehearse=True)
+                                 rehearse=True, memory=memory)
 
-    # One fill, then the first fill's fields read again with nothing typed: the page stays as the student left it.
-    assert board.taken.is_set() and len(form.filled) == 1 and form.more == [{}]
+    # One fill, then the first fill's fields read again with only the earlier answers typed: the page stays as the
+    # student left it.
+    assert board.taken.is_set() and len(form.filled) == 1 and form.more == [{ROBOT: "Zephyr", FAILED: REMEMBERED}]
+    assert (result.filled.answers["qn"], result.filled.answers["qf"]) == ("Zephyr", REMEMBERED)
     assert not any(essay_in(filled) for filled in form.filled)
     assert any(missing.startswith(PROJECT) for missing in result.missing)
     # Their fix is their answer, as on a Workday step (`resumed`): nothing planned again.
     assert result.filled.answers[board.fixed].endswith(" (fixed)")
     assert "presubmit.replan" not in [k["kind"] for k in claude.kinds]
+
+
+KNOWS = Question("knows", "Do you know anyone who works at Northwood Space?", "select", True, ("Yes", "No"))
+IF_YES = Question("if_yes", "If yes, please provide the employee's name and your relationship", "textarea", True)
+
+
+class ResumedAsItWrites(FakeClaude):
+    """A model call Resume stopped as it went out: what it was to write is the student's."""
+
+    def ask_kind(self, kind: str, data: dict) -> dict:
+        if kind == "essays.write":
+            raise stuck.Stopped("you pressed Resume")
+        return super().ask_kind(kind, data)
+
+
+def test_a_required_follow_up_to_a_question_resume_made_the_students_is_checked_when_left_blank():
+    """Fault: once Resume makes the question it follows the student's, a required "If yes" follow-up counts as
+    blank on purpose: they answer Yes on the page, leave it blank, and the Pre-submit check never says so."""
+    planned = worker._Planned(POSTING, None, ApplicantProfile.load(PROFILE), ResumedAsItWrites(), {}, None, True,
+                              AnswerBank(), date(2026, 12, 21))
+
+    with pytest.raises(stuck.Stopped):
+        planned.add([KNOWS, IF_YES])
+
+    assert "if_yes" not in planned.left
+    flags = planned.verify({"knows": "Yes", "if_yes": ""}, [], ()).flags
+    assert any(flag.field == IF_YES.label for flag in flags)
 
 
 class HandsOffAtFill(ResearchForm):

@@ -398,7 +398,16 @@ the adversarial review (KAN-666).
   and drafts, and what the student typed) settle with what the helper
   writes, so a step waits on them too (`_Planned.writes`). Without the
   wait, a step that showed only a remembered answer would leave without
-  it, beside an essay still being written.
+  it, beside an essay still being written. A Resume during that wait, or
+  during any writing, settles them as WorkIt's answers do
+  (`_to_lisul` calls `_settle`, which lists the Missing facts and never
+  ends the form there): they need no model. Before, a Resume dropped
+  them with what WorkIt still wrote, so their fields stayed blank,
+  listed nowhere, and the next attempt wrote them again. A required
+  follow-up ("If yes, ...") to a question that is now the student's
+  (a Resume, Write It Myself) is never `left` blank on purpose: they may
+  answer Yes on the page, and the Pre-submit check then flags the
+  follow-up while it is blank (`verify._blanks` skips what is `left`).
 - However the fill ends, `apply_to` drops the helper in a `finally`, and
   so does the form's wait (`written_now`) when it ends with neither Resume
   nor the Usage cap: a Stop as the wait began (`stuck.waiting`'s first
