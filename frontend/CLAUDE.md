@@ -1891,7 +1891,11 @@ selling line that says what the product does** and "See how", a
   instead of the 404, and `features/feature-page.tsx`
   draws every one: hero, the animation shown large, three or four deep
   dives, How it works, the other features, an FAQ and a closing call to
-  action. Each page's copy and visuals live in its own
+  action. Auto Apply's page alone adds `onMac` after the deep dives
+  (KAN-1126, 2026-12-21): the Mac app's Queue scene under a heading and
+  a line that name WorkIt for Mac, whose claims are the app's, not the
+  extension's, and a link to `/download` that says Coming soon while
+  `DESKTOP_DOWNLOAD_URL` is null. Each page's copy and visuals live in its own
   `features/content/<slug>.ts` (the shape is `features/types.ts`), so
   writing one page never touches another's file; all five exist, and
   `content/index.ts`, which maps them, is never edited per page. A content
@@ -1992,24 +1996,30 @@ selling line that says what the product does** and "See how", a
   hero's Download for Mac and the Auto Apply feature page's Mac answer
   are hidden. **`/download` and the header's Download link
   are public before the build** (the user's call, 2026-11-19; the page
-  was a 404): with no build the page's pill says Coming soon, its hero
-  offers the sign-up and Add to Chrome, which work today, the Mac card
-  says Coming soon, and its FAQ opens on "When can I download it?". Once
-  set, every one of them becomes Download for Mac, so the app is hard to miss,
-  after claude.com and chatgpt.com: a header link, a hero button beside
-  the sign-up and a public `/download` page that offers both ways to auto
-  apply, the Mac app and the Chrome extension. A page gives no limit on who may
-  download: a public link reaches anyone, so a tester list for the beta,
-  if one is needed, belongs at the app's sign-in. `/download` draws with
-  this site's frame and buttons and the signed-in page's drawings
-  (`components/auto-apply-desktop/`), on Auto Apply's green ground, and
-  follows the marketing design system since KAN-923 merged it in
-  (`TYPE`, `HERO_PILL`, no label above a heading, `.surface-card`s, each
-  scene in a `StudioBox` on Auto Apply's sky, Download for Mac in
-  `.primary-btn`'s solid violet, Add to Chrome a `SecondaryButton`); it is
-  a page of its own, not a sixth feature page, since it sells a download,
-  not a feature. To see it before launch, set the constant to any address
-  locally and put it back.
+  was a 404), and read as the launch page before the build too (the
+  user's call, 2026-12-21): the headline is Download WorkIt for Mac and
+  the hero's two buttons are Download for Mac and Add to Chrome, and with
+  no build each Mac button is drawn faded with Coming soon on it and no
+  link. Once set, those buttons become links to the file, so
+  the app is hard to miss, after claude.com and chatgpt.com: a header
+  link, a hero button beside the sign-up and a public `/download` page.
+  A page gives no limit on who may download: a public link reaches
+  anyone, so a tester list for the beta, if one is needed, belongs at the
+  app's sign-in. **`/download` is the one download page, and it sells
+  the app, "WorkIt for Mac"** (KAN-1126, the user's calls, 2026-12-21):
+  the signed-in Desktop App tab, a second download page, is deleted and
+  its addresses forward here, and how Auto Apply works is the feature
+  page's (its `onMac` Queue scene). It is laid out as claude.com/download,
+  with no drawings: its one picture is a screenshot of the app's real
+  window, and Apple's and Chrome's marks are on their buttons and cards
+  (2026-12-21); its layout, its rules and what it replaced are in
+  `docs/screens.md`, "WorkIt for Mac on the website". It follows the
+  marketing design system (`TYPE`, no label above a heading,
+  `.surface-card`s, Download for Mac in `.primary-btn`'s solid violet,
+  Add to Chrome a `SecondaryButton`); it is a page of its own, not a
+  sixth feature page, since it sells a download, not a feature. To see
+  it before launch, set the constant to any address locally and put it
+  back.
 - **The Pricing page, `app/(landing)/pricing/`, shows the team's plans.**
   **It is hidden for now** (KAN-1044, the user's call, 2026-12-08):
   `PRICING_LIVE` in `pricing/live.ts` is false, so no header, phone menu
@@ -2716,8 +2726,9 @@ selling line that says what the product does** and "See how", a
   cut it): "Application Tracker" takes two (KAN-1113), and the bar's title
   is cut short with an ellipsis on a 375px phone. **The
   rail lists the places a student works in** (2026-11-23): a page read one
-  time (a download, a promotion) is a tab or a link inside the section it
-  belongs to, as the desktop app's page is Auto Apply's Desktop App tab.
+  time (a download, a promotion) is a link inside the section it belongs
+  to, or a marketing page, as the desktop app's download is `/download`
+  (it was Auto Apply's Desktop App tab until 2026-12-21, KAN-1126).
   **The same names are used
   everywhere a student reads them**: the bar's title, page titles, Back
   links, breadcrumbs and any line that sends them there ("in Personal
@@ -2798,8 +2809,7 @@ selling line that says what the product does** and "See how", a
   modal (`AppModeProvider`, `useAppMode` in `components/workit-app.tsx`).
   **The mode only hides and reroutes; it never grants anything.** A user
   agent can be faked, so no read, write or access check may depend on it;
-  the API authorizes as everywhere. In the mode: the Desktop App tab goes,
-  and its page sends an old link to Application Info; the Chrome
+  the API authorizes as everywhere. In the mode: the Chrome
   extension's parts go (Add to Chrome, the Written Answers and Workday
   Sign-Up cards, through `OutsideApp`); `/auto-apply` reads nothing, since
   the app draws its own queue over it; and an Auto Apply button, Top
@@ -3226,9 +3236,10 @@ selling line that says what the product does** and "See how", a
   bar to those two actions. Auto Apply sends the
   picked ids with no tab open with `run/open`, so the extension
   opens them first and nothing else in a new batch. A select box's click
-  stops in its cell, or the row opens the job posting. **Auto Apply is one section with three tabs** (2026-11-23,
-  `auto-apply/layout.tsx`, `auto-apply-tabs.tsx`, `docs/screens.md`):
-  Queue, Application Info and Desktop App, Documents' own tabs
+  stops in its cell, or the row opens the job posting. **Auto Apply is one section with two tabs** (2026-11-23,
+  `auto-apply/layout.tsx`, `auto-apply-tabs.tsx`, `docs/screens.md`;
+  Desktop App, the third, went on 2026-12-21, KAN-1126):
+  Queue and Application Info, Documents' own tabs
   (`ui/tabs.tsx`). The layout draws the frame and the tabs, so a page
   under `auto-apply/` draws neither, and a tab has no Back to Auto Apply
   and the bar title "Auto Apply" (`isAutoApplyTab` in `bar-title.tsx`,

@@ -1,265 +1,439 @@
-import { DownloadSimpleIcon } from "@phosphor-icons/react/ssr";
+import { CheckIcon, DownloadSimpleIcon } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
-import {
-  AppWindowScene,
-  EssayScene,
-  FillingScene,
-  QuestionScene,
-  SubmitScene,
-} from "@/components/auto-apply-desktop/graphics";
-import { DesktopNeeds } from "@/components/auto-apply-desktop/needs";
-import { DESKTOP_DOWNLOAD_URL } from "@/lib/auto-apply-desktop";
+import { DESKTOP_DOWNLOAD_URL, DESKTOP_NEEDS } from "@/lib/auto-apply-desktop";
 import { EXTENSION_INSTALL_URL } from "@/lib/autofill-extension";
 import { cn } from "@/lib/cn";
 import { publicPageMetadata } from "@/lib/share-card";
 
-import { BUTTON_SHAPE, BUTTON_SIZES, PrimaryButton, SecondaryButton } from "../buttons";
-import { site } from "../data";
+import { BUTTON_SHAPE, BUTTON_SIZES, SecondaryButton } from "../buttons";
 import { ClosingCta } from "../closing-cta";
+import { AppleMark, ChromeMark } from "./brand-marks";
 import { FaqList } from "../faq-list";
-import { backdrop, FEATURES } from "../features/catalog";
-import { FeatureIcon } from "../features/feature-icon";
-import {
-  CONTAINER,
-  HERO_PILL,
-  PANEL,
-  PANEL_INSET,
-  SectionHeading,
-  SoonChip,
-  StudioBox,
-  studioGround,
-  TYPE,
-} from "../layout-parts";
+import { getStarted } from "../data";
+import { FEATURES } from "../features/catalog";
+import { CONTAINER, SectionHeading, StudioBox, studioGround, TYPE } from "../layout-parts";
+
+/** The app's pictures, taken from its own window page with sample jobs by
+ *  apply-agent/scripts/download_page_pictures.py, never drawn: the window
+ *  at 1280 x 770 points (the file has twice the pixels) and the app's Dock
+ *  icon. Retake them after a change to the window's look. */
+const WINDOW = { src: "/download/workit-for-mac.webp", width: 2560, height: 1540 };
+const APP_ICON = "/download/app-icon.webp";
 
 export const metadata: Metadata = publicPageMetadata({
   title: "Download",
-  description: DESKTOP_DOWNLOAD_URL
-    ? "Download WorkIt Auto Apply for Mac. It fills out the jobs in your Auto Apply queue in its own Chrome windows, and you press Submit on each one."
-    : "WorkIt Auto Apply for Mac is coming soon. It will fill out the jobs in your Auto Apply queue in its own Chrome windows, and you press Submit on each one.",
+  description:
+    "Download WorkIt for Mac: WorkIt as a Mac app, with Auto Apply built in. It works through your queue while you do other things, and sends only what you approve.",
   path: "/download",
 });
 
-const AUTO_APPLY = FEATURES["auto-apply"];
-
-/** The four moments of a run, in the order a run goes. The essays are
- *  written by the models behind WorkIt's Model route (D5 of the design
- *  doc), from the student's own experiences, in their voice. */
-const MOMENTS: { title: string; body: string; scene: ReactNode }[] = [
-  {
-    title: "It fills out each form",
-    body: "Each job opens in its own Chrome window, and the app fills out the form from your WorkIt profile and resume.",
-    scene: <FillingScene />,
-  },
-  {
-    title: "It writes your essay answers",
-    body: "Questions like “Why do you want to work here?” get a personal answer, written from your own experiences and in your voice.",
-    scene: <EssayScene />,
-  },
-  {
-    title: "It asks when it needs you",
-    body: "When a form asks something your profile doesn't answer, the question comes to the app's window. Pick an answer and it goes on.",
-    scene: <QuestionScene />,
-  },
-  {
-    title: "You press Submit",
-    body: "Each form stops on its last page. You look it over and press Submit. WorkIt never submits for you.",
-    scene: <SubmitScene />,
-  },
+/**
+ * Why Auto Apply is better on Mac, as a feature table (the user's asks,
+ * 2026-12-21: first a row a step of a run with a sentence for each way;
+ * then "a table with proper columns like a product comparison, with
+ * checkmarks"; then that it "sound more like an improvement"; then "we
+ * don't need to show the features where they overlap, purely show why
+ * WorkIt for Mac is better"). So every row is a step the app takes off the
+ * student: WorkIt for Mac's cell is a tick, and WorkIt for Chrome's says
+ * in a few words how the student does that step there ("One tab at a
+ * time"). What both do (the profile, the queue) is the cards' line ("Same
+ * profile, same queue, either way."), and where each runs is the cards'
+ * own; this section's line says only what the table is. A
+ * row's name is a feature's name, a few words a reader takes in at a
+ * glance, never a sentence about how it works ("Leaves your own Chrome
+ * free while it fills" read as an explanation). No row says the app is
+ * faster: nothing measures the two against each other (the app fills with
+ * one to four Workers, the extension in up to five tabs), and the site
+ * sells quality, never volume. **No row is about WorkIt's AI** (the
+ * user's call, the same day): the app's written answers come from
+ * WorkIt's models (D5, W1), a cost WorkIt pays per call, free only in the
+ * beta under a daily cap (D6), and the extension leaves them to the
+ * student's own Claude by choice (its essay route, KAN-164, went), not
+ * because a browser can't. That is a plan's feature, not a platform's: a
+ * row selling it would go wrong once billing ships. Each is a claim:
+ * - The cards' line: both fill the Auto Apply queue from the student's
+ *   WorkIt profile (docs/desktop_application_auto_apply.md, 1.2;
+ *   autofiller_extension/CLAUDE.md, Batch apply).
+ * - Missing answers: the app asks in its window and fills the answer in
+ *   (apply-agent/CLAUDE.md, "what Apply can't do is the student's, in the
+ *   Apply window"); the extension's tab joins Needs you and the student
+ *   fills that form.
+ * - One window: the app's window shows each form's tile as it fills; the
+ *   extension's student opens each tab.
+ * - Own Chrome: the app's Workers are Chromes of its own; the extension
+ *   fills tabs of the student's Chrome.
+ * - Submit: the app presses Submit only on a form the student approved
+ *   (ADR 0006); the extension never submits.
+ */
+const COMPARE: { feature: string; chrome: string }[] = [
+  { feature: "Fill in missing answers from the app", chrome: "You fill the form" },
+  { feature: "Every form in one window", chrome: "One tab at a time" },
+  { feature: "Keeps your own Chrome free", chrome: "Fills in your tabs" },
+  { feature: "Submits once you approve", chrome: "You press Submit" },
 ];
 
-/** The two ways to auto apply (section 1.1 of the design doc). */
+/** The two columns' heads, each with its platform's mark; a phone shows
+ *  the short name. */
 const WAYS = [
-  {
-    name: "WorkIt Auto Apply for Mac",
-    body: "Fills several applications at once, each in its own Chrome window, in the background. You check them all in one window and press Submit on each.",
-  },
-  {
-    name: "WorkIt for Chrome",
-    body: "Fills applications in your own Chrome, in tabs you open and check one at a time. Works on any computer with Chrome.",
-  },
-];
+  { key: "mac", name: "WorkIt for Mac", short: "Mac", Mark: AppleMark },
+  { key: "chrome", name: "WorkIt for Chrome", short: "Chrome", Mark: ChromeMark },
+] as const;
 
-/** While there is no build, the first question says so and points to
- *  what works today. */
-const NOT_YET = {
-  question: "When can I download it?",
-  answer:
-    "The Mac app is not out yet. Until it is, WorkIt for Chrome fills applications in your own Chrome, and everything you set up on WorkIt carries over to the app.",
-};
-
+/** The questions the page above leaves open. Each fact on the page is said
+ *  once (the user's copy review, 2026-12-21): what the Macs need is the
+ *  Mac card's, the price the hero's, so neither is a question here. */
 const FAQS = [
   {
     question: "Does the app submit applications for me?",
-    answer:
-      "No. Each form stops on its last page, and you look it over and press Submit yourself, every time.",
+    answer: "Only after you check them. Each form waits on its last page until you say it can go.",
   },
   {
-    question: "Which Macs does it run on?",
+    // The app's Workers are Chromes of its own, set up at first launch
+    // (section 3.1 of the design doc); a posting a site blocks goes to the
+    // student's everyday Chrome, where the extension fills it (1.3).
+    question: "Do I need Google Chrome or WorkIt for Chrome?",
     answer:
-      "Apple Silicon Macs (M1 and later) with macOS 13 or later, with Google Chrome installed. On Windows or an Intel Mac, use WorkIt for Chrome.",
-  },
-  {
-    question: "What does it cost?",
-    answer: "Nothing during the beta. The app shows a daily usage limit, which resets each day.",
+      "Just Google Chrome. The app fills forms in a Chrome of its own, apart from yours. If a job site blocks the app, it opens that application in your own Chrome, where the extension can fill it.",
   },
   {
     question: "What do I need on WorkIt first?",
     answer:
-      "A WorkIt account, your Application Info filled in, and jobs in your Auto Apply queue. The app reads them when you sign in, and walks you through the rest the first time you open it.",
+      "Your account, your Application Info and a few jobs in your Auto Apply queue. The app reads them when you sign in, and walks you through the rest the first time you open it.",
   },
 ];
 
 /**
- * /download — the public page that offers WorkIt Auto Apply, the Mac app
- * (KAN-922, after claude.com's and chatgpt.com's): the header's Download
- * link and the home hero's Download for Mac lead here. Top to bottom: the
- * hero with Download for Mac and the app's window, what a run does, the
- * two ways to auto apply (the app and the Chrome extension), the FAQ and
- * the sign-up, since the app works only with a WorkIt account.
+ * /download — the one page that offers WorkIt for Mac, the desktop app
+ * (KAN-922): the header's Download link, the home hero's Download for Mac
+ * and the Auto Apply feature page's `onMac` link lead here, and the
+ * signed-in Desktop App tab's old address forwards here (next.config.ts).
  *
- * It is public with or without a build (the user's call, 2026-11-19; it was
- * a 404 until W8 publishes the DMG). While `DESKTOP_DOWNLOAD_URL` is null
- * it offers no file: the pill says Coming soon, the hero offers the
- * sign-up and the Chrome extension, which work today, the Mac card says
- * Coming soon, and the FAQ opens on when the app comes. Setting the
- * address turns every one of them into Download for Mac, with no other
- * change. Its copy follows what the app does (section 3 of
- * docs/desktop_application_auto_apply.md), so it never says WorkIt
- * applies or submits. The drawings are the signed-in page's
- * (components/auto-apply-desktop/), on Auto Apply's green ground.
+ * ONE DOWNLOAD PAGE, FOR THE APP (KAN-1126, the user's calls, 2026-12-21).
+ * The signed-in Desktop App tab was a second download page, and it and
+ * this one sold the app and Auto Apply at once, which confused the user.
+ * The app's sidebar holds the website's own sections as well as Auto
+ * Apply, so it is the WorkIt app for Mac, sold here as "WorkIt for Mac";
+ * how Auto Apply works, with the app's Queue scene, is the Auto Apply
+ * feature page's. The app itself is named WorkIt (D19, revised the same
+ * day); its identifiers keep its old name, WorkIt Auto Apply (the root
+ * GLOSSARY.md, WorkIt for Mac).
  *
- * It follows the marketing design system (docs/marketing-design-system.md,
- * KAN-923): `TYPE` and `HERO_PILL`, headings with no label above them and
- * no full stop, `.surface-card`s, each scene in a `StudioBox` on Auto
- * Apply's sky, Download for Mac in the primary button's solid ink and Add
- * to Chrome as a `SecondaryButton`.
+ * IT IS LAID OUT AS CLAUDE'S DOWNLOAD PAGE (claude.com/download, the
+ * user's ask): a centred hero on the white page, under the app's own Dock
+ * icon, that names the download, says in one line what the app is and
+ * gives the buttons, each with its platform's mark (Apple's on Download
+ * for Mac, Chrome's on Add to Chrome); under them the app's real window,
+ * a screenshot of its own page, in a StudioBox; then sections with their heading on the left and the cards on the right
+ * from lg, under a hairline: Pick your version, a card for each way to
+ * fill the queue (the app and the Chrome extension), each its name, one
+ * line and its button, and Why Auto Apply is better on Mac, a feature table of the
+ * steps the app takes off the student (COMPARE; it was What's in the app,
+ * a row a thing the app does, which never said how the two differ). It was a
+ * green hero with a drawing of the app's window, four tiles of drawings of
+ * a run and "Two ways to auto apply" (components/auto-apply-desktop/
+ * graphics.tsx and needs.tsx, in git's history); the user found such
+ * drawings AI-made, so the one picture now is the app itself (WINDOW).
+ * Then the page had no picture and no icons, which the user found bare
+ * (2026-12-21).
+ *
+ * It is public with or without a build (the user's call, 2026-11-19), and
+ * its copy is the launch copy either way (the user's call, 2026-12-21:
+ * "make this page's content sound like WorkIt for Mac exists"): the
+ * headline is Download WorkIt for Mac and the hero's two buttons are the
+ * two ways, Download for Mac and Add to Chrome. While `DESKTOP_DOWNLOAD_URL`
+ * is null it still offers no file: the Mac buttons are drawn disabled with
+ * Coming soon on them, never a link to nothing. Setting the address makes
+ * them links, with no other change and no shift in the layout. Its copy follows what
+ * the app does (section 3 of docs/desktop_application_auto_apply.md): it
+ * submits a form only after the student approves it (ADR 0006), so the
+ * page never says it applies or submits by itself.
+ *
+ * It follows the marketing design system (docs/marketing-design-system.md):
+ * `TYPE`, headings with no label above them and no full stop,
+ * `.surface-card`s, Download for Mac in the primary button's solid violet
+ * and Add to Chrome as a `SecondaryButton`.
  */
 export default function DownloadPage() {
   const download = DESKTOP_DOWNLOAD_URL;
-  const ground = backdrop(AUTO_APPLY);
-  const sky = studioGround({ glow: AUTO_APPLY.glow });
 
   return (
     <main id="main" className="flex-1">
-      <section className={PANEL_INSET}>
-        <div className={cn(PANEL, "overflow-hidden")} style={{ background: ground }}>
-          <div className={cn(CONTAINER, "pt-16 text-center sm:pt-20 lg:pt-24")}>
-            <p className={cn(HERO_PILL, "py-1 pl-1")}>
-              <FeatureIcon feature={AUTO_APPLY} />
-              WorkIt Auto Apply for Mac
-              {!download && <SoonChip />}
-            </p>
-            <h1 className={cn(TYPE.display, "text-ink mx-auto mt-6 max-w-4xl text-balance")}>
-              Let your Mac fill out your applications
-            </h1>
-            <p className="text-ink-muted mx-auto mt-5 max-w-2xl text-lg leading-[1.55] text-pretty">
-              The app opens each job in your Auto Apply queue in its own Chrome window and fills out
-              the application, essay questions too. You check each one and press Submit.
-            </p>
-            <div className="mt-8 flex flex-col items-center gap-5">
-              {download ? (
-                <DownloadButton href={download} />
-              ) : (
-                <div className="flex flex-col flex-wrap items-center justify-center gap-3 sm:flex-row">
-                  <PrimaryButton href={site.primaryCta.href} size="lg">
-                    {site.primaryCta.label}
-                  </PrimaryButton>
-                  <SecondaryButton href={EXTENSION_INSTALL_URL} size="lg">
-                    Add to Chrome
-                  </SecondaryButton>
-                </div>
-              )}
-              <DesktopNeeds className="text-ink-muted mx-auto w-fit text-left text-sm sm:flex sm:flex-wrap sm:justify-center sm:gap-x-6" />
-            </div>
-          </div>
-
-          <div className="mx-auto mt-10 max-w-5xl px-2 pb-2 sm:mt-14 sm:px-6 sm:pb-6">
-            <div className="rounded-[1.5rem] bg-white/30 p-4 ring-1 ring-white/60 sm:p-10 lg:rounded-[2rem]">
-              <div className="mx-auto max-w-3xl">
-                <AppWindowScene />
-              </div>
-            </div>
-          </div>
+      <section className={cn(CONTAINER, "pt-12 pb-16 text-center sm:pt-20 sm:pb-20")}>
+        <Image
+          src={APP_ICON}
+          alt=""
+          width={256}
+          height={256}
+          priority
+          className="mx-auto mb-4 size-24 drop-shadow-[0_10px_18px_rgb(76_29_149/0.22)] sm:size-28"
+        />
+        <h1 className={cn(TYPE.display, "text-ink mx-auto max-w-4xl")}>Download WorkIt for Mac</h1>
+        <p className={cn(TYPE.lead, "text-ink-muted mx-auto mt-6 max-w-2xl")}>
+          WorkIt as a Mac app, with Auto Apply built in. It works through your queue while you do
+          other things, and sends only what you approve.
+        </p>
+        <div className="mt-8 flex flex-col flex-wrap items-center justify-center gap-3 sm:flex-row">
+          <DownloadButton href={download} />
+          <SecondaryButton href={EXTENSION_INSTALL_URL} size="lg">
+            <ChromeMark className="size-5" />
+            Add to Chrome
+          </SecondaryButton>
         </div>
+        <p className="text-ink-meta mx-auto mt-5 max-w-xl text-sm text-balance">
+          {DESKTOP_NEEDS.price}.
+        </p>
+        <StudioBox
+          ground={studioGround({ glow: "var(--color-brand)" })}
+          className="mt-12 px-3 pt-5 sm:mt-16 sm:px-10 sm:pt-10 lg:px-16 lg:pt-14"
+        >
+          <Image
+            src={WINDOW.src}
+            width={WINDOW.width}
+            height={WINDOW.height}
+            sizes="(min-width: 72rem) 64rem, 90vw"
+            priority
+            alt="WorkIt for Mac's window on the Auto Apply queue: a Nike job waits for one answer, a Spotify job is ready to submit, a Stripe job is filling and an Airbnb job waits its turn."
+            className="mx-auto block h-auto w-full max-w-5xl rounded-t-[10px] shadow-[0_0_0_0.5px_rgb(15_23_42/0.18),0_24px_60px_-12px_rgb(46_16_101/0.35)]"
+          />
+        </StudioBox>
       </section>
 
-      <section className="py-20 sm:py-28">
-        <div className={CONTAINER}>
-          <SectionHeading title="It fills, you press Submit" />
-          <ol className="mt-12 grid gap-3 sm:mt-16 lg:grid-cols-2">
-            {MOMENTS.map(({ title, body, scene }) => (
-              <li key={title} className="surface-card flex flex-col gap-3 rounded-[1.75rem] p-3">
-                <StudioBox
-                  ground={sky}
-                  className="flex min-h-72 items-center px-6 py-6 lg:h-80 lg:py-0"
-                >
-                  <div className="mx-auto w-full max-w-lg">{scene}</div>
-                </StudioBox>
-                <div className="px-4 pt-1 pb-4 sm:px-6 sm:pb-6">
-                  <h3 className={cn(TYPE.card, "text-ink")}>{title}</h3>
-                  <p className="text-ink-meta mt-3 text-pretty">{body}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
+      <Section title="Pick your version" line="Same profile, same queue, either way.">
+        <div className="grid gap-4 md:grid-cols-2">
+          <WayCard
+            icon={<AppleMark className="size-6" />}
+            title="WorkIt for Mac"
+            body={`The desktop app, for ${DESKTOP_NEEDS.mac}.`}
+          >
+            <DownloadButton href={download} size="md" label="Download" />
+          </WayCard>
+          <WayCard
+            icon={<ChromeMark className="size-6" />}
+            title="WorkIt for Chrome"
+            // Windows and the Mac are the systems the team runs it on; no line
+            // claims Linux, which nobody has tested.
+            body="The browser extension, for Windows and any Mac."
+          >
+            <SecondaryButton href={EXTENSION_INSTALL_URL}>
+              <ChromeMark className="size-4" />
+              Add to Chrome
+            </SecondaryButton>
+          </WayCard>
         </div>
-      </section>
+      </Section>
 
-      <section className={PANEL_INSET}>
-        <div className={cn(PANEL, "bg-surface py-20 sm:py-28")}>
-          <div className={CONTAINER}>
-            <SectionHeading
-              title="Two ways to auto apply"
-              subtitle="Pick the one that fits how you work."
-            />
-            <ul className="mx-auto mt-12 grid max-w-4xl gap-3 sm:mt-16 md:grid-cols-2">
-              {WAYS.map((way, i) => (
-                <li key={way.name} className="surface-card flex flex-col rounded-2xl p-6">
-                  <h3 className={cn(TYPE.item, "text-ink")}>{way.name}</h3>
-                  <p className="text-ink-meta mt-2 text-pretty">{way.body}</p>
-                  <div className="mt-auto pt-6">
-                    {i === 0 ? (
-                      download ? (
-                        <DownloadButton href={download} size="md" />
-                      ) : (
-                        <SoonChip className="px-3 py-1 text-xs" />
-                      )
-                    ) : (
-                      <SecondaryButton href={EXTENSION_INSTALL_URL}>Add to Chrome</SecondaryButton>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
+      <Section
+        title="Why Auto Apply is better on Mac"
+        line="What the Mac app takes off your hands."
+        more={
+          <Link
+            href={FEATURES["auto-apply"].href}
+            className="group text-ink mt-5 inline-flex items-center gap-1.5 font-medium"
+          >
+            See how Auto Apply works
+            <span
+              aria-hidden="true"
+              className="transition-transform duration-200 group-hover:translate-x-0.5"
+            >
+              →
+            </span>
+          </Link>
+        }
+      >
+        <Compare />
+      </Section>
 
       <section className="py-20 sm:py-28">
         <div className={CONTAINER}>
           <SectionHeading title="Questions, answered" />
-          <FaqList items={download ? FAQS : [NOT_YET, ...FAQS]} className="mt-12" />
+          <FaqList items={FAQS} className="mt-12" />
         </div>
       </section>
 
+      {/* The home page's own get started, word for word and on its violet
+          (the user's call, 2026-12-21): this page sells WorkIt, not Auto
+          Apply, and gold is Auto Apply's colour on the site. */}
       <ClosingCta
-        title="Set up WorkIt first"
-        subtitle="The app fills each form from your WorkIt profile and works through your Auto Apply queue. Sign up free to start."
-        background={ground}
+        title={getStarted.title}
+        subtitle={getStarted.subtitle}
+        background={studioGround({ glow: "var(--color-brand)", strength: 22 })}
       />
     </main>
   );
 }
 
+/** The comparison as a product's feature table: a column for each way and
+ *  a row for each step the app takes off the student, WorkIt for Mac's
+ *  cell a tick (the Pricing page's violet disc) and WorkIt for Chrome's a
+ *  few words on how the student does that step there. */
+function Compare() {
+  return (
+    <div className="surface-card overflow-hidden rounded-2xl">
+      <table className="w-full table-fixed border-collapse text-left">
+        <caption className="sr-only">
+          What WorkIt for Mac does for you, and how you do it in WorkIt for Chrome
+        </caption>
+        <colgroup>
+          <col />
+          <col className="w-[5.5rem] sm:w-[10.5rem]" />
+          <col className="w-[5.5rem] sm:w-[10.5rem]" />
+        </colgroup>
+        <thead>
+          <tr className="border-border-subtle border-b">
+            <th scope="col" className="px-4 py-5 sm:px-6">
+              <span className="sr-only">Feature</span>
+            </th>
+            {WAYS.map(({ key, name, short, Mark }) => (
+              <th
+                key={key}
+                scope="col"
+                className="text-ink px-2 py-5 text-center align-bottom text-sm font-medium sm:text-base"
+              >
+                <Mark className="mx-auto mb-2 size-6" />
+                <span aria-hidden className="sm:hidden">
+                  {short}
+                </span>
+                <span className="whitespace-nowrap max-sm:sr-only">{name}</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-border-subtle divide-y">
+          {COMPARE.map(({ feature, chrome }) => (
+            <tr key={feature}>
+              <th
+                scope="row"
+                className="text-ink px-4 py-4 text-sm font-normal text-pretty sm:px-6 sm:text-base"
+              >
+                {feature}
+              </th>
+              <td className="px-2 py-4 text-center align-middle">
+                <span className="bg-landing-brand-600 inline-flex size-6 items-center justify-center rounded-full text-white">
+                  <CheckIcon className="size-3.5" weight="bold" aria-hidden="true" />
+                  <span className="sr-only">Yes</span>
+                </span>
+              </td>
+              <td className="px-2 py-4 text-center align-middle">
+                <span className="text-ink-muted block text-xs leading-snug text-balance sm:text-sm">
+                  {chrome}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** A section as claude.com/download sets one: a hairline above, the heading
+ *  and its line on the left, the cards on the right; stacked below lg. */
+function Section({
+  title,
+  line,
+  more,
+  children,
+}: {
+  title: string;
+  line: string;
+  /** A link under the line, to read more somewhere else. */
+  more?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className={CONTAINER}>
+      <div className="border-border-subtle grid gap-8 border-t py-16 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-12">
+        <div>
+          <h2 className={cn(TYPE.product, "text-ink")}>{title}</h2>
+          <p className="text-ink-muted mt-3 text-lg text-pretty">{line}</p>
+          {more}
+        </div>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/** One way to fill the queue: its platform's mark, its name, one line on
+ *  what it is and whom it is for, and its button. The two cards share their
+ *  rows (`grid-rows-subgrid`), so each part stands level with the other
+ *  card's whatever its words' length: with a row and a foot of their own,
+ *  the pair's hairlines and buttons stood at different heights (the user's
+ *  catch, 2026-12-21). */
+function WayCard({
+  icon,
+  title,
+  body,
+  children,
+}: {
+  /** The platform's mark (Apple's, Chrome's), on a neutral tile. */
+  icon: ReactNode;
+  title: string;
+  body: string;
+  /** The card's one button. */
+  children: ReactNode;
+}) {
+  return (
+    <div className="surface-card row-span-4 grid grid-rows-subgrid gap-y-0 rounded-2xl p-6">
+      <span className="text-ink mb-4 grid size-11 place-items-center rounded-xl bg-slate-900/[0.06]">
+        {icon}
+      </span>
+      <h3 className={cn(TYPE.item, "text-ink")}>{title}</h3>
+      <p className="text-ink-meta mt-1.5 text-pretty">{body}</p>
+      <div className="border-border-subtle mt-5 flex items-center border-t pt-5">{children}</div>
+    </div>
+  );
+}
+
 /** Download for Mac: the primary button's look (`.primary-btn`, solid violet)
- *  on a plain link, since the file is not a page next/link can route to. */
-function DownloadButton({ href, size = "lg" }: { href: string; size?: "md" | "lg" }) {
+ *  on a plain link, since the file is not a page next/link can route to.
+ *  With no build (`href` null) it is the same button, faded, with Coming
+ *  soon on it and no link: the page reads as the launch page, and offers
+ *  no file that does not exist. */
+function DownloadButton({
+  href,
+  size = "lg",
+  label = "Download for Mac",
+}: {
+  href: string | null;
+  size?: "md" | "lg";
+  label?: string;
+}) {
+  const parts = (
+    <>
+      {label === "Download for Mac" ? (
+        <AppleMark className="size-5" />
+      ) : (
+        <DownloadSimpleIcon aria-hidden className="size-5" />
+      )}
+      {label}
+      {label !== "Download for Mac" && <span className="sr-only"> WorkIt for Mac</span>}
+    </>
+  );
+  if (!href) {
+    return (
+      <span
+        aria-disabled="true"
+        className={cn(
+          "primary-btn pointer-events-none opacity-60",
+          BUTTON_SHAPE,
+          BUTTON_SIZES[size],
+        )}
+      >
+        {parts}
+        <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] leading-4 font-semibold">
+          Coming soon
+        </span>
+      </span>
+    );
+  }
   return (
     <a href={href} download className={cn("primary-btn", BUTTON_SHAPE, BUTTON_SIZES[size])}>
-      <DownloadSimpleIcon aria-hidden className="size-5" />
-      Download for Mac
+      {parts}
     </a>
   );
 }
