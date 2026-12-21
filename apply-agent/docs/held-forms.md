@@ -383,7 +383,10 @@ the adversarial review (KAN-666).
   it, beside an essay still being written.
 - However the fill ends, `apply_to` drops the helper in a `finally`. The
   essays it had already written are kept for the next attempt
-  (`unsettled`, with `written`), as a crashed fill's always were. A
+  (`unsettled`, with `written`), as a crashed fill's always were. So are
+  those an earlier attempt kept (`taken`), which wait beside the fill till
+  `_settle`: a fill that failed before the helper answered lost them, and
+  the next attempt wrote them again on the student's usage. A
   dropped helper shows nothing on its tile (`stuck._show`): by its next
   look, the tile may show the Worker's next form.
 

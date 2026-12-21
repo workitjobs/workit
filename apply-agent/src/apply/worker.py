@@ -1076,10 +1076,13 @@ class _Planned:
     def drop(self) -> None:
         """The fill ended with essays still being written beside it: no one waits for them, and a WorkIt call out
         for them is hung up (stuck.Pending.drop). The essays already written (`unsettled`) are kept for the
-        Application's next attempt, as `written` is, but for those the student took to write themselves."""
+        Application's next attempt, as `written` is, but for those the student took to write themselves; and so
+        are those an earlier attempt kept (`taken`), though the helper wrote nothing yet, failed or was refused."""
         writing, self._writing = self._writing, None
-        if writing is not None and (wrote := writing.pending.drop()):
-            self.unsettled = [e for e in writing.taken + wrote[0] if e.question.name not in stuck.yours()]
+        if writing is not None:
+            wrote = writing.pending.drop()
+            self.unsettled = [e for e in writing.taken + (wrote[0] if wrote else [])
+                              if e.question.name not in stuck.yours()]
 
     def _write(self, planned, new: list[Question], taken: list, to_draft: list[Question], where: str,
                quiet: bool = False) -> tuple[list, list] | None:

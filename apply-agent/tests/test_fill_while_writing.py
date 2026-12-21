@@ -9,7 +9,7 @@ import pytest
 from fakes import FakeClaude, RecordingBoard
 from test_claude_answers import MICROMOUSE, PROFILE, PROJECT, Browser, ResearchForm
 
-from apply import stuck, worker
+from apply import essays, stuck, worker
 from apply.model import Handoff, MoreQuestions, Posting, Question
 from apply.profile import ApplicantProfile
 
@@ -221,6 +221,36 @@ def test_essays_written_beside_a_fill_that_fails_are_kept_for_the_next_attempt(m
                         FakeClaude(essays={PROJECT: MICROMOUSE}), rehearse=True)
 
     assert kept == [MICROMOUSE]
+
+
+class FailsWhileWriting(FillsMore):
+    """A form with one more essay, whose Worker goes away during its fill, while WorkIt still writes that essay."""
+
+    def __init__(self, company: str):
+        super().__init__(company)
+        self.questions = self.questions + [Question("qwhy", "Why do you want to work at Northwood Space?", "textarea",
+                                                    True)]
+
+    def fill(self, page, questions, answers):
+        raise RuntimeError("the Worker went away")
+
+
+def test_essays_an_earlier_attempt_kept_stay_kept_when_the_fill_fails_before_workit_wrote_the_rest(monkeypatch):
+    """Fault: the essays an earlier attempt kept wait beside the fill for what WorkIt writes, so a fill that fails
+    before WorkIt has written it loses them, and the next attempt writes them again on the student's usage."""
+    kept, never = [], threading.Event()
+    monkeypatch.setattr(worker.unsent, "take", lambda posting, questions, today: [
+        essays.Essay(q, MICROMOUSE) for q in questions if q.label.startswith(PROJECT)])
+    monkeypatch.setattr(worker.unsent, "keep", lambda posting, written, today: kept.append([e.text for e in written]))
+
+    try:
+        with pytest.raises(RuntimeError):
+            worker.apply_to(POSTING, FailsWhileWriting("Northwood Space"), Browser(), ApplicantProfile.load(PROFILE),
+                            WritesWhen(never), rehearse=True)
+    finally:
+        never.set()  # the essay WorkIt writes comes only now, to no one
+
+    assert kept == [[MICROMOUSE]]
 
 
 class TwoSteps(ResearchForm):
