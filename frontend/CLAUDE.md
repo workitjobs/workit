@@ -4997,8 +4997,12 @@ are in `docs/auth.md`.
   and would show a PDF from before an edit. An upload's card opened its Storage link in
   a new tab until then (`lib/preview-resume.ts`, now gone), so an upload
   left the app and a DOCX simply downloaded.
-- **The Experiences view opens on All Experiences, and filters to one
-  resume** (KAN-343, KAN-440, ADR 0005, `../docs/bank_by_resume.md`): the
+- **The Experiences view shows All Experiences, with no resume filter**
+  (KAN-1129, 2026-12-21, the user's call): the page is fixed to `ALL`, Add
+  sends no resume, a `?resume=` is ignored and the Jobs page's Import Your
+  Resume opens plain `/experiences`. The rest of this bullet is the filter
+  as it was (KAN-343, KAN-440, ADR 0005, `../docs/bank_by_resume.md`);
+  `resume-filter.tsx` stays, unmounted, to bring it back. The
   toolbar's **resume filter** (`(seeker)/experiences/resume-filter.tsx`,
   the design review of 2026-12-03) is a dropdown in the filter row, drawn
   as the Tracker's Company dropdown with its search (`facetClasses`), that
@@ -5111,8 +5115,9 @@ are in `docs/auth.md`.
   `WHAT_GOES_HERE` (`(seeker)/experiences/sections.ts`); only a search hides
   a card. Never move empty sections back to one line under the page: at
   the foot, in small grey type, students missed that the sections existed.
-  Add a Section is a text button under the side menu, never a filled one,
-  and the last row of Add Experience's menu.
+  Add a Section is the last row of Add Experience's menu, which the held
+  toolbar keeps in reach. It is not under the side menu (the user's call,
+  2026-12-21): under a long menu it was hard to find and reach.
   The section is **"Work Experience" on every screen** (`SECTIONS`'
   label), since "Experience 14" beside the page's name read as a count for
   the whole page; a printed resume and the editor's Sections outline of it
@@ -5124,20 +5129,40 @@ are in `docs/auth.md`.
   design review of 2026-12-03, `(seeker)/experiences/bank-screen.tsx`). The
   toolbar is every page table's (`../docs/design.md`): the search with Add
   Experience at its right (`add-menu.tsx`: a menu of the sections and Add a
-  Section, each opening what that card's + opens), then the filter row
-  (the resume filter, Open Resume, Clear). It is the Jobs page's
-  `FeedHeader`, so it stays at the top while the cards scroll under it,
-  with the hairline once they do. Beside the cards, the shared side menu
+  Section, each opening what that card's + opens), on one row, with Clear
+  beside the search while it narrows the page; it has no filter row since
+  the resume filter went (KAN-1129), and `FeedHeader` draws no room for one
+  when it gets no children. It is the Jobs page's `FeedHeader`, so it
+  stays at the top while the cards scroll under it, with the hairline once
+  they do. **The menu and the cards stand 16px under that hairline** (the
+  grid's `@4xl/main:pt-4`, the menu's sticky top `--bank-bar` plus 1rem),
+  as far as the search stands above it: with none, the stuck menu sat on
+  the line itself (the user's catch, 2026-12-21), while a jumped-to card
+  landed 16px below it. Beside the cards, the shared side menu
   (`components/side-nav.tsx`, Settings' and Application Info's, with each
   section's count under the pick) stands under the toolbar, lights the
   section in view and glides to a card on a click (`useSectionSpy` in
   `section-nav.tsx`); only the cards move. Its column is 15rem, for
-  "Leadership & Activities" and a count. Under `@4xl/main` the toolbar
+  "Leadership & Activities" and a count. **Experiences draws it as a
+  track** (`variant="track"`, KAN-1129, `docs/screens.md`): a grey line
+  with a brand mark that glides to the lit section, a hover fill that
+  glides under the pointer, no tint on the lit item; Settings and
+  Application Info keep the default `fill` look. The sliding layers are
+  measured on each item's `li`, never its link: the items' entrance
+  (`animate-rise`, filled forwards) leaves a transform on the `li`, which
+  made it the link's offset parent, and every link measured 0px, so the
+  mark never left the first item. The line stops `MARK_INSET` short of
+  the list's ends, as the mark does of its item, and the list drops its
+  phone-row `pb-1` in the track, so the two meet flush on the first and
+  last items (8px and 12px of grey showed past the mark, the user's catch,
+  2026-12-21). **`experiences/loading.tsx` draws this layout as bars**
+  (the toolbar's one row, the track, two timeline cards): change it with
+  the page, as it kept the old layout for a day. Under `@4xl/main` the toolbar
   scrolls away (`@max-4xl/main:static`) and the section nav (KAN-349) takes
   the menu's place: one sticky row of links, each with its count (an
   empty section's 0 muted to `ink-meta`, KAN-814), the one in view lit,
   one row at every width, scrolling sideways where it does not fit. On a
-  phone Add Experience moves into the filter row as "Add". The toolbar's
+  phone Add Experience wraps under the search, whole. The toolbar's
   height is measured into `--bank-bar`, which places the menu and every
   card's scroll margin (`CARD_SCROLL`: under the section nav's 64px, or the
   toolbar's height and 16px): a card added to the page takes `CARD_SCROLL`
@@ -5147,10 +5172,51 @@ are in `docs/auth.md`.
   lit, since a short last card never reaches the top.
 - **A card's heading and rows share one left edge** (the design review of
   2026-12-03): the section's glyph, grey (`SectionGlyph`), sits in the
-  column the rows' chevrons take, so the heading's words, every title (a
-  found row's too, `EntryRow`'s `keepRoom`), the empty line and the skills
-  start where the heading's words do (`CARD_BODY`). Row rules run the
-  card's full width, as the Show All rule under them does. The marks,
+  column the timeline's dots take (KAN-1129), so the heading's words, every
+  title, the empty line and the skills start where the heading's words do
+  (`CARD_BODY`, 24px). In a section's list the rows' chevrons take that
+  column (`EntryRow`'s `keepRoom`), and row rules run the dialog's full
+  width.
+- **Dated sections are a timeline on the page; the rest of the app keeps
+  `EntryRow`** (KAN-1129, `(seeker)/experiences/timeline-entry.tsx`,
+  `docs/screens.md`, Experiences). Education, Work Experience, Projects,
+  Leadership & Activities and custom sections of entries draw
+  `TimelineEntry` down one line (`TimelineRail` with `ENTRY_RAIL`: the
+  18px dot column under the heading's glyph); Awards and Certifications
+  draw `EntryTile`s in a grid (`TILED`, `SHOWN_TILES` in `bank-screen.tsx`).
+  A section's list, the resume editor's panel and onboarding's preview keep
+  the compact `EntryRow`, so a change to what a row says goes into both. **The
+  line and the dots are one part** (`components/ui/timeline-rail.tsx`),
+  which an application's timeline draws too: a new vertical timeline takes
+  it, never a copy of its classes. **An entry folds nothing** (the user's
+  call, 2026-12-21): every bullet and detail shows whole, with no Show More
+  or Show Less, since the bank is where a student reads what they wrote and
+  a fold hid most of it a press per row; the side menu keeps a long page one
+  click from end to end. A card still lists its first rows and then Show All
+  (`SHOWN`, `SHOWN_TILES`), and a tile still cuts its first bullet to two
+  lines. **A `line-clamp` goes on a span inside an `li`**, never the item:
+  on the item it replaced the `list-item` display and took the bullet's dot
+  away (the row's old clamp). **A row's dates stand at its title line's
+  right end** from `@xl/main` up, as `EntryRow`'s do and a printed
+  resume's: under the title, with the row's text held to 68ch, a wide card
+  was bare on its right side (the user's catch, 2026-12-21). Below that
+  they drop under the title, where beside it they would squeeze a long
+  title, and `experiences/loading.tsx` draws them the same two ways.
+  **`/experiences/mock` is the page on a fake
+  bank** (`(seeker)/experiences/mock/`, a 404 in any build but `next dev`,
+  as `/dev/app-host` is): every section filled and each state a row takes,
+  to review the look without real data. `BankScreen`'s `demo` stops every
+  editor, the Skills dialog and the section forms at one guard
+  (`mockOnly`), which says so in a toast, and skips `reload`: a save there
+  would write the fake rows into the signed-in student's real bank. A new
+  way to open an editor goes through `openFrom` or `openSkills`, or it
+  needs the guard too. A new state a row can show joins `fake-bank.ts`. It
+  sits under `/experiences`, not `/dev`, so the sidebar lights Experiences,
+  and `experiences/loading.tsx` is the right skeleton for it.
+  **Colour on a card is an entry's state and nothing else** (the user's
+  picks, 2026-12-21): a green dot and a green Present badge (`positive`) on
+  an entry that runs to Present, a brand ring on an Expected one, a grey
+  ring on the past. The marks,
   chevrons and bullet dots are grey and the skill chips are Profile's pill
   (`Badge` `tag` `pill`): purple on all of them read as a page of links,
   and the settled rule (`../docs/design.md`) gives Experiences no

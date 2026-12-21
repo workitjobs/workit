@@ -2805,23 +2805,48 @@ picked from three layouts tried in the page): one toolbar, as every page
 table's (`docs/design.md`), held at the top while the cards scroll under
 it (the Jobs page's `FeedHeader`): the search with **Add Experience** at
 its right (a menu of the sections and Add a Section, each opening what
-that card's + opens; Fill With Scout beside it while it is offered), then
-the filter row: the **resume filter** (All Experiences, where the page
-opens, or one resume: a dropdown with a search, as the Tracker's Company
-dropdown, tinted while a resume is picked), Open Resume while one is, and
-Clear. Under it, the **side menu** (Settings' and Application Info's) with
-every section and its count, held beside the cards and lit on the one in
-view, with Add a Section under it; then the section cards and Skills.
+that card's + opens; Fill With Scout beside it while it is offered), and
+Clear beside the search while it narrows the page. **It has no filter row
+since 2026-12-21** (KAN-1129, the user's call): the **resume filter** (All
+Experiences, or one resume: a dropdown with a search, as the Tracker's
+Company dropdown), Open Resume and Clear were its row, and the page now
+shows All Experiences only (`docs/bank_by_resume.md`). Under it, 16px
+below its hairline, the **side menu** (Settings' and Application Info's)
+with every section and its count, held beside the cards and lit on the one
+in view; then the section cards and Skills. The menu and the first card
+start level, 16px under the line, as far as the search stands over it:
+with no room, the stuck menu sat on the line (the user's catch).
+**The menu is drawn as the page's contents** (`SideNav`'s `track` look,
+KAN-1129): a 2px grey track down its left edge, the cards' timeline line,
+and a brand mark on it beside the section in view, which glides along the
+track as the page scrolls or a click jumps; a grey fill glides under the
+pointer and the keyboard's focus. The lit section is ink and semibold
+with a brand glyph and no fill, and an empty section (0) is a step
+lighter. The track draws down and the items rise in turn as the page
+opens. **The track's ends meet the mark's**: it stops 8px short of the
+list's top and foot, as the mark stops short of its item, so with the
+first or last section lit no grey runs past the mark (the user's catch,
+2026-12-21: edge to edge, 8px showed above it and 12px below). It had the brand tint on the lit item, as Settings does: beside
+the app's sidebar, lit the same way, the page showed two menus with two
+lavender blocks, the strongest shapes on it (the user found it ugly,
+2026-12-21). Settings and Application Info keep the tint.
 Only the cards scroll. Where the page is narrower than `@4xl/main`, the
 toolbar scrolls away and the section nav (KAN-349) takes the menu's
 place: a row of links, one per card with its count (a muted 0 for an
 empty one, KAN-814), held at the top while the cards scroll under it; on
-a phone Add Experience moves into the filter row as "Add". A click on a
+a phone Add Experience wraps under the search. A click on a
 section glides to its card and the card in view is lit, so a long bank is
 one click from end to end. An entry's editor names the other built
-resumes a save changes too (KAN-363); a name in it shows that resume
-here. While the bank loads, `experiences/loading.tsx` draws this layout as
-bars (KAN-561). The page is the filled-out bank itself.
+resumes a save changes too (KAN-363), as plain names since the filter
+went (each was a link that showed that resume here). While the bank loads, `experiences/loading.tsx` draws this layout as
+bars (KAN-561): the one-row toolbar, the menu on its track, the row of
+section links on a phone, and two cards as timelines (Education's rows
+with a degree line, Work Experience's with a bullet), each bar in its
+line's box, so the page lands with nothing moving (measured against the
+page at 1440px and 375px, 2026-12-21). A change to this layout changes
+the skeleton in the same change: it kept the filter's bar, solid menu
+blocks and plain rows for a day after the page lost them (the user's
+catch). The page is the filled-out bank itself.
 **It replaced three bands of tools** (the review's findings, ranked):
 the search alone on a row, a full-width Showing card that opened a dialog
 of radio cards (three presses to a pick), and a row of section links that
@@ -2876,14 +2901,16 @@ like the editor's Sections outline of it, keeps the heading "Experience"
 **Sections the student names** (KAN-498, `../../docs/custom_sections.md`)
 follow Skills (KAN-814), each with the one mark every custom section wears
 (`SECTION_ICONS.custom`) and a link in the side menu and the section nav.
-**Add a Section** is a text button under the side menu, never a filled
-one, and the last row of Add Experience's menu: a section of the
-student's own is rare, and a filled button would outweigh every card's +. Its card (`custom-sections.tsx`)
+**Add a Section** is the last row of Add Experience's menu, in the held
+toolbar, so it is in reach from anywhere on the page: a section of the
+student's own is rare, and a button of its own would outweigh every
+card's +. It was a text button under the side menu until 2026-12-21,
+which the user found hard to find and reach under a long menu. Its card (`custom-sections.tsx`)
 takes a name, offers Summary, Volunteering, Languages, Interests and
 Publications (each setting the layout it usually takes), and asks how it
 prints: **Entries** (title, organization, dates and bullets, no location)
 or **Lines** (plain lines, a summary or the languages spoken). It saves into
-the picked resume, then opens the new section to fill. An Entries section
+no upload, then opens the new section to fill. An Entries section
 lists rows as any section does; a Lines section shows its lines as plain
 text, and its + opens them in the entry editor with only the lines
 (`EntryEditor`'s `lines`: no title, place, dates or dots, "Add Line", no
@@ -2904,8 +2931,46 @@ is taken.
 **The resume dialog's footer stays put** (`ChooseResume`): its middle scrolls,
 since the whole dialog scrolling put Cancel and Show past a short window.
 
-**Every entry is one row, `EntryRow`** (`bank/entry-row.tsx`, KAN-440),
-here and in the resume editor's panel, so the two never drift apart. It
+**On the page, a section with dates is a timeline** (KAN-1129,
+`experiences/timeline-entry.tsx`): Education, Work Experience, Projects,
+Leadership & Activities and a custom section of entries. One grey line runs
+down the card through a dot per entry, newest first (the API's order), in
+the column under the heading's glyph, so every title starts where the
+heading's words do. An entry reads as a career timeline does: the
+organization and place beside a small grey tile (the section's glyph, the
+place a company's logo would take; from sm up), the title at 16px with its
+badges and the dates at that line's right end, as a printed resume sets
+them (under the title with a calendar mark below `@xl/main`; under the
+title on a wide card, every row stopped two-thirds across and left the
+right side bare, the user's catch, 2026-12-21), a school's degree, a
+project's tools as pills (Skills' pill), then the other details
+(coursework, honors, a link) and every bullet, whole. **Nothing in a row
+folds** (the user's call, 2026-12-21): it had Show More and Show Less, the
+first bullet cut to two lines, and a student had to press once per row to
+read their own bank. A card still lists its first three rows, then Show
+All. To see every section filled, open `/experiences/mock` under `npm run
+dev`: the page on a fake bank, where nothing opens or saves. **The dot says when**: a filled green
+dot runs to Present, a brand ring is a degree still to come (Expected,
+"on"), and a grey ring is the past; an empty section's card draws one
+dashed dot by its line. **A Present row says so in words** (2026-12-21):
+its dates end in a green Present badge, "Sep 2026 –" then the badge, since
+only the dot's colour told it apart. The badge and the dot are both
+`positive`, the user's picks over the brand's purple, so the row's state
+is one colour. A pale halo round the dot that rippled out as the page
+opened was tried the same day and taken out (the user's call): the badge
+does the job, and the dot stays plain. **Awards and Certifications are tiles**
+(`EntryTile`): grey boxes two across from `@2xl/main`, each the title,
+who gave it and when, and its first bullet, four to a card before Show All
+(three left one tile alone on its row). The line and the dots are the
+tracker's (`ui/timeline-rail.tsx`, shared with an application's timeline).
+It replaced one row per entry with a chevron, the same in every section,
+whose company was the weakest line, whose dates sat at the card's far
+edge, and whose bullets all waited behind a press (the design review of
+2026-12-21).
+
+**Everywhere else an entry is one row, `EntryRow`** (`bank/entry-row.tsx`,
+KAN-440): a section's list (Show All and the pencil), the resume editor's
+panel and onboarding's resume preview, so those never drift apart. It
 opens closed: the title with its badges and the dates, then the place or a
 school's degree, and a project's tools, one italic line under the place, as
 the resume prints them under the project's heading (KAN-738). A press opens the other details and the

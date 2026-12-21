@@ -1,7 +1,6 @@
-import type { CSSProperties } from "react";
-
 import { FileIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
+import { TimelineDot, TimelineRail } from "@/components/ui/timeline-rail";
 import { cn } from "@/lib/cn";
 
 import { When } from "../local-time";
@@ -74,23 +73,16 @@ export function Timeline({
   }
 
   return (
-    // One rail for the whole list, drawn by the <ol> through the centre of
-    // the 20px dots, as Work Experience draws its own.
-    <ol
-      className={cn(
-        "before:bg-border before:animate-draw-y relative flex flex-col gap-5 before:absolute before:top-2.5 before:bottom-2.5 before:left-[9px] before:w-0.5 before:origin-top before:content-[''] before:[animation-delay:var(--rail-delay)]",
-        className,
-      )}
-      // The rail starts with the first step; a custom property, since an
-      // inline style cannot reach ::before.
-      style={{ "--rail-delay": `${startDelay}ms` } as CSSProperties}
-    >
+    // One rail for the whole list through the centre of the 20px dots, the
+    // line Experiences' dated sections draw too (ui/timeline-rail.tsx). It
+    // starts with the first step.
+    <TimelineRail startDelay={startDelay} className={cn("flex flex-col gap-5", className)}>
       {steps.map((step, i) => (
         // 40ms apart, capped so a long timeline never keeps its last steps
         // waiting.
         <Step key={step.id} step={step} delay={startDelay + Math.min(i, 8) * 40} />
       ))}
-    </ol>
+    </TimelineRail>
   );
 }
 
@@ -130,10 +122,9 @@ function Step({
       )}
       style={{ animationDelay: `${delay}ms` }}
     >
-      <span
-        aria-hidden="true"
+      <TimelineDot
         className={cn(
-          "relative mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full",
+          "mt-0.5 size-5",
           filled
             ? cn(STAGE_COLOR[stage].fill, "text-white")
             : "bg-panel border-border-control border-2",
@@ -151,7 +142,7 @@ function Step({
           />
         )}
         {filled && <Glyph aria-hidden className="relative size-3" />}
-      </span>
+      </TimelineDot>
 
       <div className="min-w-0 flex-1">
         <p className={cn("text-label", step.state === "done" ? "text-ink-muted" : "text-ink")}>
