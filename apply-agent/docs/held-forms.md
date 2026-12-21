@@ -388,7 +388,12 @@ the adversarial review (KAN-666).
   `_settle`: a fill that failed before the helper answered lost them, and
   the next attempt wrote them again on the student's usage. A
   dropped helper shows nothing on its tile (`stuck._show`): by its next
-  look, the tile may show the Worker's next form.
+  look, the tile may show the Worker's next form. Its rows leave the tile
+  as it is dropped, from the form's thread (`Pending.drop`, under the
+  watch's `showing` lock, so no show of the helper's comes after): left
+  there, each kept a Write It Myself that no one read. As it ends, it
+  leaves the rows of a helper the next step started (`stuck.writing`
+  clears only its own).
 
 **Tests.** `tests/test_beside.py` (in CI): a helper counts, traces and
 stops as its form does, from a thread with no counts yet; Write It Myself
@@ -427,7 +432,10 @@ the rules; `essays._answer` reports the stages.
   (`stuck.stage`): waiting, planning (the probe and the plan), needs facts
   (an essay waits on a Missing fact), writing, checking (the edit and the
   repair), ready. The board's own stage is yours. `text` is WorkIt's
-  latest text (`stuck.wrote`).
+  latest text (`stuck.wrote`). Resume after a pause (a sign-in, a
+  captcha: the same posting filling again) keeps the rows, as it keeps
+  the taken names: cleared with the tile, a row came back only at its
+  next stage, and a press till then was refused.
 - **The press** (`Dashboard.write_myself`, `POST /write-myself`): a
   rehearsal's filling form only, and only a question that still has a row.
   The rows go when `writing` ends, before the Worker reads
@@ -461,8 +469,9 @@ the rules; `essays._answer` reports the stages.
 **Tests.** `tests/test_write_myself.py` (in CI's fast list): a call out
 hangs up only once every question it asks is taken; a taken essay is in no
 later call and waits in Needs you; the board takes only a question written
-now, and the box starts with WorkIt's text. Each holds a fault the others
-don't.
+now, and the box starts with WorkIt's text, and Resume after a pause
+keeps its rows; a dropped helper's rows go at once, and never a later
+helper's. Each holds a fault the others don't.
 
 ## Add context and regenerate (KAN-599)
 

@@ -114,7 +114,8 @@ def test_an_essay_the_student_takes_is_in_no_later_call_and_waits_for_them_in_ne
 def test_write_it_myself_takes_only_a_question_written_now_and_their_box_starts_with_its_text():
     """Fault: the press is taken after the fill last read the student's set, so the question is filled all the same;
     or what WorkIt wrote is lost, and the student starts from nothing though its usage is spent; or one form's
-    questions stay the student's on the next form at that tile, whose questions can share their names."""
+    questions stay the student's on the next form at that tile, whose questions can share their names; or Resume
+    after a pause takes off the rows WorkIt still writes, so a press is refused till a row's next stage."""
     rows = [{"name": "why", "label": "Why Figma?", "stage": "checking", "used": True, "text": "Because of Dev Mode."},
             {"name": "proud", "label": "Proud?", "stage": "writing", "used": True, "text": ""}]
     with Dashboard(1, NoFrames(), serve=False) as board:
@@ -129,6 +130,9 @@ def test_write_it_myself_takes_only_a_question_written_now_and_their_box_starts_
         board.update(0, writing=[r | {"stage": "ready"} for r in rows])  # the fill's next stage
         tile = board.state()["tiles"][0]
         assert [r["stage"] for r in tile["writing"]] == ["yours", "ready"]
+        board.update(0, status="paused", why="Sign in to Figma")  # a pause while WorkIt writes, then Resume
+        board.update(0, status="filling", posting_url="https://f/1")
+        assert [r["stage"] for r in board.state()["tiles"][0]["writing"]] == ["yours", "ready"]
         board.update(0, writing=[])  # the chain ended: its last read of the student's set is done
         with pytest.raises(Refused):
             board.write_myself("tile-0", "proud")
@@ -137,3 +141,39 @@ def test_write_it_myself_takes_only_a_question_written_now_and_their_box_starts_
 
         board.update(0, status="filling", posting_url="https://f/2")  # the next form at this tile
         assert board.yours(0) == frozenset()
+
+
+def test_a_helper_the_form_dropped_takes_its_rows_off_at_once_and_never_a_later_helpers():
+    """Fault: a helper that Resume dropped leaves its rows on the tile while the form fills on, each with a Write It
+    Myself that no one reads; or as it ends, it takes off the rows of the helper the form's next step started."""
+    board = Taking()
+    first_in, first_go, first_done, second_in, second_go, staged, end = (threading.Event() for _ in range(7))
+
+    def first():
+        with stuck.writing([WHY]):
+            first_in.set()
+            first_go.wait(5)
+        first_done.set()
+
+    def second():
+        with stuck.writing([PROUD]):
+            second_in.set()
+            second_go.wait(5)
+            stuck.stage(["proud"], "writing")
+            staged.set()
+            end.wait(5)
+
+    with stuck.watching(board, 0):
+        dropped = stuck.beside(first)
+        assert first_in.wait(5) and [row["name"] for row in board.captions[0]["writing"]] == ["why"]
+        dropped.drop()  # Resume during the wait
+        assert board.captions[0]["writing"] == []  # at once, though the helper still runs
+        later = stuck.beside(second)  # the next step's
+        assert second_in.wait(5)
+        first_go.set()  # the dropped helper ends only now
+        assert first_done.wait(5)
+        second_go.set()
+        assert staged.wait(5)
+        assert [(row["name"], row["stage"]) for row in board.captions[0]["writing"]] == [("proud", "writing")]
+        end.set()
+        later.take()

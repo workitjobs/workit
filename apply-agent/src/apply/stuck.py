@@ -108,6 +108,7 @@ class _Watch:
         self.at = time.time()  # the fill's last progress
         self.waiting = False  # on Claude, in a stoppable step: no stall
         self.rows: dict[str, dict] = {}  # each question WorkIt writes now, by name: its row in the window (`writing`)
+        self.showing = threading.Lock()  # a helper's rows reach the tile, or a drop clears them: never both at once
 
 
 _WATCH: contextvars.ContextVar["_Watch | None"] = contextvars.ContextVar("watch", default=None)  # while `watching`
@@ -296,13 +297,14 @@ def writing(questions: Iterable) -> Iterator[None]:
         return
     taken = yours()
     # Its label as Needs you asks it (worker._missing), so what WorkIt wrote meets the student's box (`planned`).
-    watch.rows = {q.name: {"name": q.name, "label": q.label.strip(), "stage": "waiting", "used": False, "text": ""}
-                  for q in questions if q.name not in taken}
+    rows = watch.rows = {q.name: {"name": q.name, "label": q.label.strip(), "stage": "waiting", "used": False,
+                                  "text": ""} for q in questions if q.name not in taken}
     _show(watch)
     try:
         yield
     finally:
-        watch.rows = {}
+        if watch.rows is rows:  # a helper the form dropped ends after the next step's helper began: those stay
+            watch.rows = {}
         if not _dropped():  # a dropped helper's tile may show the Worker's next form by now
             watch.board.update(watch.worker, writing=[])
 
@@ -351,8 +353,9 @@ def sending() -> None:
 
 
 def _show(watch: _Watch) -> None:
-    if not _dropped():  # a dropped helper's tile may show the Worker's next form by now
-        watch.board.update(watch.worker, writing=[dict(row) for row in watch.rows.values()])
+    with watch.showing:
+        if not _dropped():  # a dropped helper's tile may show the Worker's next form by now
+            watch.board.update(watch.worker, writing=[dict(row) for row in watch.rows.values()])
 
 
 def _dropped() -> bool:
@@ -390,8 +393,12 @@ class Pending:
     def drop(self) -> Any:
         """No one waits for the answer: the work ends at its next look (Dropped), and a WorkIt call it has out is hung
         up. Its answer if it had one already (None if not, or if it raised), so what it made is not lost. Once it was
-        taken, nothing."""
+        taken, nothing. On the form's thread: the work's rows leave the tile at once, since a dropped helper shows
+        nothing more (`_show`), and its Write It Myself would take a question no one reads again."""
         self._dropped.set()
+        if watch := _watch():
+            with watch.showing:  # after any show the helper began before the drop
+                watch.board.update(watch.worker, writing=[])
         try:
             done, answer = self._out.get_nowait()
         except queue.Empty:

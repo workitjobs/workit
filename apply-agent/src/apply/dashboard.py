@@ -942,8 +942,11 @@ class Dashboard:
                 # sign-in it was held at, say), it still is.
                 same = bool(caption.get("posting_url")) and caption.get("posting_url") == tile.get("posting_url")
                 kept = {"let_go": True} if same and tile.get("let_go") else {}
+                writing = tile.get("writing")
                 tile.clear()  # the next Application: none of the last one's caption
                 tile.update(kept)
+                if same and writing:  # Resume after a pause: WorkIt still writes these (stuck.writing), and a row
+                    tile["writing"] = writing  # shows again only at its next stage, so a press till then was refused
                 self._picked[worker] = []
                 if not kept:
                     self._letting_go.discard(worker)
