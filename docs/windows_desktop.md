@@ -421,8 +421,8 @@ an installer, updates, pywebview on WebView2, and a signature.
      `MAC_APP` now, true only on the Mac: the Windows app has no updater
      and signs in with the pasted code until step 2.
    - **The build's Pillow shipped:** pypdf imports it when it is there,
-     so the app held it with no notice. The build doesn't follow `PIL`,
-     and refuses an app that holds it (`BUILD_ONLY`).
+     so the app held it with no notice. The `.ico` it made is committed
+     now (`assets/app-icon.ico`), and Pillow left the `build` group.
    Not yet checked: a real Worker's Chrome starting the program as its
    host, and a Mac's build after the shared code moved.
 2. Velopack in the app: `velopack.App().run()` first in

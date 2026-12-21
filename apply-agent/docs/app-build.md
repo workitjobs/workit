@@ -30,6 +30,19 @@ A failed check stops the build with one sentence that says what to fix.
 Nuitka's report, `build/out/report.xml`, lists every module it compiled and
 why.
 
+### The Windows icon
+
+The Windows build takes `assets/app-icon.ico`, the same picture as
+`assets/app-icon.png` at the 10 sizes Windows draws (16 to 256 px). It is
+committed, not made at each build: the build once made it with Pillow, and
+pypdf took that Pillow into the app with no notice (2026-12-16). After a
+change to `app-icon.png`, make it again and commit both (from
+`apply-agent/`):
+
+```
+uv run --no-project --with pillow==13.0.0 python -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2], sizes=[(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)])" assets/app-icon.png assets/app-icon.ico
+```
+
 ## What goes into the app, and how to change it
 
 Three lists decide what the app holds. Change only these:

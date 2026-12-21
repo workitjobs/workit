@@ -27,10 +27,8 @@ import sys
 from pathlib import Path
 
 from build_common import (
-    BUILD,
     DATA,
     ENTRY,
-    ICON,
     INPUTS,
     LEAVE_OUT,
     NAME,
@@ -56,18 +54,10 @@ PROGRAM = APP / f"{NAME}.exe"
 # names its code from here, and the publish refuses a test build by it.
 BUILD_INFO = "build-info.json"
 COMPANY = "WorkIt"
-# The build group's Pillow (make_icon), which the build's venv holds on Windows only. pypdf imports it if it is there,
-# inside try/except ImportError, so Nuitka shipped it (2026-12-16): 0 bytes the app needs, and no entry in the notices,
-# which list Apply's packages without the build group. The Mac's app never had it.
-BUILD_ONLY = ("PIL",)
-# The icon sizes Windows draws: the taskbar, Explorer's views, the Start menu, and Alt+Tab.
-ICON_SIZES = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
-MAKE_ICON = r"""
-import sys
-from PIL import Image
-sizes = [(int(n), int(n)) for n in sys.argv[3].split(",")]
-Image.open(sys.argv[1]).save(sys.argv[2], sizes=sizes)
-"""
+# ICON (build_common) as an .ico, at the 10 sizes Windows draws (16 to 256 px), made once and committed: made at each
+# build, it needed Pillow in the build's venv, and pypdf imports Pillow when it is there, so Nuitka shipped it with no
+# notice (2026-12-16). Make it again after a change to ICON: docs/app-build.md, "The Windows icon".
+ICO = Path("assets", "app-icon.ico")
 
 
 def preflight() -> None:
@@ -75,13 +65,6 @@ def preflight() -> None:
         sys.exit("Build WorkIt Auto Apply for Windows on 64-bit Windows (x64).")
     if not shutil.which("uv"):
         sys.exit("Install uv first: https://docs.astral.sh/uv/")
-
-
-def make_icon(source: Path) -> Path:
-    """ICON as an .ico file, at each size Windows draws, made with Pillow, which only the build's venv holds."""
-    ico = BUILD / "AppIcon.ico"
-    venv_python(MAKE_ICON, source / ICON, ico, ",".join(map(str, ICON_SIZES)))
-    return ico
 
 
 def file_version(version: str) -> str:
@@ -104,7 +87,7 @@ def compile_app(source: Path, developer: list[str], version: str, commit: str, j
     numbers = file_version(version)
     run([PYTHON, "-m", "nuitka", "--mode=standalone", f"--output-dir={OUT}", f"--output-filename={PROGRAM.name}",
          # A window app: no console opens beside it, and Chrome's pipes still reach it as a Worker's host.
-         "--windows-console-mode=disable", f"--windows-icon-from-ico={make_icon(source)}",
+         "--windows-console-mode=disable", f"--windows-icon-from-ico={source / ICO}",
          # What Explorer shows in the program's Properties, Details.
          f"--company-name={COMPANY}", f"--product-name={NAME}", f"--file-description={NAME}",
          f"--file-version={numbers}", f"--product-version={numbers}",
@@ -118,7 +101,7 @@ def compile_app(source: Path, developer: list[str], version: str, commit: str, j
          # Dependency Walker, which Nuitka reads each DLL's imports with. ponytail: a test build lets Nuitka fetch it
          # with no check; a release (a later step) must bring it with a pinned hash, as the Mac's refuses ccache.
          "--assume-yes-for-downloads", f"--report={REPORT}", *([f"--jobs={jobs}"] if jobs else []),
-         *(f"--nofollow-import-to={module}" for module in (*developer, *BUILD_ONLY)), *data, source / ENTRY],
+         *(f"--nofollow-import-to={module}" for module in developer), *data, source / ENTRY],
         cwd=source, env=env)
     dist.rename(APP)
     (APP / BUILD_INFO).write_text(json.dumps({"commit": commit, "release": False}), encoding="utf-8")
@@ -142,8 +125,6 @@ def main() -> None:
     stage_inputs(source, strict=False)
     compile_app(source, developer, version, commit, args.jobs)
     count = check_app(APP, APP, PROGRAM, [PROGRAM], developer, probes)
-    if found := [name for name in BUILD_ONLY if (APP / name).exists()]:
-        sys.exit(f"The app holds the build's own packages, with no notice for them: {', '.join(found)}")
     print(f"Checked: no developer module, no Python source or bytecode, no docstrings, no page code comments, "
           f"no home folder ({count} modules).")
     size = sum(p.stat().st_size for p in APP.rglob("*") if p.is_file()) / 1e6
