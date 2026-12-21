@@ -95,6 +95,8 @@ test("the status is amber at today's limit", () => {
   const status = statusOf(health({ today: { used: 100, cap: 100 } }));
   assert.equal(status.level, "amber");
   assert.match(status.reason, /limit is reached/);
+  // Read on Nov 27, in winter: the limit's UTC midnight is 7 PM in New York
+  assert.match(status.reason, /until 7 PM ET\./);
 });
 
 test("the status is amber when a model fails on more than a tenth of the readings that asked one", () => {

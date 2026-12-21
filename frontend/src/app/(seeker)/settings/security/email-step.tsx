@@ -69,8 +69,8 @@ function EmailStep({ current }: { current: string }) {
       title="Change Sign-In Email"
       description={
         <>
-          You sign in with {current} now. The email employers see is on your Profile, under Contact
-          &amp; Links.
+          You sign in with {current} now. The email employers see is in Personal Details, under
+          Contact &amp; Links.
         </>
       }
     >

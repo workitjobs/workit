@@ -44,6 +44,7 @@ from apply.browsers import cdp_endpoint
 from apply.keychain import CLAUDE, CLAUDE_ACCOUNT, SystemKeychain
 from apply.plain.page import PortPage
 from apply.plain.tools import ToolServer
+from apply.programs import program
 from apply.workit import LoginExpired, NotLoggedIn, Unreachable, WorkIt, WorkItError
 
 # Runs the claude binary: (argv, stdin, environment) -> stdout.
@@ -120,10 +121,16 @@ def run_claude(argv: list[str], stdin: str, env: dict, sleep: Callable[[float], 
     return done.stdout or done.stderr
 
 
+def _started(argv: list[str], env: dict) -> list[str]:
+    """`argv` with its program by full path on `env`'s PATH: `claude.cmd` when npm installed it on Windows, which a
+    bare `claude` never starts (apply.programs)."""
+    return [program(argv[0], env.get("PATH")), *argv[1:]]
+
+
 def _run_once(argv: list[str], stdin: str, env: dict) -> subprocess.CompletedProcess:
     """One run of claude, to its end; Lisul's Resume on the wait (apply.stuck) kills it and raises Stopped."""
-    process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-                               cwd=NEUTRAL, text=True, encoding="utf-8")
+    process = subprocess.Popen(_started(argv, env), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, env=env, cwd=NEUTRAL, text=True, encoding="utf-8")
     killed = _stopped_by_resume(process, process.kill)
     try:
         stdout, stderr = process.communicate(stdin)
@@ -178,7 +185,7 @@ def kill_tree(process: subprocess.Popen, system: str = sys.platform) -> None:
 
 def stream_claude(argv: list[str], stdin: str, env: dict, cwd: Path) -> Iterator[str]:
     try:
-        process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        process = subprocess.Popen(_started(argv, env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    env=env, cwd=cwd, text=True, start_new_session=True, encoding="utf-8")
     except FileNotFoundError:
         raise SetupError(INSTALL) from None

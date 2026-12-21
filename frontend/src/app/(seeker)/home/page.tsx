@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { getAvatar } from "@/lib/avatar-actions";
+import { getBank } from "@/lib/bank-actions";
+import { getProfile } from "@/lib/profile-actions";
+
+import { ActivityRail, ActivityRailSkeleton } from "./activity-rail";
 import { getAppliedApplications, getHeadline } from "./data";
 import { HomeFrame } from "./frame";
 import { Headline, HeadlineSkeleton } from "./headline";
 import { InstalledToast } from "./installed-toast";
-import { Streak, StreakFailed, StreakSkeleton } from "./streak";
+import { ProfileRail, ProfileRailSkeleton } from "./rail";
+import { StreakFailed } from "./streak";
 import { loadTopMatches, TopMatches, TopMatchesSkeleton } from "./top-matches";
 
 export const metadata: Metadata = {
@@ -84,9 +90,10 @@ export const metadata: Metadata = {
  * laptop at 100% zoom gives the page about 1010px, just under 1024, and fell
  * back to two columns of oversized tiles; it only looked right at 90% zoom.
  *
- * DENSE ON PURPOSE. The page is capped at --container-dashboard (1440px)
- * rather than the 1024px reading pages use, which on a laptop left a fifth of
- * the page empty. The greeting sits open above the grid with the range switch
+ * DENSE ON PURPOSE. The page fills the width beside the rail
+ * (--container-dashboard, no cap since KAN-1069; 1440px before) rather than
+ * the 1024px reading pages use, which on a laptop left a fifth of the page
+ * empty. The greeting sits open above the grid with the range switch
  * at its right.
  *
  * There is no pipeline section. A funnel of Applied, Heard Back,
@@ -121,6 +128,13 @@ export default async function HomePage() {
   const topMatches = loadTopMatches();
   const stats = getHeadline();
   const applied = getAppliedApplications();
+  // The right rail's reads (KAN-1107); the bank is for the school line. Job
+  // Preferences stood last in the rail for a day: they were the Jobs page's
+  // filters under another name, so they became saved filters there
+  // (KAN-1104), and Home shows none.
+  const profile = getProfile();
+  const avatar = getAvatar();
+  const bank = getBank();
 
   return (
     <HomeFrame
@@ -139,10 +153,15 @@ export default async function HomePage() {
           <TopMatches data={topMatches} />
         </Suspense>
       }
-      activity={
-        <Suspense fallback={<StreakSkeleton />}>
-          <Activity applied={applied} />
-        </Suspense>
+      rail={
+        <>
+          <Suspense fallback={<ProfileRailSkeleton />}>
+            <ProfileRail profile={profile} avatar={avatar} bank={bank} />
+          </Suspense>
+          <Suspense fallback={<ActivityRailSkeleton />}>
+            <Activity applied={applied} />
+          </Suspense>
+        </>
       }
     />
   );
@@ -166,5 +185,7 @@ async function Activity({
 }) {
   const read = await applied;
   if (read === null) return <StreakFailed className={className} />;
-  return <Streak applied={read} className={className} />;
+  // The rail's 13 weeks, the year
+  // a click away (./activity-rail.tsx). It was <Streak>, full width, until KAN-1107.
+  return <ActivityRail applied={read} />;
 }

@@ -4,6 +4,8 @@ import { Card } from "@/components/ui/card";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { cn } from "@/lib/cn";
 
+import { SEEKER_GUTTER } from "../(seeker)/gutter";
+import { HelpTip } from "./help-tip";
 import { type AdminSection, SECTION_TARGET } from "./pages";
 
 /**
@@ -26,6 +28,7 @@ import { type AdminSection, SECTION_TARGET } from "./pages";
 export function Panel({
   section,
   action,
+  help,
   children,
   className,
   bodyClassName,
@@ -33,6 +36,8 @@ export function Panel({
   section: AdminSection;
   /** A note or a control for this card alone, at the title's right. */
   action?: ReactNode;
+  /** What the card shows, behind a "?" after its title. */
+  help?: string;
   children: ReactNode;
   className?: string;
   bodyClassName?: string;
@@ -49,7 +54,14 @@ export function Panel({
     >
       <div className="border-border-subtle border-b px-5 py-4">
         <SectionHeading id={titleId} action={action}>
-          {section.label}
+          {help ? (
+            <span className="inline-flex items-center gap-1.5">
+              {section.label}
+              <HelpTip about={section.label} text={help} />
+            </span>
+          ) : (
+            section.label
+          )}
         </SectionHeading>
       </div>
       <div className={cn("flex-1 p-5", bodyClassName)}>{children}</div>
@@ -62,5 +74,6 @@ export const TH = "text-label text-ink-meta px-5 py-3";
 /** A table body cell in an admin card. */
 export const TD = "px-5 py-3";
 
-/** The admin pages' frame: WorkIt's page width and gutters, 24px under the top. */
-export const ADMIN_FRAME = "max-w-dashboard mx-auto w-full px-4 py-6 sm:px-6 lg:px-8";
+/** The admin pages' frame: WorkIt's page width and the seeker's gutter, 24px
+ *  under the top. */
+export const ADMIN_FRAME = cn("max-w-dashboard mx-auto w-full py-6", SEEKER_GUTTER);

@@ -3,6 +3,7 @@
 board: the provider read is replaced."""
 
 import datetime
+import json
 import time
 from types import SimpleNamespace
 
@@ -88,6 +89,21 @@ def test_sanitize_error_preserves_safe_messages():
     assert tasks._sanitize_error(raw) == raw
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """No test here reads a board's site or asks a model: a cycle's site read
+    (rows.read_site) and its vectors and keywords are replaced. Tests of those
+    are in test_scraper_rows.py."""
+    from app.scraper import rows
+
+    monkeypatch.setattr(rows, "read_site", lambda *args: None)
+
+    async def no_vectors(engine, touched, summary):
+        summary["touched_ids"] = list(touched)
+
+    monkeypatch.setattr(worker, "_embed_and_read_keywords", no_vectors)
+
+
 @pytest.fixture
 def boards_csv(tmp_path):
     path = tmp_path / "boards.csv"
@@ -110,6 +126,42 @@ async def test_a_complete_read_keeps_the_one_before(database, boards_csv):
         row = await _schedule(conn)
     assert row.prior_read_at == datetime.datetime(2026, 11, 1, tzinfo=datetime.UTC)
     assert row.last_read_at == datetime.datetime(2026, 11, 2, tzinfo=datetime.UTC)
+
+
+@pytest.mark.parametrize("order", ["abc", "cba"])
+async def test_the_task_log_takes_rows_with_and_without_an_error(database, tmp_path, order):
+    """A batch mixes boards with and without an error or a time. A failed
+    board first failed the whole INSERT (CompileError), and every batch of
+    the first worker dry run with it (2026-12-14); a board with neither
+    first dropped the later rows' errors and times without a word."""
+    csv = tmp_path / "boards.csv"
+    csv.write_text("ats,token,company\ngreenhouse,a,A\ngreenhouse,b,B\ngreenhouse,c,C\n")
+    now = datetime.datetime.now(tz=datetime.UTC)
+    rows = {
+        "a": {"status": "failed", "error": "robots.txt", "boards_s": None},
+        "b": {"status": "done", "boards_s": 1.5},
+        "c": {"status": "done", "boards_s": None},
+    }
+    async with get_engine().begin() as conn:
+        await schedules.sync_catalog(conn, csv)
+        ids = dict((await conn.execute(text("SELECT token, id FROM scraper_schedules"))).all())
+        logged = await tasks.bulk_log_tasks(conn, [
+            {"schedule_id": ids[token], "started_at": now, "finished_at": now, **rows[token]}
+            for token in order
+        ])
+        stored = {
+            row.token: (row.status, row.error, row.boards_s)
+            for row in await conn.execute(text(
+                "SELECT s.token, t.status, t.error, t.boards_s FROM scraper_tasks t"
+                " JOIN scraper_schedules s ON s.id = t.schedule_id"
+            ))
+        }
+    assert logged == 3
+    assert stored == {
+        "a": ("failed", "robots.txt", None),
+        "b": ("done", None, 1.5),
+        "c": ("done", None, None),
+    }
 
 
 def _job(title: str, number: int):
@@ -154,46 +206,104 @@ def test_a_board_robots_txt_forbids_yields_nothing(monkeypatch):
 
 
 async def _seed_cycle_lease(conn):
-    """Ensure the cycle lease row exists (the migration seeds it).
+    """Free the one cycle lease row (the migration seeds it).
 
-    Called inside a ``begin()`` context manager, so no explicit commit.
+    Called inside a ``begin()`` context manager, so no explicit commit. The
+    seeded row outlives each test (conftest empties only the tables the
+    migrations left empty), so a test that took the lease left it held. This
+    once added a free row beside it instead: `take_lease` took every free row
+    and `release_lease` freed one, so the lease stayed held after each cycle.
     """
     await conn.execute(
         text(
+            "UPDATE scraper_cycle_leases"
+            " SET holder = NULL, expires_at = '1970-01-01 00:00:00+00'"
+        )
+    )
+    await conn.execute(
+        text(
             "INSERT INTO scraper_cycle_leases (holder, expires_at)"
-            " VALUES (NULL, '1970-01-01 00:00:00+00')"
-            " ON CONFLICT DO NOTHING"
+            " SELECT NULL, '1970-01-01 00:00:00+00'"
+            " WHERE NOT EXISTS (SELECT 1 FROM scraper_cycle_leases)"
         )
     )
 
 
-async def test_a_dry_run_writes_nothing(database, boards_csv, monkeypatch):
-    async def skip_descriptions(conn, summary, robots=None):
-        pass
-    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
-    monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
+async def test_a_dry_run_reads_every_board_and_writes_nothing(
+    database, boards_csv, monkeypatch
+):
+    """A dry run reads as a cycle reads and counts what it would write, but
+    adds no board, takes no lease and rolls every batch back (KAN-1066). It
+    once stopped before reading anything, after writing new boards and the
+    lease: a PR's dry run would have put the PR's boards in production."""
+    from workit_scraper.board_read import BoardRead, ReadStatus
 
-    # Pre-seed catalog so sync_catalog_diff has rows.
+    monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
     async with get_engine().begin() as conn:
         await _seed_cycle_lease(conn)
         await schedules.sync_catalog(conn, boards_csv)
+    boards_csv.write_text(
+        "ats,token,company\ngreenhouse,acme,Acme\ngreenhouse,newco,Newco\n",
+        encoding="utf-8",
+    )
+    job = _job("Software Engineering Intern", 1)
+    read = []
 
-    engine = get_engine()
-    summary = await worker.run_cycle(engine, dry_run=True)
-    assert summary["synced"] == 0  # no new rows since catalog already synced
+    def listing(board, robots=None):
+        read.append(board.token)
+        return BoardRead(ReadStatus.OK, jobs=[job]), [job], 1.0
+
+    monkeypatch.setattr(worker, "read_board_listing", listing)
+    from app.scraper import rows
+
+    monkeypatch.setattr(rows, "read_site", lambda *args: pytest.fail("read a site"))
+
+    summary = await worker.run_cycle(get_engine(), dry_run=True)
+
+    assert read == ["acme"]
+    assert summary["synced"] == 1  # newco, which it would add
     assert summary["due_count"] == 1
-
-    # Nothing was written (dry run released the lease).
+    assert summary["boards_ok"] == 1
+    assert summary["jobs_changed"] == 1
+    assert summary["descriptions_due"] == 0
+    assert "touched_ids" not in summary  # no vectors
     async with get_engine().connect() as conn:
-        tasks_count = await conn.scalar(text("SELECT count(*) FROM scraper_tasks"))
-    assert tasks_count == 0
+        written = await conn.execute(text("""
+            SELECT (SELECT count(*) FROM job_postings),
+                   (SELECT count(*) FROM job_sources),
+                   (SELECT count(*) FROM scraper_tasks),
+                   (SELECT count(*) FROM scraper_schedules),
+                   (SELECT count(last_read_at) FROM scraper_schedules),
+                   (SELECT count(*) FROM scraper_cycle_leases WHERE holder IS NOT NULL)
+        """))
+    assert tuple(written.one()) == (0, 0, 0, 1, 0, 0)
+
+
+async def test_a_dry_run_stops_while_a_cycle_holds_the_lease(
+    database, boards_csv, monkeypatch
+):
+    monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, boards_csv)
+        assert await schedules.take_lease(conn, "worker-other") is not None
+    monkeypatch.setattr(
+        worker, "read_board_listing", lambda *args: pytest.fail("read a board")
+    )
+
+    summary = await worker.run_cycle(get_engine(), dry_run=True)
+
+    assert summary["lease_held"] is True
+    async with get_engine().connect() as conn:
+        holder = await conn.scalar(text("SELECT holder FROM scraper_cycle_leases"))
+    assert holder == "worker-other"
 
 
 async def test_boards_are_read_and_published(database, boards_csv, monkeypatch):
     """One board is read, published and its schedule advanced."""
     from workit_scraper.board_read import BoardRead, ReadStatus
 
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
@@ -228,7 +338,7 @@ async def test_unchanged_board_skips_import_but_advances_reads(database, boards_
     advance_reads still runs (D2: two-read closure rule preserved)."""
     from workit_scraper.board_read import BoardRead, ReadStatus
 
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
@@ -293,7 +403,7 @@ async def test_parallel_workers_read_all_boards(database, tmp_path, monkeypatch)
         encoding="utf-8",
     )
 
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
 
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
@@ -323,9 +433,308 @@ async def test_parallel_workers_read_all_boards(database, tmp_path, monkeypatch)
     assert done == 4
 
 
+def test_each_hiring_system_is_its_own_lane_least_recently_read_first():
+    """KAN-1066: boards go into one lane per hiring system, the one read
+    longest ago first and a board never read before all others."""
+    day = datetime.datetime(2026, 12, 1, tzinfo=datetime.UTC)
+
+    def row(ats, token, days_ago):
+        read = None if days_ago is None else day - datetime.timedelta(days=days_ago)
+        return SimpleNamespace(ats=ats, token=token, last_read_at=read)
+
+    lanes = worker._lanes([
+        row("workday", "a.wd1/x", 1),
+        row("greenhouse", "g", 3),
+        row("workday", "b.wd5/y", None),
+        row("workday", "c.wd3/z", 5),
+    ])
+    assert list(lanes) == ["workday", "greenhouse"]
+    assert [r.token for r in lanes["workday"]] == ["b.wd5/y", "c.wd3/z", "a.wd1/x"]
+
+
+def _lane_boards(tmp_path):
+    csv = tmp_path / "boards.csv"
+    csv.write_text(
+        "ats,token,company\n"
+        "workday,acme.wd5/careers,Acme\n"
+        "workday,globex.wd1/jobs,Globex\n"
+        "greenhouse,a,A\n"
+        "greenhouse,b,B\n"
+        "greenhouse,c,C\n",
+        encoding="utf-8",
+    )
+    return csv
+
+
+async def test_a_slow_lane_keeps_no_reader_from_another(database, tmp_path, monkeypatch):
+    """KAN-1066: Workday's slow reads hold up only Workday's lane. With one
+    reader shared by both, Greenhouse's boards waited behind each one."""
+    from workit_scraper.board_read import BoardRead, ReadStatus
+
+    csv = _lane_boards(tmp_path)
+
+    async def skip_descriptions(conn, summary, **kwargs):
+        pass
+
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(schedules, "BOARDS_CSV", csv)
+    done: list[str] = []
+
+    def fake_read(board, robots=None):
+        if board.ats == "workday":
+            time.sleep(0.4)
+        done.append(board.ats)
+        return BoardRead(ReadStatus.OK, jobs=[]), [], 0.1
+
+    monkeypatch.setattr(worker, "read_board_listing", fake_read)
+
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, csv)
+
+    summary = await worker.run_cycle(get_engine(), workers=1)
+
+    assert summary["boards_ok"] == 5
+    assert done[:3] == ["greenhouse"] * 3
+
+
+async def test_a_lane_out_of_time_leaves_its_boards_due(database, tmp_path, monkeypatch):
+    """KAN-1066: a lane past its budget (`Provider.budget_s`) starts no board.
+    Each one left keeps its schedule as it was, so it is due next cycle, and
+    the other lanes read on."""
+    import dataclasses
+
+    from workit_scraper.board_read import BoardRead, ReadStatus
+
+    csv = _lane_boards(tmp_path)
+
+    async def skip_descriptions(conn, summary, **kwargs):
+        pass
+
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(schedules, "BOARDS_CSV", csv)
+    providers = dict(worker.PROVIDERS)
+    providers["workday"] = dataclasses.replace(providers["workday"], budget_s=-1)
+    monkeypatch.setattr(worker, "PROVIDERS", providers)
+    read: list[str] = []
+
+    def fake_read(board, robots=None):
+        read.append(board.ats)
+        return BoardRead(ReadStatus.OK, jobs=[]), [], 0.1
+
+    monkeypatch.setattr(worker, "read_board_listing", fake_read)
+
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, csv)
+
+    summary = await worker.run_cycle(get_engine(), workers=4)
+
+    assert read == ["greenhouse"] * 3
+    assert summary["boards_ok"] == 3
+    assert summary["boards_failed"] == 0
+    assert summary["boards_deferred"] == {"workday": 2}
+    async with get_engine().connect() as conn:
+        workday = (await conn.execute(text(
+            "SELECT last_read_at, consecutive_failures FROM scraper_schedules"
+            " WHERE ats = 'workday'"
+        ))).all()
+        logged = await conn.scalar(text(
+            "SELECT count(*) FROM scraper_tasks t JOIN scraper_schedules s"
+            " ON s.id = t.schedule_id WHERE s.ats = 'workday'"
+        ))
+    assert workday == [(None, 0), (None, 0)]
+    assert logged == 0
+
+
+class _OpenRobots:
+    """A `Robots` that allows and paces nothing, so a read reaches no network."""
+
+    def allows(self, url):
+        return True
+
+    def pace(self, url):
+        pass
+
+
+async def test_a_read_past_its_time_stops_and_leaves_the_board_due(
+    database, tmp_path, monkeypatch
+):
+    """A board read in progress stops at its next page once READS_SECONDS
+    has passed, is read no second time, and is left for the next cycle with
+    its schedule as it was. Three Workday boards slowed by 429s read for 46
+    minutes past the lane's budget, and were read twice (2026-12-14)."""
+    import dataclasses
+
+    from workit_scraper import providers
+
+    csv = _lane_boards(tmp_path)
+
+    async def skip_descriptions(conn, summary, **kwargs):
+        pass
+
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(schedules, "BOARDS_CSV", csv)
+    monkeypatch.setattr(worker, "Robots", _OpenRobots)
+    monkeypatch.setattr(worker, "READS_SECONDS", 0.3)
+    started: list[str] = []
+    pages: list[str] = []
+
+    def a_board_too_slow_to_finish(token, company, *, pace):
+        started.append(token)
+        for _ in range(500):  # ten seconds, were it read whole
+            pace(f"https://{token.split('/')[0]}.myworkdayjobs.com/")
+            pages.append(token)
+            time.sleep(0.02)
+        return []
+
+    monkeypatch.setitem(providers.PROVIDERS, "workday", dataclasses.replace(
+        providers.PROVIDERS["workday"], read=a_board_too_slow_to_finish
+    ))
+    monkeypatch.setitem(providers.PROVIDERS, "greenhouse", dataclasses.replace(
+        providers.PROVIDERS["greenhouse"], read=lambda token, company: []
+    ))
+
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, csv)
+
+    summary = await worker.run_cycle(get_engine(), workers=4)
+
+    assert sorted(started) == ["acme.wd5/careers", "globex.wd1/jobs"]
+    assert len(pages) < 100
+    assert summary["boards_ok"] == 3
+    assert summary["boards_failed"] == 0
+    assert summary["boards_deferred"] == {"workday": 2}
+    async with get_engine().connect() as conn:
+        workday = (await conn.execute(text(
+            "SELECT last_read_at, consecutive_failures FROM scraper_schedules"
+            " WHERE ats = 'workday'"
+        ))).all()
+        logged = await conn.scalar(text(
+            "SELECT count(*) FROM scraper_tasks t JOIN scraper_schedules s"
+            " ON s.id = t.schedule_id WHERE s.ats = 'workday'"
+        ))
+    assert workday == [(None, 0), (None, 0)]
+    assert logged == 0
+
+
+async def test_a_board_that_fails_after_its_lane_ran_out_is_not_read_again(
+    database, tmp_path, monkeypatch
+):
+    """A retry is a new start, so a lane out of time retries no board: it
+    counts as failed with its first read's reason."""
+    import dataclasses
+
+    from workit_scraper.board_read import BoardRead, ReadStatus
+
+    csv = _lane_boards(tmp_path)
+
+    async def skip_descriptions(conn, summary, **kwargs):
+        pass
+
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(schedules, "BOARDS_CSV", csv)
+    providers = dict(worker.PROVIDERS)
+    providers["workday"] = dataclasses.replace(providers["workday"], budget_s=1)
+    monkeypatch.setattr(worker, "PROVIDERS", providers)
+    read: list[str] = []
+
+    def fake_read(board, robots=None):
+        read.append(board.ats)
+        if board.ats == "workday":
+            time.sleep(1.5)
+            return BoardRead(ReadStatus.FAILED, reason="timeout"), [], 1.5
+        return BoardRead(ReadStatus.OK, jobs=[]), [], 0.1
+
+    monkeypatch.setattr(worker, "read_board_listing", fake_read)
+
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, csv)
+
+    summary = await worker.run_cycle(get_engine(), workers=4)
+
+    assert read.count("workday") == 2
+    assert summary["boards_failed"] == 2
+    assert summary["boards_deferred"] == {}
+
+
+def test_no_lane_budget_reaches_past_the_cycles_reads():
+    """READS_SECONDS stops every read in progress, so a lane's budget past it
+    would only start boards that cannot finish."""
+    budgets = {ats: p.budget_s for ats, p in worker.PROVIDERS.items() if p.budget_s}
+    assert budgets
+    assert all(budget < worker.READS_SECONDS for budget in budgets.values()), budgets
+
+
+@pytest.mark.parametrize("fault", ["a batch", "the lease"])
+async def test_a_failed_batch_leaves_the_rest_written_and_a_lost_lease_stops(
+    database, tmp_path, monkeypatch, fault
+):
+    """A batch that fails is rolled back and the writer writes the next. It
+    stopped at any failed batch and counted every later board failed, so one
+    bad batch seven seconds into the first worker dry run (2026-12-14) wrote
+    nothing for the hour. A lost lease still stops it (H2)."""
+    from workit_scraper.board_read import BoardRead, ReadStatus
+
+    from app.scripts.scrape_worker import failure
+
+    csv = tmp_path / "boards.csv"
+    csv.write_text("ats,token,company\ngreenhouse,a,A\ngreenhouse,b,B\ngreenhouse,c,C\n")
+
+    async def skip_descriptions(conn, summary, **kwargs):
+        pass
+
+    monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
+    monkeypatch.setattr(schedules, "BOARDS_CSV", csv)
+    monkeypatch.setattr(worker, "BATCH_BOARDS", 1)
+    monkeypatch.setattr(
+        worker, "read_board_listing",
+        lambda board, robots=None: (BoardRead(ReadStatus.OK, jobs=[]), [], 0.1),
+    )
+    if fault == "a batch":
+        real = worker.advance_reads
+        batches: list = []
+
+        async def fails_first(conn, ids, **kwargs):
+            batches.append(ids)
+            if len(batches) == 1:
+                raise RuntimeError("a bad row")
+            await real(conn, ids, **kwargs)
+
+        monkeypatch.setattr(worker, "advance_reads", fails_first)
+    else:
+        async def lost(conn, lease_id, holder, duration=None):
+            return False
+
+        monkeypatch.setattr(worker, "renew_lease", lost)
+
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, csv)
+
+    summary = await worker.run_cycle(get_engine(), workers=1)
+
+    async with get_engine().connect() as conn:
+        read = await conn.scalar(text(
+            "SELECT count(*) FROM scraper_schedules WHERE last_read_at IS NOT NULL"
+        ))
+        logged = await conn.scalar(text("SELECT count(*) FROM scraper_tasks"))
+    if fault == "a batch":
+        assert (summary["boards_ok"], summary["boards_failed"]) == (2, 1)
+        assert summary["batches_failed"] == 1
+        assert (read, logged) == (2, 2)
+        assert "1 batch of boards could not be written" in failure(summary)
+    else:
+        assert (summary["boards_ok"], summary["boards_failed"]) == (0, 3)
+        assert summary["lease_lost"] is True
+        assert (read, logged) == (0, 0)
+
+
 async def test_lease_prevents_concurrent_cycles(database, boards_csv, monkeypatch):
     """A second cycle cannot take the lease while the first holds it (D5)."""
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
@@ -350,7 +759,7 @@ async def test_lease_lost_mid_batch_rolls_back(database, boards_csv, monkeypatch
     counts as failed, and no task-log or schedule change is committed."""
     from workit_scraper.board_read import BoardRead, ReadStatus
 
-    async def skip_descriptions(conn, summary, robots=None):
+    async def skip_descriptions(conn, summary, **kwargs):
         pass
     monkeypatch.setattr(worker, "fetch_descriptions", skip_descriptions)
     monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
@@ -556,12 +965,17 @@ async def _seed_source(conn, boards_csv):
         ),
         {"url": apply_url},
     )
+    from workit_scraper.providers import Job
+
+    from app.scraper import rows
+
+    posting = rows.posting_json(Job("greenhouse", "acme", "Acme", "1", "SWE Intern", apply_url))
     await conn.execute(
         text(
-            "INSERT INTO job_sources (schedule_id, apply_url, external_id)"
-            " VALUES (:sid, :url, '1')"
+            "INSERT INTO job_sources (schedule_id, apply_url, external_id, posting)"
+            " VALUES (:sid, :url, '1', CAST(:posting AS jsonb))"
         ),
-        {"sid": schedule.id, "url": apply_url},
+        {"sid": schedule.id, "url": apply_url, "posting": json.dumps(posting)},
     )
     await conn.commit()
     return schedule.id, apply_url
@@ -619,6 +1033,7 @@ async def test_description_gives_up_after_max_attempts(database, boards_csv):
                 {
                     "version": providers.PAGE_VERSION,
                     "cap": 100,
+                    "workday_cap": 100,
                     "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS,
                 },
             )
@@ -697,6 +1112,7 @@ async def test_version_bump_retries_despite_max_attempts(database, boards_csv):
                 {
                     "version": providers.PAGE_VERSION,
                     "cap": 100,
+                    "workday_cap": 100,
                     "max_attempts": descriptions.MAX_DESCRIPTION_ATTEMPTS,
                 },
             )
@@ -751,3 +1167,70 @@ async def test_the_catalog_sync_takes_more_boards_than_one_statement_holds(datab
             "SELECT count(*), max(company) FILTER (WHERE token = 'board4199') FROM scraper_schedules"
         ))).one()
     assert (count, renamed) == (4200, "Renamed")
+
+
+# ---------------------------------------------------------------------------
+# The command (app/scripts/scrape_worker.py, KAN-1066)
+# ---------------------------------------------------------------------------
+
+
+def _summary(**counts):
+    base = {
+        "boards_ok": 0, "boards_missing": 0, "boards_failed": 0, "errors": [],
+    }
+    return base | counts
+
+
+def test_a_few_failed_boards_do_not_fail_the_run():
+    from app.scripts.scrape_worker import failure
+
+    assert failure(_summary(boards_ok=95, boards_missing=2, boards_failed=3)) is None
+    assert failure(_summary(lease_held=True)) is None
+
+
+@pytest.mark.parametrize(
+    ("summary", "why"),
+    [
+        (_summary(boards_ok=4, boards_failed=5), "5 of 9 boards failed"),
+        (_summary(boards_ok=90, lease_lost=True), "the cycle lease was lost"),
+        (_summary(boards_ok=90, errors=["pages"]), "pages failed"),
+        (_summary(boards_ok=90, batches_failed=2), "2 batches of boards could not be written"),
+        (_summary(boards_ok=90, page_batches_failed=1), "1 batch of pages could not be written"),
+    ],
+)
+def test_a_cycle_that_could_not_do_its_work_fails_the_run(summary, why):
+    from app.scripts.scrape_worker import failure
+
+    assert why in failure(summary)
+
+
+async def test_the_command_writes_metrics_and_a_report(
+    database, boards_csv, monkeypatch, tmp_path
+):
+    """scrape.yml's company-websites job reads `boards_without_domain` from
+    the newest scheduled run's metrics.json, as it read the scrape's."""
+    from workit_scraper.board_read import BoardRead, ReadStatus
+
+    from app.scripts import scrape_worker
+
+    monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+    job = _job("Software Engineering Intern", 1)
+    monkeypatch.setattr(
+        worker, "read_board_listing",
+        lambda board, robots=None: (BoardRead(ReadStatus.OK, jobs=[job]), [job], 1.0),
+    )
+    metrics, report = tmp_path / "out" / "metrics.json", tmp_path / "report.md"
+
+    code = await scrape_worker.main(metrics=metrics, report_to=report)
+
+    assert code == 0
+    payload = json.loads(metrics.read_text(encoding="utf-8"))
+    assert payload["worker"]["boards_ok"] == 1
+    assert payload["boards_without_domain"] == [
+        {"board": "greenhouse/acme", "company": "Acme", "roles": 1, "tried": False}
+    ]
+    text_ = report.read_text(encoding="utf-8")
+    assert text_.startswith("### Scraper worker cycle\n")
+    assert "| Jobs added or changed | 1 |" in text_

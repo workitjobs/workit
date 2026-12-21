@@ -152,7 +152,10 @@ async def test_application_answers_are_saved_and_read_back(client):
         "earliest_start": "2027-05-24",
         "available_terms": ["summer 2027", "fall 2027"],
         "willing_to_relocate": "no",
+        "address_city": "Springfield",
+        "address_state": "IL",
         "postal_code": "00000",
+        "address_country": "United States",
         "referred_at": [],
         "prior_government_work": "no",
     }

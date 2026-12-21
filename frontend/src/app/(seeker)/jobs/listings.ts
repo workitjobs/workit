@@ -12,11 +12,11 @@ import { getAccessToken, getApplicantSession, getSessionUser } from "@/lib/sessi
 import type { ExperienceLevel, Highlight, JobType, WorkStyle } from "./data";
 import {
   feedQuery,
-  filtersFromPreferences,
+  filtersFromValues,
   NO_FILTERS,
   PAGE_SIZE,
   type FeedFilters,
-  type SavedPreferences,
+  type SavedFilter,
 } from "./filter-query";
 import { JOBS_VIEW_COOKIE, readJobsView, type JobsView } from "./view";
 
@@ -233,18 +233,27 @@ export async function getHomeMatches(
   }
 }
 
-/** The seeker's saved preferences as the feed's filters, or null when they
- *  have saved none or the API can't say: a fresh visit's starting filters
- *  (./(list)/page.tsx). */
-export async function getSavedFilters(): Promise<FeedFilters | null> {
+/** The student's saved filters (KAN-1104), oldest first, or null when the
+ *  API can't say or nobody is signed in. Once per request, so the jobs
+ *  layout's Saved Filters menu and a fresh visit's default (./(list)/page.tsx)
+ *  share one read. */
+export const getSavedFilters = cache(async (): Promise<SavedFilter[] | null> => {
   try {
     const { id, token } = await getApplicantSession();
-    const res = await apiGet(`/applicants/${id}/preferences`, token);
+    const res = await apiGet(`/applicants/${id}/saved-filters`, token);
     if (!res.ok) return null;
-    return filtersFromPreferences((await res.json()) as SavedPreferences);
+    return (await res.json()) as SavedFilter[];
   } catch {
     return null;
   }
+});
+
+/** The default saved filter's picks as the feed's filters, or null when the
+ *  student has none or the API can't say: a fresh visit's starting filters
+ *  (./(list)/page.tsx). */
+export async function getDefaultFilters(): Promise<FeedFilters | null> {
+  const found = (await getSavedFilters())?.find((saved) => saved.is_default);
+  return found ? filtersFromValues(found.filters) : null;
 }
 
 /** How many roles these filters and words keep, every page together: /search's

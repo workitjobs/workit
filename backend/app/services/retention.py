@@ -14,8 +14,16 @@ one's rows.
 The purge logs and returns how many rows it deleted per table, never their
 contents. A table that does not exist yet is skipped, so a rule can be set
 before its table ships (fill_events, KAN-476).
+
+Closed job postings have a purge of their own (purge_closed_postings,
+KAN-1117), after the rules: only a scraped posting closed for longer than
+JOB_POSTING_RETENTION_DAYS (default 60) goes, and only when no student's work
+names it. It deletes in batches, each its own commit with a pause after it,
+so one run never spends Supabase's disk I/O budget at once. A posting names
+no one, so the privacy policy does not quote its period.
 """
 
+import asyncio
 import datetime
 from dataclasses import dataclass
 
@@ -85,6 +93,12 @@ RETENTION: tuple[Rule, ...] = (
     # parser's, the time and counts, no resume text. 90 days shows how often
     # the model fails (KAN-806); the account's delete cascades it sooner.
     Rule("resume_readings", "created_at", 90),
+    # The AI call log (KAN-439): each hour's model calls by feature, model
+    # and account, with their tokens, no prompt or reply. 90 days, as the
+    # reading log; the account's delete cascades its rows sooner.
+    # ai_model_limits has no rule on purpose: one row per model, the latest
+    # limits its provider sent, naming no account.
+    Rule("ai_calls", "hour", 90),
     # apply_reports (KAN-837, WorkIt Auto Apply's Send report) has no rule on
     # purpose: the privacy policy says a report is kept until its problem is
     # fixed, and the team then deletes it (DELETE /admin/apply-reports/{id}).
@@ -112,9 +126,10 @@ def _cutoff(rule: Rule, now: datetime.datetime) -> datetime.datetime | datetime.
 async def purge(
     db: AsyncSession, *, now: datetime.datetime | None = None, dry_run: bool = False
 ) -> dict[str, int | None]:
-    """Delete every row past its period and flush; the caller commits. Returns the count per
-    table (None for a table that does not exist). A dry run counts the rows
-    it would delete and deletes nothing."""
+    """Delete every row past its period and flush; the caller commits, except
+    that purge_closed_postings commits each of its batches. Returns the count
+    per table (None for a table that does not exist). A dry run counts the
+    rows it would delete and deletes nothing."""
     now = now or datetime.datetime.now(datetime.UTC)
     counts: dict[str, int | None] = {}
     for rule in RETENTION:
@@ -132,4 +147,85 @@ async def purge(
             sql = f"DELETE FROM {rule.table} WHERE {_condition(rule)}"
             counts[rule.table] = (await db.execute(text(sql), params)).rowcount
     await db.flush()
+    counts["job_postings"] = await purge_closed_postings(db, now=now, dry_run=dry_run)
     return counts
+
+
+# Every foreign key to job_postings, by what a delete does to its rows. A
+# posting a KEEPS row names is never deleted: those rows are a student's
+# work (an application, saved or sent, with its answers and events; a
+# tailored resume, which RESTRICT would refuse anyway; a sent resume; a
+# tailored bullet). The GOES rows describe the posting itself and cascade
+# with it. tests/test_retention.py fails when a new foreign key is in neither.
+KEEPS: tuple[tuple[str, str], ...] = (
+    ("job_applications", "job_id"),
+    ("built_resumes", "job_posting_id"),
+    ("sent_resumes", "job_posting_id"),
+    ("bank_bullet_variants", "job_posting_id"),
+)
+GOES: tuple[str, ...] = ("job_locations", "job_role_tags", "posting_teams")
+
+# Postings a batch deletes, each with its cascades and index entries (the
+# embedding's HNSW, the search's GIN): one statement, one commit.
+POSTING_BATCH = 500
+# The pause after each batch, so the deletes spread out instead of spending
+# Supabase's disk I/O budget in one burst (the project ran out of it once).
+POSTING_PAUSE_S = 2.0
+# The most one run deletes; the next day's run takes the rest.
+POSTING_MAX_PER_RUN = 20_000
+
+
+def _stale_posting() -> str:
+    """The SQL condition for a deletable posting, on alias jp: scraped (no
+    company, no recruiter, not added by a student), closed before :cutoff and
+    untouched since, and named by no KEEPS row."""
+    unreferenced = "".join(
+        f" AND NOT EXISTS (SELECT 1 FROM {table} r WHERE r.{column} = jp.id)" for table, column in KEEPS
+    )
+    return (
+        "jp.status = 'closed' AND jp.closes_at < :cutoff AND jp.updated_at < :cutoff"
+        " AND jp.company_id IS NULL AND jp.posted_by_recruiter_id IS NULL"
+        " AND jp.added_by_student = FALSE" + unreferenced
+    )
+
+
+async def purge_closed_postings(
+    db: AsyncSession,
+    *,
+    now: datetime.datetime,
+    dry_run: bool = False,
+    days: int | None = None,
+    batch: int = POSTING_BATCH,
+    pause_s: float = POSTING_PAUSE_S,
+    max_rows: int = POSTING_MAX_PER_RUN,
+) -> int:
+    """Delete scraped postings closed for more than *days* (default
+    JOB_POSTING_RETENTION_DAYS) that no student's work names, in batches of
+    *batch*, committing each and pausing *pause_s* after it, at most
+    *max_rows* a run. Returns how many it deleted; a dry run counts how many
+    it would delete (all of them, past *max_rows* too) and deletes nothing.
+
+    It commits, unlike the rules: the rows the rules deleted go with the
+    first batch. A posting still listed or reopened is never closed long
+    enough to qualify, so the purge never deletes an open posting."""
+    days = get_settings().job_posting_retention_days if days is None else days
+    params = {"cutoff": now - datetime.timedelta(days=days)}
+    if dry_run:
+        return await db.scalar(text(f"SELECT count(*) FROM job_postings jp WHERE {_stale_posting()}"), params)
+    # SKIP LOCKED: a posting the import or a student holds right now waits for
+    # the next run instead of stalling this one.
+    delete = text(
+        "DELETE FROM job_postings WHERE id IN ("
+        f" SELECT jp.id FROM job_postings jp WHERE {_stale_posting()}"
+        " ORDER BY jp.closes_at LIMIT :batch FOR UPDATE SKIP LOCKED)"
+    )
+    deleted = 0
+    while deleted < max_rows:
+        size = min(batch, max_rows - deleted)
+        count = (await db.execute(delete, {**params, "batch": size})).rowcount
+        await db.commit()
+        deleted += count
+        if count < size or deleted >= max_rows:
+            break
+        await asyncio.sleep(pause_s)
+    return deleted

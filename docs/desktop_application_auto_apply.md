@@ -452,7 +452,8 @@ middle of a form to pass a check is evasion and out of scope.
 Plain Workers' tradeoffs: most input is synthetic (`isTrusted: false`)
 except the debugger's typing and choice clicks; pop-ups and file pickers
 need workarounds; `captureVisibleTab` allows about two captures a second
-(the smooth tile needs macOS Screen Recording and a Swift helper today);
+(the smooth tile is the debugger's screencast, or on the Mac Screen
+Recording and a Swift helper);
 request control is weaker; `PortPage` copies Playwright by hand; and
 Chrome's MV3 rules can change. A plain Worker removes one signal, the
 automation channel. A site can still read synthetic input, timing, the IP
@@ -830,18 +831,22 @@ its own instructions or a hostile schema.
   | Kind | Apply today | What the app sends |
   |---|---|---|
   | `essays.plan` | `essays._ask_plan` | the questions with their matched types, the posting, sources, form answers, typical answers, redo context |
-  | `essays.write` | `essays.answer` | the questions, the plans, short questions, the posting, sources, form answers, redraft and redo context |
+  | `essays.write` | `essays.answer` | the questions, the plans, short questions, the posting, sources, form answers and redo context (`redraft` only from app copies older than KAN-774: a giveaway now goes to the editor's pass) |
   | `writing.check` | `writing._check` | drafts, sources |
   | `writing.edit` | `writing._pass` | drafts, sources, flagged problems, the questions, their lengths |
   | `probe.typical` | `probe.typical` | the questions, the posting and its text, Company material |
   | `recording.brief` | `recording.brief` | a video link question, the prompts its posting lists, sources, the posting |
-  | `presubmit.review` | `presubmit` | the filled form's answers read back, sources, the posting |
-  | `presubmit.fix` | `presubmit` | the review's problems, the answers it read, sources, the posting |
+  | `presubmit.review` | `presubmit` (version 2 since KAN-774: no `fixes` asked) | the filled form's answers read back, sources, the posting |
+  | `presubmit.fix` | none since KAN-774 | the review's problems, the answers it read, sources, the posting (kept on the server for older app copies) |
   | `presubmit.replan` | `presubmit` | the flagged fields, the posting |
   | `story_map.tag` | `story_map` | the Story bank (the server knows the Question types) |
-  | `brief.team` | `brief.name_team` | the posting's title and text |
   | `own_application.find` | `own_application` | the page's text and address |
   | `claude_fill.sent` | `claude_fill` | the page's text after a send |
+
+  `brief.team`, which named the team a posting is for, went in KAN-774
+  (2026-12-15): the app does no research, so it never read the team's
+  name, and the brief pipeline is to be redesigned. A brief is now the
+  company's section alone.
 
   `applicant.as_applicant` (the name and the pronouns note on every
   call) becomes a `pronouns` field the server reads. The prompts say
@@ -1453,7 +1458,7 @@ runs; minified code is allowed.
 | `vendor/engine.js` written into the extension's folder, injected as a file | Apply sends the engine's text over native messaging once per connection (`cdp.keep`, checked by its sha256; Apply splits any message over 512 KiB); the extension holds it in memory and runs it through the debugger (`cdp.load`). No engine file on disk |
 | `userScripts.execute` for Apply's page code that has no fixed copy (`ops/core.js`) | `cdp.eval` through the debugger, with `Runtime` never turned on |
 | The guard scripts, `fixed.js`, `injected.js` and `page/relay.js` as `vendor/` files Apply writes, registered as content scripts | The same files packaged in the extension at its build, each checked against Apply's sha256. Chrome puts a registered content script in every tab and frame itself, pop-ups included; the debugger can't (measured) |
-| Tiles through `captureVisibleTab`, about 2 a second; Swift for smooth tiles | `Page.startScreencast` (not built yet) |
+| Tiles through `captureVisibleTab`, about 2 a second; Swift for smooth tiles | `Page.startScreencast` (built 2026-12-06, `ops/screencast.js`: up to 20 a second, with `captureVisibleTab` as its fallback; the Mac keeps the Swift helper for now) |
 | Packaged ops (tabs, clicks, typing) | Unchanged |
 
 A guard change then needs a store release before the app that expects
@@ -1529,8 +1534,8 @@ records a new version (`apply-agent/CLAUDE.md`).
 
 Left: `apply-agent/docs/plain-workers/worker-extension-todo.md` lists it,
 item by item: the first store upload and its ID, the seed from the store,
-releases and updates, item 3 in branded Chrome, a multi-step form on a
-plain Worker, and the tile's screencast.
+releases and updates, item 3 in branded Chrome, and a multi-step form on a
+plain Worker. The tile's screencast is built.
 
 **If the spike passes:** list "WorkIt Auto Apply Worker", unlisted, from
 WorkIt's existing developer account: a privacy policy link, one stated
@@ -2119,8 +2124,9 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
       the `job_id` the queue gave the run's Posting (only a queued job
       has the application the `job_id` must name), else its `company`;
       the app no longer decides itself which draft is about the company.
-      The pre-submit review's fix sends a delete, Regenerate a flagged
-      draft, Ask Claude's saved offer the student's own answer.
+      A Pre-submit review problem that names a draft sends a delete,
+      Regenerate a flagged draft, Ask Claude's saved offer the student's
+      own answer.
     - **Where the student sees and edits the bank** (decided
       2026-11-24): both on WorkIt's website and in WorkIt Auto Apply's
       window, with one design. The website comes first, as Application

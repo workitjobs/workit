@@ -134,6 +134,7 @@ function connect() {
     console.warn("Apply worker: port closed", chrome.runtime.lastError?.message);
     port = null;
     welcomed = false;
+    ops["tile.stop"](); // no app, no tile: its loop ends, and the screencast and its debugger hold with it
     setTimeout(connect, RECONNECT_MS);
   });
   hello();

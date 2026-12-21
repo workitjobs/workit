@@ -680,7 +680,7 @@ async def read_with_model(
     ]
     return await llm.complete_json(
         prompt, ModelReading, identity=identity, wait=MODEL_TRY_SECONDS + extra_seconds(raw_text),
-        answered=answered,
+        answered=answered, feature="parsing",
     )
 
 

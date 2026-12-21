@@ -43,7 +43,20 @@ reads: it does not click, type or submit.
   the Pre-submit review call (`presubmit.SYSTEM`: contradictions, wrong
   answers); its findings join the flags. Its `<profile>` block holds
   the facts as the plan read them, the Tracker's past applications too
-  (`docs/fill-engine.md`, KAN-753). The review reads no `policies.yaml`,
+  (`docs/fill-engine.md`, KAN-753). **It reads only what the form's answers
+  came from** (KAN-774): the Story bank, Stock answers, Company material
+  and the posting's description only when the form has an essay; else
+  the profile (`essays.profile_sources`), which every one-off draft on
+  the form came from, and the posting's company, role and pay
+  (`description.head`). A form that takes an earlier form's model draft
+  from the Answer bank also gets the Story bank and Stock answers: that
+  draft may quote them, and a false flag would take a true answer out of
+  the bank (`drop_flagged`). A
+  typed field holding a contact detail, a link or a job's description
+  (Workday's Role Description) copied from the profile as it is
+  (`presubmit.copied`) is not sent: the read-back checks it. A field
+  with options always is, since a rule picked it. With no row left, there
+  is no review call. The review reads no `policies.yaml`,
   so a problem it finds with a pay answer the `compensation` policy gave
   (its `expectation`, the Posting's range, or `fallback_hourly` when the
   Posting names no pay) is dropped (`presubmit.backed_by_policies`):
@@ -57,39 +70,22 @@ reads: it does not click, type or submit.
   the Tracker row and the Record (`SENT_ANYWAY`). Nothing else gives way:
   a missing required answer, an application already sent, a press
   already made and a session hold (apply.keepalive) still refuse it.
-- A review finding can name the right answer when the sources give it
-  (`presubmit.Found.fixes`: an internship start in a school's From).
-  For a finding it gives no answer for, Apply asks for one itself
-  (`presubmit.fix`, WorkIt's `presubmit.fix` kind): the same rows and
-  sources, and for each problem the answer to enter, or "yours" when only
-  the applicant knows the fact. Apply fills that answer in place of the
-  wrong one (`_Planned.fix`). It then fills the form again, in a fresh
-  page, reads it back and reviews it again, all before the window shows
-  the form as ready. It does this up to twice (`worker.SELF_FIXES`); what
-  is still wrong then reaches Needs you. Each fix is listed in the
-  window's "fixed" and in the Record's verification. A fix replaces
-  Claude's guesses (its drafts, and its drafts the Answer bank gave back).
-  It replaces an answer from the profile only when it narrows it
-  (`worker._narrows`: Abridge's "New York" for the city, state and country
-  its state question was given), so it states no new fact, with two more
-  exceptions: a legal or eligibility choice (`verify.LEGAL`), and, on the
-  first review, a choice whose review reason rests on the profile ("the
-  profile says ...", or that it contradicts another of the form's answers,
-  which come from the profile; a reason that quotes the question and its repeat
-  under a section, as Oracle's "Application Questions:" shows it, counts
-  for both, `worker._flagged`). The second is a trial: kept only if the next review
-  passes it, else the plan's answer is filled again (`_Planned.unfix`) and
-  the problem holds the form (Pylon's relocate, CesiumAstro's GPA,
-  2026-11-26). A fix to a group of boxes ticks the boxes it names whole,
-  and is no fix if it names anything else (`worker._ticks`). It never
-  replaces Lisul's own answer, an essay, a file or a
-  secret. A question's repeat in another section (Oracle's
-  "Application Questions: <question>", `worker._repeats`) takes the fix
-  its question took, and is undone with it. A
-  Claude draft that a fix replaces leaves the Answer bank. On Workday, the
-  next fill goes Back to the step that holds the fixed answer
-  (`WorkdayFiller._back_to_changed`). A read-back replan also refills
-  this way. Once there, it reloads the page before it fills the step.
+- **The review runs once a form, and what it finds is the student's**
+  (KAN-774, 2026-12-15). Each problem holds the form as "Pre-submit
+  review: <problem>", and the student fixes it on the held page. Apply
+  fills none of the fixes the review's answer gives and asks no fix call.
+  Until then Apply filled the review's fix, asked `presubmit.fix` for a
+  problem with none, filled the form again and reviewed it again, up to
+  twice: three reviews and two fix calls a form, each with the whole
+  Story bank, against the student's daily Usage cap. A model draft that a
+  problem names (its label on one line), this form's or an earlier
+  form's, leaves the Answer bank (`_Planned.drop_flagged`): the student's
+  fix on the page never reaches the bank, so the draft would fill the
+  next form that asks its question. The student's own answer stays. The
+  server keeps its `presubmit.fix` kind only for older app copies.
+- A read-back replan fills the form again. On Workday, that fill goes
+  Back to the step that holds the changed answer
+  (`WorkdayFiller._back_to_changed`). Once there, it reloads the page before it fills the step.
   Back draws a step from what the page kept of it, not from Workday's
   server, and NVIDIA's My Experience, filled again that way, answered
   Save and Continue with Workday's error page (2026-11-10, KAN-758). A
@@ -138,6 +134,12 @@ reads: it does not click, type or submit.
   hold a new run of the same Application: `verify.check(dismissed=...)`
   keeps it in `verification.json` with `dismissed: true`. When every flag
   of a live run's Hold is dismissed, the Hold shows Approve.
+  Approve and submit reads no field again (`Rehearsed.holding`), so a
+  legal flag's hold on Submit stays after the student's fix on the page.
+  The fix lifts it only with the flag's Dismiss, Send anyway, or a Fill
+  again (`reviewed_before` drops a problem whose answer the student typed
+  over). `HELD_FIRST` names the way that always works: check the answer,
+  then dismiss the note.
 - The Record keeps `verification.json` and a Verification section in its
   README.
 
@@ -369,6 +371,11 @@ the adversarial review (KAN-666).
   essays that `_settle` put over the plan's answers). It once gave the
   fill the new plan's answers alone: a fill that put those steps again
   left them blank, and its Readback cost a replan and a fill again.
+- Fill again's answers from the form's memory (`FormMemory`: its essays
+  and drafts, and what the student typed) settle with what the helper
+  writes, so a step waits on them too (`_Planned.writes`). Without the
+  wait, a step that showed only a remembered answer would leave without
+  it, beside an essay still being written.
 - However the fill ends, `apply_to` drops the helper in a `finally`. The
   essays it had already written are kept for the next attempt
   (`unsettled`, with `written`), as a crashed fill's always were. A
@@ -493,8 +500,11 @@ writes that one answer again.
 - **What stays off the form.** An answer over the form's cap
   (`gates.over_cap`), or with a name or number no source holds
   (`regenerate.INVENTED`), is not put on the form. The old answer stays and
-  the note says why. Other gate and verifier flags (`verify.essay`), and
-  the truth check's claims (`Essay.claims`), go on the note beside the field.
+  the note says why. Other gate and verifier flags (`verify.essay`), the
+  truth check's claims (`Essay.claims`), and the words that give away how
+  it was written (`Essay.giveaways`, which hold a fresh fill), go on the
+  note beside the field. Until 2026-12-21 Regenerate never read the
+  giveaway words, so such an answer went on the form with no note.
 - **After.** Plain code sets the field with the page's own input events and
   reads it back (`regenerate.done`). The field is editable again. The
   Record is saved again: `answers.json`, `essays.md` and a history line
@@ -1011,6 +1021,49 @@ uv run apply fill-again <application id>  # the form on that tile
   can fill it again too: the student window's Try again (KAN-873).
 - `_Kept.hold` takes it at its next turn (`Board.fill_again_asked`) and returns AGAIN, as the page's button
   does. The form fills anew under the same guards. It never submits.
+- **Fill again types the form's answers as they were; no model writes or reviews them again** (KAN-774,
+  2026-12-16). The rehearsal keeps one `worker.FormMemory` for each form: a Python object in Apply's own
+  process, never in Chrome and never on disk, for as long as the form's thread runs. Each fill of the form gets
+  it: Fill again, and the fill after its Chrome closed mid-fill, in whichever Worker fills it. It holds one
+  answer for each question key (the field's name and its label on one line), exactly as it goes on the form,
+  and the last Pre-submit review's problems. A large form's memory is about 16 KB (four 350-word essays).
+  - **What the AI wrote** goes in as it is written: each essay and AI draft, and Regenerate's new answer.
+    After the fill's last read-back (`_Planned.remember_shown`), an answer the page took in other words (a
+    replan's) is kept in those words. One the page did not take stays as it was: the read-back flags it, and
+    the student's fix on the page is what the next fill types. Apply never presses Fill again by itself.
+  - **What the student put on the form** goes in too, and wins over the AI's: what they typed on a held or
+    paused form. The rehearsal reads the form as it hands it over (`as_handed`, with
+    `sent_capture.Capture.read`), and again as the student presses Resume or Fill again: a field whose value
+    changed between the two is theirs, and each later fill of the form keeps it (`_Planned.keep`), the fill
+    right after a Resume too, for every Filler. A value `_Planned.keep` takes from a Filler's own read of a
+    paused step (`resumed`) is not kept past that fill: with no read of the step at the pause, it can be one
+    the job site put there itself. A reopened form's own answers come with each of its fills (`draft`). A
+    field whose value at the hand-over is unknown is never theirs (a step the fill never reached, a fill that
+    failed before it was held): the site may show what it kept itself, and a wrong value would come back on
+    each Fill again. Nor is the AI's own answer that Regenerate put on the page after the hand-over: what
+    Apply or Claude changed on the page is never the student's (KAN-693). A field they cleared is theirs, as
+    a blank, so no fill types it back, but only in the page's document Apply handed over (its
+    `performance.timeOrigin`, read at the hand-over and again), and only while the form still shows another
+    answer it showed then. A page the student reloaded, or the site loaded anew, reads blank where it kept
+    nothing, though it may keep a field (a default, the email from the account); a page the site reset in
+    place reads blank everywhere. Blanks kept from either would leave the form empty on every Fill again. A
+    field cleared on an earlier step of a form whose Next loads a new document is filled again. Never a file,
+    which each fill gives again, nor an attestation, which stays theirs to tick. A multi-select is kept as the
+    list of its picks (`_picks`): the page reads it as one string with "; " between picks, which no Filler
+    can pick, and an untouched one compared as that string with the read-back's list looked changed.
+  - **Only an answer whose field asks the same question now is taken.** The profile's and the Answer bank's
+    answers are not kept: code plans them again, so a fix there, or a changed bank answer, reaches the new
+    fill, unless the student typed over one. A flag never has an answer written again: a flagged answer is
+    typed as it was and flagged again.
+  - **No review on Fill again** while no model wrote for the form since its last review
+    (`_Planned.reviewed_before`): the last review's problems show again, but for one with an answer the
+    student typed over. Each model write makes the memory's last review stale (`FormMemory.problems = None`):
+    an answer to a question the form did not ask before, a replan's wording, and Regenerate's new answer. So
+    the next fill reviews it, even when the fill that wrote it was never reviewed (its review hit the Usage
+    cap, or its read-back failed). A flag shown again is never one for an answer no review read. So Fill again makes no
+    essay, draft or review call, which before cost a form's essays and its review again against the
+    student's daily Usage cap. A form that failed before it was held takes its essays from `apply.unsent`
+    (on disk) as before.
 - A port with several held forms is refused, and the error lists their Application IDs. `into.fill_again`
   never guesses. The command then waits for the new fill to stop and prints how it stopped.
 - Tests: `tests/test_into.py` (in CI), `tests/test_rehearse.py -k "fill_again or try_again"` (Chromium).

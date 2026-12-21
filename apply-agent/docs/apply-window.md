@@ -266,7 +266,19 @@ docstring first.
   isn't kept goes back to what was. Add a setting there as a `Row` of a
   `Section`, and its value to `settings_state`. Its Job-site accounts
   section moved to Auto Apply's Job-Site Accounts tab on 2026-12-09
-  (`docs/sign-in.md`).
+  (`docs/sign-in.md`). **One row's value is on WorkIt, not in
+  `app.json`:** Write optional cover letters (KAN-1075), the website's
+  Settings' Optional Cover Letters, so the two show one choice. It has
+  calls of its own, `Bridge.cover_letters` and `set_cover_letters` (the
+  profile's GET and PATCH), never `settings_state`, which every page reads
+  for the rail's Mode: a slow or down WorkIt would hold back or break it.
+  The row reads as Settings opens, shows WorkIt's reason when it can't, and
+  takes back a change WorkIt refused. **Its box is off while a save runs,
+  and the row shows the value WorkIt's reply names**: pywebview runs each
+  bridge call on a thread of its own, so two quick clicks sent two saves at
+  once, and WorkIt could keep the first while the row showed the second (the
+  review of KAN-1075). A Start sends it to the Fill engine
+  as `cover_letter` (`docs/workit.md`).
 - **One bar** (`apply/title_bar.py`, 2026-11-29). On a Mac the window has
   no title bar of its own: the page fills it, and the close, minimize and
   zoom buttons sit on the header's line. macOS's bar over the header said
@@ -1496,10 +1508,7 @@ for a student, not from `dashboard_page.py`.
   (`@xl/filled`); narrower, every answer runs under its question. `listed` never
   holds a secret (`records.SECRET`: a job-site password Apply made) or
   a file's path, only its name, and it reaches the page only through
-  `/state`. When the Pre-submit review changed answers after checking
-  (the tile's `fixed`, from `_Planned.fix`), the card says "We changed
-  N answers after checking" with each "question: old → new"
-  (`changes`).
+  `/state`.
 - **The Check card** (`toCheck`) lists every flag verifying says needs
   the student, each with its question, in WorkIt's words (`flagged`).
   With no flags it lists each part of the form's reason in the same
@@ -1786,7 +1795,8 @@ for a student, not from `dashboard_page.py`.
 - **Questions.** A question to-do asks its job's questions one at a time;
   once one is answered the next shows at once, before Apply's next state
   drops the answered one. `asking` picks each question's form from
-  `choices`: up to four options as buttons, more as a list, a
+  `choices`: up to four options as buttons, more as a dropdown (KAN-1062: a
+  long list of buttons filled the card), a
   pick-all-that-apply as boxes to tick (sent joined by "; " in the form's
   order, `answerOf`, as today's window sends them), a file as a file
   picker (sent in `/answer`'s `file` field), else a box pre-filled with
@@ -1798,7 +1808,13 @@ for a student, not from `dashboard_page.py`.
   application that asks, so a slip sent the wrong one. Keys
   (`shortcut`): 1 to 9 pick an option, and each option shows its number;
   Enter saves, S is Skip for now; none fires while typing in a box or
-  with Cmd, Ctrl or Alt held.
+  with Cmd, Ctrl or Alt held. **The answer box takes more than one
+  line** (KAN-1064, `sends`): Enter saves and Shift+Enter starts a new
+  line, and the box grows a row per line up to 8 (to its text's height,
+  wrapped lines too, where the web view knows `field-sizing`). The Enter
+  that takes an IME's word never saves: the Mac's WebKit sends it with
+  `isComposing` false and `keyCode` 229. It was a one-line
+  input, so a short answer of two lines could not be typed.
 - **`src/bridge.ts`** is the spec's bridge contract. `routes(token)`:
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
   `/write-myself`, `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to

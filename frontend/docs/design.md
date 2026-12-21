@@ -156,7 +156,7 @@ open choices (Settled choices, near the end).
   `components/ui/tip.tsx` (a tooltip for any control), `components/side-nav.tsx`
   (a page's menu of its parts: Settings, Application Info, and Experiences,
   whose items carry a count),
-  `profile/section-action.tsx` (a card's own action, a bare glyph with a
+  `(seeker)/section-action.tsx` (a card's own action, a bare glyph with a
   tooltip), `components/selection-bar.tsx` (a table's picked rows: the
   row's `PickBox` and the bar of actions over the filters, after
   Notion's: "N selected" in brand ink, then a glyph and word per action,
@@ -394,8 +394,11 @@ open choices (Settled choices, near the end).
   blended into the old grey ground (2026-11-03). A sticky bar on the ground is `bg-app`.
 - **Every seeker page has one frame.** Pages then start at the same left
   edge beside the rail. The frame is `SEEKER_GUTTER` (16px, 24px from sm,
-  32px from lg), `max-w-dashboard` (1440px; the Applications Tracker has no
-  cap) and 24px under the bar (`py-6`), its groups 24px apart (`gap-6`). A
+  32px from lg), `max-w-dashboard` (no cap since KAN-1069: the page fills
+  the width beside the rail) and 24px under the bar (`py-6`), its groups
+  24px apart (`gap-6`). **The top bar takes the same gutter**, so its title
+  starts on the page's left edge and the account's name ends on its right
+  edge at every width and zoom. A
   page's `loading.tsx` uses the same width, or the frame jumps as the page
   lands. Home was the last at 20px under the bar, 20px and 16px between its
   groups, and Written Answers' skeleton was `max-w-app` (KAN-821). A page
@@ -526,7 +529,7 @@ open choices (Settled choices, near the end).
   exit names what it does ("Skip" moves one step; "Skip Setup" leaves).
   **A form with a required field marks one way**: a red * on each required
   one (`RequiredMark`) and nothing on the rest, never "Optional" beside a *
-  (KAN-829; Settings' Job Preferences and onboarding's Role step did both).
+  (KAN-829; Settings' old Job Preferences and onboarding's Role step did both).
   On the Jobs screens a posting is a "job" or "job posting", never a
   "role", tooltips and counts included. Labels are Title Case, tooltips
   too, in US spelling. A public page that looks like the app (a marketing
@@ -628,9 +631,10 @@ The two shells are separate layouts on purpose, and they no longer look
 alike. The seeker shell is flat: the section panel flush with the window's
 left edge and running the full height with the logo in its header, the top
 bar along the top beside it, and the page under the bar, ruled apart by
-`--color-border-subtle` hairlines. The panel and the bar are white and the
-page is `--color-app` grey (2026-11-02, after Simplify and Jobright), since
-white cards blended into a white page. The panel's header
+`--color-border-subtle` hairlines. The panel, the bar and the page are white
+(KAN-1107, 2026-12-19): the page was `--color-app` grey from 2026-11-02,
+after Simplify and Jobright, then near white, which read as a dirty grey
+beside white cards; a card stands on its `border-surface` edge. The panel's header
 and the bar are both 64px with their bottom rule, so the two rules run as
 one line. It floated until 2026-10-27, each part a white `rounded-shell`
 panel 12px apart on the lavender `--color-frame`; the user found that
@@ -656,7 +660,7 @@ searchParams.
 
 **The company shell follows the seeker's page decisions** (2026-11-03,
 KAN-582): the 2026-10-27 width and the 2026-11-02 title and grey ground.
-Its pages stop at `max-w-dashboard` inside the seeker's gutter
+Its pages take `max-w-dashboard` (no cap since KAN-1069) inside the seeker's gutter
 (`company/frame.ts`, `COMPANY_PAGE`, which reads `SEEKER_GUTTER`), so they
 start at the page's left edge beside the panel; at the centred 1024px
 `max-w-app` they left 80px of empty margin each side at 1440 with the panel
@@ -688,17 +692,24 @@ collapsed and opened, and a `--panel-gain` length (with its readers on
 Applications, Tailor and the job rail) kept each page at its open-panel
 width through the move; that went with the collapse. Applications has no
 width cap (KAN-256): its list is a table that scrolls sideways, so more
-width only shows more columns. **Every other seeker page stops at
-`max-w-dashboard` (1440px)**, Home's cap, so all of them start at the same
-left edge beside the rail (2026-10-27): at the old 1024px `max-w-app` they
-sat centred between wide empty margins once the rail freed the room, which
-the user found flawed. A block of prose keeps a readable measure, since text
-past about 90 characters a line is hard to follow. **The rule for a page's
+width only shows more columns. **Every other seeker page takes
+`max-w-dashboard`, which is no cap** (KAN-1069, 2026-12-14), so all of them
+start at the same left edge beside the rail and fill the width, as
+Jobright's pages do, and the top bar's title and account line up with the
+page's edges. It was 1440px, Home's cap, from 2026-10-27: on a wide screen
+or a laptop zoomed out, grey grew on both sides of a centred page under a
+full-width bar. Before that, at the 1024px `max-w-app`, pages sat centred
+between wide empty margins once the rail freed the room, which the user
+found flawed. A block of prose keeps a readable measure, since text past
+about 90 characters a line is hard to follow: a wider page never means
+longer lines of text. **The rule for a page's
 width** (2026-11-10): the Jobs page and a posting's own page, which read one
 posting at a time, take the Cards view's column (`max-w-feed`, 944px of
-content); every other seeker page is a workspace of tables, grids or
+content), started at the page's left edge under the bar's title, its spare
+room on the right (KAN-1069: centred, it stood far right of the title on a
+wide screen); every other seeker page is a workspace of tables, grids or
 columns (Home, Tracker, Auto Apply, Documents, Experiences, Profile,
-Tailor) and stops at `max-w-dashboard`. **A job's page is one white panel**
+Tailor) and takes `max-w-dashboard`. **A job's page is one white panel**
 (`JobPanel`, after Jobright's): the header beside the match tile, then
 Key Requirements and About the Role as sections of the same panel, ruled
 apart, at its whole width (about 95 characters at 16px). Its parts as three
@@ -739,7 +750,7 @@ card (a Setup ring on the rail: upload a resume, add a photo) until
 bank prompt (`(seeker)/jobs/bank-prompt.tsx`). Only messages backed by real data belong in
 the bar — deadlines go first once the tracker has a backend, and not before.
 The seeker panel holds only the search (Home, Jobs, Auto Apply,
-Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
+Application Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
 the tools for applying, then what comes back, KAN-426; the Inbox is
 archived for now, KAN-428), with no caption over it. Settings and Sign Out (and Help, hidden
 until its page has guides), once its General group, live in the bar's account menu and nowhere else. The
@@ -754,7 +765,8 @@ is real, but its name is still hard-coded in `company/layout.tsx`.
 **The seeker panel is a rail that is always open** (2026-10-27): 88px,
 each section an icon over its name, after Jobright's and LinkedIn's
 navigation, so it never covers the page and never moves it. Each section has
-one name, short enough for the 72px tile (Tracker, Resumes, Profile), and
+one name, short enough for the 72px tile in at most two lines
+(Application Tracker, Resumes, Profile), and
 the phone's sheet shows the same one: until 2026-11-05 the sheet showed
 longer names ("Applications Tracker"), two sets for one app. Page titles,
 the bar's title and Back links use the same names. The rail's icons draw a
@@ -1305,10 +1317,19 @@ colours.
 row's rule, one of them stops at the other. The rail's logo header has no
 rule, so the rail's edge runs the window's height and the top bar's rule stops
 at it; the company bar rules only its second cell from md, so the panel's edge
-runs up through the lavender corner; the split view's list heading has no
-rule, so the job's action bar rule stops at the list's edge. Each had a rule
+runs up through the lavender corner; the split view's list heading and the job's action bar share one rule across
+the panel, and the list's edge starts under it (2026-12-14; until then the
+heading had no rule and the bar's stopped at the list's edge). Each had a rule
 lined up with its neighbour's "as one line across", and each crossed a column's
-edge in a "+" that the user found busy. A table's grid (the calendar's week)
+edge in a "+" that the user found busy. **Two rules that meet are drawn the
+same way, as borders** (2026-12-14): at a browser zoom under 100% Chrome draws
+a 1px border as one device pixel but a 1px box (an `after:h-px` rule) as two,
+so the job bar's box rule read twice as thick as the list heading's border it
+runs on from. Two rules that run on as one line also share a set height
+(`h-15` on the heading, `min-h-15` on the bar, which wraps on a narrow
+window): a bar summed from its padding and a button came out 1px short at 80%
+zoom, its rule a step above the heading's. A box rule is kept only where it stands alone, for the fade a
+border cannot do (a bar's rule that shows once the page scrolls). A table's grid (the calendar's week)
 is the exception.
 
 **A purple edge is solid brand, and only on what is on or selected**
@@ -1621,15 +1642,15 @@ screen's own `<input>`, `<textarea>` or `FIELD_CONTROL` string:
   page's Pay section is the posting's own heading and stays. A page table has no section heading of its own over the
   toolbar: Auto Apply's "Up Next" went on 2026-11-11.
 - **A card's facts read their value first** (2026-11-11,
-  `profile/field-styles.ts`, My Profile and Application Info): the name
+  `(seeker)/field-styles.ts`, Application Info and Home's rail): the name
   small and grey (`FACT_LABEL`), the value in ink under it (`FACT_VALUE`),
   a missing one a faint dash (`components/ui/missing.tsx`, the Tracker's
   too), and no glyph per field where its name already says it. A card's
   own action is `IconButton place="heading"` (next rule) with a tooltip,
   wherever a card has one, never a glyph with a word: Job Preferences'
   "Edit in Settings" was the one card on My Profile whose Edit had a word
-  until 2026-11-12 (`profile/section-action-link.tsx` for an Edit that
-  opens another page).
+  until 2026-11-12. The card went with KAN-1104, and with it
+  `profile/section-action-link.tsx`, its Edit that opened another page.
 - **Where a bare glyph button sits sets its size** (2026-11-12,
   `IconButton`'s `place`, shown on `/design-kit/buttons`): `heading`, a
   card's or section's own action at its heading's end, 32px round with a

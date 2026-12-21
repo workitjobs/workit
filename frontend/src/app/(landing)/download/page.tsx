@@ -13,6 +13,7 @@ import { DesktopNeeds } from "@/components/auto-apply-desktop/needs";
 import { DESKTOP_DOWNLOAD_URL } from "@/lib/auto-apply-desktop";
 import { EXTENSION_INSTALL_URL } from "@/lib/autofill-extension";
 import { cn } from "@/lib/cn";
+import { publicPageMetadata } from "@/lib/share-card";
 
 import { BUTTON_SHAPE, BUTTON_SIZES, PrimaryButton, SecondaryButton } from "../buttons";
 import { site } from "../data";
@@ -32,13 +33,13 @@ import {
   TYPE,
 } from "../layout-parts";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
   title: "Download",
   description: DESKTOP_DOWNLOAD_URL
     ? "Download WorkIt Auto Apply for Mac. It fills out the jobs in your Auto Apply queue in its own Chrome windows, and you press Submit on each one."
     : "WorkIt Auto Apply for Mac is coming soon. It will fill out the jobs in your Auto Apply queue in its own Chrome windows, and you press Submit on each one.",
-  alternates: { canonical: "/download" },
-};
+  path: "/download",
+});
 
 const AUTO_APPLY = FEATURES["auto-apply"];
 

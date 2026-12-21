@@ -4,8 +4,9 @@ import { SEEKER_GUTTER } from "../(seeker)/gutter";
 
 /**
  * The column every company page draws in: the seeker's (2026-10-27), so both
- * shells start their pages at the same left edge and stop at
- * `max-w-dashboard` (1440px) inside the same gutter. Pages sat in a centred
+ * shells start their pages at the same left edge and take
+ * `max-w-dashboard` (no cap since KAN-1069; 1440px before) inside the same
+ * gutter. Pages sat in a centred
  * `max-w-app` (1024px) column until KAN-582, with wide empty margins beside
  * the panel, the layout the user ruled flawed on the seeker side. The gutter
  * is read from the seeker's module so the two cannot drift.

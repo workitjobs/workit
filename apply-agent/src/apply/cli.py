@@ -932,7 +932,7 @@ def _dashboard(adapters: Adapters, tiles: int, profile: ApplicantProfile, worker
         url.write_text(board.url, encoding="utf-8")
         noted = ask.register(site.profiles / ask.WINDOWS, board.url, board.token, os.getpid())  # for `apply ask`
         dashboard.open_window(board.url, site.profiles / "dashboard", front=False)  # never pulls Lisul from his work
-        print(f"Dashboard: {board.url} (open it from Apply in the Dock, or with: apply watch)")
+        print(f"Dashboard: {board.url} (open it from {dashboard.shown_in()}, or with: apply watch)")
         try:
             yield
         finally:

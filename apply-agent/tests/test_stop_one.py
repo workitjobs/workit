@@ -86,7 +86,15 @@ def test_a_stop_while_workit_answers_ends_the_fill_and_hangs_up_the_call(monkeyp
     def models_write(seen, fake):
         stop.set()  # the student presses Stop while WorkIt's models write
         seen.connection.settimeout(5)
-        if seen.connection.recv(1) == b"":  # the app hung up: WorkIt asks no more models
+        try:
+            gone = seen.connection.recv(1) == b""  # the app hung up: WorkIt asks no more models
+        except TimeoutError:
+            gone = False  # the connection stayed open
+        except OSError:
+            # The app hangs up with no TLS goodbye, which a TLS read can report as an error and not as an end
+            # (CI, Linux, 2026-12-11: BrokenPipeError, three runs in a row).
+            gone = True
+        if gone:
             hung_up.set()
         return Reply(200, {"answer": {}, "tokens": 0})
 

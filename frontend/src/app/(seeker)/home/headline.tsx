@@ -4,9 +4,11 @@ import type { ComponentType } from "react";
 
 import { AppliedIcon, BookmarkIcon, InterviewIcon, MatchIcon } from "@/components/icons";
 import { StatTile, StatTileSkeleton } from "@/components/stat-tile";
+import type { BadgeTone } from "@/components/ui/badge";
 
 import type { HomeStat, StatKey } from "./data";
 import { RANGES, type RangeKey } from "./range";
+import { STAGE_COLOR } from "../stage-colors";
 import { useRange } from "./range-switch";
 
 /** Each tile's glyph, by what it counts: the data is plain, so the icons stay
@@ -34,11 +36,16 @@ const STAT_ICONS: Record<StatKey, ComponentType<{ className?: string }>> = {
 /** The tiles' order, for the skeleton: getHeadline's order in ./data.ts. */
 const STAT_ORDER: StatKey[] = ["strongMatches", "saved", "applied", "interviewing"];
 
-const STAT_TONE: Record<StatKey, string> = {
-  strongMatches: "bg-kpi-match-chip text-kpi-match",
-  saved: "bg-kpi-saved-chip text-kpi-saved",
-  applied: "bg-kpi-applied-chip text-kpi-applied",
-  interviewing: "bg-kpi-interviewing-chip text-kpi-interviewing",
+/** Each number's badge (KAN-1107), in the tone its
+ *  stage wears on the Tracker's status pills and the board (../stage-
+ *  colors.ts): Saved grey, Applied violet, Interviewing amber. Excellent
+ *  Matches is no stage; it takes green, the colour an Excellent Match's
+ *  ring is drawn in. */
+const STAT_BADGE: Record<StatKey, BadgeTone> = {
+  strongMatches: "positive",
+  saved: STAGE_COLOR.saved.tone,
+  applied: STAGE_COLOR.applied.tone,
+  interviewing: STAGE_COLOR.interviewing.tone,
 };
 
 /**
@@ -48,12 +55,14 @@ const STAT_TONE: Record<StatKey, string> = {
  * value at once (AnimatedNumber) rather than after the server has drawn the
  * page again.
  *
- * Each is the app's one stat tile (components/stat-tile.tsx, KAN-828), on
- * the page ground, wearing its glyph in a small chip tinted with its own
- * colour (STAT_TONE), so the four stand apart at a glance without four
- * loud blocks. Excellent Matches was the one filled tile, in violet, until
- * then: violet is Applied's stage colour, so the filled tile and the
- * Applied badges said two things in one colour.
+ * Each is the app's one stat tile (components/stat-tile.tsx, KAN-828) as
+ * a cell of one card (`on="strip"`, KAN-1107), named by a badge in its
+ * stage's tone (STAT_BADGE). Until then each was a tile of its own on the
+ * page ground, its glyph in a small chip tinted with its own colour; the
+ * user found the chips AI-made and nothing that told the four apart.
+ * Excellent Matches was the one filled tile, in violet, before that:
+ * violet is Applied's stage colour, so the filled tile and the Applied
+ * badges said two things in one colour.
  *
  * EVERY TILE IS A LINK (KAN-342): a click anywhere on a tile opens the page
  * that lists what it counts (the Applications list filtered to its stage,
@@ -80,7 +89,9 @@ export function Headline({ stats }: { stats: Record<RangeKey, HomeStat[]> }) {
             href={stat.href}
             label={stat.label}
             Icon={STAT_ICONS[stat.key]}
-            tone={STAT_TONE[stat.key]}
+            // A cell of one card, named by a badge in its stage's tone.
+            on="strip"
+            badge={STAT_BADGE[stat.key]}
             value={stat.value}
             suffix={stat.suffix}
             delta={
@@ -108,7 +119,7 @@ export function HeadlineSkeleton() {
   return (
     <>
       {STAT_ORDER.map((key) => (
-        <StatTileSkeleton key={key} chip />
+        <StatTileSkeleton key={key} on="strip" />
       ))}
     </>
   );

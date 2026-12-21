@@ -19,7 +19,7 @@ from openai import APIStatusError, RateLimitError
 from sqlalchemy import text
 from workit_scout.testing import ScriptedLLM
 
-from app.apply_prompts import KINDS, brief, said, writing
+from app.apply_prompts import KINDS, claude_fill, said, writing
 from app.config import get_settings
 from app.deps import get_current_account
 from app.main import app
@@ -32,11 +32,11 @@ from tests import fake_models
 pytestmark = pytest.mark.anyio
 
 NOW = datetime.datetime(2026, 11, 13, 10, 0, 30, tzinfo=datetime.UTC)
-TEAM = {"title": "Software Engineering Intern, Payments", "posting_text": "Join Payments."}
-CALL = {"kind": "brief.team", "data": TEAM}
-ANSWER = '{"team": "Payments"}'
+SENT = {"url": "https://acme.com/apply", "page_text": "Application received."}
+CALL = {"kind": "claude_fill.sent", "data": SENT}
+ANSWER = '{"sent": true, "why": "It says so."}'
 # ScriptedLLM spends a token a character: the prompt's read, the reply's written.
-BUILT = KINDS["brief.team", 1].build(brief.Teamed.model_validate(TEAM))
+BUILT = KINDS["claude_fill.sent", 1].build(claude_fill.Sent.model_validate(SENT))
 READ = len(BUILT.system) + len(BUILT.prompt)
 COST = READ + len(ANSWER)
 _REQUEST = httpx.Request("POST", "http://endpoint.test/v1/chat/completions")
@@ -85,7 +85,7 @@ async def test_a_call_answers_and_counts_its_tokens(student, database):
         first = await api.post("/apply-app/ask", json=CALL)
         assert first.status_code == 200, first.text
         assert first.json() == {
-            "answer": {"team": "Payments"},
+            "answer": {"sent": True, "why": "It says so."},
             "tokens": COST,
             "usage": {"used": COST, "cap": 80_000, "resets_at": "2026-11-14T00:00:00Z"},
         }
@@ -97,12 +97,12 @@ async def test_a_call_answers_and_counts_its_tokens(student, database):
 
 async def test_contact_details_reach_the_model_as_placeholders_and_come_back_as_values(student):
     # The model writes placeholders; the route puts the student's values back.
-    fake = ScriptedLLM(['{"team": "Write to [email] or call [phone]."}'])
+    fake = ScriptedLLM(['{"sent": false, "why": "Write to [email] or call [phone]."}'])
     fake_models.use(fake)
-    asked = {**TEAM, "posting_text": "Sam Seeker (sam@example.com, 631 555 0142) asks: which group?"}
+    asked = {**SENT, "page_text": "Sam Seeker (sam@example.com, 631 555 0142) asks: which group?"}
     async with _api() as api:
         reply = await api.post("/apply-app/ask", json={**CALL, "data": asked})
-    assert reply.json()["answer"] == {"team": "Write to sam@example.com or call 631 555 0142."}
+    assert reply.json()["answer"] == {"sent": False, "why": "Write to sam@example.com or call 631 555 0142."}
     # The name stays: the app replaces it (D8), so the prompt keeps its words.
     assert "Sam Seeker ([email], [phone]) asks: which group?" in fake.prompts[0][1]["content"]
 
@@ -112,7 +112,7 @@ async def test_each_kind_asks_the_size_of_chain_it_names(student):
     app.dependency_overrides[get_small_llm] = lambda: small
     app.dependency_overrides[get_large_llm] = lambda: large
     async with _api() as api:
-        assert (await api.post("/apply-app/ask", json=CALL)).status_code == 200  # Apply's Haiku call
+        assert (await api.post("/apply-app/ask", json=CALL)).status_code == 200  # a small call
         for _ in range(2):
             assert (await api.post("/apply-app/ask", json=CHECK)).status_code == 200  # Apply's Opus call
     assert (len(small.prompts), len(large.prompts)) == (1, 2)
@@ -354,6 +354,24 @@ async def test_the_app_reads_its_profile_from_workit_and_keeps_the_students_answ
     assert got.json()["policies"]["how_heard"]["text"] == "WorkIt" and got.json()["files"] == {}
 
 
+async def test_the_cover_letter_policy_is_the_students_optional_cover_letters_switch(student, database):
+    """KAN-1075: WorkIt Auto Apply writes a letter where a form only offers one only once the student turns Optional
+    Cover Letters on in Settings. Fault: the switch was not read, a policy the student brought from Apply
+    (fill_policies) won over it, or Settings' PATCH did not save it."""
+    async with database() as session:
+        await session.execute(text("UPDATE applicant_profiles SET fill_policies = '{\"cover_letter\": \"always\"}'"
+                                   " WHERE id = :id"), {"id": student.id})
+        await session.commit()
+    async with _api() as api:
+        off = (await api.get("/apply-app/profile")).json()["policies"]["cover_letter"]
+        saved = await api.patch(f"/applicants/{student.id}/profile", json={"optional_cover_letters": True})
+        on = (await api.get("/apply-app/profile")).json()["policies"]["cover_letter"]
+
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["optional_cover_letters"] is True
+    assert (off, on) == ("only_when_required", "always")
+
+
 async def test_the_app_reads_its_story_bank_and_voice_from_workit_and_an_essay_facts_answer_stays_out_of_it(
         student, database):
     """W11: the Story bank and voice are WorkIt's too. Fault: the Story bank missed the student's writing samples,
@@ -458,7 +476,7 @@ async def test_application_info_lists_what_fills_from_the_apps_answers_and_remov
 async def test_a_needs_you_fact_a_website_field_holds_is_saved_in_that_field(student):
     """A fact the app's Needs you saves goes where the website shows it. Fault: it stayed in fill_profile (Application
     Info's field showed nothing), a field the student answered was written over, or one typed answer took a field it
-    isn't (a city in Address Line 1)."""
+    isn't (a city in Address Line 1). The home's city has its own field since KAN-1057."""
     async with _api() as api:
         saved = await api.patch("/apply-app/profile", json={"facts": {
             "logistics.willing_to_relocate_for_summer": True, "identity.pronouns": "she/her",
@@ -470,11 +488,10 @@ async def test_a_needs_you_fact_a_website_field_holds_is_saved_in_that_field(stu
 
     assert saved.status_code == 204, saved.text
     assert (answers["willing_to_relocate"], answers["pronouns"]) == ("yes", "she_her")
-    assert answers["address_line1"] is None
+    assert (answers["address_line1"], answers["address_city"]) == (None, "Boston")
     assert profile["linkedin_url"] == "https://linkedin.com/in/sam"  # as My Profile's own save keeps a link
     assert profile["phone_number"] == "631-555-0142"  # the student's own, never written over
-    assert listed["facts"] == [{"key": "identity.home_address.city", "value": "Boston"},
-                               {"key": "screeners.made_up_fact", "value": True}]
+    assert listed["facts"] == [{"key": "screeners.made_up_fact", "value": True}]  # the one no field holds
 
 
 async def test_a_profile_over_the_answer_cap_can_still_remove_one(student, database):

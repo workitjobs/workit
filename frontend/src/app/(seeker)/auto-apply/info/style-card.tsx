@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { removeStyleCard, saveStyleCard } from "@/lib/writing-samples-actions";
 
-import { SectionAction } from "../../profile/section-action";
+import { SectionAction } from "../../section-action";
 import { useUnsavedChanges } from "../../settings/unsaved-changes";
 
 const OFFLINE = "Could not reach the server. Check your connection and try again.";

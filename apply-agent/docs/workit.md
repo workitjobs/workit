@@ -363,10 +363,11 @@ in the other. KAN-746's opt-in sync (`answer_sync.py`, `apply sync-answers`,
     `EDIT_WAIT` (10 s) for the reply. What WorkIt kept out, refused or
     didn't answer is `NotSaved`, which the tab shows with the student's
     text kept.
-  - The pre-submit review's fix sends a delete of the draft it found
-    wrong (`drop_draft`), never of the student's own. A draft still on
-    its way goes too: one waiting is taken out, and one being sent is
-    deleted once WorkIt saves it. Regenerate sends a new flagged draft
+  - A Pre-submit review problem that names a model draft sends a delete
+    of it (`drop_draft`, from `_Planned.drop_flagged`), never of the
+    student's own. A draft still on its way goes too: one waiting is
+    taken out, and one being sent is deleted once WorkIt saves it.
+    Regenerate sends a new flagged draft
     (`redraft`) and claims no save: WorkIt's rule may keep it out.
   - Reviewed sends the answer as a pick (`choice`), so WorkIt's rule reads
     its question alone, as when the answer entered: read as text, a pick
@@ -408,7 +409,14 @@ the app fills as the extension does. The policies lie over the app's own,
 and an empty one never wipes Apply's (`high_stakes_job_systems: [ashby]`
 stays). "How did you hear about us?" stays Apply's, "Company careers
 page": WorkIt's answer, "WorkIt", is the extension's alone (decided
-2026-11-26). The default resume and the transcript are read then too
+2026-11-26). The `cover_letter` policy is WorkIt's, and it always wins
+over Apply's default (`only_when_required`, off too): the student's Optional Cover Letters switch in WorkIt's Settings
+sends `always` when on and `only_when_required` when off, the default
+(KAN-1075), since one optional letter used most of a day's Usage cap
+(KAN-774). The window's Settings shows the same switch, Write optional
+cover letters, and reads and saves it on WorkIt (`GET` and `PATCH
+/applicants/{id}/profile`, `optional_cover_letters`), so the next Start
+uses it. The default resume and the transcript are read then too
 (`WorkIt.profile_file`) and kept in `home.HOME / "files"`, by their names
 alone, for a form's upload. A Start WorkIt doesn't answer says so and
 changes nothing. What the student answers in Needs you goes back

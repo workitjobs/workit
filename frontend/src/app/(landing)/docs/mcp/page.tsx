@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-export const metadata: Metadata = {
+import { publicPageMetadata } from "@/lib/share-card";
+
+export const metadata: Metadata = publicPageMetadata({
   title: "WorkIt Connector for Claude",
   description:
     "Add WorkIt to your Claude, so your own Claude writes the answers to your applications' written questions.",
-};
+  path: "/docs/mcp",
+});
 
 /**
  * /docs/mcp: the connector's public documentation (KAN-383), the page

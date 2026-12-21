@@ -47,7 +47,7 @@ export const metadata: Metadata = { title: "Resume Editor" };
 export default async function ResumeEditorPage({ params }: PageProps<"/resumes/[resumeId]">) {
   await connection();
   const { resumeId } = await params;
-  const rendered = renderResumePdf(resumeId);
+  const rendered = renderResumePdf(resumeId, { bookmarks: false });
   const [resumes, bank, choices, { profile, error: profileError }] = await Promise.all([
     listBuiltResumes(),
     getBank(resumeId),

@@ -175,12 +175,14 @@
    * They are now pure greys, R = G = B, so the only colour in the shell is
    * colour something means: brand on an action, positive on an offer.
    *
-   * The page is near white (#fcfcfc), as Simplify's is (2026-11-03). It was
-   * #f5f5f5 so a white card had an edge to sit on, and the whole signed-in
-   * app read as muted: white cards and light edges blended into the grey. A
-   * card now stands on its --color-border-surface edge (ui/card.tsx), and the
-   * well is the old page grey, kept for fills inside a white surface. */
-  --color-app: #fcfcfc; /* page ground behind the cards, near white as Simplify's (2026-11-03); never a fill inside a white surface (that is --color-well) */
+   * The page is white (KAN-1107, 2026-12-19), as the cards are: a near-white
+   * ground (#fcfcfc, as Simplify's, from 2026-11-03) behind white cards read
+   * as grey on Home and the Jobs page. Before that it was #f5f5f5 so a white
+   * card had an edge to sit on, and the whole signed-in app read as muted:
+   * white cards and light edges blended into the grey. A card stands on its
+   * --color-border-surface edge (ui/card.tsx), and the well is the old page
+   * grey, kept for fills inside a white surface. */
+  --color-app: #ffffff; /* page ground behind the cards; never a fill inside a white surface (that is --color-well) */
   --color-panel: #ffffff; /* top bar, cards and secondary buttons */
   --color-well: #f5f5f5; /* a grey fill inside a white surface: the dropzone, an uploaded-file row, a calendar day outside the month, a bar button's hover */
 
@@ -278,13 +280,19 @@
   /* App layout ----------------------------------------------------------- */
   /* The company shell's and the design kit's page column. */
   --container-app: 64rem; /* 1024px — 928px content + 48px padding each side */
-  /* Every seeker page's cap (2026-10-27): Home's since KAN-173, and every
-   * other seeker page's once the rail left the 1024px pages centred between
-   * wide empty margins. A block of prose keeps its own measure (About the
-   * Role's 68ch), since text past about 80 characters a line is hard to
-   * follow. */
-  --container-dashboard: 90rem; /* 1440px */
-  --container-feed: 63rem; /* 1008px: the Jobs page's Cards view and a job's own page (2026-11-10), a 944px card inside the gutters (2026-11-09): a 240px match rail, sized to its short labels, beside a 704px body, room for its six actions and the note at the row's left end ("Auto Apply ready") on one line */
+  /* The page frame's width: none, so every page in the shell fills the
+   * space beside the rail at any width or zoom, as Jobright's do, and the
+   * top bar, which takes the same gutter, lines up with it (KAN-1069,
+   * 2026-12-14). It was 1440px from 2026-10-27 (Home's since KAN-173): on a
+   * wide screen, or a laptop zoomed out, the grey beside the page grew and
+   * the full-width bar no longer lined up with the page. A block of text
+   * keeps a readable width of its own (Experiences' rows, a job's
+   * description), since text past about 90 characters a line is hard to
+   * follow; --measure-prose (68ch) and --measure-form (48rem) are settled
+   * but not tokens yet (frontend/docs/design.md). To bring a cap back,
+   * set it here: every page's frame reads this one value. */
+  --container-dashboard: none;
+  --container-feed: 63rem; /* 1008px: a job's own page (2026-11-10), and the Jobs page's Cards view until it came to fill the width (2026-12-16), a 944px card inside the gutters (2026-11-09): a 240px match rail, sized to its short labels, beside a 704px body, room for its six actions and the note at the row's left end ("Auto Apply ready") on one line */
 
   /* The seeker Dashboard's tiles (KAN-173): white on the white page panel,
    * with no outline, set apart by a soft violet-tinted shadow alone. An

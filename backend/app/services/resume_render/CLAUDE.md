@@ -15,8 +15,8 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   `Rendered(pdf, page_count, missing_characters, boxes, wrapped_line)`. An unknown template
   id is a `ValueError`. Add fields to `Rendered`, never a second render
   function.
-- **The editor's live page runs TeX once; every file a student keeps runs
-  it twice** (`bookmarks`, KAN-919). Each compile starts in an empty
+- **A page only the editor draws runs TeX once; every file a student keeps
+  runs it twice** (`bookmarks`, KAN-919). Each compile starts in an empty
   folder, so Tectonic always ran a second pass for the new `.aux`, and
   that pass only adds hyperref's PDF outline (the section bookmarks a
   viewer's sidebar lists): the page, its text, links, boxes, points and
@@ -24,9 +24,14 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   One pass is about 30% less compile time (175 against 255 ms on an
   M-series Mac, 2026-11-18), and on the API's 1/4-vCPU container the
   compile is nearly all of an edit's 4.5 to 5.4 s. So `POST .../render`
-  and `POST .../fit` pass `bookmarks=False`; `GET .../render` (the first
-  page, Download, Tailor's preview) and sent resumes keep the default. A
-  new caller whose PDF leaves the editor keeps it too. A template that
+  and `POST .../fit` pass `bookmarks=False`, and so does `GET .../render`
+  with `?bookmarks=false` (KAN-1061): the editor's first page, its reload
+  and Tailor's review ask for it (`renderResumePdf(id, { bookmarks: false
+  })`), since pdf.js lists no outline. The first page's second pass ran
+  past the website's 10 s read limit on production, and the page showed
+  "This Resume Isn't Loading Right Now". Download, the resume preview and
+  sent resumes keep the default. A new caller whose PDF leaves the editor
+  keeps it too. A template that
   reads the `.aux` for its page (a `\pageref`, "page 1 of 2") would need
   the second pass back: the test catches it.
 - **A source compiled before is answered from memory** (`_compiled`,
@@ -440,6 +445,25 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   file and its own optical sizes, and an uncached one fails offline with
   503. A new font size must join `FONT_SIZES` so it warms. After pulling
   this change, run `uv run python scripts/fetch_tectonic.py` from `backend/`.
+- **After warming, the script trims the cache** (`trim`, KAN-1061). Every
+  compile read two of its files whole: the bundle's index of every file it
+  has (134,980 names, 5 MB) and xdvipdfmx's font map, `pdftex.map` (38,046
+  fonts, 4.3 MB). The cache holds 366 files and 6 Type 1 fonts, and a
+  compile `--only-cached` can read no other, listed or not, so `trim` keeps
+  the index lines and the font lines for files the cache holds (368 and 33
+  lines). That was about 40% of an edit's CPU on a 1/4 vCPU: 1.5 to 1.6 s
+  to about 0.9 s at `docker run --cpus=0.25`, 5 pages 1.7 to 1.0 s, two
+  passes 2.4 to 1.7 s (2026-12-11). Lossless: all 16 warm documents and a
+  6-page resume compiled to the same PDF bytes and the same `.pos` file
+  with the full cache and the trimmed one. **A warm-up deletes both files
+  first** (`untrim`), and the online compile downloads them whole again
+  (checked with 0.17.0), since a trimmed index would hide a file a new
+  font or package needs and the warm-up would fail. Tectonic checks
+  neither file against a digest. To get the faster compile in a checkout
+  warmed before, run `python3 scripts/fetch_tectonic.py` again. A new
+  Tectonic version must be checked again: the index and map formats are
+  its bundle's, and `tests/test_fetch_tectonic.py` tests the trim on a
+  made-up cache only.
 - **Warming covers only what `sample.py` draws.** Latin Modern keeps each
   optical size in its own file, and a package fetches no font until a glyph is
   drawn: in the prototype a `\LARGE` name the warm-up missed failed offline.
@@ -456,11 +480,23 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   prototype measured 0.7 s in AWS Lambda's Python image, read-only and
   offline, in a 236 MB bundle (limit 500 MB). The container image rendered
   `sample.py` in 0.8 s, warm, under linux/amd64 emulation on an M-series Mac
-  (2026-10-20). The editor's Render Again
+  (2026-10-20). With the trimmed cache (KAN-1061) a 1-page edit compiles
+  in about 0.1 s on an M-series Mac and 0.9 s in a Linux container held
+  to 1/4 CPU, as production's `basic` instance is; before it, production
+  took 4 to 6 s an edit, which the 1/4-CPU container does not explain.
+  `GET` and `POST .../render` answer the compile's own time as
+  `Server-Timing: compile;dur=<ms>` (about 1 ms when `_compiled` had the
+  source). `/api/resume-edit` passes an edit's on, so the browser's
+  Network panel shows it beside the whole request; a GET's reaches only
+  the Next server, which reads it as a server component. The editor's Render Again
   shows the round trip from the browser (KAN-209).
 
 ## Still open
 
+- **Why production's compile took 4 to 6 s** (KAN-1061): 3 times the
+  1/4-CPU container's. Read the `Server-Timing` of a few edits on
+  workitjobs.ai after the trimmed cache deploys: a compile near 1 s puts
+  the rest in the network, a compile near 3 s in the instance itself.
 - **The edit-to-PDF round trip in production, warm and cold** (KAN-209):
   read it on a phone after a save, as the "resume edit round trip"
   performance measure in Safari's Web Inspector (the phone's bar showed

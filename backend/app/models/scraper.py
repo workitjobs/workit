@@ -20,6 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base, BaseModel
@@ -67,6 +68,11 @@ class Scraper_Schedule(BaseModel):
     has_kept: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    # The board's logo, website and address, as the scraper's store keeps
+    # them (`logos`, `websites`, `addresses`): a missing key was never read
+    # (KAN-1066, app/scraper/rows.py). Python's None is SQL NULL, as for
+    # `Job_Source.posting` (below).
+    site: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class Scraper_Task(Base):
@@ -175,3 +181,11 @@ class Job_Source(Base):
         DateTime(timezone=True),
         server_default=text("now()"),
     )
+    # The posting as the scraper's store keeps it (`Job.to_row`), page and
+    # all, for one the shortlist may keep; NULL for the rest. The next read
+    # of a list with no descriptions carries its page from here (KAN-1066).
+    # `none_as_null`: a plain JSONB writes Python's None as the JSON value
+    # null, which `IS NOT NULL` lets through. The first real worker cycle
+    # (2026-12-15) wrote it for every posting not kept, and phase 2 read one
+    # as a posting and crashed. Readers still test `rows.KEPT`, not IS NULL.
+    posting: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))

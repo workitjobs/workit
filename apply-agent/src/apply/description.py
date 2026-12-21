@@ -107,12 +107,22 @@ def block(posting: Posting, text: str, questions: Sequence[Question] = ()) -> st
     Each of `questions` that the text lists prompts for (asked) gets that
     section first, in an <asked_in_description> block the cut never reaches."""
     text = _safe(text)
-    head = {"company": posting.company, "role": posting.title} | ({"pay": pay} if (pay := pay_range(text)) else {})
+    head = _head(posting, text)
     body = _cut(_without_boilerplate(text))
     listed = [f'<asked_in_description>\nFor the question "{_quoted(q.label)}":\n{found.text}\n</asked_in_description>'
               for q in questions if (found := asked(text, q))]
     return "\n".join(["<posting>", json.dumps(head, ensure_ascii=False), *listed,
                       *([f"<description>\n{body}\n</description>"] if body else []), "</posting>"])
+
+
+def head(posting: Posting, text: str) -> str:
+    """The <posting> block with no description: the company, the role and its pay range if `text` states one. A
+    form with no essay is reviewed with only this (KAN-774): no short answer needs the posting's own text."""
+    return "\n".join(["<posting>", json.dumps(_head(posting, _safe(text)), ensure_ascii=False), "</posting>"])
+
+
+def _head(posting: Posting, text: str) -> dict:
+    return {"company": posting.company, "role": posting.title} | ({"pay": pay} if (pay := pay_range(text)) else {})
 
 
 # --- Prompts the Posting lists for an application question ---------------------

@@ -253,7 +253,8 @@ def code_hash(folder: Path = EXTENSION_DIR) -> str:
     for part in CODE_FILES:
         root = folder / part
         for path in sorted([root] if root.is_file() else root.rglob("*.js") if root.is_dir() else []):
-            digest.update(str(path.relative_to(folder)).encode() + b"\0" + path.read_bytes())
+            # as_posix: Windows' "ops\tile.js" gave another stamp than CI's, so a store.json set there failed CI
+            digest.update(path.relative_to(folder).as_posix().encode() + b"\0" + path.read_bytes())
     return digest.hexdigest()[:16]
 
 

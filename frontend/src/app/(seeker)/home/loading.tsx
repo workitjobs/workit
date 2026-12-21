@@ -1,6 +1,7 @@
 import { HomeFrame } from "./frame";
 import { HeadlineSkeleton } from "./headline";
-import { StreakSkeleton } from "./streak";
+import { ActivityRailSkeleton } from "./activity-rail";
+import { ProfileRailSkeleton } from "./rail";
 import { TopMatchesSkeleton } from "./top-matches";
 
 /**
@@ -17,7 +18,7 @@ import { TopMatchesSkeleton } from "./top-matches";
  * click's next frame. It is worth it only where a page waits on slow reads:
  * React keeps a fallback it has shown for at least 300ms, so on a page that
  * draws in 150ms a skeleton only makes it slower (no loading.tsx on the
- * My Profile, Help or Search pages for that reason; Settings' modal has
+ * Help or Search pages for that reason; Settings' modal has
  * none for another, ../settings/sections.tsx). Experiences and Resumes got
  * one in KAN-561, when the design audit saw each wait on the server with
  * nothing drawn. Never one beside the seeker layout: it would wrap the
@@ -34,7 +35,12 @@ export default function HomeLoading() {
     <HomeFrame
       tiles={<HeadlineSkeleton />}
       topMatches={<TopMatchesSkeleton />}
-      activity={<StreakSkeleton />}
+      rail={
+        <>
+          <ProfileRailSkeleton />
+          <ActivityRailSkeleton />
+        </>
+      }
     />
   );
 }

@@ -67,6 +67,21 @@ STUDENTS = [
         "answers": {"earliest_start": "2026-06-01"}, "resume": None, "transcript": None, "fill": None,
     },
     {"full_name": "", "email": "x@example.com", "location": "Columbus, Ohio, USA", "bank": None, "answers": {}},
+    {  # A home address of its own: a location the engine can't read, a state by its name, no street.
+        "full_name": "Ada Lovelace", "email": "ada@example.com", "location": "Brooklyn", "bank": None,
+        "answers": {"address_city": "Albany", "address_state": "New York", "address_country": "United States"},
+    },
+    {  # A home in another place than the location: with one part given, nothing comes from the location.
+        "full_name": "Ada Lovelace", "email": "ada@example.com", "location": "Stony Brook, NY", "bank": None,
+        "answers": {"address_line1": "7 Birch Lane", "postal_code": "12207", "address_city": "Albany"},
+    },
+    *(  # The own state and country, read as a location's are: codes, US spellings, a region abroad, a mistyped box.
+        {"full_name": "Ada Lovelace", "email": "ada@example.com", "location": "Stony Brook, NY", "bank": None,
+         "answers": {"address_state": state, "address_country": country}}
+        for state, country in [("ny", None), ("New York 12207", "U.S."), (None, "USA"), (None, "Canada"),
+                               ("Georgia", "Georgia"), ("Ontario", "Canada"), ("ON, Canada", None),
+                               ("Brooklyn, NY", None), ("N.Y.", "America")]
+    ),
 ]
 
 

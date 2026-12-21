@@ -91,7 +91,10 @@
  * @property {string[] | null} [location_preferences]  ranked places
  * @property {string | null} [internship_location]
  * @property {string | null} [address_line1]
+ * @property {string | null} [address_city]  the home's own, else the location's
+ * @property {string | null} [address_state]
  * @property {string | null} [postal_code]
+ * @property {string | null} [address_country]
  * @property {string[] | null} [languages]
  * @property {string[] | null} [relatives_at]
  * @property {"yes" | "no" | null} [relative_public_official]

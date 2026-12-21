@@ -321,10 +321,10 @@ def test_a_structured_call_sends_no_identity_data():
     assert fake.prompts == [[{"role": "user", "content": "[name] at [email]"}]]
 
 
-def mocked(sent: list, finish_reason: str = "stop") -> LLM:
+def mocked(sent: list, finish_reason: str = "stop", headers: dict | None = None, report=None) -> LLM:
     """A real LLM whose one endpoint is a fake HTTP server: it records each
-    request body in `sent` and ends each structured reply with
-    `finish_reason`."""
+    request body in `sent`, ends each structured reply with `finish_reason`
+    and sends `headers` with it."""
 
     def answer(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
@@ -342,6 +342,7 @@ def mocked(sent: list, finish_reason: str = "stop") -> LLM:
         usage = {"prompt_tokens": 7, "completion_tokens": 2, "total_tokens": 12}
         return httpx.Response(
             200,
+            headers=headers or {},
             json={
                 "id": "1",
                 "object": "chat.completion",
@@ -352,7 +353,7 @@ def mocked(sent: list, finish_reason: str = "stop") -> LLM:
             },
         )
 
-    model = LLM([Endpoint("http://only.test/v1", "m")])
+    model = LLM([Endpoint("http://only.test/v1", "m")], report)
     model._endpoints = [
         (
             endpoint,
@@ -661,3 +662,83 @@ def test_a_student_job_reads_as_an_internship():
     # type, so the level says it.
     row = {"title": "SWE Intern", "company": "Acme", "experience_level": "student"}
     assert job_facts(row).experience_level == "Student (internship)"
+
+
+# --- each try reported (the API's AI Usage page, KAN-439) ----------------------
+
+
+def reported() -> tuple[list[llm_module.Try], llm_module.Report]:
+    tries: list[llm_module.Try] = []
+
+    async def report(tried: llm_module.Try) -> None:
+        tries.append(tried)
+
+    return tries, report
+
+
+def test_each_try_is_reported_with_its_feature_outcome_and_tokens():
+    tries, report = reported()
+    fake = ScriptedLLM(rate_limited(), bad_request(), ['{"choice": 1}'], report=report)
+    messages = [{"role": "user", "content": "pick"}]
+    asyncio.run(fake.complete_schema(messages, CHOICE, identity=Identity(), feature="mac"))
+    assert [(t.endpoint, t.feature, t.outcome) for t in tries] == [
+        (endpoint(0), "mac", "refused"),
+        (endpoint(1), "mac", "failed"),
+        (endpoint(2), "mac", "answered"),
+    ]
+    assert tries[2].spent == Spent(len("pick"), len('{"choice": 1}'))
+    assert tries[0].spent == Spent()
+
+
+def test_a_reply_that_fails_its_schema_is_still_reported_as_answered():
+    tries, report = reported()
+    with pytest.raises(llm_module.InvalidReply):
+        asyncio.run(
+            ScriptedLLM(["not json"], report=report).complete_json(
+                [{"role": "user", "content": "x"}], Entry, identity=Identity(), feature="parsing"
+            )
+        )
+    assert [(t.outcome, t.spent.output_tokens) for t in tries] == [("answered", 8)]
+
+
+def test_a_streamed_reply_and_a_stall_are_reported():
+    tries, report = reported()
+    reply(collect(ScriptedLLM(server_error(), ["hi"], report=report), "hello"))
+    # The 5xx is asked again first, then given up: one try for the endpoint.
+    assert [(t.feature, t.outcome) for t in tries] == [("scout", "failed"), ("scout", "answered")]
+
+
+def test_the_providers_limit_headers_come_with_the_answer():
+    tries, report = reported()
+    groq = {
+        "x-ratelimit-limit-requests": "1000",
+        "x-ratelimit-remaining-requests": "999",
+        "x-ratelimit-reset-requests": "1m26.4s",
+        "content-type": "application/json",
+    }
+    ask_json(mocked([], headers=groq, report=report))
+    (tried,) = tries
+    assert tried.limits == {
+        "x-ratelimit-limit-requests": "1000",
+        "x-ratelimit-remaining-requests": "999",
+        "x-ratelimit-reset-requests": "1m26.4s",
+    }
+
+
+def test_a_429_carries_its_retry_after():
+    tries, report = reported()
+    refused = RateLimitError(
+        "quota",
+        response=httpx.Response(429, request=_REQUEST, headers={"retry-after": "30", "x-ratelimit-remaining-requests": "0"}),
+        body=None,
+    )
+    ask_json(ScriptedLLM(refused, ['{"title": "T", "bullets": []}'], report=report))
+    assert tries[0].limits == {"retry-after": "30", "x-ratelimit-remaining-requests": "0"}
+
+
+def test_a_report_that_fails_never_fails_the_call(caplog):
+    async def broken(tried):
+        raise RuntimeError("database down")
+
+    assert ask_json(ScriptedLLM(['{"title": "T", "bullets": []}'], report=broken)).title == "T"
+    assert "Couldn't record a call" in caplog.text

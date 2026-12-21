@@ -22,17 +22,36 @@ body {
   overscroll-behavior-y: none;
 }
 
-/* And every scroll box inside a page, on both axes (2026-11-10): a table
- * that scrolls sideways (the Tracker's, Auto Apply's) bounced at its ends,
- * and a list in a dialog bounced at its foot. Matched by the classes that
- * make a box scroll, so a new one needs nothing. Not the page's own
- * scroller (<main>): on x it would take the trackpad's swipe to go back. */
+/* And every scroll box inside a page (2026-11-10): a table that scrolls
+ * sideways (the Tracker's, Auto Apply's) bounced at its ends, and a list in a
+ * dialog bounced at its foot. Matched by the classes that make a box scroll,
+ * so a new one needs nothing. Not the page's own scroller (<main>): on x it
+ * would take the trackpad's swipe to go back.
+ *
+ * EACH BOX ONLY ON THE AXIS IT SCROLLS (2026-12-09). The rule was on both
+ * axes for every box, and `none` also stops a scroll passing on to the page:
+ * Chrome holds the wheel in any box with it, even a box with nothing to
+ * scroll. So over a table that scrolls only sideways (every admin table, a
+ * page table on a phone) the wheel and a swipe moved nothing, and the page
+ * scrolled only with the pointer outside it (the user's catch). A box that
+ * scrolls sideways takes x alone; one that scrolls up and down takes both.
+ *
+ * The second rule matches whole class names (`~=`), never part of one: a
+ * width-gated `@2xl/main:overflow-y-auto` matched as part of a name, so a page
+ * table kept y on a phone, where it scrolls only sideways. A box that scrolls
+ * up and down at some widths only sets `overscroll-none` beside that class,
+ * at the same width (`TABLE_FILL`, the Jobs page's rails, the resume editor's
+ * slim bar, onboarding's form). */
 [data-slot="table-container"],
+:not(main)[class~="overflow-x-auto"],
+:not(main)[class~="overflow-x-scroll"] {
+  overscroll-behavior-x: none;
+}
 [data-slot="scroll-area-viewport"],
-:not(main)[class*="overflow-auto"],
-:not(main)[class*="overflow-x-auto"],
-:not(main)[class*="overflow-y-auto"],
-:not(main)[class*="overflow-scroll"] {
+:not(main)[class~="overflow-auto"],
+:not(main)[class~="overflow-y-auto"],
+:not(main)[class~="overflow-scroll"],
+:not(main)[class~="overflow-y-scroll"] {
   overscroll-behavior: none;
 }
 /* A window under 760px tall (a 1366 x 768 laptop, less the browser's bars):

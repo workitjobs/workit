@@ -66,14 +66,34 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   sources hold, never one that neither holds (`writing._usable`). Each
   edit that wrote in the count the claim check gave was dropped before
   (Sierra, 2026-11-26), so both essays stayed at 157 and 145 words of 120.
-- An essay is written from the Story bank as it is when the writing ends
-  (`essays.answer`). The plan, the draft, the claim check and the editor
-  read the bank once, at the start, and take minutes. When the bank's file
-  changed while they ran (`essays.bank_stamp`: its mtime and size), the
-  essays are planned and written again from the new bank, up to
-  `essays.BANK_EDITS` times. On ENFOS's form (2026-11-26) Lisul moved the
-  WorkIt facts out of the bank at 19:50:03, and the editor's passes at
-  19:50:24 and 19:50:55 still wrote them, from the bank read at 19:48.
+- An essay that gives away how it was written (`essays.GIVEAWAY`: "my
+  materials", "the posting says", "to be upfront") has those words in the
+  flags of the editor's last pass, beside the gates' and the sameness
+  checks', and is held if it still says them. Until KAN-774 (2026-12-21)
+  it was drafted again whole, its draft, claim check and edits a second
+  time (about 12,000 to 16,000 tokens), for words in one sentence that the
+  editor never saw. WorkIt's `essays.write` keeps its `redraft` field for
+  older app copies; Apply sends none.
+- An essay is written from the Story bank as it is when the writing
+  starts (`essays.answer`): the plan, the draft, the claim check and the
+  editor read it then, and an edit saved while they run reaches the next
+  form. Until KAN-774 (2026-12-15) a changed bank planned and wrote every
+  essay again, up to twice (`BANK_EDITS`), after Lisul moved facts out of
+  it during ENFOS's form (2026-11-26): each time a whole second essay
+  pipeline against the student's daily Usage cap. A Student build reads
+  the bank once a Start, with the profile (`student.profile_from_workit`).
+- **The draft, the claim check and the editor read only what the plan
+  picked** (`essays.picked`, KAN-774, option a): the Story bank sections
+  that a plan's story or quote names, plus Education, Skills and the
+  sections of Lisul's own typed facts (`essays.ALWAYS`), and the
+  `<company>` lines that hold a quote or the plan's named fact, inside
+  their `<source>`. The plan reads the whole bank, picks the facts, and
+  the essay says only those, so the claim check judges it by the same
+  facts. An essay whose plan quotes nothing (written from the closest
+  facts) reads the whole bank, as before. The names and numbers gates
+  read the same picked text; the truth check, which is code, still reads
+  every source (`essays.own_facts`). A call that drafts one-off
+  questions alone reads the profile only (`essays.profile_sources`).
 - The names gate (`gates.traced`) checks each run of capitalized words
   against the essay's sources: the drafting prompt (Story bank, Stock
   answers, Company material with the Company brief, the posting) and the
@@ -112,7 +132,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
 
 Every model call counts its usage under its stage (`apply.usage`): research,
 plan, write, check, edit, review, fill, and the kind's own name for the rest
-(`probe.typical`, `brief.team`). Each stage keeps its calls, turns, input,
+(`probe.typical`). Each stage keeps its calls, turns, input,
 output, cache-read and cache-write tokens, and its calls per model. A
 rehearsal's Record keeps them in `usage.json`, its summary line names the
 four biggest stages after its tokens ("351,014 tokens (research 290k, edit

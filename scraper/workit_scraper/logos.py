@@ -68,13 +68,16 @@ WORKDAY_HOSTS = (".myworkdayjobs.com", ".myworkdaysite.com", ".myworkday.com")
 CHECKED_CSV = Path(__file__).resolve().parent.parent / "checked_websites.csv"
 
 
-def _checked(path: Path) -> dict[str, str]:
+def load_checked(path: Path = CHECKED_CSV) -> dict[str, str]:
     with path.open(newline="", encoding="utf-8") as handle:
         rows = csv.DictReader(line for line in handle if not line.startswith("#"))
         return {row["board"]: row["website"] for row in rows}
 
 
-CHECKED_WEBSITES = _checked(CHECKED_CSV)
+# The file sits beside the package in the repo, not in it. An installed copy (the
+# backend's, KAN-1066) has none there and sets this from the repo's file itself
+# (`load_checked`), so it is empty only until then.
+CHECKED_WEBSITES = load_checked() if CHECKED_CSV.exists() else {}
 # Hosts that serve companies' careers sites for them: a website on one is the
 # vendor's, and so is its logo (micron.eightfold.ai gave Eightfold's).
 VENDOR_DOMAINS = frozenset(
@@ -248,7 +251,9 @@ def names_company(domain: str, company: str, title: str, *, guess: bool) -> bool
     )
 
 
-def check_addresses(boards: list[tuple[str, str, str]]) -> dict[str, str | None]:
+def check_addresses(
+    boards: list[tuple[str, str, str]], robots: Robots | None = None
+) -> dict[str, str | None]:
     """`{"ats/token": domain or None}` for each board whose address gives a domain
     (`board_address`) and whose home page we could read: the domain when the page
     shows it is the company's (`names_company`), None when it does not, refuses us
@@ -258,8 +263,9 @@ def check_addresses(boards: list[tuple[str, str, str]]) -> dict[str, str | None]
     The home page is read through `web.get` behind robots.txt and pacing like any
     other request, at www. first and then the bare domain; a redirect to another
     host of the same domain (garmin.com -> www.garmin.com) is followed, any other
-    is not."""
-    robots = Robots()
+    is not. `robots` is the caller's own, so the backend's worker paces these
+    reads with its board reads (KAN-1066); a run of its own makes one."""
+    robots = robots or Robots()
 
     def title(url: str) -> str | None:
         """The page's title, "" for a page with none; None when it refused us
@@ -363,7 +369,7 @@ def _png_side(data: bytes) -> int | None:
 
 
 def fetch(
-    boards: list[tuple[str, str, str]],
+    boards: list[tuple[str, str, str]], robots: Robots | None = None
 ) -> tuple[dict[str, str | None], dict[str, str | None]]:
     """`({"ats/token": logo or None}, {"ats/token": website host or None})` for each
     board whose page we could read.
@@ -376,7 +382,9 @@ def fetch(
     # Each Workday company is its own host, so its robots.txt is read when a worker
     # gets there, not up front. Only the API path is checked: its careers site was
     # checked when the board was read (`providers.robots_urls`), or it has no jobs here.
-    robots = Robots(
+    # The backend's worker passes its own, so these reads wait their turn behind
+    # its board reads of the same host (KAN-1066).
+    robots = robots or Robots(
         [page_url(ats, token) for ats, token, _ in boards if ats != "workday"]
         + [GREENHOUSE_JOBS.format(token) for ats, token, _ in boards if ats == "greenhouse"]
         + [lever_jobs(token) for ats, token, _ in boards if ats == "lever"]

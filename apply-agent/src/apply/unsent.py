@@ -8,7 +8,9 @@ Kept as an Essay cell (essays.as_cell), for KEEP. Only a clean essay is
 kept (_clean): the cell keeps no flags, so one that failed a gate or would
 be held is written again, and held again. An attempt that fails keeps
 what it has (taken essays too); one that ends any other way forgets them.
-A Plan isn't kept: a taken essay has none."""
+A Plan isn't kept: a taken essay has none. A form still open in the rehearsal
+keeps every essay in memory too (worker.FormMemory), and its next fill takes
+those first."""
 
 import hashlib
 from datetime import date, timedelta

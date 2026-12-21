@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -254,13 +254,13 @@ test("a question with no options is a box, pre-filled with the answer the form r
   assert.deepEqual(asking(source, []), { question: "When can you start?", form: "text", options: [], optional: false, planned: "June 2027" });
 });
 
-test("each kind of choice gets its own form: up to four buttons, a list beyond, boxes to tick, a file picker", () => {
+test("each kind of choice gets its own form: up to four buttons, a dropdown beyond, boxes to tick, a file picker", () => {
   const four = ["Yes", "No", "Maybe", "Later"];
   const six = ["LinkedIn", "Handshake", "A friend", "Career fair", "WorkIt", "Other"];
   const cases: [Shown["choices"], string, string[]][] = [
     [{ q: { kind: "single", options: four } }, "buttons", four],
     [{ q: { options: ["Yes", "No"] } }, "buttons", ["Yes", "No"]],
-    [{ q: { kind: "single", options: six } }, "list", six],
+    [{ q: { kind: "single", options: six } }, "dropdown", six],
     [{ q: { kind: "multi_select", options: ["NYC", "SF"] } }, "checks", ["NYC", "SF"]],
     [{ q: { kind: "file", options: [] } }, "file", []],
     [{ q: { kind: "single", options: [] } }, "text", []],
@@ -299,6 +299,14 @@ test("1 to 9 pick an option, Enter saves and S skips the to-do", () => {
   assert.equal(press("s"), "skip");
   assert.equal(press("S"), "skip");
   assert.equal(press("x"), null);
+});
+
+test("in the answer box Enter saves, and Shift+Enter or a composer's Enter doesn't", () => {
+  assert.equal(sends({ key: "Enter", shiftKey: false }), true);
+  assert.equal(sends({ key: "Enter", shiftKey: true }), false);
+  assert.equal(sends({ key: "Enter", shiftKey: false, isComposing: true }), false);
+  assert.equal(sends({ key: "Enter", shiftKey: false, keyCode: 229 }), false); // the Mac's WebKit, after the word is taken
+  assert.equal(sends({ key: "a", shiftKey: false }), false);
 });
 
 test("no shortcut fires while the student types in a box, or with a modifier held", () => {
@@ -556,15 +564,6 @@ test("a long answer is cut at a word with Show more, and a short one is left who
   assert.deepEqual(clip("Short."), { text: "Short.", cut: false });
   const cut = clip("word ".repeat(100).trim(), 50);
   assert.ok(cut.cut && cut.text.endsWith("word…") && cut.text.length <= 51, cut.text);
-});
-
-test("the review's changes say each question, from what to what, and nothing when it changed none", () => {
-  const fixed = [{ question: "Graduation", was: "May 2027", now: "May 2028" }, { question: "Start", was: "", now: "June" }];
-  assert.deepEqual(changes(job({ tone: "ready", fixed })), {
-    heading: "We changed 2 answers after checking",
-    lines: ["Graduation: May 2027 → May 2028", "Start: blank → June"],
-  });
-  assert.equal(changes(job({ tone: "ready", fixed: [] })), null);
 });
 
 test("each flag is said with its question and in WorkIt's words, never Apply's", () => {

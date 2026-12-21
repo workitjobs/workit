@@ -277,6 +277,51 @@ async def test_home_matches_are_kept_until_the_bank_or_applied_jobs_change(
     assert ids["recent"] not in [j["id"] for j in res.json()["top"]]
 
 
+async def test_home_matches_follow_the_default_saved_filter_when_it_fills_top_matches(
+    student, gemini, database
+):
+    # KAN-1104: the default saved filter narrows all three lists when Top
+    # Matches under it fill the list; a change to it makes a new kept key.
+    client, me, _ = student
+    ids = await _seed_postings(database)
+    await _add(client, me, "skills", {"name": "Python"})
+    async with database() as session:
+        await session.execute(
+            text("UPDATE job_postings SET work_style = 'remote' WHERE id = :id"), {"id": ids["filled"]}
+        )
+        await session.commit()
+    one = "/home?posted_within=30&min_match=0&limit=1"
+    before = (await client.get(f"/jobs/recommended/{me}{one}")).json()
+
+    res = await client.post(
+        f"/applicants/{me}/saved-filters", json={"name": "Remote", "filters": {"work_style": ["remote"]}}
+    )
+    assert res.status_code == 201, res.text
+    home = (await client.get(f"/jobs/recommended/{me}{one}")).json()
+    assert [j["id"] for j in home["top"]] == [ids["filled"]]
+    assert [j["id"] for j in home["auto_apply"]] == [ids["filled"]]
+    # Excellent Matches counts the same set: the one remote job.
+    assert len(home["strong_posted"]) == 1
+    assert len(before["strong_posted"]) == 2
+
+
+async def test_home_matches_use_every_job_when_the_default_keeps_too_few(student, gemini, database):
+    # KAN-342: a filter that keeps fewer jobs than Top Matches shows falls
+    # back to every job, so a new student still sees their best ones.
+    client, me, _ = student
+    await _seed_postings(database)
+    await _add(client, me, "skills", {"name": "Python"})
+    everything = (await _home(client, me)).json()
+    res = await client.post(
+        f"/applicants/{me}/saved-filters", json={"name": "Remote", "filters": {"work_style": ["remote"]}}
+    )
+    assert res.status_code == 201, res.text
+    home = (await _home(client, me)).json()
+    assert [j["id"] for j in home["top"]] == [j["id"] for j in everything["top"]]
+    assert len(home["top"]) == 3  # every listed job, the old one too
+    assert home["strong_posted"] == everything["strong_posted"]
+
+
 async def test_another_students_home_matches_are_forbidden(student, database):
     client, _, _ = student
     async with database() as session:

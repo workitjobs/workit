@@ -492,7 +492,7 @@ export const ROLE_GROUPS: { title: string; note?: string; rows: RoleRow[] }[] = 
         name: "<TextLink>",
         part: "textLink",
         role: "A link inside a sentence; it takes the sentence's size",
-        sample: "Profile",
+        sample: "Personal Details",
         differs: "No underline; design.md: a link in running text is underlined.",
       },
     ],
@@ -592,7 +592,7 @@ export const WIDTHS: { token: string; cls: string; role: string }[] = [
   {
     token: "--container-dashboard",
     cls: "max-w-dashboard",
-    role: "Every seeker page's cap, Home to the Calendar",
+    role: "Every seeker page's frame, Home to the Calendar: none, so pages fill the width beside the rail",
   },
 ];
 

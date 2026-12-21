@@ -58,7 +58,6 @@ export type Shown = {
   verified?: boolean; // the Pre-submit check found every answer agrees with the profile
   files?: { label?: string; name?: string }[]; // each file the form was given, by the form's question for it
   answers?: Filled[]; // each answer the form was filled with (worker._Planned.listed): never a secret, a file by name
-  fixed?: { question: string; was: string; now: string }[]; // each answer the Pre-submit review changed after checking
   filled?: number;
   asked?: number;
   status?: string;

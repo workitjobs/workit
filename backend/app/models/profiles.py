@@ -78,6 +78,11 @@ class Applicant_Profile(Profile):
     # came back None after an ORM-constructed Applicant_Profile() until
     # `default=False` was added.
     job_alerts_enabled: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # KAN-1075: whether WorkIt Auto Apply writes a cover letter where a form
+    # only offers one (Settings' Optional Cover Letters). A form that requires
+    # one always gets one. Off until the student turns it on: one optional
+    # letter used most of a day's Usage cap (KAN-774). Both defaults, as above.
+    optional_cover_letters: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
     @property
     def email_for_employers(self) -> str:

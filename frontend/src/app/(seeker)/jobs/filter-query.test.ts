@@ -4,15 +4,18 @@ import { test } from "node:test";
 import {
   facetsOn,
   payUnits,
-  filtersFromPreferences,
+  filtersFromValues,
   filtersQuery,
   NO_FILTERS,
-  preferencesBody,
+  filterValues,
+  holdsSavedPicks,
   readFilters,
   roleOptions,
+  sameSavedFilters,
   roleValues,
   splitRoleValues,
   tidyCustomRoles,
+  withSavedPicks,
 } from "./filter-query.ts";
 
 test("no picks count none", () => {
@@ -64,17 +67,17 @@ test("custom roles are kept as the API takes them", () => {
   );
 });
 
-test("custom roles round-trip through the address and the saved preferences", () => {
+test("custom roles round-trip through the address and a saved filter", () => {
   const filters = { ...NO_FILTERS, roles: ["software_engineer"], customRoles: ["UX Researcher"] };
   const query = filtersQuery(filters);
   assert.equal(query, "?role=software_engineer&custom_role=UX+Researcher");
   const params: Record<string, string[]> = {};
   for (const [k, v] of new URLSearchParams(query)) (params[k] ??= []).push(v);
   assert.deepEqual(readFilters(params).customRoles, ["UX Researcher"]);
-  assert.deepEqual(preferencesBody(filters).custom_role, ["UX Researcher"]);
-  assert.deepEqual(filtersFromPreferences(preferencesBody(filters)).customRoles, ["UX Researcher"]);
+  assert.deepEqual(filterValues(filters).custom_role, ["UX Researcher"]);
+  assert.deepEqual(filtersFromValues(filterValues(filters)).customRoles, ["UX Researcher"]);
   // None typed: the key is left out, so an older API still takes the body.
-  assert.equal("custom_role" in preferencesBody(NO_FILTERS), false);
+  assert.equal("custom_role" in filterValues(NO_FILTERS), false);
 });
 
 test("a Role picker holds custom roles beside the slugs and gives them back", () => {
@@ -102,4 +105,48 @@ test("each job type offers the pay units it is paid in, and a mix offers all of 
   assert.deepEqual(payUnits(["contract"]), ["hour", "year"]);
   assert.deepEqual(payUnits(["internship", "full_time"]), ["hour", "year"]);
   assert.deepEqual(payUnits(["full_time", "part_time"]), ["hour", "year"]);
+});
+
+test("a saved filter matches the filters it holds, whatever their order", () => {
+  const filters = {
+    ...NO_FILTERS,
+    places: ["US-CA", "US-NY"],
+    roles: ["data_scientist", "software_engineer"],
+    customRoles: ["UX Researcher"],
+    jobTypes: ["internship" as const],
+    minPay: 45,
+    payPer: "hour" as const,
+  };
+  const saved = filterValues(filters);
+  assert.equal(sameSavedFilters(filters, saved), true);
+  const shuffled = {
+    ...filters,
+    places: ["US-NY", "US-CA"],
+    roles: ["software_engineer", "data_scientist"],
+    customRoles: ["ux researcher"],
+  };
+  assert.equal(sameSavedFilters(shuffled, saved), true);
+  // Date Posted and Auto Apply Supported are never saved, so they don't
+  // stop a saved filter from matching.
+  assert.equal(sameSavedFilters({ ...filters, postedWithin: 7, autoApply: true }, saved), true);
+  // A state narrows its country, as the row reads them.
+  assert.equal(sameSavedFilters({ ...filters, places: [...filters.places, "US"] }, saved), true);
+  assert.equal(sameSavedFilters({ ...filters, roles: ["software_engineer"] }, saved), false);
+  assert.equal(sameSavedFilters({ ...filters, minPay: 60 }, saved), false);
+  assert.equal(sameSavedFilters(NO_FILTERS, filterValues(NO_FILTERS)), true);
+});
+
+test("date posted and auto apply alone hold nothing a saved filter keeps", () => {
+  assert.equal(holdsSavedPicks({ ...NO_FILTERS, postedWithin: 7, autoApply: true }), false);
+  assert.equal(holdsSavedPicks({ ...NO_FILTERS, roles: ["designer"] }), true);
+});
+
+test("picking a saved filter keeps the date and auto apply in force", () => {
+  const saved = filterValues({ ...NO_FILTERS, roles: ["designer"] });
+  const now = { ...NO_FILTERS, places: ["US-CA"], postedWithin: 7, autoApply: true };
+  const picked = withSavedPicks(now, saved);
+  assert.deepEqual(picked.roles, ["designer"]);
+  assert.deepEqual(picked.places, []);
+  assert.equal(picked.postedWithin, 7);
+  assert.equal(picked.autoApply, true);
 });

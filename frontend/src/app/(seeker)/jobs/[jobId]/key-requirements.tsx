@@ -58,7 +58,7 @@ export async function getRequirements(jobId: string): Promise<Requirement[]> {
   }
 }
 
-/** The Key Requirements section of the job's panel, drawn from
+/** The Key Requirements card of the job (`JobPanel`), drawn from
  *  getRequirements' list. */
 export function KeyRequirementsCard({
   requirements: read,

@@ -76,8 +76,8 @@ function sectionOf(pathname: string): SectionKey {
  * The tab's title while the modal is open, in the root layout's template
  * ("%s · WorkIt"). The tab shows the first <title> in <head>, and React puts
  * each one it mounts first. On a hard load Next's metadata streams in and
- * can mount after this one, which put "Personal Details" back over Job
- * Preferences, so a <title> put ahead of this one remounts it (`round`).
+ * can mount after this one, which put "Personal Details" back over another
+ * section's name, so a <title> put ahead of this one remounts it (`round`).
  */
 function SectionTitle({ label }: { label: string }) {
   const [round, setRound] = useState(0);
@@ -183,7 +183,7 @@ function ModalFrame({
         <DialogHeader className="border-border-subtle border-b px-6 py-4">
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription className="sr-only">
-            Your details, sign-in, notifications, integrations and job preferences.
+            Your details, sign-in, notifications, integrations and Auto Apply.
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">

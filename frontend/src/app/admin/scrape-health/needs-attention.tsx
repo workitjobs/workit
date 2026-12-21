@@ -1,4 +1,5 @@
 import type { ScrapeHealth } from "@/lib/fill-health";
+import { easternDay } from "@/lib/admin-time";
 import { dayLabel, systemName } from "@/lib/scrape-status";
 
 import { count } from "../format";
@@ -73,7 +74,7 @@ export function NeedsAttention({
                       name, a second count in a second place (KAN-1010). */}
                   <div className="flex items-baseline gap-3">
                     <p className="text-note text-ink-meta min-w-0 flex-1">
-                      Last {dayLabel(e.last_at.slice(0, 10))} · {e.company} ({systemName(e.ats)})
+                      Last {dayLabel(easternDay(e.last_at))} · {e.company} ({systemName(e.ats)})
                     </p>
                     <p className="text-note text-ink-meta shrink-0 tabular-nums">
                       {count(e.reads)} {e.reads === 1 ? "read" : "reads"}

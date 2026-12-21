@@ -58,7 +58,8 @@ if TYPE_CHECKING:
 
 # The version of each WorkIt kind this app reads, where it is not 1 (backend/app/apply_prompts/).
 # essays.write 2: a question only the applicant can answer is flagged needs_applicant.
-VERSIONS = {"essays.write": 2}
+# presubmit.review 2: the review asks for no fixes, since the app fills none (KAN-774).
+VERSIONS = {"essays.write": 2, "presubmit.review": 2}
 
 
 @dataclass(frozen=True)

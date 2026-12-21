@@ -36,11 +36,18 @@ def _today() -> datetime.date:
     return datetime.datetime.now(datetime.UTC).date()
 
 
-async def uses_left(db: AsyncSession, account_id: uuid.UUID, feature: Feature) -> int:
-    """Uses of `feature` the account has left today, under both limits."""
+def limits(feature: Feature) -> tuple[int, int]:
+    """`feature`'s two daily limits: its cap for each student, and its share of
+    the pool for every student together. The admins' AI Usage page reads them
+    here too (queries/ai_usage.py), so the page shows the limits enforced."""
     settings = get_settings()
     cap = getattr(settings, f"ai_{feature}_cap")
-    pool = int(settings.ai_daily_pool * getattr(settings, f"ai_{feature}_share"))
+    return cap, int(settings.ai_daily_pool * getattr(settings, f"ai_{feature}_share"))
+
+
+async def uses_left(db: AsyncSession, account_id: uuid.UUID, feature: Feature) -> int:
+    """Uses of `feature` the account has left today, under both limits."""
+    cap, pool = limits(feature)
     rows = await db.execute(
         select(AI_Usage_Counter.account_id, AI_Usage_Counter.count).where(
             AI_Usage_Counter.feature == feature,

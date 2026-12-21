@@ -31,9 +31,10 @@ export const metadata: Metadata = {
  * Sign-in sends only an applicant who hasn't finished onboarding here
  * (docs/auth.md); signed out goes to sign-in. A finished applicant can still
  * come back by opening this page again: the form opens blank, and Find Jobs
- * replaces the preferences and adds what was answered, never erasing a
- * saved answer left blank (./onboarding-form). The saved preferences only
- * decide whether ?step=extension is honoured. ?step=<slug> opens that page
+ * replaces the default saved filter's picks and adds what was answered,
+ * never erasing a saved answer left blank (./onboarding-form). Whether the
+ * student has saved filters only decides whether ?step=extension is
+ * honoured. ?step=<slug> opens that page
  * (./steps' PAGE_SLUGS; a setup page for anyone). ?step=extension opens the
  * extension track (Extension, Add Claude, Practice), which
  * `/extension-setup`'s "I Already Have One" button links to (KAN-495),
@@ -43,8 +44,8 @@ export const metadata: Metadata = {
  * (KAN-864), so loading the extension never sends them back to the first
  * page.
  *
- * The preferences' pickers offer what the Jobs page's filters offer
- * (./role-options, shared with Settings' Job Preferences).
+ * The role step's pickers offer what the Jobs page's filters offer
+ * (./role-options).
  */
 export default async function ApplicantOnboardingPage({
   searchParams,
@@ -98,7 +99,11 @@ export default async function ApplicantOnboardingPage({
       }
       name={account?.full_name}
       claudeLink={claudeConnectorLink()}
-      startStep={startStep(params.step, saved != null, account?.onboarding_completed === true)}
+      startStep={startStep(
+        params.step,
+        (saved?.length ?? 0) > 0,
+        account?.onboarding_completed === true,
+      )}
     />
   );
 }

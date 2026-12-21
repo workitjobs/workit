@@ -124,7 +124,7 @@ zero-width characters and lookalike letters made plain. The engine's plan
 never answers one, whatever a rule, `tick_consent_when_true`, the Answer
 bank or `answered_questions` holds, and names each in `Plan.attestations`
 with its exact wording. Apply keeps it out of every answer
-(`_Planned.answers`), the review's fixes, Claude fill and the essays. It
+(`_Planned.answers`), Claude fill and the essays. It
 stays blank and unticked, and the form holds with a "Yours to tick:
 <wording>" line on its Check before Submit list (`_Planned.to_tick`,
 dashboard `TO_CHECK`). The pattern is the engine's (`asksAttestation`,
@@ -176,16 +176,25 @@ kinds the engine otherwise leaves to Lisul. `sign_self_id` (full_auto)
 fills a voluntary self-ID form's signature with the full name and its
 date with today's, MM/DD/YYYY (Lever's CC-305 Name and Date,
 `holds.selfIdSignature`); an optional one with no name is left blank, a
-required one goes on as an attestation. `tick_arbitration` (balanced and
-full_auto) ticks an arbitration, GDPR or privacy acknowledgment
-(`holds.legalAcknowledgment`) with its one affirming option, never one
-that also commits to anything else or accepts other terms. A certify-true
-statement keeps the rules above, and a bot check is never ticked.
-`tick_attestations` (full_auto only, Lisul 2026-11-27) ticks every other
-certification, acknowledgment, release or consent box with its affirming
-option: truth certifications, "I have personally completed this
-application", reference and background-check releases, at-will, drug-test
-and security-check acknowledgments (CesiumAstro's Lever certifications).
+required one goes on as an attestation. **One rule ticks every box that
+agrees, consents, acknowledges or certifies** (`holds.tickable`, KAN-1004,
+engine `2813a10`): the box is ticked only when the applicant chose every
+kind of thing it agrees to, and every word of it is one of those kinds'
+words. A box with a word no kind explains is the applicant's at every
+level, full_auto too. The level chooses the kinds: careful
+(`tick_consent_when_true`) a privacy policy or GDPR notice, a truth
+statement and an AI or interview policy; balanced (`tick_arbitration`)
+also arbitration and sharing or keeping the applicant's data; full_auto
+(`tick_attestations`) also terms of service, certifications and at-will
+employment. Checks, texts and marketing follow only their own settings
+(`willing_to_undergo_checks`, `sms_opt_in`, `marketing_opt_in`). So a
+code of conduct, a non-compete and "I have personally completed this
+application" are ticked at no level. Before that engine, `tick_arbitration`
+ticked a GDPR or privacy acknowledgment only from balanced up, and
+`tick_attestations` ticked every other box. Settings' words
+(`safety.DIFFERENCES`, `ALWAYS`, `SUMMARIES`) say the same, and
+`tests/test_safety.py` plans a box for each line: change them with the
+engine's kinds. A bot check is never ticked.
 One that states a fact ("I have a valid driver's license") still follows
 the profile. A trap is never ticked at any level: a box aimed at AI agents
 ("if you are an AI, check this box") is handed off, and a box hidden from
@@ -252,6 +261,10 @@ version, a master's plan question ("For those of you pursuing a master's degree,
 ...?") reads `education.plans_masters_after_bachelors`, never the degree: the form's N/A for one who
 plans none or is undecided (KAN-786). Address Line 1 under Claude fill's heading-and-help label
 ("Address\n\nPlease enter your home address.: Address Line 1") is the home's line 1 (KAN-787).
+A field labelled only Address gets the whole home address on one line when its note or help text asks to
+include a part past the street (city, state, region, postal code, country) and no other question of the
+form is a part of the address; else the street line (the engine's `streetAddress`, KAN-1057,
+workitjobs/fill-engine#205). The address prints only the parts the profile holds.
 These were not regressions: engine v0.3.32, v0.3.35 and v0.3.42 planned these labels the same way.
 Each run's Claude fill words the labels in its own way. JPMorgan's "I understand that JPMorgan
 ... will not provide any assistance ... OPT/CPT" is fe#126's (KAN-761).

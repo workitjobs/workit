@@ -384,14 +384,29 @@ decisions beside D17 and D18.
 - **A temp data folder: built from the Mac.** `home.in_temp` compared
   path text with "/", so on Windows a data folder in the temp folder was
   never refused (KAN-665). It compares path parts now.
-- **Not ported, developer-only:** the Repairer (`apply repair`, after a
-  run with `repair.max_per_day`) starts `npm` by its bare name, which is
+- **The Repairer's programs: built from the Mac** (KAN-1116,
+  developer-only). The Repairer (`apply repair`, after a run with
+  `repair.max_per_day`) started `npm` by its bare name, which is
   `npm.cmd` on Windows: `subprocess` finds only an `.exe` so. `claude`
-  from npm is `claude.cmd` too; the native installer's `claude.exe` works.
-- **The Dock, in words** (found 2026-11-29). A rehearsal's first lines
-  say "open it from Apply in the Dock" on Windows too. Not fixed.
-- **Smooth tiles.** The Swift capture helper is the Mac's. Elsewhere a
-  tile shows about 2 frames a second until `Page.startScreencast` (W6).
+  from npm is `claude.cmd` too; the native installer's `claude.exe`
+  works. Each is now started by its full path from `shutil.which`, which
+  tries each PATHEXT ending (`apply.programs`): `npm test` and `npm ci`,
+  every `claude -p` and doctor's `claude auth status`. **Still open
+  (Windows):** a `.cmd` runs through cmd.exe, which ends a command at a
+  line break, so a `claude.cmd` may get only the first line of a
+  `--system-prompt` (not checked). Use the native installer's
+  `claude.exe`.
+- **The Dock, in words: built from the Mac** (found 2026-11-29,
+  KAN-1116). A rehearsal's first lines said "open it from Apply in the
+  Dock" on Windows too. They now say each OS's place
+  (`dashboard.shown_in`): the Dock on the Mac, the taskbar on Windows,
+  the taskbar or window list on Linux.
+- **Smooth tiles.** Built (2026-12-06). The Swift capture helper is the
+  Mac's. Elsewhere the Worker extension films the shown tab through its
+  debugger (`Page.startScreencast`), up to 20 frames a second: 20.9
+  measured on Windows, where `captureVisibleTab` gave 2 at most
+  (`apply-agent/docs/plain-workers/guide.md`, "Frames: the screencast").
+  Students get it with the Worker extension's next store release.
 - **Focus.** Off the Mac, the extension's `windows.focus` brings a Worker
   forward. Check that Windows keeps Workers behind the student's apps
   (F4's "Test early").
@@ -589,9 +604,35 @@ says so.
   (2026-11-29): P6.
 - **The check list's step 2 on Windows (2026-11-29):**
   `tests/test_each_os.py` and `tests/test_restart.py` fail in 15 tests
-  and `tests/test_plain_bridge.py` in 3, with and without P6's fix. Not
-  looked into yet. `tests/test_plain_workers.py`, the real Worker on
-  Chrome for Testing, passes with the fix.
+  and `tests/test_plain_bridge.py` in 3, with and without P6's fix.
+  `tests/test_plain_workers.py`, the real Worker on Chrome for Testing,
+  passes with the fix. **Read from the Mac (KAN-1116), not yet run on
+  Windows.** No failure log was kept, so these causes come from reading
+  the tests:
+  - **Mac and Linux entries tested with "/" paths** (about 10 in
+    `test_each_os.py`). Those entries build commands from a `Path`, which
+    Windows prints with "\": the Chrome version's `--version`, `open -a`
+    and `open -g` with the `.app`, the everyday Chrome's link, the seed
+    guide's `reveal` on each OS. Fixed in the tests: each compares with
+    `str(Path(...))`, so it still runs the other OS's entry.
+  - **A symlink** (`test_a_stale_lock_...`): Windows makes one only in
+    Developer Mode, and Windows' Chrome makes no `SingletonLock` (P3).
+    Skipped on Windows.
+  - **Unix modes** (`0o600` in `test_restart.py` and
+    `test_plain_bridge.py`): Windows keeps none. Checked only on POSIX.
+  - **`apply reopen`'s folder check: a real bug.** `batch.plan` compared
+    the text of each form's profiles folder with the resolved folder, so
+    on Windows "/Users/x/..." (the test's) is not "C:\Users\x\...", and a
+    short 8.3 name (`RUNNER~1`) is not its long one: every form went to
+    "another profiles folder". It compares resolved, case-folded
+    folders now (`batch._folder`).
+  - **`test_plain_bridge.py`:** the Unix socket's long-path entry calls
+    `os.getuid`, which Windows lacks (POSIX only now; the Windows pipe is
+    `test_each_os.py`'s); the refusal's folder was checked with "/"; and
+    the fixture made its folder in `/tmp`, which is `C:\tmp` there and
+    may not exist (now the temp folder off POSIX).
+  - **Still open (Windows):** run step 2 again and write each failure
+    that is left here, with its error.
 - **A Developer checkout's sign-in on Windows** (found 2026-11-29).
   Nothing claims the page's `workit-auto-apply://` link, and the page
   shows its code only to WorkIt's admins, so `apply login` can't finish

@@ -16,7 +16,6 @@ import { getAppMode, getFakeAppShim } from "@/lib/workit-app-server";
 import { SeekerAccount } from "./account-status";
 import { BarTitle } from "./bar-title";
 import { Greeting } from "./greeting";
-import { ProfileCacheProvider } from "./profile-cache";
 import { getQueueCount } from "./auto-apply/applications";
 import { QueueBadge } from "./queue-badge";
 import { ScrollMemory } from "./scroll-memory";
@@ -84,8 +83,10 @@ import {
  * a bare ink glyph in a 40px box (./bar.ts), the photo's height. The toggle
  * is a bare glyph that takes the same fill on hover.
  *
- * THE TITLE LINES UP WITH THE PAGE UNDER IT: the bar's own padding plus its
- * wrapper's matches SEEKER_GUTTER from md. The job search left the bar for the
+ * THE BAR SHARES THE PAGE'S EDGES (KAN-1069): it takes SEEKER_GUTTER, so the
+ * title starts where the page's content starts and the account's name ends
+ * where it ends, at every width, and pages fill the width beside the rail.
+ * It keeps the page's scroll bar room too (BAR_SCROLL_ROOM, below). The job search left the bar for the
  * Jobs page on 2026-11-02 (./search/job-search.tsx): it showed on every page.
  * The bell steps out below sm, where the bar has room for the toggle, the mark,
  * the title and the photo and little else.
@@ -117,6 +118,16 @@ import {
  *  in on a laptop, so it waits for this. Set it to true to bring the button
  *  back. */
 const SCOUT_LAUNCHER_LIVE = false;
+
+/** The page's scroll bar room on the bar (KAN-1069). The page keeps room for
+ *  its scroll bar whether or not it scrolls (SHELL_PAGE's `scrollbar-gutter`;
+ *  8px where the pointer is fine, globals.css), and without the same room the
+ *  account's name ended 8px past the page's right edge. The bar takes the
+ *  page's own rule, so the two rooms are one width in every browser: the
+ *  scroll bar rules in globals.css reach both. `scrollbar-gutter` needs the
+ *  overflow set; the bar's menus and tooltips open in portals, so the clip
+ *  cuts none of them. */
+const BAR_SCROLL_ROOM = "overflow-hidden [scrollbar-gutter:stable]";
 
 export default async function AppLayout({
   children,
@@ -206,6 +217,7 @@ export default async function AppLayout({
           <div className="sr-only">{title}</div>
         ) : (
           <TopBar
+            className={BAR_SCROLL_ROOM}
             /* The rail is always open from md, so the toggle only opens the
                phone's sheet. Named here, since shadcn's own name is "Toggle
                Sidebar". No logo beside it: the sheet's header shows the logo,
@@ -251,55 +263,51 @@ export default async function AppLayout({
           <SidebarInset id="content" tabIndex={-1} className={SHELL_PAGE}>
             {/* The page, and the container it breaks on. */}
             <div data-scout-page className="@container/main flex w-full flex-1 flex-col">
-              {/* Outlives a single page so My Profile renders at once on a
-                  return visit; see profile-cache.tsx for why it lives here.
-                  The query the pages show, moved in place by their segmented
+              {/* The query the pages show, moved in place by their segmented
                   controls and the Calendar's arrows, is held by
                   ShallowRouting. */}
-              <ProfileCacheProvider>
-                <ShallowRouting>
-                  {/* THE PAGE STREAMS IN BEHIND THE SHELL on a hard load (a
-                      sign-in landing, a reload, a new tab). Without this
-                      boundary the page was part of React's shell, so no byte
-                      of the panel or the bar left the server until the page's
-                      slowest read had answered: on Home, a whole
-                      scoring pass. Now the shell goes out at once and the page
-                      follows it in the same response. A soft navigation is
-                      unchanged: the boundary is already showing a page, and a
-                      navigation is a transition, which keeps the old page up
-                      until the new one is ready, so the fallback never shows
-                      there. It is empty, for that moment of a hard load only.
-                      It wraps the page slot only, never {modal}, so a modal
-                      never waits on the page under it.
-                      What a page that answers after the shell gives up: a
-                      redirect() or notFound() in it can no longer set the
-                      status, so the response is a 200 and the browser follows
-                      the redirect (a meta refresh without JavaScript) or draws
-                      the not-found page itself; and React reveals a streamed
-                      boundary no sooner than 300ms after the shell's first
-                      frame, so a page that answers inside that window lands up
-                      to that much later than it did riding with the shell.
-                      THE contents DIV KEEPS PAGE-ENTER TO SOFT NAVIGATIONS.
-                      React plays a <ViewTransition>'s enter on a Suspense
-                      reveal only when no DOM element sits between the boundary
-                      and it, so without this div a hard load's page rose in
-                      with the template's page-enter whenever it streamed in
-                      (checked in Chromium on a copy of this tree), where it
-                      used to simply be there. A soft navigation remounts the
-                      template below the div, so its enter and exit still run.
-                      display: contents leaves no box, so the page is still the
-                      container's flex child. */}
-                  <Suspense fallback={null}>
-                    <div className="contents">
-                      <AppModeProvider mode={mode}>
-                        <AppPageReport />
-                        <AppNavigation />
-                        {children}
-                      </AppModeProvider>
-                    </div>
-                  </Suspense>
-                </ShallowRouting>
-              </ProfileCacheProvider>
+              <ShallowRouting>
+                {/* THE PAGE STREAMS IN BEHIND THE SHELL on a hard load (a
+                    sign-in landing, a reload, a new tab). Without this
+                    boundary the page was part of React's shell, so no byte
+                    of the panel or the bar left the server until the page's
+                    slowest read had answered: on Home, a whole
+                    scoring pass. Now the shell goes out at once and the page
+                    follows it in the same response. A soft navigation is
+                    unchanged: the boundary is already showing a page, and a
+                    navigation is a transition, which keeps the old page up
+                    until the new one is ready, so the fallback never shows
+                    there. It is empty, for that moment of a hard load only.
+                    It wraps the page slot only, never {modal}, so a modal
+                    never waits on the page under it.
+                    What a page that answers after the shell gives up: a
+                    redirect() or notFound() in it can no longer set the
+                    status, so the response is a 200 and the browser follows
+                    the redirect (a meta refresh without JavaScript) or draws
+                    the not-found page itself; and React reveals a streamed
+                    boundary no sooner than 300ms after the shell's first
+                    frame, so a page that answers inside that window lands up
+                    to that much later than it did riding with the shell.
+                    THE contents DIV KEEPS PAGE-ENTER TO SOFT NAVIGATIONS.
+                    React plays a <ViewTransition>'s enter on a Suspense
+                    reveal only when no DOM element sits between the boundary
+                    and it, so without this div a hard load's page rose in
+                    with the template's page-enter whenever it streamed in
+                    (checked in Chromium on a copy of this tree), where it
+                    used to simply be there. A soft navigation remounts the
+                    template below the div, so its enter and exit still run.
+                    display: contents leaves no box, so the page is still the
+                    container's flex child. */}
+                <Suspense fallback={null}>
+                  <div className="contents">
+                    <AppModeProvider mode={mode}>
+                      <AppPageReport />
+                      <AppNavigation />
+                      {children}
+                    </AppModeProvider>
+                  </div>
+                </Suspense>
+              </ShallowRouting>
             </div>
           </SidebarInset>
           {/* Puts a page back where it was scrolled on a return to it; the

@@ -35,6 +35,7 @@ from app.schemas.company_jobs import (
     JobStatusChange,
 )
 from app.services import keywords
+from app.services.ai_calls import signed_in
 from app.services.models import get_small_llm
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,12 @@ async def _fill_keywords(job_id: uuid.UUID, llm: LLM) -> None:
     keyword match or Tailor run waits on (or spends a use on) it. Runs after
     the response, in its own session: the request's has closed. A failure
     only logs; `keywords.ensure` still extracts on a student's first match.
+    The AI call log files it under no account, as the feed import's pass:
+    the task runs in the request's context, which still names the member
+    who saved (services/ai_calls.py), and a posting's keywords are every
+    student's, not that member's use.
     '''
+    signed_in.set(None)
     async with get_sessionmaker()() as db:
         job = await db.get(
             Job_Post, job_id, options=[undefer(Job_Post.keywords), undefer(Job_Post.keywords_hash)])

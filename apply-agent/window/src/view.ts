@@ -373,16 +373,6 @@ export function clip(text: string, max = 220): { text: string; cut: boolean } {
   return { text: `${text.slice(0, at > max / 2 ? at : max).trimEnd()}…`, cut: true };
 }
 
-// What the Pre-submit review changed after checking, as the card says it: a heading and a line each.
-export function changes(s: Shown): { heading: string; lines: string[] } | null {
-  const fixed = s.fixed ?? [];
-  if (!fixed.length) return null;
-  return {
-    heading: `We changed ${plural(fixed.length, "answer")} after checking`,
-    lines: fixed.map((f) => `${f.question}: ${f.was || "blank"} → ${f.now}`),
-  };
-}
-
 // Each answer verifying says needs the student, in plain words: its question, then why. Apply's own names for itself
 // and its checks (words.ts' DEVELOPER) are said as WorkIt's.
 const checkWords = (why: string) =>
@@ -701,9 +691,9 @@ export function queueNote(queue: Queued[] | Error | null): string {
   return queue?.length === 0 ? "Your Auto Apply queue on WorkIt is empty. Add jobs to it on WorkIt, or paste a job's link below." : "";
 }
 
-// How a question is answered on the card: buttons for a few options, a list beyond, boxes to tick for
+// How a question is answered on the card: buttons for a few options, a dropdown beyond, boxes to tick for
 // pick-all-that-apply, a file picker, or a box to type in.
-export type Form = "buttons" | "list" | "checks" | "file" | "text";
+export type Form = "buttons" | "dropdown" | "checks" | "file" | "text";
 
 export type Asked = { question: string; form: Form; options: string[]; optional: boolean; planned: string };
 
@@ -714,7 +704,7 @@ export function asking(source: Shown, done: string[]): Asked | undefined {
   const choice = source.choices?.[question];
   const options = choice?.kind === "file" ? [] : (choice?.options ?? []);
   const form: Form =
-    choice?.kind === "file" ? "file" : !options.length ? "text" : choice?.kind === "multi_select" ? "checks" : options.length > 4 ? "list" : "buttons";
+    choice?.kind === "file" ? "file" : !options.length ? "text" : choice?.kind === "multi_select" ? "checks" : options.length > 4 ? "dropdown" : "buttons";
   return { question, form, options, optional: source.required?.[question] === false, planned: source.planned?.[question] ?? "" };
 }
 
@@ -745,3 +735,9 @@ export function shortcut(e: { key: string; tag: string; type?: string; editable?
   if (e.key === "Enter") return e.tag === "BUTTON" ? null : "save";
   return e.key.toLowerCase() === "s" ? "skip" : null;
 }
+
+// In the to-do card's answer box, Enter saves and Shift+Enter starts a new line (KAN-1064), as a chat box does. An
+// Enter that picks a word while the student composes one (an IME) is the composer's: the Mac's WebKit sends it after
+// the word is taken, with isComposing false and keyCode 229 (as live-view.ts's `typed` reads it).
+export const sends = (e: { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number }) =>
+  e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229;

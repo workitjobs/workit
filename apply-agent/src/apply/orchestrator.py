@@ -177,7 +177,7 @@ class _Run:
             while True:
                 while not sent_in.empty():
                     url, worker = sent_in.get_nowait()
-                    posting, result = resolve(url, self._adapters.site)
+                    posting, result = resolve(url, self._adapters.site, self._adapters.feed)
                     if result:
                         self._write(posting, result.status, result.reason)
                         continue
@@ -301,7 +301,7 @@ class _Run:
         tracker = self._adapters.tracker
         taken = []
         for url in tracker.requests():
-            posting, result = resolve(url, self._adapters.site)
+            posting, result = resolve(url, self._adapters.site, self._adapters.feed)
             if not repost_keys(posting.id, posting.url) & self._keys:
                 if result:
                     self._write(posting, result.status, result.reason)
@@ -662,7 +662,7 @@ def keep_record(adapters: Adapters, posting: Posting, result: Result, today: dat
         return "", result.reason
     try:
         record = Record(posting, result.status, result.reason, result.filled, today, drafted=result.drafted,
-                        named_facts=result.named_facts, fixed=result.fixed, briefs=result.briefs,
+                        named_facts=result.named_facts, briefs=result.briefs,
                         verification=result.verification.as_json() if result.verification else None)
         return adapters.records.save(record), result.reason
     except Exception as e:

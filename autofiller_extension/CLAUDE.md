@@ -15,8 +15,9 @@ build, `store/build.mjs`, minifies a copy). It's loaded into Chrome
 as an unpacked extension and talks to the **existing** WorkIt backend over
 HTTP. Nearly everything it fills is read-only against data that already
 had an endpoint: `applicant_profiles`, the **experience bank** (`GET
-/applicants/{id}/bank`, KAN-212), the onboarding **job preferences** (`GET
-/applicants/{id}/preferences`, KAN-231), and the **Application answers**
+/applicants/{id}/bank`, KAN-212), the student's **default saved filter** (`GET
+/applicants/{id}/preferences`, KAN-231; the route reads the default of
+the saved filters since KAN-1104), and the **Application answers**
 (`GET /applicants/{id}/autofill-answers`, KAN-283) — the same rows the
 Experience Bank and onboarding screens read and write, never an uploaded
 resume's `parsed_json`. Same rule the recommender and Scout follow
@@ -1952,7 +1953,9 @@ The same bank holds the **Application answers** (KAN-369, Application
 Info's section of that name): `engineProfile`'s `applicationFacts` gives them as
 `logistics.*` (on-site, 40 h, start and end dates, terms, relocation, ranked
 `location_preferences` one place an area (with its city alone), `referrals` from `referred_at`),
-`identity.home_address` (line 1 and zip over the location's city and state),
+`identity.home_address` (the street, city, state, zip and country, each
+missing place part read from the location; "The home address has its own
+city, state and country" below),
 `identity.summer_2027_location`, `identity.languages` (spoken and written)
 and `screeners.*` (relatives at a company, a relative who is a public
 official, prior government work, non-compete, pending offers). A screener is
@@ -1973,14 +1976,49 @@ the bank, with no new input: `experience_facts.prior_internships_count`
 (jobs titled intern or co-op; unknown while the bank holds no job) and
 `identity.current_company` (the job held now).
 
+- **The home address has its own city, state and country** (KAN-1057).
+  Application Info's Address group asks the street, city, state, ZIP code
+  and country (`address_line1`, `address_city`, `address_state`,
+  `postal_code`, `address_country`). `engine.js`'s `homeAddress` gives
+  them as `identity.home_address`, and the backend's `engine_profile.py`
+  builds the same for WorkIt Auto Apply: change the two together
+  (`backend/tests/test_engine_profile.py` compares them, student by
+  student). **The city, state and country are one place.** With any of the
+  three given, none comes from the Profile's location, which may be
+  another place: a first version filled each missing part from it, and a
+  home city of Albany beside a location of "Springfield, IL" gave "Albany,
+  IL". Only with all three empty are they the location's, as the engine's
+  `homePlace` reads it. The own state and country are read the same way
+  (through `homePlace`, with a stand-in city): a US state by name or code
+  is its code and brings United States, "U.S." or "USA" is United States
+  (the engine's sanctions rule reads only that), and a region abroad stays
+  as written ("Georgia" in the country Georgia is never GA). Until
+  2026-12-09 the location was the only source: one that is empty, or that
+  `homePlace` does not read ("Brooklyn", "Brooklyn NY" with no comma),
+  gave none of the three, and Workable's "Include your city, region, and
+  country" field got "<street>, <ZIP>". The engine prints only the parts
+  it is given. Never fill a missing part from the ZIP code here. A fix
+  report's redactor (`report.js` `profileWords`) takes the street and
+  the ZIP code, never the city: it splits a value into words, and a city
+  of "New York" or "College Station" blanked "New grad" and "College /
+  University" in the saved page. The engine decides when an Address field
+  gets the whole address (its README, `streetAddress`: the field's own
+  words ask to include a part past the street, and no other question is a
+  part of the address); that rule is the engine's KAN-1057 change
+  (workitjobs/fill-engine#205) and reaches students when the pointer moves
+  to it.
 - **`work_authorized_us`/`needs_sponsorship` fall back to the onboarding
-  "Visa Sponsorship" job-search filter** (`applicant_preferences.visa`,
-  KAN-231) when a student hasn't answered KAN-283's questions yet —
+  "Visa Sponsorship" job-search filter** (the default saved filter's `visa`,
+  `saved_filters.visa`, KAN-231 and KAN-1104) when a student hasn't answered KAN-283's questions yet —
   `background/api.js`'s `inferredAnswers`. `null` ("I Don't Need One")
   means authorized and no sponsorship needed; `"sponsors"` means
   sponsorship will be needed (it says nothing about current work
   authorization, so that one stays unanswered). A real saved answer always
-  wins.
+  wins. **`api.js`'s and `shared/types.js`'s comments still say "job
+  preferences" and name `schemas/preferences.py`** (now
+  `schemas/saved_filters.py`'s `FilterValues`): KAN-1104 changed no code
+  here, and a comment edit in `src/` needs a `store/store.json` bump,
+  which publishes a Store build. Fix the comments with the next bump.
 - **An unanswered question is the student's, never a guess** — a wrong
   answer on a legal-eligibility or self-identification question is worse
   than one the student fills in. The Plan lists it as a Missing fact; the
@@ -3013,14 +3051,18 @@ Undo after Looks right ×N). Since KAN-775 the engine guesses no box that
 names arbitration (Coinbase's is the student's, Needs you), so that test
 puts its own guessed legal box in the panel to check the batch skips it;
 it had expected Coinbase's box guessed, and failed on every PR that ran
-the extension's tests after the pin moved.
+the extension's tests after the pin moved. Since KAN-1004 (engine
+`2813a10`) the engine ticks a box only when every word of it is a kind of
+consent the student chose, so Coinbase's "may use AI tools" box is the
+student's as well, and the test puts both of its consent boxes in the
+panel.
 
 Both of the extension's surfaces, the popup and the panel, follow
 WorkIt's design system (`frontend/docs/design.md`). **The tokens are
 defined once, in `src/shared/tokens.js`**: WorkIt's `--color-*`,
 `--radius-*`, `--shadow-lift` and type-scale values, copied by hand from
-`frontend/src/app/globals.css` (no build step can import its Tailwind
-`@theme`), in px where globals.css has rem, since the overlay sits on an
+`frontend/src/shared-ui/tokens.css`, which `globals.css` imports (no build
+step can import its Tailwind `@theme`), in px where tokens.css has rem, since the overlay sits on an
 employer's page whose root font size isn't WorkIt's. Change a value in
 both; `test/tokens.spec.ts` fails when they differ, and when the popup or
 the overlay writes a colour of its own (a hex, `rgb()` or `hsl()`). The

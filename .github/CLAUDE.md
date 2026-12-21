@@ -9,7 +9,8 @@ way and what bites.
 `scout/` has no job of its own: the backend installs it, so the backend job
 lints and tests it too. The `api-worker` job type-checks the API's Cloudflare
 Worker (`backend/cloudflare/`, `npm run check`), which nothing else builds
-before the deploy on `main`.
+before the deploy on `main`, and checks that `deploy.yml` sends every
+`FORWARDED` name (Deploy to Cloudflare).
 
 The backend job runs `pgvector/pgvector:pg15` as a service on port 54330,
 the same image and port as the local test container, and sets
@@ -343,15 +344,34 @@ one's code and the API on the other's.
 - **The API job checks out the fill-engine submodule** with
   `FILL_ENGINE_TOKEN`, pinned to the commit `main` records, because the image
   copies the engine's Rules table from it (`backend/Dockerfile`, KAN-756). A
-  missing table fails the image build, never a deploy without it.
+  missing table fails the image build, never a deploy without it. The pin
+  step's fetch needs the token the checkout leaves in the git config, so
+  the next step removes it (KAN-1106); `persist-credentials: false` would
+  make that fetch fail on the private repo. A step that must reach
+  fill-engine again goes before the removal.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (account token from the "Edit Cloudflare
   Workers" template, scoped to the WorkIt account and the `workitjobs.ai`
   zone) and `CLOUDFLARE_ACCOUNT_ID`, which wrangler reads from the env.
+  **Only the steps that call Cloudflare get them** (`ensure-worker.sh`,
+  `wrangler whoami`, the runtime-secrets steps and the two deploys), never
+  as workflow-level `env`: the token can rewrite both production Workers,
+  and at workflow level `npm ci`'s install scripts and the website's build
+  saw it too (KAN-1106). A new step that calls wrangler or the Cloudflare
+  API names both in its own `env`; without them wrangler stops with "you
+  must be logged in" in CI. The workflow's `GITHUB_TOKEN` is
+  `contents: read`, and its actions are pinned to full commit SHAs with
+  the release in a comment (`actions/checkout@<sha> # v4.4.0`), since a
+  tag can be moved to other code. To update one, take the SHA from
+  `gh api repos/<owner>/<action>/git/ref/tags/<tag>` (an annotated tag
+  answers with a tag object; follow it to its commit).
 - **The API's runtime values are the `API_*` repo secrets** that Infisical's
   `workit-prod/api` sync writes (key schema `API_{{secretKey}}`,
-  `../docs/secrets.md`, which lists every key). The job collects every
-  `API_*` secret, drops the prefix and any empty value (GitHub passes a
-  missing secret as `""`), and pipes the JSON to `wrangler secret bulk`
+  `../docs/secrets.md`, which lists every key). The step names each
+  `API_*` secret in its `env`, one per name in the Worker's `FORWARDED`
+  list (`backend/cloudflare/src/index.ts`) less the `vars` in
+  `wrangler.jsonc`, drops the prefix and any empty value (GitHub passes a
+  missing secret as `""`, so a name Infisical doesn't hold costs nothing),
+  and pipes the JSON to `wrangler secret bulk`
   **before** the deploy: the image rollout restarts the containers with the
   secrets of that moment, and a secrets-only version restarts none, so set
   after, the new values reach no container until each sleeps (found
@@ -363,8 +383,15 @@ one's code and the API on the other's.
   next sync overwrites, and never put a value in the workflow. `DIRECT_URL`
   never goes in `/api`: migrations stay a local step. The web job does the
   same with the `WEB_*` secrets (`workit-prod/web`) and skips when there is
-  none, so `GOOGLE_CLIENT_SECRET`, set on the Worker by hand, stays until
-  `/web` holds it. The old single secret, `CF_API_SECRETS_JSON`, is no longer
+  none. **Never `toJSON(secrets)`:** until KAN-1106 both steps read every
+  repo secret that way, the Chrome, fill-engine and Cloudflare keys
+  included, and on 2026-12-19 GitHub held a push's deploy as "may be
+  malicious" for it (a by-hand run went through). **A new API key joins
+  the step in the PR that adds it to `FORWARDED`**; CI's `api-worker` job
+  fails when the two differ (`scripts/check-deploy-secrets.mjs`). A new
+  `/web` key gets its `WEB_<NAME>` line in the web step by hand, with no
+  check. `/web` holds `GOOGLE_CLIENT_SECRET` since 2026-12-19 (KAN-1105), so
+  each deploy sets it from there. The old single secret, `CF_API_SECRETS_JSON`, is no longer
   read; delete it after the first good deploy from the `API_*` secrets.
 - **`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (KAN-442) and
@@ -424,6 +451,10 @@ on a branch, it deploys that branch to production.
   `scripts/ensure-worker.sh` from its own commit on `main` over it. So a
   branch whose own `wrangler.jsonc` adds a binding deploys without it until
   `wrangler.preview.jsonc` gets it too.
+- **Only the wrangler steps get the Cloudflare token** (`wrangler whoami`,
+  `ensure-worker.sh` and the deploy), never workflow-level `env`: the
+  workflow runs any branch's `npm ci` and build, and the token can rewrite
+  the production Workers too (KAN-1106).
 - **Search engines are kept out** by a `robots.txt` that disallows every
   path, written into the branch's `public/` before the build. The app has
   no robots file of its own, so nothing is overwritten.
@@ -456,6 +487,54 @@ too**: quiet boards take turns by that slot. Each run keeps `feed.json`,
 reads beside `feed.json`), `internships.html` and `metrics.json` (each
 provider's share of the run) as an artifact for a week.
 
+**Two ways to scrape, one setting** (KAN-1066, 2026-12-13). The repo
+variable `SCRAPER` picks the way (Settings → Secrets and variables →
+Actions → Variables): `worker` runs the backend's scraper worker
+(`app.scripts.scrape_worker`; `backend/CLAUDE.md`, "Scraper worker"),
+which reads the due boards, writes them batch by batch, reads pages and
+closes jobs in one step; anything else, or no variable, runs the scraper
+package and then the import, as before. A manual run's `scraper` input
+overrides it for that run. A PR run follows it, so a PR proves the way the
+schedule runs, and a change under `backend/app/scraper/` starts one too.
+**Switching back is the setting, with no commit**: the scrape's steps stay
+until a week of worker runs has been measured, then go in their own PR. A
+worker run saves no `jobs.json`, so a switch back starts from the last
+scrape's store: that run reads more, and its import closes what the
+worker's week stopped listing (the half-of-all-jobs guard still holds).
+Never run the two ways at once: the lease keeps two cycles apart, not a
+cycle and the import (the concurrency group does that in CI).
+
+- **The switch, in order:** (1) the PR merged and migration `44bba7e46be1`
+  applied (the worker's `posting` and `site` columns; a cycle fails
+  without them); (2) a manual run with `scraper: worker` and `dry_run` and
+  `backfill` on, which writes nothing and shows on the run's page what the
+  cycle would write; (3) a manual run with `scraper: worker` and
+  `backfill` on, which copies the last scrape's store into the worker's
+  empty columns (`app.scripts.backfill_worker_store`, run once: it refuses
+  once the worker keeps postings) and runs the first cycle; (4) `SCRAPER`
+  set to `worker`. Without the backfill the first cycles read every
+  company's site and some 39,000 pages again.
+- **What a worker run keeps:** the run's page shows the cycle as a table
+  (`--report`: boards read, failed and left for the next cycle, jobs added
+  or changed, pages due, read, held by a 429 and left, closures, vectors,
+  the hosts a 429 slowed, minutes per part), and the artifact
+  `scrape-<run id>` holds `metrics.json`: the summary under `worker` and
+  `boards_without_domain` from the database, which the company-websites job
+  reads as it read the scrape's. The admin page's scrape health
+  (`/admin/scrape-health`) reads the worker's tables day by day per hiring
+  system. **To measure a day**, read eight scheduled runs' tables beside
+  that page and the scrape's `metrics.json` from the week before.
+- **When a worker run fails:** the command exits 1 only when the cycle
+  failed as a whole (more than half the boards read failed, the lease was
+  lost, or phase 2 crashed) or a batch could not be written, of boards
+  (the writer wrote the batches after it; the log names the batch's boards
+  and the error) or of pages (phase 2 wrote the other batches; the
+  batch's pages are read again next cycle); some boards fail every cycle.
+  Each batch
+  commits on its own, so a run cut off by the timeout keeps what it wrote,
+  where the scrape kept nothing, and its lease expires 30 minutes after its
+  last renewal. A run that finds the lease held reads nothing and passes.
+
 It was every six hours until KAN-166. GitHub started those runs up to five hours
 late and skipped some outright (2026-10-08 to 10-09), so a posting could wait
 twelve hours. Three hours halves the average wait (about 1.5 hours) and the gap a
@@ -475,7 +554,15 @@ API at exact times (`scraper/docs/coverage.md`, "Later").
 team computer with Ollama, picked by its `workit-scraper` label; PR runs
 stay on `ubuntu-latest`, since the repo is public and a PR run executes the
 PR's code. With no such runner online, a scheduled run waits in the queue
-and none runs. The job runs bash on both (a Windows runner needs Git for
+and none runs. **A PR run starts from an empty store and passes
+`--allow-mass-close`**: the store's cache is written by the Windows
+computer, and a Linux runner cannot restore it (`enableCrossOsArchive` is
+off), so a PR run reads every board from scratch, runs out of time with
+about a third left, and its feed would close half the live jobs. The
+import's guard refused it ("This feed would close 21561 of 39365", PR 853,
+2026-12-14), so a PR run of the old way failed for that alone. A PR
+run's import is a dry run, which rolls back, so passing the guard there
+writes nothing; scheduled and manual runs keep the guard. The job runs bash on both (a Windows runner needs Git for
 Windows' bash on its PATH) and calls `python`, not `python3`, which Windows
 lacks. A Windows runner also needs the machine's PowerShell policy at
 `RemoteSigned`: Windows' default blocks `setup-python`'s installer script,
@@ -509,6 +596,11 @@ before, and a shorter PR run not yet taken up are in
   one, because GitHub passes a missing secret as `""`, which Scout's
   settings refuse as a list. No `SCOUT_ENDPOINTS_SMALL` or `GEMINI_API_KEY`
   secret is read here, and the repo holds neither (2026-11-20).
+  **`RECORD_AI_CALLS` is on for every run but a PR's** (KAN-439): the
+  keyword pass's calls go into the admins' AI call log, since its fallback
+  is the deployed API's chain and shares its limits. The API leaves the log
+  off unless told (`backend/app/config.py`), so a laptop records nothing;
+  a PR's run is the PR's code, so it records nothing either.
 - **`EMBEDDING_PROVIDER: ollama`**: the import embeds jobs on the
   computer's Ollama with the code's default model, `qwen3-embedding:4b`, the
   one model every vector comes from (the computer's bank job embeds the
@@ -528,9 +620,9 @@ before, and a shorter PR run not yet taken up are in
   missed cache is safe, just slow: that run re-reads every Greenhouse page and
   counts nothing as new.
 - **Manual run:** Actions → Scrape jobs → Run workflow, or
-  `gh workflow run scrape.yml` (inputs `full` and `dry_run`). A PR that touches the
-  scraper, the import or this workflow runs it too, with the import always
-  `--dry-run`.
+  `gh workflow run scrape.yml` (inputs `full`, `dry_run`, `scraper` and
+  `backfill`). A PR that touches the scraper, the import, the worker or this
+  workflow runs it too, always as a dry run.
 - **It stops silently after 60 days without a commit** to `main` (GitHub pauses
   idle schedules). Re-enable with `gh workflow enable scrape.yml`.
 - **When it fails, GitHub emails whoever last edited the cron line.** The import
@@ -593,6 +685,15 @@ retention section quotes the same numbers (KAN-474): change both together.
 A rule whose table does not exist yet (`fill_events`, until KAN-476) is
 skipped and logged as such.
 
+- **Closed job postings go too** (KAN-1117, `purge_closed_postings`): a
+  scraped posting closed for more than `JOB_POSTING_RETENTION_DAYS` (default
+  60) and untouched since, unless an application, a tailored or sent resume
+  or a tailored bullet names it (`KEEPS`). Its locations, role tags and team
+  brief go with it. It deletes 500 a batch, commits each and pauses 2 s
+  after it, at most 20,000 a run, so it never spends Supabase's disk I/O
+  budget in one burst; a backlog takes several days. A published posting is
+  never deleted: closing it is the scrape's job.
+
 - **It never runs from a PR.** Every run reaches the production database,
   so unlike the scrape and job alerts there is no `pull_request` trigger.
   Only the schedule, on `main`, deletes. A manual run (Actions → Retention
@@ -639,9 +740,29 @@ them with those saved forms.
 - **A closed posting is not a change.** A pinned posting the board no longer
   lists is reported in the run's summary as "posting closed" and another
   listed one is read instead; replace it in `postings.json` when convenient.
+- **A listing is asked twice.** A board's listing that times out or answers
+  5xx is asked once more before the run reports it, since a single slow
+  answer opened #646 (Greenhouse) and the first #501 (Lever).
+- **A board with no open posting is a dead test board**, not a change: the
+  run reports "`<board>` lists no open posting" and fails. Swap in another
+  board of the same job system that has a saved form and open postings
+  (Lever's `shieldai` emptied in 2026-12 and was replaced by `hermeus`). Pin
+  postings whose form asks what the saved forms share: an employer can drop
+  an optional field from one posting (one in about twelve Rippling postings
+  has no `linkedin_link`), which reads as a change.
 - **Covered:** Greenhouse, Lever, Ashby, Rippling, Workable, the systems
   whose form opens with no sign-in and whose saved forms have a Question
   set.
+- **Rippling is read by its Question set only.** Since 2026-12
+  `ats.rippling.com` (its form pages and its `/api/v1` and `/api/v2` board
+  API) answers every headless client, curl and headless Chrome alike, with a
+  Cloudflare challenge (403 "Just a moment..."). `api.rippling.com/platform/
+  api/ats/v1/board` serves the same posting document with no challenge, so
+  `run.mjs` lists Rippling boards there and sends the engine's Rippling
+  reads there too. Its `onPage` is empty, which tells `run.mjs` not to open
+  the form page. So the canary still catches a changed Rippling form, but no
+  longer sees that the engine's own host is challenged; whether the engine
+  should read `api.rippling.com` itself is a Fill engine question.
 - **Skipped, and why:**
   - **Workday, Oracle, iCIMS, SuccessFactors, TikTok:** the form sits behind
     an Apply button or a sign-in, which the canary never presses.
@@ -753,7 +874,28 @@ not a re-run.
   `invalid_grant`, "Token has been expired or revoked", for the refresh
   token set 2026-11-01. Most likely the OAuth consent screen is in
   Testing, where Google expires a refresh token after 7 days: set it to
-  In production, then mint a new token (above).
+  In production, then mint a new token (above). Done 2026-11-30 under
+  the team Gmail: a new Google Cloud project with its consent
+  screen In production, a new client and token, and a new publisher
+  (`docs/secrets.md`). The old item stays under a team member's own
+  publisher, so instead of a transfer the WorkIt publisher got a new item
+  (KAN-1087); publishing waits on that item's first review.
+
+## Chrome publish check (`workflows/chrome-publish-check.yml`, KAN-949)
+
+Mondays at 13:00 UTC, or by hand: checks the `CHROME_*` secrets above
+without uploading anything. It gets an access token from the refresh token,
+then reads the item's `fetchStatus`. A failure means:
+
+- **"The refresh token no longer works"** (`invalid_grant`): mint a new
+  one (above). If it happens again within a week, the consent screen is
+  back in Testing.
+- **"The Store refused the item"** (`PERMISSION_DENIED`): the account that
+  signed the token doesn't own the item, or `CHROME_PUBLISHER_ID` or
+  `CHROME_EXTENSION_ID` is wrong.
+
+GitHub turns off a scheduled workflow after 60 days without a commit to
+the repo; re-enable it from the Actions tab.
 
 ## Publish the Fill engine (`workflows/publish-engine.yml`, KAN-836)
 
@@ -932,6 +1074,17 @@ shard files instead.
   a `chore/commoncrawl-harvest-<crawl>` branch and opens a PR. A person
   reviews the diff and merges; the daily `discover-boards.yml` reads the file
   on main with no HTTP.
+- **A rerun replaces its own branch.** The branch is named per crawl, so a
+  second harvest of the same crawl (or one whose `gh pr create` failed) finds
+  it pushed already. The push uses `--force-with-lease` pinned to the SHA it
+  just listed, so it replaces the bot's last harvest but never a commit
+  someone pushed meanwhile, and it skips `gh pr create` when that branch
+  already has an open PR. Run 49717455894 failed on exactly this ("fetch
+  first").
+- **Transient reads are retried.** Each CDX or shard read gets four attempts
+  (2, 4, 8 s backoff) on a 429, a 5xx, a timeout, a dropped connection or a
+  body cut short (`IncompleteRead`); a page that fails all four is skipped
+  and logged, and a client error such as 404 is not retried.
 - **No secrets needed.** Uses only `github.token` for the PR.
 - **Needs "Allow GitHub Actions to create and approve pull requests"**, same
   as discovery and company-domains.
@@ -942,7 +1095,8 @@ shard files instead.
 
 Runs `scraper/domain_pr.py --publish` daily at 07:29 UTC on `ubuntu-latest`.
 It downloads the newest scheduled scrape's `metrics.json` artifact (hence
-`actions: read`), looks up on Wikidata up to 150 of the companies whose jobs
+`actions: read`; a worker run's carries the same `boards_without_domain`,
+KAN-1066), looks up on Wikidata up to 150 of the companies whose jobs
 have no `company_domain`, and adds the websites that pass its rules to
 `scraper/checked_websites.csv` on one rolling PR from a
 `codex/company-domains-after-<n>` branch, with `scraper/company-domains.json`
@@ -952,8 +1106,22 @@ removes the wrong ones before merging; the rules and why are in
 `scraper/docs/logos.md`, "Wikidata proposals".
 
 - **Like discovery, it needs "Allow GitHub Actions to create and approve pull
-  requests"**, and its PR, opened with `github.token`, starts no CI until a
-  person pushes to the branch.
+  requests"** (Settings, Actions, General, Workflow permissions; a repo admin
+  turns it on), and its PR, opened with `github.token`, starts no CI until a
+  person pushes to the branch. With the setting off, each run from
+  2026-11-12 to 2026-11-16 pushed its rows to the branch and then failed at
+  `gh pr create`, so no one saw them. A run that fails there keeps its rows
+  on the branch, and the next run opens the PR once the setting is on.
+- **Main's changes to the review files never stop it** (KAN-1068). From
+  2026-11-17 to 2026-12-14 every run failed at its merge of main: teammates'
+  PRs (KAN-881, KAN-871) added checked rows at the end of
+  `checked_websites.csv`, where the branch had added its own, and git cannot
+  order two sets of rows added at one place. `domain_pr.merge_main` now
+  settles a conflict in the two review files row by row: main's file, less
+  the rows the branch removed, then the branch's rows for boards main does
+  not hold yet (a person's row on main wins), and the two ledgers joined. A
+  conflict in any other file still stops the run. So teammates may add
+  checked rows on main at any time.
 - **A PR closed without merging pauses it**: its ledger never reached main, so
   every board in it would be proposed again. Reopen it, remove the rows you
   reject and merge it, ledger included.
@@ -961,3 +1129,27 @@ removes the wrong ones before merging; the rules and why are in
   with none it fails and says so.
 - **It stops silently after 60 days without a commit** to `main`, like every
   schedule here (`gh workflow enable company-domains.yml`).
+
+## Dependabot (`dependabot.yml`, KAN-1106)
+
+Dependabot alerts and security updates are on for the repo (Settings, Code
+security). **The config keeps its PRs few**, since each one runs CI on
+Actions minutes: the Actions in `workflows/` get at most one grouped version
+PR a week, and the npm and uv directories get no version PRs at all
+(`open-pull-requests-limit: 0`), only security PRs, grouped into one per
+ecosystem and directory. A new `package-lock.json` or `uv.lock` joins its
+ecosystem's `directories`, or Dependabot still alerts on it but opens one
+PR per advisory. Dependabot's PRs read Dependabot secrets, not Actions
+secrets, so the jobs that need `FILL_ENGINE_TOKEN` skip on them.
+
+## Main is protected (ruleset "Protect main", KAN-1106)
+
+`main` takes changes only through a PR: no direct push, force-push or
+deletion. A PR needs no approval (each person merges their own) but needs
+CI's `frontend` and `api-worker` checks, the two jobs that run on every PR.
+Repo admins may bypass only through a PR ("Merge without waiting for
+requirements"), which is how a bot PR merges: a PR the workflows open with
+`GITHUB_TOKEN` (`harvest-commoncrawl.yml`, `discover-boards.yml`,
+`company-domains.yml`) starts no CI of its own. No workflow pushes to
+`main`. To require another CI job, add it to the ruleset (Settings, Rules); a job
+skipped by the `changes` filter counts as passed.

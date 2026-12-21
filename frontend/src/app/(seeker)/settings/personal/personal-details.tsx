@@ -36,9 +36,10 @@ const namesOf = (p: ApplicantProfile): Names => ({
 
 /**
  * The photo, the name and the headline: the one place each is edited
- * (KAN-326). My Profile shows them and links here, so no value has two
- * editors (docs/screens.md, My Profile). The photo saves the moment one is
- * picked, as it did on My Profile: the picked file shows at once and rolls
+ * (KAN-326). Home's profile card shows them and its Edit Profile links
+ * here, so no value has two editors; Contact & Links, the card below
+ * (./contact-links.tsx), does the same for the contact details. The photo
+ * saves the moment one is picked: the picked file shows at once and rolls
  * back if the upload fails.
  *
  * **Remove Photo waits on its toast** (KAN-818), as Application Info's
@@ -271,11 +272,11 @@ export function PersonalDetails({
             aria-describedby="headline-hint"
           />
           <p id="headline-hint" className="text-note text-ink-meta">
-            The line under your name on your Profile
+            The line under your name on Home
           </p>
         </div>
 
-        {/* Pinned to the foot of what scrolls, as Job Preferences' is. */}
+        {/* Pinned to the foot of what scrolls. */}
         <div className="bg-panel border-border-subtle sticky bottom-0 z-10 flex flex-col gap-3 border-t py-4">
           {error && (
             <p role="alert" className="text-note text-danger">
