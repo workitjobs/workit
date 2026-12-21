@@ -181,6 +181,53 @@ def test_a_fill_that_hands_off_while_workit_writes_beside_it_asks_no_more():
     assert "essays.write" not in [k["kind"] for k in claude.kinds]
 
 
+class StopsAsTheWaitBegins(RecordingBoard):
+    """A board whose student presses Stop just as the form begins to wait on WorkIt's essays: the form's thread sees
+    it once, at the wait's first look, as a tile that took the Worker's next form shows it no more."""
+
+    def __init__(self):
+        super().__init__()
+        self.seen = False
+
+    def letting_go(self, worker: int) -> bool:
+        if self.seen or threading.current_thread().name == "beside" or not str(
+                self.captions.get(worker, {}).get("doing", "")).startswith("Writing answers"):
+            return False
+        self.seen = True
+        return True
+
+
+class FillsWhilePlanning(FillsMore):
+    """FillsMore whose fill ends once WorkIt's plan call is out (`planning`)."""
+
+    def __init__(self, company: str, planning: threading.Event):
+        super().__init__(company)
+        self.planning = planning
+
+    def fill(self, page, questions, answers):
+        self.planning.wait(5)
+        return super().fill(page, questions, answers)
+
+
+def test_a_stop_as_the_form_begins_to_wait_on_its_essays_ends_what_workit_writes_too():
+    """Fault: a Stop that lands as the wait begins ends the form but not its helper, which goes on writing on the
+    student's usage, and can show its rows on the Worker's next form."""
+    released = threading.Event()
+    claude = PlansWhen(released)  # WorkIt still plans the essays when Stop is pressed
+
+    try:
+        with stuck.watching(StopsAsTheWaitBegins(), 0), pytest.raises(stuck.LetGo):
+            worker.apply_to(POSTING, FillsWhilePlanning("Northwood Space", claude.planning), Browser(),
+                            ApplicantProfile.load(PROFILE), stuck.Waits(claude), rehearse=True)
+    finally:
+        released.set()  # the plan comes back only now, after the form ended
+    for helper in [t for t in threading.enumerate() if t.name == "beside"]:
+        helper.join(5)
+
+    assert "essays.plan" in [k["kind"] for k in claude.kinds]
+    assert "essays.write" not in [k["kind"] for k in claude.kinds]
+
+
 class StepsOnce(FillsMore):
     """A form whose first fill brings on a step of no new questions (MoreQuestions), as WorkIt still writes."""
 

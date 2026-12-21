@@ -381,7 +381,11 @@ the adversarial review (KAN-666).
   writes, so a step waits on them too (`_Planned.writes`). Without the
   wait, a step that showed only a remembered answer would leave without
   it, beside an essay still being written.
-- However the fill ends, `apply_to` drops the helper in a `finally`. The
+- However the fill ends, `apply_to` drops the helper in a `finally`, and
+  so does the form's wait (`written_now`) when it ends with neither Resume
+  nor the Usage cap: a Stop as the wait began (`stuck.waiting`'s first
+  look) came before `take`, which drops on its own, and the helper wrote
+  on after the form had ended. The
   essays it had already written are kept for the next attempt
   (`unsettled`, with `written`), as a crashed fill's always were. So are
   those an earlier attempt kept (`taken`), which wait beside the fill till
@@ -401,8 +405,9 @@ on its call leaves the form's own wait alone; a drop and Resume each hang
 up its call; a dropped helper shows nothing on its tile.
 `tests/test_fill_while_writing.py` (in CI): pass 1 before the
 essays, pass 2 with them alone, a field changed during the wait,
-Resume during the wait, a second plan, the drop on a Handoff and on
-a crash, and a form in steps that fills the rest of a step while its
+Resume during the wait, a second plan, the drop on a Handoff, on
+a crash and on a Stop as the wait begins, the essays an earlier
+attempt kept, and a form in steps that fills the rest of a step while its
 essay is written and leaves the step once, with it.
 `test_greenhouse_filler.py` (Chromium): `fill_more` reads a
 field changed after pass 1 on a saved Greenhouse form.

@@ -1068,6 +1068,9 @@ class _Planned:
             raise
         except UsageLimitHit as hit:
             wrote = self._refused(hit, writing.new, writing.to_draft)
+        except BaseException:  # a Stop as the wait began (`waiting`'s check), before `take` could drop the helper; or
+            self._drop(writing)  # what the helper raised: either way, what it was given and wrote is kept, as `drop`'s
+            raise
         if wrote is None:
             return self.add([], writing.where)
         return self._settle(writing.planned, writing.new, writing.taken, writing.to_draft, *wrote,
@@ -1080,9 +1083,11 @@ class _Planned:
         are those an earlier attempt kept (`taken`), though the helper wrote nothing yet, failed or was refused."""
         writing, self._writing = self._writing, None
         if writing is not None:
-            wrote = writing.pending.drop()
-            self.unsettled = [e for e in writing.taken + (wrote[0] if wrote else [])
-                              if e.question.name not in stuck.yours()]
+            self._drop(writing)
+
+    def _drop(self, writing: _Writing) -> None:
+        wrote = writing.pending.drop()
+        self.unsettled = [e for e in writing.taken + (wrote[0] if wrote else []) if e.question.name not in stuck.yours()]
 
     def _write(self, planned, new: list[Question], taken: list, to_draft: list[Question], where: str,
                quiet: bool = False) -> tuple[list, list] | None:
