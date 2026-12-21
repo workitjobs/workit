@@ -32,10 +32,14 @@ class Board(RecordingBoard):
         return frozenset(self.taken)
 
 
+class Adapter:
+    """A model adapter, as the counts know one: by itself (usage.spend)."""
+
+
 def test_a_helper_counts_traces_and_stops_as_its_form_does(tmp_path):
     """Fault: the helper starts in a context of its own, or before the form's counts exist, so its tokens, its usage
     rows and its trace lines are lost, and a Stop never reaches its call, which WorkIt then answers in full."""
-    board, adapter, hung_up, release = Board(), object(), threading.Event(), threading.Event()
+    board, adapter, hung_up, release = Board(), Adapter(), threading.Event(), threading.Event()
 
     def form() -> tuple:
         with trace.tracing("a-1", "https://f/1", tmp_path, date(2026, 12, 15)) as path, stuck.watching(board, 0):

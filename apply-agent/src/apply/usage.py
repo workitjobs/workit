@@ -16,6 +16,7 @@ essays written while the form fills) counts into the same rows. The Record
 keeps it as usage.json, and the run's summary line names the biggest stages."""
 
 import threading
+import weakref
 from contextvars import ContextVar
 
 # A kind's stage, as the Record and the summary line name it.
@@ -36,8 +37,10 @@ class Counts:
 
     def __init__(self):
         self.rows: dict[str, dict] = {}
-        self.tokens: dict[int, int] = {}  # by id() of the adapter that spent them (ClaudeCLI, WorkItAsk, HostedAsk)
-        self.refused: dict[int, list[str]] = {}  # by id() of the adapter: each call Opus refused (ClaudeCLI.refused)
+        # By the adapter itself (ClaudeCLI, WorkItAsk, HostedAsk), held weakly: its entry goes with it. Keyed by its
+        # id(), a new adapter took a deleted one's id, and with it that one's tokens and refused calls.
+        self.tokens: weakref.WeakKeyDictionary[object, int] = weakref.WeakKeyDictionary()
+        self.refused: weakref.WeakKeyDictionary[object, list[str]] = weakref.WeakKeyDictionary()  # each call Opus refused
         self.lock = threading.Lock()
 
 
@@ -62,24 +65,24 @@ def spend(adapter: object, tokens: int) -> None:
     """`adapter` spent `tokens` more in this context."""
     kept = counts()
     with kept.lock:
-        kept.tokens[id(adapter)] = kept.tokens.get(id(adapter), 0) + tokens
+        kept.tokens[adapter] = kept.tokens.get(adapter, 0) + tokens
 
 
 def spent(adapter: object) -> int:
     """The tokens `adapter` spent in this context."""
-    return counts().tokens.get(id(adapter), 0)
+    return counts().tokens.get(adapter, 0)
 
 
 def refuse(adapter: object, kind: str) -> None:
     """Opus refused one of `adapter`'s calls of `kind` (ClaudeCLI.refused)."""
     kept = counts()
     with kept.lock:
-        kept.refused[id(adapter)] = [*kept.refused.get(id(adapter), ()), kind]
+        kept.refused[adapter] = [*kept.refused.get(adapter, ()), kind]
 
 
 def refused(adapter: object) -> list[str]:
     """The kind of each of `adapter`'s calls Opus refused in this context, in order."""
-    return list(counts().refused.get(id(adapter), ()))
+    return list(counts().refused.get(adapter, ()))
 
 
 def stage(kind: str) -> str:

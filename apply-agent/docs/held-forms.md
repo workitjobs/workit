@@ -295,7 +295,11 @@ Work that needs no page can run beside it on a helper thread
   starts in a copy of the form's context, so it sees the same objects: a
   Stop reaches it, its rows show in the window, its trace lines and its
   tokens are the form's. `beside` makes the trace and the counts before it
-  copies, or a helper that counted first would count into its own.
+  copies, or a helper that counted first would count into its own. The
+  counts hold each adapter's tokens and refused calls by the adapter
+  itself, weakly, never by its `id()`: a Worker's counts last as long as
+  its thread, and a new adapter took a deleted one's id, and its tokens
+  (on CI, one test's `ClaudeCLI` counted another test's ask).
 - **What a helper keeps its own.** Its stoppable depth (0: Resume never
   stops a helper's wait; Resume on the form's `take` drops it) and its model
   call's questions (`stuck.asking`: Write It Myself hangs up only the call

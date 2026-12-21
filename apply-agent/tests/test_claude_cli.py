@@ -5,6 +5,7 @@ fixtures/claude/limit-hit.jsonl is built from the documented limit signals
 (research/max-orchestrator.md, section 3); a real hit was never captured.
 """
 
+import contextvars
 import json
 import os
 import threading
@@ -14,7 +15,7 @@ from pathlib import Path
 import pytest
 from conftest import FIXTURES
 
-from apply import claude_cli
+from apply import claude_cli, usage
 from apply.adapters import AIModelError, Drive, SetupError, UsageLimitHit
 from apply.claude_cli import ClaudeCLI, run_claude
 
@@ -364,6 +365,24 @@ def test_spent_counts_the_tokens_of_every_call_made_on_this_thread():
 
     assert claude.spent() == 2 * 1_194 + 152_412
     assert elsewhere == [0]  # another Worker's Application spent none of it
+
+
+def test_a_new_adapter_counts_none_of_the_tokens_or_refusals_of_one_deleted_before_it():
+    """Fault: a Worker's counts know each adapter by its id(), which Python gives a new object once the old one is
+    deleted, so a new adapter starts with a deleted one's tokens and refused calls (on CI, one test's ClaudeCLI
+    counted an ask another test had made on the same thread)."""
+    class Adapter:
+        pass
+
+    def adapters():
+        for _ in range(100):
+            adapter = Adapter()
+            assert (usage.spent(adapter), usage.refused(adapter)) == (0, [])
+            usage.spend(adapter, 7)
+            usage.refuse(adapter, "essays.write")
+            del adapter  # its memory, and so its id(), goes to the next one
+
+    contextvars.Context().run(adapters)  # one Worker's thread
 
 
 def test_a_refused_group_kill_does_not_hide_how_a_stream_went(monkeypatch):
