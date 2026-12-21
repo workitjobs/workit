@@ -3182,7 +3182,12 @@ selling line that says what the product does** and "See how", a
   one read per page. Auto Apply never picks a saved job for a batch; only
   the job's own Auto Apply click queues it, or the Auto Apply page's Add
   Jobs, where the seeker picks each one (`auto-apply/add-jobs-dialog.tsx`).
-  That dialog is the one place several jobs are queued at once. Up Next's
+  That dialog is the one place several jobs are queued at once. **A row that
+  picks on a click skips its checkbox by role**, never by `button`: Base UI
+  draws a Checkbox as a `<span role="checkbox">` beside a hidden `<input>`,
+  so a guard on `"a, button"` toggled each pick twice and only Select All
+  could pick (found 2026-12-21). Its title link is no wider than its words, or
+  the row's blank half opens the job. Up Next's
   resume picker stores a job's resume as the sent resume its application
   names; the extension does not read it yet (`docs/screens.md`, Auto
   Apply). **Up Next groups its rows by whether WorkIt has started each job**

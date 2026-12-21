@@ -49,9 +49,11 @@ export type SavedJob = {
  * before that the Tracker's Saved view.
  *
  * A row's checkbox, or a click on the row but its title (the job's link),
- * picks it; Select All picks every job auto apply can fill. One it can't
- * (its hiring system is not in the API's list) can't be picked and says
- * why, on a line of its own outside the dimmed row. No line here names the
+ * picks it; Select All picks every job auto apply can fill. The title is no
+ * wider than its words: full width, it made the row's blank half open the
+ * job. One auto apply can't fill (its hiring system is not in the API's
+ * list) can't be picked and says why, on a line of its own outside the
+ * dimmed row. No line here names the
  * hiring systems: the list grows in the API, and a sentence that named
  * them ("Greenhouse jobs only") stayed after it did (KAN-826). Each row's
  * second line is the company and the place, so two saved jobs with one
@@ -167,7 +169,12 @@ export function AddJobsDialog({
                   <li
                     key={job.id}
                     onClick={(event) => {
-                      if ((event.target as HTMLElement).closest("a, button")) return;
+                      // The checkbox picks the job itself. Base UI draws it as a
+                      // <span> beside a hidden <input>, never a <button>, so a
+                      // guard on "a, button" let its click toggle the row again
+                      // and the box never stayed checked.
+                      if ((event.target as HTMLElement).closest("a, input, [role=checkbox]"))
+                        return;
                       if (job.autoApply && !pending) toggle(job.id);
                     }}
                     className={cn(
@@ -201,7 +208,7 @@ export function AddJobsDialog({
                         <Link
                           href={`/jobs/${encodeURIComponent(job.id)}`}
                           title={job.role}
-                          className="text-label text-ink hover:text-brand focus-visible:ring-brand-ring block truncate rounded-xs font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+                          className="text-label text-ink hover:text-brand focus-visible:ring-brand-ring block w-fit max-w-full truncate rounded-xs font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
                         >
                           {job.role}
                         </Link>
