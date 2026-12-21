@@ -263,7 +263,20 @@ export type SidebarNavGroup = { label?: string; items: SidebarNavItem[] };
  * a 24px icon over a 12px name, centred, with 8px of panel either side.
  * Each row has one name, short enough for that tile in two lines
  * ("Application Tracker"), and the
- * sheet below shows the same one. Rows had a `short` for the tile and a
+ * sheet below shows the same one.
+ *
+ * FROM 2xl (1536px windows) THE RAIL IS A 224px PANEL (KAN-1133,
+ * 2026-12-21): each row a 40px line, a 20px icon beside its whole name, as
+ * the phone's sheet draws them, the logo cell the full lockup, and the Auto
+ * Apply count at its row's end. Every change is a 2xl class (RAIL_WIDTH,
+ * RAIL_BUTTON, the tile's --row, RailBrandCell, NavRow's badge), never the
+ * `tiles` flag, which is JS and would flash the 88px rail on load. Below
+ * 1536px the rail stays 88px: the panel takes 136px more from the page, and
+ * below about 1500px that pushed a job card under the 1190px where its six
+ * facts keep one row, so the card grew from 241px to 295px tall. At 1536px
+ * a card is 1240px. It never opens over the page and has no peek (KAN-300,
+ * above). WorkIt Auto Apply's window draws the same panel: its foot tiles
+ * (RailFootTile) turn to rows with the rest. Rows had a `short` for the tile and a
  * longer name for the sheet ("Applications Tracker") until 2026-11-05: the
  * user found two sets of names for the same sections confusing.
  *
@@ -279,9 +292,14 @@ export type SidebarNavGroup = { label?: string; items: SidebarNavItem[] };
  */
 // The rail's edge is the control edge, as the top bar's rule is (2026-11-03).
 const RAIL = "group-data-[side=left]:border-border-surface [&>[data-slot=sidebar-inner]]:bg-panel";
-const RAIL_GROUP = "px-2 py-2";
+const RAIL_GROUP = "px-2 py-2 2xl:px-3";
+/** The rail's width by breakpoint, read by the shell's --sidebar-width
+ *  (SHELL_FRAME_STYLE in ./shell.tsx). */
+const RAIL_WIDTH = "[--rail-width:5.5rem] 2xl:[--rail-width:14rem]";
 const RAIL_BUTTON =
   "h-16 flex-col justify-center gap-1 px-1 py-1 text-center text-note leading-3.5 font-medium [&_svg]:size-6 " +
+  // From 2xl a row: the icon beside its whole name on one line (KAN-1133).
+  "2xl:h-10 2xl:flex-row 2xl:justify-start 2xl:gap-3 2xl:px-3 2xl:py-0 2xl:text-left 2xl:text-body 2xl:leading-5 2xl:[&_svg]:size-5 2xl:[&>span:last-child]:whitespace-nowrap! " +
   // A name too long for one line wraps to a second under the icon: shadcn
   // truncates a row's last span, and "Auto Apply Desktop" (KAN-835, a row
   // until 2026-11-23; no row is that long now) read "o Apply Desk", cut at
@@ -302,10 +320,18 @@ const RAIL_CAPTION = "text-caption text-ink-meta px-3 font-semibold uppercase";
 
 /** The seeker shell's provider: shadcn's, held open on a desktop, so the
  *  bar's toggle and Ctrl or Cmd+B only open and close the phone's sheet. */
-export function RailSidebarProvider(
-  props: Omit<ComponentProps<typeof SidebarProvider>, "open" | "onOpenChange" | "defaultOpen">,
-) {
-  return <SidebarProvider {...props} open onOpenChange={() => {}} />;
+export function RailSidebarProvider({
+  className,
+  ...props
+}: Omit<ComponentProps<typeof SidebarProvider>, "open" | "onOpenChange" | "defaultOpen">) {
+  return (
+    <SidebarProvider
+      {...props}
+      className={cn(RAIL_WIDTH, className)}
+      open
+      onOpenChange={() => {}}
+    />
+  );
 }
 
 /** Reports a row's navigation starting and ending (the website's reads
@@ -441,7 +467,8 @@ export function AppSidebar({
  * bar's height, with no rule under it: the rail's edge runs the window's full
  * height and the bar's rule stops at it. A rule here ran on as one line with
  * the bar's and crossed the rail's edge in a "+" by the logo (2026-11-03).
- * The wordmark does not fit 88px. It goes
+ * The wordmark does not fit 88px; from 2xl the 224px panel shows the whole
+ * lockup, on the rows' left edge (KAN-1133). It goes
  * home, and presses in on the click like every control.
  */
 function RailBrand({ href, LinkAs }: { href: string; LinkAs: ElementType }) {
@@ -471,7 +498,8 @@ export function RailMark({
         className,
       )}
     >
-      <Logo size="mark" />
+      <Logo size="mark" className="2xl:hidden" />
+      <LogoLockup className="hidden 2xl:flex" />
     </LinkAs>
   );
 }
@@ -496,10 +524,11 @@ export function RailFootTile({ className, ...props }: ComponentProps<typeof Side
   );
 }
 
-/** The rail's top cell: 64px, the top bar's height, with nothing ruled under it. */
+/** The rail's top cell: 64px, the top bar's height, with nothing ruled under it. From 2xl its
+ *  logo starts where the rows' icons do (the group's 12px and the row's 12px). */
 function RailBrandCell({ children }: { children: ReactNode }) {
   return (
-    <SidebarHeader className="h-16 shrink-0 flex-row items-center justify-center p-0">
+    <SidebarHeader className="h-16 shrink-0 flex-row items-center justify-center p-0 2xl:justify-start 2xl:px-6">
       {children}
     </SidebarHeader>
   );
@@ -568,7 +597,7 @@ function GlideMenu({
         // on touch, RAIL_SHEET_BUTTON), and
         // MENU_BUTTON's 36px open and shadcn's 32px square collapsed.
         look === "tile"
-          ? "[--row:4rem]"
+          ? "[--row:4rem] 2xl:[--row:2.5rem]"
           : look === "sheet"
             ? "[--row:2.5rem] pointer-coarse:[--row:2.75rem]"
             : "[--row:2.25rem] group-data-[collapsible=icon]:[--row:2rem]",
@@ -679,9 +708,19 @@ function NavRow({
         className={cn(size, ROW, lit && CURRENT_ITEM)}
       >
         {item.badge ? (
-          <span className="relative inline-flex">
+          // From 2xl the count leaves the icon for the row's end (KAN-1133):
+          // the icon's box stops being its anchor, so it sits against the
+          // row (SidebarMenuItem is `relative`).
+          <span className={cn("relative inline-flex", tile && "2xl:static")}>
             <Icon aria-hidden className="size-4" />
-            <span className="absolute -top-2 -right-3">{item.badge}</span>
+            <span
+              className={cn(
+                "absolute -top-2 -right-3",
+                tile && "2xl:top-1/2 2xl:right-3 2xl:-translate-y-1/2",
+              )}
+            >
+              {item.badge}
+            </span>
           </span>
         ) : (
           <Icon aria-hidden className="size-4" />

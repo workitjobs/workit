@@ -2708,7 +2708,17 @@ selling line that says what the product does** and "See how", a
   bar on the page takes `bg-app`, and a control on the page takes
   `bg-panel`, never `bg-well`. Each
   rail tile is an icon over its name, and below md the rail is a sheet of
-  rows with the same names. **Each section has one name in the panel**
+  rows with the same names. **From 2xl (1536px windows) the rail is a 224px
+  panel** (KAN-1133, 2026-12-21): each section a 40px row, its 20px icon
+  beside its whole name on one line, the full logo in the top cell and the
+  Auto Apply count at its row's end, all by 2xl classes (`RAIL_WIDTH`,
+  `RAIL_BUTTON` in `shared-ui/app-sidebar.tsx`), so the server's HTML is
+  already right and nothing flashes on load. Not below 1536px: the panel
+  takes 136px more from the page, which under about 1500px put a job card
+  under the 1190px where its facts keep one row (241px tall, 295px with
+  two). At 1536px a card is 1240px; its longest salary ranges are cut by a
+  few pixels there, as at 1366px. It never opens over the page. WorkIt Auto
+  Apply's window draws the same panel, its Mode and Usage tiles as rows. **Each section has one name in the panel**
   (Application Tracker, Experiences, Documents), short enough for a tile: a
   `short` for the tile beside a longer name in the sheet ("Applications
   Tracker") read as two sets of names for one app (2026-11-05). A name may

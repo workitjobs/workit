@@ -63,7 +63,8 @@ import {
  * the page a flaw. So there is no pin and no peek, and the page never changes
  * width for the panel. shadcn still writes its sidebar_state cookie on a Ctrl
  * or Cmd+B; nothing reads it (the company pin has its own cookie). --sidebar-width is
- * the rail's width, so shadcn's in-flow gap beside it matches it.
+ * the rail's width, so shadcn's in-flow gap beside it matches it: 88px, and
+ * 224px from 2xl, where the rail is a panel of rows (KAN-1133, RAIL_WIDTH).
  *
  * THE BAR holds, below md, the toggle that opens the panel's sheet, then the
  * page's title (./bar-title.tsx) and, on the right, Scout (archived, `SCOUT_LAUNCHER_LIVE`), the
