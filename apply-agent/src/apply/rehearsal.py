@@ -162,7 +162,10 @@ TAB_CLOSED = "The form's tab was closed: start it again"
 FINAL = re.compile(r"\b(submit|send)\b", re.IGNORECASE)
 # Approve and submit (ADR 0006): why Apply didn't press Submit, and a press the job system never confirmed.
 APPLIED_FIRST = "You applied here before: dismiss that note on the form first, if you mean to apply again."
-HELD_FIRST = "Submit is held on the form: dismiss its red note first, or fix the answer it names."
+# Approve and submit reads no field again (Rehearsed.holding): a fix on the page lifts the hold only with Dismiss,
+# Send anyway or a Fill again (_Planned.reviewed_before drops a problem whose answer the student typed over), so a
+# fix alone left Submit held under words that said it would do. The window knows it by its first words (view.ts isHeld).
+HELD_FIRST = "Submit is held on the form: check the answer its red note names, then dismiss the note."
 # A stay press (apply.keepalive) holds it, which Send anyway never lifts: unlike HELD_FIRST, the window offers none.
 SESSION_HELD = "Submit is held while Apply kept the job site's session open: dismiss the note on the form first."
 PRESSED_ALREADY = "Submit was pressed already: Apply never presses it twice."

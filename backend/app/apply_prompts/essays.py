@@ -132,7 +132,8 @@ class WriteData(Data):
     questions: dict[Key, Essay] = Field(default_factory=dict, max_length=MAX_KEYS)
     plans: dict[Key, Planned] = Field(default_factory=dict, max_length=MAX_KEYS)
     short_questions: dict[Key, Short] = Field(default_factory=dict, max_length=MAX_KEYS)
-    # What each essay's first draft gave away about how it was written.
+    # What each essay's first draft gave away about how it was written. Apply sends none since KAN-774 (its editor's
+    # pass gets the words instead of a second whole draft); kept for app copies that still send it.
     redraft: dict[Key, list[Line]] = Field(default_factory=dict, max_length=MAX_KEYS)
     redo: dict[Key, Redo] = Field(default_factory=dict, max_length=MAX_KEYS)
 

@@ -1298,7 +1298,7 @@ class _Planned:
             holds.append(f"'{one_line(q.label)}' names {', '.join(tools)}, which says the application was automated")
         if essay.giveaways:
             said = ", ".join(f"'{words}'" for words in essay.giveaways)
-            holds.append(f"'{one_line(q.label)}' gives away how it was written ({said}), even drafted again")
+            holds.append(f"'{one_line(q.label)}' still gives away how it was written ({said}) after the editor's pass")
         # A number or a name no source backs is said once, above, not again as a failed gate.
         named = " ".join(essay.claims)
         if failed := [f for f in essay.failed
