@@ -321,5 +321,5 @@ export function routes(token: string, app: Promise<App> = appMethods()): Bridge 
 
 export async function connect(): Promise<Bridge> {
   if (window.APPLY_TOKEN) return routes(window.APPLY_TOKEN);
-  throw new Error("This page runs only in WorkIt Auto Apply's window. Start it with `uv run apply app`.");
+  throw new Error("This page runs only in the app's window. Start it with `uv run apply app`.");
 }

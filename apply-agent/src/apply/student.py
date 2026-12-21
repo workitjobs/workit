@@ -50,8 +50,8 @@ from apply.workit import WaitingWrites, WorkIt, WorkItError, Write, site
 
 RECORDS = local_data.RECORDS  # each held form's Record, while its form is open (W11)
 MAX_PLAN = "APPLY_MAX_PLAN"  # set by a Developer checkout's `apply app --max-plan`
-NO_MODEL = "WorkIt Auto Apply doesn't {what}: a person does it, or WorkIt's Model route"
-NO_MAIL = "WorkIt Auto Apply reads no email: type the code or open the link from your inbox yourself"
+NO_MODEL = "The app doesn't {what}: a person does it, or WorkIt's Model route"
+NO_MAIL = "The app reads no email: type the code or open the link from your inbox yourself"
 
 
 class NoClaude:
@@ -205,7 +205,7 @@ class Runs:
         names the WorkIt job of each link from the student's Auto Apply queue. A run waits for the Answer bank
         (W11): one that hasn't read yet is tried again, a few seconds at most. Then it reads the profile."""
         if not self._bank.wake(BANK_WAIT):
-            raise SetupError("Your Answer bank hasn't come from WorkIt yet: WorkIt Auto Apply keeps trying. "
+            raise SetupError("Your Answer bank hasn't come from WorkIt yet: the app keeps trying. "
                              "Press Start again in a moment.")
         self._refresh()
         send_waiting()

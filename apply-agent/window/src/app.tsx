@@ -114,7 +114,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (looked) return () => filling.current.forEach((j) => j.worker !== undefined && bridge.input(j.worker, { type: "front" }).catch(() => {}));
   }, [looked?.key]);
   useEffect(() => {
-    if (v) document.title = v.todo.length ? `WorkIt Auto Apply (${v.todo.length})` : "WorkIt Auto Apply";
+    if (v) document.title = v.todo.length ? `WorkIt (${v.todo.length})` : "WorkIt";
   }, [v]);
   // The main page is Find jobs, where the window can read the student's matches. It is the first one, unless a run goes:
   // the window's page is loaded again as a run starts and ends.
@@ -252,7 +252,7 @@ export function App({ bridge }: { bridge: Bridge }) {
           <div inert={!!looked} className="contents">
             <AppSidebar
               groups={rail}
-              label="WorkIt Auto Apply"
+              label="WorkIt"
               variant="rail"
               pathname={site ? sitePath : PATH[page]}
               linkAs={WindowLink}
@@ -343,7 +343,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   );
 }
 
-const NOT_RUNNING = "WorkIt Auto Apply isn't answering. If you quit it, open it again.";
+const NOT_RUNNING = "WorkIt isn't answering. If you quit it, open it again.";
 
 // Before Apply's first state: never a blank page. If Apply doesn't answer at all, say so.
 function Connecting({ lost }: { lost: boolean }) {
@@ -351,7 +351,7 @@ function Connecting({ lost }: { lost: boolean }) {
     <div role="status" className="grid min-h-dvh place-items-center px-6 text-center">
       <div>
         <span className="mx-auto grid size-10 place-items-center rounded-card bg-brand text-subtitle font-semibold text-on-brand">W</span>
-        <p className={cx("mt-4 text-body text-ink-meta", !lost && "animate-pulse")}>{lost ? NOT_RUNNING : "Connecting to WorkIt Auto Apply…"}</p>
+        <p className={cx("mt-4 text-body text-ink-meta", !lost && "animate-pulse")}>{lost ? NOT_RUNNING : "Starting WorkIt…"}</p>
       </div>
     </div>
   );
