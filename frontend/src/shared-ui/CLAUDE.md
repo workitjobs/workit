@@ -66,7 +66,8 @@ look are here, and its link version stays in the website, built from
 what this file exports: `ButtonLink` (`components/ui/button.tsx`, from
 `buttonClasses`), `SegmentedLinks` (`components/ui/segmented-control.tsx`,
 from `TRACK`, `SIZES`, `itemClass` and `Thumb`), `TabLinks`
-(`components/ui/tabs.tsx`, from `tabClasses` and `TabLabel`) and
+(`components/ui/tabs.tsx`, from `tabRowClasses`, `tabClasses`, `TabThumb`
+and `TabFrame`, which draw tabs as the small `SegmentedToggle`, 2026-12-21) and
 `ChipLink` (`components/ui/chip.tsx`). So is a part that reads the
 website's data: the answer bank's question glyphs (`answerIcon`) stay in
 `components/icons.tsx`, which re-exports the shared icons. Each of
