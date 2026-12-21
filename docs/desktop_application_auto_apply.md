@@ -831,7 +831,7 @@ its own instructions or a hostile schema.
   | Kind | Apply today | What the app sends |
   |---|---|---|
   | `essays.plan` | `essays._ask_plan` | the questions with their matched types, the posting, sources, form answers, typical answers, redo context |
-  | `essays.write` | `essays.answer` | the questions, the plans, short questions, the posting, sources, form answers, redraft and redo context |
+  | `essays.write` | `essays.answer` | the questions, the plans, short questions, the posting, sources, form answers and redo context (`redraft` only from app copies older than KAN-774: a giveaway now goes to the editor's pass) |
   | `writing.check` | `writing._check` | drafts, sources |
   | `writing.edit` | `writing._pass` | drafts, sources, flagged problems, the questions, their lengths |
   | `probe.typical` | `probe.typical` | the questions, the posting and its text, Company material |
