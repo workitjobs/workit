@@ -117,11 +117,30 @@ class Board(RecordingBoard):
         super().update(worker, **caption)
 
 
+class FixesThenResumes(Board):
+    """Board whose student, while the form waits on WorkIt's essays, types over a text field the first fill filled
+    (`fixed`), then presses Resume."""
+
+    def __init__(self, form: FillsMore):
+        super().__init__()
+        self.form, self.fixed = form, None
+
+    def resumed(self, worker: int) -> bool:
+        if self.waits.is_set() and not self.taken.is_set():
+            page, kinds = self.form.page, {q.name: q.kind for q in self.form.questions}
+            self.fixed = next(name for name, value in page.filled.items()
+                              if kinds[name] == "text" and isinstance(value, str) and value)
+            page.filled[self.fixed] += " (fixed)"
+        return super().resumed(worker)
+
+
 def test_resume_while_the_form_waits_on_its_essays_leaves_them_to_the_student():
     """Fault: Resume is not heard while the form waits on WorkIt's essays, or the essays it stopped are neither
     filled nor listed: the student is never asked them; or the form is filled again from the top, over what the
-    student fixed or typed while WorkIt wrote (Workable and Eightfold load the form afresh)."""
-    form, board = FillsMore("Northwood Space"), Board()
+    student fixed or typed while WorkIt wrote (Workable and Eightfold load the form afresh); or a field they fixed
+    reads as a mismatch, which plans it again and fills the form again in a new page, over their fix."""
+    form = FillsMore("Northwood Space")
+    board = FixesThenResumes(form)
     claude = WritesWhen(board.taken)  # WorkIt is still writing when Resume is pressed
 
     with stuck.watching(board, 0):
@@ -132,6 +151,9 @@ def test_resume_while_the_form_waits_on_its_essays_leaves_them_to_the_student():
     assert board.taken.is_set() and len(form.filled) == 1 and form.more == [{}]
     assert not any(essay_in(filled) for filled in form.filled)
     assert any(missing.startswith(PROJECT) for missing in result.missing)
+    # Their fix is their answer, as on a Workday step (`resumed`): nothing planned again.
+    assert result.filled.answers[board.fixed].endswith(" (fixed)")
+    assert "presubmit.replan" not in [k["kind"] for k in claude.kinds]
 
 
 class HandsOffAtFill(ResearchForm):

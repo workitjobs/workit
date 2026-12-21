@@ -376,7 +376,17 @@ the adversarial review (KAN-666).
   reads pass 1's fields again. It is never filled again from the top:
   that typed over what he fixed during the wait, and Workable's and
   Eightfold's `fill` load the form afresh, which wiped an essay he
-  typed. A form in steps reads the step it waits on (`resumed`).
+  typed. A form in steps reads the step it waits on (`resumed`). On a
+  one-page form, each text field that pass 2 reads otherwise than pass 1
+  did is his answer then (`_typed_over`, through `planned.keep`, as
+  Workday's `resumed` makes a step's). Pass 2 compares with pass 1's read,
+  never the plan's, so only a change made during the wait counts. Before,
+  his fix read as a mismatch: a replan, then a fill again in a new page,
+  over it. Without Resume, a change during the wait still goes to the
+  replan, since Apply can't tell his typing from the site's own script.
+  Only text counts: a pick, a tick or a file reads in the page's words.
+  Ashby, Workable and Eightfold read pass 1's fields only once, so no
+  change during the wait reaches them.
 - A second plan (MoreQuestions) takes the helper's answers first, or it
   would write the same essays again.
 - A plan beside the fill keeps what WorkIt wrote for the steps before
