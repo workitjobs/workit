@@ -173,7 +173,7 @@ jobs:
             --cache-control "public, max-age=31536000, immutable"
           # The website's link, always the newest build.
           put "$DMG" "s3://$BUCKET/WorkIt-Auto-Apply.dmg" --content-type application/x-apple-diskimage \
-            --cache-control no-cache --content-disposition 'attachment; filename="WorkIt Auto Apply.dmg"'
+            --cache-control no-cache --content-disposition 'attachment; filename="WorkIt.dmg"'
           put appcast.xml "s3://$BUCKET/appcast.xml" --content-type application/xml --cache-control no-cache
 
       - name: Check what the apps and the website get

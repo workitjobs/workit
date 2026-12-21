@@ -90,7 +90,7 @@ test("an app method that breaks says Apply didn't take it, and one that refuses 
     pywebview: {
       api: {
         start: async () => { throw new Error("Traceback (most recent call last): KeyError 'url'"); },
-        queue: async () => ({ error: "WorkIt Auto Apply couldn't read your queue." }),
+        queue: async () => ({ error: "The app couldn't read your queue." }),
       },
     },
   } as unknown as Window & typeof globalThis;

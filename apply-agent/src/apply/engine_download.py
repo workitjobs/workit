@@ -34,12 +34,12 @@ if TYPE_CHECKING:
 # (.github/CLAUDE.md, "Publish the Fill engine"). A new key needs a new app: every installed app refuses its builds.
 PUBLIC_KEY = "yeZhwmvme9x7H7Xi4zaS7ifioYXXzMTu3XaU2o35zrk="
 
-NO_KEY = "this copy of WorkIt Auto Apply has no engine key, so it can't check the Fill engine"
+NO_KEY = "this copy of the app has no engine key, so it can't check the Fill engine"
 BAD_SIGNATURE = ("the Fill engine from WorkIt failed its signature check, so it did not run. Someone may be "
-                 "changing your connection to WorkIt: try another network, then update WorkIt Auto Apply")
+                 "changing your connection to WorkIt: try another network, then update the app")
 UNOPENED = "the Fill engine from WorkIt could not be decrypted. Start the run again"
-NOT_SIGNED_IN = "sign in to WorkIt first: WorkIt Auto Apply downloads its Fill engine from WorkIt at each launch"
-NO_BUILD = "no Fill engine fits this version of WorkIt Auto Apply: update the app"
+NOT_SIGNED_IN = "sign in to WorkIt first: the app downloads its Fill engine from WorkIt at each launch"
+NO_BUILD = "no Fill engine fits this app's version: update the app"
 # A download that another try may get past (WorkIt not answering, a download that did not decrypt) is tried this
 # many times, the waits between tries growing by WAIT seconds.
 TRIES = 3

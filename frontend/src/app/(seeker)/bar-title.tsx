@@ -74,8 +74,7 @@ export function BarTitle({ home }: { home: ReactNode }) {
  * own title. An unknown address under the section is a 404, which is its
  * own h1.
  */
-const isAutoApplyTab = (pathname: string) =>
-  pathname === "/auto-apply/desktop" || partOf(pathname) != null;
+const isAutoApplyTab = (pathname: string) => partOf(pathname) != null;
 
 /** Apart from the rest because useSearchParams suspends on a prerendered route
  *  (./search/query-field.tsx). */

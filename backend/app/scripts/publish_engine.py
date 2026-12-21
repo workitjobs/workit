@@ -62,7 +62,7 @@ APP_KEY = ROOT / "apply-agent" / "src" / "apply" / "engine_download.py"
 # apply-agent/legal/EULA.txt (no exception the law allows, every use of an AI tool), and the team chose this
 # wording on 2026-11-28.
 NOTICE = ("/*! WorkIt Fill engine. Copyright (c) 2026 Xiang Liu, Brian Cao, Andrew Shi, Lisul Elvitigala, Vedant "
-          "Vyas. All rights reserved. Licensed only as part of WorkIt Auto Apply, under its license agreement "
+          "Vyas. All rights reserved. Licensed only as part of WorkIt for Mac, under its license agreement "
           "(https://workitjobs.ai/terms). */")
 
 

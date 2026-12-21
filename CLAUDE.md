@@ -51,15 +51,16 @@ none.
 - `apply-agent/` — Apply (KAN-534): a Python command-line agent (uv,
   Playwright) that fills job applications in its own Chrome workers, writes
   answers with Claude and never submits in a rehearsal. A developer tool
-  today; KAN-723 designs WorkIt Auto Apply, its downloadable student app
-  (`docs/desktop_application_auto_apply.md`). **Apply stays here for now**
+  today; KAN-723 designs WorkIt for Mac, its downloadable student app
+  (`docs/desktop_application_auto_apply.md`; named WorkIt Auto Apply until
+  2026-12-21, the name older docs and its identifiers still use). **Apply stays here for now**
   (decided 2026-11-29): moving it to its own private repo (W0) is on hold,
   and the design doc's W0 says why and how to redo it.
   It loads the Fill engine from the extension's
   submodule, keeps personal data only in `APPLY_HOME`, never in the repo,
   and has its own glossary and ADRs (`GLOSSARY-MAP.md`). Read
   `apply-agent/CLAUDE.md` before any change there. To read or drive a
-  running WorkIt Auto Apply window, use `uv run apply window ...` (from
+  running WorkIt for Mac window, use `uv run apply window ...` (from
   `apply-agent/`) before any screen automation.
 - `.github/` — CI and the scheduled scrape-and-import (KAN-160).
 - `.sandcastle/` — Sandcastle, an unattended agent loop that works through
