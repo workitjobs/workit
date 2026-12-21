@@ -328,7 +328,7 @@ fields again (`fill_engine.fill_more`), so the Readback is the page
 after the last fill, as one fill's is: the student can type in the tile
 during the wait, and a site's script can change a field. `fill_more`
 never reloads or opens the form again (Workable's and Eightfold's `fill`
-do), and changes no field it isn't given. Three engines need more:
+do), and changes no field it isn't given. Four engines need more:
 
 - **Workable** (`only_given`): its engine blanks each text field of the
   Question set it isn't given whose value changed since it typed it.
@@ -344,6 +344,10 @@ do), and changes no field it isn't given. Three engines need more:
   `readback` has no plan, so the résumé read blank and the form was
   filled again. A change during the wait then reaches the Readback no
   more than a change after the hold does.
+- **Rippling** reads the phone number as pass 1 did while the page
+  holds its digits: its `fill` words the number as it was planned, its
+  `readback` as "+15165550199", so a profile's "1-516-555-0199" read as
+  another number, which cost a replan and a fill again.
 
 **A form in steps waits on each step** (Workday and Amazon, Fillers with
 `by_step`). Each step's new questions (MoreQuestions) are planned beside
@@ -416,6 +420,9 @@ student changed after pass 1 and keeps pass 1's entries.
 `test_ashby_filler.py` (Chromium): `fill_more` keeps a lost save blank.
 `test_eightfold_filler.py` (in CI): `fill_more` never opens the form
 afresh and keeps pass 1's read of the résumé.
+`test_rippling_filler.py` (Chromium, but this test needs none): `fill_more`
+reads the phone as pass 1 did, and a number changed during the wait as the
+page shows it.
 `test_workday_filler.py` (Chromium): a step asks `stuck.written` once
 the rest of it is filled and before Save and Continue, and saves and
 reads back what it gives; a later change to that essay goes back to
