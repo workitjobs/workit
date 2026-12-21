@@ -95,6 +95,9 @@ def compile_app(source: Path, developer: list[str], version: str, commit: str, j
          "--include-distribution-metadata=apply", "--include-package-data=apply",
          *(f"--noinclude-data-files={path}" for path in LEAVE_OUT),
          "--playwright-include-browser=none",  # Workers run the student's Chrome
+         # velopack.pyd imports logging from its Rust code, which Nuitka can't see: without it, every start of the
+         # app stopped with "Failed to initialize python logging" (measured 2026-12-16).
+         "--include-module=logging",
          # No docstrings: each one explains Apply in plain words. Isolated: no PYTHON* variable or user site folder
          # changes what the app runs.
          "--python-flag=no_docstrings", "--python-flag=isolated", "--python-flag=safe_path",

@@ -428,7 +428,16 @@ an installer, updates, pywebview on WebView2, and a signature.
 2. Velopack in the app: `velopack.App().run()` first in
    `scripts/app_entry.py`, the hooks above, and `updates.py`'s Windows
    entry (check at launch and daily, download in the background, apply
-   when the student quits).
+   when the student quits). **Velopack runs in the app (2026-12-21):**
+   `velopack` is a Windows-only dependency, `App().run()` runs after the
+   host check (so Chrome's relay loads none of it), and the build takes
+   `--include-module=logging`. The built program opened its window, ran
+   `--veloapp-install` and exited in 1.1 s with no window, and still took
+   the relay path on `--worker-host`. The hooks and the updater are next.
+   Open for the release (step 5): velopack's wheel ships no license text
+   (only an SBOM of its Rust crates), so the strict notices refuse it
+   until its text joins `legal/licenses/`; and the notices made on
+   Windows still list Sparkle, which only the Mac's app holds.
 3. `vpk pack` in the build: the Setup, the feed, the shortcuts.
 4. Settings' Uninstall, with its tick box.
 5. `publish-app.yml`: a Windows job beside the Mac's, to R2.
