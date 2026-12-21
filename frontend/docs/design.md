@@ -703,11 +703,15 @@ between wide empty margins once the rail freed the room, which the user
 found flawed. A block of prose keeps a readable measure, since text past
 about 90 characters a line is hard to follow: a wider page never means
 longer lines of text. **The rule for a page's
-width** (2026-11-10): the Jobs page and a posting's own page, which read one
-posting at a time, take the Cards view's column (`max-w-feed`, 944px of
-content), started at the page's left edge under the bar's title, its spare
-room on the right (KAN-1069: centred, it stood far right of the title on a
-wide screen); every other seeker page is a workspace of tables, grids or
+width** (2026-11-10): a posting's own page, which reads one posting,
+takes the 1008px column the Cards view had until 2026-12-16 (`max-w-feed`,
+944px of content), started at the page's left edge under the bar's title,
+its spare room on the right (KAN-1069: centred, it stood far right of the
+title on a wide screen). The Jobs page's Cards view and /search's fill the
+page, and from 102rem of page stop at 80rem beside a 21rem right column
+(KAN-1132, `jobs/feed-columns.tsx`): wider than about 1280px a card only
+spreads its parts apart, and the column fills the room a cap alone would
+leave bare. Every other seeker page is a workspace of tables, grids or
 columns (Home, Tracker, Auto Apply, Documents, Experiences, Profile,
 Tailor) and takes `max-w-dashboard`. **A job's page is one white panel**
 (`JobPanel`, after Jobright's): the header beside the match tile, then
