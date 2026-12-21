@@ -363,7 +363,12 @@ once. The generic Filler's Next is a click path: `by_step` there needs
 the adversarial review (KAN-666).
 
 - Resume during the wait leaves those questions to Lisul, as Resume
-  during the writing always did.
+  during the writing always did, and the form goes on from the page as
+  he left it. A one-page form gets pass 2 with nothing to type, which
+  reads pass 1's fields again. It is never filled again from the top:
+  that typed over what he fixed during the wait, and Workable's and
+  Eightfold's `fill` load the form afresh, which wiped an essay he
+  typed. A form in steps reads the step it waits on (`resumed`).
 - A second plan (MoreQuestions) takes the helper's answers first, or it
   would write the same essays again.
 - A plan beside the fill keeps what WorkIt wrote for the steps before

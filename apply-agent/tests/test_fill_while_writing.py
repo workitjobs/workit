@@ -119,7 +119,8 @@ class Board(RecordingBoard):
 
 def test_resume_while_the_form_waits_on_its_essays_leaves_them_to_the_student():
     """Fault: Resume is not heard while the form waits on WorkIt's essays, or the essays it stopped are neither
-    filled nor listed: the student is never asked them."""
+    filled nor listed: the student is never asked them; or the form is filled again from the top, over what the
+    student fixed or typed while WorkIt wrote (Workable and Eightfold load the form afresh)."""
     form, board = FillsMore("Northwood Space"), Board()
     claude = WritesWhen(board.taken)  # WorkIt is still writing when Resume is pressed
 
@@ -127,7 +128,8 @@ def test_resume_while_the_form_waits_on_its_essays_leaves_them_to_the_student():
         result = worker.apply_to(POSTING, form, Browser(), ApplicantProfile.load(PROFILE), stuck.Waits(claude),
                                  rehearse=True)
 
-    assert board.taken.is_set() and form.more == []
+    # One fill, then the first fill's fields read again with nothing typed: the page stays as the student left it.
+    assert board.taken.is_set() and len(form.filled) == 1 and form.more == [{}]
     assert not any(essay_in(filled) for filled in form.filled)
     assert any(missing.startswith(PROJECT) for missing in result.missing)
 

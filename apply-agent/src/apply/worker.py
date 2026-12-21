@@ -580,7 +580,12 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                             if planned.writing:  # filled, but for the answers WorkIt writes beside it (KAN-1055)
                                 filled_now = dict(planned.answers)
                                 stuck.doing(f"Writing answers for {_where(filler)}")  # the window's "Writing answers"
-                                if stop := planned.written_now():
+                                try:
+                                    stop = planned.written_now()
+                                except stuck.Stopped:  # Resume: what WorkIt still wrote is theirs, and the form
+                                    go_on(page)  # goes on from the page as they left it, never filled again
+                                    stop = None
+                                if stop:
                                     return stop
                                 # A form in steps took each step's answers on that step (`take`): any left here are
                                 # for questions no step it passed showed, so they have no field to go to.
