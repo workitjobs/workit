@@ -66,6 +66,14 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   sources hold, never one that neither holds (`writing._usable`). Each
   edit that wrote in the count the claim check gave was dropped before
   (Sierra, 2026-11-26), so both essays stayed at 157 and 145 words of 120.
+- An essay that gives away how it was written (`essays.GIVEAWAY`: "my
+  materials", "the posting says", "to be upfront") has those words in the
+  flags of the editor's last pass, beside the gates' and the sameness
+  checks', and is held if it still says them. Until KAN-774 (2026-12-21)
+  it was drafted again whole, its draft, claim check and edits a second
+  time (about 12,000 to 16,000 tokens), for words in one sentence that the
+  editor never saw. WorkIt's `essays.write` keeps its `redraft` field for
+  older app copies; Apply sends none.
 - An essay is written from the Story bank as it is when the writing
   starts (`essays.answer`): the plan, the draft, the claim check and the
   editor read it then, and an edit saved while they run reaches the next
