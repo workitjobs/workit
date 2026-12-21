@@ -25,6 +25,7 @@ class FillsMore(ResearchForm):
         super().__init__(company)
         self.first_fill = threading.Event()
         self.more: list[dict] = []
+        self.read: list[set[str]] = []  # each fill_more's fields read again (`before`), by name
 
     def fill(self, page, questions, answers):
         readback = super().fill(page, questions, answers)
@@ -35,8 +36,9 @@ class FillsMore(ResearchForm):
     def fill_more(self, page, questions, answers, before):
         labels = {q.name: q.label for q in questions}
         self.more.append({labels[name]: value for name, value in answers.items()})
+        self.read.append(set(before))
         page.filled |= answers
-        shown = {name: page.filled[name] for name in before} | answers  # as the page shows them now
+        shown = {name: page.filled.get(name, "") for name in before} | answers  # as the page shows them now
         return {name: value.name if isinstance(value, Path) else value for name, value in shown.items()}
 
 
@@ -121,11 +123,11 @@ class Board(RecordingBoard):
 
 class FixesThenResumes(Board):
     """Board whose student, while the form waits on WorkIt's essays, types over a text field the first fill filled
-    (`fixed`), then presses Resume."""
+    (`fixed`) and writes the essay `mine` themselves, then presses Resume."""
 
-    def __init__(self, form: FillsMore):
+    def __init__(self, form: FillsMore, mine: str):
         super().__init__()
-        self.form, self.fixed = form, None
+        self.form, self.fixed, self.mine = form, None, mine
 
     def resumed(self, worker: int) -> bool:
         if self.waits.is_set() and not self.taken.is_set():
@@ -133,12 +135,15 @@ class FixesThenResumes(Board):
             self.fixed = next(name for name, value in page.filled.items()
                               if kinds[name] == "text" and isinstance(value, str) and value)
             page.filled[self.fixed] += " (fixed)"
+            page.filled[self.mine] = MINE
         return super().resumed(worker)
 
 
 ROBOT = "Which robot did you build first?"
 FAILED = "Tell us about a time a build failed."
 REMEMBERED = "Our first rover tipped over on the ramp, so I moved its battery lower."
+WHY = "Why do you want to work at Northwood Space?"
+MINE = "Your rovers are what got me into robotics."
 
 
 def test_resume_while_the_form_waits_on_its_essays_leaves_them_to_the_student():
@@ -147,15 +152,18 @@ def test_resume_while_the_form_waits_on_its_essays_leaves_them_to_the_student():
     student fixed or typed while WorkIt wrote (Workable and Eightfold load the form afresh); or a field they fixed
     reads as a mismatch, which plans it again and fills the form again in a new page, over their fix; or what this
     form's earlier fill wrote (FormMemory, Fill again), which needs no model, is dropped with what WorkIt was
-    still writing: its field stays blank, and no Missing fact names it."""
+    still writing: its field stays blank, and no Missing fact names it; or an essay the student wrote during the
+    wait stays in Needs you, where an answer given in the window goes over theirs; or pass 2 reads a Missing fact
+    that is no text field, which Lever's read throws on, and the form is filled again over their typing."""
     form = FillsMore("Northwood Space")
     robot = Question("qn", ROBOT, "text", True)
     failed = Question("qf", FAILED, "textarea", True)
-    form.questions = form.questions + [robot, failed]
+    shift = Question("qs", "Which shift can you work?", "select", True, ("Day", "Night"))
+    form.questions = form.questions + [robot, failed, Question("qw", WHY, "textarea", True), shift]
     memory = worker.FormMemory()
     # An earlier fill's essay and draft: Fill again types them as they were.
     memory.wrote([essays.Essay(failed, REMEMBERED)], [essays.Draft(robot, "Zephyr")])
-    board = FixesThenResumes(form)
+    board = FixesThenResumes(form, "qw")
     claude = WritesWhen(board.taken)  # WorkIt is still writing when Resume is pressed
 
     with stuck.watching(board, 0):
@@ -168,8 +176,13 @@ def test_resume_while_the_form_waits_on_its_essays_leaves_them_to_the_student():
     assert (result.filled.answers["qn"], result.filled.answers["qf"]) == ("Zephyr", REMEMBERED)
     assert not any(essay_in(filled) for filled in form.filled)
     assert any(missing.startswith(PROJECT) for missing in result.missing)
-    # Their fix is their answer, as on a Workday step (`resumed`): nothing planned again.
+    # Their fix and their essay are their answers, as on a Workday step (`resumed`): nothing planned again.
     assert result.filled.answers[board.fixed].endswith(" (fixed)")
+    assert result.filled.answers["qw"] == MINE and WHY not in result.missing
+    # A pick still theirs is never read (Lever's read throws on a field it can't see), and the essay still blank
+    # is read, but never counted as a filled field (Verification.filled).
+    assert "Which shift can you work?" in result.missing and "qs" not in form.read[-1]
+    assert not any(q.label.startswith(PROJECT) and q.name in result.filled.readback for q in form.questions)
     assert "presubmit.replan" not in [k["kind"] for k in claude.kinds]
 
 

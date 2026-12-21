@@ -387,6 +387,15 @@ the adversarial review (KAN-666).
   Only text counts: a pick, a tick or a file reads in the page's words.
   Ashby, Workable and Eightfold read pass 1's fields only once, so no
   change during the wait reaches them.
+- After that Resume, pass 2 also reads each Missing fact's text field,
+  blank in pass 1, and one he typed during the wait is his answer the same way:
+  the essays WorkIt had not written are his, and writing one is the
+  likely reason he pressed Resume. Unread, it stayed in Needs you, where
+  an answer given in the window went over his. A field still blank is
+  read, but never counted as a filled field (`Verification.filled`).
+  Only text fields, as `_typed_over` keeps only text: Lever's read throws
+  on a field it can't see, and a throw in pass 2 fills the form again.
+  Greenhouse, Lever and Rippling only, as above.
 - A second plan (MoreQuestions) takes the helper's answers first, or it
   would write the same essays again.
 - A plan beside the fill keeps what WorkIt wrote for the steps before

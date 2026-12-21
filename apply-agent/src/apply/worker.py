@@ -595,9 +595,17 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                                             if name not in filled_now or filled_now[name] != answer}
                                     # Pass 1's fields read again too: the page could change while WorkIt wrote.
                                     first = {name: shown for name, shown in readback.items() if name in planned.answers}
-                                    readback = filler.fill_more(page, planned.questions, more, first)
-                                    if resumed:  # what they typed over during the wait is theirs, as Workday's step
-                                        planned.keep(_typed_over(planned.questions, first, readback))  # `resumed` reads
+                                    # After Resume, each Missing fact's text field too, blank in pass 1: the essays
+                                    # WorkIt had not written yet are theirs, and they likely typed one before Resume.
+                                    # Only text, as `_typed_over` keeps; Lever's read throws on a field not shown.
+                                    asked = {q.name: "" for q in planned.questions if resumed and q.name not in first
+                                             and q.kind in ("text", "textarea") and q.label.strip() in planned.missing}
+                                    readback = filler.fill_more(page, planned.questions, more, first | asked)
+                                    if resumed:  # what they typed during the wait is theirs, as on a Workday step
+                                        planned.keep(_typed_over(planned.questions, first | asked, readback))
+                                        # still blank: no answer, so no field filled (Verification.filled)
+                                        readback = {n: v for n, v in readback.items()
+                                                    if n not in asked or n in planned.answers}
                         break
                     except stuck.Stopped:  # Resume, while Apply waited inside the fill
                         go_on(page)
@@ -730,9 +738,9 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
 
 
 def _typed_over(questions: list[Question], first: dict, now: dict) -> dict[str, str]:
-    """Each text field of a one-page form that reads otherwise now than pass 1 read it, as it reads now: what the
-    student typed over while WorkIt wrote, theirs once they pressed Resume (`planned.keep`). Only text: a pick, a
-    tick or a file reads in the page's words, never an answer's. A field emptied stays the plan's."""
+    """Each text field of a one-page form that reads otherwise now than pass 1 read it (blank for a Missing fact's), as
+    it reads now: what the student typed while WorkIt wrote, theirs once they pressed Resume (`planned.keep`). Only
+    text: a pick, a tick or a file reads in the page's words, never an answer's. A field emptied stays the plan's."""
     kinds = {q.name: q.kind for q in questions}
     return {name: shown for name, shown in now.items()
             if kinds.get(name) in ("text", "textarea") and isinstance(shown, str) and shown.strip()
