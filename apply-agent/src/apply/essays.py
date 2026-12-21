@@ -194,7 +194,7 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
     form with no essays still costs one Sonnet call."""
     if too_long := [q for q in drafts if len(q.options) > MAX_OPTIONS]:
         written, drafted = answer(claude, posting, essays, [q for q in drafts if q not in too_long], profile, company,
-                                  posting_text, answered, planned, redo, sections)
+                                  posting_text, answered, planned, redo, sections, mine)
         return written, drafted + [Draft(q, "", needs_applicant=True) for q in too_long]
     if lean(claude) and essays and drafts:  # a smaller model's request limit: the one-off questions go alone
         written, _ = answer(claude, posting, essays, [], profile, company, posting_text, answered, planned,
