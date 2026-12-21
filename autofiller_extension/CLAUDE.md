@@ -1593,7 +1593,8 @@ asked on the form that first needs it, in that tab's panel (`overlay.js`'s
 `moments.js`'s `claimMoment` keeps which were shown in `chrome.storage.local`
 (`workit_moments`, by applicant id), one claim at a time, so five tabs
 finishing together show it once. A student who passes it by answers it in
-the webapp's Application Info (`/auto-apply/info`, KAN-550) instead.
+the webapp's Application Info (KAN-550; in Settings, `/settings/<part>`,
+since 2026-12-21) instead.
 
 - **The self-identification, on the first form that asks it.** Onboarding
   never asks gender, Hispanic or Latino, race, veteran or disability
@@ -1628,8 +1629,11 @@ the webapp's Application Info (`/auto-apply/info`, KAN-550) instead.
   whether Claude wrote any. When no batch tab still waits and Claude wrote
   for this batch, the tab that finished last asks for samples (Add Samples
   opens the webapp's `/auto-apply/info#writing-samples`, Application Info's
-  Writing Samples, since KAN-550; `/profile#writing-samples`, which versions
-  before it open, forwards there; Skip closes it), once, and
+  Writing Samples, since KAN-550; the webapp forwards it to
+  `/settings/files#writing-samples` since Application Info moved into
+  Settings, 2026-12-21, so the extension needs no change;
+  `/profile#writing-samples`, which versions before it open, forwards
+  there too; Skip closes it), once, and
   never for a student who has some (`GET .../writing-samples`). A batch the
   student wrote all by hand doesn't ask: the samples are only for their
   Claude's style card.

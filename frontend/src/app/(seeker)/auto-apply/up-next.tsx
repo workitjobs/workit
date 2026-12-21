@@ -23,6 +23,7 @@ import { dequeueJob, queueJob, skipJob } from "./actions";
 import { REMOVE_FROM_QUEUE } from "./auto-apply-button";
 import type { ActivityItem } from "./activity-list";
 import { AddJobsDialog, type SavedJob } from "./add-jobs-dialog";
+import { askForExtension } from "./extension-dialog";
 import { openedNote } from "./opened-note";
 import {
   filterQueue,
@@ -145,6 +146,9 @@ export function UpNext({ items, saved }: { items: ActivityItem[]; saved: SavedJo
     once(async () => {
       const result = await openNextApplication(targets.map((row) => row.id));
       if (result.opened) setPicked(new Set());
+      // No extension: the dialog asks for it (./extension-dialog.tsx), so
+      // no toast says it a second time.
+      if (!result.opened && result.reason === "not_installed") return askForExtension();
       const one = targets.length === 1;
       toast.show({
         message: result.opened

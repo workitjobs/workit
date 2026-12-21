@@ -15,8 +15,8 @@ import { TextLink } from "@/components/ui/text-link";
 import { EXTENSION_INSTALL_URL } from "@/lib/autofill-extension";
 import { getAppMode } from "@/lib/workit-app-server";
 
-import { partHref } from "../info/sections";
 import { AppWindowScene, EssayScene, FillingScene, QuestionScene, SubmitScene } from "./graphics";
+import { DESKTOP_APP_LIVE } from "./live";
 
 export const metadata: Metadata = {
   title: "Desktop App",
@@ -103,12 +103,14 @@ const MOMENTS: { title: string; body: string; scene: ReactNode }[] = [
  * The bar's title is "Auto Apply", the h1 (../../bar-title.tsx); the
  * hero's headline is an h2 and each tile's title an h3.
  *
+ * ARCHIVED SINCE 2026-12-21 (./live.ts): the address goes to the queue.
+ *
  * IN WORKIT AUTO APPLY'S WINDOW (D36) there is nothing to download: the
- * tab is gone (../auto-apply-tabs.tsx), and an old link lands on
- * Application Info, the section's other website tab.
+ * tab is gone (../auto-apply-tabs.tsx), and an old link lands on the
+ * queue.
  */
 export default async function AutoApplyDesktopPage() {
-  if (await getAppMode()) redirect(partHref("work-authorization"));
+  if (!DESKTOP_APP_LIVE || (await getAppMode())) redirect("/auto-apply");
   return (
     <div className="flex flex-col gap-4">
       <Card

@@ -1757,8 +1757,11 @@ KAN-359 put jobs first: Up Next, Ready to Queue and History, below.
 
 **In WorkIt Auto Apply's window the queue is the app's** (D36,
 `auto-apply/app-queue.tsx`): this page reads nothing, and the app draws its
-own queue over it once the page tells it where it is. The tabs are Queue
-and Application Info. `frontend/CLAUDE.md` has the mode's rules.
+own queue over it once the page tells it where it is. The website draws
+no tabs over it since 2026-12-21; the window's own queue keeps its own
+Application Info tab, which opens `/auto-apply/info` and so reaches
+Settings through the forward (Application Info, below).
+`frontend/CLAUDE.md` has the mode's rules.
 
 **The header holds no button** (asked for 2026-10-29, `auto-apply/
 (queue)/page.tsx`): the app's page headers keep their top right for a
@@ -1868,19 +1871,21 @@ opened the page sees every own answer New.
 
 **Jobs lead the page** (KAN-359): the heading, with no button since
 2026-10-29, and under the title the queue in a line ("2 ready to apply
-· 1 needs you", each part only when it counts something); then the
-extension notice while the extension is missing; then **Up Next**, all
-under **Auto Apply's tabs**. It opened
+· 1 needs you", each part only when it counts something); then **Up
+Next**, alone: **Auto Apply has no tabs and no banner since 2026-12-21**
+(the user's call, the page had too much on it). It opened
 with a "Resume List" table of every resume until KAN-359, then a line
 naming the default resume, which the user removed: each queued job now
 shows and changes its own resume. Manage Resumes and Add to Claude sat
 beside Start until KAN-424, three bordered buttons of one weight for a
 page with one action.
 
-- **The tabs** (`auto-apply/layout.tsx`, `auto-apply-tabs.tsx`,
-  2026-11-23): Queue, Application Info and Desktop App, Documents' tabs
-  (`ui/tabs.tsx`, ruled), over the section's pages. The bar's title is
-  "Auto Apply" on each, and none has a Back to Auto Apply. **Written
+- **The tabs are gone** (`auto-apply/layout.tsx`, `auto-apply-tabs.tsx`):
+  from 2026-11-23 to 2026-12-21 they were Queue, Application Info and
+  Desktop App, Documents' tabs, over the section's pages. Application Info
+  moved into Settings (Application Info, below) and Desktop App is
+  archived (`DESKTOP_APP_LIVE`), so a row of one tab said nothing and
+  `AutoApplyTabs` draws none until a second page comes back. **Written
   Answers is not a tab**: it was the third, with a count of the questions
   waiting, for a few hours, and the user took it out, since the queue is
   where each job is managed and a row's status and the questions notice
@@ -1899,14 +1904,20 @@ page with one action.
   2026-10-29, and students read all three as required; only the extension
   is.
 
-- **The extension notice** (`auto-apply/extension-notice.tsx`): the shared
-  amber notice over the queue, only while the Chrome extension is missing,
-  with **Add to Chrome**, which opens the extension's Chrome Web Store
-  page (`EXTENSION_INSTALL_URL` in `lib/autofill-extension.ts`:
+- **The ask for the extension** (`auto-apply/extension-dialog.tsx`,
+  2026-12-21): a dialog, "Add the WorkIt Extension", when a student
+  presses Auto Apply and no extension answers (`run/open` says
+  `not_installed`), with **Not Now** and **Add to Chrome**, which opens
+  the extension's Chrome Web Store page in a new tab
+  (`EXTENSION_INSTALL_URL` in `lib/autofill-extension.ts`:
   `NEXT_PUBLIC_EXTENSION_INSTALL_URL`, else the Store page for the
-  extension's id, which is public). The extension answers a `ping` on
-  load and when the tab comes back into focus; until it answers, and once
-  it is added, nothing shows. Onboarding's extension step still waits for
+  extension's id, which is public). A job's own Auto Apply (its card, its
+  page, the Jobs page's Apply) and Add Jobs queue the job anyway and ask
+  once a tab; Up Next's Auto Apply asks every time, in place of its toast.
+  The seeker layout draws the one dialog. It replaced the extension
+  notice, the amber notice over the queue while the extension was missing
+  (2026-11-23), which the user found cluttered the page; a student who
+  never presses Auto Apply is never asked. Onboarding's extension step still waits for
   the variable (`CAN_INSTALL`), so it skips itself while it is unset. A
   row with no resume says Choose Resume in its Resume cell, and a row's
   Questions to Write status opens its tab, where the student's Claude
@@ -2210,16 +2221,22 @@ the statuses are `job_applications.stage` and the routes are in
 
 ## Auto Apply's Desktop App tab (`/auto-apply/desktop`, KAN-835)
 
+**Archived since 2026-12-21** (the user's call, `DESKTOP_APP_LIVE` in
+`auto-apply/desktop/live.ts`): the tab is gone and the address goes to
+the queue. The page and its drawings stay as they are, and the notes
+below describe it as it draws; set the constant to true to bring the tab
+and the page back. The public `/download` page still offers the Mac app.
+
 The page that promotes WorkIt Auto Apply, the desktop app (KAN-723), and
 where a student downloads it: W8's download page in
-`docs/desktop_application_auto_apply.md`. **It is the third of Auto
+`docs/desktop_application_auto_apply.md`. **It was the third of Auto
 Apply's tabs** (2026-11-23, `auto-apply/auto-apply-tabs.tsx`). It was a
 rail row of its own, "Auto Apply Desktop" at `/auto-apply-desktop`, which
 `next.config.ts` forwards here: the rail lists the places a student works
 in, the row led to a download that is not ready, and the app and the
 Chrome extension fill one queue, so two rows read as two products.
 In WorkIt Auto Apply's window the tab is gone, and the page sends an old
-link to Application Info (D36).
+link to the queue (D36).
 
 It is mostly drawings (`auto-apply/desktop/graphics.tsx`), each copied from
 the app's own window (`apply-agent/window/src`) with its words: a hero with
@@ -2448,8 +2465,8 @@ them merged (2026-12-19). Where each part went:
   (KAN-1104). **Top Skills** and the three link cards went: Home is for
   the search, and the rail already links to each place.
 - **`/profile` forwards to Home**, and `/profile#writing-samples`, which
-  extension versions before KAN-550 open, to Application Info's Writing
-  Samples, with a full load (`(seeker)/profile/page.tsx`, a client page:
+  extension versions before KAN-550 open, to Writing Samples in
+  Settings' Files & Sign-Up, with a full load (`(seeker)/profile/page.tsx`, a client page:
   a hash never reaches the server). The sidebar's Profile row, its bar
   title and its Back link went with it.
 - **Its cache went too** (`profile-cache.tsx`, `getProfilePage`): Home
@@ -2457,7 +2474,7 @@ them merged (2026-12-19). Where each part went:
 
 **What left on KAN-550:** the work authorization and self-identification
 answers, Application Answers, the Transcript and Writing Samples moved to
-Application Info (`/auto-apply/info`, below), since only the autofiller and
+Application Info (in Settings since 2026-12-21, below), since only the autofiller and
 the student's Claude read them; they made My Profile a long form the
 student scrolled past to find their own name and links.
 
@@ -2486,25 +2503,31 @@ signed URL valid for an hour — so it is fetched per page load, never stored.
 fetches it per render (`(seeker)/account-status.tsx`); the company bar still
 shows initials.
 
-## Application Info (`/auto-apply/info`, KAN-550)
+## Application Info (Settings, `/settings/<part>`, KAN-550)
 
 Everything the extension and the student's Claude fill into a form that is
-not on a resume, under the feature that uses it. It is a tab of Auto
-Apply (2026-11-23): the top bar reads "Auto Apply", the h1 on every part
-(each part's card is an h2 under it, KAN-822), and the tabs over the menu
-are the way to the queue. Reached from Auto Apply's tabs (and from My
-Profile's Application Info card, until the page went). Until then its bar title was "Application
-Info" and the setup row linked it.
+not on a resume. **It is in Settings since 2026-12-21** (the user's call,
+`settings/application-info/sections.ts` says why): its five parts are
+Settings sections, under an "Application Info" group name in Settings'
+menu after Settings' own five (`MENU` in `settings/settings-nav.tsx`; the
+name shows from `sm` up, since a phone's row has no room), and the
+modal's title names the open part. Settings draws the parts in one block
+(`application-info.tsx`) in its scroller, beside its own sections. It was
+a tab of Auto Apply from 2026-11-23 (the top bar read "Auto Apply"), and
+before that a page reached from My Profile.
 
 **It works as Settings does** (2026-11-24): a menu beside one part at a
-time, the shared side menu (`components/side-nav.tsx`), Settings' own, a
-glyph and a label per part at body size. The parts are Work Authorization,
+time, the shared side menu (`components/side-nav.tsx`), a glyph and a
+label per part at body size. The parts are Work Authorization,
 Self-Identification, Application Answers, Answer Bank (W11, its own
 section below, with Answers From WorkIt Auto Apply under it) and Files &
-Sign-Up (`auto-apply/info/sections.ts`), each
-at `/auto-apply/info/<part>`. A
+Sign-Up, each at `/settings/<part>` (`settings/[part]/page.tsx`). A
 click in the menu switches the part in place, with no read, and one
-history entry stands for the page.
+history entry stands for the modal. **The old addresses forward**:
+`/auto-apply/info/<part>` and the cards that had pages of their own go to
+their Settings section on the server, and the bare `/auto-apply/info`
+forwards by its hash in the browser, with a full load so Settings opens
+over Home and its close goes there.
 
 **Each card is an open form**: every answer is a picker or a field, with
 Settings' Save row under them (`save-row.tsx`). Save is off until
@@ -2518,20 +2541,20 @@ applications. **Self-Identification stays closed until Show** (KAN-550),
 the one card that does not open with its page. School Year, which WorkIt
 works out, is facts under Application Answers' fields.
 
-**Unsaved changes are guarded as in Settings** (`unsaved.tsx`). A move to
-another part loses nothing, since every part stays mounted. A click on a
-link that leaves Application Info (the rail, the tabs) asks "Discard Your
-Changes?" in Settings' bar under the cards, with Keep Editing and Discard
-Changes; Escape keeps editing. **The question opens the part it is
-about**: when the changes are on a part that is not the open one, that
-part opens before the bar asks, so the changed fields are in view above
-it. A reload or a closed tab gets the browser's warning. The browser's
-Back is not caught.
+**Unsaved changes are guarded by Settings' own guard**
+(`settings/unsaved-changes.tsx`). A move to another part or section loses
+nothing, since every one stays mounted. Closing the modal with something
+unsaved, or a link in it that leaves Settings (Answer Bank's Open Written
+Answers), asks "Discard Your Changes?" in the bar at the modal's foot,
+with Keep Editing and Discard Changes; Escape keeps editing. A reload or
+a closed tab gets the browser's warning. Until 2026-12-21 Application Info
+had a guard of its own, which also opened the part the changes were on
+before it asked; the modal's bar does not.
 
 **Files & Sign-Up holds Transcript, Writing Samples and Workday Sign-Up**:
 each is about 150px tall, and a page each was a card over an empty screen.
 Their old addresses forward here, and so does `/auto-apply/info#writing-
-samples`, which the WorkIt Autofiller opens.
+samples`, which the WorkIt Autofiller opens (to `/settings/files#writing-samples`).
 
 **Each card opens with the same head** (`card-head.tsx`, 2026-11-23): the
 card's glyph on the option row's grey tile (`GLYPH_TILE`,
@@ -2550,12 +2573,9 @@ settles it is in `sections.ts`: an open form gets a page; a card that
 reads first can share one. Six cards down one page (until 2026-11-11, and
 again for a day on 2026-11-23) fits cards that read first; six pages of
 read-first cards left each page mostly empty. On a phone the menu is a row that
-scrolls sideways above the part. It has no Back at its head since it
+scrolls sideways above the part. It has had no Back at its head since it
 became a tab (2026-11-23); from KAN-822 its head was the app's `BackLink`
-("Back to Auto Apply", or "Back to Profile").
-`/auto-apply/info` opens the part an old address's hash names, else the
-first: the WorkIt Autofiller still opens `#writing-samples`, from the one
-page. Each part's glyph is its own, drawn nowhere else (a stamp, a framed
+("Back to Auto Apply", or "Back to Profile"). Each part's glyph is its own, drawn nowhere else (a stamp, a framed
 person, a speech bubble, a scroll, a pen nib, a key); the first set
 borrowed the Tracker's checklist, Tailored's pencil and the Student
 backpack. Each card's actions (Edit, Show Answers, Replace, Add, Remove)

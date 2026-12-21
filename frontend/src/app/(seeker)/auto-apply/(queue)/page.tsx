@@ -12,7 +12,6 @@ import { getApplications, getRunApplications } from "../applications";
 import { getWrittenQuestions } from "../answers/questions";
 import type { SavedJob } from "../add-jobs-dialog";
 import { AppQueue } from "../app-queue";
-import { ExtensionNotice } from "../extension-notice";
 import { UpNext } from "../up-next";
 import { jobLogo } from "@/lib/job-logo";
 
@@ -25,8 +24,9 @@ export const metadata: Metadata = {
  * /auto-apply — where the seeker sets up applying in bulk (KAN-223): match,
  * pick the resume, fill the form with the extension, record.
  *
- * It is the Queue tab, the first of Auto Apply's four (../layout.tsx,
- * which draws the frame and the tabs; this page draws neither).
+ * It is the whole of Auto Apply since 2026-12-21 (../layout.tsx draws the
+ * frame): Application Info moved into Settings and Desktop App is
+ * archived, so the section has no tabs.
  *
  * JOBS FIRST (KAN-359). Under the tabs:
  *
@@ -52,10 +52,13 @@ export const metadata: Metadata = {
  * Apply. Manage Resumes and Add to Claude sat there too (KAN-424): each
  * queued row shows and changes its own resume.
  *
- * SETUP IS A NOTICE, ONLY WHILE IT BLOCKS (../extension-notice.tsx,
- * 2026-11-23): the Chrome extension is the one thing Auto Apply can't run
- * without, so it is asked for over the queue while it is missing and says
- * nothing once added. Application Info and Written Answers are tabs. The
+ * SETUP IS ASKED FOR AT THE PRESS, NOT OVER THE QUEUE
+ * (../extension-dialog.tsx, 2026-12-21): the Chrome extension is the one
+ * thing Auto Apply can't run without, so pressing Auto Apply without it
+ * opens a dialog with Add to Chrome. It was a yellow notice over the queue
+ * whenever the extension was missing (`ExtensionNotice`, 2026-11-23, in git's
+ * history), which the user found cluttered the page. Application
+ * Info is in Settings and Written Answers is a page under the queue. The
  * three were a row of link cards over the queue from 2026-11-10
  * (setup-strip.tsx), which students read as three required steps. A
  * default resume and the student's Claude are optional, so the rows carry
@@ -86,8 +89,8 @@ export const metadata: Metadata = {
  *
  * IN WORKIT AUTO APPLY'S WINDOW (D36) the queue is the app's own screen,
  * which the app draws when the shell tells it this page shows, so this page
- * reads nothing (../app-queue.tsx): Up Next's tab states and the Chrome
- * extension notice are the extension's.
+ * reads nothing (../app-queue.tsx): Up Next's tab states and the ask for
+ * the Chrome extension are the extension's.
  */
 export default async function AutoApplyPage() {
   if (await getAppMode()) return <AppQueue />;
@@ -166,10 +169,7 @@ export default async function AutoApplyPage() {
           We couldn&apos;t reach your applications. Try again in a few minutes.
         </LoadFailed>
       ) : (
-        <>
-          <ExtensionNotice className="mb-4" />
-          <UpNext items={queue} saved={savedJobs} />
-        </>
+        <UpNext items={queue} saved={savedJobs} />
       )}
     </>
   );

@@ -14,6 +14,7 @@ import { appMessages } from "@/lib/workit-app";
 import { hasApplied } from "../applied";
 import { readStageChanges, rememberStage, subscribeStageChanges } from "../jobs/shown-list";
 import { dequeueJob, queueJob, type ApplicationStage, type RunStage } from "./actions";
+import { askForExtension } from "./extension-dialog";
 import { openedNote } from "./opened-note";
 
 /** Taking a queued job out, by one name wherever it shows: the Queued
@@ -178,10 +179,13 @@ export function useAutoApply({
 
   /** In the app's window the app hears the queue changed and starts the job
    *  by its own rule; elsewhere the extension's tab opens in the
-   *  background, and only a failure is worth a line. */
+   *  background, and only a failure is worth a line. With no extension,
+   *  the job stays queued and the student is asked to add it, once a tab
+   *  (./extension-dialog.tsx). */
   async function openInBrowser() {
     if (app && sendToApp(appMessages.queueChanged()).sent) return;
     const result = await openNextApplication();
+    if (!result.opened && result.reason === "not_installed") askForExtension({ once: true });
     if (!result.opened && (result.reason === "signed_out" || result.reason === "error")) {
       setError(openedNote(result));
     }

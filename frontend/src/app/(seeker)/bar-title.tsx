@@ -3,7 +3,6 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useState, type ReactNode } from "react";
 
-import { partOf } from "./auto-apply/info/sections";
 import { BAR_TITLE } from "./bar";
 
 /** Each section's title, the first match of a page's path. A nested path sits
@@ -66,16 +65,15 @@ export function BarTitle({ home }: { home: ReactNode }) {
 /**
  * Auto Apply's tabs are pages of one section (./auto-apply/layout.tsx):
  * each is under the section's tabs and draws h2s, so the bar's "Auto Apply"
- * is the h1 on each, as on Documents' two tabs. Application Info's parts
- * are pages of that tab (./auto-apply/info/sections.ts), so the same h1
- * heads each. Until 2026-11-23 Application Info had a title of its own in
- * the bar, with a Back to Auto Apply; the open tab names the page now.
+ * is the h1 on each, as on Documents' two tabs. Only Desktop App is one
+ * besides the queue, and it is archived (./auto-apply/desktop/live.ts);
+ * Application Info's parts were pages of a tab until they moved into
+ * Settings (2026-12-21, ./settings/application-info/sections.ts).
  * Written Answers is a page under the queue, not a tab, so it keeps its
  * own title. An unknown address under the section is a 404, which is its
  * own h1.
  */
-const isAutoApplyTab = (pathname: string) =>
-  pathname === "/auto-apply/desktop" || partOf(pathname) != null;
+const isAutoApplyTab = (pathname: string) => pathname === "/auto-apply/desktop";
 
 /** Apart from the rest because useSearchParams suspends on a prerendered route
  *  (./search/query-field.tsx). */
