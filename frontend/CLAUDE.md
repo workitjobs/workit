@@ -152,7 +152,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   two WebAssembly files (3.2 MB and 1.4 MB) into the bundle, which only
   moving the proxy to the Edge runtime would drop (`src/proxy.ts`, below).
 - **`@opennextjs/cloudflare` is pinned exactly**: each release's peer range
-  sets a floor on `next` (1.20.6 is the newest that takes `next` 16.3.3).
+  sets a floor on `next` (1.21.2 needs `next` 16.5.2 or newer).
   Raise them together; a newer adapter on an older Next fails to install.
 - **`NEXT_PUBLIC_*` are build-time.** Next inlines them into the bundle, so
   they must be set where `cf:build` runs (the CI build step), not as Worker
@@ -161,7 +161,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
 - **The build bakes `.env*` files into the Worker** as fallbacks under its
   vars (`.open-next/cloudflare/next-env.mjs`). Build for a deploy only where
   no `.env.local` exists (CI), or the local `API_URL` ships as a fallback.
-- **`src/proxy.ts` stays a Node proxy.** OpenNext 1.20 bundles Node
+- **`src/proxy.ts` stays a Node proxy.** OpenNext 1.21 bundles Node
   middleware with a warning ("experimental, not officially maintained"); the
   redirects and the sign-in redirect worked under `wrangler dev` on
   2026-10-20, with dummy Supabase vars; a real session refresh is untested.
