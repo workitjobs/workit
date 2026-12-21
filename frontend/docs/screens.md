@@ -267,6 +267,11 @@ Back or Forward, or a job page's "Back" (restoreScrollOn). (seeker)/scroll-memor
 keeps each address's position, since the shell scrolls its <main> and not the
 window, so the browser can't; a page reached any other way starts at the top.
 
+**The Card View is archived** (2026-12-21, `CARD_VIEW_LIVE` in
+`jobs/view.ts`): the Jobs page and /search show the Split view alone, with
+no switch, and a `cards` cookie opens Split. The paragraph below describes
+both views as they draw when the Card View is shown.
+
 **The Jobs page has two views, Cards and Split** (KAN-519): an icon switch at the
 heading's right end (`jobs/view-switch.tsx`), named by its tooltips, kept in the
 `workit-jobs-view` cookie
