@@ -58,8 +58,8 @@ const TYPED_ENTRY = new Set([
 ]);
 
 /** The header fields typed in place; they change the profile. The email is
- *  the profile's contact email, else the sign-in address, so it is set on
- *  My Profile, not typed here. The location is the profile's (KAN-436),
+ *  the profile's contact email, else the sign-in address, so it is set in
+ *  Settings' Contact & Links, not typed here. The location is the profile's (KAN-436),
  *  not an entry's, though both boxes are "location". */
 const TYPED_HEADER = new Set<string>([
   "full_name",

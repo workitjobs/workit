@@ -8,7 +8,7 @@ import type { FeedFilters } from "@/app/(seeker)/jobs/filter-query";
  * put seven questions on its first page and seven more on Profile, and the
  * student scrolled a long form under one heading. Setup ends on Contact,
  * whose Finish saves the answers and opens the Jobs page: once the
- * preferences and the resume are in, the student can browse, tailor and
+ * first saved filter and the resume are in, the student can browse, tailor and
  * apply, so nothing more stands between them and the jobs.
  *
  * The resume comes before Authorization and Contact (KAN-372) because
@@ -19,7 +19,7 @@ import type { FeedFilters } from "@/app/(seeker)/jobs/filter-query";
  * Claude page (KAN-507) and a practice batch (KAN-378). Setup no longer
  * leads into it. Only `EXTENSION_STEP_PATH` opens it, from
  * `/extension-setup`'s "I Already Have One" (KAN-495), and Auto Apply's
- * setup row asks for the extension where it is needed. It was setup's last
+ * notice asks for the extension where it is needed. It was setup's last
  * three pages until 2026-11-16, so a student reached the Jobs page only
  * after a Chrome install and a practice run.
  *

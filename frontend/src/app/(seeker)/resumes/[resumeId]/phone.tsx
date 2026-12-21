@@ -10,7 +10,7 @@ import {
   StackIcon,
   XIcon,
 } from "@phosphor-icons/react/ssr";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import {
   useEffect,
   useRef,
@@ -22,7 +22,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { SparkleIcon } from "@/components/icons";
-import { ASK_SCOUT_LIVE } from "@/components/scout/scout-buttons";
+import { ASK_SCOUT_LIVE } from "@/components/scout/live";
 import { Button } from "@/components/ui/button";
 import { TabButtons } from "@/components/ui/tabs";
 import type { Bank } from "@/lib/bank-actions";

@@ -38,10 +38,10 @@ import {
   type ProfileQuestion,
 } from "@/lib/autofill-answers";
 
-import { savePreferences } from "./actions";
+import { saveOnboardingFilters } from "./actions";
 import { ClaudeStep, useClaudeConnected } from "./claude-step";
 import { LinkFields, LINKS, LocationField, NO_CONTACT, type Contact } from "./contact-fields";
-import { CAN_INSTALL, ExtensionStep, useExtensionState } from "./extension-step";
+import { ExtensionStep, useExtensionState } from "./extension-step";
 import { nextPracticeTab, practiceDone, PracticeStep, usePracticeStatus } from "./practice-step";
 import { PreviewPanel } from "./preview-panel";
 import { APPLICATION_PAGES, ApplicationPanel } from "./application-panel";
@@ -86,11 +86,12 @@ import {
  * under it, the page's one or two controls, and at the foot the progress
  * bar and the forward button. Each new question takes focus, so a screen
  * reader hears it, and rises in. Until 2026-11-16 the first page held all
- * seven job preferences and Profile six more, each under a 20px heading,
+ * seven job questions and Profile six more, each under a 20px heading,
  * with a five-mark step rail over them; a student scrolled a long form
  * under one question.
  *
- * THE JOB PREFERENCES ARE THE JOBS PAGE'S FILTERS, five pages of them:
+ * THE ROLE STEP'S ANSWERS ARE THE JOBS PAGE'S FILTERS, five pages of them,
+ * saved as the student's first saved filter, the default (KAN-1104):
  * Role, Job Type (with Start Date once Internship is picked; dropping
  * Internship clears it, since a saved season keeps only the jobs that name
  * one), Experience Level, Where (the workplace), Location (skipped for a
@@ -105,10 +106,8 @@ import {
  * which is an answer. "Skip for Now" read as the student opting out, and a
  * required page with no way past told an unsure student to guess. The
  * extension track keeps Skip Setup and Skip Practice: those are setup
- * steps, not questions. The controls are Settings' Job
- * Preferences' own (./role-step), so the two cannot ask different
- * questions. Date Posted is not asked: a saved "past 24 hours" would empty
- * the feed within days.
+ * steps, not questions. The controls are ./role-step's, which All Filters'
+ * questions match. Date Posted is not asked: no saved filter holds it.
  *
  * THE RESUME PAGE ASKS "DO YOU HAVE A RESUME?" FIRST (2026-11-16): Upload
  * My Resume opens the dropzone below, Build One With WorkIt four short
@@ -132,11 +131,11 @@ import {
  * CONTACT'S FIND JOBS SAVES EVERYTHING, THEN OPENS THE JOBS PAGE: the
  * answer bank and the profile (only what was answered here and differs
  * from what is saved; a blank is never sent), then
- * the preferences, which mark onboarding done. A failure stays on Contact
- * to retry from, and saving again changes nothing. A link that is no web
- * address stops it before anything saves. Leaving before Find Jobs keeps
- * a saved resume but no preferences, so sign-in brings the student back
- * here, to answers that start blank.
+ * the default saved filter, whose save marks onboarding done. A failure
+ * stays on Contact to retry from, and saving again changes nothing. A link
+ * that is no web address stops it before anything saves. Leaving before
+ * Find Jobs keeps a saved resume but no saved filter, so sign-in brings the
+ * student back here, to answers that start blank.
  *
  * THE EXTENSION TRACK (?step=extension only): the install (./extension-step,
  * asking the extension every 1.5 seconds), the optional Add Claude page
@@ -148,7 +147,7 @@ import {
  * forward button is off the line there says why, which the button names as
  * its description. The skip sits beside the forward button in muted ink;
  * where the forward button can never turn on (Add Claude before Claude is
- * added, Extension with no store listing), the skip is the main button.
+ * added), the skip is the main button.
  * NOTHING UNDER THE FOOTER (2026-11-17): "Signed in as … Not you? Sign
  * Out" sat there (KAN-259) and crowded the buttons; a first-time student
  * needs only the questions. Sign Out is in the app's account menu.
@@ -156,18 +155,18 @@ import {
  * EVERY PAGE STARTS BLANK (2026-11-16), for a returning seeker too: the
  * chips, cards and fields show only what is answered in this visit. Until
  * then the wizard opened on the saved answers, so a student who had saved
- * preferences found filters already picked on the first page and no reason
- * for them. `savedAnswers` and `savedContact` stay as the baseline Find Jobs
+ * filters found them already picked on the first page and no reason for
+ * them. `savedAnswers` and `savedContact` stay as the baseline Find Jobs
  * compares with, and a question left blank is never sent, so nothing saved
- * is erased; the preferences are replaced whole by the new answers, as the
- * Jobs page's filters would be.
+ * is erased; the default saved filter's picks are replaced whole by the new
+ * answers, as the Jobs page's Update would replace them.
  */
 
 /** Each page's question, the left half's h1, and the line under it. */
 const QUESTIONS: Record<Page, { title: string; line: string }> = {
   Role: {
     title: "What role are you looking for?",
-    line: "Pick one or more. We'll show these jobs first.",
+    line: "Pick one or more. Your answers become your first saved filter on the Jobs page.",
   },
   JobType: {
     title: "What kind of job do you want?",
@@ -635,8 +634,8 @@ export function OnboardingForm({
           ? "Read Resume"
           : "Continue";
 
-  /** Find Jobs: the answer bank, the profile, then the preferences, which
-   *  finish onboarding, then the Jobs page. A failure stays here to retry. */
+  /** Find Jobs: the answer bank, the profile, then the saved filter, whose
+   *  save finishes onboarding, then the Jobs page. A failure stays here to retry. */
   async function finish() {
     // A page opened by its address (?step=contact) may come before the
     // required answers: send the student to the first one neither answered
@@ -696,7 +695,7 @@ export function OnboardingForm({
         contactSaved.current = { ...contactSaved.current, ...contactChanged };
       }
       // A picked state narrows its country, as All Filters' Apply does.
-      const { error: saveError } = await savePreferences(statesNarrowCountries(answers));
+      const { error: saveError } = await saveOnboardingFilters(statesNarrowCountries(answers));
       if (saveError) return fail(saveError);
       // Stays "Saving…" until the Jobs page replaces this one, for every
       // student: one who made or uploaded a resume saw it, and could change
@@ -764,8 +763,7 @@ export function OnboardingForm({
   // Where the forward button can never turn on here, the skip is the main
   // button in its place.
   const skipClaude = page === "Claude" && claude !== true;
-  const skipSetup = page === "Extension" && !CAN_INSTALL && extension?.installed !== true;
-  const skipIsMain = skipClaude || skipSetup;
+  const skipIsMain = skipClaude;
 
   /** The page's skip beside the forward button, or null (`skipPage` runs it). */
   const skipLabel = isUnsurePage(page)
@@ -776,7 +774,7 @@ export function OnboardingForm({
         : savedResume
           ? null
           : "Decide Later"
-      : page === "Extension" && !skipSetup
+      : page === "Extension"
         ? "Skip Setup"
         : page === "Practice" && !done
           ? "Skip Practice"
@@ -834,7 +832,6 @@ export function OnboardingForm({
       return;
     }
     if (skipClaude) return goTo(PRACTICE);
-    if (skipSetup) return router.push("/jobs");
     if (madeHere) return leaveMade();
     if (page === "Resume") return resumeNext();
     if (page === "Links") return finish();
@@ -850,17 +847,15 @@ export function OnboardingForm({
       ? "Saving…"
       : skipClaude
         ? "Skip for Now"
-        : skipSetup
-          ? "Skip Setup"
-          : madeHere
-            ? "Continue"
-            : page === "Resume"
-              ? resumeLabel
-              : page === "Links"
-                ? "Find Jobs"
-                : page === "Practice"
-                  ? practiceLabel
-                  : "Continue";
+        : madeHere
+          ? "Continue"
+          : page === "Resume"
+            ? resumeLabel
+            : page === "Links"
+              ? "Find Jobs"
+              : page === "Practice"
+                ? practiceLabel
+                : "Continue";
 
   const first = step === trackStart(step);
   const setupTrack = step < SETUP_PAGES.length;
@@ -880,7 +875,7 @@ export function OnboardingForm({
         // The resume made takes the whole width: an editor in half a screen
         // had no room for its page and its panel (./made-review)
         className={cn(
-          "bg-panel flex min-h-svh w-full flex-col lg:h-svh lg:min-h-0 lg:[scrollbar-gutter:stable] lg:overflow-y-auto",
+          "bg-panel flex min-h-svh w-full flex-col lg:h-svh lg:min-h-0 lg:[scrollbar-gutter:stable] lg:overflow-y-auto lg:overscroll-none",
           !madeHere && "lg:w-1/2",
         )}
       >

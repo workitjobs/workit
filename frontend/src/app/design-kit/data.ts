@@ -169,6 +169,7 @@ export const COLOR_GROUPS: ColorGroup[] = [
       },
       { token: "--color-warning-strong", role: "Interviewing's fill, white glyph at 3.19:1" },
       { token: "--color-warning-deep", role: "Home's Interviewing disc, white glyph at 4.92:1" },
+      { token: "--color-warning-button", role: "A must-act button's fill, ink words at 10.5:1" },
       { token: "--color-danger", role: "UNMEASURED — ended badly" },
       { token: "--color-danger-tint", role: "UNMEASURED" },
       { token: "--color-advanced", role: "UNMEASURED — in flight, late (Interview)" },
@@ -491,7 +492,7 @@ export const ROLE_GROUPS: { title: string; note?: string; rows: RoleRow[] }[] = 
         name: "<TextLink>",
         part: "textLink",
         role: "A link inside a sentence; it takes the sentence's size",
-        sample: "Profile",
+        sample: "Personal Details",
         differs: "No underline; design.md: a link in running text is underlined.",
       },
     ],
@@ -591,7 +592,7 @@ export const WIDTHS: { token: string; cls: string; role: string }[] = [
   {
     token: "--container-dashboard",
     cls: "max-w-dashboard",
-    role: "Every seeker page's cap, Home to the Calendar",
+    role: "Every seeker page's frame, Home to the Calendar: none, so pages fill the width beside the rail",
   },
 ];
 
@@ -688,7 +689,7 @@ export const ANIMATIONS: {
     token: "--animate-draw-x",
     cls: "animate-draw-x",
     demo: "bar",
-    role: "A bar drawing across: Waiting to Hear Back, Profile Strength",
+    role: "A bar drawing across: Waiting to Hear Back, the application timeline",
   },
   {
     token: "--animate-ring-fill",

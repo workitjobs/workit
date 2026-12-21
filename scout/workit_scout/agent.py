@@ -41,7 +41,7 @@ async def run(
     ]
     sent = 0
     try:
-        async for delta in llm.stream(prompt, identity=identity):
+        async for delta in llm.stream(prompt, identity=identity, feature="scout"):
             yield TextEvent(delta=delta)
             sent += len(delta)
             if sent >= MAX_REPLY_CHARS:

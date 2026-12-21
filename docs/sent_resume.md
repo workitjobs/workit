@@ -456,8 +456,7 @@ sets the application's `sent_resume_id` in the same commit: the application
 row exists already (`queued` or `needs_you`), and a run that starts again
 gets the same sent resume back. A skipped application keeps the link, which
 does no harm. Its response carries the file the same way as flow 7. The
-extension does not call it yet (the runner is planned,
-`auto-apply/architecture.md` §5); base64 bytes suit it better than a URL,
+extension does not call it yet; base64 bytes suit it better than a URL,
 since it must build a `File` for the form anyway.
 
 ### 6a. Apply's own file (KAN-544)
@@ -633,8 +632,6 @@ Each PR updates the rules it changes (root `CLAUDE.md`, Documentation):
   the file goes (6).
 - `docs/resume.md`, "Sent resumes": replaced by a pointer here once step 3
   ships.
-- `auto-apply/architecture.md`: `prepare_resume` returns the file and sets
-  the link (3, 4).
 - `frontend/docs/screens.md`: Applications and the job posting page (4);
   the Resumes page's duplicate messages (1, 5).
 - This file: mark each step built as it merges.

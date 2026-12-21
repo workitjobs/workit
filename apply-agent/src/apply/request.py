@@ -13,11 +13,13 @@ Handshake Request is a Handoff without reading anything."""
 import hashlib
 import html
 import re
+from functools import partial
 from urllib.parse import unquote, urlsplit
 
 from apply import fill_engine, workday
 from apply.adapters import JobSite
-from apply.feed import normalize_url
+from apply.eligibility import OUTSIDE_US
+from apply.feed import abroad, normalize_url, reader
 from apply.model import NOT_A_POSTING, Posting, Status
 from apply.worker import Result
 
@@ -36,14 +38,16 @@ POSTING_LINK = {
     "lever": re.compile(r"jobs\.lever\.co/[^/]+/[0-9a-f-]{36}"),
     "ashby": re.compile(r"jobs\.ashbyhq\.com/[^/]+/[0-9a-f-]{36}"),
     "workday": re.compile(r"/job/"),
-    "workable": re.compile(r"apply\.workable\.com/[^/]+/j/[0-9A-Z]+"),
+    "workable": re.compile(r"apply\.workable\.com/(?:[^/]+/)?j/[0-9A-Z]+"),
 }
 
 
-def resolve(url: str, site: JobSite) -> tuple[Posting, Result | None]:
+def resolve(url: str, site: JobSite, feed=None) -> tuple[Posting, Result | None]:
     """The Posting a Request links to, and its Result if the Request ends
     before a Worker takes it. The Application ID comes from the link, so
-    pasting the same link again finds the same Application."""
+    pasting the same link again finds the same Application. `feed` is the
+    run's Feed, read once for every link (feed.reader); with none, each call
+    fetches the Feed through `site`."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.netloc:
         return _posting(url), Result(Status.FAILED, f"{NOT_A_POSTING}.")
@@ -59,12 +63,20 @@ def resolve(url: str, site: JobSite) -> tuple[Posting, Result | None]:
     if (shape := POSTING_LINK.get(posting.job_system)) and not shape.search(url):
         return posting, Result(Status.FAILED, f"{NOT_A_POSTING}: a {posting.job_system} page, but not one Posting.")
     # The company and role its job system names (zero tokens): Workday's pages name none, so the Feed's.
-    names = workday.names if posting.job_system == "workday" else fill_engine.job_names if fill_engine.job_of(url) else None
+    listings = reader(feed, site)
+    names = partial(workday.names, listings=listings) if posting.job_system == "workday" \
+        else fill_engine.job_names if fill_engine.job_of(url) else None
     if names:
         try:
             posting = _posting(url, *names(url, site))
         except Exception:
             pass  # unnamed: the Filler meets whatever is wrong (a closed Posting, say) and says so
+    try:
+        places = abroad(url, listings())
+    except Exception:
+        places = []  # no Feed now: the Posting's own "Location:" line still counts (eligibility.outside_us)
+    if places:
+        return posting, Result(Status.NOT_ELIGIBLE, f"{OUTSIDE_US}: {'; '.join(places)}")
     return posting, None
 
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Form from "next/form";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useRef, useState } from "react";
 
@@ -15,13 +15,7 @@ import { PAGE_SEARCH, SearchField } from "@/components/ui/search-field";
 import { cn } from "@/lib/cn";
 
 import type { StageKey } from "../stage-colors";
-import {
-  AllFiltersPanel,
-  FIELD_ICON,
-  SearchFacet,
-  STATUS_OPTIONS,
-  type Picks,
-} from "./field-filters";
+import { AllFiltersPanel, FIELD_ICON, STATUS_OPTIONS, type Picks } from "./field-filters";
 import { StatusIcon } from "./icons";
 import { TrackerSelectionBar } from "./pick";
 import { TableSettingsMenu } from "./list-controls";
@@ -145,8 +139,9 @@ export function FilterBar({
           right, as the Jobs page's facets do; Sort and All Filters, which
           holds them all, stay at every width. Each dropdown is at least
           144px; Sort takes the first place, so this row (its own
-          @container) fits Status from 488px, Company from 640, Job
-          Type from 792 and Workplace from 944. A phone's row is Sort, All
+          @container) fits Status from 488px, Job Type from 640 and
+          Workplace from 792 (Company went on 2026-12-03: the search
+          matches the company, ./query.ts). A phone's row is Sort, All
           Filters and Table Settings. The cross's room is kept whether or
           not it shows, so a pick never pushes a dropdown out. */}
       <div className={cn("@container flex items-center gap-2", SELECTION_ROW)}>
@@ -166,18 +161,8 @@ export function FilterBar({
           onChange={(stages) => apply({ ...picks, stages: stages as StageKey[] })}
           className="hidden min-w-36 @min-[30.5rem]:flex"
         />
-        <SearchFacet
-          label="Company"
-          Icon={FIELD_ICON.company}
-          searchLabel="Search companies"
-          empty="No company by that name."
-          options={options.company}
-          values={picks.filters.company}
-          onChange={(values) => setField("company", values)}
-          className="hidden min-w-36 @min-[40rem]:flex"
-        />
-        {facet("track", "Job Type", "hidden min-w-36 @min-[49.5rem]:flex")}
-        {facet("workModel", "Workplace", "hidden min-w-36 @min-[59rem]:flex")}
+        {facet("track", "Job Type", "hidden min-w-36 @min-[40rem]:flex")}
+        {facet("workModel", "Workplace", "hidden min-w-36 @min-[49.5rem]:flex")}
 
         {/* Clear and All Filters, as on the Jobs page (components/
             filter-actions.tsx). Clear's press hands focus to All Filters,

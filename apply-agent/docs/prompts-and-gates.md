@@ -62,6 +62,30 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   when the form states none) also gets one shorter rewrite (`essays.CUT`)
   before the form is shown. If it is still over, it goes on the form, and
   its failed check holds the Application (Bedrock's 132 words of 120).
+  An edit, this rewrite too, may hold a number that the draft or the
+  sources hold, never one that neither holds (`writing._usable`). Each
+  edit that wrote in the count the claim check gave was dropped before
+  (Sierra, 2026-11-26), so both essays stayed at 157 and 145 words of 120.
+- An essay is written from the Story bank as it is when the writing
+  starts (`essays.answer`): the plan, the draft, the claim check and the
+  editor read it then, and an edit saved while they run reaches the next
+  form. Until KAN-774 (2026-12-15) a changed bank planned and wrote every
+  essay again, up to twice (`BANK_EDITS`), after Lisul moved facts out of
+  it during ENFOS's form (2026-11-26): each time a whole second essay
+  pipeline against the student's daily Usage cap. A Student build reads
+  the bank once a Start, with the profile (`student.profile_from_workit`).
+- **The draft, the claim check and the editor read only what the plan
+  picked** (`essays.picked`, KAN-774, option a): the Story bank sections
+  that a plan's story or quote names, plus Education, Skills and the
+  sections of Lisul's own typed facts (`essays.ALWAYS`), and the
+  `<company>` lines that hold a quote or the plan's named fact, inside
+  their `<source>`. The plan reads the whole bank, picks the facts, and
+  the essay says only those, so the claim check judges it by the same
+  facts. An essay whose plan quotes nothing (written from the closest
+  facts) reads the whole bank, as before. The names and numbers gates
+  read the same picked text; the truth check, which is code, still reads
+  every source (`essays.own_facts`). A call that drafts one-off
+  questions alone reads the profile only (`essays.profile_sources`).
 - The names gate (`gates.traced`) checks each run of capitalized words
   against the essay's sources: the drafting prompt (Story bank, Stock
   answers, Company material with the Company brief, the posting) and the
@@ -73,7 +97,8 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   for claims that nothing Lisul gave holds (`essays.own_facts`: the
   profile, the Story bank, the Stock and core answers, and the Answer
   bank's answers in his own words, `source: lisul`: WorkIt's own-answer
-  rule, so a reviewed draft of Claude's is no fact of his). It finds numbers,
+  rule, so a reviewed draft of Claude's is no fact of his; and his answers
+  to this form's Essay facts, `essays.TOLD`). It finds numbers,
   names (a single capitalized word inside a sentence, an acronym, and a
   sentence's first word that no source uses in lower case),
   a month or season outside his dates, and outcomes such as "adopted" or
@@ -94,3 +119,14 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
 - The not-on-resume gate (`gates.on_resume`) reads the text of the
   profile's resume PDF. With no PDF, or one with no text, the gate passes
   every answer; `apply doctor` shows this as "Not-on-resume gate: off".
+
+## What each stage costs
+
+Every model call counts its usage under its stage (`apply.usage`): research,
+plan, write, check, edit, review, fill, and the kind's own name for the rest
+(`probe.typical`). Each stage keeps its calls, turns, input,
+output, cache-read and cache-write tokens, and its calls per model. A
+rehearsal's Record keeps them in `usage.json`, its summary line names the
+four biggest stages after its tokens ("351,014 tokens (research 290k, edit
+61k ×2)"), and each call's Trace line carries its own row. Measure a change
+to a prompt, a cap or a model by these rows, before and after.

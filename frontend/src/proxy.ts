@@ -96,8 +96,9 @@ export const config = {
   // /onboarding/*, /company*, /go-home, /dashboard and every seeker path stay
   // matched: they read the session, and the redirects above live here. A
   // new marketing page needs its name added below; one left out still works,
-  // with one proxy call more.
+  // with one proxy call more. /robots.txt and /sitemap.xml are left out
+  // too (KAN-1112): they are static and read no session.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|(?:pricing|terms|privacy|features|blog|help-center|docs|coming-soon)(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).+)",
+    "/((?!_next/static|_next/image|favicon.ico|(?:pricing|terms|privacy|features|blog|help-center|docs|coming-soon)(?:/|$)|(?:robots\\.txt|sitemap\\.xml)$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).+)",
   ],
 };

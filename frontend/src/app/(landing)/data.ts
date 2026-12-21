@@ -10,6 +10,7 @@ import { DESKTOP_PAGE } from "@/lib/auto-apply-desktop";
 import { matchTier } from "@/lib/match";
 
 import { followedJob } from "./feature-data";
+import { PRICING_LIVE } from "./pricing/live";
 
 export const site = {
   name: "WorkIt",
@@ -32,22 +33,20 @@ export const site = {
   // the build too: the page says Coming soon until there is a file
   // (lib/auto-apply-desktop.ts).
   download: { label: "Download", href: DESKTOP_PAGE },
-  // The header's menus and the footer's Features and Resources columns list
-  // features/catalog.ts and resources/catalog.ts; these are the footer's
-  // other columns.
+  // The footer's columns after Features, which lists features/catalog.ts
+  // (footer.tsx). Three columns in all since 2026-11-23 (the user's call):
+  // Resources went (none of its pages exists yet; its routes stay), and so
+  // did Account (Log in and Sign up are in the header and the get started
+  // section just above) and Product's "Overview", a second link to the
+  // home page beside the logo. Pricing keeps a footer link, with Download,
+  // the two pages that are neither a feature nor legal, while the page is
+  // shown (pricing/live.ts, KAN-1044).
   footer: [
     {
       title: "Product",
       links: [
-        { label: "Overview", href: "/" },
-        { label: "Pricing", href: "/pricing" },
-      ],
-    },
-    {
-      title: "Account",
-      links: [
-        { label: "Log in", href: "/login" },
-        { label: "Sign up", href: "/signup" },
+        ...(PRICING_LIVE ? [{ label: "Pricing", href: "/pricing" }] : []),
+        { label: "Download", href: DESKTOP_PAGE },
       ],
     },
     {
@@ -61,11 +60,18 @@ export const site = {
 };
 
 export const hero = {
-  // The home hero's headline since KAN-923: the site's tagline, standing
-  // still. The rolling "Stop ___ by hand." below (hero-title.tsx, now
-  // unmounted) read as a template trope, and the user found the page
-  // AI-made. The headline is `site.tagline`, so the footer repeats it.
-  title: site.tagline,
+  // The home hero's headline (2026-11-23, the team's call): what WorkIt
+  // is, in a few seconds. It was `site.tagline`, "Your job search, without
+  // the busywork.", a feeling that left a new visitor asking whether WorkIt
+  // is an app, a job board or a service; What is WorkIt's "Your resume, your
+  // job matches and every application, finally in one place." said what it
+  // is, one section later, so the two merged here (the user's pick of three
+  // options). Short, so it takes one or two lines at the display size; the
+  // four pipeline cells under it show the "one place". The footer, the tab
+  // and the share title keep `site.tagline`. Before that the rolling
+  // "Stop ___ by hand." below (hero-title.tsx, now unmounted) read as a
+  // template trope, and the user found the page AI-made.
+  title: "Your whole job search, in one place.",
   // The tagline, "Stop ___ by hand." (hero-title.tsx): the blank loops
   // through the pipeline in the tour's order, one chore a student knows per
   // step, starting on `rest`, auto apply, which with matching matters most;
@@ -82,51 +88,47 @@ export const hero = {
   tail: "by hand.",
   // The promise, step by step, starting from what the student does first.
   // Auto apply fills the form and the student clicks Submit
-  // (auto-apply/architecture.md), so it never says WorkIt applies or sends.
+  // (autofiller_extension/CLAUDE.md), so it never says WorkIt applies or sends.
   // It ends on why: the time WorkIt saves goes into each application's
   // quality, the headline's promise (the user's call, 2026-11-20). It opened
   // "WorkIt learns your experience", which was vague and sounded like a
   // model training on the student (the copy review, 2026-11-20).
+  // Since 2026-11-23 it names the steps and carries "busywork", the
+  // tagline's word, once; "You click Submit." went with it, to keep the
+  // first screen short: Auto Apply's section says who submits.
   subtitle:
-    "WorkIt tailors your resume, finds the jobs that fit you and fills in the forms, so your time goes into making each application better. You click Submit.",
+    "Tailor your resume, find the jobs that fit you and fill in applications, all in one app. WorkIt handles the busywork, so your time goes into making each application better.",
 };
 
 /**
- * The home page's opening run after the hero (KAN-923, after Loopsii's,
- * the user's ask, 2026-11-20): what WorkIt is, then the problems (on a dark
- * band since 2026-11-20, `problems` below), then why WorkIt exists over the
- * product demo.
- *
- * `whatIs` says what WorkIt holds, the whole search in one place, in other
- * words than the hero's line, which already says what it does step by step,
- * and without "busywork", which the hero's headline keeps: the word was on
- * four lines of the page (the user's catch, 2026-11-20). The user picked the
- * large line from five (2026-11-20); "The job search app for anyone tired
- * of doing the same work twice." was here and did not sound right to them.
- * "Connected" is the
- * claim: the resumes, the matches and the filled forms all read the one
- * experience bank and profile, and the tracker keeps what each application
- * sent. Quality, never volume (the rule on `site.tagline`). The answer is
- * one large line of who it is for, then one smaller line of how: as one
- * paragraph of 42 words at the large size it read as a wall of text (the
- * user's catch, 2026-11-20).
+ * The home page's get started section, just above the footer (closing-cta.tsx;
+ * the user's ask, 2026-11-23). Short on purpose: a headline, one line and
+ * the buttons. Both lines are the page's own pitch, quality and never
+ * volume (the rule on `site.tagline`), as the hero's line ends: time goes
+ * into making each application better. The line is the user's pick of
+ * three (2026-11-23); "Create a free account and add your experience once.
+ * WorkIt takes the retyping from there." was here first and did not sound
+ * right to them ("takes the retyping from there" is not a thing people
+ * say). Its claims: an account is free (every account is on Free:
+ * pricing/data.ts), and the experience and profile a student sets up are
+ * read by the resumes, the matches and the filled forms. Never "busywork"
+ * again: that is the tagline's word.
  */
-export const whatIs = {
-  label: "What is WorkIt?",
-  statement: "Your resume, your job matches and every application, finally in one place.",
-  detail:
-    "Your experience, resumes, matches and applications stay connected, so the time you save goes into applications worth sending.",
+export const getStarted = {
+  title: "Make your next application your best one",
+  subtitle: "Free to start. Set up once, then spend your time on the applications that matter.",
 };
 
-/**
- * "That's why WorkIt exists" over the product demo (why-exists.tsx). The
- * demo is a placeholder until a recording exists: a glass frame round an
- * empty screen with a play mark, named as coming soon, so it never passes
- * for the real thing. Swap the screen for the recording or a screenshot.
- */
+/** "That's why WorkIt exists" over the four pipeline cells (why-exists.tsx).
+ *  The product demo's placeholder line went with the placeholder
+ *  (2026-11-23). The subtitle is the user's pick of three (2026-11-23): why
+ *  one app and not four. It is a claim: the resumes, the matches and the
+ *  filled forms all read the one experience bank and profile (What is
+ *  WorkIt said "connected" for it, until that section went). */
 export const whyExists = {
   title: "That’s why WorkIt exists",
-  demo: "Product demo, coming soon",
+  subtitle:
+    "Tell WorkIt about yourself once. Every step after that uses it, so nothing gets typed twice.",
 };
 
 /**
@@ -330,7 +332,7 @@ export const testimonial = {
  * took it off (KAN-923, 2026-11-19).
  * Each answer is a claim about the product: the jobs' source must match the
  * hiring-system list above, and "you press Submit" is auto-apply's rule
- * (auto-apply/architecture.md). Pricing is not set, so the cost answer says
+ * (autofiller_extension/CLAUDE.md). Pricing is not set, so the cost answer says
  * no more than the header's "Get started for free".
  */
 export const faqs = [
@@ -535,7 +537,7 @@ export const problems = {
  * auto apply tool raises, answered as what WorkIt does rather than as a
  * warning. Each is a claim, tied to its source: WorkIt never submits and
  * fills up to five forms at once, each in its own tab, from jobs the
- * student picked (Auto Apply's content file; auto-apply/architecture.md);
+ * student picked (Auto Apply's content file; autofiller_extension/CLAUDE.md);
  * Tailor drops any wording with a number or tool the student has not given
  * it and marks every change for Undo (backend services/truth_rule.py,
  * docs/tailor_resume.md); a student's own answer in a form is never

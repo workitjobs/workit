@@ -15,9 +15,9 @@ import { HoldOffscreen } from "./hold-offscreen";
 import { StudioBox, studioGround } from "./layout-parts";
 
 /**
- * The home hero's picture (KAN-923's hero, redrawn 2026-11-21): the whole
- * pipeline, one application start to finish, as four cells of the page's
- * own drafting grid under the headline. Each cell is a product, in the
+ * The whole pipeline (KAN-923's hero, redrawn 2026-11-21; under That's why
+ * WorkIt exists since 2026-11-23, why-exists.tsx): one application start
+ * to finish, as four cells of the page's own drafting grid. Each cell is a product, in the
  * order a search meets them, with its mark and name over one framed box
  * (`StudioBox`, on the product's own sky, as its section further down the
  * page): the resume reworded for the posting, the posting's match, the
@@ -25,13 +25,17 @@ import { StudioBox, studioGround } from "./layout-parts";
  * tracker. Every cell shows the followed application (`followedJob`), so
  * the four read as one story.
  *
- * It plays in turn: a line in the product's colour fills along the cell's
- * top rule (the product rows' own fill line, `.row-fill`), its scene plays
- * once, and the next cell starts; after the fourth, one turn of rest, then
- * all four clear together and it goes round again. On load the cells are
- * drawn left to right, each dragged out from its corner with an ink
- * square as its handle, and the loop starts as the last closes (the
- * `load-*` rules in landing.css). All CSS on the server's HTML (`.pipe-anim` in landing.css),
+ * It plays as a wave (2026-12-08): a line in the product's colour fills
+ * along each cell's top rule (the product rows' own fill line,
+ * `.row-fill`) while its 1.2s scene plays, each cell starting 0.25s
+ * after the one before, so all four payoffs are on screen within about
+ * 2.5s; they hold, then clear and play again in the same wave. One cell
+ * at a time, the last payoff came 14.5s in, after most readers had
+ * scrolled on; at 2.4s a scene, the wave still read as slow. As
+ * the section arrives (`.pipe-arrive`) the cells are drawn left to right,
+ * each dragged out from its corner with an ink square as its handle, and
+ * each scene starts as its frame closes (the `load-*` rules and
+ * `.pipe-anim` in landing.css). All CSS on the server's HTML,
  * opacity and transform only, stopped off screen (`HoldOffscreen`) and
  * finished and still with reduced motion.
  *
@@ -108,7 +112,7 @@ export function HeroPipeline({ className }: { className?: string }) {
       </ul>
       {/* The grid's own lines, from lg up: a rule across the window at the
           cells' top, one down between each pair of cells to the frame's
-          foot (1.5rem below, `DraftLines`' gap in page.tsx), and an ink
+          foot (1.5rem below, `DraftLines`' gap in why-exists.tsx), and an ink
           square at every crossing, as the frame's corners have. */}
       <span aria-hidden="true" className="pipe-lines">
         <span className="draft-h top-0" />
@@ -130,6 +134,53 @@ export function HeroPipeline({ className }: { className?: string }) {
           />
         ))}
       </span>
+    </HoldOffscreen>
+  );
+}
+
+/**
+ * The same four cells two by two, for the auth screens' scene half
+ * (components/auth-frame.tsx, the user's pick of two directions,
+ * 2026-11-22): the right half of that frame is two of the hero's columns
+ * wide, so each cell keeps the width it has on the home page, and the
+ * frame's own lines rule the half in four. The rows share the frame's
+ * height and each cell's content is centred in its own. The cells are no
+ * links here and the whole block is decoration: beside a form, a picture
+ * that takes a click would take it from the form. It plays the hero's
+ * loop on the hero's clock, and each cell is drawn out from its corner on
+ * load by the same rule (`.pipe li` in landing.css), with the frame's
+ * handles (auth-frame.css).
+ */
+export function PipelineQuad() {
+  return (
+    <HoldOffscreen className="pipe h-full">
+      <ul className="grid h-full grid-cols-2 grid-rows-2">
+        {STAGES.map(({ slug, scene }, i) => {
+          const feature = FEATURES[slug];
+          return (
+            <li
+              key={slug}
+              className="relative flex flex-col justify-center p-4"
+              style={{ "--i": i } as CSSProperties}
+            >
+              <span
+                className="pipe-anim pipe-fill absolute inset-x-0 top-0 h-0.5 origin-left"
+                style={{ background: feature.glow }}
+              />
+              <p className="text-ink flex items-center gap-2 text-sm font-medium">
+                <FeatureIcon feature={feature} />
+                {feature.name}
+              </p>
+              <StudioBox
+                ground={studioGround({ glow: feature.glow })}
+                className="pipe-scene mt-3 aspect-[5/4]"
+              >
+                <div className="pipe-stage">{scene}</div>
+              </StudioBox>
+            </li>
+          );
+        })}
+      </ul>
     </HoldOffscreen>
   );
 }

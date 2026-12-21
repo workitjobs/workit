@@ -15,8 +15,9 @@ build, `store/build.mjs`, minifies a copy). It's loaded into Chrome
 as an unpacked extension and talks to the **existing** WorkIt backend over
 HTTP. Nearly everything it fills is read-only against data that already
 had an endpoint: `applicant_profiles`, the **experience bank** (`GET
-/applicants/{id}/bank`, KAN-212), the onboarding **job preferences** (`GET
-/applicants/{id}/preferences`, KAN-231), and the **autofill answer bank**
+/applicants/{id}/bank`, KAN-212), the student's **default saved filter** (`GET
+/applicants/{id}/preferences`, KAN-231; the route reads the default of
+the saved filters since KAN-1104), and the **Application answers**
 (`GET /applicants/{id}/autofill-answers`, KAN-283) — the same rows the
 Experience Bank and onboarding screens read and write, never an uploaded
 resume's `parsed_json`. Same rule the recommender and Scout follow
@@ -561,8 +562,7 @@ covers a tab the extension opened.
 
 ## Batch apply (KAN-370): five tabs at once, in Ready and Needs you groups
 
-`src/background/batch.js` replaced KAN-305's one-tab runner
-(`auto-apply/architecture.md`, "Batch apply"). The Auto Apply page's Start,
+`src/background/batch.js` replaced KAN-305's one-tab runner. The Auto Apply page's Start,
 and a job card's Auto Apply once it queues the job, send `run/open` over
 `externally_connectable`; the batch opens the queued applications, each in
 its own background tab in the window that asked, **at most `WINDOW` (5)
@@ -777,8 +777,9 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   that reach a Workday sign-in save `WORKDAY_SIGNUP` first
   (`saveWorkdaySignup`, test/loaded-extension.ts).
 - **Apply's Employer accounts (KAN-592).** Apply (`apply-agent/`) makes a
-  Workday account per company with a generated password kept only in macOS
-  Keychain. With Use My Apply Accounts on (options page: the optional
+  Workday account per company with a generated password kept only in the
+  system's keychain (Keychain on a Mac, Credential Manager on Windows). With
+  Use My Apply Accounts on (options page: the optional
   `nativeMessaging` permission, so students never see a new install
   warning), the worker asks Apply's accounts host (`com.workit.apply_accounts`,
   installed by `uv run apply chrome-passwords`; `background/apply-accounts.js`)
@@ -892,7 +893,7 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   elsewhere (the self-identification fill's, under load). Test:
   `test/submit.extension.spec.ts` ("leaves their focus where they put it").
 - **A batch tab's essays come from the student's own Claude** (KAN-377;
-  `auto-apply/architecture.md` 14.6), as on any tab (KAN-470). The tab sends the questions its Plan needs written, and every
+  `../backend/CLAUDE.md`, "The connector"), as on any tab (KAN-470). The tab sends the questions its Plan needs written, and every
   one-off draft but a file (KAN-369): a choice whose options were read goes
   with `kind` "choice"/"choices" and its `options`, which the connector
   shows Claude and takes only, and a "choices" answer joins its options
@@ -1018,6 +1019,18 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   A Plan outside a batch (no application) uses the student's saved answers
   too, `GET .../answer-bank?company=` with the company the engine read off
   the page (`planQuestions` takes the bank as a function of it).
+  **Since W11 both routes answer the student's whole Answer bank**
+  (`docs/desktop_application_auto_apply.md`; backend
+  `app/auto_apply/answer_bank.py`), keyed by the folded wording, with
+  `question` and `none` beside `answer` and `own`, and its version as the
+  ETag: nothing in it is about one company, so `company` does nothing.
+  W11 changes no code here (decided 2026-11-20): the extension still
+  reads the bank fresh for each Plan, and sends no essay marker, so the
+  server can't tell a short question in words from an essay. The answer
+  to a written question the tab sent stays on its application; a choice,
+  and the student's words in a field the tab never sent, enter the bank,
+  through the server's one rule (follow-ups, company answers and
+  Claude's text that only its posting supports stay out).
   Each Plan of a batch tab, and each early read, also gives the engine the
   job's `job_type` (the queued application's, kept on the batch's record of
   the tab, `jobTypeInTab`) as the Posting's `job_type`: a full-time role's
@@ -1404,16 +1417,6 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   can open a real posting in a batch tab with the fake student's profile
   and read what the form shows. It never submits; never commit one that
   runs in CI. This is how Stripe's form-less link was found.
-- **Live rehearsals** (KAN-324): `test/live/rehearse.live.ts` runs batches
-  of 5 real postings through `run/open` picks, against the local WorkIt API
-  of `../auto-apply/rehearsals/stack/serve.py` (a Docker Postgres, a dummy
-  test student, no Supabase), and records each tab's state, panel rows,
-  fill report and every non-GET request a page sent (the proof no submit
-  went out). `test/live/panel.live.ts` does the same from the panel for a
-  posting a batch can't open. Run by hand with `-c live/live.config.ts`;
-  `*.live.ts` matches no CI project. A Workday tab stays needs_you while it
-  walks its steps, so a tab counts as settled only once its state and panel
-  stay still. Results: `../auto-apply/rehearsals/`.
 - **Tests** (`test/batch.extension.spec.ts`; KAN-373's resume, Skip,
   Workday slot and sign-in in `test/batch-sessions.extension.spec.ts`,
   with fake Workday tenants and sign-in pages in `fake-job-systems.ts`;
@@ -1760,7 +1763,8 @@ the row names the signed-in sender, who alone can read it back. The popup's Requ
 (KAN-369) sends `POST /job-system-requests` (`routers/job_system_requests.py`):
 the host alone, no account in the row. The off switch (KAN-467) reads `GET
 /extension/config` (`routers/extension_config.py`), public and sent with no
-token: it names only the job systems turned off. The Rules table (KAN-756's
+token: it names only the job systems turned off (its `link_pattern` is for
+WorkIt Auto Apply; the extension knows a system by the engine's `jobOf`). The Rules table (KAN-756's
 contract, KAN-773; `src/background/rules.js`) is `POST /extension/rules/token`
 with the posting's link, then `GET /extension/rules` with that site token
 (`routers/extension_rules.py`): the account's watermarked copy of the
@@ -1953,7 +1957,9 @@ The same bank holds the **Application answers** (KAN-369, Application
 Info's section of that name): `engineProfile`'s `applicationFacts` gives them as
 `logistics.*` (on-site, 40 h, start and end dates, terms, relocation, ranked
 `location_preferences` one place an area (with its city alone), `referrals` from `referred_at`),
-`identity.home_address` (line 1 and zip over the location's city and state),
+`identity.home_address` (the street, city, state, zip and country, each
+missing place part read from the location; "The home address has its own
+city, state and country" below),
 `identity.summer_2027_location`, `identity.languages` (spoken and written)
 and `screeners.*` (relatives at a company, a relative who is a public
 official, prior government work, non-compete, pending offers). A screener is
@@ -1974,14 +1980,49 @@ the bank, with no new input: `experience_facts.prior_internships_count`
 (jobs titled intern or co-op; unknown while the bank holds no job) and
 `identity.current_company` (the job held now).
 
+- **The home address has its own city, state and country** (KAN-1057).
+  Application Info's Address group asks the street, city, state, ZIP code
+  and country (`address_line1`, `address_city`, `address_state`,
+  `postal_code`, `address_country`). `engine.js`'s `homeAddress` gives
+  them as `identity.home_address`, and the backend's `engine_profile.py`
+  builds the same for WorkIt Auto Apply: change the two together
+  (`backend/tests/test_engine_profile.py` compares them, student by
+  student). **The city, state and country are one place.** With any of the
+  three given, none comes from the Profile's location, which may be
+  another place: a first version filled each missing part from it, and a
+  home city of Albany beside a location of "Springfield, IL" gave "Albany,
+  IL". Only with all three empty are they the location's, as the engine's
+  `homePlace` reads it. The own state and country are read the same way
+  (through `homePlace`, with a stand-in city): a US state by name or code
+  is its code and brings United States, "U.S." or "USA" is United States
+  (the engine's sanctions rule reads only that), and a region abroad stays
+  as written ("Georgia" in the country Georgia is never GA). Until
+  2026-12-09 the location was the only source: one that is empty, or that
+  `homePlace` does not read ("Brooklyn", "Brooklyn NY" with no comma),
+  gave none of the three, and Workable's "Include your city, region, and
+  country" field got "<street>, <ZIP>". The engine prints only the parts
+  it is given. Never fill a missing part from the ZIP code here. A fix
+  report's redactor (`report.js` `profileWords`) takes the street and
+  the ZIP code, never the city: it splits a value into words, and a city
+  of "New York" or "College Station" blanked "New grad" and "College /
+  University" in the saved page. The engine decides when an Address field
+  gets the whole address (its README, `streetAddress`: the field's own
+  words ask to include a part past the street, and no other question is a
+  part of the address); that rule is the engine's KAN-1057 change
+  (workitjobs/fill-engine#205) and reaches students when the pointer moves
+  to it.
 - **`work_authorized_us`/`needs_sponsorship` fall back to the onboarding
-  "Visa Sponsorship" job-search filter** (`applicant_preferences.visa`,
-  KAN-231) when a student hasn't answered KAN-283's questions yet —
+  "Visa Sponsorship" job-search filter** (the default saved filter's `visa`,
+  `saved_filters.visa`, KAN-231 and KAN-1104) when a student hasn't answered KAN-283's questions yet —
   `background/api.js`'s `inferredAnswers`. `null` ("I Don't Need One")
   means authorized and no sponsorship needed; `"sponsors"` means
   sponsorship will be needed (it says nothing about current work
   authorization, so that one stays unanswered). A real saved answer always
-  wins.
+  wins. **`api.js`'s and `shared/types.js`'s comments still say "job
+  preferences" and name `schemas/preferences.py`** (now
+  `schemas/saved_filters.py`'s `FilterValues`): KAN-1104 changed no code
+  here, and a comment edit in `src/` needs a `store/store.json` bump,
+  which publishes a Store build. Fix the comments with the next bump.
 - **An unanswered question is the student's, never a guess** — a wrong
   answer on a legal-eligibility or self-identification question is worse
   than one the student fills in. The Plan lists it as a Missing fact; the
@@ -2987,9 +3028,9 @@ the student's (its source becomes "student", the badge reads You, and
 Next Thing That Needs You stops going to it) and, in a batch tab, saves
 it as their own answer to the question (`batch/own-answer`, PUT
 .../answers with `own: true`, the text the field shows; a multi-select's
-picks joined with "; "). The backend's `answer_bank` offers it on later
-forms by the question's wording, one about this company only on its
-forms, and the engine's Plan fills it as the student's ("You"): their own
+picks joined with "; "). The backend puts it in the student's Answer
+bank (W11) by the question's wording, unless it is about one company, and
+the engine's Plan fills it on later forms as the student's ("You"): their own
 bank answer beats a rule's guess. A guess the student changes on the form
 is theirs too (the edit read-back covers every guessed row, optional ones
 included, `guessCard.watched`); its row offers **Save for next time**,
@@ -3014,14 +3055,18 @@ Undo after Looks right ×N). Since KAN-775 the engine guesses no box that
 names arbitration (Coinbase's is the student's, Needs you), so that test
 puts its own guessed legal box in the panel to check the batch skips it;
 it had expected Coinbase's box guessed, and failed on every PR that ran
-the extension's tests after the pin moved.
+the extension's tests after the pin moved. Since KAN-1004 (engine
+`2813a10`) the engine ticks a box only when every word of it is a kind of
+consent the student chose, so Coinbase's "may use AI tools" box is the
+student's as well, and the test puts both of its consent boxes in the
+panel.
 
 Both of the extension's surfaces, the popup and the panel, follow
 WorkIt's design system (`frontend/docs/design.md`). **The tokens are
 defined once, in `src/shared/tokens.js`**: WorkIt's `--color-*`,
 `--radius-*`, `--shadow-lift` and type-scale values, copied by hand from
-`frontend/src/app/globals.css` (no build step can import its Tailwind
-`@theme`), in px where globals.css has rem, since the overlay sits on an
+`frontend/src/shared-ui/tokens.css`, which `globals.css` imports (no build
+step can import its Tailwind `@theme`), in px where tokens.css has rem, since the overlay sits on an
 employer's page whose root font size isn't WorkIt's. Change a value in
 both; `test/tokens.spec.ts` fails when they differ, and when the popup or
 the overlay writes a colour of its own (a hex, `rgb()` or `hsl()`). The
@@ -3119,9 +3164,13 @@ KAN-447's publish workflow uploads this zip; the Store version is
 Chrome derives the ID from it (`store/extension-id.mjs`), the tests take it
 from there (`test/loaded-extension.ts`), and the website's
 `EXTENSION_ID` (`frontend/src/lib/autofill-extension.ts`) is written from it
-(`test/extension-id.spec.ts` fails while they differ). Today it is the dev key
-(`cpklhdkoafegnndlafmiceehfloodjgi`). To give dev builds and the website the
-Store item's ID (a person's step, with the Developer Dashboard):
+(`test/extension-id.spec.ts` fails while they differ). Since KAN-447
+(2026-11-03) it is the Store item's key (`nejadaaigpkenldhafhhogbmhlfhabda`);
+the dev key's ID was `cpklhdkoafegnndlafmiceehfloodjgi`. Apply's accounts
+host names the ID too (`apply-agent/src/apply/native_host.py`, `EXTENSION_ID`):
+it kept the dev key's till 2026-11-26, so Chrome refused Use My Apply
+Accounts, and `test_native_host.py`, now in CI, fails while they differ. To
+set a key again (a person's step, with the Developer Dashboard):
 
 1. Dashboard → the WorkIt item → **Package** → **View public key**. Copy the
    key between the BEGIN/END lines, joined into one line.

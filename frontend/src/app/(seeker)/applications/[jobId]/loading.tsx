@@ -22,10 +22,10 @@ import { JOB_PAGE_WIDTH, JobViewHeaderSkeleton } from "../../jobs/[jobId]/job-vi
  * the scored tracker (./page.tsx).
  *
  * The page's own frame: the job page's width, the action bar with Back to
- * the tracker (live) and the tabs' pill as a bar beside it, where the page
- * draws them for every stage (KAN-824), the job's header card
- * (JobViewHeaderSkeleton, the job page's), then Your Application's card,
- * the tab that opens first, with its rail, and What You Sent.
+ * the tracker (live), the job's header card (JobViewHeaderSkeleton, the job
+ * page's), the tabs as a bar on their rule under it, where the page draws
+ * them for every stage, then Your Application's card, the tab that opens
+ * first, with its rail, and What You Sent.
  */
 export default function ApplicationLoading() {
   return (
@@ -33,19 +33,28 @@ export default function ApplicationLoading() {
       <JobActionBar
         back={
           <BackLink
-            parent={{ href: "/applications", name: "Tracker" }}
+            parent={{ href: "/applications", name: "Application Tracker" }}
             named
             className="group/back"
           />
         }
-        tabs={<Skeleton aria-hidden="true" className="h-9 w-64 rounded-full" />}
       />
 
       <div role="status">
         <span className="sr-only">Loading the application</span>
         <JobViewHeaderSkeleton />
 
-        <Card aria-hidden="true" className="@container mt-6">
+        {/* The tabs (./tab-panes.tsx), ruled, as the job page's skeleton
+            draws its own. */}
+        <div
+          aria-hidden="true"
+          className="border-border-subtle mt-6 flex h-9.5 items-center gap-7 border-b"
+        >
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-4 w-18" />
+        </div>
+
+        <Card aria-hidden="true" className="@container mt-4">
           <div className="flex flex-col gap-4 @xl:flex-row">
             <div className="flex min-w-0 flex-1 flex-col">
               <Skeleton className="h-6 w-24 rounded-full" />

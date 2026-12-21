@@ -11,9 +11,10 @@ of this package.
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Sequence
-from dataclasses import dataclass
-from typing import Any, TypeVar
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from typing import Any, Literal, TypeVar
 
 from jsonschema import Draft202012Validator
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI, RateLimitError
@@ -27,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 Message = dict[str, str]
 T = TypeVar("T", bound=BaseModel)
+R = TypeVar("R")
 
 OFFLINE = "Scout is offline right now. Try again in a minute."
 OUT_OF_QUOTA = "Scout has hit today's limit. Try again tomorrow."
@@ -64,6 +66,79 @@ def _spent(usage) -> Spent:
     return Spent(read, max((usage.total_tokens or 0) - read, usage.completion_tokens or 0))
 
 
+@dataclass
+class Answered:
+    """Who answered a `complete_json` call, for a caller that logs it: the
+    model that gave the reply and the tokens that reply cost. The caller
+    passes an empty one in and reads it after the call, or after the
+    `InvalidReply` of a reply that failed the schema. It stays empty when no
+    endpoint gave a reply. Tokens an endpoint spent before it failed or
+    stalled are not known, so they are not counted."""
+
+    model: str | None = None
+    spent: Spent = Spent()
+
+
+Outcome = Literal["answered", "refused", "failed"]
+
+
+@dataclass(frozen=True)
+class Try:
+    """
+    One endpoint asked once for a call, for a caller that records model use
+    (the API's AI Usage page, KAN-439): which model, for which feature, how
+    it went, what it cost and what its provider said about its limits.
+    `answered` is any reply, one that failed its schema or was cut off
+    included, since it cost tokens; `refused` is a 429, the provider's
+    limit; `failed` is anything else (a 5xx after its tries, a stall, no
+    connection, a request too large, a wrong key). A streamed reply
+    (`stream`) reports no tokens and no limits: its provider sends them
+    only at the end, or not at all.
+    """
+
+    endpoint: Endpoint
+    feature: str | None
+    outcome: Outcome
+    spent: Spent = Spent()
+    #: The provider's rate-limit headers, as it sent them, names in lower
+    #: case: Groq's `x-ratelimit-*` on every answer and `retry-after` on a
+    #: 429. Gemini's compatibility endpoint sends none.
+    limits: Mapping[str, str] = field(default_factory=dict)
+
+
+#: Told of every `Try`, in order, as the call goes. A failure in it is
+#: logged and never fails the call.
+Report = Callable[[Try], Awaitable[None]]
+
+
+def _limits(headers: Mapping[str, str]) -> dict[str, str]:
+    return {
+        name.lower(): value
+        for name, value in headers.items()
+        if name.lower().startswith("x-ratelimit-") or name.lower() == "retry-after"
+    }
+
+
+# The limits the answer being read carried. `_complete_schema` fills it, so
+# a test double that overrides that method keeps its two-value return; the
+# chain loop sets a fresh dict for each try and reads it after.
+_heard: ContextVar[dict[str, str] | None] = ContextVar("heard", default=None)
+
+
+def _hear(headers: Mapping[str, str]) -> None:
+    """Keeps an answer's rate-limit headers for the try's report."""
+    if (heard := _heard.get()) is not None:
+        heard.update(_limits(headers))
+
+
+def _outcome(exc: Exception) -> Outcome:
+    return "refused" if isinstance(exc, RateLimitError) else "failed"
+
+
+def _limits_of(exc: Exception) -> dict[str, str]:
+    return _limits(exc.response.headers) if isinstance(exc, APIStatusError) else {}
+
+
 class ScoutUnavailable(Exception):
     """No configured model could answer. The message is written for the user.
     `spent` is what the endpoints tried cost first (`complete_schema`)."""
@@ -83,6 +158,11 @@ class ReplyCutOff(InvalidReply):
 
 class RequestTooLarge(ScoutUnavailable):
     """The last endpoint tried found the request too large to read."""
+
+
+class Stopped(ScoutUnavailable):
+    """The caller stopped a `complete_schema` call (its `stopped`) before
+    another request went out: no one reads the answer (KAN-988)."""
 
 
 # How providers word "too large" on a 400: OpenAI and Groq send the code
@@ -112,6 +192,15 @@ def _worth_another_try(exc: Exception) -> bool:
     if isinstance(exc, APIStatusError):
         return isinstance(exc, RateLimitError) or exc.status_code >= 500
     return isinstance(exc, APIConnectionError)
+
+
+def _busy(exc: Exception) -> bool:
+    """A 5xx: the provider is overloaded or down for a moment. Gemini's free
+    tier answered half of all requests with 503 "high demand" on 2026-11-23,
+    and the same request a second later went through. A 429 is a quota that a
+    pause does not lift, and an unreachable endpoint (a laptop with no Ollama)
+    does not start in a second, so neither is asked again."""
+    return isinstance(exc, APIStatusError) and exc.status_code >= 500
 
 
 def _user_message(exc: Exception) -> str:
@@ -161,18 +250,24 @@ def _deidentified(messages: Sequence[Message], identity: Identity) -> list[Messa
 
 class LLM:
     """
-    Asks the endpoint chain, in order, for one reply. It moves to the next
-    endpoint when one is rate-limited (429), erroring (5xx) or unreachable
-    *before it has said anything*. Once text has reached the user a retry would
-    repeat it, so a failure mid-reply ends the reply instead.
+    Asks the endpoint chain, in order, for one reply. An endpoint that answers
+    5xx is asked again after each pause in `BUSY_PAUSES`. It moves to the next
+    endpoint when one is rate-limited (429), still erroring (5xx) or
+    unreachable *before it has said anything*. Once text has reached the user a
+    retry would repeat it, so a failure mid-reply ends the reply instead.
     """
 
-    def __init__(self, endpoints: Sequence[Endpoint]):
+    #: Seconds to wait before asking an endpoint that answered 5xx again, one
+    #: entry a try: two more tries, a second and then two seconds later.
+    BUSY_PAUSES: tuple[float, ...] = (1.0, 2.0)
+
+    def __init__(self, endpoints: Sequence[Endpoint], report: Report | None = None):
         if not endpoints:
             raise ValueError("The endpoint chain is empty.")
         # Building a client opens no connection, so all are made up front.
         # max_retries=0: a daily cap does not lift after a backoff, and a
-        # laptop without Ollama will not start one. Fail over at once.
+        # laptop without Ollama will not start one. Fail over at once; only
+        # a 5xx is asked again, by `_again` (the SDK would retry a 429 too).
         self._endpoints = [
             (
                 endpoint,
@@ -184,30 +279,82 @@ class LLM:
             )
             for endpoint in endpoints
         ]
+        self._report = report
 
     @classmethod
-    def from_settings(cls, s: ScoutSettings, size: Size | None = None) -> "LLM":
-        return cls(s.chain(size))
+    def from_settings(
+        cls, s: ScoutSettings, size: Size | None = None, report: Report | None = None
+    ) -> "LLM":
+        return cls(s.chain(size), report)
+
+    async def _tell(
+        self,
+        endpoint: Endpoint,
+        feature: str | None,
+        outcome: Outcome,
+        spent: Spent = Spent(),
+        limits: Mapping[str, str] | None = None,
+    ) -> None:
+        """Reports one try. Recording must never cost the student the call."""
+        if self._report is None:
+            return
+        try:
+            await self._report(Try(endpoint, feature, outcome, spent, dict(limits or {})))
+        except Exception:
+            logger.warning("Couldn't record a call to %s", endpoint.model, exc_info=True)
+
+    async def _paused(self, endpoint: Endpoint, exc: Exception, tries: int) -> bool:
+        """Whether to ask `endpoint` again after its `tries`th failure,
+        `exc`: after the pause, when it was busy and pauses are left."""
+        if not _busy(exc) or tries > len(self.BUSY_PAUSES):
+            return False
+        _log_failure(endpoint, exc)
+        pause = self.BUSY_PAUSES[tries - 1]
+        logger.info("Asking %s again in %ss", endpoint.model, pause)
+        await asyncio.sleep(pause)
+        return True
+
+    async def _again(self, endpoint: Endpoint, ask: Callable[..., Awaitable[R]], *args: Any) -> R:
+        """`ask(*args)`, asked again after each pause while it fails busy
+        (5xx). The last failure is the caller's to log and handle."""
+        tries = 0
+        while True:
+            tries += 1
+            try:
+                return await ask(*args)
+            except APIStatusError as exc:
+                if not await self._paused(endpoint, exc, tries):
+                    raise
 
     async def stream(
-        self, messages: Sequence[Message], *, identity: Identity
+        self, messages: Sequence[Message], *, identity: Identity, feature: str | None = None
     ) -> AsyncIterator[str]:
         messages = _deidentified(messages, identity)
         failure = OFFLINE
         for endpoint, client in self._endpoints:
             started = False
-            try:
-                async for delta in self._complete(client, endpoint, messages):
-                    started = True
-                    yield delta
-                return
-            except (APIConnectionError, APIStatusError) as exc:
-                _log_failure(endpoint, exc)
-                if started:
-                    raise ScoutUnavailable(CUT_OFF) from exc
-                if not _worth_another_try(exc):
-                    raise ScoutUnavailable(OFFLINE) from exc
-                failure = _user_message(exc)
+            tries = 0
+            while True:
+                tries += 1
+                try:
+                    async for delta in self._complete(client, endpoint, messages):
+                        started = True
+                        yield delta
+                    await self._tell(endpoint, feature, "answered")
+                    return
+                except (APIConnectionError, APIStatusError) as exc:
+                    # Before any text only: once some has reached the user,
+                    # asking again would send it twice.
+                    if not started and await self._paused(endpoint, exc, tries):
+                        continue
+                    _log_failure(endpoint, exc)
+                    await self._tell(endpoint, feature, _outcome(exc), limits=_limits_of(exc))
+                    if started:
+                        raise ScoutUnavailable(CUT_OFF) from exc
+                    if not _worth_another_try(exc):
+                        raise ScoutUnavailable(OFFLINE) from exc
+                    failure = _user_message(exc)
+                    break
         raise _unavailable(failure)
 
     async def complete_json(
@@ -219,6 +366,8 @@ class LLM:
         max_tokens: int | None = None,
         temperature: float | None = None,
         wait: float | None = None,
+        answered: Answered | None = None,
+        feature: str | None = None,
     ) -> T:
         """
         One whole reply, not streamed, as JSON checked against `schema`. Nothing
@@ -231,25 +380,52 @@ class LLM:
         `wait` is how many seconds each endpoint gets: one that has not
         answered by then is given up and the next is asked, as at a 503.
         Unset, an endpoint is waited for as long as the client allows.
+        `answered`, when given, is filled with the model that replied and the
+        reply's tokens, before the reply is checked. `feature` names what the
+        call is for in each `Try` reported.
         """
         messages = _deidentified(messages, identity)
         failure = OFFLINE
         for endpoint, client in self._endpoints:
+            heard: dict[str, str] = {}
+            hearing = _heard.set(heard)
             try:
-                text = await asyncio.wait_for(
-                    self._complete_json(client, endpoint, messages, schema, max_tokens, temperature), wait
+                # `wait` covers the tries after a 5xx too: it is the
+                # endpoint's whole time.
+                text, spent = await asyncio.wait_for(
+                    self._again(
+                        endpoint,
+                        self._complete_json,
+                        client,
+                        endpoint,
+                        messages,
+                        schema,
+                        max_tokens,
+                        temperature,
+                    ),
+                    wait,
                 )
             except TimeoutError as exc:
                 # A stalled provider is treated as a down one: the next may
                 # answer at once, and the caller is waiting on the reply.
                 _log_failure(endpoint, exc)
+                await self._tell(endpoint, feature, "failed")
                 continue
             except (APIConnectionError, APIStatusError) as exc:
                 _log_failure(endpoint, exc)
+                await self._tell(endpoint, feature, _outcome(exc), limits=_limits_of(exc))
                 if not _worth_another_try(exc):
                     raise ScoutUnavailable(OFFLINE) from exc
                 failure = _user_message(exc)
                 continue
+            except ReplyCutOff as cut:
+                await self._tell(endpoint, feature, "answered", cut.spent, heard)
+                raise
+            finally:
+                _heard.reset(hearing)
+            await self._tell(endpoint, feature, "answered", spent, heard)
+            if answered is not None:
+                answered.model, answered.spent = endpoint.model, spent
             try:
                 return schema.model_validate_json(text)
             except ValidationError as exc:
@@ -263,6 +439,8 @@ class LLM:
         schema: dict[str, Any],
         *,
         identity: Identity,
+        feature: str | None = None,
+        stopped: asyncio.Event | None = None,
     ) -> tuple[Any, Spent]:
         """
         `complete_json` for a caller whose schema is JSON Schema data, not a
@@ -276,6 +454,12 @@ class LLM:
         endpoint raises `InvalidReply`. Returns the answer and the tokens
         every endpoint tried spent; a failure carries them as `spent`.
 
+        Once `stopped` is set (the app hung up, KAN-988), no request goes
+        out: not the next endpoint, and not a busy one asked again. The
+        call raises `Stopped` with what it spent. A request already out is
+        never cut short: its reply is waited for and counted, since the
+        provider charges for it.
+
         Identity data goes to the model as placeholders (`Masked`) and comes
         back in the answer as its values, since the caller types the answer
         into forms. The answer is checked with the values back in, so what
@@ -288,15 +472,29 @@ class LLM:
         check = Draft202012Validator(schema, registry=Registry())
         failure = OFFLINE
         spent = Spent()
+
+        async def ask(*args: Any) -> tuple[str, Spent]:
+            if stopped is not None and stopped.is_set():
+                raise Stopped()
+            return await self._complete_schema(*args)
+
         for endpoint, client in self._endpoints:
+            heard: dict[str, str] = {}
+            hearing = _heard.set(heard)
             try:
-                text, used = await self._complete_schema(client, endpoint, messages, "answer", schema)
+                text, used = await self._again(
+                    endpoint, ask, client, endpoint, messages, "answer", schema
+                )
+            except Stopped as stop:
+                raise _with(stop, spent)
             except ReplyCutOff as cut:
+                await self._tell(endpoint, feature, "answered", cut.spent, heard)
                 spent += cut.spent
                 failure = INVALID
                 continue
             except (APIConnectionError, APIStatusError) as exc:
                 _log_failure(endpoint, exc)
+                await self._tell(endpoint, feature, _outcome(exc), limits=_limits_of(exc))
                 if _worth_another_try(exc):
                     failure = _user_message(exc)
                 elif isinstance(exc, APIStatusError) and exc.status_code in (400, 422):
@@ -304,6 +502,9 @@ class LLM:
                 else:
                     raise _with(ScoutUnavailable(OFFLINE), spent) from exc
                 continue
+            finally:
+                _heard.reset(hearing)
+            await self._tell(endpoint, feature, "answered", used, heard)
             spent += used
             try:
                 answer = json.loads(mask.put_back(text, _in_json_string))
@@ -321,6 +522,8 @@ class LLM:
                 failure = INVALID
                 continue
             return answer, spent
+        if stopped is not None and stopped.is_set():  # the last reply, out at the stop, failed: no one reads it
+            raise _with(Stopped(), spent)
         raise _with(InvalidReply(INVALID) if failure == INVALID else _unavailable(failure), spent)
 
     async def _complete_json(
@@ -331,11 +534,10 @@ class LLM:
         schema: type[BaseModel],
         max_tokens: int | None = None,
         temperature: float | None = None,
-    ) -> str:
-        text, _ = await self._complete_schema(
+    ) -> tuple[str, Spent]:
+        return await self._complete_schema(
             client, endpoint, messages, schema.__name__, schema.model_json_schema(), max_tokens, temperature
         )
-        return text
 
     async def _complete_schema(
         self,
@@ -358,7 +560,8 @@ class LLM:
             optional["temperature"] = temperature
         # Not strict: providers disagree on which schemas strict mode accepts,
         # and the caller's check is what decides anyway.
-        response = await client.chat.completions.create(
+        # The raw response, for its rate-limit headers (`_hear`).
+        raw = await client.chat.completions.with_raw_response.create(
             model=endpoint.model,
             messages=list(messages),
             response_format={
@@ -368,6 +571,8 @@ class LLM:
             **_effort(endpoint),
             **optional,
         )
+        _hear(raw.headers)
+        response = raw.parse()
         choice = response.choices[0]
         if choice.finish_reason == "length":
             _log_failure(endpoint, ReplyCutOff(TOO_LONG))

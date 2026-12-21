@@ -18,7 +18,8 @@ reads: it does not click, type or submit.
   and not left blank on purpose (`_Planned.left`), the read-back
   (`fill_engine.readback_problems`), an empty file or a file in the wrong
   field, a value that is not one of the field's options, a graduation
-  year that is not the profile's, a start date in the past, pay out of the
+  year that is not the profile's or a span of months that does not hold
+  its month (never a high school's graduation: `verify.OTHER_SCHOOL`), a start date in the past, pay out of the
   posting's range (else off `compensation.fallback_hourly`), and in each
   essay a wrong pronoun or name for the applicant and another company's
   name (`verify.COMPANIES` and the policies' companies, less any that the
@@ -34,23 +35,57 @@ reads: it does not click, type or submit.
   section read back with more entries than the plan gave it (JPMorgan's
   Oracle kept a Princeton entry the profile doesn't list), and an employer
   field of a work entry Apply didn't fill that names no job on file.
+  The engine reads Greenhouse's location from the form's own state, not
+  from the text of its box. A place that the box shows but that the form
+  does not hold reads back blank, so the read-back flags it. Submit
+  refuses such a place with "Please enter your location" (Addepar's).
   Claude makes only the judgment checks, in
   the Pre-submit review call (`presubmit.SYSTEM`: contradictions, wrong
   answers); its findings join the flags. Its `<profile>` block holds
   the facts as the plan read them, the Tracker's past applications too
-  (`docs/fill-engine.md`, KAN-753).
-- A review finding can name the right answer when the sources give it
-  (`presubmit.Found.fixes`: an internship start in a school's From).
-  Apply fills that answer in place of the wrong one (`_Planned.fix`). It
-  then fills the form again, in a fresh page, and reviews it again, all
-  before the window shows the form as ready. It does this once. A fix
-  replaces only Claude's guesses (its drafts, and its drafts the Answer
-  bank gave back). It never replaces an answer from the profile, Lisul's
-  own answer, an essay, a file or a secret. A
-  Claude draft that a fix replaces leaves the Answer bank. On Workday, the
-  next fill goes Back to the step that holds the fixed answer
-  (`WorkdayFiller._back_to_changed`). A read-back replan also refills
-  this way. Once there, it reloads the page before it fills the step.
+  (`docs/fill-engine.md`, KAN-753). **It reads only what the form's answers
+  came from** (KAN-774): the Story bank, Stock answers, Company material
+  and the posting's description only when the form has an essay; else
+  the profile (`essays.profile_sources`), which every one-off draft on
+  the form came from, and the posting's company, role and pay
+  (`description.head`). A form that takes an earlier form's model draft
+  from the Answer bank also gets the Story bank and Stock answers: that
+  draft may quote them, and a false flag would take a true answer out of
+  the bank (`drop_flagged`). A
+  typed field holding a contact detail, a link or a job's description
+  (Workday's Role Description) copied from the profile as it is
+  (`presubmit.copied`) is not sent: the read-back checks it. A field
+  with options always is, since a rule picked it. With no row left, there
+  is no review call. The review reads no `policies.yaml`,
+  so a problem it finds with a pay answer the `compensation` policy gave
+  (its `expectation`, the Posting's range, or `fallback_hourly` when the
+  Posting names no pay) is dropped (`presubmit.backed_by_policies`):
+  Relay's "$30/hr" was held as unbacked. Verifying's own pay check, which
+  is code, still flags a figure off the policy.
+- Send anyway: when a review hold keeps the run from pressing Submit
+  (`HELD_FIRST`), the card offers Send anyway, which asks once more. It
+  and `apply window submit <tile> --yes --override "<reason>"` post
+  `/submit` with an `override`. The run dismisses the form's legal holds
+  (`Rehearsed.dismiss_holds`), presses Submit, and keeps the reason in
+  the Tracker row and the Record (`SENT_ANYWAY`). Nothing else gives way:
+  a missing required answer, an application already sent, a press
+  already made and a session hold (apply.keepalive) still refuse it.
+- **The review runs once a form, and what it finds is the student's**
+  (KAN-774, 2026-12-15). Each problem holds the form as "Pre-submit
+  review: <problem>", and the student fixes it on the held page. Apply
+  fills none of the fixes the review's answer gives and asks no fix call.
+  Until then Apply filled the review's fix, asked `presubmit.fix` for a
+  problem with none, filled the form again and reviewed it again, up to
+  twice: three reviews and two fix calls a form, each with the whole
+  Story bank, against the student's daily Usage cap. A model draft that a
+  problem names (its label on one line), this form's or an earlier
+  form's, leaves the Answer bank (`_Planned.drop_flagged`): the student's
+  fix on the page never reaches the bank, so the draft would fill the
+  next form that asks its question. The student's own answer stays. The
+  server keeps its `presubmit.fix` kind only for older app copies.
+- A read-back replan fills the form again. On Workday, that fill goes
+  Back to the step that holds the changed answer
+  (`WorkdayFiller._back_to_changed`). Once there, it reloads the page before it fills the step.
   Back draws a step from what the page kept of it, not from Workday's
   server, and NVIDIA's My Experience, filled again that way, answered
   Save and Continue with Workday's error page (2026-11-10, KAN-758). A
@@ -140,7 +175,9 @@ goes on from the step that the page shows.
   Oracle's `oracle.signed_in` (Claude fill's `signed_in`), and a provider sign-in's
   `provider_sign_in.signed_in` (below). `worker.ResumeCheck` carries it with
   `resume_blocked`, and reads it at the pause, since Claude fill's depends on where it stopped. It goes on only when the page showed a sign-in first and `resume_blocked` is "".
-  It never types into a sign-in page. A Filler with no `signed_in` waits for Resume, as before.
+  This check types into no sign-in page. Before the pause waits, the sign-in vault may sign in on the
+  page's exact https host (`docs/sign-in.md`, "Sign-in vault"); then the fill goes on at once. A Filler
+  with no `signed_in` waits for Resume, as before.
   A captcha on the page (`captcha.pending`) stops it for the rest of the pause: the tile says
   `rehearsal.CAPTCHA_SHOWED`, and Resume is his. The history says "Went on by itself".
 - **A provider sign-in carries on by itself too (KAN-763).** Microsoft Careers' Apply now opens a
@@ -152,9 +189,30 @@ goes on from the step that the page shows.
   and the site's account menu does. Then the pause goes on, and Claude fill reads the same page
   again; on the posting page it presses Apply now itself, under the drive guard. Any other Claude fill
   pause keeps `signed_in` None (or Oracle's), so a page gate's pause never goes on by itself.
+- **Answering a paused form's last question goes on by itself (KAN-981).** When the window answers
+  each question a paused form waits on (`POST /answer`, skips and files too), `Board.resumed` gives
+  one Resume, but only once those answers are on the page (`answered` emptied) and the tile still
+  holds that posting. Before, the form stayed paused after his last answer, and Fill again, which
+  starts the form over, looked like the only way on (Brian, 2026-11-29). Questions answered while the
+  form still filled count too: it goes on as it pauses on them, unless none is left to put on the page
+  (the form wouldn't take it), so it never goes on and pauses again and again. A fill that starts or
+  goes on drops the Resume it gave, so a captcha's never ends a later pause with a new question
+  waiting. Tests: `tests/test_dashboard.py -k "paused_form_goes_on or answered_while_it_filled or
+  answer_given_at_a_captcha"`.
 - Signing in on a paused page never ends Resume: a press on a sign-in, account or code step is not
   his Submit, on any job system (KAN-781, `docs/sign-in.md`). Only the application's own Submit, or a
   confirmation page after any press of his, makes the form his to send (`rehearsal.SENT`).
+- **A sent form's window closes by itself.** `CLOSE_AFTER_S` after the job system confirms it, the
+  hold ends and its page closes, while it is still confirmed or went to `about:blank` (a cleared
+  page kept its window till the run ended, 2026-11-26); a page that went on to another step stays
+  the student's. A pop-up keeps it open till only its page is
+  left, at most `SENT_KEEP_S` after the confirmation (`_Kept.hold`).
+- **The run ends once no form is left.** A tile that holds no page and only waits on a button (already
+  applied, Fill it anyway) is `idle` in `rehearsal.rehearse`: once every other link has ended, the
+  run ends and those waits end with it. Before, an already-applied tile waited for Ctrl-C or Stop, so
+  a run whose held forms were all sent or closed by hand never ended (run7, 2026-11-26). A run of
+  already-applied links only still waits, so its window can be read. Test:
+  `tests/test_plain_window_close.py`.
 - A tab that closed, or a rehearsal that ended, makes `resume={"ok": False,
   "why": ...}` (`rehearsal.TAB_CLOSED`, `ENDED`). The button stays, turned
   off, and says why. Fill again still fills the form anew.
@@ -226,8 +284,13 @@ writes that one answer again.
 
 - **Which answers.** `regenerate.form_of` (the Worker's `Result.regenerable`,
   rehearsals only) lists each essay, Answer bank draft and company-only
-  one-off that went into a text field. A profile fact, a pick from a list, a
-  file and Lisul's own Answer bank answer get no button.
+  one-off that went into a text field, and an Answer bank draft from an
+  earlier form that Lisul hasn't reviewed yet (2026-11-26). A profile fact,
+  a pick from a list, a file and Lisul's own Answer bank answer get no
+  button. **The button is the form's mark for AI answers**: it reads "↻ AI
+  wrote this · Add context and regenerate", every line of it says "the AI",
+  never "Claude", and the student window's Submit card counts these answers
+  (`apply-window.md`).
 - **On the form (the main place).** When the page is lifted for Lisul
   (`_Kept.hold`), `regenerate.offer` draws the button over the page, above
   the field's top right. It is on the page's body, fixed, never inside the
@@ -393,12 +456,60 @@ Every question that reaches the Needs you tab (a Missing fact, an Essay
 fact, a one-off that Claude left for Lisul, a Handoff's questions) passes
 through `worker._Planned._missing` first.
 
-- `asking.known(asked, profile, bank)` is the never-ask-twice check. It
-  looks in the profile's `answered_questions`, the Answer bank, the Story
-  bank (an earlier Essay fact's answer) and the applicant's links. A link
-  question is known when each kind that it names (GitHub, LinkedIn, a site,
-  a repo) is among the links. A known text field gets that answer
+- `asking.known(asked, profile, bank, employer)` is the never-ask-twice
+  check. It looks in the profile's `answered_questions`, the Answer bank,
+  the Story bank and the applicant's links. An Essay fact's answer is never
+  kept now, so an earlier form's never answers a later one (`essays.TOLD`).
+  Only a Developer checkout's older Story bank file holds Essay fact answers
+  (under "Answered during applications", saved before 2026-11-26), and
+  `known` reads them as `essays.story_bank(employer)` does: one that names
+  the company it was asked for ("the only Strava internship"), or that asks
+  of other roles there, is read only on that company's forms, as are
+  `essays.sources` and the Essay plan. Other answers hold for every company.
+  A link question is known when each kind that it names (GitHub, LinkedIn,
+  a site, a repo) is among the links. A known text field gets that answer
   (`_Planned.found`), and a known ask is dropped.
+- `asking.takes_elsewhere(q)` finds a question that asks Lisul to take a
+  quiz, test, assessment or challenge at a link and give its result
+  (Ramp's "Take this builder's quiz: https://..."). Only that result
+  answers it. `fill_engine.plan` makes it a Missing fact, whatever rule,
+  Answer bank entry or draft the engine planned, unless the answer is
+  Lisul's own. `known` never answers it from his links, and its context
+  line leads with "Take it yourself at <link>, then paste its result".
+- `asking.to_make(q)` finds a text field that asks for a link to something
+  Lisul must make or host first: a video (YouTube, Loom, Vimeo, a
+  recording), a submission, a portfolio or a demo. OpenSesame's "shareable
+  YouTube link to your Creative Project submission" got a written essay
+  (2026-11-26). A link word counts only for what its clause names just
+  before it ("YouTube link") or after "to", "for" or "of" ("link to your
+  submission"), so "a project in your portfolio (links welcome)" stays an
+  essay. Only a link answers it. `fill_engine.plan` keeps an answer
+  that `asking.fits_made` takes (links alone, each to one video for a video
+  ask, and never one for a submission, which only Lisul has); any other
+  answer, essay or draft becomes a Missing fact, and is never held as a
+  high-stakes essay. `known` skips an earlier answer, Answer bank entry or
+  Story bank line for it that is not links alone. A question
+  the engine left blank or handed off stays as it planned it. `known`
+  answers a video ask only from a link to one video whose line names it
+  ("Creative Project video: https://youtu.be/..."), and a submission never
+  from his links. Its context line leads with "Record the video yourself,
+  then paste its YouTube link".
+- `recording.brief` writes the Recording brief for a video or submission
+  ask whose Posting lists prompts for it (`description.asked`): one bullet
+  for each prompt, with at most two talking points. Each point must quote
+  the Story bank or the Stock answers word for word, or it is dropped. One
+  call of WorkIt's `recording.brief` kind writes the points; when it fails,
+  the brief lists the prompts with no points. `Worker._missing` puts the
+  brief under the context line, in `Result.where`, so the window's card
+  shows it. The Tracker reason, the waiting list and the phone push keep
+  the first line only (`asking.first_line`). A rehearsal's Record has it
+  under "Recording briefs".
+- `asking.graduation(profile)` is the profile's expected graduation as one
+  line ("Expected graduation: May 2028"). Essays get it as `<graduation>`
+  (`essays.sources`), and `known` answers an ask for the graduation date
+  with it. The profile's date wins over a Story bank date: the form's own
+  graduation answer comes from the profile, and a Story bank line can be
+  older (Anduril's cover letter, 2026-11-25, waited on that question).
 - `asking.links(profile)` is the profile's `links`, each Story bank line
   with a URL, and each web link on the resume PDF with the words it is on.
   Essays get them as `<links>` (`essays.sources`). An Essay plan's slot
@@ -412,32 +523,82 @@ through `worker._Planned._missing` first.
   Handoff's "Answer 'X' too (line)", the Tracker reason
   (`Missing fact: <q>; In: <line>`) and the phone push.
 
-**Tests.** `test_claude_answers.py -k already_holds` and
-`test_dashboard.py -k says_where_it_sits` (opens Chromium).
+**Tests.** `test_claude_answers.py -k "already_holds or quiz or video or to_make"`,
+`test_recording.py` and `test_dashboard.py -k says_where_it_sits` (opens Chromium).
 
-## An optional question no source answers (KAN-759)
+### Other roles at the same company (`apply.other_roles`)
 
-Lisul answers optional questions too (Lisul, 2026-11-10: "if it's optional
-and i can provide it then it should prompt me for it"), but never one about
-a fact that can't exist for him ("if it's something that doesn't exist then
-don't prompt me for it").
+"Are you applying to any Strava internship besides this one? If so, which
+ones and why?" is never a question for Lisul and never goes to Claude.
+Strava's form (2026-11-26) asked it, the Essay plan made it an Essay fact,
+and his answer, true of Strava only, joined the Story bank for every
+company.
 
-- The engine's plan lists each such question in `Plan.optional`: a rule's
-  profile fact that the profile doesn't keep at all. A fact the profile keeps
-  empty (`line2: ""`, `minors: []`) is none: blank, never asked. The rules
-  for Address Line 2 and 3 and for Tax District (its table of local taxes,
-  `src/local-tax.ts` in the engine) leave those blank where the home has none
-  (`docs/fill-engine.md`). A one-off question that Claude can't answer goes
-  to Lisul as before, marked Optional by the form's own flag.
-- `_Planned.add` passes `Plan.optional` to `_missing` with the Missing facts.
-  A rehearsal lists them all. A run stops only for a required one
-  (`self.required`): an optional one is left blank and the form goes on.
-- Verifying (`verify._blanks`) notes an asked optional field that is still
-  blank (`OPTIONAL_UNANSWERED`). The note holds nothing.
-- The tile (`dashboard.verdict`) makes only the required questions a Missing
-  fact. With only optional ones left, it says `OPTIONAL_ASK`, after any real
-  flag or check, and the item's `optional` list puts their answer boxes on
-  the card whatever its kind.
+- `worker._Planned._other_roles` runs before Needs you. `other_roles.asks`
+  finds the question: it asks of other roles, internships or postings and
+  names this company (or "here", "with us", "besides"), and it does not ask
+  of other companies.
+- `other_roles.others` reads Apply's Tracker for his applications to the
+  same company (`model.is_company`): a submitted row is "applied", a row
+  still on its way is "applying". A Request on the same job board is
+  "applying". So is each Record of the company's other jobs (a rehearsal's
+  or a run's README, its latest per job; a Handoff is "applying" too):
+  Strava's Tracker had none of its three Records' roles, and a refill said
+  "the only Strava internship" (2026-11-26). This posting is never one of
+  them.
+- `other_roles.openings` reads the company's open postings from its board's
+  public API (Greenhouse, Lever, Ashby). The board names a Request's role
+  and gives the text for a why sentence. A board that can't be read leaves
+  the Tracker alone to say.
+- `other_roles.answer` names each other application, or says "No, <role> is
+  the only <company> internship I'm applying to." It never names a role he
+  has not applied to. When the question asks why, each named role (2 at
+  most) gets one sentence from the profile only: an area of
+  `experience_facts.role_interests` its title names, else the
+  `experience_facts.skills` its text lists. A yes/no list gets Yes or No:
+  "Have you applied" counts sent applications only, and "Is this the only
+  role" turns Yes and No round, typed or picked.
+- The answer goes on this form and its Record only. It is dropped from the
+  plan's essays, drafts and Missing facts, and it never joins the Answer
+  bank or the Story bank.
+- Lisul's own reviewed Answer bank entry wins over it, and over any rule,
+  draft or essay, on any question (`worker._Planned._reviewed`,
+  `AnswerBank.reviewed`). An entry filed as "<question> (<company> only)"
+  answers that company's form alone and comes first. Strava's
+  "(strava only)" entry was ignored on refill and the code's "No" was
+  filled again (2026-11-26).
+
+**Tests.** `tests/test_other_roles.py`.
+
+## An optional question no source answers
+
+Replaced 2026-11-26 (the product owner's rule, for every student): a
+question the student hasn't been told about is assumed No, or left blank.
+It never goes to Needs you. KAN-759 had asked each optional fact that may
+exist for him ("if it's optional and i can provide it then it should
+prompt me for it", 2026-11-10); that ask is gone.
+
+- The engine leaves an optional question blank when no source holds its
+  fact (`NO_SOURCE`), or answers No to a Yes/No one. An optional question
+  only he could answer (references, IDs, pay, criminal history) is blank
+  too. `Plan.optional` is always empty. A required Yes/No about his own
+  ties or history that the profile doesn't record (worked for, applied
+  to, relatives at the company, a relative who is a public official) is
+  No, never a Missing fact (`docs/fill-engine.md`).
+- A follow-up whose condition the answer before it doesn't meet ("If
+  yes, ...", "If other, ...", "If you chose X, Y, or Other, please
+  specify", Braze's after a LinkedIn answer) is blank, or N/A when
+  required.
+- `_Planned._missing` drops every optional question before it asks: a
+  draft Claude can't write from his facts, or a follow-up its answer
+  calls for. Each joins `self.left`, so verifying never flags it. Only a
+  question a Resume stopped Claude from answering (`self._yours`) is
+  still asked when optional. A required one is still a Missing fact.
+- Genuinely personal essays, attestations and signatures (KAN-676) and
+  the demographic questions keep their own rules.
+- The tile's `OPTIONAL_ASK` and the card's Skip stay for records from
+  before the change.
+
 - The card has a **Skip (leave blank)** button. It posts an empty answer to
   `/answer`, which calls the window's `answer` with `""`. `cli._answering`
   then saves the Skip as an empty answer in the profile's
@@ -519,6 +680,12 @@ Worker's own Chrome window, but for a captcha. Each message says so
   and once the code field comes, Needs you says "needs code"
   (`rehearsal.TYPE_THE_CODE`). Both find the field through `apply.code_box`,
   which reads no captcha frame and no other site's frame.
+- **An emailed code at a sign-in.** No mail is read (D9), so Oracle's
+  one-time code holds the form as "needs sign-in". The code given in the
+  window (`apply window code`) signs in: `code_box.sign_in` enters it and
+  presses the step's own Verify, never a Submit, and the paused fill goes
+  on once the page is past its sign-in (BGC/Cantor, 2026-11-27, stalled
+  there: the code was refused as "Submit wasn't pressed").
 - **A captcha.** The tile's clicks are synthetic, and a captcha takes none, so a
   captcha item's first button is Open in Chrome, as a sign-in's is. Apply never
   makes a relayed click look like a person's (the bot rule). Once Apply sees the
@@ -565,8 +732,9 @@ on the held form itself, not only in its Needs you card.
   engine fills that job system, else what the page shows.
 - Then `rehearsal._answered_on_page` saves it as a card's answer is saved
   (`Board.typed`, then the window's `answer`: `cli._answering`), so it
-  joins the profile, or the Story bank for an Essay fact. All the Essay
-  facts of one essay are saved as one Story bank line. The card leaves
+  joins the profile; an Essay fact's answer is kept in memory for that
+  form's essay only, never saved (`essays.tell`), all the Essay facts of
+  one essay answered at once as one. The card leaves
   Needs you, the tile's counts and the note on the form change, and the
   Record (its plan and read-back) is saved again (`_record_again`).
 - A bare date (From, To, Start date: `on_page.bare`, the engine's
@@ -669,6 +837,49 @@ uv run apply fill-again <application id>  # the form on that tile
   can fill it again too: the student window's Try again (KAN-873).
 - `_Kept.hold` takes it at its next turn (`Board.fill_again_asked`) and returns AGAIN, as the page's button
   does. The form fills anew under the same guards. It never submits.
+- **Fill again types the form's answers as they were; no model writes or reviews them again** (KAN-774,
+  2026-12-16). The rehearsal keeps one `worker.FormMemory` for each form: a Python object in Apply's own
+  process, never in Chrome and never on disk, for as long as the form's thread runs. Each fill of the form gets
+  it: Fill again, and the fill after its Chrome closed mid-fill, in whichever Worker fills it. It holds one
+  answer for each question key (the field's name and its label on one line), exactly as it goes on the form,
+  and the last Pre-submit review's problems. A large form's memory is about 16 KB (four 350-word essays).
+  - **What the AI wrote** goes in as it is written: each essay and AI draft, and Regenerate's new answer.
+    After the fill's last read-back (`_Planned.remember_shown`), an answer the page took in other words (a
+    replan's) is kept in those words. One the page did not take stays as it was: the read-back flags it, and
+    the student's fix on the page is what the next fill types. Apply never presses Fill again by itself.
+  - **What the student put on the form** goes in too, and wins over the AI's: what they typed on a held or
+    paused form. The rehearsal reads the form as it hands it over (`as_handed`, with
+    `sent_capture.Capture.read`), and again as the student presses Resume or Fill again: a field whose value
+    changed between the two is theirs, and each later fill of the form keeps it (`_Planned.keep`), the fill
+    right after a Resume too, for every Filler. A value `_Planned.keep` takes from a Filler's own read of a
+    paused step (`resumed`) is not kept past that fill: with no read of the step at the pause, it can be one
+    the job site put there itself. A reopened form's own answers come with each of its fills (`draft`). A
+    field whose value at the hand-over is unknown is never theirs (a step the fill never reached, a fill that
+    failed before it was held): the site may show what it kept itself, and a wrong value would come back on
+    each Fill again. Nor is the AI's own answer that Regenerate put on the page after the hand-over: what
+    Apply or Claude changed on the page is never the student's (KAN-693). A field they cleared is theirs, as
+    a blank, so no fill types it back, but only in the page's document Apply handed over (its
+    `performance.timeOrigin`, read at the hand-over and again), and only while the form still shows another
+    answer it showed then. A page the student reloaded, or the site loaded anew, reads blank where it kept
+    nothing, though it may keep a field (a default, the email from the account); a page the site reset in
+    place reads blank everywhere. Blanks kept from either would leave the form empty on every Fill again. A
+    field cleared on an earlier step of a form whose Next loads a new document is filled again. Never a file,
+    which each fill gives again, nor an attestation, which stays theirs to tick. A multi-select is kept as the
+    list of its picks (`_picks`): the page reads it as one string with "; " between picks, which no Filler
+    can pick, and an untouched one compared as that string with the read-back's list looked changed.
+  - **Only an answer whose field asks the same question now is taken.** The profile's and the Answer bank's
+    answers are not kept: code plans them again, so a fix there, or a changed bank answer, reaches the new
+    fill, unless the student typed over one. A flag never has an answer written again: a flagged answer is
+    typed as it was and flagged again.
+  - **No review on Fill again** while no model wrote for the form since its last review
+    (`_Planned.reviewed_before`): the last review's problems show again, but for one with an answer the
+    student typed over. Each model write makes the memory's last review stale (`FormMemory.problems = None`):
+    an answer to a question the form did not ask before, a replan's wording, and Regenerate's new answer. So
+    the next fill reviews it, even when the fill that wrote it was never reviewed (its review hit the Usage
+    cap, or its read-back failed). A flag shown again is never one for an answer no review read. So Fill again makes no
+    essay, draft or review call, which before cost a form's essays and its review again against the
+    student's daily Usage cap. A form that failed before it was held takes its essays from `apply.unsent`
+    (on disk) as before.
 - A port with several held forms is refused, and the error lists their Application IDs. `into.fill_again`
   never guesses. The command then waits for the new fill to stop and prints how it stopped.
 - Tests: `tests/test_into.py` (in CI), `tests/test_rehearse.py -k "fill_again or try_again"` (Chromium).
@@ -685,3 +896,29 @@ sent the application as it loaded sent it then. The test fakes don't call
 `on_open`: they are guarded after the load and reloaded, as before. A live
 run's page is not opened inside `guarding_on_open`, so nothing changes there.
 `tests/test_submit_guard_hostile.py` has the case.
+
+## What a held form sent (W11, `apply.sent_capture`)
+
+WorkIt keeps what each application sent (`PUT .../applications/{job}/sent`), and the student may change a field on
+the held form after the fill. So on each turn of the held page (`tend`) a click listener goes into each frame's
+document, and on a press of any button there (Submit, Next, Save and Continue), before the page's own handlers run, it
+reads every question's field with `on_page.FIELD` (a custom list's picked option too) and hands the values to Apply
+through a binding. Each press keeps what that page shows, so a form of many steps keeps each step as it was left.
+Approve and submit reads the form the same way just before Apply presses (`before_press`): a plain Worker's press is
+the worker extension's. At the confirmed submit, `rehearsal.sent_answers` takes each field's value from the press,
+else the Record's; an AI answer the student rewrote is no longer marked AI.
+
+- **It only reads.** It never prevents, delays or changes a press, so it is no guard code and needs no Worker
+  extension release. A read that fails sends nothing, and the Record's value stands.
+- **A page could call its binding with values of its own:** that changes only the student's record of what was sent,
+  never what is submitted. Only this form's questions are kept, and a call past `MOST` characters is dropped, so a
+  page's calls can't grow Apply's memory.
+- **A secret's field is never read** (`records.SECRET`: a password, a PIN), so it never comes into Apply's memory.
+- **A text box read empty at the press sent nothing**: an AI answer the student cleared is not recorded as sent.
+- **Not read:** Workday's Review page has no fields, so its answers are those each step showed as it was left.
+- **A file the student swapped in** goes by its own name, never as AI's: Chrome reads every chosen file as
+  `C:\fakepath\<name>`, and a name other than the fill's is theirs. The Sent resume is then named only when that name
+  is the resume's (`student.resume_ref`).
+- **Cost** (2026-11-27, a 60-question form, Chromium and a plain Worker alike): about 2 ms a turn to put the listener
+  in, and 7 ms of a press to read every field.
+- Tests: `tests/test_sent_capture.py` (Chromium and a plain Worker, run by hand) and `tests/test_local_data.py`.

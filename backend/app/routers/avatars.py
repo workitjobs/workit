@@ -1,10 +1,12 @@
 """An applicant's profile photo, under /applicants/{applicant_id}/avatar.
 
 GET, PUT and DELETE. An upload is re-encoded to WebP, stored in the private
-`Avatar` bucket and served as a signed URL. Design notes: docs/avatar.md.
+`Avatar` bucket and served as a signed URL, the same one for 50 minutes per
+stored path (SIGNED_URL_KEEP_SECONDS). Design notes: docs/avatar.md.
 """
 import asyncio
 import logging
+import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
@@ -31,12 +33,35 @@ BUCKET = "Avatar"
 # Matches the Supabase access token's lifetime, so a page that is still
 # signed in never shows a broken image because its URL ran out first.
 SIGNED_URL_TTL_SECONDS = 60 * 60
+# A path's signed link is kept and given out again for 50 minutes (2026-12-03),
+# so every link handed out still has 10 minutes or more to run. Signing a new
+# link on every read was a Storage call of up to 1.1 s on each page that shows
+# the photo (measured that day), and each new link is a new address, so the
+# browser downloaded the same photo again. Per process: each instance keeps its
+# own. A path is never reused (a fresh name per upload, below), so a kept link
+# never shows an old photo.
+SIGNED_URL_KEEP_SECONDS = 50 * 60
+_KEPT_MAX = 2048  # past this many paths, the ones past their time go first
+_kept: dict[str, tuple[str, float]] = {}
+_clock = time.monotonic  # a test moves it, never the event loop's own clock
+
+
+def forget(path: str | None = None) -> None:
+    """Drop the kept link for `path`, or every kept link (for tests)."""
+    if path is None:
+        _kept.clear()
+    else:
+        _kept.pop(path, None)
 
 
 async def _signed_url(path: str) -> str | None:
     '''
     create short lived url for that path, add the authorized token so browser can access with a TTL
     '''
+    now = _clock()
+    kept = _kept.get(path)
+    if kept is not None and now - kept[1] < SIGNED_URL_KEEP_SECONDS:
+        return kept[0]
     client = get_supabase()
     try:
         signed = await asyncio.to_thread(
@@ -47,12 +72,21 @@ async def _signed_url(path: str) -> str | None:
         # over a photo is not.
         logger.exception("Failed to sign avatar URL", extra={"storage_path": path})
         return None
-    return signed.get("signedUrl")
+    url = signed.get("signedUrl")
+    if url:
+        if len(_kept) >= _KEPT_MAX:
+            for old in [p for p, (_, at) in _kept.items() if now - at >= SIGNED_URL_KEEP_SECONDS]:
+                del _kept[old]
+            if len(_kept) >= _KEPT_MAX:
+                _kept.clear()
+        _kept[path] = (url, now)
+    return url
 
 
 async def _remove_file(path: str) -> None:
     """Best-effort delete for a file the database no longer points at. A
     failure orphans the object but loses no data, so it is logged, not raised."""
+    forget(path)
     try:
         await asyncio.to_thread(get_supabase().storage.from_(BUCKET).remove, [path])
     except Exception:

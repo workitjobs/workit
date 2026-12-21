@@ -31,7 +31,7 @@ from fake_jobvite import FakeJobviteServer
 from fake_lever import FakeLeverServer
 from fake_workable import FakeWorkableServer
 from fake_workday import FakeWorkdayServer
-from fakes import FakeClock, FakeJobServer, FakeMailbox
+from fakes import GENERAL, FakeClock, FakeJobServer, FakeMailbox
 from plain_fakes import have_chrome_for_testing
 from playwright.sync_api import Error as PlaywrightError
 from test_claude_fill import LUNAR_FORM, LUNAR_URL
@@ -345,7 +345,7 @@ def test_a_filled_lever_form_forced_to_submit_on_a_guarded_page_sends_nothing(on
 
 
 def test_a_filled_workday_application_forced_to_submit_on_a_guarded_page_sends_nothing():
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain) as server, OnePage(_Guarded(server)) as site:
@@ -363,7 +363,7 @@ def test_a_filled_workday_application_forced_to_submit_on_a_guarded_page_sends_n
 def test_a_guarded_workday_page_lets_apply_make_the_account_beside_its_bot_trap(plain):
     # Trimble's, live (KAN-886): Workday's GET sign-in form sits beside an empty 1-pixel "website" box, which the
     # guard took for an answer outside the form, so it stopped Create Account's submit and the run handed off.
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain, plain=plain) as server, OnePage(_Guarded(server)) as site:
@@ -374,7 +374,7 @@ def test_a_guarded_workday_page_lets_apply_make_the_account_beside_its_bot_trap(
 
 
 def test_without_the_guard_the_forced_workday_submit_goes_through():
-    keychain = InMemoryKeychain()
+    keychain = InMemoryKeychain(GENERAL)
     filler = WorkdayFiller(Accounts(keychain, FakeMailbox(), FakeClock(NOW), "test.person@example.com", "CACI"))
 
     with FakeWorkdayServer(CACI_FORM, keychain=keychain) as server, OnePage(server) as site:
@@ -1353,6 +1353,77 @@ def test_a_button_named_as_an_add_button_that_sends_is_never_pressed():
             claude_fill.press_step(page, drive, "Save and Continue", add=True)
 
     assert _employment_step(press) == []
+
+
+# SmartRecruiters' application (NBCUniversal's, live 2026-11-27): an "Add" in Experience and one in Education. Claude
+# names the work section's "Add"; plain code tells it apart by its section's heading.
+TWO_ADDS = """<form><section><h3>Experience</h3><div id="jobs"><input aria-label="Title"></div>
+<button type="button" onclick="document.getElementById('jobs').insertAdjacentHTML('beforeend', '<input name=job2>')">Add</button></section>
+<fieldset><legend>Education</legend><div id="schools"><input aria-label="Institution"></div>
+<button type="button" onclick="document.getElementById('schools').insertAdjacentHTML('beforeend', '<input name=school2>')">Add</button></fieldset>
+<button type="submit">Submit</button></form>"""
+
+
+def _two_adds(press):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.set_content(TWO_ADDS)
+        try:
+            press(page)
+            return page.locator("[name=job2]").count(), page.locator("[name=school2]").count()
+        finally:
+            browser.close()
+
+
+def test_of_two_add_buttons_plain_code_presses_the_work_sections():
+    assert _two_adds(lambda page: steps.press_step(page, None, "Add", add=True, section="Work Experience")) == (1, 0)
+
+
+def test_of_two_add_buttons_none_of_the_sections_heading_is_a_handoff():
+    from apply.model import Handoff
+
+    def press(page):
+        for section in ("", "Volunteering"):
+            with pytest.raises(Handoff, match="2 buttons named 'Add'"):
+                steps.press_step(page, None, "Add", add=True, section=section)
+
+    assert _two_adds(press) == (0, 0)
+
+
+# SmartRecruiters' own markup (Wellmark's, live 2026-11-27): each "Add" is an spl-button's button, in its open shadow
+# root, the host named "Add experience entry"; the section's title is no heading, and the entry's fields come in
+# spl-inputs, each holding its input in a shadow root too.
+SHADOW_ADDS = """<x-section id="jobs"><span>Experience</span>
+<x-button aria-label="Add experience entry" onclick="add('jobs', 'job2')"><span>Add</span></x-button></x-section>
+<x-section id="schools"><span>Education</span>
+<x-button aria-label="Add education entry" onclick="add('schools', 'school2')"><span>Add</span></x-button></x-section>
+<script>
+for (const b of document.querySelectorAll('x-button')) b.attachShadow({mode: 'open'}).innerHTML = '<div><button type="button"><slot></slot></button></div>';
+function add(section, name) {
+  const input = document.createElement('x-input');
+  input.attachShadow({mode: 'open'}).innerHTML = `<input name="${name}">`;
+  document.getElementById(section).append(input);
+}
+</script>"""
+
+
+def test_of_two_add_buttons_in_shadow_roots_plain_code_presses_the_work_sections():
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.set_content(SHADOW_ADDS)
+        try:
+            steps.press_step(page, None, "Add", add=True, section="Work Experience")
+            assert (page.locator("[name=job2]").count(), page.locator("[name=school2]").count()) == (1, 0)
+            steps.press_step(page, None, "Add", add=True, section="Education")
+            assert page.locator("[name=school2]").count() == 1
+        finally:
+            browser.close()
 
 
 # TAL.net's posting page (Bank of America's campus careers, live 2026-11-06, KAN-725): its Apply button is a submit

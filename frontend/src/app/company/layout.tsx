@@ -53,7 +53,7 @@ import { CompanySidebar } from "./company-sidebar";
  * THE PAGE'S TITLE IS IN THE BAR, as on the seeker side (KAN-582,
  * ./bar-title.tsx): no company page draws its own heading or description
  * under the bar, and every page stands on the grey ground in the seeker's
- * 1440px column (docs/design.md, The two shells).
+ * page frame (docs/design.md, The two shells).
  *
  * The bar's search is a GET form to /company/applicants, so Enter lands the
  * query there as ?q. The applicants table filters on name alone, and the

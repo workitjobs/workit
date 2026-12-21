@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 
+import { GrowTextarea } from "@/components/grow-textarea";
 import { FIELD_CONTROL, FIELD_LABEL, RequiredMark } from "@/components/ui/text-field";
 import { cn } from "@/lib/cn";
 
@@ -19,22 +20,22 @@ type TextAreaProps = {
  * is a text field's 42px.
  */
 export function TextArea({ grow, rows = 6, style, ...textarea }: TextAreaProps) {
-  return (
+  const box = {
+    rows,
     // resize-y, not the browser default of both: horizontal resize would
     // drag the textarea out past the card it sits in.
-    <textarea
-      rows={rows}
-      className={cn(
-        FIELD_CONTROL,
-        "block px-3.5 py-2.5",
-        grow ? "field-sizing-content resize-none" : "resize-y",
-      )}
-      // `field-sizing: content` ignores `rows`, so the floor is set here:
-      // the rows' 20px lines, the padding and the border.
-      style={grow ? { minHeight: `calc(${rows} * 1.25rem + 1.375rem)`, ...style } : style}
-      {...textarea}
-    />
-  );
+    className: cn(
+      FIELD_CONTROL,
+      "block px-3.5 py-2.5",
+      grow ? "field-sizing-content resize-none" : "resize-y",
+    ),
+    // `field-sizing: content` ignores `rows`, so the floor is set here:
+    // the rows' 20px lines, the padding and the border.
+    style: grow ? { minHeight: `calc(${rows} * 1.25rem + 1.375rem)`, ...style } : style,
+    ...textarea,
+  };
+  // A growing box is fitted by script where the browser lacks field-sizing
+  return grow ? <GrowTextarea {...box} /> : <textarea {...box} />;
 }
 
 /**

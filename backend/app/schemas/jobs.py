@@ -22,7 +22,7 @@ from app.models.dto import work_style
 from app.services.matching.scoring import ScoreBreakdown
 
 # The filter values GET /jobs reads from its query, shared with the saved
-# preferences (schemas/preferences.py) so both accept exactly the same picks.
+# filters (schemas/saved_filters.py) so both accept exactly the same picks.
 
 # A Start Date option: "summer-2027", or a year, "2027".
 SeasonKey = Annotated[

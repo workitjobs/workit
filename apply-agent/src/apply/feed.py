@@ -7,6 +7,8 @@ branch research/match-filter).
 
 import json
 import re
+import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -55,19 +57,37 @@ US_PLACES = {
 
 
 class SimplifyFeed:
-    """The Feed's Matches, from Simplify's JSON however it is read (a download or a file)."""
+    """The Feed's Matches, from Simplify's JSON however it is read (a download or a file).
 
-    def __init__(self, read: Callable[[], bytes], policies: Path = POLICIES):
+    Each run makes its own SimplifyFeed (its Adapters), and the Feed is read once in it: the Matches, each Request's
+    places (`abroad`) and each Workday Posting's names (`names`) all come from that one read (`listings`). The next
+    run makes a new one and reads the Feed again, so no run sees an older run's Feed."""
+
+    def __init__(self, read: Callable[[], bytes], policies: Path = POLICIES, max_age: float | None = None,
+                 clock: Callable[[], float] = time.monotonic):
         """A title in a core category that isn't engineering (analytics, BI, IT,
-        operations) is dropped: policies.yaml's not_engineering_titles."""
+        operations) is dropped: policies.yaml's not_engineering_titles. With
+        `max_age` (seconds), a read older than that is read again: for a Feed
+        that outlives its runs, such as the window's namer of queued links."""
         self._read = read
         self._not_engineering = re.compile("|".join(load_policies(policies)["not_engineering_titles"]))
+        self._max_age, self._clock = max_age, clock
+        self._kept: tuple[float, bytes] | None = None
+        self._lock = threading.Lock()  # Workers resolve their links at once: one waits for the other's read
+
+    def listings(self) -> bytes:
+        """Simplify's JSON, read on the first call and kept. A failed read keeps nothing, so the next call tries
+        again."""
+        with self._lock:
+            if self._kept is None or (self._max_age is not None and self._clock() - self._kept[0] > self._max_age):
+                self._kept = (self._clock(), self._read())
+            return self._kept[1]
 
     def postings(self) -> list[Posting]:
         """Every Match, newest `date_posted` first, then newest `date_updated`,
         each role once (on its newest Posting). Postings older than 60 days
         stay in: the Feed keeps them open."""
-        records = [r for r in json.loads(self._read()) if is_match(r, self._not_engineering)]
+        records = [r for r in json.loads(self.listings()) if is_match(r, self._not_engineering)]
         records.sort(key=lambda r: (r["date_posted"], r["date_updated"]), reverse=True)
         matches, seen = [], set()
         for r in records:
@@ -79,8 +99,14 @@ class SimplifyFeed:
 
 
 def live_feed() -> SimplifyFeed:
-    """The Feed as it is now, downloaded on every read."""
+    """The Feed as it is now: downloaded once, on its first read (SimplifyFeed.listings)."""
     return SimplifyFeed(lambda: urlopen(LIVE, timeout=60).read())
+
+
+def reader(feed, site) -> Callable[[], bytes]:
+    """How a run reads Simplify's JSON: its Feed's one kept read (SimplifyFeed.listings), or with no such Feed (a
+    test's fake) a fetch through `site`."""
+    return getattr(feed, "listings", None) or (lambda: site.fetch(LIVE))
 
 
 def is_match(record: dict, not_engineering: re.Pattern) -> bool:
@@ -127,6 +153,17 @@ def names(url: str, listings: bytes) -> tuple[str, str] | None:
     role by its repost keys), whether or not it is a Match."""
     keys = repost_keys("", url) - {("id", "")}
     return next(((r["company_name"], r["title"]) for r in json.loads(listings) if repost_keys(r["id"], r["url"]) & keys), None)
+
+
+def abroad(url: str, listings: bytes) -> list[str]:
+    """The places the Feed lists for the role at `url` when none is in the
+    US (Apple's Cambridge, UK internship pasted as a Request), else []: a
+    role the Feed doesn't list rules no one out."""
+    keys = repost_keys("", url) - {("id", "")}
+    for r in json.loads(listings):
+        if repost_keys(r["id"], r["url"]) & keys and r["locations"]:
+            return [] if any(_is_us(place) for place in r["locations"]) else list(r["locations"])
+    return []
 
 
 def repost_keys(application_id: str, url: str) -> set[tuple[str, ...]]:

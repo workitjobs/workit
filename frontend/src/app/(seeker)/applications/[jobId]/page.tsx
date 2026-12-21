@@ -18,6 +18,7 @@ import { INBOX_LIVE } from "../../inbox/live";
 import { JobActionBar } from "../../jobs/[jobId]/action-bar";
 import {
   JOB_PAGE_WIDTH,
+  JobBarSummary,
   JobViewActions,
   JobViewBody,
   JobCardActions,
@@ -31,7 +32,7 @@ import type { Application } from "../../tracker";
 import { getEmailsOnce, getNow, getTracker } from "../data";
 import { EmailsTab } from "./emails-tab";
 import { ApplicationTabs, TabPanes } from "./tab-panes";
-import { YourApplication } from "./your-application";
+import { YourApplication, type SentAnswer, type SentAnswers } from "./your-application";
 
 /**
  * The tab's title, "<role> at <company>", from the job posting's own read,
@@ -65,6 +66,24 @@ async function getClosedApplication(jobId: string): Promise<Stored | null> {
     return app.stage === "saved" || hasApplied(app.stage) ? app : null;
   } catch {
     return null;
+  }
+}
+
+/** What the application sent, as WorkIt Auto Apply kept it at the student's
+ *  Submit (W11, GET .../applications/{job_id}/sent); null when none was
+ *  kept (404: an application sent another way), "failed" when it can't be
+ *  read, which the card says: shown as none, a slow API read as lost answers. */
+async function getSentAnswers(jobId: string): Promise<SentAnswers> {
+  try {
+    const { id, token } = await getApplicantSession();
+    const res = await apiGet(
+      `/applicants/${id}/applications/${encodeURIComponent(jobId)}/sent`,
+      token,
+    );
+    if (res.status === 404) return null;
+    return res.ok ? ((await res.json()) as { answers: SentAnswer[] }).answers : "failed";
+  } catch {
+    return "failed";
   }
 }
 
@@ -124,12 +143,13 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
       appliedAt: row.appliedOn,
     };
   });
-  const [{ applications, error }, view, { emails }] = await Promise.all([
+  const [{ applications, error }, view, { emails }, answers] = await Promise.all([
     tracker,
     // About the Role alone on its tab, so no Key Requirements read.
     loadJobView(jobId, { descriptionOnly: true, application: known }),
     // No emails are read while the Inbox is archived (KAN-428).
     INBOX_LIVE ? getEmailsOnce() : { emails: null },
+    getSentAnswers(jobId),
   ]);
   const { job } = view;
 
@@ -151,17 +171,16 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
   if (!app) notFound();
   const base = `/applications/${encodeURIComponent(jobId)}`;
   // Only a saved job with an open posting still has something to do: Apply,
-  // Tailor, Save. The tabs sit beside Back either way, as the job page's do.
+  // Tailor, Save. The tabs sit under the header either way, as the job
+  // page's do.
   const actionable = job != null && app.stage === "saved";
 
   return (
     <div className={cn(JOB_PAGE_WIDTH, SEEKER_GUTTER)}>
       <JobActionBar
         back={<BackToApplications className="group/back" />}
-        tabs={<ApplicationTabs base={base} />}
-      >
-        {actionable && <JobViewActions view={view} job={job} />}
-      </JobActionBar>
+        condensed={actionable && <JobBarSummary view={view} job={job} />}
+      />
 
       {job ? (
         <JobPanel
@@ -169,6 +188,7 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
             <JobViewHeader
               job={job}
               actions={actionable ? <JobCardActions view={view} job={job} /> : undefined}
+              buttons={actionable ? <JobViewActions view={view} job={job} /> : undefined}
               match={view.match}
             />
           }
@@ -186,6 +206,8 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
         />
       )}
 
+      <ApplicationTabs base={base} className="mt-6" />
+
       {/* Both panes, drawn once; the tab shows one (./tab-panes.tsx). */}
       <TabPanes
         application={
@@ -193,6 +215,7 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
             app={app}
             job={job}
             sent={view.sent}
+            answers={answers}
             now={getNow()}
             matchAbove={job != null && view.match != null}
           />
@@ -214,7 +237,7 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
         }
         job={
           job ? (
-            <JobPanel className="mt-6">
+            <JobPanel className="mt-4">
               <JobViewBody view={view} job={job} descriptionOnly />
             </JobPanel>
           ) : (
@@ -235,7 +258,11 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
  *  to the tracker from everywhere. */
 function BackToApplications({ className }: { className?: string }) {
   return (
-    <BackLink parent={{ href: "/applications", name: "Tracker" }} named className={className} />
+    <BackLink
+      parent={{ href: "/applications", name: "Application Tracker" }}
+      named
+      className={className}
+    />
   );
 }
 

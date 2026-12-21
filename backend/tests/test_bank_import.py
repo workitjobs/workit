@@ -543,14 +543,16 @@ async def test_a_project_takes_the_link_on_its_line_and_never_the_headers():
     from app.services.bank_import import read_resume
 
     # Without the file's links it reads as before: no project has one, and
-    # "| Demo" stays in a title
+    # "Demo" is Budget Buddy's Context (`_split_fields`)
     before = await read_resume(LINKED_TEXT)
-    assert _project_links(before.entries) == {"Gitlytics": None, "Budget Buddy | Demo": None, "Line Robot": None}
+    assert _project_links(before.entries) == {"Gitlytics": None, "Budget Buddy": None, "Line Robot": None}
+    assert _project(before, "Budget Buddy").organization == "Demo"
 
     reading = await read_resume(LINKED_TEXT, links=FILE_LINKS)
     # Gitlytics takes the link on its name, not the header's GitHub; the
-    # "Demo" link's words come off Budget Buddy's title
+    # "Demo" link's words are no Context once they are its link's label
     assert _project_links(reading.entries) == LINKED_PROJECTS
+    assert _project(reading, "Budget Buddy").organization is None
 
 
 def test_a_link_goes_to_one_project_and_a_projects_own_link_stays():
@@ -1431,7 +1433,7 @@ async def test_a_model_slower_than_the_wait_leaves_the_parsers_reading(monkeypat
 
     from app.services import bank_import
 
-    async def slow(raw_text, llm, *, identity):
+    async def slow(raw_text, llm, *, identity, answered=None):
         await asyncio.sleep(5)
 
     monkeypatch.setattr(bank_import, "read_with_model", slow)
@@ -1473,6 +1475,50 @@ async def test_a_stalled_first_model_gives_way_to_the_next(monkeypatch):
         MODEL_TEXT, StalledFirst(["never"], _reading()), Identity(name="Sam Seeker")
     )
     assert reading.read_by == "model"
+
+
+def test_only_a_long_resume_gets_more_time():
+    from app.services.bank_import import (
+        MAX_RESUME_CHARS,
+        MODEL_TRY_MOST,
+        MODEL_TRY_SECONDS,
+        extra_seconds,
+    )
+
+    assert extra_seconds("x" * 2_800) == 0
+    # An 8,000-character CV: 28 s for each model (one of 9,000 took Gemini 13 s)
+    assert 18 < MODEL_TRY_SECONDS + extra_seconds("x" * 8_000) < 30
+    assert extra_seconds("x" * MAX_RESUME_CHARS * 2) == MODEL_TRY_MOST - MODEL_TRY_SECONDS
+
+
+async def test_a_long_resume_gives_a_slow_first_model_time_to_answer(monkeypatch):
+    # A four-page CV took Gemini 13 s, past the 10 s each model got, so the
+    # parser's reading was saved (2026-12-01). The same slow model on a short
+    # resume still gives way to the next, as before.
+    import asyncio
+
+    from workit_scout.identity import Identity
+
+    from app.services import bank_import
+
+    class SlowFirst(ScriptedLLM):
+        async def _complete_schema(self, client, endpoint, messages, *args, **kwargs):
+            if endpoint == self._endpoints[0][0]:
+                await asyncio.sleep(0.15)
+            return await super()._complete_schema(client, endpoint, messages, *args, **kwargs)
+
+    monkeypatch.setattr(bank_import, "MODEL_TRY_SECONDS", 0.05)
+    monkeypatch.setattr(bank_import, "MODEL_WAIT_SECONDS", 0.1)
+    # The short resume gets the 0.05 s, the long one about 0.4 s
+    monkeypatch.setattr(bank_import, "MODEL_SECONDS_PER_CHAR", 0.05 / len(MODEL_TEXT))
+    identity = Identity(name="Sam Seeker")
+
+    short = await bank_import.read_resume(MODEL_TEXT, SlowFirst(_reading(), ["never"]), identity)
+    assert (short.read_by, short.reason) == ("parser", "wrong_shape")
+
+    long_text = MODEL_TEXT + "Interests\n" + "Hiking in the hills near the coast.\n" * 60
+    long = await bank_import.read_resume(long_text, SlowFirst(_reading(), ["never"]), identity)
+    assert (long.read_by, long.model) == ("model", "model-0")
 
 
 async def test_a_model_reading_the_text_backs_none_of_leaves_the_parsers():
@@ -1548,7 +1594,10 @@ def test_a_titles_tool_list_after_a_bar_is_split_off_and_never_glued_onto_a_skil
         ("Software Engineer Intern, Telemetry", "Northwind Signals", "Springfield, IL"),
         ("Software Engineer (Part-Time)", "Bluebird Labs", "Remote"),
     ]
-    assert [e.title for e in entries if e.section.value == "projects"] == ["Line Robot | Robotics Club"]
+    # The subtitle is the project's Context (2026-12-01)
+    assert [(e.title, e.organization) for e in entries if e.section.value == "projects"] == [
+        ("Line Robot", "Robotics Club")
+    ]
     assert skills == [
         ("C++", "Languages"), ("Go", "Languages"),
         ("gRPC", None), ("Ruby", None), ("Rails", None), ("C/C++", None), ("Arduino", None),
@@ -2094,10 +2143,19 @@ def test_the_models_degree_stays_only_as_the_resume_writes_it():
 
 def test_both_readings_space_a_bar_and_keep_a_repeated_entry_once():
     # A PDF editor left a resume's whole text in it twice, and every entry
-    # was saved twice; "thinkwell (Pulp) |AI Platform" kept its glued bar
-    text = "PROJECTS\nThinkpad (Lab) |AI Notes Platform  Apr 2026 – Jul 2026\n• Built the editor\n"
+    # was saved twice; "thinkwell (Pulp) |AI Platform" kept its glued bar.
+    # A project's subtitle is its Context since 2026-12-01; a role's
+    # organization still gets the spaced bar.
+    text = (
+        "PROJECTS\nThinkpad (Lab) |AI Notes Platform  Apr 2026 – Jul 2026\n• Built the editor\n"
+    )
     entries, _ = read(text + text.removeprefix("PROJECTS\n"))
-    assert [e.title for e in entries] == ["Thinkpad (Lab) | AI Notes Platform"]
+    assert [(e.title, e.organization) for e in entries] == [("Thinkpad (Lab)", "AI Notes Platform")]
+    from app.services.bank_import import tidy_drafts
+
+    assert tidy_drafts([_draft("experience", "Engineer", "thinkwell (Pulp) |AI Platform")])[0].organization == (
+        "thinkwell (Pulp) | AI Platform"
+    )
 
 
 def test_the_import_keeps_a_major_gpa_line_and_drops_the_gpa_it_prints():
@@ -2194,7 +2252,7 @@ def _project(reading_or_entries, title: str):
 
 def test_the_parser_reads_a_projects_tools_onto_the_project():
     entries, skills = read(TOOLS_TEXT)
-    site, robot = (_project(entries, t) for t in ("workitjobs.ai | AI Job Search Platform", "Maze Robot"))
+    site, robot = (_project(entries, t) for t in ("workitjobs.ai", "Maze Robot"))
     assert site.tools == STACK
     assert site.bullets == ["Lead design and front-end on a 5-person team"]
     assert robot.tools == ["C++", "Python", "ROS"]
@@ -2207,7 +2265,7 @@ async def test_an_upload_saves_each_projects_tools_and_their_skills(student, upl
     assert (await upload(client, applicant_id, TOOLS_TEXT)).status_code == 200
 
     saved = (await client.get(bank)).json()
-    assert _project(saved, "workitjobs.ai | AI Job Search Platform")["tools"] == STACK
+    assert _project(saved, "workitjobs.ai")["tools"] == STACK
     assert _project(saved, "Maze Robot")["tools"] == ["C++", "Python", "ROS"]
     assert all(e["tools"] == [] for e in saved["entries"] if e["section"] != "projects")
     assert {s["name"] for s in saved["skills"]} >= {*STACK, "C++", "Python", "ROS"}
@@ -2245,7 +2303,7 @@ async def _read_tools(reply: dict):
 def _tools_reply(site_tools: list[str], robot_bullets: list[str], job_tools: list[str]) -> dict:
     return {
         "entries": [
-            {"section": "projects", "title": "workitjobs.ai | AI Job Search Platform", "start_month": "2026-09",
+            {"section": "projects", "title": "workitjobs.ai", "start_month": "2026-09",
              "end_kind": "present", "tools": site_tools,
              "bullets": ["Lead design and front-end on a 5-person team"]},
             {"section": "projects", "title": "Maze Robot", "start_month": "2025-01", "end_month": "2025-05",
@@ -2264,7 +2322,7 @@ async def test_the_models_tools_are_checked_against_the_text():
     reply = _tools_reply(["Next.js", "TypeScript", "Kubernetes"], ["Built a maze robot that solves a 16x16 maze"], [])
     reading = await _read_tools(reply)
     assert reading.read_by == "model"
-    assert _project(reading, "workitjobs.ai | AI Job Search Platform").tools == ["Next.js", "TypeScript"]
+    assert _project(reading, "workitjobs.ai").tools == ["Next.js", "TypeScript"]
     assert "Kubernetes" not in {name for name, _ in reading.skills}
 
 
@@ -2280,7 +2338,7 @@ async def test_a_stack_line_the_model_copied_as_a_bullet_becomes_the_projects_to
 async def test_the_parser_gives_a_project_the_tools_the_model_left_out():
     reply = _tools_reply([], ["Built a maze robot that solves a 16x16 maze"], [])
     reading = await _read_tools(reply)
-    assert _project(reading, "workitjobs.ai | AI Job Search Platform").tools == STACK
+    assert _project(reading, "workitjobs.ai").tools == STACK
     assert _project(reading, "Maze Robot").tools == ["C++", "Python", "ROS"]
 
 
@@ -2313,6 +2371,11 @@ Software Engineer
 • Built a payments dashboard used by 40 support agents.
 """
 SITE_TITLE = "budgetbuddy.app | Personal Finance Tracker"
+# Both readings end in `_split_fields`: the address alone is the title, which
+# carries the link, and the phrase after the bar is its Context, so the PDF
+# prints the line as written
+SITE_NAME = "budgetbuddy.app"
+SITE_LINKED = (SITE_NAME, "Personal Finance Tracker", "https://budgetbuddy.app", True)
 SITE_REPLY = {
     "entries": [
         {"section": "projects", "title": SITE_TITLE, "start_month": "2025-09", "end_kind": "present",
@@ -2331,12 +2394,12 @@ SITE_REPLY = {
 
 def _site_link(entry) -> tuple:
     get = (lambda k: entry[k]) if isinstance(entry, dict) else (lambda k: getattr(entry, k))
-    return get("title"), get("link"), get("link_on_title")
+    return get("title"), get("organization"), get("link"), get("link_on_title")
 
 
 def test_the_parser_puts_a_projects_own_address_on_its_title():
     entries, _ = read(SITE_TEXT)
-    assert _site_link(_project(entries, SITE_TITLE)) == (SITE_TITLE, "https://budgetbuddy.app", True)
+    assert _site_link(_project(entries, SITE_NAME)) == SITE_LINKED
     lab = next(e for e in entries if e.title.startswith("Signal Lab Website"))
     assert (lab.link, lab.link_on_title) == (None, False)
 
@@ -2348,8 +2411,8 @@ async def test_the_model_reading_puts_a_projects_own_address_on_its_title():
 
     reading = await read_resume(SITE_TEXT, ScriptedLLM(_reading(SITE_REPLY)), Identity())
     assert reading.read_by == "model"
-    assert _site_link(_project(reading, SITE_TITLE)) == (SITE_TITLE, "https://budgetbuddy.app", True)
-    lab = _project(reading, "Signal Lab Website | Research Group Site")
+    assert _site_link(_project(reading, SITE_NAME)) == SITE_LINKED
+    lab = _project(reading, "Signal Lab Website")
     assert (lab.link, lab.link_on_title) == (None, False)
 
 
@@ -2383,31 +2446,30 @@ async def test_an_upload_saves_a_projects_own_address_as_its_link_on_its_title(s
         use_model(_reading(SITE_REPLY))  # else the model is down, as in every test
     assert (await upload(client, applicant_id, SITE_TEXT)).json()["bank"]["read_by"] == reader
     saved = (await client.get(bank)).json()
-    assert _site_link(_project(saved, SITE_TITLE)) == (SITE_TITLE, "https://budgetbuddy.app", True)
-    assert all(not e["link_on_title"] for e in saved["entries"] if e["title"] != SITE_TITLE)
+    assert _site_link(_project(saved, SITE_NAME)) == SITE_LINKED
+    assert all(not e["link_on_title"] for e in saved["entries"] if e["title"] != SITE_NAME)
 
 
 async def test_a_previews_link_on_title_is_what_its_confirm_saves(student, upload):
     client, applicant_id, bank = student
     preview = (await upload(client, applicant_id, SITE_TEXT, preview=True)).json()
-    assert _site_link(_project(preview, SITE_TITLE)) == (SITE_TITLE, "https://budgetbuddy.app", True)
+    assert _site_link(_project(preview, SITE_NAME)) == SITE_LINKED
 
     # The student took the link off the title in the preview
-    _project(preview, SITE_TITLE)["link_on_title"] = False
+    _project(preview, SITE_NAME)["link_on_title"] = False
     res = await upload(client, applicant_id, SITE_TEXT, replace_matching=True, reading=_confirming(preview))
     assert res.status_code == 200
-    assert _site_link(_project((await client.get(bank)).json(), SITE_TITLE)) == (
-        SITE_TITLE, "https://budgetbuddy.app", False)
+    assert _site_link(_project((await client.get(bank)).json(), SITE_NAME)) == (*SITE_LINKED[:3], False)
 
 
 def test_real_resumes_keep_each_projects_stack_on_the_project():
     # The stack after a "|" and the stack on its own line under the name
     # (2026-11-09), both in the resume's spelling and order
     entries, _ = read(_fixture_text("word_pipe_layout.txt"))
-    assert _project(entries, "WorkIt | Full Stack Recruiting Platform").tools == [
+    assert _project(entries, "WorkIt").tools == [
         "Next.js", "Python", "FastAPI", "Supabase", "SQLAlchemy", "Alembic"]
     entries, _ = read(_fixture_text("google_docs_single_column.txt"))
-    assert _project(entries, "pulp101.com (Pulp) | Editorial & Discussion Platform").tools == [
+    assert _project(entries, "pulp101.com (Pulp)").tools == [
         "Next.js", "TypeScript", "Tailwind CSS", "Framer Motion"]
 
 
@@ -2519,7 +2581,7 @@ def test_the_models_one_date_sent_as_a_start_is_the_end():
 async def test_a_project_dated_by_a_year_alone_keeps_it_in_every_shape_the_model_sent(signal):
     reading = await _read_listed(_listed_reply(signal))
     [project] = [e for e in reading.entries if e.title.startswith("Signal Lab")]
-    assert project.title == "Signal Lab Website | Research Group Site"
+    assert (project.title, project.organization) == ("Signal Lab Website", "Research Group Site")
     dated = [f for f in ("start_month", "end_month") if getattr(project, f)]
     assert dated and {getattr(project, f).year for f in dated} == {2024}
     # marked as a year alone, so it prints "2024" once, never "Jan. 2024"
@@ -2552,7 +2614,7 @@ async def test_an_upload_saves_the_years_project_and_the_listed_certificates(stu
     res = await upload(client, applicant_id, LISTED_TEXT)
     assert res.status_code == 200 and res.json()["bank"]["read_by"] == "model"
     saved = (await client.get(bank)).json()["entries"]
-    signal = next(e for e in saved if e["title"] == "Signal Lab Website | Research Group Site")
+    signal = next(e for e in saved if e["title"] == "Signal Lab Website")
     assert (signal["start_month"], signal["end_month"], signal["end_kind"], signal["year_only"]) == (
         None, "2024-01", "month", ["end_month"])
     # undated entries tie in the bank's order, and the tie goes by random id
@@ -2574,3 +2636,244 @@ async def test_a_one_word_certificate_the_model_read_is_kept_once():
     ]}
     reading = await read_resume(text, ScriptedLLM(_reading(reply)), Identity())
     assert [e.title for e in reading.entries if e.section.value == "certifications"] == ["CPR", "PMP"]
+# --- what a title or organization holds that is another field's (2026-12-01) --
+
+
+def _draft(section: str, title: str, organization: str | None = None, location: str | None = None):
+    from app.schemas.bank import DraftEntry
+
+    return DraftEntry(section=section, title=title, organization=organization, location=location)
+
+
+def test_a_place_at_the_end_of_a_name_is_the_location():
+    from app.services.bank_import import tidy_drafts
+
+    job, school, abroad, campus = tidy_drafts([
+        _draft("experience", "Peer Mentor", "Academy for Ideation & Entrepreneurship, College Park, MD"),
+        _draft("education", "University of Barcelona, Spain"),
+        _draft("education", "Study Abroad, Valencia, Spain"),
+        _draft("education", "University of Maryland, College Park"),
+    ])
+    assert (job.organization, job.location) == ("Academy for Ideation & Entrepreneurship", "College Park, MD")
+    assert (school.title, school.location) == ("University of Barcelona", "Spain")
+    assert (abroad.title, abroad.location) == ("Study Abroad", "Valencia, Spain")
+    # No state: the school's own name
+    assert (campus.title, campus.location) == ("University of Maryland, College Park", None)
+
+
+def test_a_role_and_its_group_on_one_title_split_at_the_comma():
+    from app.services.bank_import import tidy_drafts
+
+    first, last, many, group, named = tidy_drafts([
+        _draft("leadership", "Member, SIUE Accounting Club"),
+        _draft("leadership", "Beta Alpha Psi, Member"),
+        _draft("experience", "Counselor (Pre-doctoral Practicum), Disability Support Services, Seton Hall University"),
+        _draft("leadership", "American Society of Civil Engineers, SIUE Student Chapter"),
+        _draft("experience", "Software Engineer, Backend", "Google"),
+    ])
+    assert (first.title, first.organization) == ("Member", "SIUE Accounting Club")
+    assert (last.title, last.organization) == ("Member", "Beta Alpha Psi")
+    assert (many.title, many.organization) == (
+        "Counselor (Pre-doctoral Practicum)", "Disability Support Services, Seton Hall University"
+    )
+    # No side ends in a role's word, and an organization already there wins
+    assert (group.title, group.organization) == ("American Society of Civil Engineers, SIUE Student Chapter", None)
+    assert (named.title, named.organization) == ("Software Engineer, Backend", "Google")
+
+
+def test_a_projects_subtitle_is_its_context_and_a_titles_full_stop_goes():
+    from app.services.bank_import import tidy_drafts
+
+    project, pastor = tidy_drafts([
+        _draft("projects", "workitjobs.ai |AI Job Search Platform"),
+        _draft("leadership", "Construction laborer volunteer, Habitat for Humanity."),
+    ])
+    assert (project.title, project.organization) == ("workitjobs.ai", "AI Job Search Platform")
+    assert (pastor.title, pastor.organization) == ("Construction laborer volunteer", "Habitat for Humanity")
+
+
+# --- spoken languages are a Languages section, never skills (2026-12-01) ------
+
+
+def test_a_languages_line_is_a_languages_section_one_language_a_line():
+    from app.services.bank_import import languages_entry
+
+    text = "SKILLS\nTechnical: Python, R\nLanguages- English (Native), Spanish (Basic), American Sign Language  (Basic)\n"
+    entry = languages_entry(text)
+    assert (entry.section.value, entry.section_name) == ("custom", "Languages")
+    assert entry.bullets == ["English (Native)", "Spanish (Basic)", "American Sign Language (Basic)"]
+
+
+def test_a_sentence_about_languages_stays_whole():
+    from app.services.bank_import import languages_entry
+
+    for line in (
+        "x  Bilingual in Spanish, conversational in French and Italian",
+        "Language: Fluently speak, read, and write Tagalog and Ilocano",
+        "French: Advanced - reading, writing, speaking, and listening",
+    ):
+        expected = line.removeprefix("x  ").removeprefix("Language: ")
+        assert languages_entry(f"SKILLS\n{line}\n").bullets == [expected]
+
+
+def test_a_languages_heading_keeps_its_name_and_reads_through_a_blank_line():
+    from app.services.bank_import import languages_entry
+
+    entry = languages_entry("LANGUAGE PROFICIENCIES\n\nNorwegian (native)  Chinese (basic)\nEXPERIENCE\nAcme\n")
+    assert (entry.section_name, entry.bullets) == ("Language Proficiencies", ["Norwegian (native)", "Chinese (basic)"])
+
+
+def test_programming_languages_and_a_jobs_bullet_are_no_languages_section():
+    from app.services.bank_import import languages_entry
+
+    assert languages_entry("SKILLS\nLanguages: Python, SQL\n") is None
+    assert languages_entry("EXPERIENCE\nNurse  Jan 2020 - May 2021\n• Fluent in Spanish when helping patients\n") is None
+    # A mixed list keeps its spoken ones
+    assert languages_entry("SKILLS\nLanguages: Python, Java, Spanish\n").bullets == ["Spanish"]
+
+
+def test_a_reading_saves_no_spoken_language_as_a_skill():
+    from app.services.bank_import import read
+
+    entries, skills = read(
+        "EXPERIENCE\nAcme  Jan 2024 - May 2024\nIntern\n• Built a tool\n"
+        "SKILLS\nTechnical: Python, Excel\nLanguages: English (fluent), Bengali (fluent)\n"
+    )
+    assert {name for name, _ in skills} >= {"Python", "Excel"}
+    assert not {"English", "Bengali", "English (fluent)"} & {name for name, _ in skills}
+    languages = [e for e in entries if e.section_name == "Languages"]
+    assert [e.bullets for e in languages] == [["English (fluent)", "Bengali (fluent)"]]
+
+
+def test_a_parser_entry_the_models_reading_already_holds_is_not_added_again():
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_parsers_reading
+
+    school = DraftEntry(section="education", title="Riverside State University", degree="Bachelor of Arts",
+                        field_of_study="Economics")
+    club = DraftEntry(section="leadership", title="President", organization="Drexel Animation Club")
+    merged = with_parsers_reading([school, club], [
+        # The degree line the parser read as a second school, and the club
+        # role it read as an award: both already in the model's entries
+        DraftEntry(section="education", title="Bachelor of Arts in Economics May 2026"),
+        DraftEntry(section="awards", title="President of Drexel Animation Club"),
+        # An entry the model left out has words of its own
+        DraftEntry(section="awards", title="Dean's List", organization="Riverside State University"),
+    ])
+    assert [d.title for d in merged] == ["Riverside State University", "President", "Dean's List"]
+
+
+def test_a_role_still_going_keeps_present_when_its_start_year_is_hidden():
+    # Career-center samples print "May 20XX – Present": the model writes the
+    # start as "20xx-05", no date, or guesses a year the resume lacks
+    from app.schemas.bank import ModelReading
+    from app.services.bank_import import model_drafts
+
+    text = (
+        "EXPERIENCE\nStudent Lab Research Assistant  June 20xx – Present\n• Ran assays\n"
+        "Accounting Clerk  December  2023-Pr esent\n• Filed invoices\n"
+        "Intern-Fifth Grade, Country Day School  Spring 20xx\n• Taught math\n"
+    )
+    reading = ModelReading.model_validate({"entries": [
+        {"section": "experience", "title": "Student Lab Research Assistant", "start_month": "20xx-06",
+         "end_kind": "present"},
+        {"section": "experience", "title": "Accounting Clerk", "start_month": "2019-12", "end_kind": "present"},
+        # The model wrote "Present" where the resume does not
+        {"section": "experience", "title": "Intern-Fifth Grade", "start_month": "20xx-01", "end_kind": "present"},
+    ]})
+    lab, clerk, intern = model_drafts(reading, text)
+    assert (lab.start_month, lab.end_kind.value) == (None, "present")
+    assert (clerk.start_month, clerk.end_kind.value) == (None, "present")
+    assert intern.end_kind is None
+
+
+def test_a_field_the_seam_put_the_name_in_takes_the_resumes_own_words():
+    # The seam removes every part of the name, even a common word: a
+    # student named "Ima Student" got "[name] Teacher" back, and a title
+    # holding a placeholder dropped the whole job
+    from app.schemas.bank import ModelReading
+    from app.services.bank_import import with_text_names
+
+    text = (
+        "Student Teacher (Third Grade), Jefferson Elementary School  Fall 2025\n"
+        "Seton Hall University  South Orange, NJ\n• Wrote user stories for the user flow\n"
+    )
+    reading = with_text_names(ModelReading.model_validate({"entries": [
+        {"section": "experience", "title": "[name] Teacher (Third Grade)", "organization": "Jefferson Elementary School",
+         "bullets": ["Wrote [name] stories for the [name] flow"]},
+        {"section": "education", "title": "Seton [name] University"},
+        # Only the name: never put back
+        {"section": "awards", "title": "[name]"},
+    ]}), text)
+    job, school, award = reading.entries
+    assert (job.title, job.bullets) == ("Student Teacher (Third Grade)", ["Wrote user stories for the user flow"])
+    assert school.title == "Seton Hall University"
+    assert award.title == "[name]"
+
+
+def test_a_role_splits_from_a_group_that_repeats_its_organization():
+    from app.services.bank_import import tidy_drafts
+
+    club, job = tidy_drafts([
+        _draft("leadership", "Member , SIUE Accounting Club", "SIUE"),
+        _draft("experience", "Software Engineer, Backend", "Google"),
+    ])
+    assert (club.title, club.organization) == ("Member", "SIUE Accounting Club")
+    assert (job.title, job.organization) == ("Software Engineer, Backend", "Google")
+
+
+def test_a_degree_that_repeats_the_major_loses_the_repeat():
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import tidy_drafts
+
+    school = DraftEntry(section="education", title="SIUE", degree="Bachelor of Science in Accountancy",
+                        field_of_study="Accountancy")
+    assert tidy_drafts([school])[0].degree == "Bachelor of Science"
+
+
+# --- the model reads the extra sections too (2026-12-01) -----------------------
+
+
+def test_a_section_the_bank_has_no_place_for_is_read_by_the_model_once():
+    from app.schemas.bank import ModelReading
+    from app.services.bank_import import model_drafts, read, with_parsers_reading
+
+    text = (
+        "OBJECTIVE\nSeeking a summer internship in accounting.\n"
+        "EXPERIENCE\nAcme  Jan 2024 - May 2024\nIntern\n• Filed invoices\n"
+        "INTERESTS\nHiking, chess\nREFERENCES\nAvailable upon request\n"
+    )
+    reading = ModelReading.model_validate({"entries": [
+        {"section": "custom", "title": "OBJECTIVE:", "organization": "stray",
+         "bullets": ["Seeking a summer internship in accounting."]},
+        {"section": "experience", "title": "Intern", "organization": "Acme", "bullets": ["Filed invoices"]},
+        # References is never kept, as the parser never keeps it
+        {"section": "custom", "title": "References", "bullets": ["Available upon request"]},
+    ]})
+    drafts = model_drafts(reading, text)
+    objective = drafts[0]
+    assert (objective.section.value, objective.section_name, objective.organization) == ("custom", "Objective", None)
+    assert "References" not in [d.title for d in drafts]
+    parsed, _ = read(text)
+    merged = with_parsers_reading(drafts, parsed)
+    # The parser's Objective is the model's; its Interests, which the model
+    # left out, is added
+    assert [d.section_name for d in merged if d.section.value == "custom"] == ["Objective", "Interests"]
+
+
+def test_an_extra_section_that_names_a_fixed_one_is_dropped_and_its_wrapped_lines_join():
+    from app.schemas.bank import ModelReading
+    from app.services.bank_import import model_drafts
+
+    text = (
+        "SUMMARY\nVeteran offering over 8 years of experience as a technician\nand supervisor, managing teams\n"
+        "RELATED COURSEWORK\nManagerial Accounting\nTECHNICAL SKILLS\nExcel\n"
+    )
+    reading = ModelReading.model_validate({"entries": [
+        {"section": "custom", "title": "SUMMARY",
+         "bullets": ["Veteran offering over 8 years of experience as a technician", "and supervisor, managing teams"]},
+        {"section": "custom", "title": "RELATED COURSEWORK", "bullets": ["Managerial Accounting"]},
+        {"section": "custom", "title": "TECHNICAL SKILLS", "bullets": ["Excel"]},
+    ]})
+    (summary,) = model_drafts(reading, text)
+    assert summary.bullets == ["Veteran offering over 8 years of experience as a technician and supervisor, managing teams"]

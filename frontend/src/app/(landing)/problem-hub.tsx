@@ -46,10 +46,21 @@ const ICONS = {
   replies: ChatSlashIcon,
 };
 
-/** How long each card stays open before the next one opens, in ms. The
- *  browser picture's four tabs make one pass in the same time, so the hub
- *  has one clock (`--board-loop`, landing.css). */
-const TURN = 8000;
+/** How long each card stays open before the next one opens, in ms: as long
+ *  as its picture takes to say its piece. A picture that loops (the
+ *  browser's four tabs, the three forms, the resume's three rewrites)
+ *  makes one pass in its card's turn, so the hub has one clock
+ *  (`--board-loop`, landing.css). The forms take longest: each of three is
+ *  uploaded to, typed into and answered, four seconds a form. All six were
+ *  8 s until 2026-11-23. */
+const TURNS: Record<Scene, number> = {
+  boards: 8000,
+  resumes: 9000,
+  forms: 12000,
+  question: 8500,
+  tracker: 6500,
+  replies: 8000,
+};
 
 /** The three-column layout, where the cards take turns. */
 const WIDE = "(min-width: 64rem)";
@@ -69,7 +80,7 @@ const watchWide = (onChange: () => void) => {
  *
  * **The cards take turns** (the user's idea, 2026-11-21, so a reader
  * learns the cards switch the picture: nothing said they could be
- * clicked). A hairline draws clockwise round the open card over `TURN`
+ * clicked). A hairline draws clockwise round the open card over its turn (`TURNS`)
  * (`.card-ring` in landing.css), and when it closes the next card opens,
  * in the order of a search, round again after the sixth. It follows the
  * product rows' rules (product-accordion.tsx): it plays only while the
@@ -122,13 +133,14 @@ const watchWide = (onChange: () => void) => {
  * own height. Set loosely in the middle of each column, the cards were
  * shorter than the stage and the section read as small and tall at once
  * (the user's catch). **The visual is the hub's main piece** (the user's
- * ask, 2026-11-21): from xl up the stage is about half as wide again as a
- * side column (19.75rem each, the widest that leaves the stage 27rem, the
- * room a visual at 1.2 times needs; at 20.5rem the stage was only a quarter
- * wider than a card), and a visual is drawn 1.1, 1.15 or 1.2 times its
- * size where the stage has the room (`.problem-window` in landing.css: by
- * the screen's size, since on a short screen a larger visual was cut at
- * the stage's foot). The band fits the screen with about 4rem to spare:
+ * asks, 2026-11-21 and 2026-11-23): the hub is wider than the page's
+ * column (83rem, problems.tsx) and the side columns are 19.75rem each
+ * from xl (narrower, a card's longest title took two lines and every card
+ * grew), so the stage is about twice a side column, 608px at 1440 (it was
+ * 432px, with 20rem pictures the user found squished), and a picture is
+ * up to 30rem wide, drawn 1.1 or 1.15 times its size where the stage has
+ * the room (`.problem-window` in landing.css: by the screen's size, since
+ * on a short screen a larger visual was cut at the stage's foot). The band fits the screen with about 4rem to spare:
  * the stage is `clamp(23rem, 100svh - 23.5rem, 30rem)` tall and grows to
  * the cards' height, what is left once the band's padding, the heading
  * and its one-line subtitle are counted (measured at 1440 × 800: the band
@@ -205,6 +217,7 @@ export function ProblemHub({
   }, []);
 
   const turning = wide;
+  const turn = TURNS[problems[at].scene];
   const resting = hovering || focused;
   const playing = turning && inView && arrived && !hold && !hidden && !resting;
   const turnKey = `${at}:${picks}`;
@@ -290,7 +303,7 @@ export function ProblemHub({
                   pathLength="1"
                   className="card-ring"
                   style={{
-                    animationDuration: `${TURN}ms`,
+                    animationDuration: `${turn}ms`,
                     animationPlayState: playing ? "running" : "paused",
                   }}
                   onAnimationEnd={() => openCard((at + 1) % problems.length)}
@@ -313,7 +326,7 @@ export function ProblemHub({
           // Where the cards turn, the browser picture's tabs keep the cards'
           // clock: one pass a turn, and held whenever the ring is.
           data-held={(turning && !playing) || undefined}
-          style={turning ? ({ "--board-loop": `${TURN}ms` } as CSSProperties) : undefined}
+          style={turning ? ({ "--board-loop": `${turn}ms` } as CSSProperties) : undefined}
           className="problem-well relative order-first h-[22rem] overflow-hidden rounded-2xl md:col-span-2 md:h-[27rem] lg:order-2 lg:col-span-1 lg:h-auto lg:min-h-[clamp(23rem,calc(100svh-23.5rem),30rem)]"
         >
           {/* A dot grid on the stage, fading toward the middle where the

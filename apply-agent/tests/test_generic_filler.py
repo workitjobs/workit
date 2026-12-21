@@ -5,9 +5,10 @@ test_form_tree.py."""
 from contextlib import contextmanager
 
 import pytest
+from fakes import RecordingBoard
 
-from apply import fill_engine, form_tree
-from apply.adapters import SetupError
+from apply import fill_engine, form_tree, stuck
+from apply.adapters import SetupError, UsageLimitHit
 from apply.generic_fill import GenericFiller
 from apply.model import FillError, Handoff, MoreQuestions
 from apply.plain.demo import SAVED_FORMS, replay
@@ -206,6 +207,10 @@ def test_a_field_that_doesnt_show_its_answer_is_a_fill_error_that_names_it():
         filled(page, {"Phone": "5551234567"})
 
 
+def at_the_cap(*asked):
+    raise UsageLimitHit(None)
+
+
 def test_a_radio_choice_code_cant_match_is_the_models_pick_and_a_none_is_the_students():
     # Fault: a choice whose words aren't the answer's left blank though the model could name it, or a "none" from the
     # model (or a failed call) taken as a pick.
@@ -220,6 +225,8 @@ def test_a_radio_choice_code_cant_match_is_the_models_pick_and_a_none_is_the_stu
         assert readback == {"g1": "Online job board"} and filler.picked == [("How did you hear about us?", "Online job board")]
     with form(html) as page, pytest.raises(FillError, match="^How did you hear about us[?]: no option fits 'LinkedIn'"):
         filled(page, {"How did you hear about us?": "LinkedIn"}, GenericFiller(pick=lambda q, options, a: None))
+    with form(html) as page, pytest.raises(FillError, match="^How did you hear about us[?]: no option fits 'LinkedIn'"):
+        filled(page, {"How did you hear about us?": "LinkedIn"}, GenericFiller(pick=at_the_cap))  # theirs, as a none
 
 
 DROPDOWN = """<div role=combobox aria-label="How did you hear about us?" aria-controls=hear tabindex=0
@@ -288,6 +295,22 @@ def test_a_form_in_steps_is_filled_a_step_at_a_time_to_its_last_and_never_sent()
         assert page.evaluate("window.sent") is None
 
 
+@pytest.mark.parametrize("after", [1, 2], ids=["before the second field", "before Next"])
+def test_a_stopped_fill_types_no_further_field_and_presses_no_next(after):
+    # Fault: the generic Filler, which makes no Fill engine call, is deaf to Stop through every field and step it has.
+    html = STEPS.replace("<button type=button id=n", "<label>Last name <input name=last></label><button type=button id=n") % "''"
+
+    class Board(RecordingBoard):
+        def letting_go(self, worker: int) -> bool:
+            return sum(bool(box.input_value()) for box in page.locator("input").all()) >= after
+
+    with form(html) as page, stuck.watching(Board(), 0):
+        with pytest.raises(stuck.LetGo):
+            filled(page, {"First name": "Test", "Last name": "Person"})
+        assert page.locator("[name=last]").input_value() == ("" if after == 1 else "Person")
+        assert page.locator("#n").count() == 1  # Next was never pressed: its step is still there
+
+
 def test_two_buttons_that_could_go_on_are_the_models_pick_and_none_is_a_handoff():
     # Fault: a step with "Save and continue later" beside "Continue" pressed on the first that says continue, or a
     # step whose end isn't clear filled past instead of handed to the student.
@@ -299,6 +322,8 @@ def test_two_buttons_that_could_go_on_are_the_models_pick_and_none_is_a_handoff(
         assert asked == [["Save and continue later", "Continue"]] and page.evaluate("window.later") is None
     with form(STEPS % two) as page, pytest.raises(Handoff, match="more than one button that could go on"):
         filled(page, {"First name": "Test"})
+    with form(STEPS % two) as page, pytest.raises(Handoff, match="more than one button that could go on"):
+        filled(page, {"First name": "Test"}, GenericFiller(next_button=at_the_cap))  # the usage limit: theirs to press
     with form(STEPS % "'<button type=button>Done</button>'") as page, pytest.raises(Handoff, match="no Next and no button that sends on page 2"):
         filled(page, {"First name": "Test"}, more={"Major": "Physics"})
 

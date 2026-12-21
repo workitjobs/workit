@@ -42,10 +42,10 @@ async def choose_resume(
     is kept as Apply keeps a pick: a sent resume from that resume, linked to
     the job posting and named by the application (`link_resume`), so the
     pick is stored where the run already reads what an application sends,
-    with no column of its own (architecture.md rejected a
-    `job_applications.resume_id` for repeating it). prepare_resume reads it
-    back (chosen_resume) and sends that resume again, so an edit made since
-    goes out. A repeat with unchanged content returns the same sent resume.
+    with no column of its own (a `job_applications.resume_id` was rejected
+    for repeating it). prepare_resume reads it back (chosen_resume) and
+    sends that resume again, so an edit made since goes out. A repeat with
+    unchanged content returns the same sent resume.
 
     Only a queued or needs_you application takes one: raises NotFound when
     there is none, or the resume is not the applicant's or the job posting

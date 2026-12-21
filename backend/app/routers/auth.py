@@ -46,6 +46,7 @@ from app.schemas.auth import (
     SignupRequest,
     VerifiedIdentity,
 )
+from app.services.ai_calls import forget_account
 from app.services.names import name_columns
 
 logger = logging.getLogger(__name__)
@@ -432,6 +433,9 @@ async def delete_account(identity: VerifiedIdentity = Depends(get_verified_ident
     except Exception as exc:
         logger.exception("Couldn't remove the Storage files of account %s", identity.id)
         raise _delete_failed() from exc
+
+    # Its AI calls stay in the admins' totals with no account (services/ai_calls.py).
+    await forget_account(identity.id)
 
     try:
         await asyncio.to_thread(get_supabase().auth.admin.delete_user, str(identity.id))

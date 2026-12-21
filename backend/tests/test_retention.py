@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db import get_engine
 from app.services import retention
 from app.services.retention import Rule, purge
@@ -207,6 +208,37 @@ async def test_fill_events_past_90_days_are_deleted(database):
     assert names == ["recent"]
 
 
+async def test_model_usage_past_90_days_is_deleted_but_a_developers_is_kept(database, monkeypatch):
+    """Fault: the purge deletes a developer's Model route counts (KAN-1048), by either way the list names them, or
+    keeps a student's past 90 days."""
+    today, old = NOW.date(), NOW.date() - datetime.timedelta(days=91)
+    async with database() as session:
+        accounts = {}
+        for name in ("student", "by email", "by id"):
+            accounts[name] = await _account(session)
+            await session.execute(
+                text("INSERT INTO applicant_profiles (id, email, full_name) VALUES (:id, :email, :name)"),
+                {"id": accounts[name], "email": f"{name.replace(' ', '-')}@example.com", "name": name},
+            )
+            for day in (old, today):
+                await session.execute(
+                    text("INSERT INTO model_usage (applicant_id, day, input_tokens, output_tokens, calls, minute,"
+                         " minute_calls) VALUES (:a, :day, 10, 5, 1, :at, 1)"),
+                    {"a": accounts[name], "day": day, "at": NOW},
+                )
+        await session.commit()
+    monkeypatch.setattr(get_settings(), "desktop_app_developers", f"BY-EMAIL@example.com, {accounts['by id']}")
+
+    async with database() as session:
+        counts = await purge(session, now=NOW)
+        await session.commit()
+        kept = (await session.execute(text("SELECT applicant_id, day FROM model_usage"))).all()
+
+    assert counts["model_usage"] == 1
+    assert set(kept) == {(account, day) for account in accounts.values() for day in (old, today)} - {
+        (accounts["student"], old)}
+
+
 async def test_resume_readings_past_90_days_are_deleted(database):
     period = datetime.timedelta(days=90)
     async with database() as session:
@@ -232,6 +264,28 @@ async def test_resume_readings_past_90_days_are_deleted(database):
     assert counts["resume_readings"] == 1
     async with database() as session:
         assert (await session.scalars(text("SELECT route FROM resume_readings"))).all() == ["preview"]
+
+
+async def test_the_ai_call_log_past_90_days_is_deleted(database):
+    period = datetime.timedelta(days=90)
+    async with database() as session:
+        for model, hour in (("old", NOW - period - MINUTE), ("kept", NOW - period + MINUTE)):
+            await session.execute(
+                text(
+                    "INSERT INTO ai_calls (hour, feature, provider, model, answered)"
+                    " VALUES (:hour, 'parsing', 'api.groq.com', :model, 1)"
+                ),
+                {"hour": hour, "model": model},
+            )
+        await session.commit()
+
+    async with database() as session:
+        counts = await purge(session, now=NOW)
+        await session.commit()
+
+    assert counts["ai_calls"] == 1
+    async with database() as session:
+        assert (await session.scalars(text("SELECT model FROM ai_calls"))).all() == ["kept"]
 
 
 async def test_rules_tokens_past_a_day_and_rules_fetches_past_90_days_are_deleted(database):
@@ -316,3 +370,150 @@ async def test_a_dry_run_of_the_job_says_would_delete(database, caplog):
     assert "[dry run] fill_reports: 1 would be deleted" in caplog.text
     async with database() as session:
         assert await _notes(session) == {"old"}
+
+
+# Closed job postings (KAN-1117): purge_closed_postings, after the rules.
+POSTING_DAYS = datetime.timedelta(days=60)
+
+
+async def _posting(session, name: str, *, closed_at=None, status="closed", **columns) -> uuid.UUID:
+    """A scraped posting named *name* (its title), closed at *closed_at* and
+    last updated then; *columns* override any column."""
+    job_id = uuid.uuid4()
+    at = closed_at or NOW - POSTING_DAYS - MINUTE
+    values = {
+        "id": job_id, "title": name, "status": status, "company_name": "Acme",
+        "apply_url": f"https://boards.greenhouse.io/acme/jobs/{job_id}",
+        "closes_at": at if status == "closed" else None, "updated_at": at, **columns,
+    }
+    names = ", ".join(values)
+    await session.execute(
+        text(f"INSERT INTO job_postings ({names}) VALUES ({', '.join(f':{n}' for n in values)})"),
+        values,
+    )
+    return job_id
+
+
+async def _titles(session) -> set[str]:
+    return set((await session.scalars(text("SELECT title FROM job_postings"))).all())
+
+
+async def _student(session) -> uuid.UUID:
+    applicant_id = await _account(session)
+    await session.execute(
+        text("INSERT INTO applicant_profiles (id, email, full_name) VALUES (:id, :email, 'Sam')"),
+        {"id": applicant_id, "email": f"{applicant_id}@example.com"},
+    )
+    return applicant_id
+
+
+async def test_postings_closed_past_60_days_are_deleted_and_the_rest_kept(database):
+    async with database() as session:
+        await _posting(session, "old closed")
+        await _posting(session, "recent closed", closed_at=NOW - POSTING_DAYS + MINUTE)
+        # Closed long ago but changed since (reopened and closed again).
+        await _posting(session, "touched since", updated_at=NOW - POSTING_DAYS + MINUTE)
+        await _posting(session, "old open", status="published")
+        await _posting(session, "added by a student", added_by_student=True)
+        await session.commit()
+
+    async with database() as session:
+        counts = await purge(session, now=NOW)
+        await session.commit()
+
+    assert counts["job_postings"] == 1
+    async with database() as session:
+        assert await _titles(session) == {
+            "recent closed", "touched since", "old open", "added by a student"}
+
+
+async def test_a_posting_a_students_work_names_is_kept(database):
+    async with database() as session:
+        student = await _student(session)
+        applied = await _posting(session, "applied")
+        tailored = await _posting(session, "tailored resume")
+        sent = await _posting(session, "sent resume")
+        await _posting(session, "nobody's")
+        await session.execute(
+            text("INSERT INTO job_applications (applicant_id, job_id, stage) VALUES (:a, :j, 'saved')"),
+            {"a": student, "j": applied},
+        )
+        await session.execute(
+            text("INSERT INTO built_resumes (applicant_id, name, template, job_posting_id)"
+                 " VALUES (:a, 'For Acme', 'classic', :j)"),
+            {"a": student, "j": tailored},
+        )
+        await session.execute(
+            text("INSERT INTO sent_resumes (applicant_id, storage_path, name, job_posting_id)"
+                 " VALUES (:a, 'resumes/x.pdf', 'x', :j)"),
+            {"a": student, "j": sent},
+        )
+        await session.commit()
+
+    async with database() as session:
+        counts = await purge(session, now=NOW)
+
+    assert counts["job_postings"] == 1
+    async with database() as session:
+        assert await _titles(session) == {"applied", "tailored resume", "sent resume"}
+
+
+async def test_every_foreign_key_to_job_postings_is_kept_or_goes(database):
+    # A new table naming a posting must say whether its rows keep the posting
+    # (KEEPS) or go with it (GOES), or the purge could delete a student's work.
+    async with database() as session:
+        rows = (await session.execute(text(
+            "SELECT c.conrelid::regclass::text AS tbl, a.attname AS col FROM pg_constraint c"
+            " JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)"
+            " WHERE c.contype = 'f' AND c.confrelid = 'job_postings'::regclass"
+        ))).all()
+
+    assert {(r.tbl, r.col) for r in rows if r.tbl not in retention.GOES} == set(retention.KEEPS)
+    assert {r.tbl for r in rows} >= set(retention.GOES)
+
+
+async def test_postings_go_in_batches_up_to_the_runs_limit(database):
+    async with database() as session:
+        for n in range(5):
+            await _posting(session, f"old {n}", closed_at=NOW - POSTING_DAYS - n * MINUTE - MINUTE)
+        await session.commit()
+
+    async with database() as session:
+        deleted = await retention.purge_closed_postings(session, now=NOW, batch=2, pause_s=0, max_rows=3)
+
+    # Two batches (2, then the limit's 1), oldest closed first.
+    assert deleted == 3
+    async with database() as session:
+        assert await _titles(session) == {"old 0", "old 1"}
+
+    async with database() as session:
+        assert await retention.purge_closed_postings(session, now=NOW, batch=2, pause_s=0) == 2
+        assert await _titles(session) == set()
+
+
+async def test_the_postings_period_is_a_setting(database, monkeypatch):
+    async with database() as session:
+        await _posting(session, "closed 40 days", closed_at=NOW - datetime.timedelta(days=40))
+        await _posting(session, "closed 20 days", closed_at=NOW - datetime.timedelta(days=20))
+        await session.commit()
+    monkeypatch.setattr(get_settings(), "job_posting_retention_days", 30)
+
+    async with database() as session:
+        assert await retention.purge_closed_postings(session, now=NOW, dry_run=True) == 1
+        assert await retention.purge_closed_postings(session, now=NOW) == 1
+
+    async with database() as session:
+        assert await _titles(session) == {"closed 20 days"}
+
+
+async def test_a_dry_run_counts_old_postings_and_deletes_none(database):
+    async with database() as session:
+        await _posting(session, "old closed")
+        await session.commit()
+
+    async with database() as session:
+        counts = await purge(session, now=NOW, dry_run=True)
+
+    assert counts["job_postings"] == 1
+    async with database() as session:
+        assert await _titles(session) == {"old closed"}

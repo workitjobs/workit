@@ -1,9 +1,9 @@
 // WorkIt's design tokens for the extension's two surfaces, the popup and the
 // on-page panel (overlay.js), defined once here. The values are copied from
-// frontend/src/app/globals.css, since the extension has no build step to
-// import its Tailwind @theme: change a value there and here together
-// (test/tokens.spec.ts fails when they differ). Sizes are in px where
-// globals.css has rem: the panel sits on an employer's page, whose root font
+// frontend/src/shared-ui/tokens.css (globals.css imports it), since the
+// extension has no build step to import its Tailwind @theme: change a value
+// there and here together (test/tokens.spec.ts fails when they differ). Sizes
+// are in px where tokens.css has rem: the panel sits on an employer's page, whose root font
 // size isn't WorkIt's 16px.
 //
 // A classic script, so it loads both ways: popup.html's <script> (which also

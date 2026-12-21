@@ -411,10 +411,16 @@ picks the user's own Python and rebuilds `.venv`: on 2026-11-08 it emptied
 `site-packages`, stopped at `Scripts` (the running job held it open), and
 left a job that would fail on its next start. To repair, stop the task,
 delete `backend\.venv`, and run the two lines above. Then, in an admin
-PowerShell,
-`Stop-ScheduledTask 'WorkIt bank job'; Start-ScheduledTask 'WorkIt bank job'`,
-and checks the log (`Get-Content C:\workit-bank-job\bank-job.log -Tail 20`)
-for "Listening on bank_dirty". Until then the old code keeps embedding. A
+PowerShell, restart the task, waiting for it to stop before the start:
+
+```powershell
+Stop-ScheduledTask 'WorkIt bank job'; while ((Get-ScheduledTask 'WorkIt bank job').State -eq 'Running') { Start-Sleep 1 }; Start-ScheduledTask 'WorkIt bank job'
+```
+
+A stop and a start with nothing between left the job stopped on
+2026-12-01 (`backend/CLAUDE.md`, Deployment). A few seconds later, check
+the log (`Get-Content C:\workit-bank-job\bank-job.log -Tail 20`) for a
+"Listening on bank_dirty" line stamped after the restart. Until then the old code keeps embedding. A
 merge that needs a migration first follows that migration's order, as the
 API does (`backend/CLAUDE.md`, Deployment). A change to the embedding model
 or its prefix is a model change: clear both columns first (Decision 3).

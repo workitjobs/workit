@@ -9,7 +9,6 @@ import pytest
 from apply import ask_model, doctor, workit
 from apply.adapters import ClaudeError, SetupError, UsageLimitHit, UsageReading, lean
 from apply.ask_model import PROVIDERS, Endpoint, HostedAsk, live_claude, strict
-from apply.claude_cli import ClaudeCLI
 from apply.keychain import InMemoryKeychain
 
 NOW = datetime(2026, 11, 10, 9, 0)
@@ -272,7 +271,7 @@ class FakeWorkIt:
     def __init__(self, *replies):
         self.replies, self.calls = list(replies), []
 
-    def call(self, method, path, body=None, timeout=None):
+    def call(self, method, path, body=None, timeout=None, line=None):
         self.calls.append((method, path, body, timeout))
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
@@ -307,6 +306,9 @@ def test_workit_sends_a_kind_and_its_data_and_counts_its_tokens():
     assert (method, path, body) == ("POST", "/apply-app/ask", {"kind": "writing.check", "version": 1,
                                                                "data": {"drafts": {"q1": "x"}}})
     assert timeout == ask_model.ASK_TIMEOUT and asks.spent() == 125
+    # Fault: the review goes out at version 1, whose answer the model fills with fixes Apply never fills (KAN-774).
+    asks.ask_kind("presubmit.review", {"rows": []})
+    assert fake.calls[1][2]["version"] == 2
     with pytest.raises(SetupError):  # never a prompt
         asks.ask(model="opus", system="s", prompt="p", schema={"type": "object"})
 
@@ -315,11 +317,11 @@ def test_workit_waits_out_its_minute_limit_once_and_pauses_the_run_at_its_cap():
     now = datetime(2026, 11, 14, 10, 0)
     minute = workit.CapReached("429", now.timestamp() + 30)
     asks, _, slept = workit_ask(minute, {"answer": {"a": 1}, "tokens": 1}, now=now)
-    assert asks.ask_kind("brief.team", {}) == {"a": 1} and slept == [30]
+    assert asks.ask_kind("probe.typical", {}) == {"a": 1} and slept == [30]
     midnight = datetime(2026, 11, 15, 0, 0)
     asks, _, slept = workit_ask(workit.CapReached("429", midnight.timestamp()), now=now)
     with pytest.raises(UsageLimitHit) as hit:
-        asks.ask_kind("brief.team", {})
+        asks.ask_kind("probe.typical", {})
     assert hit.value.resets_at == midnight and slept == []
 
 
@@ -328,10 +330,10 @@ def test_workit_at_its_usage_cap_pauses_the_run_until_it_resets():
     midnight = datetime.fromtimestamp(datetime(2026, 11, 15, tzinfo=UTC).timestamp())  # local, as the Clock's
     usage = {"used": 80_000, "cap": 80_000, "resets_at": "2026-11-15T00:00:00Z"}
     asks, fake, _ = workit_ask(usage)
-    assert asks.reading() == UsageReading(limited=True, resets_at=midnight)
+    assert asks.reading() == UsageReading(limited=True, resets_at=midnight, capped=True)  # a rehearsal goes on at it
     assert fake.calls[0][:2] == ("GET", "/apply-app/usage")
-    asks, _, _ = workit_ask({**usage, "used": 79_999})
-    assert asks.reading() == UsageReading()
+    asks, _, _ = workit_ask({**usage, "used": 79_999, "bank_version": 4})
+    assert asks.reading() == UsageReading(bank_version=4)  # the Answer bank's, which the run follows (W11)
     asks, _, _ = workit_ask(workit.Unreachable("api.workitjobs.ai: timed out"))  # the next ask says so
     assert asks.reading() == UsageReading()
     # A Developer checkout's Max limit, past WorkIt's reset, still holds the run.
@@ -340,16 +342,16 @@ def test_workit_at_its_usage_cap_pauses_the_run_until_it_resets():
     assert asks.reading() == UsageReading(weekly=1.0, limited=True, resets_at=later)
     # A Developer checkout with no claude CLI: WorkIt's cap alone, never a rehearsal that fails at setup.
     asks, _, _ = workit_ask(usage, claude=_NoClaude(SetupError("install claude")))
-    assert asks.reading() == UsageReading(limited=True, resets_at=midnight)
+    assert asks.reading() == UsageReading(limited=True, resets_at=midnight, capped=True)
 
 
 def test_workit_busy_or_down_is_asked_again_and_a_misfit_is_not():
     busy = workit.Unreachable("api.workitjobs.ai: 503", 503)
     asks, _, slept = workit_ask(busy, workit.Unreachable("api.workitjobs.ai: timed out"), {"answer": {"a": 1}})
-    assert asks.ask_kind("brief.team", {}) == {"a": 1} and slept == [5, 20]
+    assert asks.ask_kind("probe.typical", {}) == {"a": 1} and slept == [5, 20]
     asks, _, slept = workit_ask(workit.Unreachable("api.workitjobs.ai: 502", 502))
     with pytest.raises(ClaudeError):
-        asks.ask_kind("brief.team", {})
+        asks.ask_kind("probe.typical", {})
     assert slept == []
 
 
@@ -360,12 +362,10 @@ def test_workit_busy_or_down_is_asked_again_and_a_misfit_is_not():
 def test_workit_refusals_are_apply_errors(refusal, raised):
     asks, _, _ = workit_ask(refusal)
     with pytest.raises(raised):
-        asks.ask_kind("brief.team", {})
+        asks.ask_kind("probe.typical", {})
 
 
 def test_ask_model_workit_stands_alone_and_other_adapters_refuse_a_kind():
     assert isinstance(live_claude({"ask_model": "workit"}, claude=_NoClaude()), ask_model.WorkItAsk)
     with pytest.raises(SetupError):
         live_claude({"ask_model": ["workit", "groq"]}, claude=_NoClaude())
-    with pytest.raises(SetupError, match="ask_model: workit"):
-        ClaudeCLI().ask_kind("writing.check", {})

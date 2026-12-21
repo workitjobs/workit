@@ -1,0 +1,28 @@
+/*
+ * First run's glass chip (coin.tsx): it floats (a slow rise and fall with a slight tilt), and pops in with the next
+ * step's mark. 2D transforms only: a 3D turn kept the chip's backdrop blur from drawing. Nothing moves with reduced
+ * motion.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .coin-float {
+    animation: coin-float 5s ease-in-out infinite;
+  }
+  .coin-turn {
+    animation: coin-turn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+}
+@keyframes coin-float {
+  0%,
+  100% {
+    transform: translateY(-6px) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(6px) rotate(3deg);
+  }
+}
+@keyframes coin-turn {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+}

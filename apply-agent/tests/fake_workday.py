@@ -35,6 +35,7 @@ import json
 import os
 import re
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -218,7 +219,7 @@ AUTH_SCRIPT = r"""
       body: JSON.stringify({email: value('email'), password: value('password'), verify: value('verifyPassword'),
                             accepted: box ? box.checked : null, page: location.href}),
     }).then(r => r.json()).then(r => {
-      if (r.next) location.href = r.next;
+      if (r.next) setTimeout(() => { location.href = r.next; }, creating ? window.__fakeMadeDelay : 0);
       else if (r.signIn) document.querySelector('[data-automation-id=signInLink]').click();  // a bare Sign In view
       else if (!(creating && r.error && window.__fakeHidesErrors)) show(r.error || r.notice, r.error ? 'error' : 'verify');
     });
@@ -276,6 +277,12 @@ CONTINUE_SCRIPT = r"""
 })();
 """
 
+# Workday's page for a posting it no longer has (Symbotic's, live 2026-11-25), as its code renders it: no Apply button.
+GONE_PAGE = """
+<div data-automation-id="errorContainer"><span data-automation-id="errorMessage">The page you are looking for doesn't
+exist.</span><button data-automation-id="searchForJobsButton">Search for Jobs</button></div>
+"""
+
 CHOOSER_SCRIPT = r"""
 for (const account of document.querySelectorAll('[data-identifier]')) {
   account.onclick = () => { location.href = account.dataset.next; };
@@ -316,6 +323,8 @@ class FakeWorkdayServer:
     clicks on an auth form's button each page drops without sending it.
     `went_wrong`: how many times the first step shows Workday's "Something
     went wrong" page in place of its fields (Salesforce's, live).
+    `sign_in_refusals`: what Workday says to the first sign-ins, one each,
+    whatever their password (a slow tenant, a lock).
     `crashes_on_save`: how many Save and Continue clicks Workday answers with its
     "Something went wrong" page in place of the step, under its progress bar, saving
     nothing (NVIDIA's My Experience, live, KAN-758).
@@ -342,6 +351,10 @@ class FakeWorkdayServer:
     `exists_quietly`: Create Account for an email that has an account goes
     to the bare Sign In view, with no error (ASML's, live). `hides_errors`:
     Create Account's refusal is in Workday's answer only, never on the page.
+    `made_delay`: seconds the Create Account view still shows once the account
+    is made, before Workday goes to the first step (on a busy machine, live).
+    `create_wait`: seconds Workday takes to answer Create Account, before it
+    looks whether the email has an account: two Workers' sends overlap.
     `plain`: open each page in a plain Worker (Chrome for Testing driven by the worker
     extension, no CDP: tests/plain_fakes.py) in place of Playwright's Chromium; by default
     when $APPLY_TEST_PLAIN is set, so the same tests run on either."""
@@ -354,8 +367,9 @@ class FakeWorkdayServer:
                  ignored_clicks: int = 0, went_wrong: int = 0, review_delay: float = 0,
                  drops_untouched: bool = False, flashes_error: bool = False,
                  dropped_saves: int = 0, box_wiring: float = 0, to_sign_in: bool = False,
-                 lost_picks: int = 0, exists_quietly: bool = False, hides_errors: bool = False,
-                 crashes_on_save: int = 0, plain: bool | None = None, dates_need_calendar: bool = False):
+                 lost_picks: int = 0, exists_quietly: bool = False, hides_errors: bool = False, made_delay: float = 0,
+                 crashes_on_save: int = 0, plain: bool | None = None, dates_need_calendar: bool = False,
+                 gone: bool = False, sign_in_refusals: tuple[str, ...] = (), create_wait: float = 0):
         self.plain = bool(os.environ.get("APPLY_TEST_PLAIN")) if plain is None else plain
         self._responses: dict[str, tuple[int, str, bytes]] = {}
         redirects: dict[str, str] = {}
@@ -385,6 +399,7 @@ class FakeWorkdayServer:
         self._step_name_delay = step_name_delay
         self._ignored_clicks = ignored_clicks
         self._went_wrong = went_wrong
+        self._sign_in_refusals = list(sign_in_refusals)
         self._crashes_on_save = crashes_on_save
         self.step_loads: list[int] = []  # each application step served, by number, as loaded
         self._review_delay = review_delay
@@ -395,7 +410,10 @@ class FakeWorkdayServer:
         self._to_sign_in = to_sign_in
         self._exists_quietly = exists_quietly
         self._hides_errors = hides_errors
+        self._made_delay = made_delay
+        self._create_wait = create_wait
         self._dates_need_calendar = dates_need_calendar
+        self._gone = gone  # each posting is one Workday no longer has: its page says so a second after it loads
         # How many of the first saves hold none of the step's dropdown picks, though the page shows them
         # (ASML's Application Questions, live): the step is refused as missing them.
         self._lost_picks = lost_picks
@@ -432,6 +450,7 @@ class FakeWorkdayServer:
                 f"window.__fakeDroppedSaves = {self._dropped_saves}",
                 f"window.__fakeBoxWiring = {self._box_wiring}",
                 f"window.__fakeHidesErrors = {str(self._hides_errors).lower()}",
+                f"window.__fakeMadeDelay = {int(self._made_delay * 1000)}",
                 # Each date says what it holds and has a Calendar; typed dates are held wrong (NVIDIA's, live, KAN-716).
                 f"window.__fakeHeldLine = {str(self._dates_need_calendar).lower()}",
                 f"window.__fakeTypedDatesWrong = {str(self._dates_need_calendar).lower()}",
@@ -496,6 +515,8 @@ class FakeWorkdayServer:
             return _page(route, f"<script>location.replace({json.dumps(f'{GOOGLE}/v3/signin/accountchooser?continue=' + quote(back))})</script>")
         if url.startswith(GOOGLE):
             return self._google_page(route, parts)
+        if self._gone and request.method == "GET" and "/job/" in parts.path and not parts.path.startswith("/wday/"):
+            return _page(route, _later(GONE_PAGE, 1))
         if request.method == "GET" and url in self._responses:
             status, mime, body = self._responses[url]
             return route.fulfill(status=status, content_type=mime, body=body)
@@ -557,6 +578,7 @@ class FakeWorkdayServer:
             return {"error": "Accept: You must accept the terms."}
         if password != form["verify"]:
             return {"error": "The passwords do not match."}
+        time.sleep(self._create_wait)
         if email in tenant.accounts:
             if self._exists_quietly:
                 return {"signIn": True}  # back to Sign In, and no word of the account it has
@@ -577,6 +599,9 @@ class FakeWorkdayServer:
         email, password = form["email"], form["password"]
         if not (email and password):  # Workday's own form checks this before sending
             return {"error": "Email Address and Password are required."}
+        if self._sign_in_refusals:
+            self.sign_ins.append((host, email, False))
+            return {"error": self._sign_in_refusals.pop(0)}
         account = tenant.accounts.get(email)
         accepted = bool(account) and account["password"] == password
         self.sign_ins.append((host, email, accepted))

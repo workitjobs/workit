@@ -17,7 +17,8 @@
  */
 export const DESKTOP_DOWNLOAD_URL: string | null = null;
 
-/** The public page that offers the app (app/(landing)/download/). */
+/** The page that offers the app: the marketing site's Download
+ *  (app/(landing)/download/, KAN-933). */
 export const DESKTOP_PAGE = "/download";
 
 /** What the app needs (D17, D18 and W8 of the design doc) and its price

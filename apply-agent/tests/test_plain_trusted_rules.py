@@ -1,12 +1,13 @@
-"""The worker extension's debugger sends only what ops/typing.js and ops/cdp.js allow (KAN-716,
-KAN-839). No browser: in CI.
+"""The worker extension's debugger sends only what ops/typing.js, ops/cdp.js and ops/screencast.js allow
+(KAN-716, KAN-839). No browser: in CI.
 
 A plain Worker types text trusted through its own chrome.debugger. That is a key and click path, so
-these rules are checked on the source: three files use the debugger. ops/debug.js holds the one
+these rules are checked on the source: four files use the debugger. ops/debug.js holds the one
 attachment per tab and sends nothing. ops/typing.js sends every input, through its `send`, which
 names only text, Backspace/Delete, a plain left click (for a radio, checkbox or option only) and
 focus emulation. ops/cdp.js runs page code (KAN-839) through its own `send`, whose list names no
-input, no emulation and no domain that a page can notice turned on (Runtime, Debugger, Console)."""
+input, no emulation and no domain that a page can notice turned on (Runtime, Debugger, Console).
+ops/screencast.js films the tile's tab through its own `send`, whose list is the three screencast commands."""
 
 import re
 from pathlib import Path
@@ -17,6 +18,7 @@ EXT = Path(extension.__file__).resolve().parents[3] / "worker-extension"
 TYPING = EXT / "ops" / "typing.js"
 CDP = EXT / "ops" / "cdp.js"
 DEBUG = EXT / "ops" / "debug.js"
+SCREENCAST = EXT / "ops" / "screencast.js"
 
 
 def sources() -> dict[Path, str]:
@@ -28,13 +30,13 @@ def _send_of(text: str, head: str) -> str:
     return send[:send.index("\n}\n")]
 
 
-def test_only_typing_and_cdp_send_debugger_commands_and_each_only_through_its_send():
+def test_only_typing_cdp_and_the_screencast_send_debugger_commands_and_each_only_through_its_send():
     users = [p.relative_to(EXT).as_posix() for p, text in sources().items() if "chrome.debugger" in text]
-    assert users == ["ops/cdp.js", "ops/debug.js", "ops/typing.js"]
+    assert users == ["ops/cdp.js", "ops/debug.js", "ops/screencast.js", "ops/typing.js"]
     attach = DEBUG.read_text()
     assert "sendCommand" not in attach  # the attachment only: it sends nothing
     assert set(re.findall(r"chrome\.debugger\??\.(\w+)", attach)) <= {"attach", "detach", "onDetach", "onEvent"}
-    for path, head in ((TYPING, "export function send("), (CDP, "function send(")):
+    for path, head in ((TYPING, "export function send("), (CDP, "function send("), (SCREENCAST, "function send(")):
         text = path.read_text()
         assert text.count("chrome.debugger.sendCommand") == 1, path.name
         assert "chrome.debugger.sendCommand" in _send_of(text, head), path.name
@@ -52,6 +54,15 @@ def test_cdp_sends_page_code_never_input_and_turns_on_nothing_a_page_can_notice(
         "Target.setAutoAttach"}
     assert not {m for m in allowed if m.startswith(("Input.", "Emulation.", "Debugger.", "Console."))}
     assert "Runtime.enable" not in allowed  # with Runtime on, a page can tell (tests/test_plain_debugger.py)
+    assert "if (!ALLOWED.has(method))" in _send_of(text, "function send(")
+
+
+def test_the_screencast_sends_its_three_commands_and_nothing_else():
+    # Fault: a command added to the tile's list that types, clicks, runs page code or turns a domain on.
+    text = SCREENCAST.read_text(encoding="utf-8")
+    allowed = text[text.index("const ALLOWED = new Set(["):]
+    allowed = set(re.findall(r'"(\w+\.\w+)"', allowed[:allowed.index("]);")]))
+    assert allowed == {"Page.startScreencast", "Page.stopScreencast", "Page.screencastFrameAck"}
     assert "if (!ALLOWED.has(method))" in _send_of(text, "function send(")
 
 

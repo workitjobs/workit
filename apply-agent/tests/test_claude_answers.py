@@ -8,10 +8,12 @@ from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 from conftest import FIXTURES, POLICIES, research_form
+from fake_bank import Server
 from fakes import (
     PLAN_STORIES,
     FakeClaude,
@@ -20,30 +22,35 @@ from fakes import (
     RecordingBoard,
     ScriptedUsage,
 )
+from test_recording import HELD as AI_GUIDE
+from test_recording import Briefing
 
 from apply import (
     answering,
+    asking,
     essays,
     home,
+    presubmit,
     probe,
+    regenerate,
     sameness,
     stock,
     story_map,
     worker,
     writing,
 )
-from apply.adapters import Adapters
-from apply.answer_bank import AnswerBank
+from apply.adapters import Adapters, UsageLimitHit
+from apply.answer_bank import AnswerBank, key
 from apply.cli import main
 from apply.cover_letter import is_cover_letter
 from apply.essays import giveaways
 from apply.feed import SimplifyFeed
 from apply.fillers import FILLERS
-from apply.model import Answers, Posting, Question
+from apply.model import Answers, Posting, Question, one_line
 from apply.notify import RecordingNotifier
 from apply.profile import ApplicantProfile
 from apply.records import InMemoryRecords
-from apply.tracker import AnswerRow, InMemoryTracker, Row
+from apply.tracker import InMemoryTracker, Row
 
 NOW = datetime(2026, 10, 15, 9, 30)
 PROFILE = FIXTURES / "planner-profile.yaml"
@@ -119,15 +126,18 @@ class ResearchForm:
 def run_all(monkeypatch, form: ResearchForm, claude: FakeClaude, companies: list[str], profile: Path = PROFILE,
             site: Browser | None = None, bank: AnswerBank | None = None, records: InMemoryRecords | None = None,
             tracker: InMemoryTracker | None = None, url: str = "",
-            notifier: RecordingNotifier | None = None, board: RecordingBoard | None = None) -> list[Row]:
+            notifier: RecordingNotifier | None = None, board: RecordingBoard | None = None, job_id: str = "") -> list[Row]:
     """One `apply run` over a Feed holding one Match at each of `companies`, all with the form `form`
-    (each at `url`, when given, as the Filler of its job system)."""
+    (each at `url`, when given, as the Filler of its job system; each WorkIt's job `job_id`, when given)."""
     feed = SimplifyFeed(lambda: json.dumps([{
         "id": f"posting-{n}", "company_name": company, "title": "Software Engineer Intern",
         "url": url or f"https://jobs.example.com/example/{n}", "category": "Software", "active": True, "is_visible": True,
         "terms": ["Summer 2027"], "locations": ["Torrance, CA"], "degrees": ["Bachelor's"],
         "date_posted": 1_790_000_000 - n, "date_updated": 1_790_000_000 - n,
     } for n, company in enumerate(companies, 1)]).encode())
+    if job_id:
+        simplify = feed
+        feed = SimpleNamespace(postings=lambda: [replace(p, job_id=job_id) for p in simplify.postings()])
     monkeypatch.setitem(FILLERS, "other", form)
     if url:
         monkeypatch.setitem(FILLERS, Posting("", "", "", url).job_system, form)
@@ -142,9 +152,9 @@ def run_all(monkeypatch, form: ResearchForm, claude: FakeClaude, companies: list
 
 
 def run(monkeypatch, form: ResearchForm, claude: FakeClaude, company: str = "Example Co", site: Browser | None = None,
-        bank: AnswerBank | None = None) -> Row:
+        bank: AnswerBank | None = None, job_id: str = "") -> Row:
     """One `apply run` over a Feed holding one Match at `company` whose form is `form`."""
-    [row] = run_all(monkeypatch, form, claude, [company], site=site, bank=bank)
+    [row] = run_all(monkeypatch, form, claude, [company], site=site, bank=bank, job_id=job_id)
     return row
 
 
@@ -163,6 +173,36 @@ def test_a_required_essay_is_written_by_claude_and_sent_with_the_form(monkeypatc
     assert essay == MICROMOUSE
 
 
+class GoneOnce(ResearchForm):
+    """A form whose Worker goes away during its first fill (WorkerGone), after its essays were written."""
+
+    def __init__(self, company: str):
+        super().__init__(company)
+        self.gone = 1
+
+    def fill(self, page, questions, answers):
+        if self.gone:
+            self.gone -= 1
+            raise ConnectionError("plain Worker 1 closed during fill")
+        return super().fill(page, questions, answers)
+
+
+def test_an_application_that_failed_after_its_essays_takes_them_on_its_next_attempt(monkeypatch):
+    form = GoneOnce("Northwood Space")
+    first = FakeClaude(essays={PROJECT: MICROMOUSE})
+    [failed] = run_all(monkeypatch, form, first, ["Example Co"])
+    assert failed.status == "failed" and any(k["kind"] == "essays.write" for k in first.kinds)
+
+    again = FakeClaude(essays={PROJECT: "written again"})
+    [row] = run_all(monkeypatch, form, again, ["Example Co"])  # tried again: a new Tracker row
+
+    assert row.status == "submitted", row.reason
+    assert not [k for k in again.kinds if k["kind"] in ("essays.plan", "essays.write", "writing.check", "writing.edit")]
+    [essay] = [answer for label, answer in form.submitted[0].items() if label.startswith(PROJECT)]
+    assert essay == MICROMOUSE
+    assert not list((home.HOME / "unsent-essays").glob("*.md"))  # sent: forgotten
+
+
 def test_an_essay_with_a_made_up_number_and_outcome_is_held_with_each_named_and_never_sent(monkeypatch):
     # The truth check (apply.truth, KAN-748): the Story bank never says 47 clubs, nor that any adopted it.
     form = ResearchForm("Northwood Space")
@@ -173,6 +213,30 @@ def test_an_essay_with_a_made_up_number_and_outcome_is_held_with_each_named_and_
     assert row.status == "held"
     assert "states 47, which no source backs" in row.reason
     assert 'claims what no source backs: "adopted" (an outcome)' in row.reason
+    assert form.submitted == []
+
+
+def test_an_essay_naming_workit_is_held_even_from_a_story_bank_line(monkeypatch):
+    # A hard guard (Lisul, 2026-11-26): naming the tools that fill the form says it was automated, at every level.
+    form = ResearchForm("Northwood Space")
+    told = "I built WorkIt, a job platform, and wrote its fill engine."
+
+    row = run(monkeypatch, form, FakeClaude(essays={PROJECT: told}))
+
+    assert row.status == "held"
+    assert "names WorkIt, fill engine, which says the application was automated" in row.reason
+    assert form.submitted == []
+
+
+def test_a_short_draft_naming_the_tools_is_held_too(monkeypatch):
+    # The hard guard covers one-off answers, which an opinion question answered from the closest facts may be.
+    form = AsksAnOptionalFax()
+    claude = FakeClaude(drafts={FAX: "My favorite project is my auto-apply agent."})
+
+    row = run(monkeypatch, form, claude, company="MetOx International")
+
+    assert row.status == "held"
+    assert f"'{FAX}' names auto-apply, which says the application was automated" in row.reason
     assert form.submitted == []
 
 
@@ -240,10 +304,11 @@ def test_essays_and_their_review_name_what_the_company_builds_from_its_company_b
 
     assert row.status == "submitted", row.reason
     assert ["<company>Northwood Space</company>" in p for p in claude.researched] == [True]
-    [call] = [c for c in asks(claude) if c["data"]["questions"]]
     [review] = [k for k in claude.kinds if k["kind"] == "presubmit.review"]
-    for prompt in (call["prompt"], review["prompt"]):
-        assert '<source from="a brief of what the company builds' in prompt and LOOKOUT["fact"] in prompt
+    assert '<source from="a brief of what the company builds' in review["prompt"] and LOOKOUT["fact"] in review["prompt"]
+    # The project essay's plan ties no company fact (its type never does), so its call reads none (essays.picked).
+    [call] = [c for c in asks(claude) if c["data"]["questions"]]
+    assert LOOKOUT["fact"] not in call["prompt"]
 
 
 LOOKOUT_PAGE = Browser({POSTING_PAGE: f"<p>{PORTAL}</p>", LOOKOUT["url"]: "<h1>Introducing Lookout</h1>"})
@@ -328,13 +393,15 @@ def test_the_drafts_only_call_gets_the_postings_description(monkeypatch):
     assert f"<description>\n{PORTAL}\n</description>" in call["prompt"]
 
 
-def test_the_pre_submit_review_gets_the_postings_description_on_a_form_claude_wrote_nothing_for(monkeypatch):
+def test_the_pre_submit_review_of_a_form_with_no_essay_reads_the_postings_role_and_not_its_description(monkeypatch):
+    # Fault: a form with no essay sends the review the posting's whole description, which no short answer needs
+    # (KAN-774). Its company and role still go.
     claude = FakeClaude()
 
     run(monkeypatch, ResearchForm("Anduril"), claude, site=Browser({POSTING_PAGE: f"<p>{PORTAL}</p>"}))
 
     [review] = [k for k in claude.kinds if k["kind"] == "presubmit.review"]
-    assert f"<description>\n{PORTAL}\n</description>" in review["prompt"]
+    assert PORTAL not in review["prompt"] and '"role": "Software Engineer Intern"' in review["prompt"]
 
 
 def test_an_essay_claude_leaves_blank_is_held_and_never_submitted_blank(monkeypatch):
@@ -394,11 +461,23 @@ def test_a_required_cover_letter_is_written_and_attached_as_a_file(monkeypatch):
     assert sent["Cover Letter"].name == "Test_Person_Cover_Letter.pdf"
 
 
-def test_an_optional_cover_letter_is_written_and_attached_too(monkeypatch):
-    form = ResearchForm("MetOx International")
+def test_an_optional_cover_letter_is_written_and_attached_only_under_always(monkeypatch, tmp_path):
+    """KAN-1075: off by default, since one optional letter used most of a day's Usage cap. Fault: the default writes
+    one, or `cover_letter: always` doesn't write it or doesn't attach it."""
     letter = "Superconducting wire is the kind of hard, physical problem my firmware work points at."
+    off = ResearchForm("MetOx International")
 
-    row = run(monkeypatch, form, FakeClaude(essays={"Cover Letter": letter}), company="MetOx International")
+    row = run(monkeypatch, off, FakeClaude(essays={"Cover Letter": letter}), company="MetOx International")
+
+    assert row.status == "submitted", row.reason
+    assert "Cover Letter" not in off.submitted[0]  # the default leaves it blank
+    form, profile = ResearchForm("MetOx International"), tmp_path / PROFILE.name
+    for fixture in (PROFILE, PROFILE.parent / "policies.yaml"):
+        (tmp_path / fixture.name).write_text(fixture.read_text())
+    with (tmp_path / "policies.yaml").open("a", encoding="utf-8") as policies:
+        policies.write("\ncover_letter: always\n")
+
+    [row] = run_all(monkeypatch, form, FakeClaude(essays={"Cover Letter": letter}), ["MetOx International"], profile)
 
     assert row.status == "submitted", row.reason
     [files] = form.files
@@ -582,6 +661,30 @@ class ReformatsPhones(ResearchForm):
         return readback
 
 
+class PicksASearchResult(ResearchForm):
+    """Its first text field is a search box: the result it picks words the answer the form's own way
+    (Greenhouse's "Stony Brook University - SUNY" for "Stony Brook University"), and its Filler says so."""
+
+    def fill(self, page, questions, answers):
+        readback = super().fill(page, questions, answers)
+        self.searched = next(q.name for q in questions if q.kind == "text" and q.name in answers)
+        readback[self.searched] = f"{answers[self.searched]} - SUNY"
+        return readback
+
+    def picked(self, answers, readback):
+        return {self.searched: (readback[self.searched],)}
+
+
+def test_a_search_result_the_filler_picked_in_the_forms_wording_passes_the_pre_submit_check(monkeypatch):
+    form, claude = PicksASearchResult("Northwood Space"), FakeClaude()
+
+    row = run(monkeypatch, form, claude)
+
+    assert row.status == "submitted", row.reason
+    assert len(form.filled) == 1  # not filled again, nor planned again
+    assert "presubmit.replan" not in [k["kind"] for k in claude.kinds]
+
+
 def test_a_readback_mismatch_is_planned_again_by_sonnet_and_filled_once_more(monkeypatch):
     form = ReformatsPhones("Northwood Space")
     claude = FakeClaude(replans={"Phone Number": "(555) 010-0199"})
@@ -671,7 +774,7 @@ def test_a_high_stakes_essay_is_held_with_the_essay_in_the_row_for_lisul_to_edit
 def test_an_essay_claude_cannot_draw_from_the_story_bank_is_held(monkeypatch):
     form = ResearchForm("Northwood Space")
 
-    row = run(monkeypatch, form, FakeClaude(needs_lisul=[PROJECT]))
+    row = run(monkeypatch, form, FakeClaude(needs_applicant=[PROJECT]))
 
     assert row.status == "held"
     assert "needs your input" in row.reason and PROJECT in row.reason
@@ -681,7 +784,7 @@ def test_an_essay_claude_cannot_draw_from_the_story_bank_is_held(monkeypatch):
 def test_an_essay_missing_one_fact_of_his_is_held_with_the_rest_drafted(monkeypatch):
     # Khan Academy: "Have you used Khan Academy before? What excites you ...?" came back empty,
     # though only whether he has used it is his to say.
-    form, claude = ResearchForm("Northwood Space"), FakeClaude(essays={PROJECT: MICROMOUSE}, needs_lisul=[PROJECT])
+    form, claude = ResearchForm("Northwood Space"), FakeClaude(essays={PROJECT: MICROMOUSE}, needs_applicant=[PROJECT])
 
     row = run(monkeypatch, form, claude)
 
@@ -790,9 +893,184 @@ def test_a_one_off_question_is_drafted_by_claude_sent_with_the_form_and_banked(m
     assert sent_answer(form, HOUSING) == "Yes"
     [entry] = bank.entries()
     assert entry.question.startswith(HOUSING)
-    assert (entry.answer, entry.options, entry.source, entry.reviewed) == ("Yes", ("Yes", "No"), "claude", False)
-    assert (entry.company, entry.first_seen) == ("MetOx International", NOW.date())
+    assert (entry.answer, entry.own) == ("Yes", False)  # the model's, until the student reviews it
     assert f"Claude drafted: {entry.question} → Yes" in row.reason
+
+
+@pytest.mark.parametrize("flagged, dropped", [(HOUSING, True), ("Email", False)])
+def test_a_draft_the_pre_submit_review_finds_wrong_leaves_the_answer_bank(monkeypatch, flagged, dropped):
+    # Fault: the review only holds the form, and the student's fix on the page never reaches the bank, so the draft
+    # it found wrong fills the next form that asks its question (KAN-774 took away the fix that dropped it). Or a
+    # problem about another question takes a good draft out.
+    form, bank = ResearchForm("MetOx International"), AnswerBank()
+    label = next(one_line(q.label) for q in form.questions if q.label.startswith(flagged))
+    claude = FakeClaude(drafts={HOUSING: "Yes"}, reviews=[[f"{label}: nothing in his sources says so"]])
+
+    row = run(monkeypatch, form, claude, company="MetOx International", bank=bank)
+
+    assert row.status == "held" and "Pre-submit review" in row.reason
+    assert [e.answer for e in bank.entries()] == ([] if dropped else ["Yes"])
+
+
+NORTHWOOD = Posting("p", "Northwood Space", "Intern", "https://jobs.example.com/example/1")
+FRAMEWORK = "Which testing framework do you like most?"
+REWORDED = "I captained our Micromouse team at MIT, and we won Best Design with a 38 s run on his firmware."
+
+
+def written_for(form: ResearchForm, fill: int = -1) -> str:
+    """What fill `fill` of `form` typed into its project essay's box."""
+    return next(answer for label, answer in form.filled[fill].items() if label.startswith(PROJECT))
+
+
+def flagged_fill(memory: worker.FormMemory, bank: AnswerBank | None = None):
+    """Northwood's form with a one-off question, filled for a test of Fill again: its first fill writes the essay and
+    the draft, and the review flags the draft. Returns the form, the flagged line and the fill."""
+    form = ResearchForm("Northwood Space")
+    form.questions = form.questions + [Question("qd", FRAMEWORK, "text", True)]
+    flagged = f"{FRAMEWORK}: nothing in his sources says so"
+    fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), ApplicantProfile.load(PROFILE), claude,
+                                          rehearse=True, bank=bank or AnswerBank(), memory=memory)
+    fill(FakeClaude(essays={PROJECT: MICROMOUSE}, drafts={FRAMEWORK: "pytest"}, reviews=[[flagged]]))
+    return form, flagged, fill
+
+
+def test_fill_again_types_what_the_ai_wrote_and_asks_no_model_anything():
+    # Fault: Fill again writes the form's essays and drafts again, or reviews it again, a form's essays a second
+    # time against the student's daily Usage cap (KAN-774). Or a draft the review flagged, which left the Answer
+    # bank, is written again, or loses its flag: what the review finds is only flagged, and flagged again.
+    memory = worker.FormMemory()
+    form, flagged, fill = flagged_fill(memory)
+
+    again = FakeClaude(essays={PROJECT: "written again"}, drafts={FRAMEWORK: "unittest"})
+    result = fill(again)
+
+    assert again.kinds == []
+    assert written_for(form) == MICROMOUSE and form.filled[-1][FRAMEWORK] == "pytest"
+    assert result.status == "held" and f"Pre-submit review: {flagged}" in result.reason
+
+
+def test_fill_again_reviews_an_answer_a_model_wrote_for_it():
+    # Fault: Fill again skips the review though a model wrote an answer no review has read: one to a question the
+    # form asks now and did not before, a replan's new wording of an answer the page now takes only so, or
+    # Regenerate's new answer. The memory's last review goes stale with each, on a fill whose review then hit
+    # the Usage cap or never ran too.
+    memory = worker.FormMemory()
+    form, _, fill = flagged_fill(memory)
+    form.questions = form.questions + [Question("qn", "Which robot did you build first?", "text", True)]
+    again = FakeClaude()
+    fill(again)
+
+    reworded, kept = TakesOnly(MICROMOUSE), worker.FormMemory()
+    replanned = lambda claude: worker.apply_to(NORTHWOOD, reworded, Browser(), ApplicantProfile.load(PROFILE),
+                                               claude, rehearse=True, memory=kept)
+    replanned(FakeClaude(essays={PROJECT: MICROMOUSE}))
+    reworded.takes = REWORDED
+    replan = FakeClaude(replans={PROJECT: REWORDED})
+    replanned(replan)
+
+    regenerated, rewritten = worker.FormMemory(), FakeClaude()
+    form, _, fill = flagged_fill(regenerated)
+    regenerated.rewrote(next(q for q in form.questions if q.label == FRAMEWORK), "unittest")
+    fill(rewritten)
+
+    assert "presubmit.review" in [k["kind"] for k in again.kinds]
+    assert written_for(reworded) == REWORDED and "presubmit.review" in [k["kind"] for k in replan.kinds]
+    assert form.filled[-1][FRAMEWORK] == "unittest" and "presubmit.review" in [k["kind"] for k in rewritten.kinds]
+
+
+def test_fill_again_types_what_the_student_typed_and_drops_the_flag_they_fixed():
+    # Fault: Fill again types the AI's draft over what the student typed on the held form, or still flags the
+    # answer they fixed. The student's answer is never sent to a model.
+    memory = worker.FormMemory()
+    form, flagged, fill = flagged_fill(memory)
+    memory.typed(form.questions, {"qd": "Jest"}, {"qd": "pytest"}, {})
+
+    again = FakeClaude()
+    result = fill(again)
+
+    assert form.filled[-1][FRAMEWORK] == "Jest" and again.kinds == []
+    assert flagged not in result.reason
+
+
+def test_only_a_value_the_student_changed_on_the_held_form_is_theirs():
+    # Fault: a value the page shows that no one typed after Apply handed the form over (one a failed fill left on
+    # a step it never read, a blank it left, an untouched multi-select read in other words) is taken as the student's, and every Fill again types it again. Or a
+    # field they cleared is typed back on each Fill again, or an attestation is ticked for them.
+    # Or the AI's answer that Regenerate put there after the hand-over is taken as theirs (KAN-693).
+    # Or a multi-select is kept as the one string the page reads, which no Filler can pick.
+    # Or a page the site reset reads blank everywhere, or a page loaded anew blank where it kept nothing (it
+    # kept the email, say), and each blank is taken as theirs: no fill would fill the form again.
+    memory, ask = worker.FormMemory(), lambda name, label="": Question(name, label or f"Question {name}", "text", True)
+    langs = lambda name: Question(name, f"Languages {name}", "multi_select", False, ("Python", "Go", "Rust"))
+    regenerated = ask("regenerated")
+    asked = [ask("changed"), ask("same"), ask("never_read"), ask("cleared"), ask("left_blank"), ask("step_blank"),
+             ask("on_another_step"), ask("attest", "I certify that my answers are true"), regenerated,
+             langs("picked"), langs("untouched")]
+    memory.rewrote(regenerated, "New AI text")
+    now = {"changed": "Mine", "same": "Apply's", "never_read": "What the site kept", "cleared": "", "left_blank": "",
+           "step_blank": "", "on_another_step": "Mine too", "attest": "Yes", "regenerated": "New AI text",
+           "picked": "Python; Rust", "untouched": "Python; Go"}
+
+    memory.typed(asked, now, {"changed": "Apply's", "same": "Apply's", "cleared": "Apply's", "left_blank": "",
+                              "attest": "", "regenerated": "Old AI text", "picked": "Python; Go"},
+                 {"on_another_step": "Apply's", "step_blank": "Apply's", "untouched": ["Python", "Go"]},
+                 same_document=True)
+
+    assert memory.theirs(asked) == {"changed": "Mine", "cleared": "", "on_another_step": "Mine too", "picked": ["Python", "Rust"]}
+    assert memory.ai(regenerated)
+    handed = {"changed": "Apply's", "same": "Apply's", "cleared": "Apply's"}
+    reset, reloaded = worker.FormMemory(), worker.FormMemory()
+    reset.typed(asked, {q.name: "" for q in asked}, handed, {}, same_document=True)
+    reloaded.typed(asked, {q.name: "" for q in asked} | {"same": "Apply's"}, handed, {})
+    assert reset.theirs(asked) == reloaded.theirs(asked) == {}
+
+
+class TakesOnly(ResearchForm):
+    """Northwood's form, whose project box shows only `takes` and cuts any other answer short (a box with a limit
+    of its own, say)."""
+
+    def __init__(self, takes: str):
+        super().__init__("Northwood Space")
+        self.takes = takes
+
+    def fill(self, page, questions, answers):
+        readback = super().fill(page, questions, answers)
+        for q in questions:
+            if q.label.startswith(PROJECT) and readback.get(q.name) != self.takes:
+                readback[q.name] = readback[q.name][:20]
+        return readback
+
+
+@pytest.mark.parametrize("takes, typed", [(REWORDED, REWORDED), ("", MICROMOUSE)])
+def test_fill_again_types_an_answer_as_the_page_took_it_and_one_it_refused_as_it_was(takes, typed):
+    # Fault: Fill again types an essay as it was first written, though the page took only a replan's wording (a
+    # replan call on each Fill again); or it has a model write again one the page refused, which the read-back
+    # flags for the student to fix on the page instead.
+    form, memory = TakesOnly(takes), worker.FormMemory()
+    fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), ApplicantProfile.load(PROFILE), claude,
+                                          rehearse=True, memory=memory)
+
+    fill(FakeClaude(essays={PROJECT: MICROMOUSE}, replans={PROJECT: REWORDED}))
+    again = FakeClaude(essays={PROJECT: "written again"})
+    fill(again)
+
+    assert written_for(form) == typed
+    assert not [k for k in again.kinds if k["kind"].startswith(("essays.", "writing."))]
+
+
+def test_fill_again_after_a_regenerate_types_the_new_answer():
+    # Fault: Regenerate's new answer never reaches the form's memory, so Fill again types the old one back.
+    form, memory, profile = ResearchForm("Northwood Space"), worker.FormMemory(), ApplicantProfile.load(PROFILE)
+    fill = lambda claude: worker.apply_to(NORTHWOOD, form, Browser(), profile, claude, rehearse=True, memory=memory)
+    held = fill(FakeClaude(essays={PROJECT: MICROMOUSE}))
+    [name] = [q.name for q in form.questions if q.label.startswith(PROJECT)]
+
+    redone = regenerate.regenerate(FakeClaude(essays={PROJECT: REWORDED}), held.regenerable, name,
+                                   "Say it shorter.", profile, AnswerBank(), NOW.date())
+    fill(FakeClaude(essays={PROJECT: "written again"}))
+
+    assert redone.text == REWORDED, redone.why
+    assert written_for(form) == REWORDED
 
 
 FAX = "Fax number"
@@ -831,19 +1109,58 @@ class AsksAboutTheCompany(ResearchForm):
 
 
 def test_a_one_off_question_about_the_company_is_drafted_and_sent_but_never_banked(monkeypatch):
-    form, claude, bank = AsksAboutTheCompany(), FakeClaude(drafts={FAMILIAR: "Somewhat"}), AnswerBank()
+    """WorkIt's rule alone keeps a draft about the company out of the bank (W11): Apply sends it with the form's
+    company, and fills the form with it all the same."""
+    server = Server(keeps_out=(FAMILIAR,))
+    bank = AnswerBank(server)
+    bank.load()
+    form, claude = AsksAboutTheCompany(), FakeClaude(drafts={FAMILIAR: "Somewhat"})
 
     row = run(monkeypatch, form, claude, company="MetOx International", bank=bank)
+    bank.close()
 
     assert row.status == "submitted", row.reason
     assert sent_answer(form, FAMILIAR) == "Somewhat"
+    assert {e["question"]: e.get("company") for [e], _ in server.sent}[FAMILIAR] == "MetOx International"
     [entry] = bank.entries()
     assert entry.question.startswith(HOUSING)  # the generic one only
 
 
+def test_a_draft_names_its_form_by_the_workit_job_when_its_posting_has_one(monkeypatch):
+    """WorkIt's rule then reads the job's company from its own database (W11), not the name Apply holds."""
+    server = Server()
+    bank = AnswerBank(server)
+    bank.load()
+
+    run(monkeypatch, without_cover_letter(ResearchForm("MetOx International")), FakeClaude(drafts={HOUSING: "Yes"}),
+        company="MetOx International", bank=bank, job_id="j1")
+    bank.close()
+
+    [([entry], [])] = server.sent
+    assert entry["question"].startswith(HOUSING) and entry["job_id"] == "j1" and "company" not in entry
+
+
+def test_an_answer_saved_in_the_extension_meanwhile_fills_the_next_application(monkeypatch):
+    """W11's Done when: a choice the student gives in the extension fills the app's next Application, with no
+    sync step and no restart. A Developer checkout off the Model route asks the bank's version itself."""
+    server = Server()
+    bank = AnswerBank(server)
+    bank.load()
+    form = without_cover_letter(ResearchForm("MetOx International"))
+    [housing] = [q.label for q in form.questions if q.label.startswith(HOUSING)]
+    server.answers[key(housing)] = {"question": housing, "answer": "No", "own": True}
+    server.version += 1  # the extension saved it after the app read the bank
+
+    row = run(monkeypatch, form, FakeClaude(drafts={HOUSING: "Yes"}), company="MetOx International", bank=bank)
+    bank.close()
+
+    assert row.status == "submitted", row.reason
+    assert sent_answer(form, HOUSING) == "No" and server.sent == []  # the student's, never drafted
+
+
 def test_a_claude_answer_banked_for_a_company_question_is_not_reused_but_drafted_again(monkeypatch):
     bank = AnswerBank()
-    bank.add(AsksAboutTheCompany().questions[-1], "Very", "Another Co", NOW.date())  # banked before they were kept out
+    bank.add(AsksAboutTheCompany().questions[-1], "Very", "Another Co")  # banked before they were kept out
     form, claude = AsksAboutTheCompany(), FakeClaude(drafts={FAMILIAR: "Somewhat"})
 
     run(monkeypatch, form, claude, company="MetOx International", bank=bank)
@@ -855,7 +1172,7 @@ def test_a_claude_answer_banked_for_a_company_question_is_not_reused_but_drafted
 
 def test_lisuls_own_answer_to_a_company_question_is_still_used(monkeypatch):
     bank = AnswerBank()
-    bank.answer(FAMILIAR, "Very", NOW.date())
+    bank.answer(FAMILIAR, "Very")
     form, claude = AsksAboutTheCompany(), FakeClaude()
 
     run(monkeypatch, form, claude, company="MetOx International", bank=bank)
@@ -866,6 +1183,8 @@ def test_lisuls_own_answer_to_a_company_question_is_still_used(monkeypatch):
 
 
 def test_a_form_with_only_one_off_questions_costs_one_small_call_from_the_profile(monkeypatch):
+    # Fault: one-off questions alone also read the Story bank, Stock answers and Company material: 13,064 tokens
+    # for one answer only the student could give, on the measured form (KAN-774).
     claude = FakeClaude()
 
     run(monkeypatch, without_cover_letter(ResearchForm("MetOx International")), claude)
@@ -873,7 +1192,7 @@ def test_a_form_with_only_one_off_questions_costs_one_small_call_from_the_profil
     [call] = asks(claude)
     assert not call["data"]["questions"] and call["data"]["short_questions"]
     assert "<profile>" in call["prompt"] and "authorized_to_work_us" in call["prompt"]
-    assert "<story_bank>" in call["prompt"]
+    assert "<story_bank>" not in call["prompt"] and "<stock_answers>" not in call["prompt"]
     assert "one-pager.pdf" not in call["prompt"]  # no file path ever leaves Apply
     assert "<short_questions>" in call["prompt"] and "<questions>" not in call["prompt"]
 
@@ -901,69 +1220,18 @@ def test_an_answer_in_the_bank_is_sent_again_with_no_claude_call(monkeypatch):
     assert "Claude drafted" not in rows[0].reason
 
 
-def test_a_drafted_answer_is_banked_with_the_facts_it_drew_on(monkeypatch):
-    story = "- Applying for Summer 2027 software engineering and AI/ML internships."  # a Story bank line
-    claude = FakeClaude(drafts={HOUSING: "Yes"}, facts={HOUSING: [
-        "identity.summer_2027_location", story, "files.resume_pdf", "identity.no_such_fact", "A line no source has",
-    ]})
-    bank = AnswerBank()
-
-    run(monkeypatch, ResearchForm("MetOx International"), claude, company="MetOx International", bank=bank)
-
-    [entry] = bank.entries()
-    assert entry.facts == ("identity.summer_2027_location", story)  # what Claude named that a source holds
-
-
-def test_each_application_an_answer_in_the_bank_answers_counts_one_use(monkeypatch):
+def test_lisuls_edit_in_the_bank_is_what_is_sent(monkeypatch):
     form, bank = ResearchForm("MetOx International"), AnswerBank()
     run(monkeypatch, form, FakeClaude(drafts={HOUSING: "Yes"}), company="MetOx International", bank=bank)
-    [drafted] = bank.entries()
-    assert drafted.uses == 0  # drafting it is not a use again
+    bank.answer(bank.entries()[0].question, "No")
 
-    run_all(monkeypatch, form, FakeClaude(), ["Another Co", "Third Co"], bank=bank)
-
-    [entry] = bank.entries()
-    assert (entry.uses, entry.last_used) == (2, NOW.date())
-
-
-def test_the_run_notification_lists_the_unreviewed_drafts_used_again(monkeypatch, capsys):
-    form, bank, notifier = ResearchForm("MetOx International"), AnswerBank(), RecordingNotifier()
-    run(monkeypatch, form, FakeClaude(drafts={HOUSING: "Yes"}), company="MetOx International", bank=bank)
-    [entry] = bank.entries()
-    bank.use([entry.question], NOW.date())
-
-    run_all(monkeypatch, form, FakeClaude(), ["Another Co"], bank=bank, notifier=notifier)
-
-    [(_, message)] = notifier.sent
-    assert message.endswith(f"1 unreviewed draft used again: {entry.question} → Yes (2 uses)")
-    assert f"Unreviewed drafts used again (review them in the Answers tab): {entry.question} → Yes (2 uses)" \
-        in capsys.readouterr().out
-
-
-def test_a_reviewed_answer_used_again_is_not_listed(monkeypatch):
-    form, bank, notifier = ResearchForm("MetOx International"), AnswerBank(), RecordingNotifier()
-    run(monkeypatch, form, FakeClaude(drafts={HOUSING: "Yes"}), company="MetOx International", bank=bank)
-    bank.review(bank.entries()[0].question)
-
-    run_all(monkeypatch, form, FakeClaude(), ["Another Co"], bank=bank, notifier=notifier)
-
-    [(_, message)] = notifier.sent
-    assert "used again" not in message
-    assert bank.entries()[0].uses == 1
-
-
-def test_lisuls_edit_in_the_bank_is_what_is_sent(monkeypatch, tmp_path):
-    form, path = ResearchForm("MetOx International"), tmp_path / "answer-bank.yaml"
-    run(monkeypatch, form, FakeClaude(drafts={HOUSING: "Yes"}), company="MetOx International", bank=AnswerBank(path))
-    path.write_text(path.read_text().replace("answer: 'Yes'", "answer: 'No'").replace("source: claude", "source: lisul"))
-
-    run(monkeypatch, form, FakeClaude(), company="Another Co", bank=AnswerBank(path))
+    run(monkeypatch, form, FakeClaude(), company="Another Co", bank=bank)
 
     assert [s[label] for s in form.submitted for label in s if label.startswith(HOUSING)] == ["Yes", "No"]
 
 
 @pytest.mark.parametrize("claude", [
-    FakeClaude(needs_lisul=[HOUSING]),
+    FakeClaude(needs_applicant=[HOUSING]),
     FakeClaude(drafts={HOUSING: "Maybe"}),  # not one of the options
 ], ids=["needs Lisul", "no such option"])
 def test_a_one_off_question_claude_cannot_answer_is_a_missing_fact(monkeypatch, claude):
@@ -992,6 +1260,119 @@ def test_a_drafted_answer_naming_an_employer_or_an_outcome_no_source_holds_is_a_
         assert (row.status, row.missing_fact[:len(RELATIONSHIPS)]) == ("missing fact", RELATIONSHIPS), made_up
 
 
+RAMP_QUIZ = "Take this builder's quiz: https://awu-ramp.github.io/ramp-builder-quiz/"  # Ramp's Ashby form, 2026-11-26
+
+
+def test_a_quiz_to_take_at_a_link_is_a_missing_fact_with_its_link_never_a_profile_link(monkeypatch):
+    # The "github" in its link got it the GitHub profile (the engine's rule, then asking.known): only its result answers it.
+    form = ResearchForm("GCM Grosvenor")
+    form.questions = [replace(q, label=RAMP_QUIZ) if q.label.startswith(RELATIONSHIPS) else q for q in form.questions]
+    claude = FakeClaude(drafts={RAMP_QUIZ: "https://github.com/test-person"})
+
+    row = run(monkeypatch, form, claude)
+
+    assert (row.status, row.missing_fact) == ("missing fact", RAMP_QUIZ)
+    assert "Take it yourself at https://awu-ramp.github.io/ramp-builder-quiz/, then paste its result" in row.reason
+    assert "builder's quiz" not in json.dumps(claude.asked)  # never drafted
+    assert form.submitted == []
+    assert asking.known(RAMP_QUIZ, ApplicantProfile.load(PROFILE, POLICIES)) == ()
+
+
+OPENSESAME_LINK = ("Please include a shareable YouTube link to your Creative Project submission (required). Your project "
+                   "should answer the Creative Project questions listed in the job description.")  # OpenSesame's, 2026-11-26
+
+
+@pytest.mark.parametrize("planned", ["essay", "draft"])
+def test_a_link_to_a_video_to_make_is_a_missing_fact_never_written_text(monkeypatch, planned):
+    # The essay writer typed a prose essay about a project into OpenSesame's YouTube link box.
+    form = ResearchForm("GCM Grosvenor")
+    kind = "textarea" if planned == "essay" else "text"
+    form.questions = [replace(q, label=OPENSESAME_LINK, kind=kind) if q.label.startswith(RELATIONSHIPS) else q
+                      for q in form.questions]
+    claude = FakeClaude(essays={OPENSESAME_LINK: "I built a tool that fills forms."},
+                        drafts={OPENSESAME_LINK: "https://github.com/test-person"})
+
+    row = run(monkeypatch, form, claude)
+
+    assert (row.status, row.missing_fact) == ("missing fact", OPENSESAME_LINK)
+    assert "Record the video yourself, then paste its YouTube link" in row.reason
+    assert "Creative Project submission" not in json.dumps(claude.asked)  # never planned, drafted or written
+    assert form.submitted == []
+
+
+def test_a_video_link_ask_carries_a_recording_brief_of_the_postings_prompts(monkeypatch):
+    # OpenSesame's video answers the Creative Project prompts in its posting: the ask and the Record list them.
+    form = ResearchForm("GCM Grosvenor")
+    form.questions = [replace(q, label=OPENSESAME_LINK, kind="textarea") if q.label.startswith(RELATIONSHIPS) else q
+                      for q in form.questions]
+    text = (FIXTURES / "opensesame-description.txt").read_text()
+    site = Browser({POSTING_PAGE: "".join(f"<p>{line}</p>" for line in text.splitlines() if line.strip())})
+    board, claude = RecordingBoard(), Briefing({"p1": [{"say": "Check an agent's code", "quote": AI_GUIDE}]})
+
+    [row] = run_all(monkeypatch, form, claude, ["GCM Grosvenor"], site=site, board=board)
+
+    assert (row.status, row.missing_fact) == ("missing fact", OPENSESAME_LINK)
+    assert "Recording brief" not in row.reason  # the Tracker's reason keeps the ask's first line only
+    [shown] = [c["where"][OPENSESAME_LINK] for c in board.captions.values() if OPENSESAME_LINK in (c.get("where") or {})]
+    first, *brief = shown.splitlines()
+    assert first.startswith("Record the video yourself, then paste its YouTube link")
+    assert brief[0].startswith("Recording brief: cover each prompt")
+    assert "  - Check an agent's code" in brief and "- Show us something you've built with AI." in "\n".join(brief)
+
+
+def test_a_video_link_is_known_only_from_a_link_to_one_video_that_names_it():
+    profile = ApplicantProfile.load(PROFILE, POLICIES)
+    bank = home.STORY_BANK.read_text() if home.STORY_BANK.is_file() else ""
+
+    assert asking.known(OPENSESAME_LINK, profile) == ()  # a GitHub profile or a repo is no video
+    home.STORY_BANK.write_text(bank + "\n- Robot arm demo video: https://youtu.be/abc123\n"
+                               "- Creative Project video: https://www.youtube.com/watch?v=xyz789\n")
+    assert asking.known(OPENSESAME_LINK, profile) == ("Creative Project video: https://www.youtube.com/watch?v=xyz789",)
+
+
+@pytest.mark.parametrize(("label", "kind"), [
+    (OPENSESAME_LINK, "video"), ("Loom link to a 2-minute intro", "video"), ("Link to your take-home submission", "submission"),
+    ("Portfolio URL", "portfolio"), ("Link to a demo of your project", "demo"),
+    ("Portfolio, Video, or Website Link", "portfolio"),  # any of them: a portfolio link fits
+    ("LinkedIn Profile", ""), ("GitHub URL", ""), ("Tell us about a video game you love.", ""),
+    ("Share a link to a short video introducing yourself to Bloomberg", "video"),
+    # A link word that is for something else: the question is an essay.
+    ("Tell us about a project in your portfolio (links welcome).", ""),
+    ("Describe a video game you've built; include a link to the repo.", ""), ("Why YouTube? Share any links.", ""),
+])
+def test_what_a_link_question_asks_the_applicant_to_make(label, kind):
+    assert asking.to_make(Question("q", label, "text")) == kind
+    assert asking.to_make(Question("q", label, "file")) == ""  # an upload is no link
+
+
+def test_only_a_link_to_one_video_fits_a_video_link_field():
+    video = Question("q", OPENSESAME_LINK, "textarea")
+
+    assert asking.fits_made(video, "https://youtu.be/abc123")
+    assert not asking.fits_made(video, "https://github.com/test-person")
+    assert not asking.fits_made(video, "https://www.youtube.com/@testperson")  # a channel
+    assert not asking.fits_made(video, "I built a tool that fills forms.")
+    assert asking.fits_made(Question("p", "Portfolio URL", "text"), "https://test-person.dev")
+    # Only Lisul has a submission: the engine's GitHub rule gave its profile link to OpenSesame's.
+    assert not asking.fits_made(Question("s", "Link to your take-home submission", "text"), "https://github.com/test-person")
+
+
+def test_a_video_asks_context_line_names_its_host_only_as_a_word():
+    assert asking.made(Question("q", "Share a link to a short video introducing yourself to Bloomberg", "text")) \
+        == "Record the video yourself, then paste its video link"
+    assert asking.made(Question("q", OPENSESAME_LINK, "textarea")).endswith("paste its YouTube link")
+
+
+def test_prose_an_earlier_run_banked_for_a_video_link_never_answers_it():
+    profile, bank = ApplicantProfile.load(PROFILE, POLICIES), AnswerBank()
+    bank.add(Question("q", OPENSESAME_LINK, "textarea"), "I built a tool that fills forms.", "OpenSesame")
+    assert asking.known(OPENSESAME_LINK, profile, bank) == ()
+
+    bank = AnswerBank()
+    bank.add(Question("q", OPENSESAME_LINK, "textarea"), "https://youtu.be/abc123", "OpenSesame")
+    assert asking.known(OPENSESAME_LINK, profile, bank) == ("https://youtu.be/abc123",)
+
+
 def test_a_plain_short_drafted_answer_passes_the_truth_check(monkeypatch):
     form = ResearchForm("GCM Grosvenor")
 
@@ -1002,37 +1383,64 @@ def test_a_plain_short_drafted_answer_passes_the_truth_check(monkeypatch):
 
 
 DECISION = "What made you pick YOLOv8-OBB over a plain detector for the depot tracker?"
-PICKED = "Buses park at angles in the depot, so rotated boxes kept two side-by-side buses apart."
+PICKED = "Buses park at angles in the depot, so rotated boxes kept all 14 side-by-side buses apart."
 
 
-def proud_plan(decision: list[str], ask: str = "") -> dict:
-    """A best-project plan for PROJECT, its decision slot backed by `decision` (or asking `ask`)."""
+def proud_plan(decision: list[str], ask: str = "", others: bool = True) -> dict:
+    """A best-project plan for PROJECT, its decision slot backed by `decision` (or asking `ask`), and its other
+    required slots backed by Story bank lines (or, without `others`, by none): the depot tracker's, and the
+    Micromouse result MICROMOUSE tells, since an essay reads only what its plan picked (essays.picked)."""
     bank = home.STORY_BANK.read_text()
     line = next(line for line in bank.splitlines() if "YOLOv8-OBB detector" in line)[2:80]
-    slots = [{"slot": s.name, "quotes": [line], "ask": ""} for s in answering.load()["best-project"].slots
+    result = next(line for line in bank.splitlines() if "Placed 2nd of 15+" in line)[2:]
+    slots = [{"slot": s.name, "quotes": [line, result] if others else [], "ask": ""}
+             for s in answering.load()["best-project"].slots
              if s.required is True and s.name != "decision"]
     return {PROJECT: {"type": "best-project", "slots": [*slots, {"slot": "decision", "quotes": decision, "ask": ask}]}}
 
 
-def test_an_essays_question_for_lisul_is_a_missing_fact_and_his_answer_joins_the_story_bank(monkeypatch):
+def test_an_essays_question_for_lisul_is_a_missing_fact_and_his_answer_writes_that_essay_unsaved(monkeypatch,
+                                                                                                   tmp_path):
+    """Fault: the essay was written without his answer, or the answer was saved (to his profile, or a Story bank line
+    every essay's prompt would carry), or the truth check missed it and held the essay that states its number."""
     form, tracker = ResearchForm("Northwood Space"), InMemoryTracker()
-    waiting = proud_plan([], DECISION)
+    waiting = proud_plan([], DECISION, others=False)  # no line backs any of it: nothing to write it from
     first = FakeClaude(essays={PROJECT: MICROMOUSE}, plans=[waiting, waiting])
+    project = f"{answering.load()['best-project'].slots[0].holds}?"  # its first slot's question, asked first
 
-    [row] = run_all(monkeypatch, form, first, ["Example Co"], tracker=tracker)
+    profile = tmp_path / PROFILE.name  # his answer is saved into it: never into the fixture
+    for fixture in (PROFILE, PROFILE.parent / "policies.yaml"):
+        (tmp_path / fixture.name).write_text(fixture.read_text())
+    [row] = run_all(monkeypatch, form, first, ["Example Co"], profile, tracker=tracker)
 
-    assert (row.status, row.missing_fact) == ("missing fact", f"Essay fact: {DECISION}")
+    assert (row.status, row.missing_fact) == ("missing fact", f"Essay fact: {project}")
     assert form.submitted == []
     assert not any(PROJECT in json.dumps(c["data"]["questions"]) for c in asks(first))  # not written
     tracker.answer(row.application_id, PICKED)
-    second = FakeClaude(essays={PROJECT: MICROMOUSE}, plans=[proud_plan([PICKED])])
+    quoted = f"{MICROMOUSE} At the depot I kept all 14 parked buses apart with rotated boxes."
+    second = FakeClaude(essays={PROJECT: quoted}, plans=[proud_plan([PICKED])])
 
-    [row] = run_all(monkeypatch, form, second, ["Example Co"], tracker=tracker)
+    [row] = run_all(monkeypatch, form, second, ["Example Co"], profile, tracker=tracker)
 
-    assert f"- {DECISION} {PICKED} (asked for Example Co, 2026-10-15)" in home.STORY_BANK.read_text()
-    assert PICKED in plans(second)[0]["prompt"]  # the plan quotes it from the Story bank
+    assert ApplicantProfile.load(profile).answered(DECISION) is None and PICKED not in home.STORY_BANK.read_text()
+    assert PICKED in plans(second)[0]["prompt"]  # the plan quotes it from this form's answers
+    assert row.status == "submitted", row.reason
+    assert [a for label, a in form.submitted[0].items() if label.startswith(PROJECT)] == [quoted]
+
+
+def test_an_essay_the_story_bank_tells_in_part_is_written_from_it_never_held(monkeypatch):
+    # Veeva (2026-11-27): "jobs or projects you had as a younger person" waited on FIRST swerve facts the bank
+    # roughly covers. A story some line backs is written from the closest facts, never asked for the rest.
+    form = ResearchForm("Northwood Space")
+    partial = proud_plan([], DECISION)  # every slot but the decision backed
+    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, plans=[partial, partial])
+
+    [row] = run_all(monkeypatch, form, claude, ["Example Co"])
+
     assert row.status == "submitted", row.reason
     assert [a for label, a in form.submitted[0].items() if label.startswith(PROJECT)] == [MICROMOUSE]
+    [sent] = [q for c in asks(claude) for q in c["data"]["questions"].values() if q["label"].startswith(PROJECT)]
+    assert sent["closest_facts"] is True  # told to give the nearest facts in place of the missing ones
 
 
 def test_a_rehearsal_lists_an_essays_question_for_lisul_and_holds_the_essay_with_it():
@@ -1040,6 +1448,7 @@ def test_a_rehearsal_lists_an_essays_question_for_lisul_and_holds_the_essay_with
     planned.questions, planned._rehearse, planned._approved = [], True, None
     planned.missing, planned._on_missing = (), lambda *heard: None
     planned.found, planned.written, planned.profile, planned._bank = {}, [], ApplicantProfile.load(PROFILE, POLICIES), None
+    planned.posting = Posting("p", "Figma", "Software Engineer Intern", "https://jobs.example.com/figma/1")
     assert planned._missing([], [f"Essay fact: {DECISION}"]) is None
     assert planned.missing == (f"Essay fact: {DECISION}",)
     essay = essays.Essay(Question("p", PROJECT, "textarea", True), "",
@@ -1047,35 +1456,69 @@ def test_a_rehearsal_lists_an_essays_question_for_lisul_and_holds_the_essay_with
     assert planned._holds(essay, False) == [f"'{PROJECT}' is written once you answer: {DECISION}"]
 
 
-def test_an_essays_question_answered_in_a_rehearsals_window_joins_the_story_bank_not_the_profile():
+def test_an_essays_question_answered_in_a_rehearsals_window_is_kept_for_that_form_alone():
+    """Fault: the answer was saved (to the profile, or the Story bank), or kept for another form."""
     from apply import cli
 
     class Tab:
         def save_answered(self, question, text):
-            raise AssertionError("not a profile fact")
+            raise AssertionError("never saved")
 
-    said = cli._answering(lambda: None, Tab())({"company": "Figma"}, f"Essay fact: {DECISION}", PICKED)
+    item = {"company": "Figma", "posting_url": "https://jobs.example.com/figma/1"}
+    said = cli._answering(lambda: None, Tab())(item, f"Essay fact: {DECISION}", f"  {PICKED}\n")
 
-    assert said == "Saved to your Story bank: the essay is written with it next time."
-    assert f"- {DECISION} {PICKED} (asked for Figma, " in home.STORY_BANK.read_text()
-
-
-def test_an_answer_saved_twice_joins_the_story_bank_once():
-    for _ in range(2):
-        essays.remember_fact(f"Essay fact: {DECISION}", f"  {PICKED}\n", "Figma", NOW.date())
-    bank = home.STORY_BANK.read_text()
-    assert bank.count(PICKED) == 1 and bank.count(essays.ANSWERED) == 1
-    assert bank.endswith(f"{essays.ANSWERED}\nThe applicant's own answers to what an essay asked during a fill, word for word.\n"
-                         f"- {DECISION} {PICKED} (asked for Figma, 2026-10-15)\n")
+    assert said == "Kept for this application only: the essay is written with it next time."
+    assert essays.TOLD == {"https://jobs.example.com/figma/1": {DECISION: PICKED}}
+    assert PICKED not in home.STORY_BANK.read_text()
 
 
-def test_the_pre_submit_review_checks_drafted_answers_against_the_profile(monkeypatch):
+def test_the_pre_submit_review_checks_drafted_answers_against_the_profile_alone(monkeypatch):
+    # Fault: a one-off draft on a form with no essay makes the review read the Story bank and Stock answers, which
+    # the draft never read (KAN-774: 5,100 tokens on the measured form).
     claude = FakeClaude(drafts={HOUSING: "Yes"})
 
     run(monkeypatch, ResearchForm("MetOx International"), claude)
 
     [review] = [k for k in claude.kinds if k["kind"] == "presubmit.review"]
     assert "<profile>" in review["prompt"] and "authorized_to_work_us" in review["prompt"]
+    assert "<story_bank>" not in review["prompt"] and "<stock_answers>" not in review["prompt"]
+
+
+def test_an_earlier_forms_model_draft_in_the_answer_bank_is_reviewed_with_the_story_bank(monkeypatch):
+    # Fault: a form with no essay reviews the Answer bank's model draft against the profile alone. That draft may
+    # quote the Story bank, and the false flag takes a true answer out of the bank (drop_flagged; KAN-774 review).
+    form = without_cover_letter(ResearchForm("MetOx International"))
+    bank = AnswerBank()
+    bank.add(next(q for q in form.questions if q.label.startswith(HOUSING)), "Yes", "Another Co")
+    claude = FakeClaude()
+
+    run(monkeypatch, form, claude, company="MetOx International", bank=bank)
+
+    [review] = [k for k in claude.kinds if k["kind"] == "presubmit.review"]
+    assert "<story_bank>" in review["prompt"] and "<company>" not in review["prompt"]
+
+
+def test_a_contact_detail_copied_from_the_profile_goes_to_no_review_and_a_form_of_only_those_costs_no_call():
+    # Fault: the review reads a typed field the profile's contact details, links or a job's description (Workday's
+    # Role Description) filled as they are, which only the read-back check needs (KAN-774); or it is asked about a
+    # form with nothing else on it. A pick stays.
+    duties = "Built live-feed adapters in C#.\nRan the depot tracker demo."
+    profile = ApplicantProfile({"identity": {"email": "Test.Person@Example.com", "phone": "555 0100"},
+                                "links": {"github_url": "https://github.com/test"},
+                                "experience_facts": {"employment_history": [{"employer": "Acme", "description": duties}]}},
+                               home.HOME, {})
+    email, github = Question("e", "Email", "text", True), Question("g", "GitHub", "text")
+    role = Question("r", "Work Experience 1: Role Description", "textarea")
+    sponsor = Question("s", "Will you need sponsorship?", "select", True, ("Yes", "No"))
+    readback = {"e": "test.person@example.com", "g": "https://github.com/test", "s": "No",
+                "r": "Built live-feed adapters in C#. Ran the depot tracker demo."}
+    claude = FakeClaude()
+
+    presubmit.review(claude, FIGMA, [email, github, role, sponsor], readback, copies=presubmit.copied(profile))
+    presubmit.review(claude, FIGMA, [email, github, role], readback, copies=presubmit.copied(profile))
+
+    [review] = claude.kinds
+    assert [row["question"] for row in review["data"]["rows"]] == ["Will you need sponsorship?"]
 
 
 def test_the_pre_submit_review_gets_the_profile_on_a_form_with_no_drafted_answer(monkeypatch):
@@ -1109,32 +1552,6 @@ def test_the_record_lists_what_claude_drafted(monkeypatch):
     assert f"- {HOUSING}" in readme and "→ Yes" in readme
 
 
-def test_each_drafted_answer_is_listed_in_the_answers_tab_where_lisuls_edit_wins_next_run(monkeypatch, tmp_path):
-    form, tracker, path = ResearchForm("MetOx International"), InMemoryTracker(), tmp_path / "answer-bank.yaml"
-    run_all(monkeypatch, form, FakeClaude(drafts={HOUSING: "Yes"}), ["MetOx International"], bank=AnswerBank(path),
-            tracker=tracker)
-    [listed] = tracker.answers()
-    assert listed == AnswerRow(listed.question, "Yes", False, "Yes", ("Yes", "No"), "MetOx International", NOW.date())
-    assert listed.question.startswith(HOUSING)
-
-    tracker.edit_answer_as_lisul(listed.question, answer="No")
-    run_all(monkeypatch, form, FakeClaude(), ["MetOx International", "Another Co"], bank=AnswerBank(path), tracker=tracker)
-
-    assert [s[label] for s in form.submitted for label in s if label.startswith(HOUSING)] == ["Yes", "No"]
-    entry = AnswerBank(path).get(listed.question)
-    assert (entry.answer, entry.source, entry.reviewed) == ("No", "lisul", True)
-    assert len(tracker.answers()) == 1
-
-
-def test_an_answer_banked_outside_a_run_is_listed_in_the_answers_tab_at_the_next(monkeypatch):
-    bank, tracker = AnswerBank(), InMemoryTracker()
-    bank.add(Question("x", "Drafted in a rehearsal?", "select", True, ("Yes", "No")), "Yes", "Zipline", NOW.date())
-
-    run_all(monkeypatch, ResearchForm("Northwood Space"), FakeClaude(), ["Example Co"], bank=bank, tracker=tracker)
-
-    assert tracker.answers() == [AnswerRow("Drafted in a rehearsal?", "Yes", False, "Yes", ("Yes", "No"), "Zipline", NOW.date())]
-
-
 def with_policies(tmp_path, policies: str) -> Path:
     """The test profile, with a policies.yaml beside it."""
     profile = tmp_path / "profile.yaml"
@@ -1143,48 +1560,33 @@ def with_policies(tmp_path, policies: str) -> Path:
     return profile
 
 
-def banked_housing(reviewed: bool = False, uses: int = 0) -> AnswerBank:
+def banked_housing(reviewed: bool = False) -> AnswerBank:
     bank = AnswerBank()
     housing = next(q for q in ResearchForm("MetOx International").questions if q.label.startswith(HOUSING))
-    bank.add(housing, "Yes", "MetOx International", NOW.date())
-    for _ in range(uses):
-        bank.use([housing.label], NOW.date())
+    bank.add(housing, "Yes", "MetOx International")
     if reviewed:
         bank.review(housing.label)
     return bank
 
 
-def test_an_unreviewed_draft_used_max_unreviewed_uses_times_holds_the_application(monkeypatch, tmp_path):
-    profile = with_policies(tmp_path, "max_unreviewed_uses: 2\n")
+def test_with_unreviewed_answers_hold_an_application_that_takes_one_waits_for_review(monkeypatch, tmp_path):
+    profile = with_policies(tmp_path, "unreviewed_answers: hold\n")
     form, bank = ResearchForm("MetOx International"), banked_housing()
 
-    rows = run_all(monkeypatch, form, FakeClaude(), ["First Co", "Second Co", "Third Co"], profile, bank=bank)
+    [row] = run_all(monkeypatch, form, FakeClaude(), ["First Co"], profile, bank=bank)
 
-    # Workers fill at once, so which Application uses the draft first varies.
-    assert sorted(row.status for row in rows) == ["held", "held", "submitted"]
     [entry] = bank.entries()
-    reasons = " | ".join(row.reason for row in rows if row.status == "held")
-    assert f"'{entry.question}': unreviewed answer used 2 times: review it in the Answers tab" in reasons
-    assert "unreviewed answer used 3 times" in reasons
+    assert row.status == "held"
+    assert f"'{entry.question}': an answer that waits for your review: review it in the Answers tab" in row.reason
 
 
-def test_with_max_unreviewed_uses_off_a_draft_used_again_and_again_holds_nothing(monkeypatch, tmp_path):
-    profile = with_policies(tmp_path, "")
-    form, bank = ResearchForm("MetOx International"), banked_housing(uses=10)
+def test_by_default_an_unreviewed_answer_fills_at_once_and_a_reviewed_one_never_holds(monkeypatch, tmp_path):
+    form = ResearchForm("MetOx International")
+    used = run_all(monkeypatch, form, FakeClaude(), ["First Co"], with_policies(tmp_path, ""), bank=banked_housing())
+    reviewed = run_all(monkeypatch, form, FakeClaude(), ["Second Co"],
+                       with_policies(tmp_path, "unreviewed_answers: hold\n"), bank=banked_housing(reviewed=True))
 
-    rows = run_all(monkeypatch, form, FakeClaude(), ["First Co"], profile, bank=bank)
-
-    assert [row.status for row in rows] == ["submitted"], rows[0].reason
-    assert bank.entries()[0].uses == 11
-
-
-def test_a_reviewed_answer_is_never_held_for_its_uses(monkeypatch, tmp_path):
-    profile = with_policies(tmp_path, "max_unreviewed_uses: 1\n")
-    form, bank = ResearchForm("MetOx International"), banked_housing(reviewed=True, uses=5)
-
-    rows = run_all(monkeypatch, form, FakeClaude(), ["First Co"], profile, bank=bank)
-
-    assert [row.status for row in rows] == ["submitted"], rows[0].reason
+    assert [row.status for row in used + reviewed] == ["submitted", "submitted"], [r.reason for r in used + reviewed]
 
 
 def test_a_cover_letter_is_written_to_the_template_slot_by_slot_then_edited():
@@ -1200,7 +1602,7 @@ def test_a_cover_letter_is_written_to_the_template_slot_by_slot_then_edited():
         if kind == "essays.plan":
             return FakeClaude().ask_kind(kind, data)
         if kind == "essays.write":
-            return {"essays": {"q1": paragraphs | {"needs_lisul": False}}}
+            return {"essays": {"q1": paragraphs | {"needs_applicant": False}}}
         return {"edited": {"q1": edited}} if kind == "writing.edit" else {"unsupported": {"q1": []}}
     claude.ask_kind = ask_kind
 
@@ -1211,6 +1613,33 @@ def test_a_cover_letter_is_written_to_the_template_slot_by_slot_then_edited():
     editor = claude.kinds[-1]
     assert editor["data"]["drafts"] == {"q1": drafted.replace("Test Person", "@FIRST_NAME@ @LAST_NAME@")}  # D8
     assert "<story_bank>" in editor["data"]["sources"] and "style_card" in editor["data"]
+
+
+def test_claim_check_false_edits_an_essay_with_no_claim_check_call(tmp_path):
+    claude = FakeClaude()
+    posting = Posting("p", "Figma", "Software Engineer Intern", "https://jobs.example.com/1")
+    question = Question("q1", "Why Figma?", "textarea", True)
+
+    essays.write(claude, posting, [question], ApplicantProfile.load(with_policies(tmp_path, "claim_check: false\n")))
+
+    kinds = [k["kind"] for k in claude.kinds]
+    assert "writing.check" not in kinds
+    assert claude.kinds[kinds.index("writing.edit")]["data"]["flagged"] == {}
+
+
+def test_an_essay_that_points_at_the_postings_listed_questions_is_planned_and_written_with_them():
+    # OpenSesame's prompts sat past the <posting> cut, and its essay never saw them (2026-11-26).
+    claude = FakeClaude()
+    posting = Posting("os", "OpenSesame", "Software Engineering Internship", "https://jobs.example.com/1")
+    creative = Question("a", "Describe your Creative Project. It should answer the questions listed in the job description.",
+                        "textarea", True)
+    text = "Interns ship code to production.\n" * 300 + (FIXTURES / "opensesame-description.txt").read_text()
+
+    essays.write(claude, posting, [creative], ApplicantProfile.load(PROFILE, POLICIES), posting_text=text)
+
+    sent = {k["kind"]: k["data"]["posting"] for k in claude.kinds if k["kind"] in ("essays.plan", "essays.write")}
+    assert set(sent) == {"essays.plan", "essays.write"}
+    assert all("<asked_in_description>" in block and "fitting into your career journey" in block for block in sent.values())
 
 
 def test_every_essay_of_a_form_is_edited_in_one_call():
@@ -1251,7 +1680,7 @@ def test_an_essay_about_an_answer_given_above_sees_that_answer(monkeypatch):
         Question("listed", FIGMA_LISTED, "textarea", True, description="2-4 sentences."),
     ]
     bank = AnswerBank()
-    bank.answer(FIGMA_AREAS, "Infrastructure", NOW.date())
+    bank.answer(FIGMA_AREAS, "Infrastructure")
     claude = FakeClaude(essays={FIGMA_LISTED[:40]: MICROMOUSE})
 
     run(monkeypatch, form, claude, bank=bank)
@@ -1289,9 +1718,24 @@ def test_an_edit_that_is_not_the_same_letter_is_dropped(edited):
     assert writing.edit(claude, {"q1": drafted}, "", frozenset({"q1"})) == {"q1": drafted}
 
 
-def test_an_answer_still_holding_a_tell_is_edited_once_more_with_it_flagged():
+@pytest.mark.parametrize(("sources", "kept"), [("It broke on 51 of the first 60 postings.", True), ("", False)])
+def test_a_shorter_edit_with_a_number_only_the_sources_hold_is_kept(sources, kept):
+    # Sierra (live, 2026-11-26): the claim check gave the count a vague claim stood for, and the
+    # editor wrote it in. Every edit, the cut to the length too, was dropped for a number the draft
+    # didn't hold, and both essays stayed at 157 and 145 words of 120. A number no source holds is still dropped.
+    drafted = "My form reader crashed on most of its postings, and I fixed it and added a nightly check."
+    edited = "My form reader broke on 51 of 60 postings, so I fixed it."
+    claude = FakeClaude()
+    claude.ask_kind = lambda kind, data: {"edited": {"q1": edited}} if kind == "writing.edit" else {"unsupported": {}}
+
+    assert writing.repair(claude, {"q1": drafted}, sources, {"q1": ["too long"]}) == {"q1": edited if kept else drafted}
+    assert writing.edit(claude, {"q1": drafted}, sources) == {"q1": edited if kept else drafted}
+
+
+def test_an_answer_still_holding_a_tell_is_edited_once_more_with_it_flagged_and_never_twice():
+    # Fault: the editor is not told what still fails, or a third pass sends every source again (KAN-774).
     claude, sent = FakeClaude(), []
-    answers = iter(["It was a pivotal project!", "It was an important project."])
+    answers = iter(["It was a pivotal project!", "It was a robust project.", "It was an important project."])
 
     def ask_kind(kind, data):
         if kind == "writing.check":
@@ -1300,9 +1744,8 @@ def test_an_answer_still_holding_a_tell_is_edited_once_more_with_it_flagged():
         return {"edited": {"q1": next(answers)}}
     claude.ask_kind = ask_kind
 
-    assert writing.edit(claude, {"q1": "It was a project."}, "") == {"q1": "It was an important project."}
-    assert _flagged_with(sent[1], "pivotal")
-
+    assert writing.edit(claude, {"q1": "It was a project."}, "") == {"q1": "It was a robust project."}
+    assert len(sent) == 2 and _flagged_with(sent[1], "pivotal")
 
 
 def test_tells_and_copied_runs_are_found():
@@ -1360,7 +1803,7 @@ def test_the_review_is_told_which_answers_are_lisuls_own_from_the_bank(monkeypat
     claude = FakeClaude()
 
     form, bank = ResearchForm("MetOx International"), AnswerBank()
-    bank.answer(next(q.label for q in form.questions if q.label.startswith(HOUSING)), "Yes", NOW.date())
+    bank.answer(next(q.label for q in form.questions if q.label.startswith(HOUSING)), "Yes")
 
     run_all(monkeypatch, form, claude, ["First Co"], profile, bank=bank)
 
@@ -1424,7 +1867,7 @@ def test_a_plan_is_checked_for_its_story_company_fact_parts_and_reuse():
 SHORT_WHY = Question("a", "Why Figma? (2-3 sentences)", "textarea", True)
 GENERIC = "I like Figma a lot. It is a great company."
 SPECIFIC = "Dev Mode hands designs to engineers, the handoff I did by hand on WorkIt. I built that front end from frames."
-OWN = "I built the WorkIt front end from frames myself. Dev Mode would have saved me that handoff."
+OWN = "I built a job search front end from frames myself. Dev Mode would have saved me that handoff."
 
 
 KIND_NAMES = {"probe.typical": "typical", "essays.plan": "plan", "essays.write": "essays", "writing.check": "unsupported",
@@ -1441,7 +1884,7 @@ OUTAGE = "from the deployed system's logs he traced it to SQL files containing a
 
 
 def test_each_essay_is_drafted_once_from_its_plans_slots_with_no_pick_or_critic():
-    claude = FakeClaude(essays={"Why Figma?": OWN})
+    claude = FakeClaude(essays={"Why Figma?": OWN}, plans=[{"Why Figma?": {"company_fact": "Dev Mode"}}])
 
     [essay] = write_figma(claude, [SHORT_WHY])
 
@@ -1469,42 +1912,42 @@ def test_a_slot_quote_must_be_in_the_sources_and_a_required_slot_needs_one():
     assert "project: no quote backs it" in essays.check_plan(short, BRIEF, bank)["q1"]["slots"]  # a word is no quote
 
 
-def test_a_slot_failing_its_check_is_planned_again_and_a_bad_optional_quote_is_left_out():
+def test_a_quote_no_source_holds_is_left_out_with_no_second_plan():
+    # Fault: a slot whose quote no source holds keeps it, or makes Apply ask the model for a second plan (KAN-774).
     invented = "he measured it at 99% accuracy on the depot feed"
     slot = lambda name, *quotes: {"slot": name, "quotes": list(quotes), "ask": ""}
     first = {"Tell us": {"slots": [slot("project", invented), slot("own-part", FIX), slot("hard-part", FIX),
                                    slot("decision", FIX), slot("effect", OUTAGE), slot("limit", invented)]}}
-    again = {"Tell us": {"slots": [slot("project", FIX), slot("own-part", FIX), slot("hard-part", FIX),
-                                   slot("decision", FIX), slot("effect", OUTAGE), slot("limit", invented)]}}
-    claude = FakeClaude(essays={"Tell us": "A project."}, plans=[first, again])
+    claude = FakeClaude(essays={"Tell us": "A project."}, plans=[first, first])
 
     [essay] = write_figma(claude, [PROUD])
 
-    _first_call, second_call = plans(claude)
-    assert "project: " in _block(second_call["prompt"], "replan")["q1"]["slots"]
-    assert essay.text == "A project." and essay.plan.asks == ()
-    assert [b.slot for b in essay.plan.slots] == ["project", "own-part", "hard-part", "decision", "effect"]
-    assert "limit" not in _block(asks(claude)[0]["prompt"], "plan")["q1"]["slots"]
+    assert len(plans(claude)) == 1
+    assert essay.text == "A project." and essay.plan.asks == ()  # the other slots back it: written from them
+    assert [b.slot for b in essay.plan.slots] == ["own-part", "hard-part", "decision", "effect"]
+    assert set(_block(asks(claude)[0]["prompt"], "plan")["q1"]["slots"]) == {"own-part", "hard-part", "decision",
+                                                                             "effect"}
 
 
 def test_an_essay_whose_required_slot_no_line_backs_waits_for_lisul_and_is_not_written():
     ask = "What do you do differently since the Hitachi feed deadline slipped?"
     failure = Question("c", "Tell us about a time you failed.", "textarea", True)
-    slots = [{"slot": s.name, "quotes": [FIX], "ask": ""} for s in answering.load()["failure"].slots if s.required is True]
-    slots = [s if s["slot"] != "habit" else {"slot": "habit", "quotes": [], "ask": ask} for s in slots]
+    # No line backs any of it (a partly backed story is written from what backs it): nothing to write it from.
+    slots = [{"slot": s.name, "quotes": [], "ask": ask if s.name == "habit" else ""}
+             for s in answering.load()["failure"].slots if s.required is True]
     claude = FakeClaude(essays={"Tell us about a time": "A failure.", "Why Figma?": OWN},
                         plans=[{"Tell us about a time": {"type": "failure", "slots": slots}}])
 
     why, failed = write_figma(claude, [SHORT_WHY, failure])
 
-    assert len(plans(claude)) == 2  # asked again once, then it waits
-    assert failed.text == "" and failed.plan.asks == (f"Essay fact: {ask}",)
+    assert len(plans(claude)) == 1  # never planned again: it waits
+    assert failed.text == "" and f"Essay fact: {ask}" in failed.plan.asks
     assert why.text == OWN and why.plan.asks == ()
     [drafted] = asks(claude)
     assert list(drafted["data"]["questions"]) == ["q1"]  # the failure essay isn't written
     alone = FakeClaude(plans=[{"Tell us about a time": {"type": "failure", "slots": slots}}])
     [waiting] = write_figma(alone, [failure])
-    assert waiting.text == "" and kinds(alone) == ["plan", "plan"]  # nothing to write: no essay call
+    assert waiting.text == "" and kinds(alone) == ["plan"]  # nothing to write: no essay call
 
 
 def test_the_gates_run_again_on_the_edited_text(monkeypatch):
@@ -1521,27 +1964,16 @@ def test_a_company_fact_on_a_type_that_never_links_the_company_fails_the_check()
     assert set(found["q1"]) == {"company_fact"}
 
 
-def test_a_plan_that_fails_its_check_is_planned_again_once_with_the_failures_listed():
-    claude = FakeClaude(essays={"Why Figma?": "Because.", "Tell us": "A project."},
-                        plans=[{"Why Figma?": {"story": "A story he never told", "company_fact": "Figma Slides"}},
-                               {"Why Figma?": {"story": HITACHI, "company_fact": "Dev Mode"}}])
-
-    why, _ = write_figma(claude)
-
-    first, again = plans(claude)
-    assert "<replan>" not in first["prompt"]
-    failures = _block(again["prompt"], "replan")
-    assert set(failures) == {"q1"} and set(failures["q1"]) == {"story", "company_fact"}
-    assert why.plan.story == HITACHI and why.plan.company_fact == "Dev Mode"
-
-
-def test_a_plan_still_failing_after_the_replan_drops_the_bad_field_and_the_essay_is_still_written():
+def test_a_plan_failing_its_check_drops_the_bad_field_with_no_second_plan_and_the_essay_is_still_written():
+    # Fault: a failed field reaches the essay call, or Apply asks the model for a second plan (KAN-774).
     bad = {"Why Figma?": {"story": HITACHI, "company_fact": "Figma Slides", "parts": []}, "Tell us": {"story": HITACHI}}
-    claude = FakeClaude(essays={"Why Figma?": "Because.", "Tell us": "A project."}, plans=[bad, bad])
+    good = {"Why Figma?": {"story": HITACHI, "company_fact": "Dev Mode"}, "Tell us": {"story": FIX}}
+    claude = FakeClaude(essays={"Why Figma?": "Because.", "Tell us": "A project."}, plans=[bad, good])
 
     why, project = write_figma(claude)
 
-    assert len(plans(claude)) == 2
+    [planned] = plans(claude)
+    assert "<replan>" not in planned["prompt"]
     assert why.text == "Because." and project.text == "A project."
     assert why.plan.story == HITACHI and why.plan.company_fact == "" and why.plan.parts == ("Why Figma?",)
     assert project.plan.story == ""  # q1 already leads with it
@@ -1848,15 +2280,61 @@ def test_a_question_for_facts_apply_already_holds_never_reaches_lisul():
     planned = worker._Planned.__new__(worker._Planned)
     planned.questions = [Question("g", "GitHub profile URL", "text", True), Question("w", "Why us?", "text", True)]
     planned._rehearse, planned._approved, planned.written, planned.lisuls, planned.found = True, None, [], {}, {}
-    planned.fixes = {}  # no Pre-submit review has run (KAN-595)
     planned.missing, planned._on_missing, planned._answers, planned._shown_files = (), lambda *heard: None, {}, None
     planned.attestations = {}
     planned._on_files = lambda files: None
     planned.profile, planned._bank = ApplicantProfile.load(PROFILE, POLICIES), AnswerBank()
     planned.posting, planned._today = FIGMA, NOW.date()
-    planned._bank.add(Question("x", "Why us?", "text"), "Made-up reason.", "Example Co", NOW.date())
+    planned._bank.add(Question("x", "Why us?", "text"), "Made-up reason.", "Example Co")
     assert planned._missing(planned.questions, [f"Essay fact: {ask}"]) is None
     assert planned.missing == () and planned.answers == {"g": "https://github.com/test-person", "w": "Made-up reason."}
+
+
+def saved_before_told(asked: str, answer: str, company: str) -> None:
+    """An Essay fact answer as a Developer checkout's Story bank holds one from before essays.TOLD (2026-11-26)."""
+    fact = f"- {asked.removeprefix(essays.ASK)} {answer}"
+    home.add_story_line(f"{essays.ANSWERED}\nThe applicant's own answers to what an essay asked during a fill.",
+                        f"{fact} (asked for {company}, {NOW.date().isoformat()})", fact)
+
+
+def test_an_essay_fact_that_names_its_company_is_read_only_on_that_companys_forms():
+    # Fault: a Strava-only answer in an older checkout's Story bank reaches another company's essays or questions
+    # (Strava, 2026-11-26).
+    asked = "Essay fact: Are you applying to any Strava internship besides this one?"
+    saved_before_told(asked, "No. This is the only Strava internship I'm applying to.", "Strava")
+    saved_before_told("Essay fact: Which club did you lead?", "The robotics club.", "Strava")
+
+    assert "only Strava internship" in essays.story_bank("Strava")
+    assert "only Strava internship" not in essays.story_bank("Acme")
+    assert "only Strava internship" not in essays.story_bank()
+    assert "The robotics club." in essays.story_bank("Acme")  # true anywhere: every company's
+    # One that doesn't name its company but asks of other roles there is that company's too.
+    saved_before_told("Essay fact: Are you applying to other internships here?", "No, only this one I'm applying to.",
+                      "Strava")
+    assert "only this one" in essays.story_bank("Strava") and "only this one" not in essays.story_bank("Acme")
+    assert "only Strava internship" not in essays.sources(ApplicantProfile.load(PROFILE, POLICIES), employer="Acme")
+    profile = ApplicantProfile({}, home.HOME, {})
+    assert asking.known(asked, profile, employer="Strava")
+    assert not asking.known(asked, profile, employer="Acme")
+
+
+def test_a_cover_letter_asking_which_graduation_date_to_give_is_written_with_the_profiles(monkeypatch):
+    # Anduril's (2026-11-25): the Story bank gave an older date than the profile, whose date the form's education
+    # block had planned, and the plan asked Lisul which one the letter should give, so no letter was written.
+    ask = ("Your story bank says you graduate December 2027 but this form says May 2028: "
+           "which graduation date should the cover letter give?")
+    letter = Question("cl", "Cover Letter", "file", True)
+    slots = [{"slot": s.name, "quotes": [FIX], "ask": ""} for s in answering.load()["cover-letter"].slots if s.required is True]
+    slots = [s if s["slot"] != "opening-who" else {"slot": "opening-who", "quotes": [], "ask": ask} for s in slots]
+    claude = FakeClaude(plans=[{"Cover Letter": {"type": "cover-letter", "slots": slots}}] * 2)
+
+    [essay] = write_figma(claude, [letter])
+
+    assert essay.plan.asks == () and essay.text  # written, not asked
+    assert {b.slot: b.quotes for b in essay.plan.slots}["opening-who"] == ("Expected graduation: May 2028",)
+    # The plan and the draft see the profile's date beside the Story bank's, and the truth check holds it.
+    assert _block_text(plans(claude)[0]["prompt"], "graduation") == "Expected graduation: May 2028"
+    assert _block_text(asks(claude)[0]["prompt"], "graduation") == "Expected graduation: May 2028"
 
 
 def test_setting_the_answers_keeps_the_forms_files_and_no_attestation(tmp_path):
@@ -1865,7 +2343,7 @@ def test_setting_the_answers_keeps_the_forms_files_and_no_attestation(tmp_path):
     resume.write_bytes(b"%PDF")
     planned = worker._Planned.__new__(worker._Planned)
     planned.questions = [Question("r", "Resume", "file", True), Question("a", "I certify this is true", "checkbox", True)]
-    planned.found, planned.fixes, planned.lisuls = {}, {}, {}
+    planned.found, planned.lisuls = {}, {}
     planned.attestations = {"a": "I certify this is true"}
     planned.posting, planned._today, planned._shown_files = FIGMA, NOW.date(), None
     shown = []
@@ -1922,3 +2400,140 @@ def test_with_a_hosted_model_the_one_off_questions_go_in_an_essays_write_call_of
 
     assert [(bool(c["data"]["questions"]), bool(c["data"]["short_questions"])) for c in asks(claude)] == [
         (True, False), (False, True)]
+
+
+def test_a_web_address_field_gets_only_a_bare_url(monkeypatch):
+    # Circleback (Ashby, 2026-11-26): "What can we look at?" is type="url", and the writer gave it "URL : prose",
+    # which the browser dropped on readback, twice.
+    claude = FakeClaude()
+    posting = Posting("p", "Circleback", "Software Engineer Intern", "https://jobs.example.com/1")
+    site = Question("site", "What can we look at?", "text", True, description="A link, and what part was yours.",
+                    url=True)
+    asked = "https://github.com/test/solver : the maze solver, which I wrote myself."
+
+    def ask_kind(kind, data):
+        claude.kinds.append({"kind": kind, "data": data})
+        return {"drafts": {"d1": {"answer": asked, "needs_applicant": False, "facts": []}}}
+    claude.ask_kind = ask_kind
+
+    _, [draft] = essays.answer(claude, posting, [], [site], ApplicantProfile.load(PROFILE, POLICIES))
+
+    assert draft.answer == "https://github.com/test/solver" and not draft.needs_applicant
+    assert claude.kinds[-1]["data"]["short_questions"]["d1"]["url"] is True
+    assert essays.bare_url("See https://a.example/x and https://b.example/y.") == ""  # which one is meant: unsure
+    assert essays.bare_url("The solver, which I wrote.") == ""
+    assert essays._sent(replace(site, url=False)).get("url") is None  # the server's older data takes no url key
+
+
+
+
+def test_only_what_ai_was_refused_is_kept_on_its_form_alone_and_only_till_it_is_planned_anew():
+    # Fault: the student's own facts are no longer saved at the usage limit, or an essay's answer still isn't after it.
+    claude, form = FakeClaude(essays={PROJECT: MICROMOUSE}), ResearchForm("Northwood Space")
+    posting, ask = Posting("p", "Northwood Space", "Intern", "https://jobs.example.com/example/1"), claude.ask_kind
+    drafted, fact = "Which testing framework do you like most?", "What is your manager's phone number?"
+    form.questions = form.questions + [Question("qd", drafted, "text", True), Question("qf", fact, "text", True)]
+    run_once = lambda: worker.apply_to(posting, form, Browser(), ApplicantProfile.load(PROFILE), claude, rehearse=True)
+
+    def refuse(kind, data):
+        raise UsageLimitHit(None)
+    claude.ask_kind = refuse
+    refused = run_once()
+    here = {q for q in refused.missing if asking.only_here(posting.url, q)}
+    claude.ask_kind = ask
+    written = run_once()
+
+    assert {drafted, fact} < set(refused.missing) and fact in written.missing
+    assert len(here) == 2 and here == set(refused.missing) - set(written.missing)  # the essay and the draft
+    assert not any(asking.only_here(posting.url, q) for q in here)
+
+
+def test_a_rehearsal_goes_on_when_the_usage_limit_refuses_a_replan():
+    # Fault: a filled form ends paused as AI is refused a replan.
+    form = ResearchForm("Northwood Space", glitches=1)
+    claude = FakeClaude(essays={PROJECT: MICROMOUSE})
+    ask = claude.ask_kind
+
+    def ask_kind(kind, data):
+        if kind == "presubmit.replan":
+            raise UsageLimitHit(None)
+        return ask(kind, data)
+    claude.ask_kind = ask_kind
+
+    result = worker.apply_to(Posting("p", "Northwood Space", "Intern", "https://jobs.example.com/example/1"), form, Browser(),
+                             ApplicantProfile.load(PROFILE), claude, rehearse=True)
+
+    assert result.status == "held" and result.no_ai and result.filled is not None
+
+
+def test_the_pre_submit_review_runs_once_and_what_it_finds_is_the_students(monkeypatch):
+    # Fault: Apply asks a fix call for what the review found, fills it and reviews the form again: up to three
+    # reviews and two fix calls a form (KAN-774). What the review finds holds the form for the student instead.
+    problem = "Legal Name (First Name Last Name): gives a middle name too"
+    form = ResearchForm("Northwood Space")
+    claude = FakeClaude(essays={PROJECT: MICROMOUSE}, reviews=[[problem]] * 3)
+
+    [row] = run_all(monkeypatch, form, claude, ["Northwood Space"])
+
+    assert row.status == "held" and f"Pre-submit review: {problem}" in row.reason
+    assert [k["kind"] for k in claude.kinds if k["kind"].startswith("presubmit.")] == ["presubmit.review"]
+    assert len(form.filled) == 1
+
+
+def test_the_profile_a_model_reads_gives_each_job_once_with_no_bullets():
+    # Fault: the profile a model reads sends a job's bullets, which the Story bank already tells, or a job again for
+    # each upload that holds it: about 6,400 tokens a call on the measured form (KAN-774). The profile itself, which
+    # the Fill engine fills from, keeps both.
+    job = {"employer": "Acme Rail", "title": "Software Engineer Intern", "start": "2026-06", "end": "2026-08",
+           "description": "Built the depot feed's adapters"}
+    other = dict(job, title="Data Intern")
+    profile = ApplicantProfile({"experience_facts": {"employment_history": [job, dict(job, employer="ACME RAIL"),
+                                                                            other]}}, home.HOME, {})
+
+    shown = json.loads(essays.profile_block(profile).removeprefix("<profile>\n").removesuffix("\n</profile>\n"))
+
+    bare = lambda j: {k: v for k, v in j.items() if k != "description"}
+    assert shown["experience_facts"]["employment_history"] == [bare(job), bare(other)]
+    assert [j["description"] for j in profile.get("experience_facts.employment_history")] == [job["description"]] * 3
+
+
+def test_an_essay_call_its_claim_check_and_its_editor_read_only_what_its_plan_picked():
+    # Fault: the essay call, the claim check or the editor reads every Story bank section and all the Company
+    # material, not only what the plan picked (KAN-774, option a: about 11,000 tokens over the edit passes on the
+    # measured form). Education and Skills always go; a company line goes inside its own source.
+    slots = [{"slot": s.name, "quotes": [HITACHI], "ask": ""} for s in answering.load()["why-company"].slots
+             if s.required is True]
+    claude = FakeClaude(essays={"Why Figma?": OWN},
+                        plans=[{"Why Figma?": {"story": HITACHI, "company_fact": "Dev Mode", "slots": slots}}])
+    company = ('<company>\n<source from="a brief of what the company builds">\n'
+               "- **Dev Mode** (2026-06): Dev Mode hands designs to engineers. https://figma.com/dev\n"
+               "- **Slides** (2026-05): Figma Slides makes decks from frames. https://figma.com/slides\n"
+               "</source>\n</company>")
+
+    [essay] = write_figma(claude, [SHORT_WHY], company)
+
+    assert essay.text == OWN and not essay.failed
+    read = [k["data"]["sources"] for k in claude.kinds if k["kind"] in ("essays.write", "writing.check", "writing.edit")]
+    assert len(read) == 3
+    for sources in read:
+        assert "## Hitachi Rail" in sources and "## Education" in sources and "## Skills" in sources
+        assert "## Clever Devices" not in sources and "## Micromouse" not in sources
+        assert '<source from="a brief of what the company builds">\n- **Dev Mode**' in sources
+        assert "Figma Slides makes decks" not in sources
+
+
+def test_a_plan_that_picked_nothing_reads_the_whole_story_bank():
+    # Fault: an essay written from the closest facts, whose plan quotes no line, reads only Education and Skills.
+    bank = home.STORY_BANK.read_text()
+    nothing = essays.Plan("best-project", ("which",), "", "", "An angle.", slots=(), closest=True)
+    assert essays.picked([nothing], bank, BRIEF) == (None, BRIEF)
+
+
+def test_a_story_bank_with_no_section_heading_still_gives_the_lines_its_plan_picked():
+    # Fault: picked skips the text before the first "## " heading, so a Developer checkout's own bank in another
+    # layout ("### " headings only) gives the essay and its claim check no facts (KAN-774 review).
+    bank = "# Story bank: Test\n### Acme Robotics: Software Intern\n- Built the arm's path planner in C++ for the demo.\n"
+    plan = essays.Plan("best-project", ("which",), "Acme Robotics: Software Intern", "", "An angle.",
+                       slots=(essays.Backed("project", ("Built the arm's path planner in C++",)),))
+    told, _ = essays.picked([plan], bank, "")
+    assert "Built the arm's path planner in C++" in told

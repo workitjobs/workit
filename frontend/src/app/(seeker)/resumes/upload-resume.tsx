@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 import { useRef, useState, type ChangeEvent } from "react";
 
 import { ReadingDialog, useReadingReview } from "@/components/resume-reading/reading-review";

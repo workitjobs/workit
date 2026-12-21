@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/intent-link";
 
 import { ArrowRightIcon } from "@/components/icons";
 import { buttonClasses } from "@/components/ui/button";

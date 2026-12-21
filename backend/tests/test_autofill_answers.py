@@ -1,5 +1,5 @@
 """
-The answer bank (KAN-283): GET and PATCH /applicants/{id}/autofill-answers.
+The Application answers (KAN-283): GET and PATCH /applicants/{id}/autofill-answers.
 A PATCH writes only the keys it sends, a null clears one, and an option the
 schema doesn't offer is refused. Runs against real Postgres (backend/CLAUDE.md,
 "Tests against real Postgres"), since the merge is SQL.
@@ -152,7 +152,10 @@ async def test_application_answers_are_saved_and_read_back(client):
         "earliest_start": "2027-05-24",
         "available_terms": ["summer 2027", "fall 2027"],
         "willing_to_relocate": "no",
+        "address_city": "Springfield",
+        "address_state": "IL",
         "postal_code": "00000",
+        "address_country": "United States",
         "referred_at": [],
         "prior_government_work": "no",
     }

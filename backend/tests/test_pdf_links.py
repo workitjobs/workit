@@ -241,7 +241,8 @@ async def test_workits_own_pdf_reads_each_link_once_and_its_address_is_no_title(
     # WorkIt prints the header's links and a project's address as text and
     # links each, so the text already holds every address. The address after
     # the project's "|" is its link's words, so it comes off the title, which
-    # the parser read as "Gitlytics | github.com/..."
+    # the parser read as "Gitlytics | github.com/...", and is no Context, with
+    # the file's links or without them (`_split_fields`)
     entry = ViewEntry(uuid.uuid4(), "projects", "Gitlytics", link=f"{GITHUB}/gitlytics", tools=("Python", "Flask"),
                       bullets=(ViewBullet(uuid.uuid4(), "Built a dashboard for Lakeside Labs teams"),))
     identity = HeaderIdentity(name="Jordan Rivera", email="jordan@example.com", phone="555-555-0142",
@@ -256,6 +257,6 @@ async def test_workits_own_pdf_reads_each_link_once_and_its_address_is_no_title(
     assert {link.url for link in read.links} >= {LINKEDIN, GITHUB, f"{GITHUB}/gitlytics"}
     assert read_header(read.text, read.links) == read_header(read.text)
     [with_links], [without] = (await read_resume(read.text, links=read.links)).entries, (await read_resume(read.text)).entries
-    assert (without.title, without.link) == (
-        "Gitlytics | github.com/jordanrivera-demo/gitlytics", "github.com/jordanrivera-demo/gitlytics")
-    assert (with_links.title, with_links.link) == ("Gitlytics", "github.com/jordanrivera-demo/gitlytics")
+    for read_as in (without, with_links):
+        assert (read_as.title, read_as.organization, read_as.link) == (
+            "Gitlytics", None, "github.com/jordanrivera-demo/gitlytics")

@@ -48,8 +48,8 @@ export function Problems() {
     <section aria-labelledby="problems-title" className={cn(PANEL_INSET, "py-2")}>
       {/* The zoom in: the band grows from 80% as it rises up the screen, a
           scroll-linked scale the browser runs off the main thread
-          (`GrowIn`), so What is WorkIt hands over to it as if the camera
-          moved in. From lg up and without reduced motion only. */}
+          (`GrowIn`), as if the camera moved in. From lg up and without
+          reduced motion only. */}
       <GrowIn
         from={0.8}
         className={cn(PANEL, "problems-ground relative isolate overflow-hidden py-14")}
@@ -61,6 +61,13 @@ export function Problems() {
             </h2>
             <p className={cn(TYPE.lead, "text-ink-meta mx-auto mt-5 max-w-2xl")}>{subtitle}</p>
           </div>
+        </div>
+        {/* The hub is wider than the page's column (83rem against 72rem),
+            and all of the gain goes to the stage in the middle, 608px at
+            1440 where it was 432px (the user's ask, 2026-11-23: the
+            pictures looked squished). The band is a panel of its own, so
+            it can hold a wider block than the sections round it. */}
+        <div className="mx-auto w-full max-w-[83rem] px-4 sm:px-6 lg:px-8">
           <ProblemHub problems={items} scenes={items.map((item) => SCENES[item.scene])} />
         </div>
       </GrowIn>

@@ -405,6 +405,21 @@ def fake_applications(monkeypatch, applications):
     monkeypatch.setattr(pipeline, "fetch_applications", fetch_applications)
 
 
+@pytest.fixture
+def made_from(monkeypatch):
+    """What the kept scores are made from (kept.made_from), as a list a test changes: the bank's change time, the
+    postings' and the Tracker's hash. Each test starts with no kept scores."""
+    made = ["bank 1", "postings 1", "tracked 1"]
+
+    async def read(db, applicant_id):
+        return tuple(made)
+
+    monkeypatch.setattr(pipeline.kept, "made_from", read)
+    pipeline.kept.SCORES.clear()
+    yield made
+    pipeline.kept.SCORES.clear()
+
+
 def test_list_applications_scores_only_on_request(monkeypatch):
     fake_applications(monkeypatch, [tracked()])
     calls = []
@@ -416,7 +431,7 @@ def test_list_applications_scores_only_on_request(monkeypatch):
     assert app.match is None
 
 
-def test_list_applications_takes_the_jobs_page_score_for_open_postings(monkeypatch):
+def test_list_applications_takes_the_jobs_page_score_for_open_postings(monkeypatch, made_from):
     scored, unscored, closed = tracked(), tracked(), tracked(open=False)
     fake_applications(monkeypatch, [scored, unscored, closed])
     calls = []
@@ -443,7 +458,7 @@ def test_list_applications_takes_the_jobs_page_score_for_open_postings(monkeypat
     assert apps[1].highlights == []
 
 
-def test_list_applications_with_an_empty_bank_has_no_scores(monkeypatch):
+def test_list_applications_with_an_empty_bank_has_no_scores(monkeypatch, made_from):
     fake_applications(monkeypatch, [tracked()])
 
     async def empty_bank(db, account, **kwargs):
@@ -454,6 +469,34 @@ def test_list_applications_with_an_empty_bank_has_no_scores(monkeypatch):
     (app,) = asyncio.run(pipeline.list_applications(None, APPLICANT, score_for=ACCOUNT))
 
     assert app.match is None
+
+
+def test_list_applications_scores_a_job_once_until_the_bank_or_the_postings_change(monkeypatch, made_from):
+    # Fault: a read that scores every job again (2 s for the desktop app's queue), or a kept score served after
+    # the bank changed.
+    first, second, gone = tracked(), tracked(), tracked()
+    scores = {first.job.id: job(first.job.id, GH, match=73), second.job.id: job(second.job.id, GH, match=55)}
+    calls = []
+
+    async def fetch_recommended(db, account, **kwargs):  # as the real one: only the jobs asked for, and open
+        calls.append(kwargs)
+        return [scores[str(i)] for i in kwargs["filters"].job_ids if str(i) in scores]
+
+    monkeypatch.setattr(pipeline, "fetch_recommended", fetch_recommended)
+
+    fake_applications(monkeypatch, [first, gone])
+    asyncio.run(pipeline.list_applications(None, APPLICANT, score_for=ACCOUNT))
+    fake_applications(monkeypatch, [first, second, gone])
+    made_from[2] = "tracked 2"  # a Save moves no job's score
+    apps = asyncio.run(pipeline.list_applications(None, APPLICANT, score_for=ACCOUNT))
+
+    # The second read asks only for the new job: the first is kept, and the one the scoring left out is not asked again.
+    assert [k["filters"].job_ids for k in calls] == [[uuid.UUID(first.job.id), uuid.UUID(gone.job.id)], [uuid.UUID(second.job.id)]]
+    assert [a.match for a in apps] == [73, 55, None]
+
+    made_from[0] = "bank 2"  # the student changed the bank: every job is scored again
+    asyncio.run(pipeline.list_applications(None, APPLICANT, score_for=ACCOUNT))
+    assert calls[-1]["filters"].job_ids == [uuid.UUID(a.job.id) for a in (first, second, gone)]
 
 
 def test_prepare_resume_sends_the_students_own_pick_before_the_rules(monkeypatch):

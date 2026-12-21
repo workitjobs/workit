@@ -24,7 +24,7 @@
 // DevTools reads each console call's arguments, which a page can notice. `send` refuses every
 // command outside ALLOWED.
 
-import { attach, keep, onDetach, onEvent } from "./debug.js";
+import { attach, isAttached, keep, onDetach, onEvent } from "./debug.js";
 import { named, untilNavigated } from "./shared.js";
 
 const ALLOWED = new Set([
@@ -212,7 +212,7 @@ async function unscript({ tab, id }) {
 // What the debugger holds on a tab, for tests and the spike's notes.
 async function status({ tab }) {
   const state = tabs.get(tab);
-  return { attached: Boolean(state), scripts: state ? [...state.scripts.keys()] : [], children: state ? state.children.size : 0 };
+  return { attached: Boolean(state), debugger: isAttached(tab), scripts: state ? [...state.scripts.keys()] : [], children: state ? state.children.size : 0 };
 }
 
 export const ops = { "cdp.eval": evaluate, "cdp.load": load, "cdp.keep": hold, "cdp.script": script, "cdp.unscript": unscript, "cdp.status": status };

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 
 import { ClickableRow } from "@/components/clickable-row";
 import { rowFill } from "@/components/fill-page";

@@ -130,11 +130,11 @@ export function JobsRailFrame({ view, children }: { view: JobsView; children: Re
         className={cn(
           "flex flex-1 flex-col",
           split && "@4xl/main:h-[calc(100svh-4rem)] @4xl/main:flex-none @4xl/main:overflow-hidden",
-          // At most the list's widest (34rem) beside the job's pane (48rem),
-          // in the page's 2rem gutters, centred as the Cards view's column is:
-          // past that the pane only grew a strip of empty space beside the
-          // job's column (2026-11-09).
-          split && "@4xl/main:mx-auto @4xl/main:w-full @4xl/main:max-w-[86rem]",
+          // The whole width beside the rail, as every seeker page takes, so
+          // the panel's edges are the bar's title and account (KAN-1069). It
+          // stopped at 86rem and centred from 2026-11-09, the list's widest
+          // (34rem) beside the job's pane (48rem), since past that the pane
+          // only grew empty space beside the job's column.
         )}
       >
         {split && (
@@ -175,15 +175,17 @@ export function JobsRailFrame({ view, children }: { view: JobsView; children: Re
             />
           </FeedHeader>
         )}
-        {/* The split view from @4xl/main is one rounded panel, in the page's
-            gutters, after Simplify's: the list and the job share its edge, and
-            nothing but the panel divides the filters from them. It runs off the
-            foot of the window, open, so the two columns get every pixel. */}
+        {/* The split view from @4xl/main stands on the page's own ground, in
+            its gutters, as Glassdoor's does (the draft of 2026-12-15): the list
+            is rows under hairlines, the open one a card, and the job is cards
+            of its own beside it, 24px apart. From 2026-11-03 the two sat in one
+            rounded white panel after Simplify's, which boxed the boxes: every
+            card in it sat in a second frame, and the panel's edge did the work
+            the cards already did. */}
         <PendingFeed
           className={cn(
             "flex min-h-0 flex-1 flex-col @4xl/main:flex-row",
-            split &&
-              "@4xl/main:bg-panel @4xl/main:border-border-surface @4xl/main:rounded-t-card @4xl/main:mx-6 @4xl/main:overflow-hidden @4xl/main:border @4xl/main:border-b-0 lg:@4xl/main:mx-8",
+            split && "@4xl/main:mx-6 @4xl/main:gap-6 lg:@4xl/main:mx-8",
           )}
         >
           <JobsRail
@@ -204,7 +206,8 @@ export function JobsRailFrame({ view, children }: { view: JobsView; children: Re
             // scrolled into blank space below the split view (2026-11-09).
             className={cn(
               "relative flex min-w-0 flex-1 flex-col",
-              split && "@4xl/main:min-h-0 @4xl/main:overflow-y-auto @4xl/main:overscroll-none",
+              split &&
+                "@4xl/main:scrollbar-outside @4xl/main:min-h-0 @4xl/main:overflow-y-auto @4xl/main:overscroll-none",
             )}
           >
             {children}
@@ -369,10 +372,11 @@ function JobsRail({
         // column and 16px gutters) has its room: 320px to 544px (2026-11-09).
         // At 30cqw up to 26rem the pane kept a strip of empty space beside
         // the job's column, and the cards were narrower than they needed be.
-        "shrink-0 flex-col @4xl/main:w-[clamp(20rem,calc(100%_-_48rem),34rem)] @4xl/main:border-r",
-        // In the split view's panel, the list's edge is the panel's surface edge,
-        // as the job's action-bar rule it meets is (2026-11-03).
-        split ? "border-border-surface" : "border-border-subtle",
+        "shrink-0 flex-col @4xl/main:w-[clamp(20rem,calc(100%_-_48rem),34rem)]",
+        // Beside a job with no panel, the list's edge runs its whole height.
+        // In the split view's panel it is the scroller's (below), so it starts
+        // under the heading's rule.
+        !split && "border-border-subtle @4xl/main:border-r",
         // Beside a job with no panel, off the sidebar by SEEKER_GUTTER less the
         // rows' own 16px, so the logos start on the page's line.
         split
@@ -381,10 +385,11 @@ function JobsRail({
         split && onList ? "flex" : "hidden @4xl/main:flex",
       )}
     >
-      {/* In the panel, the job's action bar's height, so the heading lines up
-          with the bar beside it. No rule under it: the cards below have their
-          own edges, and a rule here ran on with the bar's and crossed the
-          list's edge in a "+" (2026-11-03). The bar's rule stops at that edge. */}
+      {/* The job's action bar's height (60px), with no rule (the draft of
+          2026-12-15): beside the job's bar, the heading and the actions read
+          as one row, and the list's first row starts level with the job's
+          first card. From 2026-12-14 a rule ran under both across the panel,
+          the panel's own edge, which went with the panel. */}
       <div
         className={cn(
           "px-4 pt-4 pb-3",
@@ -433,12 +438,10 @@ function JobsRail({
           <>
             {/* Below @4xl/main, where the split view is the list alone, the
                 list is one white card (KAN-558); its edge lines up with the
-                title above it. From @4xl/main the
-                card steps aside (`contents`), and in the split view each row
-                is its own card in the panel, edged in `border-surface` as the
-                Cards view's are, 8px apart; the open one is edged in brand
-                (2026-11-03). Rows split by a hairline alone read as unboxed
-                beside the edged cards. */}
+                title above it. From @4xl/main the card steps aside
+                (`contents`), and in the split view the rows stand on the
+                page's ground under hairlines, the open one a white card
+                (SPLIT_ROW). */}
             <Card padding="none" className="mx-4 overflow-hidden @4xl/main:contents">
               <ul
                 className={cn(
@@ -499,14 +502,24 @@ function JobsRail({
  *  that mounts afresh on the same list (JobsRail). One per tab, as the rail. */
 let railScroll: { query: string; top: number } | null = null;
 
-/** The split view's list from @4xl/main: a stack of cards 8px apart in the
- *  panel, 12px in from its edges. */
-const SPLIT_LIST =
-  "@4xl/main:flex @4xl/main:flex-col @4xl/main:gap-2 @4xl/main:px-3 @4xl/main:pt-3";
+/** The split view's list from @4xl/main: rows on the page's ground, as
+ *  Glassdoor's are (the draft of 2026-12-15). On 2026-12-14 the user picked
+ *  a stack of edged cards over flat rows under hairlines, inside the white
+ *  panel; with the panel gone, a stack of edged cards beside the job's
+ *  cards made every part of the page a box, and the open one stood out by
+ *  its brand edge alone. */
+const SPLIT_LIST = "@4xl/main:flex @4xl/main:flex-col";
 
-/** One row in it: a card edged as the Cards view's are, the open job in brand. */
-const SPLIT_ROW =
-  "@4xl/main:bg-panel @4xl/main:rounded-card @4xl/main:border-border-surface @4xl/main:data-open:border-brand @4xl/main:overflow-hidden @4xl/main:border";
+/** One row in it: a hairline under it, and the open job a white card edged
+ *  as every card is, which the rows on either side meet with no hairline.
+ *  Every row keeps a 1px edge, clear but for the open one's, so its words
+ *  do not move as it opens. The open card's edge is the job's cards' own:
+ *  it is the job they show. */
+const SPLIT_ROW = [
+  "@4xl/main:overflow-hidden @4xl/main:border @4xl/main:border-transparent @4xl/main:border-b-border-subtle",
+  "@4xl/main:has-[+[data-open]]:border-b-transparent",
+  "@4xl/main:data-open:bg-panel @4xl/main:data-open:rounded-card @4xl/main:data-open:border-border-surface",
+].join(" ");
 
 /** What the list was: Best Match, a search's results, or the newest roles. */
 function listTitle({ source, query }: ShownList): string {
@@ -514,27 +527,52 @@ function listTitle({ source, query }: ShownList): string {
   return new URLSearchParams(query).get("q") ? "Search Results" : "Newest Jobs";
 }
 
+/**
+ * The list while it loads: six rows in the compact card's own grid
+ * (./compact-job-card.tsx), each line a bar at its line's height (the title,
+ * the company, the place, the age at the foot's right) and the score's tile
+ * down the right as one bar, its ring alone on a card under 26rem, as the
+ * card draws it. Inside the same white card below @4xl/main. Until
+ * 2026-12-14 a row was four stacked bars with no tile, so the list's right
+ * column popped in as it landed. The pay tag, Not Interested and Save have
+ * no bar: a pay shows on some rows only, and a 16px glyph as a bar reads as
+ * noise.
+ */
 function RailSkeleton({ split }: { split: boolean }) {
   return (
-    <ul
-      aria-hidden="true"
-      className={cn(
-        split
-          ? ["max-@4xl/main:divide-border-subtle max-@4xl/main:divide-y", SPLIT_LIST]
-          : "divide-border-subtle border-border-subtle divide-y border-y",
-      )}
-    >
-      {Array.from({ length: 6 }, (_, i) => (
-        <li key={i} className={cn("flex gap-3 px-3.5 py-4", split && SPLIT_ROW)}>
-          <Skeleton className="rounded-control size-10 shrink-0" />
-          <span className="flex flex-1 flex-col gap-2 pt-0.5">
-            <Skeleton className="h-3 w-2/5" />
-            <Skeleton className="h-3.5 w-4/5" />
-            <Skeleton className="h-3 w-3/5" />
-            <Skeleton className="h-3 w-1/2" />
-          </span>
-        </li>
-      ))}
-    </ul>
+    <Card padding="none" className="mx-4 overflow-hidden @4xl/main:contents">
+      <ul
+        aria-hidden="true"
+        className={cn(
+          split
+            ? ["max-@4xl/main:divide-border-subtle max-@4xl/main:divide-y", SPLIT_LIST]
+            : "divide-border-subtle border-border-subtle divide-y border-y",
+        )}
+      >
+        {Array.from({ length: 6 }, (_, i) => (
+          <li key={i} className={cn(split && SPLIT_ROW)}>
+            <div className="@container/card">
+              <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 px-4 py-3.5">
+                <Skeleton className="rounded-control row-span-2 size-10 self-start" />
+                <div className="flex h-5.5 items-center">
+                  <Skeleton className="h-4 w-4/5" />
+                </div>
+                <Skeleton className="rounded-card col-start-3 row-span-4 row-start-1 ml-1 w-[5.5rem] self-stretch @max-[26rem]/card:hidden" />
+                <Skeleton className="col-start-3 row-span-2 row-start-2 mt-1 hidden size-12 rounded-full @max-[26rem]/card:block" />
+                <div className="col-start-2 flex h-4.5 items-center">
+                  <Skeleton className="h-3 w-2/5" />
+                </div>
+                <div className="col-start-2 mt-1.5 flex h-4.5 items-center">
+                  <Skeleton className="h-3 w-3/5" />
+                </div>
+                <div className="col-start-2 mt-2.5 flex h-5 items-center justify-end">
+                  <Skeleton className="h-3 w-8" />
+                </div>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

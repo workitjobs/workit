@@ -2,15 +2,17 @@
 
 import { AppWindowIcon } from "@phosphor-icons/react/ssr";
 import { LightningRoundedIcon } from "@/components/custom-icons";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { CheckIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { sendToApp, useAppMode } from "@/components/workit-app";
 import { openNextApplication, showRunTab, useBrowserJobs } from "@/lib/autofill-extension";
+import { appMessages } from "@/lib/workit-app";
 
 import { hasApplied } from "../applied";
-import { rememberStage } from "../jobs/shown-list";
+import { readStageChanges, rememberStage, subscribeStageChanges } from "../jobs/shown-list";
 import { dequeueJob, queueJob, type ApplicationStage, type RunStage } from "./actions";
 import { openedNote } from "./opened-note";
 
@@ -54,7 +56,10 @@ const STAGE_LABEL: Record<RunStage, string> = {
  *
  * Every stage it sets goes to the shown list (`rememberStage`, KAN-217), so
  * the job's other buttons and every list follow: a saved job queued here
- * empties its bookmark and comes back to the Jobs page.
+ * empties its bookmark and comes back to the Jobs page. It follows them in
+ * turn: a stage another button sets after this one is drawn becomes its own
+ * (the job's page draws two, in the header card and in the bar once the
+ * card's scroll away; queued in one, the other read Auto Apply).
  *
  * THEN THE SAME PIPELINE AS START AUTO APPLY, without the matching: a click
  * that leaves the job queued asks the extension to open the oldest queued
@@ -65,12 +70,29 @@ const STAGE_LABEL: Record<RunStage, string> = {
  * opening runs after the click settles, so the button never waits on a
  * page load; only a failure shows (no extension stays silent: most
  * visitors have none).
+ *
+ * IN WORKIT AUTO APPLY'S WINDOW (D36) THE APP TAKES THE EXTENSION'S PART
+ * (lib/workit-app.ts): every change to the queue (a queueing, a removal,
+ * either Undo) tells the app the queue changed (`queue-changed`), and the
+ * extension is never asked. The message only tells: whether a newly queued
+ * job starts filling is the app's own rule, since no message from the
+ * website may start a fill (the user's call, 2026-12-02). The API's queue is
+ * the same either way. There is no Working in Browser there: the app shows
+ * its own progress. With no app to take the message (a faked user agent),
+ * the extension is asked as ever.
  */
 /** What a job's Auto Apply knows and does, shared by AutoApplyButton and the
  *  Jobs page's combined Apply button (../jobs/apply-split-button.tsx), so
  *  the two queue, take out, toast and open the extension's tab the same way.
  *  `done` is a stage past queued (Needs You, Skipped, Applied): what
  *  happened, not a plan, so nothing undoes it. */
+/** A stage as the button reads it: one after applied (interviewing, offer,
+ *  rejected; KAN-413) as Applied, since the button only says whether auto
+ *  apply has it, and saved as none, since saving never queues. */
+function runStage(stage: ApplicationStage | null): RunStage | null {
+  return hasApplied(stage) ? "applied" : stage === "saved" ? null : stage;
+}
+
 export function useAutoApply({
   jobId,
   title,
@@ -83,11 +105,7 @@ export function useAutoApply({
   stage: ApplicationStage | null;
 }) {
   const toast = useToast();
-  // A stage after applied (interviewing, offer, rejected; KAN-413) reads
-  // as Applied here: the button only says whether auto apply has it.
-  const [stage, setStage] = useState<RunStage | null>(
-    hasApplied(initial) ? "applied" : initial === "saved" ? null : initial,
-  );
+  const [stage, setStage] = useState<RunStage | null>(runStage(initial));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   // One click at a time: `disabled={pending}` lands a render late, so a
@@ -97,6 +115,25 @@ export function useAutoApply({
   // never shows beside the removal it would contradict.
   const shown = useRef<number | null>(null);
   const inBrowser = useBrowserJobs().has(jobId);
+  const app = useAppMode();
+
+  // Another button for this job set its stage (the job's page draws two:
+  // the header card's and the bar's copy once it scrolls away, 2026-12-15;
+  // or Save on its card): this one follows, so the two never disagree.
+  // Only a change made after this button was drawn counts, as the lists
+  // read them (../jobs/feed-stages).
+  useEffect(() => {
+    const since = Date.now();
+    return subscribeStageChanges(() => {
+      const change = readStageChanges()?.[jobId];
+      if (change && change.at >= since) setStage(runStage(change.stage));
+    });
+  }, [jobId]);
+
+  /** Tells the app the queue changed, in its window; nothing elsewhere. */
+  function queueChanged() {
+    if (app) sendToApp(appMessages.queueChanged());
+  }
 
   /** The queueing toast's Undo. A failure (a fill that began meanwhile)
    *  says so in a toast and leaves the button Queued. */
@@ -108,6 +145,7 @@ export function useAutoApply({
     }
     setStage(null);
     rememberStage(jobId, null);
+    queueChanged();
   }
 
   /** The removal toast's Undo: the job joins the queue again, at its end. A
@@ -120,6 +158,7 @@ export function useAutoApply({
     }
     setStage(hasApplied(result.stage) ? "applied" : result.stage);
     rememberStage(jobId, result.stage);
+    queueChanged();
   }
 
   /** "<title> from <company> <said>" in a toast with Undo, the job's
@@ -137,8 +176,11 @@ export function useAutoApply({
     });
   }
 
-  /** The tab opens in the background; only a failure is worth a line. */
+  /** In the app's window the app hears the queue changed and starts the job
+   *  by its own rule; elsewhere the extension's tab opens in the
+   *  background, and only a failure is worth a line. */
   async function openInBrowser() {
+    if (app && sendToApp(appMessages.queueChanged()).sent) return;
     const result = await openNextApplication();
     if (!result.opened && (result.reason === "signed_out" || result.reason === "error")) {
       setError(openedNote(result));
@@ -159,6 +201,7 @@ export function useAutoApply({
           if (result.error) return;
           setStage(null);
           rememberStage(jobId, null);
+          queueChanged();
           say("is removed from the queue.", requeue);
           return;
         }
@@ -184,8 +227,8 @@ export function useAutoApply({
   return {
     stage,
     queued,
-    /** Queued and open in the extension's tab right now. */
-    inBrowser: queued && inBrowser,
+    /** Queued and open in the extension's tab right now (never in the app). */
+    inBrowser: !app && queued && inBrowser,
     done: stage != null && stage !== "queued" ? STAGE_LABEL[stage] : null,
     pending,
     error,

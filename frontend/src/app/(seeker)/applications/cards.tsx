@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/intent-link";
 
 import { MatchBadge } from "@/components/match-badge";
 import { CompanyIcon, PinIcon } from "@/components/icons";

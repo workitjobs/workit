@@ -3,14 +3,15 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { TextLink } from "@/components/ui/text-link";
 
 import { getApplicationStages } from "../auto-apply/applications";
-import { formatPosted } from "../jobs/format";
-import { drawnAt, isApplicant, type JobListing } from "../jobs/listings";
+import { ListingsSkeleton } from "../jobs/listing-card";
+import { drawnAt, getTailoredJobIds, isApplicant } from "../jobs/listings";
 import { getMatches } from "./data";
 import { SectionHeader } from "./section-header";
-import { LIST, SHOWN } from "./top-matches-frame";
-import { TopMatchesList, type TopMatchRow } from "./top-matches-list";
-import { jobLogo } from "@/lib/job-logo";
+import { cn } from "@/lib/cn";
 import { Card } from "@/components/ui/card";
+
+import { SECTION_FILL, SHOWN, TOP_MATCHES_LINK } from "./top-matches-frame";
+import { TopMatchesList } from "./top-matches-list";
 
 /**
  * Top Matches, under the headline numbers (KAN-342): the seeker's best-scoring
@@ -19,10 +20,10 @@ import { Card } from "@/components/ui/card";
  * number above: a new seeker's thin experience bank can score every job a
  * Weak Match, and their best weak ones are still where to start.
  *
- * This file reads; ./top-matches-list.tsx draws the heading and the rows and
- * holds Auto Apply's picking mode, which needs the browser. The posted time
- * is worked out here and handed down as words, so the server's render and
- * the browser's hydration print the same thing.
+ * This file reads; ./top-matches-list.tsx draws the heading and the rows. The
+ * posted time and each row's facts are worked out here and handed down as
+ * words, so the server's render and the browser's hydration print the same
+ * thing.
  *
  * Its own <Suspense> in the page, since scoring takes a moment and the
  * numbers above should not wait; TopMatchesSkeleton holds its shape.
@@ -38,10 +39,11 @@ import { Card } from "@/components/ui/card";
  */
 
 /**
- * Top Matches' three reads, started at once: the matches (the twelve best
- * and the twelve best that auto apply can fill), whether the viewer is an
- * applicant, and the seeker's stages. The page calls it before its own
- * awaits.
+ * Top Matches' three reads, started at once: the matches (the twelve best),
+ * whether the viewer is an applicant, and the seeker's stages. The page
+ * calls it before its own awaits. The API's `auto_apply` list, the twelve
+ * best auto apply can fill, fed a picking mode that is gone (KAN-1030, 2026-12-06,
+ * ./top-matches-list.tsx) and is unused here.
  *
  * NONE OF THE THREE MAY THROW. Each answers null, "empty", false or {} when
  * the API fails, so this promise never rejects. That matters because it is
@@ -50,14 +52,16 @@ import { Card } from "@/components/ui/card";
  * unhandled one. A new read added here must keep that.
  */
 export function loadTopMatches() {
-  // The seeker's stages beside the scores, for each row's Save button and
-  // for which rows Auto Apply can still pick, as the Jobs page reads them.
-  // The best matches auto apply can fill come alongside, for picking mode:
-  // the top list may hold none of them (Greenhouse only, for now).
+  // The seeker's stages beside the scores, for each row's Save and Apply,
+  // as the Jobs page reads them.
   // Dated before the stages are read (../jobs/listings, drawnAt): the rows
   // lay the seeker's stage changes since over them.
   const at = drawnAt();
-  return Promise.all([getMatches(), isApplicant(), getApplicationStages(), at]);
+  // Which jobs have a tailored
+  // resume, for each card's Tailored chip, as the Jobs page reads it. It
+  // answers [] on a failure, so the promise still never rejects.
+  const tailored = getTailoredJobIds().catch((): string[] => []);
+  return Promise.all([getMatches(), isApplicant(), getApplicationStages(), at, tailored]);
 }
 
 export type TopMatchesData = ReturnType<typeof loadTopMatches>;
@@ -70,7 +74,7 @@ export async function TopMatches({
   data: TopMatchesData;
   className?: string;
 }) {
-  const [matches, canMarkApplied, stages, at] = await data;
+  const [matches, canMarkApplied, stages, at, tailored] = await data;
   const top = matches && matches !== "empty" ? matches.top : matches;
 
   if (top === "empty" || top === null || top.length === 0) {
@@ -104,27 +108,16 @@ export async function TopMatches({
     );
   }
 
-  const toRow = (job: JobListing): TopMatchRow => ({
-    id: job.id,
-    title: job.title,
-    company: job.company,
-    logoUrl: jobLogo(job),
-    applyUrl: job.apply_url,
-    match: job.match ?? null,
-    posted: job.posted_at ? formatPosted(job.posted_at) : null,
-    autoApply: job.auto_apply,
-    stage: stages[job.id] ?? null,
-  });
-
   return (
-    <Card as="section" tone="tile" padding="lg" aria-labelledby="top-matches" className={className}>
+    <section aria-labelledby="top-matches" className={cn(SECTION_FILL, className)}>
       <TopMatchesList
-        rows={top.map(toRow)}
-        autoRows={matches && matches !== "empty" ? matches.autoApply.map(toRow) : []}
+        jobs={top}
+        stages={stages}
+        tailored={tailored}
         canMarkApplied={canMarkApplied}
         drawnAt={at}
       />
-    </Card>
+    </section>
   );
 }
 
@@ -133,80 +126,32 @@ export async function TopMatches({
 function StaticHeading() {
   return (
     <div>
-      <SectionHeader
-        id="top-matches"
-        title="Top Matches"
-        link={{ href: "/jobs?sort=match", text: "See More Matches" }}
-      />
+      <SectionHeader id="top-matches" title="Top Matches" link={TOP_MATCHES_LINK} />
       <p className="text-body text-ink-meta mt-1">Your highest-scoring jobs right now.</p>
     </div>
   );
 }
 
-/** Top Matches while the scores load: its heading over SHOWN rows in their
- *  own shape (a logo, a title line, a meta line, the buttons) and the See
- *  More rule under them, so Activity below does not jump when the jobs
- *  arrive. Below @xl/main a row's buttons take a full-width line under the
- *  text, as the real row's do (./top-matches-list.tsx); with the buttons
- *  beside the text, the skeleton stood 260px short of the list at 390px
- *  wide, and Activity jumped by that much when the jobs arrived (KAN-368). */
+/** Top Matches while the scores load: its heading over SHOWN of the Jobs
+ *  page's own card skeletons (../jobs/listing-card.tsx), so Activity below
+ *  does not jump when the jobs arrive.
+ *
+ *  Until KAN-1107 it drew rows of its own shape in
+ *  one tile while the matches were rows. */
 export function TopMatchesSkeleton({ className }: { className?: string }) {
   return (
-    <Card
-      as="section"
-      tone="tile"
-      padding="lg"
-      aria-label="Top Matches"
-      aria-busy="true"
-      className={className}
-    >
-      {/* The heading's lines, Auto Apply and See More Matches, each a bar. */}
-      <div aria-hidden="true" className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex h-[22px] items-center">
-            <Skeleton className="h-4 w-28" />
-          </div>
-          <div className="mt-1 flex h-5 items-center">
-            <Skeleton className="h-3.5 w-60 max-w-full" />
-          </div>
+    <section aria-label="Top Matches" aria-busy="true" className={cn(SECTION_FILL, className)}>
+      <div aria-hidden="true" className="flex items-center justify-between gap-3">
+        <div className="flex h-[22px] items-center">
+          <Skeleton className="h-4 w-28" />
         </div>
-        <div className="flex items-center gap-4">
-          <Skeleton className="h-9 w-32" />
-          <Skeleton className="h-3.5 w-36" />
+        <div className="flex h-[22px] items-center">
+          <Skeleton className="h-3.5 w-16" />
         </div>
       </div>
-      <ul aria-hidden="true" className={LIST}>
-        {Array.from({ length: SHOWN }, (_, i) => (
-          <li
-            key={i}
-            className="bg-well rounded-card flex shrink-0 flex-col gap-3 p-3 @xl/main:flex-row @xl/main:items-center"
-          >
-            <span className="flex min-w-0 flex-1 items-center gap-3">
-              <span className="bg-panel rounded-control size-10 shrink-0 animate-pulse" />
-              <span className="flex flex-1 flex-col gap-1.5">
-                <span className="bg-panel h-3.5 w-2/3 animate-pulse rounded" />
-                <span className="bg-panel h-3 w-1/3 animate-pulse rounded" />
-              </span>
-              {/* The match's column, against the buttons. */}
-              <span className="bg-panel ml-4 hidden h-6 w-16 shrink-0 animate-pulse rounded-full @4xl/main:block" />
-            </span>
-            {/* Save's bare bookmark, then Apply. */}
-            <span className="flex shrink-0 items-center gap-3 @max-xl/main:w-full">
-              <span className="bg-panel size-8 shrink-0 animate-pulse rounded-full" />
-              <span className="bg-panel rounded-control h-9 w-38 animate-pulse @max-xl/main:flex-1" />
-            </span>
-          </li>
-        ))}
-      </ul>
-      {/* See More's rule and its line. */}
-      <div
-        aria-hidden="true"
-        className="border-border-subtle -mx-5 mt-4 -mb-5 flex justify-center border-t py-2"
-      >
-        <div className="flex h-5 items-center">
-          <Skeleton className="h-3.5 w-20" />
-        </div>
+      <div className="@5xl/main:min-h-0 @5xl/main:flex-1 @5xl/main:overflow-hidden">
+        <ListingsSkeleton count={SHOWN} />
       </div>
-    </Card>
+    </section>
   );
 }

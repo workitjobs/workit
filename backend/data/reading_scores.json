@@ -1,0 +1,31 @@
+{
+  "runs": [
+    {
+      "ran": "2026-11-17",
+      "set": "made_up",
+      "resumes": 19,
+      "model": "gemini-3.5-flash-lite",
+      "parser": 71.5,
+      "ai": 93.0,
+      "combined": 96.8
+    },
+    {
+      "ran": "2026-12-01",
+      "set": "made_up",
+      "resumes": 20,
+      "model": "gemini-3.5-flash-lite",
+      "parser": 73.4,
+      "ai": 95.1,
+      "combined": 96.7
+    },
+    {
+      "ran": "2026-12-01",
+      "set": "real",
+      "resumes": 75,
+      "model": "gemini-3.5-flash-lite",
+      "parser": 22.7,
+      "ai": 84.9,
+      "combined": 86.4
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from
 
 import { readQueueCount } from "./auto-apply/actions";
 import { readStageChanges, subscribeStageChanges } from "./jobs/shown-list";
+import { RailCount } from "../../shared-ui/shell.tsx";
 
 const noChanges = () => null;
 
@@ -35,10 +36,5 @@ export function QueueBadge({ initial }: { initial: number | null }) {
   }, [changes]);
 
   if (!count) return null;
-  return (
-    <span className="bg-brand text-on-brand text-meta flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 leading-none font-semibold tabular-nums">
-      {count > 99 ? "99+" : count}
-      <span className="sr-only"> {count === 1 ? "job" : "jobs"} in the queue</span>
-    </span>
-  );
+  return <RailCount count={count}>{count === 1 ? "job" : "jobs"} in the queue</RailCount>;
 }

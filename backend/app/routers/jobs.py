@@ -106,6 +106,7 @@ from app.queries.jobs.kept_options import kept_options
 from app.queries.jobs.listings import fetch_count, fetch_listing, fetch_listings
 from app.queries.jobs.recommendations import score_jobs
 from app.queries.jobs.search import read_search, terms_in
+from app.queries.saved_filters import fetch_default, job_filters, narrows
 from app.schemas.auth import AuthenticatedAccount
 from app.schemas.jobs import (
     MAX_CUSTOM_ROLES,
@@ -323,8 +324,7 @@ async def fetch_recommended(
     Checks no ownership: the caller has done that (the route, with
     assert_applicant_owns). Takes the account, not only its id, because the
     bank's embedding text reads its identity (load_identity). Auto apply
-    calls this to find what to apply to (auto-apply/architecture.md, "Match
-    (built)").
+    calls this to find what to apply to.
 
     `min_match` leaves out jobs scored below it before `offset`, so a page
     never comes back short with more matches behind it.
@@ -393,17 +393,34 @@ async def recommended_home(
     """Home's matches from one scoring pass (queries/jobs/home.py): the
     best `limit`, the best `limit` auto apply can fill, and when each job
     posted within `posted_within` days scoring at least `min_match` went
-    up. Served from the kept result while nothing it was made from has
+    up; under the student's default saved filter when it keeps `limit`
+    jobs, else under every job. Served from the kept result while nothing it was made from has
     changed. 404 while the bank is empty."""
     assert_applicant_owns(account, applicant_id)
-    key = (account.id, await kept.made_from(db, account.id), posted_within, min_match, limit)
+    # The default saved filter narrows the lists (KAN-1104); a change to it
+    # makes a new key, as a bank change does.
+    default = await fetch_default(db, account.id)
+    key = (
+        account.id,
+        await kept.made_from(db, account.id),
+        (default.id, default.updated_at) if default else None,
+        posted_within,
+        min_match,
+        limit,
+    )
     if (hit := home.KEPT.get(key)) is not None:
         return hit
     bank = await load_bank(db, account.id)
     if not bank.entries and not bank.skills:
         raise HTTPException(404, "Your experience bank is empty")
+    saved = (
+        await job_filters(db, default.filters)
+        if default and narrows(default.filters)
+        else None
+    )
     matches = await home.home_matches(
-        db, account, bank, posted_within=posted_within, min_match=min_match, limit=limit
+        db, account, bank, posted_within=posted_within, min_match=min_match, limit=limit,
+        saved=saved,
     )
     home.KEPT.put(key, matches)
     return matches

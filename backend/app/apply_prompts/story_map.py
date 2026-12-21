@@ -5,9 +5,13 @@ Apply checks the tags and keeps the map.
 
 from pydantic import Field
 
-from app.apply_prompts.brief import TAGS as PROBLEM_KINDS
 from app.apply_prompts.guides import load
 from app.apply_prompts.kind import MAX_SOURCES, Built, Data, Kind
+
+# The kinds of problem a Story map episode carries: Apply's brief.TAGS, the kinds a Company brief fact carries.
+PROBLEM_KINDS = ("real-time-data", "fleet-tracking", "embedded-control", "robotics", "computer-vision", "ml-evaluation",
+                 "data-pipelines", "web-scraping", "developer-tools", "ai-agents", "distributed-systems", "web-product",
+                 "security", "education")
 
 SYSTEM = """You tag a student's experience stories so an essay planner can pick the right one for a company. You add no facts: every tag is either a quote from the story bank or routing.
 

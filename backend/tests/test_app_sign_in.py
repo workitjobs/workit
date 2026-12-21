@@ -11,6 +11,7 @@ import types
 import uuid
 
 import httpx
+import jwt
 import pytest
 from sqlalchemy import text
 
@@ -24,7 +25,10 @@ pytestmark = pytest.mark.anyio
 NOW = datetime.datetime(2026, 11, 15, 10, 0, tzinfo=datetime.UTC)
 VERIFIER = "v" * 43
 CHALLENGE = app_sign_in.challenge_of(VERIFIER)
-SESSION = {"access_token": "access-1", "refresh_token": "refresh-1", "expires_at": 1_800_000_000,
+# Supabase's access token names its session; the trade keeps that id as the app's (app_sessions).
+SESSION_ID = "6f1d3c1e-8a52-4d0e-9a51-6b0f1d2c3e4f"
+ACCESS = jwt.encode({"sub": "someone", "session_id": SESSION_ID}, "not-supabase's-key-thirty-two-b!", algorithm="HS256")
+SESSION = {"access_token": ACCESS, "refresh_token": "refresh-1", "expires_at": 1_800_000_000,
            "expires_in": 3600, "user": {}}
 
 
@@ -78,13 +82,16 @@ async def _code(api: httpx.AsyncClient, challenge: str = CHALLENGE) -> str:
     return answer.json()["code"]
 
 
-async def test_the_app_trades_its_code_once_for_a_session_of_its_own(student):
+async def test_the_app_trades_its_code_once_for_a_session_of_its_own(student, database):
     async with _api() as api:
         code = await _code(api)
         traded = await api.post("/apply-app/session", json={"code": code, "verifier": VERIFIER})
         assert traded.status_code == 200, traded.text
-        assert traded.json() == {"access_token": "access-1", "refresh_token": "refresh-1", "expires_at": 1_800_000_000}
+        assert traded.json() == {"access_token": ACCESS, "refresh_token": "refresh-1", "expires_at": 1_800_000_000}
         assert student.links == [{"type": "magiclink", "email": "sam@example.com"}]
+        async with database() as session:
+            kept = (await session.execute(text("SELECT session_id::text, kind FROM app_sessions"))).all()
+        assert [tuple(row) for row in kept] == [(SESSION_ID, "app")]
         again = await api.post("/apply-app/session", json={"code": code, "verifier": VERIFIER})
         assert again.status_code == 400
     assert len(student.links) == 1

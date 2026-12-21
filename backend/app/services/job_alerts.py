@@ -2,8 +2,7 @@
 KAN-298's daily digest: one applicant's best new matches, as one bell
 notification and one email, from one computed list -- never scored twice.
 Reuses auto apply's own matching and batch-picking rather than a second
-implementation (auto-apply/architecture.md, "Match (built)" and "The
-batch"): `fetch_recommended` scores every listed job against the
+implementation: `fetch_recommended` scores every listed job against the
 experience bank, `pick_batch` takes the best `BATCH_SIZE` keeping one
 posting per company+title. Unlike auto apply's own batch, this never
 restricts to Greenhouse: a digest links to WorkIt's own job page, never
@@ -129,31 +128,20 @@ async def _fetch_descriptions(db: AsyncSession, job_ids: list[str]) -> dict[str,
     return {str(row.id): row.description for row in rows if row.description}
 
 
-# A straight-on fist, sleeve and arched purple handle -- redrawn (2026-11-15)
-# from the student's own sketch (basic-briefcasehold-mockup.jpg) after the
-# diagonal-sleeve version still didn't land: a frontal hand gripping a
-# rounded arch whose two legs plug straight into the frame's top border,
-# rather than a side-on sleeve holding a flat bar. No image-generation tool
-# is available here, so this is hand-authored vector art, checked against
-# a real headless-Chrome render (not just reasoned about) before being kept.
-_BRIEFCASE_HANDLE = (
-    "data:image/svg+xml;base64,"
-    "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAx"
-    "NjAgMTgwIj4KPHBhdGggZD0iTTQwIDE4MCBMNDAgMTQwIFE0MCAxMDAgODAgMTAwIFExMjAg"
-    "MTAwIDEyMCAxNDAgTDEyMCAxODAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzZkM2ZkOCIgc3Ry"
-    "b2tlLXdpZHRoPSIyMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49"
-    "InJvdW5kIi8+CjxyZWN0IHg9IjU4IiB5PSIwIiB3aWR0aD0iNDQiIGhlaWdodD0iNjYiIHJ4"
-    "PSIxMCIgZmlsbD0iIzNmYTc1ZSIvPgo8bGluZSB4MT0iNTkiIHkxPSI1NiIgeDI9IjEwMSIg"
-    "eTI9IjU2IiBzdHJva2U9IiMyYzgyNDkiIHN0cm9rZS13aWR0aD0iMiIvPgo8ZWxsaXBzZSBj"
-    "eD0iMTA0IiBjeT0iMTA0IiByeD0iNyIgcnk9IjExIiBmaWxsPSIjYmY3ZTQ1IiB0cmFuc2Zv"
-    "cm09InJvdGF0ZSgyMCAxMDQgMTA0KSIvPgo8cmVjdCB4PSI1NCIgeT0iNjAiIHdpZHRoPSI1"
-    "MiIgaGVpZ2h0PSI0MiIgcng9IjE2IiBmaWxsPSIjYmY3ZTQ1Ii8+CjxyZWN0IHg9IjU3IiB5"
-    "PSI5MCIgd2lkdGg9IjEwIiBoZWlnaHQ9IjM2IiByeD0iNSIgZmlsbD0iI2JmN2U0NSIvPgo8"
-    "cmVjdCB4PSI2OSIgeT0iODUiIHdpZHRoPSIxMCIgaGVpZ2h0PSI0OSIgcng9IjUiIGZpbGw9"
-    "IiNiZjdlNDUiLz4KPHJlY3QgeD0iODEiIHk9Ijg1IiB3aWR0aD0iMTAiIGhlaWdodD0iNDki"
-    "IHJ4PSI1IiBmaWxsPSIjYmY3ZTQ1Ii8+CjxyZWN0IHg9IjkzIiB5PSI5MCIgd2lkdGg9IjEw"
-    "IiBoZWlnaHQ9IjM2IiByeD0iNSIgZmlsbD0iI2JmN2U0NSIvPgo8L3N2Zz4K"
-)
+# The student's own photo (KAN-924): a straight-on hand gripping a black
+# L-shaped bracket whose two legs plug into the frame's top border, like a
+# briefcase handle. Replaces the earlier hand-authored SVG placeholder
+# (2026-11-15), now that the real photo is available -- cropped tight to
+# the hand and bracket (no forearm, no surrounding white) and the white
+# background keyed out to alpha so it reads cleanly against the frame and
+# in a dark-mode inbox alike.
+#
+# A hosted file, not a data URI (KAN-924, second pass): Gmail strips
+# data: URIs from every image it receives -- PNG or SVG makes no
+# difference, both get stripped the same way, as do Outlook.com and
+# Yahoo. The WorkIt mark a few lines below is already hosted the same
+# way, for the same reason; this file lives beside it in frontend/public/.
+_BRIEFCASE_HANDLE_PATH = "/notifications-handle.png"
 
 
 def _job_tags(job: ScoredJob, description: str | None) -> list[str]:
@@ -234,20 +222,20 @@ def _digest_html(jobs: list[ScoredJob], web_url: str, descriptions: dict[str, st
       <p style="font-size:12px;color:#9890a3;margin-top:24px;text-align:center">
         Turn these off any time in <a href="{web_url}/settings" style="color:#9890a3">Settings</a>.
       </p>"""
-    # The briefcase frame (from the student's mockup): a hand in a cuffed
-    # sleeve, gripping the case by its handle, centered above a thick rounded
-    # border. The hand is one small inline image (_BRIEFCASE_HANDLE, a flat
-    # SVG data URI: sleeve, cuff, fist and the handle bar it holds) -- Outlook
-    # can't render it (no SVG support) and shows nothing there, but still
-    # draws the plain border below, so the frame itself never breaks. A soft
-    # shadow under the card sells the "hand is holding this up" read; it is
-    # a plain box-shadow, so a client that ignores it (Outlook) just shows a
-    # flat card, never a broken one.
+    # The briefcase frame: the student's own photo of a hand gripping the
+    # case's handle, centered above a thick rounded border so the bracket's
+    # two legs read as plugging straight into it. The hand is one small
+    # hosted image (_BRIEFCASE_HANDLE_PATH, frontend/public/) -- a client
+    # that can't load it shows nothing there, but still draws the plain
+    # border below, so the frame itself never breaks. A soft shadow under
+    # the card sells the "hand is holding this up" read; it is a plain
+    # box-shadow, so a client that ignores it just shows a flat card,
+    # never a broken one.
     return f"""
     <table role="presentation" width="504" cellpadding="0" cellspacing="0" style="margin:0 auto">
       <tr><td align="center">
-        <img src="{_BRIEFCASE_HANDLE}" width="128" height="144" alt=""
-          style="display:block;margin-bottom:-12px;position:relative;z-index:1">
+        <img src="{web_url}{_BRIEFCASE_HANDLE_PATH}" width="150" height="130" alt=""
+          style="display:block;margin-bottom:-4px;position:relative;z-index:1">
       </td></tr>
       <tr><td>
         <table role="presentation" width="504" cellpadding="0" cellspacing="0"

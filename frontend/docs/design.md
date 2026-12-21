@@ -154,8 +154,9 @@ open choices (Settled choices, near the end).
   Home's numbers, Activity's and an application's Open and Days Since;
   `on` sets only its fill, by what it stands on, KAN-828),
   `components/ui/tip.tsx` (a tooltip for any control), `components/side-nav.tsx`
-  (a page's menu of its parts: Settings, Application Info),
-  `profile/section-action.tsx` (a card's own action, a bare glyph with a
+  (a page's menu of its parts: Settings, Application Info, and Experiences,
+  whose items carry a count),
+  `(seeker)/section-action.tsx` (a card's own action, a bare glyph with a
   tooltip), `components/selection-bar.tsx` (a table's picked rows: the
   row's `PickBox` and the bar of actions over the filters, after
   Notion's: "N selected" in brand ink, then a glyph and word per action,
@@ -393,8 +394,11 @@ open choices (Settled choices, near the end).
   blended into the old grey ground (2026-11-03). A sticky bar on the ground is `bg-app`.
 - **Every seeker page has one frame.** Pages then start at the same left
   edge beside the rail. The frame is `SEEKER_GUTTER` (16px, 24px from sm,
-  32px from lg), `max-w-dashboard` (1440px; the Applications Tracker has no
-  cap) and 24px under the bar (`py-6`), its groups 24px apart (`gap-6`). A
+  32px from lg), `max-w-dashboard` (no cap since KAN-1069: the page fills
+  the width beside the rail) and 24px under the bar (`py-6`), its groups
+  24px apart (`gap-6`). **The top bar takes the same gutter**, so its title
+  starts on the page's left edge and the account's name ends on its right
+  edge at every width and zoom. A
   page's `loading.tsx` uses the same width, or the frame jumps as the page
   lands. Home was the last at 20px under the bar, 20px and 16px between its
   groups, and Written Answers' skeleton was `max-w-app` (KAN-821). A page
@@ -525,7 +529,7 @@ open choices (Settled choices, near the end).
   exit names what it does ("Skip" moves one step; "Skip Setup" leaves).
   **A form with a required field marks one way**: a red * on each required
   one (`RequiredMark`) and nothing on the rest, never "Optional" beside a *
-  (KAN-829; Settings' Job Preferences and onboarding's Role step did both).
+  (KAN-829; Settings' old Job Preferences and onboarding's Role step did both).
   On the Jobs screens a posting is a "job" or "job posting", never a
   "role", tooltips and counts included. Labels are Title Case, tooltips
   too, in US spelling. A public page that looks like the app (a marketing
@@ -591,8 +595,6 @@ Found by the design audit of 2026-11-03. Its tickets sit under Epic
 KAN-553 (KAN-554 to KAN-582), and each one removes its line here when it
 lands. These have no ticket of their own yet:
 
-- The Experiences page's group marks are `text-brand`
-  (`experiences/bank-screen.tsx`), against the icon rule's settled choice.
 - Up Next's Resume cell is a hand-built bordered pill that acts, and the
   row's status is a hand-built text button (`auto-apply/queue-table.tsx`).
   The Resume cell becomes a `Button` (`outline`, `sm`) and the status the
@@ -629,9 +631,10 @@ The two shells are separate layouts on purpose, and they no longer look
 alike. The seeker shell is flat: the section panel flush with the window's
 left edge and running the full height with the logo in its header, the top
 bar along the top beside it, and the page under the bar, ruled apart by
-`--color-border-subtle` hairlines. The panel and the bar are white and the
-page is `--color-app` grey (2026-11-02, after Simplify and Jobright), since
-white cards blended into a white page. The panel's header
+`--color-border-subtle` hairlines. The panel, the bar and the page are white
+(KAN-1107, 2026-12-19): the page was `--color-app` grey from 2026-11-02,
+after Simplify and Jobright, then near white, which read as a dirty grey
+beside white cards; a card stands on its `border-surface` edge. The panel's header
 and the bar are both 64px with their bottom rule, so the two rules run as
 one line. It floated until 2026-10-27, each part a white `rounded-shell`
 panel 12px apart on the lavender `--color-frame`; the user found that
@@ -657,7 +660,7 @@ searchParams.
 
 **The company shell follows the seeker's page decisions** (2026-11-03,
 KAN-582): the 2026-10-27 width and the 2026-11-02 title and grey ground.
-Its pages stop at `max-w-dashboard` inside the seeker's gutter
+Its pages take `max-w-dashboard` (no cap since KAN-1069) inside the seeker's gutter
 (`company/frame.ts`, `COMPANY_PAGE`, which reads `SEEKER_GUTTER`), so they
 start at the page's left edge beside the panel; at the centred 1024px
 `max-w-app` they left 80px of empty margin each side at 1440 with the panel
@@ -689,17 +692,24 @@ collapsed and opened, and a `--panel-gain` length (with its readers on
 Applications, Tailor and the job rail) kept each page at its open-panel
 width through the move; that went with the collapse. Applications has no
 width cap (KAN-256): its list is a table that scrolls sideways, so more
-width only shows more columns. **Every other seeker page stops at
-`max-w-dashboard` (1440px)**, Home's cap, so all of them start at the same
-left edge beside the rail (2026-10-27): at the old 1024px `max-w-app` they
-sat centred between wide empty margins once the rail freed the room, which
-the user found flawed. A block of prose keeps a readable measure, since text
-past about 90 characters a line is hard to follow. **The rule for a page's
+width only shows more columns. **Every other seeker page takes
+`max-w-dashboard`, which is no cap** (KAN-1069, 2026-12-14), so all of them
+start at the same left edge beside the rail and fill the width, as
+Jobright's pages do, and the top bar's title and account line up with the
+page's edges. It was 1440px, Home's cap, from 2026-10-27: on a wide screen
+or a laptop zoomed out, grey grew on both sides of a centred page under a
+full-width bar. Before that, at the 1024px `max-w-app`, pages sat centred
+between wide empty margins once the rail freed the room, which the user
+found flawed. A block of prose keeps a readable measure, since text past
+about 90 characters a line is hard to follow: a wider page never means
+longer lines of text. **The rule for a page's
 width** (2026-11-10): the Jobs page and a posting's own page, which read one
 posting at a time, take the Cards view's column (`max-w-feed`, 944px of
-content); every other seeker page is a workspace of tables, grids or
+content), started at the page's left edge under the bar's title, its spare
+room on the right (KAN-1069: centred, it stood far right of the title on a
+wide screen); every other seeker page is a workspace of tables, grids or
 columns (Home, Tracker, Auto Apply, Documents, Experiences, Profile,
-Tailor) and stops at `max-w-dashboard`. **A job's page is one white panel**
+Tailor) and takes `max-w-dashboard`. **A job's page is one white panel**
 (`JobPanel`, after Jobright's): the header beside the match tile, then
 Key Requirements and About the Role as sections of the same panel, ruled
 apart, at its whole width (about 95 characters at 16px). Its parts as three
@@ -734,12 +744,13 @@ block shows just the photo). Help joins them once its page has guides
 (`HELP_LIVE`, KAN-826). A "N New Roles Since Yesterday" pill used to sit
 beside it from xl; it was removed as a distraction, along with the
 `/jobs?limit=500` fetch it made on every page.
-The greeting is Home's heading, and the resume nudge is the profile
-strength card at the panel's foot (`(seeker)/profile-strength.tsx`), which
-counts only steps the API can see. Only messages backed by real data belong in
+The greeting is Home's heading. The panel's foot had a profile strength
+card (a Setup ring on the rail: upload a resume, add a photo) until
+2026-11-30, when the team removed it; the resume nudge is the Jobs page's
+bank prompt (`(seeker)/jobs/bank-prompt.tsx`). Only messages backed by real data belong in
 the bar — deadlines go first once the tracker has a backend, and not before.
 The seeker panel holds only the search (Home, Jobs, Auto Apply,
-Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
+Application Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
 the tools for applying, then what comes back, KAN-426; the Inbox is
 archived for now, KAN-428), with no caption over it. Settings and Sign Out (and Help, hidden
 until its page has guides), once its General group, live in the bar's account menu and nowhere else. The
@@ -754,13 +765,13 @@ is real, but its name is still hard-coded in `company/layout.tsx`.
 **The seeker panel is a rail that is always open** (2026-10-27): 88px,
 each section an icon over its name, after Jobright's and LinkedIn's
 navigation, so it never covers the page and never moves it. Each section has
-one name, short enough for the 72px tile (Tracker, Resumes, Profile), and
+one name, short enough for the 72px tile in at most two lines
+(Application Tracker, Resumes, Profile), and
 the phone's sheet shows the same one: until 2026-11-05 the sheet showed
 longer names ("Applications Tracker"), two sets for one app. Page titles,
 the bar's title and Back links use the same names. The rail's icons draw a
 lighter line than the app's other icons (about 1.7px against 2px), which
-read heavy at 24px. The logo is the mark alone, in a 64px header. The
-profile strength card is a ring tile named Setup there. Below md it is
+read heavy at 24px. The logo is the mark alone, in a 64px header. Below md it is
 shadcn's sheet, with an icon beside each full name. `RailSidebarProvider`
 (`app-sidebar.tsx`) holds shadcn's provider open, so the bar's toggle shows
 below md only and opens the sheet. **The phone bar holds the toggle, the
@@ -853,17 +864,111 @@ page's docblock says what goes where.
 
 The auth screens (/login, /signup, the two reset pages under /login,
 /signup/check-email and /signup/choose-account-type) sit outside both shells.
-Each is one card, `components/auth-card.tsx` (KAN-573): the logo, the h1, a
-subtitle, the page's body and a line of links under it, 360px wide
+Each is an `AuthCard` (`components/auth-card.tsx`, KAN-573): the h1, a
+subtitle, the page's body and a line of links under it, in a 360px column
 (`max-w-auth`) on every screen, and each page exports its own `metadata`. A
 new auth page imports it and never copies its strings: six copies drifted
-until KAN-573, /signup 576px wide and /login 360px. The card sits alone over
-a skyline (`components/skyline.tsx`):
-a white sky thinning to lavender, a low sun on the left, and four rows of flat
-violet towers along the window's floor, each row paler and hazier than the one
-before it, the near ones shaded on their right faces. It is fixed, so the card
-scrolls over it. The card hangs from
-the top (12vh down from lg) so it holds still when the Company fields open. A
+until KAN-573, /signup 576px wide and /login 360px. The frame round it is
+`AuthFrame` (`components/auth-frame.tsx`), drawn by the two layouts,
+`app/login/layout.tsx` and `app/signup/layout.tsx`: a new auth screen goes
+under one of those folders, or its folder gets the same one-line layout.
+
+**Every page outside both shells and the marketing site takes this look**
+(KAN-935), in one of three shapes:
+
+| Page | Shape | Why |
+| --- | --- | --- |
+| A sign-in step: the six auth screens and the Claude connector's consent page (`/connect/claude`, its own layout) | `AuthFrame`: the grid, the scene and the entrance | A student sent from /login to the consent page stays in one frame |
+| `/uninstalled`, `/coming-soon` | `GridFrame` alone (`components/grid-frame.tsx`): the same rows and rails with no scene and no entrance, the page in the middle two columns between two dividers | The product's pictures beside "why did you remove WorkIt?" would be noise. It loads no marketing stylesheet, so its button is the app's `Button` |
+| The 404 (`app/not-found.tsx`) | One cell: a white box edged by a hairline, an ink square at each corner | Next draws it inside the layout the 404 happened under, so a page frame put a second logo row inside the marketing page. Its imports load with every route, so it is plain utilities |
+
+`AuthFrame` is `GridFrame` with a scene and `auth-enter`. WorkIt Auto
+Apply's Connect page (`/app-sign-in`, KAN-934) is a sign-in step with
+`AuthFrame scene={false}`: the step in the middle cell, with the entrance,
+since the app's window beside it draws the same four cells. Connected is a
+`Notice` in its `done` tone, with the open-app button under it.
+
+**The frame is the marketing pages' drafting grid, with a scene**
+(2026-11-22, the user's ask after the marketing site was redrawn: "I don't
+like the city background anymore and the components we have"). The auth
+screens are the door between the marketing pages and the app, and they take
+the marketing side's look (`docs/marketing-design-system.md`), not this
+file's:
+
+- **A white page and the grid, no card.** The two rails stand where the
+  home page's do, a hairline runs under the top row and over the foot row,
+  and an ink square marks each crossing (`auth-frame.css`). From lg up the
+  frame is two halves: the form in the left one (the grid's cell is its
+  card), and in the right one the home hero's four cells two by two
+  (`PipelineQuad` in `(landing)/hero-pipeline.tsx`), each at its width on
+  the home page, playing the hero's loop. Below lg there are no lines and
+  no scene. The top row sits above the scene (`z-10` on `GridFrame`'s
+  bar): its hairline hangs 1px below the bar, on the scene's top edge, and
+  the scene's `.landing` white painted over it across the two right-hand
+  cells (2026-11-22). It replaced a grey card with a border and a shadow over a
+  violet skyline, deleted with the Connect page's move (KAN-934,
+  2026-11-30).
+- **Two directions were built in the page and the user picked the scene**
+  over the form alone in the frame. The scene is decoration (`aria-hidden`,
+  no links): the form says all the page needs. The scene reuses the hero's
+  cells because product pictures wait for real recordings; nothing new was
+  drawn for it.
+- **The top row** is the marketing header's box: the logo alone, a link to
+  the home page. The foot row has the year, Privacy and Terms. A screen's
+  line of links ("Don't have an account? Create Account") is under its
+  form, in the form's half.
+- **Type**: the h1 is Plus Jakarta Sans 500 at `TYPE.card` (28px), left
+  aligned with the fields, its line in meta grey.
+- **Buttons are the marketing pages'.** The submit is `AuthSubmit`
+  (`components/auth-submit.tsx`): `.primary-btn` with the arrow on its
+  square tile, and while the form's action runs the tile's arrows keep
+  passing through it. A second action beside it is the marketing
+  secondary, a soft grey fill with no border (the consent page's Deny).
+  Google and LinkedIn are the marketing sign-up pair
+  (`SocialSignUpButton`, "Continue with ..."), stacked, **above** the email
+  form, over a hairline with "Or sign in with email"
+  (`components/auth-alternatives.tsx`). They were two white bordered
+  buttons under the form.
+- **Fields stay the app's `TextField`**, with no leading icon: the mail and
+  lock glyphs read as a template.
+- **The entrance is the home hero's, move for move** (the timeline is in
+  `auth-frame.css`; the user's pick over the first, shorter version,
+  2026-11-22), about 1.7s: the top row drops down as one bar, every
+  row of the form rises from behind its own foot, 60ms apart, the rails
+  draw, and each of the four cells is dragged out from its corner with an
+  ink square as its handle. No fades; nothing with reduced motion. A
+  wrapper whose children are the rows takes `auth-rows`. **Every piece
+  moves itself**: the first version uncovered the whole form with one clip
+  from its top and popped the squares on a clock of their own, so the rows
+  appeared in steps as the clip's edge passed them. A wipe over a stack of
+  separate things shows them one by one, like a list loading. **The
+  stutter the user saw that day was Chrome's Energy Saver**, on a low
+  battery, which holds every page to 30 frames a second, and was first
+  read as this page's fault. Before judging motion, check the gaps between
+  `requestAnimationFrame` calls: a steady 33ms is that cap.
+- **The frame is a layout**, so the entrance plays once on the way in:
+  from Sign In to Forgot Password the frame and the scene stay and only
+  the new rows rise. /login and /signup have a layout each, so going
+  between those two plays it again.
+- **It loads the home page's stylesheet** (`app/(landing)/landing.css`,
+  for the button, the pair's face, the pipeline and the entrance's
+  keyframes), and takes its scene, button shape and sign-in pair from that
+  folder too. The scene's wrapper is `.landing`, the class that
+  stylesheet's page rules are scoped to. **Still open:**
+  move those shared rules to a file of their own, so an auth screen does
+  not load the whole marketing sheet.
+- **Still open:** Title Case ("Welcome Back", the app's rule) or sentence
+  case (the marketing pages'). /signup is taller than a 1024 × 768 window
+  and scrolls there (about 60px), the frame's lines growing with it. With
+  Turnstile on (production), its box loads into the form after the rows
+  have risen and moves the button down, as it did in the card; not seen
+  locally, where the site key is unset.
+
+From lg up the column is centred in the frame's height (the user's call,
+2026-11-22: hung from the top it read as stuck there), and starts at the top
+once it is taller than the frame. So a line that appears (a failed sign-in's
+error) moves the rows by half its height, and /signup's Company fields,
+hidden today, will move the column up when they open. A
 violet pitch filled the left of the window from lg until KAN-259: no mockup
 drew it, and it pulled the eye off the form.
 
@@ -903,7 +1008,10 @@ per-route `icons.tsx` is the same kind of wrapper.
   `weight="bold"` where Lucide's stroke was raised for a small check or
   cross. Never a `fill` prop or a `fill-*` or `stroke-*` class: a Phosphor
   glyph is filled shapes, so either one paints all of it. A white pointer
-  with a dark edge (the landing tour) is two glyphs stacked.
+  with a dark edge (the landing tour) is two glyphs stacked. A glyph drawn
+  at a weight other than regular is named for it in
+  `components/icon-weights.ts`, or it draws nothing: the bundle keeps only
+  those weights (`frontend/CLAUDE.md`, Icons; KAN-801).
 - **Pass `aria-hidden`** on a decorative icon: Phosphor does not add it, as
   Lucide did.
 - Draw no new glyph by hand while Phosphor has one. A glyph it lacks is drawn
@@ -949,12 +1057,38 @@ application page (and the archived board), and the Calendar alike. A stage
 in the Status filter (its dropdown and All Filters, KAN-282; chips until
 then) leads with its stage's glyph in the stage's text colour, not a
 coloured dot, so the stage reads by shape too (KAN-256); on the board the stage tints the
-column panel, never the cards inside it. A dated entry wears one stage by its kind (`KIND_STAGE` there): an
+column panel, never the cards inside it. **The same holds wherever a status
+or a match band is offered or named** (2026-12-03): a dropdown's option
+(`FacetOption.iconClassName`), an All Filters chip (`OptionChip`'s
+`iconClassName`, `shared-ui/filter-controls.tsx`; until then it took no
+colour, so All Filters drew every stage's glyph in ink beside a coloured
+dropdown) and a group heading (`GroupHeadingRow`'s `Icon`), on the
+Tracker, the website's Auto Apply and WorkIt Auto Apply alike. The glyph
+carries the colour and the label stays ink: amber or green words at 13px
+fail 4.5:1, and colour is never the only cue. A picked chip takes the
+brand's tint as every chip does; its glyph keeps its colour. Auto Apply's
+Posting Closed is ink, never red: red is Rejected and Fill Failed. A dated entry wears one stage by its kind (`KIND_STAGE` there): an
 interview is Interviewing's amber, an offer Offer's green, a deadline Saved's
 grey, the applied date and a follow-up Applied's violet. The three views also
 say the same thing about an application (the grid and list, and the board
 when it returns): its role, company, date and match
 score (KAN-256). There is no progress bar; it only restated the stage.
+
+**A kind is not a status, so it takes no colour** (2026-12-03). A status
+names where something stands and changes (a stage); a kind names what
+something is and never changes (a resume's type: Uploaded, Generated,
+Tailored). A kind is its grey glyph and its word, as Documents' Type
+column and grid card draw it (`TypeLabel` in `components/resume-row.tsx`).
+Coloured, it borrows a stage's or a match band's hue and says something
+that did not happen: amber reads as Interviewing, green as an offer. The
+resume types wore three tints until 2026-11-10, which read as statuses
+and made the grid loud; the user asked for them back on 2026-12-03, and
+the grid card's review settled it. On a resume, the honest coloured status
+is its job's stage, as Cover Letters shows a letter's; the Resumes tab
+does not read it yet. **On a card, the part that can shrink is the least
+useful one**: Documents' grid card put its type, its company and its day
+on one line, the company shrank first, and at 500px it was gone; each now
+has its own line.
 
 A match score is red, orange, yellow or green (KAN-518), in four bands
 (2026-11-10): Weak (under 40) red, Fair (40 to 64) orange, Good (65 to 79)
@@ -967,7 +1101,14 @@ drawn twice. The four `--color-match-*` tokens in `globals.css` are read only
 through `matchColor()` in `lib/match.ts`: the Applications match badge, the
 job page's match rail, Tailor's ring and the company Dashboard's match bar.
 They paint strokes and bars, never text; the tier words stay ink-muted, with
-no dot before them, since the ring beside them already carries the colour. A
+no dot before them, since the ring beside them already carries the colour.
+**Where a filter or a heading names a band rather than a score** (the Match
+filter's dropdown, All Filters' Match chips, Group By Match's headings), its
+glyph is the badge's ring filled to the band's middle, Excellent 90, Good
+72, Fair 52, Weak 20, and Not Scored the empty ring (`MATCH_BAND_GLYPH`,
+`shared-ui/match-badge.tsx`; the user's call, 2026-12-03): a dot in the
+band's colour said less than the ring every score already wears, which reads
+by how full it is as well as by its colour. A
 magenta ramp held these tokens until KAN-518, so a score would share no hue
 with a stage. A pink ring said nothing about the fit, so the score now shares
 green and red with the Offer and Rejected stages, and its shape, a ring or a
@@ -986,7 +1127,10 @@ was a slate grey for a day, which read as no score.
 **One score display per context**: a posting's tile (the ring over its
 tier and reasons on a grey tile: a feed card, a job's panel), the compact
 card's 48px tile in the split list, and a ring pill in a table row (the
-Tracker, Home's Top Matches, Auto Apply). A page shows a job's score once.
+Tracker, Home's Top Matches, Auto Apply). Home's Top Matches puts the
+tier's words beside its pill from `@md/main` ("81% Excellent Match",
+KAN-1030), since its rows are for choosing a job and a bare percentage
+said less than the Jobs page. A page shows a job's score once.
 
 Intake's step chips say what became of each section with a corner badge
 in two of those (KAN-257): a check on `--color-step-done` green, a dash on
@@ -1173,10 +1317,19 @@ colours.
 row's rule, one of them stops at the other. The rail's logo header has no
 rule, so the rail's edge runs the window's height and the top bar's rule stops
 at it; the company bar rules only its second cell from md, so the panel's edge
-runs up through the lavender corner; the split view's list heading has no
-rule, so the job's action bar rule stops at the list's edge. Each had a rule
+runs up through the lavender corner; the split view's list heading and the job's action bar share one rule across
+the panel, and the list's edge starts under it (2026-12-14; until then the
+heading had no rule and the bar's stopped at the list's edge). Each had a rule
 lined up with its neighbour's "as one line across", and each crossed a column's
-edge in a "+" that the user found busy. A table's grid (the calendar's week)
+edge in a "+" that the user found busy. **Two rules that meet are drawn the
+same way, as borders** (2026-12-14): at a browser zoom under 100% Chrome draws
+a 1px border as one device pixel but a 1px box (an `after:h-px` rule) as two,
+so the job bar's box rule read twice as thick as the list heading's border it
+runs on from. Two rules that run on as one line also share a set height
+(`h-15` on the heading, `min-h-15` on the bar, which wraps on a narrow
+window): a bar summed from its padding and a button came out 1px short at 80%
+zoom, its rule a step above the heading's. A box rule is kept only where it stands alone, for the fade a
+border cannot do (a bar's rule that shows once the page scrolls). A table's grid (the calendar's week)
 is the exception.
 
 **A purple edge is solid brand, and only on what is on or selected**
@@ -1353,8 +1506,11 @@ Norman Group draw the line the same way. Tabs: a job's Overview and
 Company, an application's Your Application and Overview, and
 Documents' Resumes and Cover Letters, each a link kept in the URL, drawn as
 text with a brand underline on the open one, never the switcher's pill. A
-job's tabs and an application's sit in the same place, beside Back in the
-action bar, and the posting's tab has one name on both, Overview (KAN-824). A
+job's tabs sit on the job panel's rule under its header (KAN-1029, 2026-12-05), over
+the pane they switch; beside Back in the action bar, 10px from it, Back and
+the two tabs read as one row of three choices, though Back leaves the page.
+An application's tabs are still beside Back (KAN-824), the one difference
+between the two pages; the posting's tab has one name on both, Overview. A
 tab is 16px: the open one semibold in brand over a 3px underline, the
 others medium in `ink-meta` (2026-11-10). At 13px in ink with a 2px
 underline they read as small print beside the job bar's 36px buttons.
@@ -1493,15 +1649,15 @@ screen's own `<input>`, `<textarea>` or `FIELD_CONTROL` string:
   page's Pay section is the posting's own heading and stays. A page table has no section heading of its own over the
   toolbar: Auto Apply's "Up Next" went on 2026-11-11.
 - **A card's facts read their value first** (2026-11-11,
-  `profile/field-styles.ts`, My Profile and Application Info): the name
+  `(seeker)/field-styles.ts`, Application Info and Home's rail): the name
   small and grey (`FACT_LABEL`), the value in ink under it (`FACT_VALUE`),
   a missing one a faint dash (`components/ui/missing.tsx`, the Tracker's
   too), and no glyph per field where its name already says it. A card's
   own action is `IconButton place="heading"` (next rule) with a tooltip,
   wherever a card has one, never a glyph with a word: Job Preferences'
   "Edit in Settings" was the one card on My Profile whose Edit had a word
-  until 2026-11-12 (`profile/section-action-link.tsx` for an Edit that
-  opens another page).
+  until 2026-11-12. The card went with KAN-1104, and with it
+  `profile/section-action-link.tsx`, its Edit that opened another page.
 - **Where a bare glyph button sits sets its size** (2026-11-12,
   `IconButton`'s `place`, shown on `/design-kit/buttons`): `heading`, a
   card's or section's own action at its heading's end, 32px round with a
@@ -1545,9 +1701,7 @@ screen's own `<input>`, `<textarea>` or `FIELD_CONTROL` string:
   glyph, one sentence and the actions that settle it, for something that
   waits on the student (written questions, closed postings). The Tracker's
   closed postings drew a white card with a black pill of their own until
-  2026-11-11. Its `offer` tone, violet, is for something WorkIt suggests
-  that nothing waits on, with its own Dismiss: Up Next's offer of the Mac
-  app (KAN-922). Tones are named by role, never by colour.
+  2026-11-11.
 
 **Named exceptions**, each a control drawn for its place, not a form field:
 the resume editor's in-place lines, title rename, size stepper, phone sheet
@@ -1805,7 +1959,9 @@ focus, invalid and disabled instead, since it has no hover look. A change
 that adds or alters a state edits the kit row in the same change.
 
 Tailwind v4 is configured entirely in `src/app/globals.css` via `@theme static`
-— there is no `tailwind.config.js`. Add design tokens there. The file also
+— there is no `tailwind.config.js`. The design tokens are in
+`src/shared-ui/tokens.css`, which `globals.css` imports and WorkIt Auto Apply's
+window imports too (KAN-944): add design tokens there. The file also
 records two open questions for whoever owns the mockups: the login and app
 screens disagree about which hex is a page and which is a card, and the board's
 grey "Applied" chip may or may not be a second chip token.

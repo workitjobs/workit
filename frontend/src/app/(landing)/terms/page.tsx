@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { publicPageMetadata } from "@/lib/share-card";
+
 import { LegalPage } from "../legal-page";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
   title: "Terms of Service",
   description: "The rules for using WorkIt.",
-};
+  path: "/terms",
+});
 
 /**
  * The public Terms of Service. Like /privacy, it describes only what WorkIt
@@ -70,9 +73,11 @@ export default function TermsPage() {
       </p>
       <ul>
         <li>
-          The app stops on each application&apos;s last page and never submits it. You review each
-          application and click Submit yourself. Sign-ins, the codes that job sites send you and
-          captchas are yours to do, and the app never tries to get around a site&apos;s bot checks.
+          The app stops on each application&apos;s last page and submits it only after you approve
+          it in the app. You can also open the form and click Submit yourself. If the form refuses
+          what you approved, the app can fix it and press Submit once more, and it enters a code
+          that a job site sent you once you give it. Sign-ins, those codes and captchas are yours to
+          do, and the app never tries to get around a site&apos;s bot checks.
         </li>
         <li>
           The app can sign in to job sites and create accounts on them for you, with a password you

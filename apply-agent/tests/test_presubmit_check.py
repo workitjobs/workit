@@ -67,6 +67,24 @@ def test_a_replan_leaves_an_answer_shown_in_a_wording_lisul_accepts():
     assert list(sent["fields"]) == ["q2"]  # the accepted wording is never replanned
 
 
+def test_a_replan_of_more_fields_than_one_call_takes_is_sent_in_batches():
+    # Philips's Workday step showed 21 fields otherwise; the kind takes 20 a call (seen live).
+    class Replanning:
+        def __init__(self):
+            self.prompts = []
+
+        def ask_kind(self, kind, data):
+            self.prompts.append(data)
+            return {"replanned": {key: {"answer": "No"} for key in data["fields"]}}
+
+    claude = Replanning()
+    questions = [Question(f"q{n}", f"Question {n}?", "select", True, ("Yes", "No")) for n in range(21)]
+    meant = {q.name: "Yes" for q in questions}
+
+    assert replan(claude, questions, meant, {q.name: "" for q in questions}) == {q.name: "No" for q in questions}
+    assert [len(sent["fields"]) for sent in claude.prompts] == [20, 1]
+
+
 class RecordingClaude:
     """Keeps the data each review sends (WorkIt's presubmit.review kind)."""
 
@@ -186,27 +204,47 @@ def test_review_is_told_which_answers_are_lisuls_own():
                      "answer": "My water bottle and my wallet", "his_own_answer": True}]
 
 
-def test_the_review_gives_the_right_answer_for_a_wrong_one_the_sources_answer():
-    # Arrowstreet (live, 2026-11-04): the review named the school start for a From filled with the internship's,
-    # but only as a banner. Its fix now comes back by the question, for the Worker to fill.
-    start = Question("from", "From (MM/DD/YYYY)", "text", True)
-    gpa = Question("gpa", "Overall GPA", "text", True)
-    claude = FindsSomeFine({"problems": ["'From (MM/DD/YYYY)': 05/26/2027 is the internship start date"], "fine": [],
-                            "fixes": [{"question": "'From (MM/DD/YYYY)'", "answer": "08/01/2024"},
-                                      {"question": "A question not on the form", "answer": "Yes"},
-                                      {"question": "Overall GPA", "answer": ""}]})
-
-    found = review(claude, Posting("a", "Arrowstreet Capital", "Intern", "https://arrowstreetcapital.wd5.myworkdayjobs.com/x"),
-                   [start, gpa], {"from": "05/26/2027", "gpa": "3.86"})
-
-    assert found == ["'From (MM/DD/YYYY)': 05/26/2027 is the internship start date"]
-    assert found.fixes == {"From (MM/DD/YYYY)": "08/01/2024"}
+# The review reads no policies.yaml, so it called a pay answer the `compensation` policy gave unbacked (Relay, live
+# 2026-11-26). Fault: backed_by_policies keeps every problem, or drops one about a figure off the policy.
+SALARY = Question("salary", "What is your desired salary?", "text", True)
+WHY_US = Question("why", "Why Relay?", "textarea", True)
+UNBACKED = 'What is your desired salary?: "$30/hr" is not backed by the profile, story bank or stock answers'
+ESSAY = "Why Relay?: names a product the posting doesn't"
 
 
-def test_a_fix_with_no_problem_is_no_fix():
-    start = Question("from", "From (MM/DD/YYYY)", "text", True)
-    claude = FindsSomeFine({"problems": [], "fine": [], "fixes": [{"question": "From (MM/DD/YYYY)", "answer": "08/01/2024"}]})
+def _policies(tmp_path, **compensation):
+    from apply.profile import ApplicantProfile
 
-    found = review(claude, Posting("a", "Acme", "Intern", "https://boards.greenhouse.io/acme/jobs/1"), [start], {"from": "08/01/2024"})
+    return ApplicantProfile({}, tmp_path, {"compensation": compensation})
 
-    assert found == [] and found.fixes == {}
+
+@pytest.mark.parametrize("shown, compensation, posting_text, dropped", [
+    ("$30/hr", {"fallback_hourly": 30}, "", True),  # the fallback of a Posting that names no pay
+    ("$62,400/year", {"fallback_hourly": 30}, "", True),  # the same rate, asked for a year
+    ("Open to the posted range", {"expectation": "Open to the posted range"}, "", True),
+    ("$45/hr", {"fallback_hourly": 30}, "The pay range is $40 - $50 per hour.", True),  # inside the posting's range
+    ("$45/hr", {"fallback_hourly": 30}, "", False),  # off the policy: still the review's problem
+    ("$30/hr", {"fallback_hourly": None}, "", False),  # no policy gave it
+])
+def test_a_pay_answer_policies_yaml_gives_is_backed(tmp_path, shown, compensation, posting_text, dropped):
+    from apply.presubmit import backed_by_policies
+
+    found = [UNBACKED.replace("$30/hr", shown), ESSAY]
+    kept = backed_by_policies(found, [SALARY, WHY_US], {"salary": shown, "why": "..."}, _policies(tmp_path, **compensation),
+                              posting_text)
+
+    assert kept == ([ESSAY] if dropped else found)
+
+
+def test_a_problem_about_another_question_that_starts_the_same_is_kept(tmp_path):
+    """Fault: a problem with a longer question whose label holds the backed one ("...salary? Explain") is dropped as
+    the backed pay answer's, so its hold goes without a word."""
+    from apply.presubmit import backed_by_policies
+
+    explain = Question("explain", "What is your desired salary? Explain why", "textarea", True)
+    other = "What is your desired salary? Explain why: names a figure the profile doesn't"
+    found = [UNBACKED, other]
+    kept = backed_by_policies(found, [SALARY, explain], {"salary": "$30/hr", "explain": "..."},
+                              _policies(tmp_path, fallback_hourly=30))
+
+    assert kept == [other]

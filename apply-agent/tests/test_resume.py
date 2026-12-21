@@ -267,6 +267,19 @@ def test_a_filler_with_no_signed_in_check_never_goes_on_by_itself():
     assert worker.ResumeCheck(object())("page") == ""
 
 
+def test_a_pause_before_the_questions_are_read_resumes_from_any_page():
+    # State Street, Leidos, Motorola, Amazon (2026-11-28): signed in, the page was on the job page or the
+    # account home, and Resume refused it as not an application step. Reading the questions opens the form again.
+    class Workday:
+        signed_in = staticmethod(lambda page: True)
+
+        def resume_blocked(self, page):
+            return "The form isn't on an application step yet"
+    check = worker.ResumeCheck(Workday())
+    assert check("page") and check.from_posting()("page") == ""
+    assert check.from_posting().signed_in is Workday.signed_in
+
+
 def test_a_paused_rehearsal_saves_its_record_while_its_page_is_held(monkeypatch, tmp_path):
     # HPE and Cohesity (2026-11-03): Workday wouldn't leave Application Questions, and the pause wrote no Record.
     monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)

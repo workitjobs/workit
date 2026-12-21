@@ -39,9 +39,13 @@ export function DraftLines({
    *  header: its top edge is the header's foot, and the header draws that
    *  line, its ink squares and the rails above it (`.header-line`,
    *  `.header-marks`), so this frame draws no top line, takes no gap
-   *  above, and starts its side lines at its top. It draws no squares
-   *  either: the hero's pipeline draws the two at its foot, where they
-   *  are the cells' handles on load (hero-pipeline.tsx). */
+   *  above, and starts its side lines at its top; they end at its foot
+   *  line, on its two squares. **The hero's city is drawn over these
+   *  lines** (page.tsx): they show in the open sky beside the headline
+   *  and pass behind the buildings. Drawn over the city (until
+   *  2026-11-23) they crossed its buildings, and with no side lines at
+   *  all (for a few hours) the squares marked no crossing and the first
+   *  screen showed none of the page's grid. */
   first?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -69,10 +73,10 @@ export function DraftLines({
         <>
           <i className="top-0 left-0" />
           <i className="top-0 left-full" />
-          <i className="top-full left-0" />
-          <i className="top-full left-full" />
         </>
       )}
+      <i className="top-full left-0" />
+      <i className="top-full left-full" />
     </span>
   );
 }

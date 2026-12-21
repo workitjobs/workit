@@ -338,22 +338,19 @@ html:has(.landing) {
 }
 
 /*
- * The hero city (hero-city.tsx, city-model.ts). A 1600x560 strip (100px of
- * it above the ground's origin, for the tallest side towers) pinned to
- * the hero panel's bottom: at its 1600px design scale from lg up, so its
- * per-column height caps keep it clear of the text, cropped at the sides on
- * narrower panels; scaled to the panel's width below lg, where page.tsx's
- * spacer drops it under the text. Below sm it is the phone build, twice the
- * panel's width so only its middle half shows, at about 1.7 times the
- * scale (KAN-368); the spacer grows with it. Violet belongs to the
- * wireframes alone.
+ * The hero city (hero-city.tsx, city-model.ts), redrawn 2026-11-23 for the
+ * page's paper and ink. A 1600x560 strip (100px of it above the ground's
+ * origin, for the tallest side towers) pinned to the foot of the hero's
+ * clip (page.tsx), which ends on the hero frame's foot line, so that line
+ * is the city's ground: at its 1600px design scale from lg up, so its
+ * per-column height caps keep it clear of the text, cropped by the window
+ * at the sides; scaled to the panel's width below lg, where page.tsx's
+ * spacer drops it under the text. Below sm it is the phone build, twice
+ * the panel's width so only its middle half shows, at about 1.7 times the
+ * scale (KAN-368); the spacer grows with it. Its buildings' colours and
+ * line weights are `LOOK` in hero-city.tsx, written into the still images,
+ * which this file cannot reach. No side fade: a drawing runs off the page.
  */
-.hero-panel {
-  background: linear-gradient(180deg, #ffffff 0%, #ffffff 55%, #f6f5f8 100%);
-}
-
-/* Its colours and the buildings' line weights are `LOOK` in hero-city.tsx,
- * shared with the still images, which this file cannot reach. */
 .hero-city {
   position: absolute;
   left: 50%;
@@ -363,17 +360,12 @@ html:has(.landing) {
   aspect-ratio: 1600 / 560;
   transform: translateX(-50%);
   pointer-events: none;
-  mask-image: linear-gradient(90deg, transparent 0%, #000 9%, #000 91%, transparent 100%);
 }
 
-/* Hidden until its still images have loaded, then faded in: shown at
- * once, the live towers stood on bare ground for a moment. */
+/* Hidden until its still images have loaded: shown at once, the coloured
+ * towers stood on bare ground for a moment. */
 .hero-city:not([data-ready]) {
   visibility: hidden;
-}
-
-.hero-city[data-ready] {
-  animation: hero-city-in 1.2s ease-out both;
 }
 
 @media (width < 40rem) {
@@ -382,10 +374,152 @@ html:has(.landing) {
   }
 }
 
+/* From lg up, never narrower than 1400px (87% of the design scale): at the
+ * full 1600px a 1024px window cropped the strip at the towers' columns, so
+ * the coloured towers stood half off the window's edges. A smaller city
+ * only gains room under the text. */
 @media (width >= 64rem) {
   .hero-city {
-    width: max(1600px, 115cqw);
+    width: max(1400px, 115cqw);
   }
+}
+
+.hero-city .city-ground,
+.hero-city .city-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero-city .city-ground {
+  overflow: visible;
+}
+/* The ground plane: the drafting grid's own hairline. */
+.hero-city .grid {
+  fill: none;
+  stroke: rgb(15 23 42 / 0.09);
+  stroke-width: 1;
+}
+
+/*
+ * The city arrives in the page's own vocabulary, with no fade: the ground
+ * plane opens from the centre, as the hero's rules grow, and the buildings
+ * rise from behind the hero's foot line, the back rows first and the front
+ * rows last (`--layer`, 0 to 1 down the layers; the job cards ride the
+ * last). Each rule fills backwards only, so no transform stays on a layer.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-city[data-ready] .city-ground {
+    animation: city-ground 1s cubic-bezier(0.65, 0, 0.35, 1) backwards;
+  }
+  .hero-city[data-ready] .city-layer {
+    animation: city-rise 1.2s cubic-bezier(0.16, 1, 0.3, 1) calc(0.15s + var(--layer) * 0.55s)
+      backwards;
+  }
+}
+@keyframes city-ground {
+  from {
+    clip-path: inset(0 50% 0 50%);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes city-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/*
+ * A tower in one of the four feature colours (hero-city.tsx gives each its
+ * fills): an SVG of its own, the size of its box, so its rise is a
+ * transform on an HTML box and runs off the main thread. A job's tower
+ * grows out of its low building, holds while its card shows, and sinks
+ * back: one 16s loop, a turn apart per tower, so two or three are up at
+ * a time. With reduced motion every tower stands.
+ */
+.hero-city .city-tower {
+  position: absolute;
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+/* The loops start once the city is in (`data-ready`), each tower a turn
+ * after the last (`--turn`, 2.7s; hero-city.tsx): the first tower rises
+ * 2.2s after the city starts to arrive, 0.3s after its front row lands
+ * (a tower's rise is 22% into its loop, 3.5s, so its loop starts 1.3s
+ * early). Started with the page (until 2026-11-23), two towers and a card
+ * were already up while the city rose round them (the user's catch). */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-city .city-tower {
+    transform: scaleY(0);
+  }
+  .hero-city[data-ready] .city-tower {
+    animation: city-tower 16s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--turn) * 2.7s - 1.3s)
+      infinite backwards;
+  }
+}
+@keyframes city-tower {
+  0%,
+  22% {
+    transform: scaleY(0);
+  }
+  30%,
+  56% {
+    transform: scaleY(1);
+  }
+  66%,
+  100% {
+    transform: scaleY(0);
+  }
+}
+
+/*
+ * A job's card pops from its tower's tip as the tower lands, as the grid's
+ * ink squares pop, and goes back in before the tower sinks: a scale about
+ * the tip, never a fade. It shows from 27% to 54.5% of the loop, 4.4s:
+ * under the 5.4s between two cards on one side (city-model.ts), so two
+ * never show together. With reduced motion the first card on each side
+ * shows, still (`data-still`).
+ */
+.hero-city .city-tag {
+  position: absolute;
+  transform: translate(-50%, -100%) scale(0);
+  transform-origin: 50% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-city[data-ready] .city-tag {
+    animation: city-tag 16s linear calc(var(--turn) * 2.7s - 1.3s) infinite backwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-city .city-tag[data-still] {
+    transform: translate(-50%, -100%);
+  }
+}
+@keyframes city-tag {
+  0%,
+  27% {
+    transform: translate(-50%, -100%) scale(0);
+    animation-timing-function: cubic-bezier(0.2, 1.3, 0.4, 1);
+  }
+  30.5%,
+  52% {
+    transform: translate(-50%, -100%) scale(1);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  54.5%,
+  100% {
+    transform: translate(-50%, -100%) scale(0);
+  }
+}
+
+/* Off screen the city's loops stop (hero-city.tsx sets the attribute).
+ * !important: each piece's `animation` shorthand, as specific, sets the
+ * play state back to running. */
+.hero-city[data-paused],
+.hero-city[data-paused] * {
+  animation-play-state: paused !important;
 }
 
 /*
@@ -422,130 +556,6 @@ html:has(.landing) {
   .bridge-float {
     animation: none;
   }
-}
-
-/* Off screen the city's loops stop (hero-city.tsx sets the attribute):
- * they repainted its thousands of paths on every frame of the scroll.
- * !important: each piece's `animation` shorthand below, as specific and
- * later, sets the play state back to running. */
-.hero-city[data-paused],
-.hero-city[data-paused] * {
-  animation-play-state: paused !important;
-}
-
-@keyframes hero-city-in {
-  from {
-    opacity: 0;
-  }
-}
-
-.hero-city svg,
-.hero-city > img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.hero-city .grid {
-  fill: none;
-  stroke: rgb(76 39 163 / 0.14);
-  stroke-width: 1;
-}
-.hero-city .streak {
-  fill: none;
-  stroke: #8a6ee6;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-dasharray: 70 930;
-  stroke-dashoffset: 1000;
-  animation: hero-city-streak 9s linear infinite;
-  animation-delay: var(--sd);
-}
-
-@keyframes hero-city-streak {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-/* The violet towers' glass faces, lit like the buildings': solid, so nothing
- * behind shows through (city-model.ts, wireTower). */
-.hero-city .gl {
-  fill: #7d5ce8;
-}
-.hero-city .gr {
-  fill: #9b80f2;
-}
-.hero-city .gt {
-  fill: #cdbefb;
-}
-.hero-city .wl {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 0.8;
-  opacity: 0.28;
-}
-.hero-city .we {
-  fill: none;
-  stroke: #5a2fd0;
-  stroke-width: 1.2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-}
-
-/* A job tower: the solid setback fades, a much taller wireframe grows out of
-   its base as its outline traces in, the ground glows and the tag pops, all
-   at once; then it sinks back. One 16s cycle, offset per tower by --md. */
-.hero-city .msolid {
-  animation: hero-city-solid 16s ease-in-out infinite;
-  animation-delay: var(--md);
-}
-
-.hero-city .mwire .wire {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  transform: scaleY(0);
-  animation: hero-city-grow 16s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
-  animation-delay: var(--md);
-}
-
-.hero-city .mwire .we {
-  animation: hero-city-draw 16s ease-out infinite;
-  animation-delay: var(--md);
-}
-
-.hero-city .swire {
-  animation: hero-city-pulse 6s ease-in-out infinite;
-  animation-delay: var(--md);
-}
-
-.hero-city .pool {
-  opacity: 0;
-  animation: hero-city-pool 16s ease-in-out infinite;
-  animation-delay: var(--md);
-}
-
-/*
- * A job tag rises and fades on the city's loop. The fade runs on the tag's
- * children, never the tag: an ancestor below full opacity is a backdrop
- * root, so the glass card's backdrop-filter would see nothing behind it and
- * snap to blurred only once the fade ended.
- */
-.hero-city .tag {
-  position: absolute;
-  transform: translate(-50%, -100%);
-  animation: hero-city-tag 16s ease-out infinite;
-  animation-delay: var(--md);
-}
-
-.hero-city .tag > * > * {
-  opacity: 0;
-  animation: hero-city-tag-fade 16s ease-out infinite;
-  animation-delay: var(--md);
 }
 
 /*
@@ -585,110 +595,6 @@ html:has(.landing) {
     inset 0 1px 0 rgb(255 255 255 / 0.9),
     0 0 0 1px rgb(15 23 42 / 0.06),
     0 12px 28px -14px rgb(15 23 42 / 0.3);
-}
-
-@keyframes hero-city-solid {
-  0%,
-  22% {
-    opacity: 1;
-  }
-  28%,
-  58% {
-    opacity: 0;
-  }
-  68%,
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes hero-city-grow {
-  0%,
-  22% {
-    transform: scaleY(0);
-  }
-  30%,
-  56% {
-    transform: scaleY(1);
-  }
-  68%,
-  100% {
-    transform: scaleY(0);
-  }
-}
-
-@keyframes hero-city-draw {
-  0%,
-  22% {
-    stroke-dashoffset: 1;
-  }
-  32%,
-  100% {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes hero-city-pulse {
-  0%,
-  100% {
-    opacity: 0.7;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes hero-city-pool {
-  0%,
-  22% {
-    opacity: 0;
-  }
-  28%,
-  54% {
-    opacity: 1;
-  }
-  66%,
-  100% {
-    opacity: 0;
-  }
-}
-
-/*
- * A card shows from 26% to 56% of the 16s loop, 4.8s: under the 5.4s
- * between two tags on one side (city-model.ts), so they never show
- * together. At 26% to 72% they overlapped and stacked on top of each other.
- */
-@keyframes hero-city-tag {
-  0%,
-  26% {
-    transform: translate(-50%, calc(-100% + 16px)) scale(0.9);
-  }
-  30% {
-    transform: translate(-50%, -100%) scale(1.05);
-  }
-  33%,
-  51% {
-    transform: translate(-50%, -100%) scale(1);
-  }
-  56%,
-  100% {
-    transform: translate(-50%, calc(-100% - 8px)) scale(0.98);
-  }
-}
-
-@keyframes hero-city-tag-fade {
-  0%,
-  26% {
-    opacity: 0;
-  }
-  30%,
-  51% {
-    opacity: 1;
-  }
-  56%,
-  100% {
-    opacity: 0;
-  }
 }
 
 /* The hero's text fades up in sequence on load. */
@@ -770,11 +676,6 @@ html:has(.landing) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-city,
-  .hero-city * {
-    animation-play-state: paused;
-  }
-
   /* Shown at their end, not paused: paused at the first frame, the rise
    * left the subtitle and buttons invisible (their "from" is opacity 0). */
   .hero-rise,
@@ -1782,183 +1683,6 @@ html[data-tab-flight="flying"] .tour-tabs {
     animation: caret-blink 1s steps(1, end) 4;
   }
 }
-/* What is WorkIt's statement (what-is.tsx): each word comes up from a
-   faint grey a little after the one before, once the line arrives. */
-/* Words that rise one after another from behind their own foot, as the
-   hero's headline does (what-is.tsx): each word is its own box, hidden by
-   a clip and shifted down by its height, so its foot stands still while
-   it comes up. `--w` is the word's place. A clip and a translate, never
-   opacity. The resting clip is open past the box, so no letter is cut. */
-.word-rise > span {
-  display: inline-block;
-  clip-path: inset(-0.2em -0.2em -0.3em -0.2em);
-  transition:
-    transform 0.7s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--w) * 30ms + 0.3s),
-    clip-path 0.7s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--w) * 30ms + 0.3s);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .word-rise[data-arrived="false"] > span {
-    transform: translateY(100%);
-    clip-path: inset(-0.2em -0.2em 100% -0.2em);
-    transition: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .word-rise > span {
-    transition: none;
-  }
-}
-.word-reveal > span {
-  transition: opacity 0.5s ease calc(var(--w) * 28ms);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .word-reveal[data-arrived="false"] > span {
-    opacity: 0.16;
-    transition: none;
-  }
-}
-
-/* WorkIt's app icon as a thin slab of glass, floating (app-icon.tsx), on
-   What is WorkIt. `--s` is its size. The slab is tilted in 3D: its face is a
-   violet squircle lit from above (a white sheen over the top, a deeper pool
-   at the foot, a bright top rim) with a frosted sheet inset in it and the
-   white figure on the sheet; behind the face, twelve squircles a step apart
-   in depth make its edge, lighter near the face. It floats on a slow loop
-   over a soft slate shadow on the ground, which shrinks and fades as it
-   rises. Transforms and opacity only; still with reduced motion. */
-.app-icon-3d {
-  --s: 5rem;
-  position: relative;
-  display: block;
-  flex-shrink: 0;
-  width: var(--s);
-  height: calc(var(--s) * 1.3);
-  perspective: calc(var(--s) * 6);
-}
-@media (min-width: 40rem) {
-  .app-icon-3d {
-    --s: 6rem;
-  }
-}
-@media (min-width: 64rem) {
-  .app-icon-3d {
-    --s: 9.5rem;
-  }
-}
-.app-icon-float {
-  position: absolute;
-  inset: 0 0 auto;
-  height: var(--s);
-  transform-style: preserve-3d;
-}
-.app-icon-slab {
-  position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
-  transform: rotateX(24deg) rotateY(-26deg) rotateZ(5deg);
-}
-.app-icon-slab > span {
-  position: absolute;
-  inset: 0;
-  border-radius: 22.5%;
-}
-.app-icon-edge {
-  transform: translateZ(calc(var(--s) * var(--n) * -0.009));
-  background: color-mix(
-    in oklab,
-    var(--color-landing-brand-900) calc(var(--n) * 6%),
-    var(--color-landing-brand-500)
-  );
-}
-.app-icon {
-  display: grid;
-  place-items: center;
-  isolation: isolate;
-  background:
-    radial-gradient(120% 70% at 50% -8%, rgb(255 255 255 / 0.45), transparent 60%),
-    radial-gradient(90% 75% at 80% 112%, rgb(32 12 74 / 0.55), transparent 70%),
-    linear-gradient(
-      155deg,
-      var(--color-landing-brand-400),
-      var(--color-brand) 50%,
-      var(--color-landing-brand-900)
-    );
-  box-shadow:
-    inset 0 1.5px 0 rgb(255 255 255 / 0.7),
-    inset 0 0 0 1px rgb(255 255 255 / 0.2),
-    inset 0 -3px 8px rgb(15 23 42 / 0.25);
-}
-.app-icon::before {
-  content: "";
-  position: absolute;
-  inset: 12%;
-  z-index: -1;
-  border-radius: 26%;
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0.07));
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.65),
-    inset 0 -1px 0 rgb(255 255 255 / 0.1),
-    0 8px 14px -8px rgb(15 23 42 / 0.45);
-}
-.app-icon-glyph {
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 2px 2.5px rgb(15 23 42 / 0.32));
-}
-.app-icon-shadow {
-  position: absolute;
-  bottom: 0;
-  left: 8%;
-  width: 84%;
-  height: 16%;
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    rgb(15 23 42 / 0.3),
-    rgb(15 23 42 / 0.12) 55%,
-    transparent
-  );
-}
-@media (prefers-reduced-motion: no-preference) {
-  .app-icon-float {
-    animation: app-icon-hover 6s ease-in-out infinite;
-  }
-  .app-icon-shadow {
-    animation: app-icon-shadow 6s ease-in-out infinite;
-  }
-  /* It pops in as the grid's ink squares do, from nothing with a small
-     overshoot, and its name rises from behind its own foot (`data-arrived`
-     on their column). No opacity: it rose in on a fade before. */
-  .what-is-mark .app-icon-3d {
-    transition: transform 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) 0.15s;
-  }
-  .what-is-mark[data-arrived="false"] .app-icon-3d {
-    transform: scale(0);
-    transition: none;
-  }
-  .what-is-mark h2 {
-    clip-path: inset(0 0 -0.3em 0);
-    transition:
-      transform 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.4s,
-      clip-path 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.4s;
-  }
-  .what-is-mark[data-arrived="false"] h2 {
-    transform: translateY(100%);
-    clip-path: inset(0 0 100% 0);
-    transition: none;
-  }
-}
-@keyframes app-icon-hover {
-  50% {
-    transform: translateY(calc(var(--s) * -0.07));
-  }
-}
-@keyframes app-icon-shadow {
-  50% {
-    opacity: 0.6;
-    transform: scale(0.82);
-  }
-}
 
 /* The problems band (problems.tsx): flat light grey, with no glow and no
    grain; the stage's dot grid (`.problem-dots`) is the band's one texture.
@@ -1968,18 +1692,6 @@ html[data-tab-flight="flying"] .tour-tabs {
 .problems-ground {
   background: var(--mk-mist);
 }
-/* The product demo's glass frame (why-exists.tsx): a frosted white bezel
-   with a bright top edge and a white rim, over a StudioBox's violet sky,
-   so the blur has colour to show. */
-.demo-glass {
-  background: rgb(255 255 255 / 0.3);
-  backdrop-filter: blur(18px) saturate(1.3);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.9),
-    inset 0 0 0 1px rgb(255 255 255 / 0.5),
-    0 30px 60px -30px rgb(15 23 42 / 0.45);
-}
-
 /* The drafting grid's frame (draft-lines.tsx), shared by every section:
    hairlines across the window at a block's
    top and foot (clipped by `.landing`'s overflow-x-clip), down its sides,
@@ -2055,8 +1767,20 @@ html[data-tab-flight="flying"] .tour-tabs {
   bottom: -6rem;
   width: 1px;
 }
+/* The hero's side lines run from the header's foot to the frame's own:
+   every other frame's run 6rem past it, to join the next frame, but below
+   the hero the logo strip and the grey band follow, with no frame, and
+   the lines ended in mid-air above the logos. */
 .draft-first .draft-v {
   top: 0;
+  bottom: 0;
+}
+/* The hero's foot squares stand over the city, whose front row would
+   cover their upper half: the city is drawn over the frame's lines
+   (page.tsx), and `.draft` makes no stacking context, so this lifts the
+   squares alone. */
+.draft-first > i {
+  z-index: 2;
 }
 .draft > i,
 .pipe-lines > i,
@@ -2086,16 +1810,17 @@ html[data-tab-flight="flying"] .tour-tabs {
   background-position: center;
   mask-image: radial-gradient(closest-side, rgb(0 0 0 / 0.18), #000 95%);
 }
-/* The hub's visual (`Window` in problem-scenes.tsx, 20rem wide and up to
-   319px tall as drawn) grows where its stage has the room, with the
+/* The hub's visual (`Window` in problem-scenes.tsx, up to 30rem wide and
+   319px tall as drawn; it was 20rem until 2026-11-23, when the user found
+   the pictures squished) grows where its stage has the room, with the
    stage's 1.5rem of padding each side: at z times it needs a stage
-   20z + 3rem wide and 319z + 48px tall. Between md and lg the stage is
-   the container's width and 27rem tall, so 1.2 times. From xl up it is
-   27rem wide and `100svh - 23.5rem` tall (problem-hub.tsx), so the steps
-   follow the screen's height: 1.1 times from 776px, 1.15 from 792px, 1.2
-   from 808px; at 1280 × 720 a visual at 1.2 times was cut at the stage's
-   foot. Change the stage's height rule and these three together. Between
-   lg and xl the stage is too narrow to grow in. `zoom`, not a scale: the
+   30z + 3rem wide and 319z + 48px tall. Between md and lg the stage is
+   the container's width (704px or more) and 27rem tall, so 1.2 times.
+   From 90rem up the stage is 608px wide (problems.tsx, problem-hub.tsx)
+   and `100svh - 23.5rem` tall, so the steps follow the screen's height:
+   1.1 times from 776px and 1.15 from 792px, which is as wide as the stage
+   takes. Between lg and 90rem the stage is too narrow to grow in. Change
+   the stage's size rules and these together. `zoom`, not a scale: the
    layout grows with it, so the window's safe centring still holds. Media
    queries, since a container query on the stage's height matched nothing
    in the three-column layout, where the stage's height is auto (Chrome,
@@ -2105,19 +1830,14 @@ html[data-tab-flight="flying"] .tour-tabs {
     zoom: 1.2;
   }
 }
-@media (min-width: 80rem) and (min-height: 48.5rem) {
+@media (min-width: 90rem) and (min-height: 48.5rem) {
   .problem-window {
     zoom: 1.1;
   }
 }
-@media (min-width: 80rem) and (min-height: 49.5rem) {
+@media (min-width: 90rem) and (min-height: 49.5rem) {
   .problem-window {
     zoom: 1.15;
-  }
-}
-@media (min-width: 80rem) and (min-height: 50.5rem) {
-  .problem-window {
-    zoom: 1.2;
   }
 }
 /* The browser picture's tabs take turns (`BoardsScene` in
@@ -2132,39 +1852,599 @@ html[data-tab-flight="flying"] .tour-tabs {
    by problem-hub.tsx): the four boards make one pass as the open card's
    ring draws, and they are held when the ring is (`data-held`), so the
    hub runs on one clock. */
+/* A turn starts shown, at its first frame, and fades back in at the loop's
+   end: a card opened with the pointer still on it is held at that first
+   frame, and with the fade-in at the start the picture stood empty until
+   the pointer left (found 2026-11-23). So no fill before a turn's delay:
+   a later board waits unseen on its own `opacity: 0`. Only the address
+   bar's text takes turns this way now (below). */
 .board-turn {
   opacity: 0;
-  animation: board-turn var(--board-loop, 12.8s) linear infinite both;
+  animation: board-turn var(--board-loop, 12.8s) linear infinite;
   animation-delay: calc(var(--i, 0) * var(--board-loop, 12.8s) / 4);
 }
-[data-arrived="false"] .board-turn,
-[data-held] .board-turn,
-.board-tabs[data-paused] .board-turn {
-  animation-play-state: paused;
-}
+/* It switches at once, half way through the slide: two addresses fading
+   through each other in one place read as a smear. */
 @keyframes board-turn {
-  0% {
-    opacity: 0;
-  }
-  2.5% {
+  0%,
+  23% {
     opacity: 1;
   }
-  25% {
+  23.01%,
+  97.99% {
+    opacity: 0;
+  }
+  98%,
+  100% {
     opacity: 1;
   }
-  27.5% {
-    opacity: 0;
+}
+/* The pages slide, as a browser's tabs do under a swipe (the user's ask,
+   2026-11-23; they crossfaded). The four pages stand side by side in one
+   strip with the first page again at its end, and the strip steps a page
+   to the left each quarter; from the fifth place the loop starts again on
+   the first, which is the same picture, so the pages go round with no
+   jump back. The lit tab is one white tab (`.tab-lit`; `.board-lit` is
+   the old hero board's) that slides under the four
+   names in the same steps, and slides back to the first at the loop's
+   end. Transforms only. */
+.board-strip {
+  display: flex;
+  width: 500%;
+  height: 100%;
+  animation: board-slide var(--board-loop, 12.8s) infinite;
+}
+.board-strip > * {
+  width: 20%;
+  flex: none;
+}
+.tab-lit {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 25%;
+  animation: tab-lit var(--board-loop, 12.8s) infinite;
+}
+@keyframes board-slide {
+  0%,
+  21% {
+    transform: translateX(0);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  25%,
+  46% {
+    transform: translateX(-20%);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  50%,
+  71% {
+    transform: translateX(-40%);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  75%,
+  96% {
+    transform: translateX(-60%);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
   }
   100% {
-    opacity: 0;
+    transform: translateX(-80%);
+  }
+}
+@keyframes tab-lit {
+  0%,
+  21% {
+    transform: translateX(0);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  25%,
+  46% {
+    transform: translateX(100%);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  50%,
+  71% {
+    transform: translateX(200%);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  75%,
+  96% {
+    transform: translateX(300%);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  100% {
+    transform: translateX(0);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .board-turn {
+  .board-turn,
+  .board-strip,
+  .tab-lit {
     animation: none;
   }
   .board-turn[data-first] {
     opacity: 1;
+  }
+}
+/*
+ * The forms picture's forms take turns (`FormsScene` in problem-scenes.tsx,
+ * 2026-11-23): three companies' application forms, a third of the loop
+ * each, and each one is filled in while it is up, the same things every
+ * time. The card says "typed into a new form for every company", and the
+ * picture was one still form with half an email in it (the user's catch:
+ * it read as broken, and showed one form where the point is many).
+ *
+ * One loop (`--board-loop`, the hub's clock, as the browser's tabs), and
+ * every piece of a form runs it with the form's own delay (`--i`), so a
+ * form and its filling cannot drift. In a form's third, in percent of the
+ * loop: the resume is uploaded again (the button to 2.5%, then a bar that
+ * fills, then the file at 6.5%), five fields are typed one after another
+ * (7.5 to 21%), three questions are answered (22.5, 24.5 and 26.5%), the
+ * button lights (28.5%), and the form goes (33.3%).
+ *
+ * Typing is a cover over the field's text that steps aside a letter at a
+ * time (`.form-type`, `--n` letters): a transform, so it runs off the main
+ * thread, where a width or a clip that grows would repaint every frame.
+ * The field in use shows the form's blue ring (`.form-focus`, opacity).
+ * `data-k` (0 to 4) is the field's place in the form, and a question's
+ * (0 to 2) on `.form-pick`.
+ *
+ * Held as the tabs are: while the stage waits to arrive, while the cards'
+ * ring is held, and off screen. With reduced motion the first form shows,
+ * filled in and still.
+ */
+.form-turn {
+  opacity: 0;
+  animation: form-turn var(--board-loop, 12.8s) linear infinite;
+  animation-delay: calc(var(--i, 0) * var(--board-loop, 12.8s) / 3);
+}
+.form-type,
+.form-focus,
+.form-done,
+.form-up,
+.form-pick {
+  animation: var(--form-anim) var(--board-loop, 12.8s) linear infinite both;
+  animation-delay: calc(var(--i, 0) * var(--board-loop, 12.8s) / 3);
+}
+.form-type {
+  --form-anim: form-type-0;
+  position: absolute;
+  inset: 0;
+  background: white;
+}
+.form-type[data-k="1"] {
+  --form-anim: form-type-1;
+}
+.form-type[data-k="2"] {
+  --form-anim: form-type-2;
+}
+.form-type[data-k="3"] {
+  --form-anim: form-type-3;
+}
+.form-type[data-k="4"] {
+  --form-anim: form-type-4;
+}
+.form-focus {
+  --form-anim: form-focus-0;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+.form-focus[data-k="1"] {
+  --form-anim: form-focus-1;
+}
+.form-focus[data-k="2"] {
+  --form-anim: form-focus-2;
+}
+.form-focus[data-k="3"] {
+  --form-anim: form-focus-3;
+}
+.form-focus[data-k="4"] {
+  --form-anim: form-focus-4;
+}
+.form-done {
+  --form-anim: form-done;
+  opacity: 0;
+}
+/* The resume's three states in one place: the button to upload it, the
+   file going up under a bar that fills, and the file, uploaded. */
+.form-up {
+  --form-anim: form-up-ask;
+}
+.form-up[data-k="1"] {
+  --form-anim: form-up-going;
+  opacity: 0;
+}
+.form-up[data-k="2"] {
+  --form-anim: form-up-there;
+  opacity: 0;
+}
+.form-up-bar {
+  transform-origin: left;
+  animation: form-up-bar var(--board-loop, 12.8s) linear infinite both;
+  animation-delay: calc(var(--i, 0) * var(--board-loop, 12.8s) / 3);
+}
+/* A question's answer, picked. */
+.form-pick {
+  --form-anim: form-pick-0;
+  opacity: 0;
+}
+.form-pick[data-k="1"] {
+  --form-anim: form-pick-1;
+}
+.form-pick[data-k="2"] {
+  --form-anim: form-pick-2;
+}
+/* Shown from its first frame, as a board's turn is (`board-turn`). */
+@keyframes form-turn {
+  0%,
+  33.33% {
+    opacity: 1;
+  }
+  35.33%,
+  98% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes form-up-ask {
+  0%,
+  2.5% {
+    opacity: 1;
+  }
+  2.6%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes form-up-going {
+  0%,
+  2.5%,
+  6.6%,
+  100% {
+    opacity: 0;
+  }
+  2.6%,
+  6.5% {
+    opacity: 1;
+  }
+}
+@keyframes form-up-there {
+  0%,
+  6.5% {
+    opacity: 0;
+  }
+  6.6%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes form-up-bar {
+  0%,
+  2.7% {
+    transform: scaleX(0);
+  }
+  6.3%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+@keyframes form-type-0 {
+  0%,
+  7.5% {
+    transform: translateX(0);
+    animation-timing-function: steps(var(--n, 8), end);
+  }
+  9%,
+  100% {
+    transform: translateX(101%);
+  }
+}
+@keyframes form-type-1 {
+  0%,
+  9.5% {
+    transform: translateX(0);
+    animation-timing-function: steps(var(--n, 8), end);
+  }
+  11%,
+  100% {
+    transform: translateX(101%);
+  }
+}
+@keyframes form-type-2 {
+  0%,
+  11.5% {
+    transform: translateX(0);
+    animation-timing-function: steps(var(--n, 8), end);
+  }
+  15%,
+  100% {
+    transform: translateX(101%);
+  }
+}
+@keyframes form-type-3 {
+  0%,
+  15.5% {
+    transform: translateX(0);
+    animation-timing-function: steps(var(--n, 8), end);
+  }
+  19.5%,
+  100% {
+    transform: translateX(101%);
+  }
+}
+@keyframes form-type-4 {
+  0%,
+  20% {
+    transform: translateX(0);
+    animation-timing-function: steps(var(--n, 8), end);
+  }
+  21%,
+  100% {
+    transform: translateX(101%);
+  }
+}
+@keyframes form-focus-0 {
+  0%,
+  7.1%,
+  9.4%,
+  100% {
+    opacity: 0;
+  }
+  7.5%,
+  9% {
+    opacity: 1;
+  }
+}
+@keyframes form-focus-1 {
+  0%,
+  9.1%,
+  11.4%,
+  100% {
+    opacity: 0;
+  }
+  9.5%,
+  11% {
+    opacity: 1;
+  }
+}
+@keyframes form-focus-2 {
+  0%,
+  11.1%,
+  15.4%,
+  100% {
+    opacity: 0;
+  }
+  11.5%,
+  15% {
+    opacity: 1;
+  }
+}
+@keyframes form-focus-3 {
+  0%,
+  15.1%,
+  19.9%,
+  100% {
+    opacity: 0;
+  }
+  15.5%,
+  19.5% {
+    opacity: 1;
+  }
+}
+@keyframes form-focus-4 {
+  0%,
+  19.6%,
+  21.4%,
+  100% {
+    opacity: 0;
+  }
+  20%,
+  21% {
+    opacity: 1;
+  }
+}
+@keyframes form-pick-0 {
+  0%,
+  22.5% {
+    opacity: 0;
+  }
+  22.6%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes form-pick-1 {
+  0%,
+  24.5% {
+    opacity: 0;
+  }
+  24.6%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes form-pick-2 {
+  0%,
+  26.5% {
+    opacity: 0;
+  }
+  26.6%,
+  100% {
+    opacity: 1;
+  }
+}
+/* The form's main button lights once the last answer is in. */
+@keyframes form-done {
+  0%,
+  28.5% {
+    opacity: 0;
+  }
+  28.6%,
+  100% {
+    opacity: 1;
+  }
+}
+/*
+ * The resume picture's rewrites (`ResumesScene`, 2026-11-23): one resume,
+ * and for each of three jobs its skills line and one bullet are typed
+ * again in that job's words. Each job has a third of the loop
+ * (`.form-turn` shows its posting and its two lines), and the lines are
+ * typed with the forms' cover: the skills from 3 to 10% and the bullet
+ * from 12 to 24%, then both stand until the next job.
+ */
+.resume-type {
+  position: absolute;
+  inset: 0;
+  background: white;
+  animation: resume-type-0 var(--board-loop, 12.8s) linear infinite both;
+  animation-delay: calc(var(--i, 0) * var(--board-loop, 12.8s) / 3);
+}
+.resume-type[data-k="1"] {
+  animation-name: resume-type-1;
+}
+@keyframes resume-type-0 {
+  0%,
+  3% {
+    transform: translateX(0);
+    animation-timing-function: steps(var(--n, 30), end);
+  }
+  10%,
+  100% {
+    transform: translateX(101%);
+  }
+}
+@keyframes resume-type-1 {
+  0%,
+  12% {
+    transform: translateX(0);
+    animation-timing-function: steps(var(--n, 40), end);
+  }
+  24%,
+  100% {
+    transform: translateX(101%);
+  }
+}
+/*
+ * The question picture's answer (`QuestionScene`, 2026-11-23): a whole
+ * stock answer comes into the box a word at a time, as a chatbot writes
+ * one, its stock phrases in the slop gradient (`.slop-word`, above). The
+ * card says rushed answers sound like everyone else's; an empty box said
+ * only that nothing was written. Once, as the picture shows (the hub
+ * mounts a picture afresh each turn), not a loop: each word waits its
+ * turn (`--w`) and then is there. Opacity alone.
+ */
+.stream-word {
+  animation: stream-word 0.01s linear both;
+  animation-delay: calc(0.5s + var(--w, 0) * 0.07s);
+}
+@keyframes stream-word {
+  from {
+    opacity: 0;
+  }
+}
+/*
+ * The inbox picture's letters arrive one at a time (`RepliesScene`,
+ * 2026-11-23, the user's ask): the oldest first, and each new one opens at
+ * the top of the list and pushes the others down, as mail comes in. All
+ * four came in together but the newest, which came last into a gap left
+ * for it, so the list stood with its first row missing (the user's
+ * catch). A row opens from no height (a grid row from 0fr to 1fr), which
+ * is layout, on four rows, once. `--order` is its turn, 0 for the oldest.
+ */
+.mail-in {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: mail-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(0.3s + var(--order, 0) * 0.85s);
+}
+.mail-in > * {
+  min-height: 0;
+  overflow: hidden;
+}
+@keyframes mail-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+/* Everything above is held as the tabs are. */
+[data-arrived="false"]
+  :is(
+    .board-turn,
+    .board-strip,
+    .tab-lit,
+    .form-turn,
+    .form-type,
+    .form-focus,
+    .form-done,
+    .form-up,
+    .form-up-bar,
+    .form-pick,
+    .resume-type,
+    .stream-word,
+    .mail-in
+  ),
+[data-held]
+  :is(
+    .board-turn,
+    .board-strip,
+    .tab-lit,
+    .form-turn,
+    .form-type,
+    .form-focus,
+    .form-done,
+    .form-up,
+    .form-up-bar,
+    .form-pick,
+    .resume-type,
+    .stream-word,
+    .mail-in
+  ),
+[data-paused]
+  :is(
+    .board-turn,
+    .board-strip,
+    .tab-lit,
+    .form-turn,
+    .form-type,
+    .form-focus,
+    .form-done,
+    .form-up,
+    .form-up-bar,
+    .form-pick,
+    .resume-type,
+    .stream-word,
+    .mail-in
+  ) {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .form-turn,
+  .form-done,
+  .form-up,
+  .form-pick,
+  .form-up-bar,
+  .stream-word,
+  .mail-in {
+    animation: none;
+  }
+  .form-turn[data-first],
+  .form-done,
+  .form-up[data-k="2"],
+  .form-pick {
+    opacity: 1;
+  }
+  .form-up:not([data-k="2"]) {
+    opacity: 0;
+  }
+  .form-type,
+  .form-focus,
+  .resume-type {
+    display: none;
   }
 }
 /* The open card's turn (problem-hub.tsx): a hairline drawn clockwise round
@@ -2254,36 +2534,66 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 
 /*
- * The pipeline plays in turn, on one clock. One loop is five slots
- * (`--pipe-slot` each): a cell's own slot (`--i` on it, 0 to 3), then the
- * fifth, a rest with all four done, at whose end every cell fades clear
- * together, so each loop starts from four empty cells. (Each cell once ran
- * the loop from its own slot, so on the second loop the first cell emptied
- * alone beside three full ones: the user's catch, 2026-11-21.)
+ * The pipeline plays as a wave (2026-12-08, the user's catch: the section
+ * is easy to scroll past, and readers glided by before the reveal ended).
+ * Each cell plays its own scene over 1.2s, and each starts 0.25s after the
+ * one before, as its frame finishes drawing: all four payoffs are on
+ * screen about 2.5s after the cells arrive. They hold, all four full, for
+ * about 5s, then each fades clear and plays again, in the same wave.
  *
- * Every moving piece runs the same loop with no delay of its own; its
- * keyframes hold all four cells' windows, and the cell picks its own
- * through `--p1` to `--p3`: `--pN` is 1 once N slots have ended for a cell
- * at or before slot N, else 0 (a cell's piece is done from its own slot's
- * end on). So in a keyframe, slot k is 20k% to 20k + 20%: a cell's line
- * fills over its whole slot, and its scene's pieces grow, pop or come in
- * at set points inside it; a stop between two slots reads `--pN`, which
- * is 0 for cells still to come and 1 for cells done. Opacity and transform
- * only. Paused while the hero is off screen (`HoldOffscreen`); with
- * reduced motion nothing moves and every piece shows finished.
+ * It was four turns of 3.2s, one cell at a time, with a fifth turn of
+ * rest: the last payoff came 14.5s after the cells arrived, Job Matching's
+ * at 5 to 8s, and until its turn a cell showed only its before picture (a
+ * posting with no match, an empty form). A reader who read the heading and
+ * scrolled on saw the resume play and three cells with nothing in them.
+ * **A timed reveal must end in the time a skimmer gives it**: the scroll
+ * wheel sets the pace, not the clock.
+ *
+ * **Overlap alone does not read as faster** (the user's catch, the same
+ * day): the first wave kept each scene at 2.4s, a quarter quicker than its
+ * 3.2s turn, and the user found it "about the same speed", since the eye
+ * follows one cell and its bars still took 0.7s to grow. So each scene was
+ * halved: a piece moves in 0.2 to 0.4s, as a control in the app does, and
+ * the fill line along the top rule takes 1.2s.
+ *
+ * Every moving piece runs one loop of `--pipe-loop`, delayed by its cell's
+ * place (`--i` on the cell, 0 to 3, times `--pipe-stagger`). Its keyframes
+ * are one cell's own story: hidden, then in at its point in the scene,
+ * full until 88%, faded clear by 93%, hidden to the loop's end. The stops
+ * are worked out for an 8s loop and a 1.2s scene: change them together.
+ * The cells clear in the wave they fill in, 0.25s apart, never one cell
+ * empty for a whole turn beside three full ones (the user's catch,
+ * 2026-11-21, when each cell ran a 16s loop from its own 3.2s slot).
+ *
+ * Opacity and transform only. Paused while the cells are off screen
+ * (`HoldOffscreen`); with reduced motion nothing moves and every piece
+ * shows finished. On the home page the loop starts when the cells arrive
+ * (`.pipe-arrive`, below), on the sign-in screens on load: either way the
+ * first scene starts at `--pipe-lead`, as the first frame closes. That is
+ * 0.6s on the home page, where nothing else enters with the cells, and 1s
+ * on the sign-in screens, whose frames are drawn after the form's rows.
  */
 .pipe {
-  --pipe-slot: 3.2s;
+  --pipe-loop: 8s;
+  --pipe-lead: 1s;
+  --pipe-stagger: 0.25s;
+}
+.pipe-arrive .pipe {
+  --pipe-lead: 0.6s;
 }
 .pipe-anim {
-  --p1: clamp(0, 1 - var(--i), 1);
-  --p2: clamp(0, 2 - var(--i), 1);
-  --p3: clamp(0, 3 - var(--i), 1);
-  animation-duration: calc(var(--pipe-slot) * 5);
-  animation-delay: 1.7s;
+  animation-duration: var(--pipe-loop);
+  animation-delay: calc(var(--pipe-lead) + var(--i) * var(--pipe-stagger));
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
   animation-iteration-count: infinite;
   animation-fill-mode: both;
+}
+/* The home page's cells play from their first frame when they arrive, not
+   on load, when the loop ran below the screen and the cells came into view
+   at some point in it. Until then, and in the server's HTML, the pieces
+   stand finished (the cells are clipped until they arrive in any case). */
+.pipe-arrive:not([data-arrived="true"]) .pipe-anim {
+  animation-name: none;
 }
 .pipe[data-paused] .pipe-anim {
   animation-play-state: paused;
@@ -2314,53 +2624,39 @@ html[data-tab-flight="flying"] .tour-tabs {
 .pipe-in-c {
   animation-name: pipe-in-c;
 }
+/* The line along the cell's top rule fills over the whole scene. */
 @keyframes pipe-fill {
   0% {
     transform: scaleX(0);
     opacity: 1;
   }
-  20% {
-    transform: scaleX(var(--p1));
-  }
-  40% {
-    transform: scaleX(var(--p2));
-  }
-  60% {
-    transform: scaleX(var(--p3));
-  }
-  80%,
-  96% {
+  15%,
+  88% {
     transform: scaleX(1);
     opacity: 1;
   }
+  93%,
   100% {
     transform: scaleX(1);
     opacity: 0;
   }
 }
+/* The scene's pieces, each at its own point in the 1.2s: 0.18 to 0.54s
+   (grow-a), 0.48 to 0.84s (grow-b), 0.48 to 0.66s (pop-a), 0.78 to 0.96s
+   (pop-b), 0.12 to 0.42s (in-a) and 0.84 to 1.08s (in-c). A stop is the
+   second over the 8s loop (0.18s is 2.25%). */
 @keyframes pipe-grow-a {
   0%,
-  3% {
+  2.25% {
     transform: scaleX(0);
     opacity: 1;
   }
-  9%,
-  23% {
-    transform: scaleX(var(--p1));
-  }
-  29%,
-  43% {
-    transform: scaleX(var(--p2));
-  }
-  49%,
-  63% {
-    transform: scaleX(var(--p3));
-  }
-  69%,
-  96% {
+  6.75%,
+  88% {
     transform: scaleX(1);
     opacity: 1;
   }
+  93%,
   100% {
     transform: scaleX(1);
     opacity: 0;
@@ -2368,27 +2664,16 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 @keyframes pipe-grow-b {
   0%,
-  8% {
+  6% {
     transform: scaleX(0);
     opacity: 1;
   }
-  14%,
-  28% {
-    transform: scaleX(var(--p1));
-  }
-  34%,
-  48% {
-    transform: scaleX(var(--p2));
-  }
-  54%,
-  68% {
-    transform: scaleX(var(--p3));
-  }
-  74%,
-  96% {
+  10.5%,
+  88% {
     transform: scaleX(1);
     opacity: 1;
   }
+  93%,
   100% {
     transform: scaleX(1);
     opacity: 0;
@@ -2396,30 +2681,16 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 @keyframes pipe-pop-a {
   0%,
-  8% {
+  6% {
     opacity: 0;
     transform: scale(0.6);
   }
-  11%,
-  28% {
-    opacity: var(--p1);
-    transform: scale(calc(0.6 + 0.4 * var(--p1)));
-  }
-  31%,
-  48% {
-    opacity: var(--p2);
-    transform: scale(calc(0.6 + 0.4 * var(--p2)));
-  }
-  51%,
-  68% {
-    opacity: var(--p3);
-    transform: scale(calc(0.6 + 0.4 * var(--p3)));
-  }
-  71%,
-  96% {
+  8.25%,
+  88% {
     opacity: 1;
     transform: scale(1);
   }
+  93%,
   100% {
     opacity: 0;
     transform: scale(1);
@@ -2427,30 +2698,16 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 @keyframes pipe-pop-b {
   0%,
-  13% {
+  9.75% {
     opacity: 0;
     transform: scale(0.6);
   }
-  16%,
-  33% {
-    opacity: var(--p1);
-    transform: scale(calc(0.6 + 0.4 * var(--p1)));
-  }
-  36%,
-  53% {
-    opacity: var(--p2);
-    transform: scale(calc(0.6 + 0.4 * var(--p2)));
-  }
-  56%,
-  73% {
-    opacity: var(--p3);
-    transform: scale(calc(0.6 + 0.4 * var(--p3)));
-  }
-  76%,
-  96% {
+  12%,
+  88% {
     opacity: 1;
     transform: scale(1);
   }
+  93%,
   100% {
     opacity: 0;
     transform: scale(1);
@@ -2458,30 +2715,16 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 @keyframes pipe-in-a {
   0%,
-  2% {
+  1.5% {
     opacity: 0;
     transform: translateY(-0.6em);
   }
-  7%,
-  22% {
-    opacity: var(--p1);
-    transform: translateY(calc(-0.6em * (1 - var(--p1))));
-  }
-  27%,
-  42% {
-    opacity: var(--p2);
-    transform: translateY(calc(-0.6em * (1 - var(--p2))));
-  }
-  47%,
-  62% {
-    opacity: var(--p3);
-    transform: translateY(calc(-0.6em * (1 - var(--p3))));
-  }
-  67%,
-  96% {
+  5.25%,
+  88% {
     opacity: 1;
     transform: translateY(0);
   }
+  93%,
   100% {
     opacity: 0;
     transform: translateY(0);
@@ -2489,30 +2732,16 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 @keyframes pipe-in-c {
   0%,
-  14% {
+  10.5% {
     opacity: 0;
     transform: translate(0.9em, 0.9em);
   }
-  18%,
-  34% {
-    opacity: var(--p1);
-    transform: translate(calc(0.9em * (1 - var(--p1))), calc(0.9em * (1 - var(--p1))));
-  }
-  38%,
-  54% {
-    opacity: var(--p2);
-    transform: translate(calc(0.9em * (1 - var(--p2))), calc(0.9em * (1 - var(--p2))));
-  }
-  58%,
-  74% {
-    opacity: var(--p3);
-    transform: translate(calc(0.9em * (1 - var(--p3))), calc(0.9em * (1 - var(--p3))));
-  }
-  78%,
-  96% {
+  13.5%,
+  88% {
     opacity: 1;
     transform: translate(0, 0);
   }
+  93%,
   100% {
     opacity: 0;
     transform: translate(0, 0);
@@ -2545,8 +2774,14 @@ html[data-tab-flight="flying"] .tour-tabs {
  *          at a cell's near corner pops as its frame starts, and the
  *          divider at its far side draws down behind the handle
  *   0.9s   the frame's foot line grows
- *   1.7s   the last frame closes and the pipeline's loop starts
- *          (`.pipe-anim`'s delay)
+ *   1s     the first cell's scene starts as its frame closes, and each
+ *          next cell's 0.25s after it (`.pipe-anim`'s delay: the wave)
+ *   1.7s   the last frame closes
+ *
+ * Since the cells moved under That's why WorkIt exists (2026-11-23) their
+ * part, from the top rule on, runs from the section's arrival and 0.4s
+ * sooner (below): the top rule at 0.15s, the frames from 0.2s, the first
+ * scene at 0.6s and the last frame closed at 1.28s.
  *
  * The cells' move is the user's pick (2026-11-21) over one where each cell
  * fed down out of the top rule like paper from a plotter, the two compared
@@ -2569,9 +2804,20 @@ html[data-tab-flight="flying"] .tour-tabs {
   .hero-reveal {
     animation: load-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) var(--rd, 0s) backwards;
   }
-  .pipe li {
-    animation: load-frame 0.6s cubic-bezier(0.65, 0, 0.35, 1) calc(0.6s + var(--i) * 0.16s)
+  /* The pipeline cells (why-exists.tsx since 2026-11-23, the hero's
+     before): drawn as the section arrives, not on load, when they would
+     play below the screen. Hidden only once script has said the section
+     has not arrived, so the server's HTML shows them drawn. Their part of
+     the timeline above runs 0.4s sooner from the arrival (the frames from
+     0.2s, the first scene at 0.6s), since nothing enters before them
+     there: at the load timings the section stood still for its first
+     0.55s (2026-12-08). */
+  .pipe-arrive[data-arrived="true"] .pipe li {
+    animation: load-frame 0.6s cubic-bezier(0.65, 0, 0.35, 1) calc(0.2s + var(--i) * 0.16s)
       backwards;
+  }
+  .pipe-arrive[data-arrived="false"] .pipe li {
+    clip-path: inset(0 100% 100% 0);
   }
   .landing:has(.draft) .site-header > div {
     animation: load-drop 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards;
@@ -2589,30 +2835,42 @@ html[data-tab-flight="flying"] .tour-tabs {
     transform-origin: top;
     animation: load-draw-y 0.6s cubic-bezier(0.65, 0, 0.35, 1) 0.3s backwards;
   }
-  .pipe-lines > .draft-h {
-    animation: load-draw-x 0.5s cubic-bezier(0.65, 0, 0.35, 1) 0.55s backwards;
+  .pipe-arrive[data-arrived="true"] .pipe-lines > .draft-h {
+    animation: load-draw-x 0.5s cubic-bezier(0.65, 0, 0.35, 1) 0.15s backwards;
   }
   /* `--k` on a line or a square is the cell it belongs to (0 to 3; the
      top rule's last square closes the row, so it waits a cell longer). */
-  .pipe-lines > i.top-0 {
-    animation: load-mark 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) calc(0.55s + var(--k) * 0.16s)
+  .pipe-arrive[data-arrived="true"] .pipe-lines > i.top-0 {
+    animation: load-mark 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) calc(0.15s + var(--k) * 0.16s)
       backwards;
   }
   .pipe-lines > .pipe-v {
     transform-origin: top;
-    animation: load-draw-y 0.4s ease-out calc(0.8s + var(--k) * 0.16s) backwards;
   }
-  .pipe-lines > .pipe-handle {
-    animation: load-handle 0.6s cubic-bezier(0.65, 0, 0.35, 1) calc(0.6s + var(--k) * 0.16s)
+  .pipe-arrive[data-arrived="true"] .pipe-lines > .pipe-v {
+    animation: load-draw-y 0.4s ease-out calc(0.4s + var(--k) * 0.16s) backwards;
+  }
+  .pipe-arrive[data-arrived="true"] .pipe-lines > .pipe-handle {
+    animation: load-handle 0.6s cubic-bezier(0.65, 0, 0.35, 1) calc(0.2s + var(--k) * 0.16s)
       backwards;
   }
-  .draft-first > .draft-h,
-  .pipe-lines > i.top-full:not(.pipe-handle) {
+  .draft-first > .draft-h {
     animation: load-draw-x 0.5s cubic-bezier(0.65, 0, 0.35, 1) 0.9s backwards;
   }
-  .pipe-lines > i.top-full:not(.pipe-handle) {
-    animation-name: load-mark;
-    animation-duration: 0.3s;
+  .draft-first > i {
+    animation: load-mark 0.3s cubic-bezier(0.65, 0, 0.35, 1) 0.9s backwards;
+  }
+  .pipe-arrive[data-arrived="true"] .pipe-lines > i.top-full:not(.pipe-handle) {
+    animation: load-mark 0.3s cubic-bezier(0.65, 0, 0.35, 1) 0.5s backwards;
+  }
+  .pipe-arrive[data-arrived="false"] .pipe-lines > .draft-h {
+    transform: scaleX(0);
+  }
+  .pipe-arrive[data-arrived="false"] .pipe-lines > .pipe-v {
+    transform: scaleY(0);
+  }
+  .pipe-arrive[data-arrived="false"] .pipe-lines > i {
+    transform: translate(-50%, -50%) scale(0);
   }
 }
 @keyframes load-draw-x {
@@ -2632,14 +2890,18 @@ html[data-tab-flight="flying"] .tour-tabs {
 }
 /* Up from behind the piece's own foot. The clip ends a little below the
    box, so a headline's descenders are whole as it lands. */
+/* Open 2em past each side: the clip is the piece's own box, and a line
+   wider than its box (a headline that does not wrap) was cut at the
+   box's right edge until the rise ended, so its last words popped in
+   (the user's catch, 2026-11-23). */
 @keyframes load-rise {
   from {
     transform: translateY(100%);
-    clip-path: inset(0 0 100% 0);
+    clip-path: inset(0 -2em 100% -2em);
   }
   to {
     transform: translateY(0);
-    clip-path: inset(0 0 -0.25em 0);
+    clip-path: inset(0 -2em -0.25em -2em);
   }
 }
 /* A cell dragged out from its top left corner. Open past the right and

@@ -6,18 +6,20 @@ accounts and the Answers list. The record of where each application stands
 is WorkIt's Applications Tracker (../docs/adr/0007)."""
 
 import dataclasses
-import fcntl
 import json
 import os
+import re
 import sys
+import threading
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from apply import locks
 from apply.home import HOME
-from apply.model import Outcome, Posting, Status
+from apply.model import Outcome, Posting, Status, job_title
 from apply.workit import Stage, Write
 
 
@@ -55,8 +57,8 @@ class Row:
 
 @dataclass(frozen=True)
 class EmployerAccount:
-    """A login Apply created on one employer's careers site. Its password lives
-    only in macOS Keychain, never in the Tracker."""
+    """A login on one employer's careers site: one Apply made, or one Lisul added in Job-Site Accounts (an account he
+    had already, KAN-1005). Its password lives only in the secrets file, never in the Tracker."""
 
     company: str
     site: str
@@ -64,19 +66,33 @@ class EmployerAccount:
     created: date
 
 
-@dataclass(frozen=True)
-class AnswerRow:
-    """One Answer bank entry in the Tracker's Answers tab. Apply adds a row
-    for each answer Claude drafts and never writes it again; Lisul edits its
-    answer or ticks it reviewed, and the next run copies that into the bank."""
+# A Workday tenant at its shared host, as the Fill engine names it (`wd5.myworkdaysite.com/kla`, from
+# `wd5.myworkdaysite.com/recruiting/kla/...`): its data center, then the tenant.
+_SHARED_WORKDAY = re.compile(r"(wd\d[\w-]*)\.myworkdaysite\.com/([\w-]+)", re.IGNORECASE)
 
-    question: str
-    answer: str  # Lisul's to edit; a select-all-that-apply's options are joined by "; "
-    reviewed: bool = False  # Lisul's
-    drafted: str = ""  # the answer as Apply listed it, so an edit shows
-    options: tuple[str, ...] = ()
-    company: str = ""  # where it was first asked
-    first_seen: date | None = None
+
+def account_site(tenant: str) -> str:
+    """The one name a Workday tenant's Employer account is kept under (2026-12-09, the user's call). Workday serves a
+    tenant at its own host, `kla.wd5.myworkdayjobs.com`, and at the shared `wd5.myworkdaysite.com/recruiting/kla`,
+    which the Fill engine names `wd5.myworkdaysite.com/kla`; both name the first here. Named apart, a run through one
+    host made a second account at a tenant that had one through the other. Every place that names an account's site
+    from a link goes through here: a run (workday.site_of), Add (accounts_tab), the native host and preflight. Any
+    other name (a tenant's own host, a sign-in page's host) is its own. The engine keeps its names for its own state."""
+    shared = _SHARED_WORKDAY.fullmatch(tenant)
+    return f"{shared[2]}.{shared[1]}.myworkdayjobs.com".lower() if shared else tenant
+
+
+def account_at(accounts: list[EmployerAccount], site: object) -> EmployerAccount | None:
+    """The Employer account at `site`: the newest row, whose password the secrets file keeps (one a site). A
+    Developer checkout's list may also hold an older row there, made with an email changed since. Every reader of
+    "the account at a site" goes through here (round 7 of KAN-1005's review: the native host took the oldest)."""
+    return next((account for account in reversed(accounts) if account.site == site), None)
+
+
+def put_in(accounts: list[EmployerAccount], account: EmployerAccount) -> list[EmployerAccount]:
+    """`accounts` with `account` in place of the row at its site (account_at's, the newest), else at the end."""
+    at = [i for i, listed in enumerate(accounts) if listed.site == account.site]
+    return [*accounts[:at[-1]], account, *accounts[at[-1] + 1:]] if at else [*accounts, account]
 
 
 # Heads a Missing fact options cell whose question takes any number of the options.
@@ -122,7 +138,6 @@ class InMemoryTracker:
         self._rows: dict[str, Row] = {}
         self._requests: list[str] = []
         self._accounts: list[EmployerAccount] = []
-        self._answers: list[AnswerRow] = []
 
     def add(self, row: Row) -> None:
         check_new(row)
@@ -167,32 +182,74 @@ class InMemoryTracker:
     def add_employer_account(self, account: EmployerAccount) -> None:
         self._accounts.append(account)
 
+    def put_employer_account(self, account: EmployerAccount) -> None:
+        """List `account` in place of the one at its site (Settings' Add, or a changed email), else add it."""
+        self._accounts = put_in(self._accounts, account)
+
     def employer_accounts(self) -> list[EmployerAccount]:
         return list(self._accounts)
-
-    def add_answer(self, row: AnswerRow) -> None:
-        self._answers.append(row)
-
-    def answers(self) -> list[AnswerRow]:
-        return list(self._answers)
-
-    def edit_answer_as_lisul(self, question: str, **fields) -> None:
-        """Lisul edits an answer in the Answers tab, or ticks it reviewed."""
-        [n] = [n for n, row in enumerate(self._answers) if row.question == question]
-        self._answers[n] = dataclasses.replace(self._answers[n], **fields)
 
     def paste_request(self, url: str) -> None:
         """Lisul pastes a Posting link into the Requests tab."""
         self._requests.append(url.strip())
 
 
-# The Tracker file in the data folder.
+# The Tracker file in the data folder: a Developer checkout's. WorkIt Auto Apply keeps none (KeychainTracker).
 TRACKER = HOME / "tracker.json"
+# WorkIt Auto Apply's applications on the student's Applications Tracker on WorkIt, as the Tracker file's rows (W11):
+# with no Tracker file, what Lisul applied to before (the screener facts, other roles at the company) is WorkIt's,
+# read once a run by the already-applied check (apply.already_applied.Check). Empty in a Developer checkout.
+ON_WORKIT: list[dict] = []
+# The company a Write names when the row has none: WorkIt's add by link needs one.
+UNKNOWN_COMPANY = "Unknown company"
+
+# The name, in the secrets file's Employer accounts section (keychain.EMPLOYER_ACCOUNTS), of the list of the accounts
+# WorkIt Auto Apply made (W11): no site is named this (a site is a host), so it never reads as an account. Their
+# passwords are the section's other names. The file has no size limit an item, so the list has none (KAN-1005).
+ACCOUNT_LIST = "account list"
+
+
+# Held over each read-and-write of the list: two Workers' new accounts at once, or Settings' Add or Change email beside
+# a run's new account, each sees the other's. One for the process, never one a tracker: Settings and each run have
+# their own KeychainTracker, and Settings wrote back a list without the run's new row (round 10 of KAN-1005's review).
+_LIST = threading.Lock()
+
+
+def accounts_in(keychain) -> list[EmployerAccount]:
+    """The Employer accounts the keychain's list names (ACCOUNT_LIST); none when it names none."""
+    kept = keychain.password(ACCOUNT_LIST)
+    return [EmployerAccount(**{**a, "created": date.fromisoformat(a["created"])}) for a in json.loads(kept or "[]")]
+
+
+def keep_accounts(keychain, accounts: list[EmployerAccount]) -> None:
+    keychain.save(ACCOUNT_LIST, json.dumps([dataclasses.asdict(a) for a in accounts], default=_plain))
+
+
+class KeychainTracker(InMemoryTracker):
+    """WorkIt Auto Apply's Tracker (W11): no Tracker file. Its rows live in memory for the run (WorkIt's Applications
+    Tracker is the record of where each application stands), and its Employer accounts, which must outlive a launch
+    so a job site's account is signed in to and never made again, live in the secrets file beside their passwords
+    (`keychain`, a keychain.Secrets)."""
+
+    def __init__(self, keychain):
+        super().__init__()
+        self._keychain = keychain
+
+    def employer_accounts(self) -> list[EmployerAccount]:
+        return accounts_in(self._keychain)
+
+    def add_employer_account(self, account: EmployerAccount) -> None:
+        with _LIST:
+            keep_accounts(self._keychain, [*accounts_in(self._keychain), account])
+
+    def put_employer_account(self, account: EmployerAccount) -> None:
+        with _LIST:
+            keep_accounts(self._keychain, put_in(accounts_in(self._keychain), account))
 
 # FileTracker's methods that change the file; every other one only reads it.
 _WRITES = ("add", "update", "answer", "approve", "edit_as_lisul", "remove_request", "add_request", "paste_request",
-           "add_employer_account", "add_answer", "edit_answer_as_lisul")
-_READS = ("get", "rows", "requests", "employer_accounts", "answers")
+           "add_employer_account", "put_employer_account")
+_READS = ("get", "rows", "requests", "employer_accounts")
 
 
 class FileTracker(InMemoryTracker):
@@ -206,9 +263,7 @@ class FileTracker(InMemoryTracker):
 
     @contextmanager
     def _held(self, write: bool):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path.with_suffix(".lock"), "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with locks.held(self.path.with_suffix(".lock")):
             self._load()
             yield
             if write:
@@ -223,24 +278,21 @@ class FileTracker(InMemoryTracker):
 
     def _load(self) -> None:
         try:
-            saved = json.loads(self.path.read_text())
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             saved = {}
         self._rows = {row["application_id"]: _row(row) for row in saved.get("applications", [])}
         self._requests = list(saved.get("requests", []))
         self._accounts = [EmployerAccount(**{**a, "created": date.fromisoformat(a["created"])})
                           for a in saved.get("employer_accounts", [])]
-        self._answers = [AnswerRow(**{**a, "options": tuple(a["options"]),
-                                      "first_seen": date.fromisoformat(a["first_seen"]) if a["first_seen"] else None})
-                         for a in saved.get("answers", [])]
+        # A file from before W11 also holds an "answers" list (the Tracker's Answers tab, removed): its next save drops it.
 
     def _save(self) -> None:
         saved = {"applications": [dataclasses.asdict(row) for row in self._rows.values()],
                  "requests": self._requests,
-                 "employer_accounts": [dataclasses.asdict(a) for a in self._accounts],
-                 "answers": [dataclasses.asdict(a) for a in self._answers]}
+                 "employer_accounts": [dataclasses.asdict(a) for a in self._accounts]}
         part = self.path.with_suffix(".part")
-        part.write_text(json.dumps(saved, indent=1, default=_plain))
+        part.write_text(json.dumps(saved, indent=1, default=_plain), encoding="utf-8")
         os.replace(part, self.path)
 
 
@@ -248,15 +300,21 @@ def past_applications(posting_url: str = "", path: Path | None = None) -> tuple[
     """The companies the Tracker shows an Application submitted to, and those of them where Lisul's Outcome
     is an interview or an offer, but for `posting_url`'s own row (the Application being filled). Read
     without the lock: the file is saved whole (os.replace), and a plan may run while a write holds it."""
-    try:
-        saved = json.loads((path or TRACKER).read_text())
-    except (OSError, ValueError):
-        return [], []
-    rows = [row for row in saved.get("applications", []) if row.get("company") and row.get("posting_url") != posting_url
+    rows = [row for row in saved(path)["applications"] if row.get("company") and row.get("posting_url") != posting_url
             and row.get("status") == Status.SUBMITTED]
     interviewed = (Outcome.INTERVIEW, Outcome.OFFER)
     return (sorted({row["company"] for row in rows}),
             sorted({row["company"] for row in rows if row.get("outcome") in interviewed}))
+
+
+def saved(path: Path | None = None) -> dict:
+    """The Tracker file at `path` as saved (its applications and Requests; none when it is missing or won't read),
+    with WorkIt Auto Apply's rows from WorkIt (ON_WORKIT) among its applications."""
+    try:
+        kept = json.loads((path or TRACKER).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        kept = {}
+    return {**kept, "applications": [*kept.get("applications", []), *ON_WORKIT]}
 
 
 def _plain(value):
@@ -266,8 +324,11 @@ def _plain(value):
 
 
 def _row(saved: dict) -> Row:
+    """A saved row. A role that is a page's chrome (model.job_title: "Log in or create account | Amazon.jobs",
+    saved before Apply checked it) is read as none, and leaves the file at its next save."""
     day = lambda value: date.fromisoformat(value) if value else None
-    return Row(**{**saved, "status": Status(saved["status"]), "date_applied": day(saved["date_applied"]),
+    return Row(**{**saved, "role": job_title(saved.get("role") or ""), "status": Status(saved["status"]),
+                  "date_applied": day(saved["date_applied"]),
                   "outcome": Outcome(saved["outcome"]) if saved["outcome"] else None,
                   "suggested_outcome": Outcome(saved["suggested_outcome"]) if saved["suggested_outcome"] else None,
                   "confirmation_received": day(saved["confirmation_received"])})
@@ -303,10 +364,16 @@ class WorkItTracker:
     submitted form was given as the resume ("" for none), kept as its Sent
     resume. A write that fails is said and never stops the run."""
 
-    def __init__(self, inner, writes, resume_of: Callable[[str], str]):
+    def __init__(self, inner, writes, resume_of: Callable[[str], str],
+                 ref_of: Callable[[str, list], dict] = lambda application_id, answers: {},
+                 sent_of: Callable[[str], list] = lambda application_id: []):
+        """WorkIt Auto Apply's applied write (W11) carries what the form sent (`sent_of`) and names its Sent resume
+        by its id on WorkIt (`ref_of`, from those answers: with no file)."""
         self.inner = inner
         self._writes = writes
         self._resume_of = resume_of
+        self._ref_of = ref_of
+        self._sent_of = sent_of
 
     def __getattr__(self, name):
         return getattr(self.inner, name)
@@ -325,10 +392,13 @@ class WorkItTracker:
         stage = STAGES.get(row.status)
         if stage is None or row.status == before:
             return
+        applied = stage == Stage.APPLIED
         try:
+            answers = self._sent_of(row.application_id) if applied else []
             said = self._writes.send(Write(
-                row.application_id, row.posting_url, row.company or "Unknown company", row.role or "Job", stage,
-                self._resume_of(row.application_id) if stage == Stage.APPLIED else ""))
+                row.application_id, row.posting_url, row.company or UNKNOWN_COMPANY, row.role or "Job", stage,
+                self._resume_of(row.application_id) if applied else "",
+                resume_ref=self._ref_of(row.application_id, answers) if applied else {}, answers=answers))
         except Exception as error:  # the run goes on: the row is in Apply's own Tracker
             said = f"not in your Applications Tracker ({type(error).__name__}: {error})"
         print(f"{row.company}, {row.role}: {said}", file=sys.stderr)

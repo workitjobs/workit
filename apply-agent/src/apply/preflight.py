@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from apply import fill_engine, walls
 from apply.adapters import SetupError
 from apply.model import Posting
+from apply.tracker import account_site
 
 
 class Need(StrEnum):
@@ -101,8 +102,10 @@ def job_system(url: str) -> str:
 
 
 def site_of(url: str) -> str:
-    """The site one sign-in covers, as Keychain and `apply sign-in` name it: a Workday tenant, a wall's domain, or the host."""
-    return _engine_job(url).get("tenant") or walls.site(url)
+    """The site one sign-in covers, as Keychain and `apply sign-in` name it: a Workday tenant (by the name its
+    account is kept under, tracker.account_site), a wall's domain, or the host."""
+    tenant = _engine_job(url).get("tenant")
+    return account_site(tenant) if tenant else walls.site(url)
 
 
 def group(urls: list[str], keychain: Collection[str] | None, signed_in: Collection[str], profiles: bool,

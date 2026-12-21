@@ -8,7 +8,7 @@ from fake_workable import FakeWorkableServer
 
 from apply import workable
 from apply.fillers import FILLERS
-from apply.model import FillError, Posting, Question
+from apply.model import FillError, Handoff, Posting, Question
 from apply.request import resolve
 from apply.workable import WorkableFiller
 
@@ -39,11 +39,12 @@ def test_reads_the_question_set_from_the_form_api(perry):
 def test_asks_each_repeating_section_as_the_planner_reads_one(perry):
     questions = WorkableFiller().question_set(PERRY_URL, perry)
 
-    assert Question("experience", "Work Experience (entries)", "text", False) in questions
+    # Its options are the counts the Question set has fields for (KAN-1056): the plan counts no entry it can't answer.
+    assert Question("experience", "Work Experience (entries)", "text", False, ("1", "2", "3")) in questions
     assert Question("experience.1.title", "Work Experience 1 / Title", "text") in questions
     assert Question("experience.3.start_date", "Work Experience 3 / Start date, up to this month (MM/YYYY)", "text") in questions
     assert Question("experience.2.current", "Work Experience 2 / I currently work here", "select", False, ("Yes", "No")) in questions
-    assert Question("education", "Education (entries)", "text", False) in questions
+    assert Question("education", "Education (entries)", "text", False, ("1", "2", "3")) in questions
     assert Question("education.1.school", "Education 1 / School", "text") in questions
     assert Question("education.1.end_date", "Education 1 / End date, up to this month (MM/YYYY)", "text") in questions
 
@@ -200,6 +201,25 @@ def test_submits_a_filled_form(perry, one_pager):
     assert "Test" in json.dumps(sent.application)
 
 
+def test_workables_something_went_wrong_toast_is_a_handoff_not_a_timeout(perry):
+    """Fault: Workable refused the send with a toast that went within seconds (Digital Control, live 2026-11-27), and
+    the submit waited out its confirmation, as if the form might have gone in."""
+    with perry.open(PERRY_URL) as page:
+        workable._ready(page)  # the cookie banner answered, as a fill leaves it
+        page.evaluate("""(submit) => window.addEventListener('click', (event) => {
+          if (!event.target.closest(submit)) return;
+          event.stopImmediatePropagation(); event.preventDefault();
+          const toast = document.createElement('div');
+          toast.textContent = 'Something went wrong. We are working on this, please try again later.';
+          document.body.append(toast);
+          setTimeout(() => toast.remove(), 3000);
+        }, true)""", workable.SUBMIT)
+        with pytest.raises(Handoff, match="Something went wrong. We are working on this"):
+            WorkableFiller().submit(page)
+
+    assert perry.submissions == []
+
+
 def test_a_workable_posting_is_filled_by_the_workable_filler():
     posting = Posting("perry", "Perry Homes", "2027 Summer Internship - Options Analyst", PERRY_URL)
 
@@ -214,6 +234,15 @@ def test_a_request_for_a_workable_posting_is_named_as_workable_names_it(perry):
     assert stop is None
     assert (posting.company, posting.title) == ("Perry Homes", "2027 Summer Internship - Options Analyst")
     assert board.status == "failed" and "not a link to a job posting" in board.reason.lower()
+
+
+def test_a_workable_shortlink_without_account_slug_is_accepted(perry):
+    """KAN-1013: Workable's API returns shortlinks (apply.workable.com/j/CODE) with
+    no company slug. These are valid postings and must not be rejected."""
+    posting, stop = resolve("https://apply.workable.com/j/D309E69A5B", perry)
+
+    assert stop is None
+    assert posting.job_system == "workable"
 
 
 def test_waits_for_a_slow_upload_to_be_stored_before_reading_it_back(one_pager):

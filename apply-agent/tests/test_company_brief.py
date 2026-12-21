@@ -1,10 +1,9 @@
-"""Company brief: what a company and the team a Posting is for build,
-researched on the web, each fact checked against its own page, and kept per
-section: 90 days for the company, 30 for a team."""
+"""Company brief: what a company builds, researched on the web, each fact
+checked against its own page, and kept for 90 days."""
 
 import threading
 import urllib.error
-from datetime import date
+from datetime import date, timedelta
 
 from fakes import FakeClaude
 
@@ -20,6 +19,8 @@ X402 = {"name": "x402", "url": "https://blog.cloudflare.com/x402/", "quote": "La
         "fact": "x402 lets an AI agent pay for a web request over HTTP with the 402 status code."}
 WORKERD = {"name": "workerd", "url": "https://github.com/cloudflare/workerd",
            "quote": "the javascript / wasm runtime", "fact": "workerd is the open-source JavaScript and Wasm runtime that runs Cloudflare Workers."}
+D1 = {"name": "D1", "url": "https://blog.cloudflare.com/d1/", "quote": "a serverless SQL database",
+      "fact": "D1 is a serverless SQL database built on SQLite."}
 
 
 class Site:
@@ -40,7 +41,8 @@ class Site:
 
 PAGES = Site({EMDASH["url"]: "<h1>Introducing EmDash</h1><p>The spiritual successor to WordPress.</p>",
               X402["url"]: "<h1>Launching the x402 Foundation with Coinbase</h1>",
-              WORKERD["url"]: "<h1>workerd</h1><p>The JavaScript / Wasm runtime that powers Cloudflare Workers</p>"})
+              WORKERD["url"]: "<h1>workerd</h1><p>The JavaScript / Wasm runtime that powers Cloudflare Workers</p>",
+              D1["url"]: "<h1>D1</h1><p>D1 is a serverless SQL database built on SQLite.</p>"})
 
 
 def kept() -> str:
@@ -292,71 +294,22 @@ def test_the_research_asks_for_the_companys_own_pages_first_and_press_apart():
     assert 'Use the company\'s own pages first' in brief.SYSTEM and 'marked "press"' in brief.SYSTEM
 
 
-def test_a_posting_for_a_named_team_gets_a_section_of_its_own_beside_the_company():
-    claude = FakeClaude(brief=[EMDASH], team="Workers Runtime", team_brief=[WORKERD])
-
-    facts = brief.brief(CLOUDFLARE, PAGES, claude, TODAY, "You'll join the Workers Runtime team, building workerd.")
-
-    assert facts.split("\n\n") == [f"Company:\n- **EmDash** (2026-04): {EMDASH['fact']} {EMDASH['url']}",
-                                   f"Team: Workers Runtime:\n- **workerd**: {WORKERD['fact']} {WORKERD['url']}"]
-    assert claude.researched == ["<company>Cloudflare</company>",
-                                 "<company>Cloudflare</company>\n<team>Workers Runtime</team>"]
-    [named] = claude.teams_named
-    assert "Software Engineer Intern" in named and "building workerd" in named
-    assert "## Company\nResearched 2026-10-19" in kept() and "## Team: Workers Runtime\nResearched 2026-10-19" in kept()
-
-
-def test_a_team_named_as_empty_quotes_is_no_team():
-    claude = FakeClaude(brief=[EMDASH], team='""', team_brief=[WORKERD])
-
-    facts = brief.brief(CLOUDFLARE, PAGES, claude, TODAY)
-
-    assert facts.startswith("Company:") and "Team" not in facts
-    assert claude.researched == ["<company>Cloudflare</company>"]
-
-
-def test_a_team_named_as_the_company_itself_is_no_team():
-    claude = FakeClaude(brief=[EMDASH], team="cloudflare, inc.", team_brief=[WORKERD])
-
-    facts = brief.brief(CLOUDFLARE, PAGES, claude, TODAY)
-
-    assert "Team" not in facts and claude.researched == ["<company>Cloudflare</company>"]
-    assert brief.name_team(FakeClaude(team="Cloudflare"), CLOUDFLARE) == ""
-
-
-def test_a_team_fact_the_company_section_already_has_is_shown_once():
-    claude = FakeClaude(brief=[EMDASH, X402], team="Workers Runtime", team_brief=[dict(EMDASH, month=""), WORKERD])
-
-    facts = brief.brief(CLOUDFLARE, PAGES, claude, TODAY)
-
-    assert facts.count("**EmDash**") == 1 and "Team: Workers Runtime:\n- **workerd**" in facts
-    assert kept().count("**EmDash**") == 1
-
-
-def test_an_old_team_section_that_repeats_the_company_shows_nothing_of_its_own():
+def test_an_old_briefs_team_section_is_never_shown():
+    """Fault: a brief that shows every kept section, so an older file's team section (KAN-774 removed them) reaches
+    the essays beside the company's."""
     brief.BRIEFS.mkdir(exist_ok=True)
     line = f"- **EmDash** (2026-04): {EMDASH['fact']} {EMDASH['url']}"
+    workerd = f"- **workerd**: {WORKERD['fact']} {WORKERD['url']}"
     (brief.BRIEFS / "cloudflare.md").write_text(
-        f"# Cloudflare\n\n## Company\nResearched 2026-10-01\n\n{line}\n\n## Team: Runtime\nResearched 2026-10-01\n\n{line}\n")
+        f"# Cloudflare\n\n## Company\nResearched 2026-10-01\n\n{line}\n\n## Team: Runtime\nResearched 2026-10-01\n\n{workerd}\n")
 
-    facts = brief.brief(CLOUDFLARE, PAGES, FakeClaude(team="Runtime"), TODAY)
+    facts = brief.brief(CLOUDFLARE, PAGES, FakeClaude(), TODAY)
 
     assert facts == f"Company:\n{line}"
 
 
-def test_another_teams_posting_keeps_the_company_section_and_adds_its_own():
-    brief.brief(CLOUDFLARE, PAGES, FakeClaude(brief=[EMDASH], team="Workers Runtime", team_brief=[WORKERD]), TODAY)
-    security = FakeClaude(brief=[X402], team="Security", team_brief=[X402])
-
-    facts = brief.brief(CLOUDFLARE, PAGES, security, TODAY)
-
-    assert security.researched == ["<company>Cloudflare</company>\n<team>Security</team>"]
-    assert "EmDash" in facts and "workerd" not in facts and "Team: Security:\n- **x402**" in facts
-    assert "## Team: Workers Runtime" in kept()  # still kept for the next Workers posting
-
-
 def test_a_brief_is_kept_for_lisul_to_read_and_edit_and_his_edits_stand():
-    brief.brief(CLOUDFLARE, PAGES, FakeClaude(brief=[EMDASH, X402]), TODAY)
+    brief.brief(CLOUDFLARE, PAGES, FakeClaude(brief=[EMDASH, X402, D1]), TODAY)
     assert kept().startswith("# Cloudflare\nEssays use each fact below as it is")
     x402 = next(line for line in kept().splitlines() if "x402" in line)
     (brief.BRIEFS / "cloudflare.md").write_text(kept().replace(x402 + "\n", ""))
@@ -367,17 +320,70 @@ def test_a_brief_is_kept_for_lisul_to_read_and_edit_and_his_edits_stand():
     assert later.researched == [] and "EmDash" in facts and "x402" not in facts
 
 
-def test_the_company_section_is_researched_again_after_90_days_and_a_team_after_30():
-    brief.brief(CLOUDFLARE, PAGES, FakeClaude(brief=[EMDASH], team="Workers Runtime", team_brief=[WORKERD]), TODAY)
+def test_the_company_section_is_researched_again_after_90_days():
+    brief.brief(CLOUDFLARE, PAGES, FakeClaude(brief=[EMDASH, X402, D1]), TODAY)
 
-    at_30 = FakeClaude(brief=[X402], team="workers runtime", team_brief=[WORKERD])
-    brief.brief(CLOUDFLARE, PAGES, at_30, date(2026, 11, 18))
     at_90 = FakeClaude(brief=[X402])
     facts = brief.brief(CLOUDFLARE, PAGES, at_90, date(2027, 1, 17))
 
-    assert at_30.researched == ["<company>Cloudflare</company>\n<team>workers runtime</team>"]
-    assert kept().count("## Team:") == 1  # the same team, whatever its case
     assert at_90.researched == ["<company>Cloudflare</company>"] and "x402" in facts and "EmDash" not in facts
+
+
+def test_a_section_that_found_few_facts_is_researched_again_after_7_days():
+    # Twitch (2026-11-26): one fact from 2026-11-02 gave its cover letter nothing specific to say.
+    brief.brief(CLOUDFLARE, PAGES, FakeClaude(brief=[EMDASH]), TODAY)
+    assert brief.FEW in kept()
+
+    soon = FakeClaude(brief=[X402])
+    brief.brief(CLOUDFLARE, PAGES, soon, TODAY + timedelta(days=6))
+    later = FakeClaude(brief=[EMDASH, X402, D1])
+    facts = brief.brief(CLOUDFLARE, PAGES, later, TODAY + timedelta(days=7))
+
+    assert soon.researched == [] and later.researched == ["<company>Cloudflare</company>"] and "x402" in facts
+    assert brief.FEW not in kept()  # three facts: kept for 90 days again
+    (brief.BRIEFS / "cloudflare.md").write_text(kept().replace(next(l for l in kept().splitlines() if "x402" in l) + "\n", ""))
+    edited = FakeClaude(brief=[X402])
+    brief.brief(CLOUDFLARE, PAGES, edited, TODAY + timedelta(days=20))
+    assert edited.researched == []  # a fact Lisul deleted never makes the section thin
+
+
+def test_the_budgeted_research_asks_for_fewer_facts_within_its_searches():
+    assert "8 to 10 specific facts, with at most 16 searches" in brief.BUDGET_SYSTEM and "8 to 12" in brief.SYSTEM
+    assert all(words in brief.BUDGET_SYSTEM for words in ("3 or 4 engineering", "2 or 3 product", "1 or 2 customer",
+                                                           "1 people fact", "up to 3 more facts"))
+    assert brief.SEARCHES < brief.BUDGET_TURNS < brief.MAX_TURNS
+
+
+class Widening(FakeClaude):
+    """Finds `narrow` within the research budget and `wide` without it."""
+
+    def __init__(self, narrow, wide):
+        super().__init__(brief=narrow)
+        self.wide = wide
+
+    def research(self, **call):
+        done = super().research(**call)
+        return done if call["system"] == brief.BUDGET_SYSTEM else Drive({"facts": [dict(f) for f in self.wide]}, 8, 200_000)
+
+
+def test_research_is_in_full_unless_the_policy_sets_a_budget():
+    claude = FakeClaude(brief=[EMDASH])
+
+    brief.brief(CLOUDFLARE, PAGES, claude, TODAY)
+
+    assert claude.researched == ["<company>Cloudflare</company>"] and claude.budgeted == []
+
+
+def test_a_budgeted_section_short_of_own_facts_is_researched_once_more_in_full():
+    short = Widening([EMDASH], [EMDASH, X402, WORKERD])
+
+    facts = brief.brief(CLOUDFLARE, PAGES, short, TODAY, budget=True)
+
+    assert short.budgeted == short.researched == ["<company>Cloudflare</company>"]
+    assert all(name in facts for name in ("EmDash", "x402", "workerd"))
+    enough = Widening([EMDASH, X402, WORKERD], [])
+    brief.brief(CLOUDFLARE, PAGES, enough, date(2027, 6, 1), budget=True)
+    assert enough.budgeted == ["<company>Cloudflare</company>"] and enough.researched == []
 
 
 def test_a_deleted_section_is_researched_again():
@@ -436,6 +442,8 @@ def test_a_known_job_sites_host_names_its_company():
     assert host_company("https://www.amazon.jobs/en/jobs/2981234/software-dev-engineer-intern") == "Amazon"
     assert host_company("https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210") \
         == "JPMorgan Chase"
+    assert host_company("https://icfcjb.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/Aerospace/job/120770") \
+        == "Honeywell Aerospace"
     assert host_company("https://careers.amd.com/careers-home/jobs/12345") == "Advanced Micro Devices"
     assert host_company("https://careers-amd.icims.com/jobs/12345/job") == "Advanced Micro Devices"
     assert host_company("https://careers-other.icims.com/jobs/1/job") == ""

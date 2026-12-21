@@ -115,7 +115,7 @@ export const features: { feature: string; detail: string; cells: Record<PlanId, 
 
 /**
  * Billing questions. Each answer is a claim: Auto Apply's rules are
- * auto-apply/architecture.md's (one at a time, the student submits,
+ * autofiller_extension/CLAUDE.md's (one at a time, the student submits,
  * Greenhouse only for now in `backend/app/auto_apply/hosts.py`), and nothing
  * here promises a billing term (refunds, cancelling) that does not exist yet.
  * The extension's resume upload is unverified live

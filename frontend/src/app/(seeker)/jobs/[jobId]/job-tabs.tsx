@@ -18,7 +18,16 @@ function useCompanyTab() {
   return useShallowParams().get("tab") === "company";
 }
 
-/** The tabs, in the job's action bar. */
+/** The tabs, under the job's header card on the page's ground, ruled
+ *  (`JobPanel`'s `tabs`): a row that heads the cards it switches, as
+ *  Documents' tabs head its lists (2026-12-15). The header stays whichever
+ *  tab is open, so the tabs belong with what is under them: at the card's
+ *  foot, its edge their rule (a draft of the same day, and on the job
+ *  panel's rule from KAN-1029), they read as part of the header. They sat
+ *  in the action bar beside Back until KAN-1029 (2026-12-05): Back leaves
+ *  the page and the tabs stay on it, yet 10px apart they read as one row
+ *  of three choices. The application page's tabs sit in the same place
+ *  (../../applications/[jobId]/tab-panes.tsx). */
 export function JobTabs() {
   const company = useCompanyTab();
   const params = new URLSearchParams(useShallowParams());
@@ -29,6 +38,7 @@ export function JobTabs() {
   return (
     <TabLinks
       shallow
+      ruled
       label="Job Tabs"
       value={company ? "company" : "overview"}
       options={[

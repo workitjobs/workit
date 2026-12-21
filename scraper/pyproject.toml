@@ -17,6 +17,23 @@ dependencies = []
 [dependency-groups]
 dev = ["pytest>=9.1.1", "ruff>=0.16.8"]
 
+# The backend installs this package as a copy (backend/pyproject.toml, KAN-605),
+# so its worker reads what the copy holds. Without these, the copy kept the
+# scraper as it was when the venv was built and left out learned_headings.json,
+# so the worker filed fewer headings than a scrape run
+# (KAN-1066). An edit here or to the package now rebuilds it on the next
+# `uv run` there, as Scout's does. checked_websites.csv sits outside the
+# package; the backend reads it from the repo (app/scraper/rows.py).
+[tool.setuptools.package-data]
+workit_scraper = ["*.json"]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "workit_scraper/**/*.py" },
+    { file = "workit_scraper/**/*.json" },
+]
+
 [tool.pytest.ini_options]
 # `uvx pytest` runs in its own environment, so the package is found by path, not install.
 pythonpath = ["."]

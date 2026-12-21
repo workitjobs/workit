@@ -1,6 +1,7 @@
 """Restart recovery (docs/restart-recovery.md): what survives a quit or a restart of the Mac. No browser."""
 
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -25,7 +26,8 @@ def test_a_form_is_kept_as_it_goes_and_leaves_once_it_went_in(tmp_path):
     [one, two] = batch.forms(path)
     assert (one["application_id"], one["job_system"], one["status"], one["left"]) == ("a1", "workday", "needs sign-in", ["Degree"])
     assert two["link"] == "https://jobs.example/2" and two["worker"] == 1
-    assert oct(path.stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":  # Windows keeps no Unix mode: the data folder's own access list guards the file
+        assert oct(path.stat().st_mode & 0o777) == "0o600"
     batch.done("https://jobs.example/1", path)
     assert [f["link"] for f in batch.forms(path)] == ["https://jobs.example/2"]
 
@@ -72,6 +74,10 @@ def test_the_reopen_plan_gives_each_workers_forms_back_to_it_the_first_at_once(t
     said = "\n".join(batch.lines(planned))
     assert "4 open forms to reopen here" in said and "APPLY_PROFILES=/elsewhere uv run apply reopen" in said
     assert batch.lines(batch.plan([], Path(FOLDER))) == ["No open form on the list: nothing to reopen."]
+    # The same folder written another way is ours: on Windows FOLDER itself reads C:\Users\x\..., and a temp
+    # folder's 8.3 name (RUNNER~1) resolves to its long one. Fault: plan compared the texts, so all went elsewhere.
+    again = [{"link": "https://f.example/1", "worker": 0, "profiles": FOLDER + "/../profiles", "plain": True}]
+    assert batch.plan(again, Path(FOLDER)).firsts == ["https://f.example/1"]
 
 
 def test_a_reopened_forms_draft_is_its_records_answers_but_no_file_or_secret(tmp_path):
@@ -86,8 +92,11 @@ def test_a_reopened_forms_draft_is_its_records_answers_but_no_file_or_secret(tmp
          "on_page": "Yes"},  # his to tick, always
         {"question": "Please explain", "field": "q8", "kind": "textarea", "planned": None, "on_page": "One"},
         {"question": "Please explain", "field": "q9", "kind": "textarea", "planned": None, "on_page": "Two"},  # twice: neither
+        {"question": "Will you require an accommodation?", "field": "q10", "kind": "select", "planned": "Yes",
+         "on_page": "Yes"},  # Apply's own answer, as planned: planned afresh, so his banked No wins
     ]))
-    # Only what the page showed (q2 was only planned), each with its question: a field asks the same one, or none.
+    # Only what the page showed (q2 was only planned) and not as Apply planned it, each with its question: a field asks
+    # the same one, or none.
     assert batch.draft({"record": str(tmp_path)}) == {"q1": ("Why us?", "His edit"), "q6": ("Skills", ["Python", "Go"])}
     assert batch.draft({"record": str(tmp_path / "gone")}) == {} and batch.draft({}) == {}
 
@@ -168,17 +177,19 @@ def test_preflight_open_lists_the_reopened_sites_that_wait_on_a_sign_in_now():
 
 def test_a_reopened_form_never_tries_a_password_that_failed_before():
     # KAN-878's review: a rehearsal's Accounts started with no failed sites, so a reopened form, now signing in, could
-    # try a password the Tracker says failed, once more, toward a lockout. Fault: the failed sites not read in.
+    # try a password that failed, once more, toward a lockout. Fault: the secrets file's failed list not read.
     from types import SimpleNamespace
 
     import pytest
 
     from apply import rehearsal
+    from apply.keychain import InMemoryKeychain
     from apply.model import Handoff, Posting
 
-    tracker = SimpleNamespace(rows=lambda: [SimpleNamespace(reason="Sign-in failed at acme.example: refused.")])
-    adapters = SimpleNamespace(keychain=SimpleNamespace(password=lambda site: "Old-Pass1!"), mailbox=None, clock=None,
-                               tracker=tracker)
+    tracker = SimpleNamespace(rows=list)
+    keychain = InMemoryKeychain({"acme.example": "Old-Pass1!"})
+    keychain.mark_failed("acme.example")  # failed in the run before the restart
+    adapters = SimpleNamespace(keychain=keychain, mailbox=None, clock=None, tracker=tracker)
     profile = SimpleNamespace(get=lambda key: "test.person@example.com")
     accounts = rehearsal._Accounts(adapters, profile, tracker)(Posting("p1", "Acme", "Intern", "https://acme.example/1"))
     with pytest.raises(Handoff, match="won't try that password again"):

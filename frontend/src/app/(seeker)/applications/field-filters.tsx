@@ -1,19 +1,11 @@
 "use client";
 
-import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { AllFiltersBody, AllFiltersDialog, FilterSection } from "@/components/all-filters-dialog";
-import { JobTypeIcon, CompanyIcon, SearchIcon, workStyleIcon } from "@/components/icons";
-import { facetClasses, FacetLabel, type FacetOption, type Glyph } from "@/components/field-facet";
-import { OptionChip as Chip, SearchPicker } from "@/components/filter-controls";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxTrigger,
-} from "@/components/shadcn/combobox";
-import { CheckRowBox, checkRowClasses } from "@/components/ui/check-row";
+import { JobTypeIcon, workStyleIcon } from "@/components/icons";
+import { type FacetOption, type Glyph } from "@/components/field-facet";
+import { OptionChip as Chip } from "@/components/filter-controls";
 
 import { STAGE_COLOR, STAGE_ICON, STAGE_LABEL, STAGE_ORDER, type StageKey } from "../stage-colors";
 import { StatusIcon } from "./icons";
@@ -39,12 +31,12 @@ import {
  * hold. Status was a row of chips until the row was rebuilt as dropdowns
  * (asked for 2026-10-19).
  *
- * COMPANY HAS A SEARCH FIELD at the top of its list, as the Jobs page's
- * Role dropdown does (both are `SearchFacet`), since its list grows with
- * every application: typing narrows it, and a pick keeps the search.
+ * NO COMPANY FILTER (2026-12-03, the user's call): the search matches the
+ * company, word by word ("stripe intern"), so a dropdown of every company
+ * said it twice. An old ?company= link becomes that search (./query.ts).
  *
  * ALL FILTERS holds Status and every field, each a section of option chips
- * under its glyph; Company there is a search picker. As on the Jobs page,
+ * under its glyph. As on the Jobs page,
  * the picks are a draft until "Show 12 Applications", which counts the
  * draft in the browser (the bar holds what each tracked application is
  * filtered on), and closing without it drops the draft.
@@ -58,7 +50,6 @@ export type Picks = { stages: StageKey[]; filters: Filters };
 /** Each field's glyph: the one its list cell draws. Workplace's is the
  *  Jobs page's Workplace glyph. */
 export const FIELD_ICON: Record<FilterKey, Glyph> = {
-  company: CompanyIcon,
   track: JobTypeIcon,
   workModel: workStyleIcon("On-Site"),
 };
@@ -72,99 +63,6 @@ export const STATUS_OPTIONS: FacetOption[] = STAGE_ORDER.map((stage) => ({
   Icon: STAGE_ICON[stage],
   iconClassName: STAGE_COLOR[stage].onTint,
 }));
-
-/**
- * Company's dropdown, and the Jobs page's Role (KAN-823): the same button
- * and checkbox rows, with a search field at the top of the list: a Base UI
- * Combobox, whose arrow keys and Enter work from its field (a menu's
- * cannot hold one). A pick while searching keeps the search, so "acme"
- * stays narrowed while two of its names are ticked; each opening starts
- * with an empty field.
- */
-export function SearchFacet({
-  label,
-  Icon,
-  searchLabel,
-  empty,
-  options,
-  labelOf,
-  values,
-  onChange,
-  className,
-}: {
-  label: string;
-  Icon: Glyph;
-  /** The field's placeholder and accessible name: "Search companies". */
-  searchLabel: string;
-  /** What the list says when the search matches nothing. */
-  empty: string;
-  options: string[];
-  /** An option's name, where it is not its value (a role's slug); the
-   *  search matches the name. */
-  labelOf?: (value: string) => string;
-  values: string[];
-  onChange: (values: string[]) => void;
-  className?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  // Set by a pick and cleared once the press is handled (below).
-  const picked = useRef(false);
-  const active = values.length > 0 && !open;
-
-  return (
-    <Combobox
-      items={options}
-      itemToStringLabel={labelOf}
-      multiple
-      value={values}
-      onValueChange={(next: string[]) => {
-        picked.current = true;
-        queueMicrotask(() => (picked.current = false));
-        onChange(options.filter((v) => next.includes(v)));
-      }}
-      // Base UI empties the field on a pick; every other clear stands.
-      inputValue={search}
-      onInputValueChange={(next, details) => {
-        if (details.reason === "input-clear" && picked.current) return;
-        setSearch(next);
-      }}
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setSearch("");
-      }}
-    >
-      <ComboboxTrigger disabled={options.length === 0} className={facetClasses(active, className)}>
-        <FacetLabel Icon={Icon} label={label} active={active} count={values.length} />
-      </ComboboxTrigger>
-      <ComboboxContent
-        sideOffset={4}
-        className="w-max max-w-[calc(100vw-2rem)] min-w-(--anchor-width)"
-      >
-        <div className="border-border focus-within:ring-brand-ring m-1 flex h-9 items-center gap-2 rounded-md border px-2.5 focus-within:ring-2">
-          <SearchIcon className="text-ink-meta size-4 shrink-0" />
-          <ComboboxPrimitive.Input
-            aria-label={searchLabel}
-            placeholder={searchLabel}
-            className="text-body text-ink placeholder:text-ink-meta min-w-0 flex-1 bg-transparent outline-none"
-          />
-        </div>
-        <ComboboxEmpty className="text-ink-meta text-body py-3">{empty}</ComboboxEmpty>
-        {/* overscroll-none: the list's own scroll stops at its ends
-            instead of moving the page behind it. */}
-        <ComboboxPrimitive.List className="max-h-[min(24rem,calc(var(--available-height)-3.25rem))] scroll-py-1 overflow-y-auto overscroll-none p-1 empty:p-0">
-          {(value: string) => (
-            <ComboboxPrimitive.Item key={value} value={value} className={checkRowClasses}>
-              <span className="truncate">{labelOf ? labelOf(value) : value}</span>
-              <CheckRowBox />
-            </ComboboxPrimitive.Item>
-          )}
-        </ComboboxPrimitive.List>
-      </ComboboxContent>
-    </Combobox>
-  );
-}
 
 /** The panel with every field, as a Dialog; its body mounts only while it is
  *  open, so each opening starts from the picks the URL holds. */
@@ -217,9 +115,6 @@ function PanelBody({
   onApply: (picks: Picks) => void;
 }) {
   const [draft, setDraft] = useState(picks);
-  // Bumped by Clear All: the company picker keeps its search in its own
-  // state, so it is remounted empty.
-  const [cleared, setCleared] = useState(0);
   const count = filterApplications(apps, { ...draft, q }).length;
 
   const setField = (key: FilterKey, values: string[]) =>
@@ -243,10 +138,7 @@ function PanelBody({
 
   return (
     <AllFiltersBody
-      onClear={() => {
-        setDraft({ stages: [], filters: NO_FILTERS });
-        setCleared((n) => n + 1);
-      }}
+      onClear={() => setDraft({ stages: [], filters: NO_FILTERS })}
       onShow={() => onApply(draft)}
       showLabel={`Show ${count} ${count === 1 ? "Application" : "Applications"}`}
     >
@@ -255,24 +147,13 @@ function PanelBody({
           <Chip
             key={stage}
             Icon={STAGE_ICON[stage]}
+            iconClassName={STAGE_COLOR[stage].onTint}
             pressed={draft.stages.includes(stage)}
             onClick={() => toggleStage(stage)}
           >
             {STAGE_LABEL[stage]}
           </Chip>
         ))}
-      </FilterSection>
-
-      <FilterSection Icon={FIELD_ICON.company} label="Company">
-        <SearchPicker
-          key={`company-${cleared}`}
-          label="Companies"
-          placeholder="Search a company"
-          empty="No company by that name in your applications."
-          options={options.company.map((value) => ({ value, label: value, nested: false }))}
-          values={draft.filters.company}
-          onChange={(values) => setField("company", values)}
-        />
       </FilterSection>
 
       <div className="grid gap-x-6 sm:grid-cols-2">

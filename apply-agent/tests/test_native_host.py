@@ -11,18 +11,20 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import fake_chrome
 import pytest
 
 from apply import cli, native_host
 from apply.keychain import InMemoryKeychain
 from apply.model import Status
+from apply.profile import ApplicantProfile
 from apply.tracker import EmployerAccount, InMemoryTracker, Row
 
 CACI = "caci.wd1.myworkdayjobs.com"
 XCEL = "xcel.wd1.myworkdayjobs.com"
 EMAIL = "test.person@example.com"
 PASSWORD = "Generated-Test-Pw-1!x"
-EXTENSION = "chrome-extension://cpklhdkoafegnndlafmiceehfloodjgi/"
+EXTENSION = native_host.EXTENSION_ORIGIN  # the ID manifest.json's key gives: the test below checks it
 
 
 def listed(*sites: str) -> InMemoryTracker:
@@ -39,6 +41,21 @@ def ask(request: dict, origin: str = EXTENSION, tracker=None, keychain=None) -> 
 
 def test_the_extension_gets_a_listed_tenants_login_from_keychain():
     assert ask({"tenant": CACI, "want": "login"}) == {"company": "CACI", "login": EMAIL, "password": PASSWORD}
+
+
+def test_a_tenant_with_two_rows_gets_the_newest_accounts_login():
+    """Fault (round 7 of KAN-1005's review): the host took the oldest row, so the extension's Sign In typed an old
+    email with the newest account's password, the only one the secrets file keeps."""
+    tracker = listed(CACI)
+    tracker.add_employer_account(EmployerAccount("CACI", CACI, "new@school.edu", date(2026, 12, 1)))
+
+    assert ask({"tenant": CACI, "want": "login"}, tracker=tracker)["login"] == "new@school.edu"
+
+
+def test_a_tenant_asked_by_workdays_shared_host_gets_its_account():
+    """Fault (2026-12-09): the host looked up the engine's name for the shared host (`wd1.myworkdaysite.com/caci`),
+    which no account is kept under, so the extension on that host had no login for a tenant Apply made one at."""
+    assert ask({"tenant": "wd1.myworkdaysite.com/caci", "want": "known"}) == {"company": "CACI", "login": EMAIL}
 
 
 def test_asking_whether_apply_knows_a_tenant_never_gives_its_password():
@@ -58,11 +75,10 @@ def test_a_tenant_not_in_the_employer_accounts_list_gets_nothing_even_with_a_key
 
 
 def test_a_tenant_whose_password_sign_in_failed_gets_nothing():
-    tracker = listed(CACI)
-    tracker.add(Row("a1", "CACI", "Intern", f"https://{CACI}/job/1", "workday", Status.HANDOFF,
-                    reason=f"Sign-in failed at {CACI}: Workday refused the password."))
+    keychain = InMemoryKeychain({CACI: PASSWORD})
+    keychain.mark_failed(CACI)  # the secrets file's failed list (accounts.Accounts.sign_in_failed)
 
-    answer = ask({"tenant": CACI, "want": "login"}, tracker=tracker)
+    answer = ask({"tenant": CACI, "want": "login"}, keychain=keychain)
 
     assert "password" not in answer and "none" in answer
 
@@ -100,9 +116,11 @@ def test_the_host_answers_the_id_that_the_extensions_manifest_key_gives():
 
 
 def test_install_writes_a_host_manifest_that_names_only_the_workit_extension_and_a_wrapper_that_runs_the_host(tmp_path):
+    """Faults: the manifest lets another extension call the host, or the wrapper can't run, runs another Python, or
+    doesn't set APPLY_HOME (the host then answers from another data folder). Windows: test_each_os.py."""
     hosts, home = tmp_path / "NativeMessagingHosts", tmp_path / "apply"
 
-    manifest = native_host.install(hosts, "/venv/bin/python", home)
+    manifest = native_host.install(hosts, "/venv/bin/python", home, "darwin", fake_chrome.NoRegistry())
 
     written = json.loads(manifest.read_text())
     assert manifest == hosts / "com.workit.apply_accounts.json"
@@ -110,7 +128,7 @@ def test_install_writes_a_host_manifest_that_names_only_the_workit_extension_and
     assert written["allowed_origins"] == [EXTENSION]
     wrapper = written["path"]
     assert wrapper.startswith(str(home)) and oct(Path(wrapper).stat().st_mode & 0o777) == "0o700"
-    assert "/venv/bin/python -m apply.native_host" in Path(wrapper).read_text()
+    assert Path(wrapper).read_text() == f'#!/bin/sh\nAPPLY_HOME={home} exec /venv/bin/python -m apply.native_host "$@"\n'
 
 
 def test_adopting_lists_each_keychain_tenant_the_tracker_lacks_once_with_its_company_from_a_row(tmp_path):
@@ -164,3 +182,12 @@ def test_the_backfill_reads_the_mac_keychains_apply_ats_sites_from_attributes_on
 def test_the_backfill_reads_nothing_on_another_system(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     assert cli._mac_keychain_sites(lambda *a, **kw: pytest.fail("ran security off a Mac")) == []
+
+
+def test_chrome_passwords_runs_with_the_data_folders_profile(monkeypatch):
+    """Fault: `apply chrome-passwords` read args.profile, an option it never had, so every run stopped on an
+    AttributeError before it installed the host (found 2026-11-28)."""
+    logins = []
+    monkeypatch.setattr(cli, "_chrome_passwords", logins.append)
+    cli.main(["chrome-passwords"])
+    assert logins == [ApplicantProfile.load(cli.DEFAULT_PROFILE).get("identity.email")] and logins[0]

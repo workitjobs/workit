@@ -248,6 +248,9 @@ function TitleField({
       aria-label="Resume name"
       autoFocus
       maxLength={80}
+      // field-sizing sets the width where the browser has it; where it does
+      // not (Safari before 26.2) `size` is its nearest, in characters
+      size={Math.max(draft.length, 1)}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
       onFocus={(event) => event.currentTarget.select()}

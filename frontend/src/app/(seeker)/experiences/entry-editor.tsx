@@ -3,6 +3,7 @@
 import { DotsSixVerticalIcon, PlusIcon, TrashIcon, XIcon } from "@phosphor-icons/react/ssr";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { GrowTextarea } from "@/components/grow-textarea";
 import { SearchPicker } from "@/components/filter-controls";
 import { pendingNames } from "@/components/pick-list";
 import { MonthField } from "@/components/month-field";
@@ -692,7 +693,7 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
                     <span className="bg-ink-meta size-1.5 rounded-full" />
                   </span>
                 )}
-                <textarea
+                <GrowTextarea
                   id={field(`bullet-${i}`)}
                   aria-label={`${noun} ${i + 1}`}
                   rows={1}

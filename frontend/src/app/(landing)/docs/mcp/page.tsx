@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-export const metadata: Metadata = {
+import { publicPageMetadata } from "@/lib/share-card";
+
+export const metadata: Metadata = publicPageMetadata({
   title: "WorkIt Connector for Claude",
   description:
     "Add WorkIt to your Claude, so your own Claude writes the answers to your applications' written questions.",
-};
+  path: "/docs/mcp",
+});
 
 /**
  * /docs/mcp: the connector's public documentation (KAN-383), the page
  * Anthropic's connector directory asks for: what the connector does, how
  * to add it, its tools and prompt, and how to remove it. Every line is a
- * claim about backend/app/connector/ (auto-apply/architecture.md, 14.6);
+ * claim about backend/app/connector/ (backend/CLAUDE.md, "The connector");
  * change the two together. The same readable column as /privacy, in the
  * type tokens (docs/design.md): heading for the page, subtitle for each
  * section, body for the text.

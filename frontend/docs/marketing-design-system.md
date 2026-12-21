@@ -21,9 +21,11 @@ look needs the whole page, and one section in it reads as a mistake.
 
 ## Principles
 
-1. **Colour lives in the framed boxes** (`StudioBox`), the home hero's
-   four included (it was two places: the old hero had a grainy violet
-   ground under glass tiles, off the page since 2026-11-21). The page and its cards are white,
+1. **Colour lives in the framed boxes** (`StudioBox`), the pipeline's
+   four included, and in the hero city's six towers, which are the four
+   feature colours on a city drawn in ink and grey (2026-11-23; the old
+   hero had a grainy violet ground under glass tiles, off the page since
+   2026-11-21). The page and its cards are white,
    ink and grey, and so are its buttons but the main one, which is solid
    WorkIt violet, flat (the user's pick, 2026-11-20). A violet card, a violet shadow or a violet-tinted white
    anywhere else reads as AI-made. **One exception until 2026-11-21, when their
@@ -35,11 +37,9 @@ look needs the whole page, and one section in it reads as a mistake.
    slate shadow so the mark's pastel squircle stands off the tint. Grey,
    the four read as alike. Never a fade to white: a colour washing to
    white was the option the user turned down as AI-made. The logo is
-   violet wherever it shows, and What is WorkIt draws it as an app icon
-   (`AppIcon`, the user's asks, 2026-11-20): a thin slab of glass tilted
-   in 3D and floating over a slate shadow, its face a violet squircle lit
-   from above with a frosted sheet and the white figure, its edge deeper
-   violets.
+   violet wherever it shows. (What is WorkIt drew it as a 3D app icon
+   until that section became the hero's headline, 2026-11-23; git history
+   has `AppIcon`.)
 2. **One accent, used small.** WorkIt violet marks things: a
    check, Plus's limit pills, the slop word. It
    never fills a button or a card. Two exceptions: the home hero's
@@ -78,7 +78,7 @@ look needs the whole page, and one section in it reads as a mistake.
 | Page | white | Every page's ground |
 | Hairline | `--mk-hairline` (slate at 8%) | A card's edge, drawn as a shadow |
 | Accent | `--color-landing-brand-*`, `--color-brand` | Small marks only (principle 2) |
-| Feature colours | `features/catalog.ts` (`tint`, `glow`, `onGlow`): blue (Resume Builder), peach (Job Matching, `--color-matching`), green (Auto Apply), pink (Application Tracker) | Inside that feature's box and on its mark. No feature is violet: violet is the brand's (2026-11-21) |
+| Feature colours | `features/catalog.ts` (`tint`, `glow`, `onGlow`): blue (Resume Builder), green (Job Matching), warm gold (Auto Apply, `--color-gold`), pink (Application Tracker) | Inside that feature's box and on its mark. No feature is violet: violet is the brand's (2026-11-21). Evenly spread on the colour wheel, and no two boxes share a blend neighbour (2026-11-23: a peach orange for Job Matching drifted into the Tracker's pink) |
 | Hero ground | `.hero-ground`: deeper violets in the corners, lighter along the edges, a pale pool behind the headline, grey noise in overlay | The home hero's panel; one hue family |
 | Empty tile | `.hero-tile`: frosted glass (a faint white, a 14px blur, a white hairline, a brighter top edge) | The hero's tiles that are not lit |
 | Headline tile | `.hero-copy`: solid white, a slate shadow | The hero's brightest surface and its one tile that is not glass; ink text, the Google pair on it |
@@ -160,7 +160,7 @@ guidelines' only theme with no border: the light theme (white with a
 heavy. The soft grey matches `SecondaryButton`, so Download for Mac
 (KAN-922) sits in the same row as a `SecondaryButton`.
 
-### The home hero's pipeline (`hero-pipeline.tsx`)
+### The pipeline (`hero-pipeline.tsx`, under That's why WorkIt exists since 2026-11-23)
 
 The first screen: the headline, its line and the sign-up pair centred on
 the white page, in the drafting grid's frame, and under them the whole
@@ -173,18 +173,23 @@ hero reads as the page's contents.
 - **One application runs through all four** (`followedJob`): its resume
   reworded, its match, its form with Submit left to the student, its row
   in the tracker.
-- **It plays in turn**: a line in the product's colour fills along the
-  cell's top rule (the product rows' fill line), the cell's scene plays
-  once, the next cell starts, and after the fourth one turn rests; at
-  its end all four fade clear together, so a loop never starts beside
-  full cells. CSS
+- **It plays as a wave** (2026-12-08): each cell's scene plays over
+  1.2s while a line in the product's colour fills along its top rule (the
+  product rows' fill line), each cell 0.25s after the one before, so all
+  four payoffs show within about 2.5s of arriving; they hold, then clear
+  and refill in the same wave. One cell at a time, the last payoff came
+  14.5s in, after a skimmer had scrolled on: a timed reveal ends in the
+  time a skimmer gives it. Overlap alone did not read as faster: with
+  2.4s scenes the wave felt the same speed, since the eye follows one
+  cell, so a piece moves in 0.2 to 0.4s, as a control does. CSS
   only, opacity and transform, stopped off screen, finished and still
   with reduced motion.
 - **The entrance draws the grid, with no fades** (the `load-*` rules in
   landing.css): the header drops down from above as one bar, the words rise from behind their own foot, the
   rails draw, the ink squares pop as lines reach them, each cell is
   dragged out from its corner like a frame in a design tool with an ink
-  square as its handle, and the loop starts, about 1.7s. A
+  square as its handle, and each scene starts as its frame closes,
+  about 1.7s. A
   clip and a translate, never opacity or a blur: a fade-in reads as
   AI-made. Never a loading screen.
 - **The grid is the page's**: the frame is `DraftLines` (`first`: it hangs
@@ -203,6 +208,29 @@ hero reads as the page's contents.
 Why it has this shape: it replaced a tile grid that told Job Matching's
 story alone, and then a mosaic in another look (above). A hero built
 from this system's own parts needed no new rule.
+
+### The hero city (`hero-city.tsx`, `city-model.ts`)
+
+The home hero's picture since 2026-11-23, the old page's skyline redrawn
+for this system. Rules:
+
+- **Ink and paper.** Buildings are white with two cool greys and slate
+  hairlines (`LOOK`), one temperature, solid, with distance as a white
+  wash. No violet, no glow, no streak of light.
+- **Colour is a job that fits.** Only the towers are coloured, in the
+  four feature colours (`MESH`, at 72% over white), and every one sends
+  up a job card. A coloured tower with no card is not drawn.
+- **The card is the app's.** White, the float shadow, the posting's
+  logo, role and company, and the match as ring, share and band. Its lead
+  ends on an ink square, the grid's mark.
+- **Motion.** The ground opens from the centre and the layers rise from
+  behind the hero's foot line; a tower grows by a scale and its card
+  pops by one. No fade. Transforms on HTML boxes only.
+- **It stands on the frame's foot line** and runs off the window's sides,
+  with no side fade. The hero's frame is drawn behind it: the side lines
+  show in the sky and pass behind the buildings.
+- **Grey first.** No tower is up while the city arrives; the first grows
+  2.2s after.
 
 ### The old home hero's grid (`hero-board.tsx`, unmounted)
 
@@ -348,17 +376,16 @@ of nowhere, the one dark block between two white sections (the user's
 catches). The footer went light grey with it, the same `--mk-mist`, so
 the page has no dark block. It is the search
 before WorkIt, the chapter the product sections answer. From lg up it
-zooms in as it rises (`GrowIn`, from 80%) while What is WorkIt above
-fades and shrinks a little, both scroll-linked opacity and transforms;
+zooms in as it rises (`GrowIn`, from 80%), a scroll-linked transform;
 never a blur, which would rest half on. Its frame breaks the drafting
 grid's rail: the band is the rail's pause.
 
-### The demo's glass frame (`.demo-glass`, `why-exists.tsx`)
+### The demo's glass frame (removed 2026-11-23)
 
-The product demo stands in a frosted white bezel with a bright top edge
-and a white rim, inside a `StudioBox` on WorkIt's violet sky, so the blur
-has colour to show and the page's colour stays inside a box. The screen
-is a placeholder until a recording exists, named as coming soon.
+The product demo's placeholder and its frosted bezel (`.demo-glass`) went:
+the page's largest picture was empty. The four pipeline cells stand under
+"That's why WorkIt exists" now. **Never a placeholder in a page's largest
+picture.**
 
 ### Pills and chips
 
@@ -406,8 +433,7 @@ the pill painted under the grey and the open tab did not show.
 scale, an ink square pops, and a piece comes out from behind an edge (a
 clip paired with a translate). Never an opacity fade or a blur, which read
 as AI-made. Every `DraftLines` frame draws itself as it arrives, so each
-framed section has a transition; What is WorkIt's icon pops and its words
-rise one by one; every `SectionHeading` rises from behind its own foot
+framed section has a transition; every `SectionHeading` rises from behind its own foot
 (`.rise` under an `Arrive`). In time on arrival, never scrubbed by the
 scroll.
 
@@ -419,8 +445,7 @@ on a timer that a pointer or keyboard focus on a card holds (a hairline
 draws round the open card, over a faint track that is always there, so
 the timer never vanishes); a panel runs one clock, never two; no shine
 sweeps or glows. Nothing pins or follows the scroll frame
-by frame but the entrances (`GrowIn`'s scale, What is WorkIt stepping
-back). A pinned tools collapse into the four product tiles was built and
+by frame but the entrances (`GrowIn`'s scale). A pinned tools collapse into the four product tiles was built and
 taken out the same day (2026-11-20): the user found its examples in the
 way.
 There is no Pause Animations button since the user had it removed, which

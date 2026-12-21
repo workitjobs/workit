@@ -22,7 +22,7 @@ company_profiles  1 ──o{  company_memberships    a complete HR-user account
 - `applicant_profiles` — identity plus the links, headline and home
   `location` the autofiller reuses. `location` (KAN-372) is free text as
   forms ask it ("Stony Brook, NY"), where the student lives; the places
-  they want jobs in are their preferences (`applicant_locations`), not
+  they want jobs in are their saved filters' (`saved_filter_places`), not
   this. Every resume header prints it (KAN-436). `resume_header_extra`
   (KAN-436, 100 characters) is the header's Additional line: the
   student's own text under the contact line ("Secret clearance | Open to
@@ -242,7 +242,7 @@ Full-Time matched no job. The Experience Level filter now offers `new_grad`
 ("Entry Level / New Grad") and `experienced`, and `queries/jobs/filters.py`'s
 `filter_levels` makes `new_grad` match `student` too: every internship counts
 as entry level. A search's "new grad" (`query_levels`) stays `new_grad` only.
-`?experience=student` is still accepted, for old links and saved preferences.
+`?experience=student` is still accepted, for old links and saved filters.
 
 ## A new column reaches the database before the model that maps it
 
@@ -450,9 +450,19 @@ change here must keep:
   how many of the model's fields the check against the text dropped
   (`fields_dropped`, null when no reply came back to check). It shows how
   often production falls back to the parser (KAN-806).
+- **The model that replied and its tokens** (KAN-955): `model` (the
+  chain's name for it), `input_tokens` (the prompt) and `output_tokens`
+  (the reply, reasoning included). Null when no model replied: the parser
+  read alone, every endpoint failed or stalled, and every row from before
+  KAN-955. **Set for a reply that was not saved** (the wrong shape,
+  nothing backed), since it was paid for. Tokens an endpoint spent before
+  it failed or stalled are not known, so a row counts the replying model's
+  alone. The name comes from the `SCOUT_*` settings, so the writer clips
+  it to the column (`MODEL_NAME_LENGTH`): a long name must not fail an
+  upload. Migration `4c07869c8bf9`.
 - **Never the resume's text, a name or a field's value.** Its text
   columns hold only the code's own words, `ROUTES` and `PARSER_REASONS`
-  in the model file; a new column is checked by
+  in the model file, and a model's name; a new column is checked by
   `tests/test_resume_readings.py`, which lists every column.
 - **No CHECK on its text columns, on purpose**: the row commits with the
   student's upload, so a value the database refused would fail the
@@ -465,6 +475,40 @@ change here must keep:
   Migration `74b507514e4a` (RLS on, no policies), a new table: apply it
   before the deploy, since every reading writes a row and answers 500
   without it.
+
+## The AI call log — `ai_calls.py` (KAN-439)
+
+- **`ai_calls`: one row per hour (UTC), feature, provider, model and
+  account**, adding each try at a model the API makes
+  (`services/ai_calls.py`'s `record`; `backend/CLAUDE.md`, "AI use for
+  admins"): `answered`, `refused` (a 429) and `failed`, and the answers'
+  `input_tokens` and `output_tokens`. `provider` is the endpoint's host
+  (`api.groq.com`), so one model on two providers is two rows. A NULL
+  account is a call no one signed in made (the feed import's keywords); a
+  NULL feature, one its caller did not name. **By the hour, not the day**:
+  Gemini's day starts at midnight Pacific, and the page counts its calls
+  from that hour. The unique key is `NULLS NOT DISTINCT`, so the NULL
+  account and the NULL feature are one row an hour too and the upsert
+  finds them, as `ai_usage_counters`. CASCADE from `auth.users`, but
+  Delete Account first moves an account's rows onto the NULL account's
+  (`fold_account`), so the totals keep them and only the id goes; the
+  cascade then finds none. Kept 90 days (`services/retention.py`), the
+  longest period the page asks for. Written by the deployed API and the
+  scheduled import only (`RECORD_AI_CALLS`), never a laptop's API.
+- **`ai_model_limits`: one row per provider and model**, the rate-limit
+  headers its last answer or refusal carried, as sent (`headers`, JSONB,
+  names in lower case), when they were read (`read_at`) and its last 429
+  (`refused_at`). Gemini's endpoint sends no headers, so its row has only
+  `refused_at`. Names no account, so it has no retention rule: it is one
+  row a model, overwritten.
+- **Never a prompt, a reply or a student's words**: counts, model names
+  and the provider's own headers. Written only by
+  `queries/ai_calls.py` (`add_try`, and `fold_account` at Delete Account),
+  in single upserts, in a session of its own, so a try never joins the
+  route's transaction. Migration
+  `cbc1516aedd3` (RLS on, no policies), two new tables: apply it before
+  the deploy. The recorder only logs while they are missing, but the admin
+  page's read answers 500.
 
 ## Student documents — `documents.py` (KAN-369)
 
@@ -837,60 +881,84 @@ why. Rules that a change here must keep:
   change first: `test_read_query_leaves_names_alone` holds the company and
   keyword names that must pass through untouched.
 
-## Saved preferences — `preferences.py` (KAN-231)
+## Saved filters — `saved_filters.py` (KAN-1104)
 
-What onboarding asks, kept so the Jobs page can apply it as filters:
+A student's named sets of the Jobs page's filters, which they keep and
+switch between in the filter row's Saved Filters menu. They replaced Job
+Preferences (KAN-231, one set per student, `preferences.py`) on
+2026-12-19: the user dropped the name and wanted several sets.
 
-- **`applicant_preferences`**, one row per applicant (primary key
-  `applicant_id`, CASCADE), holds the picks in **GET /jobs' own values**
-  (`remote`, `full_time`, `summer-2027`...), so the API hands a saved set back in
-  the query's names and the frontend turns it into filters with no
-  conversion. Lists are `text[] NOT NULL DEFAULT '{}'`: no pick is an empty
-  list, never NULL. Pay is stored as entered, per `pay_per`, and converted
-  to yearly only when GET /jobs filters on it.
+- **`saved_filters`**, one row per saved filter (`applicant_id`, CASCADE),
+  with its `name` and `is_default`. **At most five a student**
+  (`schemas/saved_filters.py` `MAX_SAVED_FILTERS`; the API answers 409 at
+  five), **names unique ignoring case** (`saved_filters_applicant_name_key`
+  on `lower(name)`, 1 to 60 characters, trimmed, a CHECK), and **one
+  default at most** (the partial unique index `saved_filters_one_default`).
+  The first a student saves is the default; deleting the default makes the
+  oldest one left the default. Every write that counts the five or moves
+  the default first locks the student's `applicant_profiles` row
+  (`queries/saved_filters.lock_student`, `SELECT ... FOR UPDATE`), so two
+  saves at once never make a sixth or two defaults.
+- **The picks are kept in GET /jobs' own values** (`remote`, `full_time`,
+  `summer-2027`...), so the API hands a saved set back in the query's names
+  and the frontend turns it into filters with no conversion. Lists are
+  `text[] NOT NULL DEFAULT '{}'`: no pick is an empty list, never NULL. Pay
+  is stored as entered, per `pay_per`, and converted to yearly only when
+  GET /jobs filters on it.
 - **Text with CHECKs, not Postgres enums.** Changing an enum's values is a
   coordinated deploy (KAN-233 took an expand and a contract step), while a
   CHECK changes in one migration.
   The CHECKs mirror the values `routers/jobs.py` accepts; seasons are
   checked by shape in the API only, as GET /jobs checks them. A new filter
   value changes both.
-- **Roles are `applicant_job_roles` rows**, not a column, for their foreign
+- **Roles are `saved_filter_roles` rows**, not a column, for their foreign
   key to `job_roles` (RESTRICT, as above). The API checks the slugs first so a
   bad one is a 422 that names it, not an `IntegrityError`.
-- **A role the student typed is text, `custom_roles`** (2026-11-16,
-  `8bf848bb95e5`): a role `job_roles` lacks ("UX Researcher"), at most 5
-  (`schemas/jobs.py` `MAX_CUSTOM_ROLES`, a CHECK too), each 2 to 60
-  characters holding a letter or digit, once ignoring case. Not
-  `applicant_job_roles` rows: those have a foreign key to `job_roles`, and
-  a custom role has no row there. GET /jobs takes them as `?custom_role=`
-  and keeps a job whose title says one's words in order
+- **A role the student typed is text, `custom_roles`** (KAN-270): a role
+  `job_roles` lacks ("UX Researcher"), at most 5 (`schemas/jobs.py`
+  `MAX_CUSTOM_ROLES`, a CHECK too), each 2 to 60 characters holding a
+  letter or digit, once ignoring case. GET /jobs takes them as
+  `?custom_role=` and keeps a job whose title says one's words in order
   (`queries/jobs/filters.py`, `title_says`), as one Role filter with
   `?role=`: a job matching either is kept. If students' custom roles start
   to repeat, that is the list of roles to add to `job_roles`.
-- **Places are `applicant_locations` rows, built like `job_locations`**: a
+- **Places are `saved_filter_places` rows, built like `job_locations`**: a
   country, and the state when one was picked, with the same foreign keys and
   `UNIQUE NULLS NOT DISTINCT`. `Place.from_code` (`services/location_resolver.py`)
   turns a filter code into that row for both the Jobs page's location filter
-  and the preferences route, so the two cannot read "US-CA" differently. An
+  and the saved filters routes, so the two cannot read "US-CA" differently. An
   unknown code is a 422, as for roles.
-- **The GET is one query**: the row plus an `ARRAY(subquery)` for the roles
+- **A read is one query**: the rows plus an `ARRAY(subquery)` for the roles
   and one for the places, each `'{}'` when none.
-- **Date Posted is never saved**: a fixed "past 24 hours" would empty the
-  feed within days.
-- **Saving is finishing onboarding.** `PUT /applicants/{id}/preferences` sets
-  `onboarding_completed_at` once, in the same transaction.
-- **Their migration is `4c59715d02db`** (RLS on all three tables), on top of
-  `027620538860` (KAN-233's expand). It must be on the database before the
-  API that maps them deploys.
+- **Date Posted and Auto Apply Supported are never saved** (the user's call,
+  2026-12-19): a fixed "past 24 hours" would empty the feed within days, and
+  picking a saved filter keeps the ones the row already has.
+- **The default is what one set meant before**: Home's Top Matches and
+  Excellent Matches read it (`queries/jobs/home.py`, with KAN-342's fallback
+  to every job), and the legacy `GET` and `PUT /applicants/{id}/preferences`
+  read and write it, for the extension's visa pick, WorkIt Auto Apply's Find
+  Jobs and onboarding. **Onboarding's save is finishing onboarding**: the
+  PUT writes the default (`save_default_values`; a new one is named after its
+  first role, else its first typed role, else "My Filters", `name_for`) and sets `onboarding_completed_at` once, in
+  the same transaction.
+- **Their migration is `0e7b3c9d5a21`** (RLS on all three tables). It copies
+  each `applicant_preferences` row as the student's first saved filter, the
+  default, named after its roles' first name in alphabetical order, else its
+  first typed role, else "My Filters". **It only adds**:
+  `applicant_preferences`, `applicant_job_roles` and `applicant_locations`
+  stay, unread, so the API before it keeps working while it deploys. Apply
+  it right before the deploy: a student who saves Job Preferences on the old
+  API between the two loses that save. A later migration drops the three
+  old tables, once this one has been live a while; `preferences.py` stays
+  until then.
 
-## The answer bank — `autofill_answers.py` (KAN-283)
+## Application answers — `autofill_answers.py` (KAN-283)
 
 A student's answers to the questions hiring systems repeat on every
 application: work authorization, sponsorship, citizenship and visa status,
 security clearance, and the voluntary gender, Hispanic or Latino, race,
 veteran and disability self-identification. Onboarding's second step
-(Profile) asks them; auto apply's fill reads them
-(`../../auto-apply/architecture.md`, `autofill_answers`), and My Profile's
+(Profile) asks them; auto apply's fill reads them, and My Profile's
 Application Questions shows and edits them (KAN-269).
 
 - **One JSONB bank per applicant** (primary key `applicant_id`, CASCADE):
@@ -947,7 +1015,8 @@ so WorkIt fills forms as completely as Apply does.
 - **The folder is Apply's data folder** (KAN-536). Without `<apply_dir>`, the
   import reads the folder that Apply reads: `$APPLY_HOME`, else
   `~/.config/apply` (`import_apply_writing.apply_home`). The profile, policies,
-  answer bank, story bank, voice and company briefs are directly in it.
+  story bank, voice and company briefs are directly in it, and a Developer
+  checkout's answer-bank.yaml from before W11 when it has one.
 - **The degree is Apply's `degree_type`** ("Bachelor of Science"), else its
   `degree` unless that names only its level ("Bachelor's degree", the
   form value Apply keeps there): then the degree stays empty and the
@@ -958,12 +1027,13 @@ so WorkIt fills forms as completely as Apply does.
   rule is in `apply-agent`'s `profile.py` (`get`). If you change one, change
   the other.
 
-- **Three JSONB columns on `applicant_profiles`**, each `NOT NULL DEFAULT
+- **Two JSONB columns on `applicant_profiles`**, each `NOT NULL DEFAULT
   '{}'` with a CHECK that it is an object (migration `7f07adcaef4e`; the
   table already has RLS on): `fill_profile` (the engine's Profile shape,
-  nested sections: identity, education, screeners, voluntary_self_id...),
-  `fill_policies` (the engine's Policies, only the keys it reads) and
-  `fill_answers` (`{question: {answer, own, choice, company}}`, the Answer bank).
+  nested sections: identity, education, screeners, voluntary_self_id...)
+  and `fill_policies` (the engine's Policies, only the keys it reads). The
+  third, `fill_answers`, held what Apply's sync (KAN-746) brought; W11's
+  step 5 drops it (`c3f9a1d27b6e`), its answers now in the Answer bank.
 - **WorkIt's own fields win.** `GET .../fill-profile` serves the profile and
   policies; the extension lays what it builds from WorkIt's fields
   (`engineProfile`, `POLICIES`) over them, key by key, and a value WorkIt
@@ -974,30 +1044,19 @@ so WorkIt fills forms as completely as Apply does.
   true`), as Apply itself treats them (`apply/answer_bank.py`, `LISUL`), and
   never one marked `reviewed: false`. A
   Claude draft (`source: claude`) comes as their Claude's even when
-  `reviewed`: Apply still calls it a draft. One rule for the import and
-  the sync: `services/apply_answers.py`. The answer bank
-  (`pipeline.answer_bank`) offers the student's own words first, the
-  newest first across those saved on applications (`answered_at`) and those
-  brought (`edited_at`; one with no time after those with one), then their
-  Claude's on applications, then
-  the brought drafts, under the same company rule: one about a company only
-  on that company's forms. A draft passes the same checks as their Claude's
-  saved answers and never fills a form that bans AI text (the engine skips
-  an answer that is not `own` there). `choice` (an entry with options, or a
-  list answer: the options ticked) skips the writing checks. Not
-  `written_answers`: those rows belong to an application, and a brought
-  answer has none.
-- **Apply keeps `fill_answers` in step** (KAN-746), once its student opts
-  in: `PATCH .../fill-answers` (routers/profiles.py) merges each entry Apply
-  saves, changes or deletes, key by key under a row lock, never the whole
-  column. Each synced entry carries `edited_at`, when Apply changed it. **A
-  newer edit wins** (`apply_answers.merge`): a change or delete older than
-  the stored entry's is left out and named in the answer's `kept`, and a
-  time ahead of the server's clock counts as now. The sync
-  never writes `written_answers`: an answer the student edited on WorkIt
-  stays theirs, and serving's newest-first order keeps an older Apply
-  answer under it. The import still replaces the column whole; it is a
-  local, one-time tool.
+  `reviewed`: Apply still calls it a draft (`services/apply_answers.py`,
+  `is_own`). **The import writes each entry of answer-bank.yaml straight
+  into the student's Answer bank** (`answer_banks`, below), the student's
+  own as theirs and the drafts flagged, each through WorkIt's rule with the
+  company it was first asked at.
+  `choice` (an entry with options, or a list answer: the options ticked)
+  skips the writing checks. Not `written_answers`: those rows belong to an
+  application, and a brought answer has none.
+- **Apply's sync is gone** (KAN-746's `PATCH .../fill-answers`, removed in
+  W11's step 5): WorkIt Auto Apply and a Developer checkout write the
+  Answer bank itself (`PATCH .../answer-bank`). An Apply checkout from
+  before W11 that still sends the sync gets a 404, and its queued changes
+  wait until it is updated.
 - **No `files` in `fill_profile`.** The files the profile names come over
   as WorkIt's own rows instead, only with `LOCAL_FILES_DIR` set: the resume
   (`files.resume_pdf`) as a `resumes` row, and the unofficial transcript
@@ -1018,9 +1077,67 @@ so WorkIt fills forms as completely as Apply does.
   `save_brief` (MIN_FACTS, a higher score). Apply keeps no quote, so the
   import takes the page's sentence that names the fact's product and holds
   its numbers; a fact with none is dropped.
+- **WorkIt Auto Apply writes `fill_profile` too** (W11): its Needs you
+  answers (`answered_questions`) and the facts the Fill engine reads from
+  them, through `PATCH /apply-app/profile`, since the app's profile is this
+  one with WorkIt's fields over it (`GET /apply-app/profile`). The import
+  replaces the column whole, so it drops those: it is a local developer
+  tool.
 - **Sensitive**: it holds self-identification. Only the owner reads it, and
   it never goes to a model. The import refuses a database not on this
   computer.
+
+## The Answer bank — `answer_banks.py` (W11)
+
+The one-off questions a student or their Claude answered once, which
+WorkIt Auto Apply and the WorkIt extension fill again on any later form
+(`docs/desktop_application_auto_apply.md`, W11). Not KAN-283's
+`autofill_answers` above, whose keys are WorkIt's own fixed questions.
+
+- **One row per student** (`applicant_id`, CASCADE from the profile):
+  `answers` JSONB maps the question's folded wording (the Fill engine's
+  match: `services/apply_answers.py`'s `wording`) to `{"question",
+  "answer", "review"?, "options"?}`. An answer is a string, or a list of
+  the options picked, `[]` for "none of these". `review: true` is only on
+  a Claude answer the student hasn't reviewed: it still fills forms, but
+  as not `own`, so a form that bans AI text never takes it. `options` is
+  only on the student's own pick from a list that renders a fact their
+  profile holds (a 3.85 on a GPA list in steps of 0.05, Freeform
+  2026-11-26, from `main`'s merge into KAN-834): the Fill engine then gives
+  it only to a form offering just those options (its `fromThisList`), in
+  the app and the extension alike. A save that names no `options` keeps
+  the ones the entry holds, so the website's edit of the answer keeps its
+  list; `[]` drops them. Nothing else is kept: no source, company, dates,
+  uses or facts. **Still open:** `main`'s stale drafts (ENFOS,
+  2026-11-26: a draft replaced once the Story bank lines it drew on are
+  gone) need each draft's facts, which no entry keeps; left out for now
+  at the user's call, so a draft stays until the student reviews or
+  removes it.
+- **Its own table, not a column of `applicant_profiles`**: every profile
+  read loads that row's JSONB columns, and a bank grows to hundreds of KB
+  (W11's "Size").
+- **`version` goes up by one on every write**, in the same statement as the
+  merge (`queries/answer_banks.py`, `answers || set - deleted`, never the
+  whole column from a caller's copy). It is the ETag of `GET
+  .../answer-bank`: a reader that holds it gets 304. Caps: 5,000 answers and
+  1 MB of JSON; a write past either is refused whole (413), and an
+  application's own save then goes on without the bank.
+- **Only one-off answers, and none about one company.** The server alone
+  decides what enters (one rule, `app/auto_apply/answer_bank.py`, run when
+  an answer is saved), so the whole bank fits every form and no read
+  filters it. From an application (`written_answers`) only a choice, and
+  the student's words in a field the tab never sent, are copied in: a
+  question in words the tab sent may be an essay, which the row can't
+  tell (the extension sends no essay marker, and W11 changes no extension
+  code), so its answer stays on its application. A follow-up of another
+  question ("If yes, please explain.") never enters, and a model's text
+  enters only when the student's own data holds what it states.
+- **The first read fills the row** from what WorkIt held before the table
+  (the student's own and choice answers saved to one-off questions on
+  applications), so the migration needs no script.
+  Every write makes the row first the same way.
+- **Sensitive** as any of the student's answers: only the owner reads or
+  writes it.
 
 ## Names: parts and one line (KAN-326)
 
@@ -1339,6 +1456,25 @@ read and mark rows read.
   explicitly — `tests/test_profile.py`'s `_profile()` helper is the
   example this was caught against.
 
+## applicant_profiles.optional_cover_letters — Settings' Auto Apply (KAN-1075)
+
+- **One NOT NULL boolean, off for every account** (migration
+  `e8880abfc9d1`), with the same `default=False` and `server_default` pair
+  as `job_alerts_enabled` above. The student sets it with Settings' Optional
+  Cover Letters, through the profile PATCH.
+- **Two Settings show it, one value**: the website's (Optional Cover
+  Letters) and WorkIt Auto Apply's window (Write optional cover letters),
+  both through the profile's GET and PATCH. **It reaches the Fill engine
+  only through `GET /apply-app/profile`**, as the `cover_letter` policy:
+  `always` when on, `only_when_required` when off.
+  It goes over every other source, `fill_policies` included, so a policy
+  an import from Apply wrote never decides it. The extension's
+  `engine_policies` port does not read it.
+- **Apply the migration before the deploy.** The model maps the column, so
+  every read of a profile row selects it; deployed first, sign-in, Settings
+  and the app's Start answer 500. The old code never reads it, so applying
+  it early is safe.
+
 ## Identity lives in auth.users
 
 Supabase Auth owns credentials (`../../CLAUDE.md`'s Auth section). **No table
@@ -1387,7 +1523,8 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   tables must keep having none — their id is the `auth.users` id.
 - `autofill_answers` (above) holds onboarding's nine questions and the
   Application answers (KAN-369: availability, start window, relocation,
-  address line and postal code, languages, screener facts, age 18+, pay, the
+  the home address (street, city, state, postal code and country, KAN-1057),
+  languages, screener facts, age 18+, pay, the
   EEO extras, role interests, an X link). Those joined as
   new keys in the same bank, with no migration. Dates are YYYY-MM-DD strings,
   terms "summer 2027", and an empty list is the student's own "none".
@@ -1402,21 +1539,42 @@ Real, not forgotten. Do not treat their absence as a decision already made.
 ## The connector's tables (KAN-377)
 
 - **`written_answers` is a row per question, keyed by the application**
-  (`(applicant_id, job_id)` to `job_applications`, CASCADE). `name` is the
+  (`(applicant_id, job_id)` to `job_applications`, CASCADE): the
+  application's essays and its one-off questions nothing else answers.
+  It is the work queue between the batch tab and the student's Claude
+  (the tab writes the questions, the connector's save the answers, the
+  tab reads them back) and the record of what that one application was
+  sent. Later forms never read it: a choice's answer, and the student's
+  words in a field the tab never sent, are copied into the student's
+  Answer bank (`answer_banks`, below) when saved. `name` is the
   form field's name, so the open tab knows where the answer goes. `own`
   (KAN-379) marks the student's own words (written into a field WorkIt
   didn't fill, or replacing what it filled; an edit of a filled answer
   stays not own): their
-  Claude's save never overwrites it, and `pipeline.answer_bank` offers it
-  first on later forms. `description` (KAN-369) is the help text the form
-  shows under the label, as the tab sent it; NULL when none.
+  Claude's save never overwrites it, and an own answer to a choice, or
+  to a question the tab never sent (`position` UNSENT), goes in the
+  student's Answer bank (`answer_banks`), which fills later forms. An
+  `essay` column (the Plan's essay marker) was designed for W11 and
+  dropped before it shipped (2026-11-20): the extension doesn't send it,
+  so the row can't tell a short question in words from an essay, and
+  such an answer stays on its application. `description` (KAN-369) is the help text the
+  form shows under the label, as the tab sent it; NULL when none.
   `review` (KAN-369, JSONB object) is what the
-  student's Claude's passes found on the answer it saved: `{plan,
-  unsupported}`, its Essay plan as `plans.Plan.stored` writes it and the
-  claim check's claims (rows saved before carry a `rating` and no plan;
-  no code reads the rating, and a row without a plan steers nothing);
+  student's Claude's passes found on the answer it saved: `{plan}`, its
+  Essay plan as `plans.Plan.stored` writes it (older rows also carry the
+  claim check's `unsupported` list, or a `rating` and no plan; nothing
+  reads either, and a row without a plan steers nothing);
   NULL for a choice, a paste or the student's own edit,
-  and cleared with the answer. An edit to a field the tab never sent (one a saved
+  and cleared with the answer. The plan is read again: one story leads
+  at most one answer per application (`fetch_plans`), later applications
+  steer off the stories sent ones led with (`led_before`), and its type
+  finds the cover letters. The save checks the claim check's list
+  against the answer and keeps none of it (2026-11-19: no code read it
+  back). While the row has no answer, `review` may instead hold the
+  fact their Claude asks the student for (`{"ask": ...}`, KAN-369).
+  `named_fact` is the brief fact the answer uses, which the Written
+  Answers page shows so the student can read up on it before an
+  interview. An edit to a field the tab never sent (one a saved
   answer filled) adds a row of its own, `required` false, placed last.
 - **`job_applications.answer_review` is the pre-submit review's one
   verdict per application** (KAN-369, `app/auto_apply/review.py`, the only
@@ -1499,6 +1657,26 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   left after a day. Migration `696b3a46ca95` (RLS on, no policies), a new
   table, safe before or after the deploy; until it is applied, the
   sign-in routes answer 500.
+
+## The sessions WorkIt made, and the web view's codes — `app_sign_in.py` (D28, D36)
+
+- **`app_sessions`: one row per Supabase session WorkIt made**, keyed by
+  its `session_id` (a uuid every access token of it carries, the same
+  across refreshes), with the account and `kind`: `app` (an app sign-in's
+  trade) or `web_view` (a web view code's trade), a CHECK, not an enum.
+  Only an `app` row of the token's account downloads the Fill engine; a
+  session on no row (any browser's) is no app's. CASCADE from
+  `applicant_profiles`. No retention rule: a row lives as long as its
+  session, which has no end date (`services/retention.py`).
+- **`web_view_codes`: one row per hand-over to the app's web view**,
+  keyed by the sha256 of its one-time code, with `traded_at` set at the
+  first trade. A code lives 60 seconds; rows over an hour old go at each
+  new code, the hour's rows count toward the 30-an-hour limit, and the
+  daily purge deletes what is left after a day.
+- Only `app/services/app_sign_in.py` writes either. Migration
+  `a16dd9dcd8ee` (RLS on, no policies): two new tables, but **apply it
+  before the deploy**, since the new code reads `app_sessions` on each
+  engine download and app sign-in, which answer 500 without it.
 
 ## WorkIt Auto Apply's reports — `apply_reports.py` (KAN-837)
 

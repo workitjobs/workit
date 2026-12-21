@@ -67,6 +67,7 @@ export function EntryRow({
   summary,
   bullets = entry.bullets,
   bulletLead,
+  keepRoom = false,
 }: {
   entry: EntryFields & { bullets: RowBullet[] };
   lead?: ReactNode;
@@ -82,6 +83,9 @@ export function EntryRow({
   summary?: string;
   bullets?: RowBullet[];
   bulletLead?: (bullet: RowBullet) => ReactNode;
+  /** Keep the chevron's column while `open`, so a found row's title stays
+   *  on the edge its card's heading starts on (the Experiences page). */
+  keepRoom?: boolean;
 }) {
   const [opened, setOpened] = useState(false);
   const dates = formatDates(entry);
@@ -142,9 +146,12 @@ export function EntryRow({
             onClick={() => setOpened((was) => !was)}
             className="group/entry focus-visible:ring-brand-ring flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-xs text-left outline-none focus-visible:ring-2"
           >
+            {/* Grey at rest, ink under the pointer, as every fold's chevron
+                (docs/design.md, "Every control states what it does"): it was
+                brand, one of the purple marks on every row. */}
             <ChevronDownIcon
               className={cn(
-                "text-brand mt-1 size-4 shrink-0 transition-transform",
+                "text-ink-meta group-hover/entry:text-ink mt-1 size-4 shrink-0 transition-[transform,color]",
                 !shown && "-rotate-90",
               )}
             />
@@ -156,7 +163,7 @@ export function EntryRow({
                 so its title lines up with the rows above and below that
                 have one (2026-11-10: a school with no details sat 24px
                 left of the rest of Education). */}
-            {!open && <span aria-hidden="true" className="mt-1 size-4 shrink-0" />}
+            {(!open || keepRoom) && <span aria-hidden="true" className="mt-1 size-4 shrink-0" />}
             {heading}
           </div>
         )}
@@ -164,7 +171,7 @@ export function EntryRow({
       </div>
 
       {shown && (more.length > 0 || bullets.length > 0) && (
-        <div className={cn("mt-1 max-w-[75ch]", opens && "pl-6")}>
+        <div className={cn("mt-1 max-w-[75ch]", (opens || keepRoom) && "pl-6")}>
           {more.map((line) => (
             <p key={line} className="text-note text-ink-meta break-words">
               {line}
@@ -174,7 +181,7 @@ export function EntryRow({
             <ul
               className={cn(
                 "text-body text-ink-muted mt-1.5 flex flex-col gap-1",
-                !bulletLead && "marker:text-brand list-disc pl-5",
+                !bulletLead && "marker:text-ink-meta list-disc pl-5",
               )}
             >
               {bullets.map((bullet) => (

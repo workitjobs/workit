@@ -124,11 +124,11 @@ A question the student's data doesn't answer, left for the student to fill in. A
 _Avoid_: unknown field, blank, unanswered
 
 **Essay fact**:
-A fact a written answer's essay plan needs for a required slot that nothing in the student's experience states, such as what they do differently since a release slipped. Their Claude asks for it ("Essay fact: ...") rather than invent it; the question shows on the Written Answers page and in the batch tab, and the student's answer joins the experience entry it is about as a bullet, so the next plan can quote it. A fact that belongs to no entry stays a question for the student.
+A fact a written answer's essay plan needs for a required slot that nothing in the student's experience states, such as what they do differently since a release slipped. Their Claude asks for it ("Essay fact: ...") rather than invent it; the question shows on the Written Answers page and in the batch tab, and the student's answer joins the experience entry it is about as a bullet, so the next plan can quote it. A fact that belongs to no entry stays a question for the student. In WorkIt Auto Apply the app asks it in Needs you, and the answer goes only to that application's essay, kept in memory until that form is submitted and never saved.
 _Avoid_: missing info, follow-up question, gap
 
 **Application answers**:
-The facts screening questions ask, kept in the student's answer bank: on-site and full-time availability, the start window, relocation and where they would work, street address, languages, and the screener facts (relatives, referrals, government work, a non-compete, pending offers). A screener fact is always the student's own answer, never a default. Profile shows them in a section of that name, with the class year WorkIt works out from education.
+The facts screening questions ask, which the student gives once and every form reuses: on-site and full-time availability, the start window, relocation and where they would work, street address, languages, and the screener facts (relatives, referrals, government work, a non-compete, pending offers). A screener fact is always the student's own answer, never a default. Application Info shows them in a card of that name, with the class year WorkIt works out from education.
 _Avoid_: screening questions (for the answers), extra questions, eligibility
 
 **Batch apply**:
@@ -152,7 +152,7 @@ What a company builds and has shipped lately (its products, recent launches, eng
 _Avoid_: company research, company profile, company notes
 
 **Written answer**:
-A batch tab's answer to a question its form needs written, such as "Why this company?", or to a one-off choice no rule or saved answer fills, such as "Which teams interest you?", which comes with its options and takes only them. The student's Claude saves it through the connector, and the open tab fills it.
+A batch tab's answer to a question its form needs written, such as "Why this company?", or to a one-off choice no rule or the Answer bank fills, such as "Which teams interest you?", which comes with its options and takes only them. The student's Claude saves it through the connector, and the open tab fills it.
 _Avoid_: essay (for the saved answer), AI answer, generated answer
 
 **Question type**:
@@ -167,12 +167,12 @@ _Avoid_: outline, essay brief, strategy
 The company brief fact a written answer uses, which the student's Claude names when it saves the answer and WorkIt confirms is one of the brief's facts. The Written Answers page shows it with the answer, linked to its page, so the student can read up on it before an interview.
 _Avoid_: source, citation, highlight
 
-**Saved answer**:
-A written answer kept from one application and filled again on a later form that asks the same question, so the student's Claude is not asked twice. The student's own words come first; an answer about one company is reused only on that company's forms.
-_Avoid_: cached answer, template, answer bank (alone: the Fill engine's name for where saved answers come from)
+**Answer bank**:
+The student's one answer to each one-off question (one a form asks that no profile fact answers, such as how they heard about a company), filled on every later form that asks it, in the WorkIt extension and WorkIt Auto Apply alike. Only WorkIt decides what enters it: never an essay, a follow-up of another question, or an answer about one company or role; the student's own words win over a model's draft, which stays flagged until they review it.
+_Avoid_: saved answers, cached answers, template
 
 **Writing sample**:
-A piece of the student's own writing (an essay, a cover letter, an answer they wrote), word for word. A student keeps up to three. Their Claude reads them to build the style card, and a written answer must copy no run of words from them.
+A piece of the student's own writing (an essay, a cover letter, an answer they wrote), word for word. A student keeps up to three. WorkIt Auto Apply's essays read them in its Story bank, through WorkIt's AI with the student's private details hidden; their own Claude reads them to build the style card; and a written answer must copy no run of words from them.
 _Avoid_: example, voice sample
 **Style card**:
 How a student writes, as their own Claude described it from their writing samples: sentence length, how they open, explain and end, the words they use and avoid. Their Claude writes their answers in that voice; without one, it writes in a plain, neutral voice. It describes how they write, never what they did.
@@ -249,6 +249,10 @@ _Avoid_: closed inventory (as a synonym)
 **Job Type**:
 What kind of job a job posting is: Full-Time, Part-Time, Contract or Internship. The Jobs page and the Tracker both filter on it under this name.
 _Avoid_: Track, employment type, position type
+
+**Saved filter**:
+A named set of the Jobs page's filters a student keeps, up to five, picked from the filter row's Saved Filters menu. One is the default: a fresh visit to the Jobs page opens with it, and Home's Top Matches and Excellent Matches follow it. Onboarding's answers are the first. Date Posted and Auto Apply Supported are never part of one.
+_Avoid_: Job Preferences (its name until 2026-12-19, when one set became several), preferences, saved search
 
 **Job board**:
 A site that lists other employers' job postings, such as LinkedIn or Indeed. Their terms ban automated applications, so batch apply never opens one: it fills a job board's posting only through the employer's own form that the posting names, and refuses it otherwise. Not a company job board, which is one company's page on a hiring system.
