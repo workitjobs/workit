@@ -1093,6 +1093,10 @@ committed; that commit is the approval, one per channel.
   `auto-apply-desktop` environment and bucket, as the Mac app does.
 - **Every installed app gets what production publishes** at its next system
   update. Publish to staging and take the update there first.
+- **A published tarball is never replaced.** The run uploads it to `linux/`
+  too, for the AUR and Nix packages, which check it against a fixed sha256,
+  and stops when that version is there from another build. So each release
+  raises the version in `apply-agent/pyproject.toml`.
 - **It takes the tarball only from a finished manual run of
   `build-app-linux.yml` on `main`**, since a PR's artifact holds the PR's
   code.

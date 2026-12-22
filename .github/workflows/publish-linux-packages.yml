@@ -131,6 +131,12 @@ jobs:
           pattern: site-*
           merge-multiple: true
           path: site
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          name: workit-auto-apply-linux
+          path: tarball
       # Each file before the one that names it, the signed index last: a package manager reads them at any moment.
       - name: Upload to R2, the signed index last
         env:
@@ -153,6 +159,26 @@ jobs:
             aws s3 cp site "s3://$BUCKET/linux" --recursive --endpoint-url "$R2_ENDPOINT" --no-progress \
               --cache-control "$cache" --exclude '*' "$@"
           }
+          # The tarball itself, which the AUR and Nix packages download and check against a fixed sha256 (KAN-1100): a
+          # published version is never replaced. Its .sha256 goes last and says that the upload finished.
+          cd tarball
+          TARBALL=$(echo workit-auto-apply-*-linux-x86_64.tar.gz)
+          sha256sum --check "$TARBALL.sha256"
+          FOUND=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "linux/$TARBALL.sha256" --query KeyCount \
+            --output text --endpoint-url "$R2_ENDPOINT")
+          if [ "$FOUND" != 0 ]; then
+            aws s3 cp "s3://$BUCKET/linux/$TARBALL.sha256" published --endpoint-url "$R2_ENDPOINT" --no-progress
+            if ! cmp -s published "$TARBALL.sha256"; then
+              echo "::error::$TARBALL is published already, from another build. Raise the version in apply-agent/pyproject.toml."
+              exit 1
+            fi
+          else
+            for FILE in "$TARBALL" "$TARBALL.sha256"; do
+              aws s3 cp "$FILE" "s3://$BUCKET/linux/$FILE" --endpoint-url "$R2_ENDPOINT" --no-progress \
+                --cache-control 'public, max-age=31536000, immutable'
+            done
+          fi
+          cd ..
           put 'public, max-age=31536000, immutable' --include 'deb/pool/*'
           put no-cache --include 'deb/dists/*' --exclude '*Release*'
           put no-cache --include 'deb/dists/*Release*'
