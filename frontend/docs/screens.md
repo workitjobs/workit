@@ -2402,8 +2402,9 @@ copy, so it is in sentence case. The rules it set:
   Mac app's offers wait for its build"). The tab had its own address,
   `https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg` (KAN-950), so a
   signed-in student could download the one build there; with the tab
-  gone, nothing on the site offers that file until the constant is set,
-  which is the launch.
+  gone, nothing on the site offered that file until the constant was
+  set, which was the launch: on 2026-12-22 (KAN-1045), to that same
+  address, after the first notarized build.
 
 **The Queue scene** (KAN-1126, 2026-12-21,
 `components/auto-apply-desktop/queue-scene.tsx` and its `.css`) is the
