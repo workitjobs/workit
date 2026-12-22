@@ -4,6 +4,12 @@ import { PRICING_LIVE } from "./src/app/(landing)/pricing/live";
 import { ICON_WEIGHTS } from "./src/components/icon-weights";
 
 const nextConfig: NextConfig = {
+  // Next 16.4 and later match routes strictly, and `next dev` then answered
+  // 404 for every page outside (seeker) (/login, /signup, /pricing, /admin):
+  // it counts (seeker)/@modal's catch-all against pages of other groups
+  // (vercel/next.js#99830). Builds were not affected. Take this out once
+  // that is fixed and /login opens in `next dev` without it.
+  deprecated: { looseRouteMatching: true },
   // Phosphor's glyphs keep only the weights the app draws (KAN-801): each
   // shipped all six, in the browser's bundle and copied into every route's
   // server chunk that draws it, and the Worker's size is its cold start

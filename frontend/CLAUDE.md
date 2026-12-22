@@ -65,6 +65,13 @@ them). Notes the scripts don't say:
   nothing until `base.css` changed again. If a new class draws nothing,
   check the served CSS for it (`fetch` the stylesheet and search) before
   blaming the class; a real edit to a CSS file in the graph brings it in.
+- **`next.config.ts` sets `deprecated.looseRouteMatching`** (2026-12-22):
+  without it, `next dev` on Next 16.4 and later answered 404 for every page
+  outside `(seeker)`, `/login` and `/signup` among them, with "The following
+  page files do not match any complete route" in its log. It is a Next bug
+  (vercel/next.js#99830) set off by `(seeker)/@modal/[...catchAll]`; builds
+  and CI stayed green, so nothing but a dev server shows it. After a Next
+  upgrade, open `/login` in `npm run dev` as well as reading CI.
 - **Tests are Node's own runner** (`node --test`), for pure modules only:
   `npm test`, or one file with `node --experimental-strip-types --test
   src/lib/autofill-answers.test.ts`. `npm test` passes the flag itself:
