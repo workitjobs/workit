@@ -11,7 +11,7 @@ from apply import build, version_check
 from apply.app_window import Bridge
 from apply.dashboard import Dashboard, NoFrames
 from apply.first_run import READY
-from apply.version_check import KEPT, NIX, PACKAGED, TARBALL, VersionCheck, how
+from apply.version_check import KEPT, PACKAGED, TARBALL, VersionCheck, how
 from apply.workit import NotLoggedIn, Unreachable, WorkItError
 
 UBUNTU = {"ID": "ubuntu", "ID_LIKE": "debian"}
@@ -46,7 +46,7 @@ def check(client, folder: Path = PACKAGED, opened="0.1.0", system="linux", clock
     (PACKAGED, {"ID": "debian"}, "apt install"),
     (PACKAGED, {"ID": "fedora"}, "dnf upgrade --refresh workit-auto-apply"),
     (PACKAGED, {"ID": "arch"}, "yay -S workit-auto-apply-bin"),
-    (Path("/nix/store/abc-workit-auto-apply-0.1.0/opt"), {"ID": "nixos"}, NIX[1]),
+    (Path("/nix/store/abc-workit-auto-apply-0.1.0/opt"), {"ID": "nixos"}, "nix profile upgrade apply-agent"),
 ])
 def test_each_distro_gets_its_own_command(folder, release, named):
     """Fault: a student is told another distro's command."""

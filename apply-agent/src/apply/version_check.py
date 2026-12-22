@@ -35,8 +35,9 @@ COMMANDS = {
     "arch": "yay -S workit-auto-apply-bin",
 }
 HINTS = {"arch": "To update, run this in a terminal (or your own AUR helper's command), then quit WorkIt and open it again:"}
+# Nix names a profile entry after the flake URL's `dir`, never the package.
 NIX = ("To update, run this in a terminal, or update WorkIt's flake input and rebuild if your NixOS configuration "
-       "installs it. Then quit WorkIt and open it again:", "nix profile upgrade workit-auto-apply")
+       "installs it. Then quit WorkIt and open it again:", "nix profile upgrade apply-agent")
 TARBALL = ("To update, download WorkIt again from workitjobs.ai, put its folder in place of this one, then quit WorkIt "
            "and open it again.", "")
 
