@@ -186,12 +186,9 @@ it out of git, and delete the test build afterwards: it allows plain HTTP.
 
 ## Still open
 
-- Step 2 is built (KAN-950) and has never run: the hardened runtime is in
-  every build, and `publish-app.yml` signs with the Developer ID and
-  notarizes. It waits on the Apple enrollment and the five `APPLE_*`
-  secrets (`../../docs/secrets.md`, Load the Apple keys).
-  The first notarized build must be opened on a Mac that never built the
-  app, from the website's link, for W8's "Done when".
+- Step 2 ran: the first notarized release, `202612220306`, went live on
+  2026-12-22 (KAN-1045). It must still be opened on a Mac that never
+  built the app, from the website's link, for W8's "Done when".
 - Step 3: a beta channel for testers is not built. Sparkle and the update
   key are in every build (2026-11-26).
 - `worker-extension/` leaves `INPUTS` with W6.

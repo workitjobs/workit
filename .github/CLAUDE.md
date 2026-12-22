@@ -1044,7 +1044,9 @@ give each step's mechanism; these are its rules.
 - **Time and cost.** `macos-15` has 3 M1 cores and 7 GB. The first run
   (2026-11-27, before step 2) took 10 minutes 16 seconds: 9 minutes 58
   seconds to build, then seconds to sign for Sparkle and to upload.
-  Apple's notarization adds a few minutes, not measured yet. The job's
+  The first notarized run (2026-12-22) took 32 minutes 41 seconds: 10
+  minutes 42 seconds to build and 21 minutes 39 seconds for Apple to
+  notarize, which varies from run to run. The job's
   timeout is 90 minutes, the notarize step's 45. The run takes one of the
   organization's 5 macOS jobs (CI, the Apply jobs) and can queue behind
   them. Free while the repo is public; once W0 makes Apply's repo private,
@@ -1052,8 +1054,8 @@ give each step's mechanism; these are its rules.
 - **Setup, once** (the user's steps): the bucket `auto-apply-desktop`, its
   custom domain `downloads.workitjobs.ai`, the token, and the
   `/auto-apply-desktop` sync to the environment (done 2026-11-26). Then,
-  for step 2, not done yet: the Apple enrollment and its five keys
-  (`../docs/secrets.md`, Load the Apple keys).
+  for step 2, the Apple enrollment and its five keys (`../docs/secrets.md`,
+  Load the Apple keys), done 2026-12-22 (KAN-1045).
 
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 
