@@ -6,6 +6,10 @@ scripts/build_mac.py puts Sparkle.framework in the app and its settings in Info.
 (SUAutomaticallyUpdate). `start` starts Sparkle's own updater with them, which then checks at launch and each day.
 A checkout, or an app built before there was a key, has neither, and nothing starts.
 
+On Windows, `start` runs Velopack's UpdateManager in a thread (`check_windows`), on WINDOWS_FEED, with the same
+behaviour: a check at launch and each day, a download in the background, and the install when the student quits.
+A checkout, or a build Velopack's Setup didn't install, has no updater.
+
 `eject_installer` ejects the disk image the student installed the app from, once they have dragged the app to
 Applications and opened it there: the disk otherwise stays in Finder's sidebar. The .dmg file stays where it was
 downloaded: deleting it there needs the student's leave for the Downloads folder (the user's call, 2026-11-27).
@@ -15,6 +19,7 @@ import plistlib
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import psutil
@@ -22,11 +27,19 @@ import psutil
 # The built Mac app, the one with Sparkle (PyObjC, which Windows lacks). The built Windows app updates through
 # Velopack (docs/windows_desktop.md, P10).
 MAC_APP = "__compiled__" in globals() and sys.platform == "darwin"
+WINDOWS_APP = "__compiled__" in globals() and sys.platform == "win32"
+# Velopack's feed (releases.win.json) and packages, in a folder apart from the Mac's DMGs and appcast.xml.
+WINDOWS_FEED = "https://downloads.workitjobs.ai/windows"
+DAY = 24 * 60 * 60  # seconds between checks, as Sparkle's
 _updater = None  # Sparkle's controller, kept: it stops checking once nothing holds it
 
 
 def start() -> None:
-    """Start Sparkle's updater in the built app once its run loop runs: Sparkle asks for the main thread."""
+    """Start the built app's updater: Velopack's on Windows, in a thread of its own; Sparkle's on the Mac, once the
+    run loop runs, since Sparkle asks for the main thread."""
+    if WINDOWS_APP:
+        threading.Thread(target=check_windows, daemon=True, name="updates").start()
+        return
     if not MAC_APP:
         return
     from PyObjCTools import AppHelper
@@ -49,6 +62,29 @@ def _start() -> None:
     objc.loadBundle("Sparkle", sparkle, bundle_path=str(framework))
     controller = sparkle["SPUStandardUpdaterController"].alloc()
     _updater = controller.initWithStartingUpdater_updaterDelegate_userDriverDelegate_(True, None, None)
+
+
+def check_windows(manager=None, wait=time.sleep) -> None:
+    """Check Velopack's feed now and each day; download a newer build in the background, then have Velopack's
+    Update.exe install it once the app quits, with no window and no restart (as Sparkle's SUAutomaticallyUpdate).
+    Update.exe ends our other programs in the app's folder first (the Workers' relays): Windows replaces no exe
+    that runs. One update a session: the next start checks again."""
+    if manager is None:
+        import velopack
+
+        try:
+            manager = velopack.UpdateManager(WINDOWS_FEED)
+        except Exception:  # not installed by Velopack's Setup (a build run from build/): nothing to update
+            return
+    while True:
+        try:
+            if update := manager.check_for_updates():
+                manager.download_updates(update)
+                manager.wait_exit_then_apply_updates(update, silent=True, restart=False)
+                return
+        except Exception:  # offline, or the feed is down: no harm, the next day's check tries again
+            pass
+        wait(DAY)
 
 
 def eject_installer() -> None:

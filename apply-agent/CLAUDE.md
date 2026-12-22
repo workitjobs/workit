@@ -923,7 +923,8 @@ notices strict (above).
   `FEED` or `SPARKLE_PUBLIC_KEY`:** every app keeps both for good, so after
   a change no installed app updates again. `apply.updates` starts Sparkle's
   updater once the run loop runs, in a built app with the framework and
-  the key; a run from source starts none. A new Sparkle version changes
+  the key; a run from source starts none. The Windows app's updater is
+  Velopack's (`updates.check_windows`, P10 of `../docs/windows_desktop.md`). A new Sparkle version changes
   `SPARKLE_SHA256` and `legal/licenses/Sparkle-LICENSE.txt` in the same PR.
   Tested end to end on 2026-11-24 (`docs/app-build.md`, "Test an update"):
   an older build installed a newer one on quit, and refused one that

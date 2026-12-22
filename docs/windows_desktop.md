@@ -446,7 +446,16 @@ an installer, updates, pywebview on WebView2, and a signature.
    (`sign_in_link.deliver`) and quits with no window, before Velopack.
    Tested on the built program: the open window stayed the only copy, and
    the inbox held the link. Not yet: the window coming in front of the
-   browser (`bring_forward` is the Mac's only). The updater is last.
+   browser (`bring_forward` is the Mac's only). **The updater
+   (2026-12-21, `updates.check_windows`):** Velopack's `UpdateManager`
+   on `https://downloads.workitjobs.ai/windows` (a folder apart from the
+   Mac's files) checks at launch and each day, downloads a newer build in
+   the background, and has Velopack's `Update.exe` install it when the
+   student quits, with no window and no restart, as the Mac's Sparkle
+   does. `Update.exe` ends our other programs in the app's folder first
+   (the Workers' relays), so the app stops none itself. A failed check
+   waits a day; a build Setup didn't install has no updater. Not tested
+   end to end until step 3 makes a feed.
    Open for the release (step 5): velopack's wheel ships no license text
    (only an SBOM of its Rust crates), so the strict notices refuse it
    until its text joins `legal/licenses/`; and the notices made on

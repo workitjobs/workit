@@ -49,3 +49,29 @@ def test_the_app_ejects_its_installer_and_never_a_disk_it_runs_from_another_apps
     detached.clear()
     updates._eject(moved_aside)
     assert detached == []
+
+
+def test_the_windows_updater_retries_a_failed_check_daily_and_installs_a_found_update_only_on_quit():
+    # The faults: one failed check (offline) stopping the updater for the session; an update that installs at once,
+    # with a window or a restart, in place of when the student quits; checks that go on after one is scheduled.
+    class Manager:
+        def __init__(self):
+            self.answers, self.calls = [OSError("offline"), None, "1.0.1"], []
+
+        def check_for_updates(self):
+            answer = self.answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        def download_updates(self, update):
+            self.calls.append(("download", update))
+
+        def wait_exit_then_apply_updates(self, update, silent, restart):
+            self.calls.append(("on quit", update, silent, restart))
+
+    manager, waits = Manager(), []
+    updates.check_windows(manager, wait=waits.append)
+    assert waits == [updates.DAY, updates.DAY]
+    assert manager.calls == [("download", "1.0.1"), ("on quit", "1.0.1", True, False)]
+    assert manager.answers == []
