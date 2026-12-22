@@ -49,7 +49,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from apply import asking, stuck, tracker
+from apply import asking, build, stuck, tracker
 from apply.adapters import JobSite, SetupError
 from apply.answer_bank import AnswerBank
 from apply.model import (
@@ -184,7 +184,7 @@ def source() -> str:
                 if refused.lasting:
                     _download["refused"] = refused
                 raise
-            if no_checkout():
+            if no_checkout() and not build.STUDENT:
                 print(NO_CHECKOUT.format(ENGINE_DIR), file=sys.stderr)
         return _download["text"]
 

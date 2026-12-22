@@ -251,7 +251,7 @@ this folder's `CLAUDE.md` for its area.
 - `docs/todo-tracker.md`: the developer-only application to-do tracker (`todos.py`, `todo_scan.py`, `apply app --todos`, `APPLY_DEV_TODOS`, the window's To-dos, `apply window todos`).
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
 - `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`: the secrets file, its one key in the keychain through `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
-- `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_app.py`), changing what goes into the app, or launching and testing the built app.
+- `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_app.py`, `scripts/build_linux.py`), changing what goes into the app, or launching and testing the built app.
 - `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt Auto Apply's window with no port (`apply app`, `app_window.py`), the website's pages in the window (`site_view.py`, D36), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
 - `docs/plain-workers/guide.md`: `apply/plain/`, `worker_mode`, `--into`, or the worker extension; `docs/plain-workers/worker-extension-todo.md` for its store package and what is left.
@@ -889,6 +889,21 @@ notices strict (above).
   `tests/test_updates.py` (in CI) holds each of those faults. The `.dmg`
   file stays in Downloads: deleting it there needs the student's leave
   for that folder, one more prompt (the user's call, 2026-11-27).
+- **The Linux app is `scripts/build_linux.py`** (KAN-1097, L11 of
+  `../docs/linux_desktop.md`), on Ubuntu 22.04. It imports `build_app.py`
+  and runs its steps and checks, so `INPUTS`, `LEAVE_OUT` and
+  `build.DEVELOPER` decide both apps; a step that differs on Linux gets its
+  own function there, never a branch in `build_app.py`. It makes a folder
+  and a tarball, with no signature and no updater.
+  - **No system library ships** (`SYSTEM_LIBRARIES`): Nuitka copies every
+    library PyGObject links, and Ubuntu 22.04's GLib beside the program
+    would load before the one a newer WebKitGTK needs. The build refuses an
+    app that holds one, or a GTK typelib.
+  - **PyGObject stays under 3.52 while the app builds on Ubuntu 22.04:**
+    3.52 needs GLib 2.80's girepository-2.0, and 22.04 has GLib 2.72. So
+    the app needs `libgirepository-1.0` on the student's system.
+  - A module imported only inside a function or by name joins
+    `LOADED_BY_NAME`: without its check, the app starts and fails later.
 - **The app's icon is `assets/app-icon.png`**: WorkIt's logo at 1024 px on
   Apple's macOS icon grid, an 824 px shape with a transparent margin, so it
   shows at the size of other apps' icons (the logo filled the whole canvas
@@ -915,7 +930,7 @@ notices strict (above).
   `FEED` or `SPARKLE_PUBLIC_KEY`:** every app keeps both for good, so after
   a change no installed app updates again. `apply.updates` starts Sparkle's
   updater once the run loop runs, in a built app with the framework and
-  the key; a run from source starts none. A new Sparkle version changes
+  the key, on the Mac only; a run from source starts none. A new Sparkle version changes
   `SPARKLE_SHA256` and `legal/licenses/Sparkle-LICENSE.txt` in the same PR.
   Tested end to end on 2026-11-24 (`docs/app-build.md`, "Test an update"):
   an older build installed a newer one on quit, and refused one that

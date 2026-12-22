@@ -11,6 +11,8 @@ import os
 import platform
 from contextlib import closing
 
+from apply import build
+
 APT, DNF, PACMAN = "apt", "dnf", "pacman"
 # Each package manager's command: a compiler and PyGObject's headers, then what the window loads as it runs.
 # glib-networking is WebKitGTK's TLS: without it no https picture loads. python3-dev is Ubuntu 24.04's: uv takes that
@@ -21,6 +23,12 @@ INSTALL = {
     DNF: "sudo dnf install gcc pkgconf-pkg-config cairo-gobject-devel gobject-introspection-devel libffi-devel gtk3 "
          "webkit2gtk4.1 glib-networking",
     PACMAN: "sudo pacman -S --needed base-devel cairo gobject-introspection gtk3 webkit2gtk-4.1 glib-networking",
+}
+# What the built app needs of them: it brings its own Python and PyGObject, so no compiler and no headers.
+RUNS = {
+    APT: "sudo apt install libgirepository-1.0-1 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 glib-networking",
+    DNF: "sudo dnf install gobject-introspection gtk3 webkit2gtk4.1 glib-networking",
+    PACMAN: "sudo pacman -S --needed gobject-introspection-runtime gtk3 webkit2gtk-4.1 glib-networking",
 }
 # A Secret Service for a desktop that starts none (Hyprland, Sway); GNOME and KDE Plasma bring their own.
 KEYRING = {APT: "sudo apt install gnome-keyring", DNF: "sudo dnf install gnome-keyring",
@@ -56,7 +64,7 @@ def _fix(commands: dict[str, str], nixos: str, release: dict[str, str] | None) -
 
 
 def window_fix(release: dict[str, str] | None = None) -> str:
-    return _fix(INSTALL, NIXOS_WINDOW, release)
+    return _fix(RUNS if build.STUDENT else INSTALL, NIXOS_WINDOW, release)
 
 
 def keyring_fix(release: dict[str, str] | None = None) -> str:

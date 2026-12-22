@@ -26,12 +26,22 @@ def test_a_package_keeps_its_license_and_notice_and_apply_is_left_out():
 
 def test_a_hand_entry_goes_once_its_package_is_listed(tmp_path):
     (tmp_path / "Sparkle-LICENSE.txt").write_text("Sparkle's text")
-    parts, missing = notices.by_hand({"pywebview"}, tmp_path)
+    parts, missing = notices.by_hand({"pywebview"}, tmp_path, system="darwin")
     names = [p.name for p in parts]
     assert "pywebview" not in names and "Sparkle" in names
     assert next(p for p in parts if p.name == "Sparkle").text == "Sparkle's text"
     assert "legal/licenses/Sparkle-LICENSE.txt" not in missing
     assert "legal/licenses/Nuitka-LICENSE-RUNTIME.txt" in missing
+
+
+def test_linuxs_notices_leave_out_the_macs_updater_and_hold_every_text(tmp_path):
+    """Faults: the Linux app says it holds Sparkle, or PyGObject's and pycairo's entries hold no license text, which
+    their wheels don't carry."""
+    parts, missing = notices.by_hand({"pywebview"}, system="linux")
+    assert "Sparkle" not in [p.name for p in parts] and missing == []
+    rows = [{"Name": name, "Version": "1", "License": "LGPL", "LicenseText": "UNKNOWN"} for name in ("PyGObject", "pycairo")]
+    assert all("GNU LESSER GENERAL PUBLIC LICENSE" in p.text for p in notices.packages(rows))
+    assert notices.render(parts, date(2026, 12, 22), system="linux").startswith("WorkIt for Linux: ")
 
 
 def test_strict_fails_while_a_license_text_is_missing(monkeypatch, tmp_path):

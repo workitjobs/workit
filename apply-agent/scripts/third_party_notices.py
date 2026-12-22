@@ -11,10 +11,12 @@ Writes one plain-text file with the license of each part of other people's softw
 3. Python itself (Nuitka compiles its runtime into the app), from the interpreter's LICENSE.txt.
 4. BY_HAND: what no Python package gives, each with its license name. A hand entry whose package
    pip-licenses already lists is left out, so pywebview's entry goes by itself once W5 adds it to
-   the dependencies. The full text of a hand entry comes from legal/licenses/<file>; until that
+   the dependencies. An entry with a `system` ships on that OS only (Sparkle, the Mac's). The full text of a hand entry comes from legal/licenses/<file>; until that
    file exists the entry says so, and --strict fails (W8's build runs with --strict).
 
-Run it on the Mac that builds the app: packages resolve for the platform the script runs on. It
+5. PACKAGE_TEXTS: the license text of a listed package whose wheel holds none (PyGObject and pycairo, Linux's).
+
+Run it on the computer that builds the app: packages resolve for the platform the script runs on. It
 needs uv and the network (uvx fetches pip-licenses, pinned in PIP_LICENSES; the new environment downloads
 the packages).
 """
@@ -55,6 +57,7 @@ class Hand:
     file: str  # the full text, under legal/licenses/
     note: str
     package: str = ""  # its Python package, once Apply depends on it
+    system: str = ""  # the one OS whose app ships it (sys.platform); "" for every one
 
 
 BY_HAND = (
@@ -65,7 +68,7 @@ BY_HAND = (
          "Ed25519 (zlib) and SUSignatureVerifier (BSD)", "https://github.com/sparkle-project/Sparkle",
          "Sparkle-LICENSE.txt",
          "The app's updater (W8): a macOS framework, not a Python package. Copy LICENSE from the Sparkle "
-         "release the build uses."),
+         "release the build uses.", system="darwin"),
     Hand("Nuitka runtime", "AGPL-3.0, with the Nuitka runtime exception: the compiled app is not bound by the "
          "AGPL", "https://nuitka.net/", "Nuitka-LICENSE-RUNTIME.txt",
          "Nuitka compiles the app (W8) and puts its runtime code in it. Copy LICENSE-RUNTIME from the Nuitka "
@@ -124,11 +127,16 @@ BY_HAND = (
 )
 
 
-def by_hand(listed: set[str], licenses: Path = LICENSES) -> tuple[list[Part], list[str]]:
-    """The hand entries pip-licenses doesn't list, and the license files they still lack."""
+# A listed package whose wheel holds no license text, by its name in lower case: the file in legal/licenses/. Copy it
+# again when uv.lock moves the package: PyGObject's COPYING; pycairo's COPYING, then the two licenses it names.
+PACKAGE_TEXTS = {"pygobject": "PyGObject-LICENSE.txt", "pycairo": "pycairo-LICENSE.txt"}
+
+
+def by_hand(listed: set[str], licenses: Path = LICENSES, system: str = sys.platform) -> tuple[list[Part], list[str]]:
+    """The hand entries `system`'s app ships that pip-licenses doesn't list, and the license files they still lack."""
     parts, missing = [], []
     for hand in BY_HAND:
-        if hand.package and hand.package.lower() in listed:
+        if (hand.package and hand.package.lower() in listed) or hand.system not in ("", system):
             continue
         path = licenses / hand.file
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -139,11 +147,16 @@ def by_hand(listed: set[str], licenses: Path = LICENSES) -> tuple[list[Part], li
     return parts, missing
 
 
-def packages(rows: list[dict]) -> list[Part]:
-    """pip-licenses' JSON rows as parts, without Apply itself."""
+def packages(rows: list[dict], licenses: Path = LICENSES) -> list[Part]:
+    """pip-licenses' JSON rows as parts, without Apply itself. A package with no text takes its PACKAGE_TEXTS file."""
+    def own_file(name: str) -> str:
+        file = PACKAGE_TEXTS.get(name.lower())
+        return (licenses / file).read_text(encoding="utf-8") if file else ""
+
     return [Part(row["Name"], row["License"], "" if row.get("URL") == "UNKNOWN" else row.get("URL", ""),
                  row.get("Version", ""),
-                 "\n\n".join(t for t in (row.get("LicenseText"), row.get("NoticeText")) if t and t != "UNKNOWN"))
+                 "\n\n".join(t for t in (row.get("LicenseText"), row.get("NoticeText")) if t and t != "UNKNOWN")
+                 or own_file(row["Name"]))
             for row in sorted(rows, key=lambda r: r["Name"].lower()) if row["Name"].lower() != "apply"]
 
 
@@ -160,11 +173,12 @@ def driver(folder: Path) -> list[Part]:
     ]
 
 
-def render(parts: list[Part], made: date) -> str:
+def render(parts: list[Part], made: date, system: str = sys.platform) -> str:
+    app = {"darwin": "WorkIt for Mac", "win32": "WorkIt for Windows"}.get(system, "WorkIt for Linux")
     head = [
-        "WorkIt for Mac: third-party notices",
+        f"{app}: third-party notices",
         "",
-        "WorkIt for Mac includes the software below. Each part keeps its own license, and its license text",
+        f"{app} includes the software below. Each part keeps its own license, and its license text",
         "follows. The rest of the app is under the app's own license (EULA.txt). Where a license asks us to say",
         "where its source code is (certifi's MPL-2.0, for one), the link with each part names it.",
         "",

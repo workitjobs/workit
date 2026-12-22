@@ -24,8 +24,9 @@ _updater = None  # Sparkle's controller, kept: it stops checking once nothing ho
 
 
 def start() -> None:
-    """Start Sparkle's updater in the built app once its run loop runs: Sparkle asks for the main thread."""
-    if not BUNDLED:
+    """Start Sparkle's updater in the built app once its run loop runs: Sparkle asks for the main thread. The Mac's
+    only: on Linux the package manager updates the app (KAN-1102)."""
+    if not BUNDLED or sys.platform != "darwin":
         return
     from PyObjCTools import AppHelper
 

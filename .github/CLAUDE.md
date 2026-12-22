@@ -1056,6 +1056,23 @@ give each step's mechanism; these are its rules.
   for step 2, not done yet: the Apple enrollment and its five keys
   (`../docs/secrets.md`, Load the Apple keys).
 
+## Build WorkIt Auto Apply for Linux (`workflows/build-app-linux.yml`, KAN-1097)
+
+Builds the Linux app (`apply-agent/scripts/build_linux.py --release`) on a
+PR that changes the build or Apply's packages, or by hand, then starts it in
+a clean container of each distro (`apply-agent/scripts/linux/smoke.sh`).
+
+- **It publishes nothing.** `contents: read`, no secret, no environment.
+  The artifact `workit-auto-apply-linux` is an unsigned test build that
+  anyone can download for 5 days, since the repo is public.
+- **It never checks out the Fill engine**, so no private code can reach a
+  public artifact. The app downloads the engine as it runs.
+- **The build stays on `ubuntu-22.04`**, never `ubuntu-latest`: a program
+  built on a newer glibc doesn't start on an older one. The build refuses
+  a release there.
+- The package workflows read the artifact and the tarball by name. Change a
+  name in all of them together.
+
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 
 Runs `scraper/harvest_commoncrawl.py` on the 1st and 15th of each month at
