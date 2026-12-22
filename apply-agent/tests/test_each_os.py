@@ -443,9 +443,40 @@ def test_on_linux_a_run_goes_on_with_no_systemd_inhibit_and_says_so(capsys, erro
         return SimpleNamespace(poll=lambda: 1, terminate=lambda: None, wait=lambda timeout: 1)
 
     ran = []
-    with awake.awake("linux", popen=start):
+    with awake.awake("linux", popen=start, screen=lambda: lambda: ran.append("released")):
         ran.append(True)
-    assert ran and said in capsys.readouterr().err
+    assert ran == [True, "released"] and said in capsys.readouterr().err
+
+
+def test_a_linux_run_asks_the_desktop_not_to_lock_the_screen():
+    """Fault: GNOME locked the screen in the middle of a run, since it doesn't read logind's idle lock (the lab, Ubuntu
+    24.04); or a desktop with no such service stops the run."""
+    from jeepney import new_error, new_method_return
+
+    class Desktop:
+        def __init__(self, answers):
+            self.answers, self.asked, self.closed = answers, [], False
+
+        def send_and_get_reply(self, message, timeout):
+            self.asked.append(message.body)
+            message.header.serial = 1
+            return new_method_return(message, "u", (7,)) if self.answers else new_error(message, "org.x.ServiceUnknown")
+
+        def close(self):
+            self.closed = True
+
+    gnome, sway = Desktop(True), Desktop(False)
+    release = linux_desktop.hold_screen(lambda: gnome)
+    assert gnome.asked == [("WorkIt", "Filling application forms")] and not gnome.closed  # held while connected
+    release()
+    assert gnome.closed
+    linux_desktop.hold_screen(lambda: sway)()
+    assert sway.closed
+
+    def no_bus():
+        raise KeyError("DBUS_SESSION_BUS_ADDRESS")
+
+    linux_desktop.hold_screen(no_bus)()
 
 
 def test_a_waiting_form_is_a_desktop_notice_on_linux(monkeypatch):

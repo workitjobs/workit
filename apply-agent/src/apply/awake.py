@@ -6,7 +6,8 @@ end stops it at once. On Windows, SetThreadExecutionState (KAN-929's P11): the s
 the thread that asked runs, and Windows clears it when that thread ends, a crash too. It is one call through ctypes,
 so no library. On Linux, `systemd-inhibit` holds logind's idle and sleep locks (KAN-1096) while `tail --pid=<Apply's
 PID>` runs, which ends with Apply however Apply ends, as `-w` does. The desktop's idle daemon decides whether to read
-those locks: hypridle does unless its config says not to, and swayidle reads only Sway's own (docs/linux_desktop.md, L8).
+those locks: hypridle does unless its config says not to, and swayidle reads only Sway's own. GNOME's screen lock
+reads neither, so a run also asks the desktop itself (linux_desktop.hold_screen; docs/linux_desktop.md, L8).
 """
 
 import os
@@ -14,6 +15,8 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+
+from apply import linux_desktop
 
 CAFFEINATE = "/usr/bin/caffeinate"
 # SetThreadExecutionState's flags: keep this state till it changes, and keep the system and the display on.
@@ -41,7 +44,8 @@ def execution_state(flags: int) -> int:
 
 @contextmanager
 def awake(system: str = sys.platform, popen: Callable[..., subprocess.Popen] = subprocess.Popen,
-          state: Callable[[int], int] = execution_state) -> Iterator[None]:
+          state: Callable[[int], int] = execution_state,
+          screen: Callable[[], Callable[[], None]] = linux_desktop.hold_screen) -> Iterator[None]:
     """The computer stays awake inside this block. A keep-awake that can't start never stops the run."""
     if system == "win32":
         if not state(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED):
@@ -51,6 +55,7 @@ def awake(system: str = sys.platform, popen: Callable[..., subprocess.Popen] = s
         finally:
             state(ES_CONTINUOUS)  # sleep as usual again
         return
+    release = screen() if system not in ("darwin", "win32") else None
     arguments = command(system)
     process = None
     if arguments:
@@ -62,6 +67,8 @@ def awake(system: str = sys.platform, popen: Callable[..., subprocess.Popen] = s
     try:
         yield
     finally:
+        if release:
+            release()
         if process is not None:
             if system != "darwin" and process.poll() is not None:  # logind refused the locks, or there is no logind
                 print("Couldn't keep the computer awake (systemd-inhibit stopped): it may have slept during the run.",

@@ -192,7 +192,14 @@ a guest.**
 
 ### L8. Keep awake (KAN-1096)
 
-- **Built, not yet checked in a guest.** `awake.command` runs
+- **Built; on Ubuntu 24.04 the first version failed.** GNOME 46 locked the
+  screen 57 s after the last input while logind's idle lock was held. So a
+  run also calls `org.freedesktop.ScreenSaver.Inhibit` on the session bus
+  (`linux_desktop.hold_screen`), which GNOME keeps to and KDE Plasma offers
+  too. It ends with the run, and with Apply's connection after a crash. By
+  hand in that guest the call held the lock off for 100 s, and the screen
+  locked 61 s after it ended. Not yet checked as built, nor on KDE Plasma.
+- **Sleep and hypridle:** `awake.command` runs
   `systemd-inhibit --what=idle:sleep --mode=block` around
   `tail --pid=<Apply's PID> -f /dev/null`. The locks go when the run ends,
   and `tail` ends them within about a second when Apply crashes or is

@@ -1,6 +1,7 @@
-"""What Apply asks of a Linux desktop through the desktop's own programs (KAN-1096): a notice, and showing a folder.
+"""What Apply asks of a Linux desktop (KAN-1096): a notice and showing a folder, through the desktop's own programs, and
+no screen lock during a run, over D-Bus.
 
-Each is a program every distro packages and none is a library to bundle: `notify-send` (libnotify) and `xdg-open`
+Each program is a program every distro packages and none is a library to bundle: `notify-send` (libnotify) and `xdg-open`
 (xdg-utils). Hyprland and Sway start neither a notification daemon nor a file manager by themselves, so each may fail
 on a working computer: that never stops a run, and is said."""
 
@@ -14,7 +15,30 @@ from apply.linux_window import APP_ID  # the desktop names and draws the notice 
 
 NAME = "WorkIt"  # as the window's title (app_window.TITLE)
 NOTICE_WAIT = 5  # s: a notification service that never answers holds a Worker's thread no longer
+SCREEN_WAIT = 5  # s: a desktop that never answers holds a run's start no longer
 FOLDER_WAIT = 5  # s: xdg-open's failures come sooner; with no desktop environment it stays as long as the file manager
+
+
+def hold_screen(connect: Callable | None = None) -> Callable[[], None]:
+    """Ask the desktop not to lock or blank the screen, and return what ends that. GNOME locks in spite of logind's idle
+    lock (Ubuntu 24.04, 2026-12-22) and listens to this: org.freedesktop.ScreenSaver, which KDE Plasma has too. The
+    desktop drops it once this connection closes, so with Apply however Apply ends. A desktop with no such service, as
+    Sway, gives a no-op: its own setting decides (docs/linux_desktop.md, L8)."""
+    connection = None
+    try:
+        from jeepney import DBusAddress, new_method_call
+        from jeepney.io.blocking import open_dbus_connection
+        from jeepney.wrappers import unwrap_msg
+
+        connection = (connect or open_dbus_connection)()
+        service = DBusAddress("/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver", "org.freedesktop.ScreenSaver")
+        ask = new_method_call(service, "Inhibit", "ss", (NAME, "Filling application forms"))
+        unwrap_msg(connection.send_and_get_reply(ask, timeout=SCREEN_WAIT))
+    except Exception:  # no session bus, no service or no answer: a keep-awake never stops a run
+        if connection is not None:
+            connection.close()
+        return lambda: None
+    return connection.close
 
 
 class NoFileManager(OSError):
