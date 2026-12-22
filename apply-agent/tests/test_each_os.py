@@ -698,13 +698,19 @@ def test_with_no_chrome_the_everyday_chrome_says_how_to_get_it(monkeypatch):
 @pytest.mark.parametrize("system, command", [
     ("darwin", ["open", "-R", str(Path("/a/worker-extension"))]),
     ("win32", f'explorer /select,"{Path("/a/worker-extension")}"'),  # one string: a path with a space stays one
-    ("linux", ["xdg-open", str(Path("/a"))]),
 ])
 def test_the_seed_guide_shows_the_folder_each_oss_way(monkeypatch, system, command):
     ran = []
     monkeypatch.setattr(subprocess, "run", lambda argv, **kwargs: ran.append(argv))
     seed_setup.Desk(Path("/seed")).reveal(Path("/a/worker-extension"), system)
     assert ran == [command]
+
+
+def test_on_linux_the_seed_guide_opens_the_folders_parent(monkeypatch):
+    opened = []
+    monkeypatch.setattr(linux_desktop, "open_folder", opened.append)
+    seed_setup.Desk(Path("/seed")).reveal(Path("/a/worker-extension"), "linux")
+    assert opened == [Path("/a")]
 
 
 def test_on_windows_a_folder_with_a_space_in_its_path_is_shown_whole(monkeypatch):

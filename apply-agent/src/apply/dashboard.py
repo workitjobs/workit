@@ -1878,8 +1878,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "That file is gone."})
         from apply.plain.seed_setup import reveal
 
-        with suppress(OSError, subprocess.CalledProcessError):  # each OS's file manager (seed_setup.reveal)
-            reveal(listed)
+        try:
+            reveal(listed)  # each OS's file manager
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"Couldn't show the file: {error}", file=sys.stderr)
         self._send(204, "text/plain", b"")
 
     def _from_window(self) -> bool:

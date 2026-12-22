@@ -246,12 +246,12 @@ a guest.**
   `xsel` on X11. With none, the copy fails with no word, while the step
   still says "on your clipboard". The path is printed too, so the setup
   can go on. Saying so there is still open, in `seed_setup.py` (KAN-1094).
-- **Show a folder: half built.** `linux_desktop.open_folder` runs
+- **Show a folder: built.** `linux_desktop.open_folder` runs
   `xdg-open`, and raises `NoFileManager`, whose words name the folder to
   open by hand, when no file manager does. It waits 5 s at most: with no
   desktop environment `xdg-open` stays as long as the file manager.
-  `seed_setup.reveal` still runs `xdg-open` itself until KAN-1094 calls
-  this.
+  The seed guide says those words and goes on; the window's Show in Finder
+  prints them.
 - **A link in the student's Chrome:** `captcha.to_everyday_chrome` starts
   the Chrome finder's Chrome, never `xdg-open`, which opens the default
   browser, where the extension may not be. Nothing to change.

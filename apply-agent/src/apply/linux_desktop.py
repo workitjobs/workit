@@ -10,7 +10,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-APP_ID = "workit-auto-apply"  # the .desktop file's name and the icon's: the desktop names and draws the notice by it
+from apply.linux_window import APP_ID  # the desktop names and draws the notice by it
+
 NAME = "WorkIt"  # as the window's title (app_window.TITLE)
 NOTICE_WAIT = 5  # s: a notification service that never answers holds a Worker's thread no longer
 FOLDER_WAIT = 5  # s: xdg-open's failures come sooner; with no desktop environment it stays as long as the file manager
