@@ -940,6 +940,15 @@ def test_remove_all_my_data_only_in_the_student_build_and_never_during_a_run(boa
     assert not home.exists() and forgot == [True]
 
 
+def test_a_keychain_item_that_stays_is_named_till_the_student_quits(board):
+    """Fault (found on Ubuntu, 2026-12-22): the window closed 2 seconds after it named the item."""
+    window = Window()
+    said = f"Removed. {first_run.KEPT} WorkIt Auto Apply."
+    bridge = Bridge(board, WorkIt(workit.LIVE), remove=lambda forget: said)
+    bridge._window = window
+    assert bridge.remove_data() == {"said": said} and "WorkIt Auto Apply." in window.loaded[-1]
+
+
 def test_the_submits_workit_never_got_are_all_the_window_shows_once_the_data_is_gone(board):
     """Fault: the only record of them is a line in Settings, which a click on another tab takes away, or the window
     closes on it."""

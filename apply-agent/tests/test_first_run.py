@@ -238,6 +238,25 @@ def test_remove_all_my_data_removes_the_secrets_file_and_its_key_and_names_a_key
 
         assert said.startswith("Removed.") and not home.exists()
         assert (f"still holds the item {KEY}" in said) is locked and (backend.items == {}) is not locked
+        assert ("The app closes now" in said) is not locked  # the window stays open on the item's name
+
+
+def test_the_data_folder_a_late_request_made_again_goes_as_the_app_ends(tmp_path):
+    """Fault (found on Fedora, 2026-12-22): a request still on its way took the sign-in's lock after Remove All My Data,
+    so the folder was there again; or the folder of an app opened since goes with it."""
+    from apply.first_run import remove_left
+
+    home = tmp_path / "WorkIt Auto Apply"
+    remove_left(home)
+    home.mkdir()
+    (home / "workit-login.lock").touch()
+    remove_left(home)
+    assert not home.exists()
+    home.mkdir()
+    (home / "app.lock").touch()
+    (home / "app.pid").write_text("4242")
+    remove_left(home)
+    assert (home / "app.pid").exists()
 
 
 def test_remove_all_my_data_sends_a_waiting_submit_first_and_names_one_workit_still_cant_take(tmp_path, monkeypatch):

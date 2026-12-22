@@ -1146,7 +1146,9 @@ class Bridge:
         said = self._remove(forget)
         if not said.startswith("Removed") or self._window is None:
             return {"said": said}
-        if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
+        atexit.register(first_run.remove_left)
+        # A submit that never reached WorkIt, or a keychain item that stays: named till the student has read it and quits.
+        if first_run.UNSENT in said or first_run.KEPT in said:
             self._load(REMOVED.replace("{said}", html.escape(said)))
         else:
             threading.Timer(2.0, self._window.destroy).start()

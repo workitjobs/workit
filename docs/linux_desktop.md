@@ -272,7 +272,9 @@ a guest.**
   deletes the whole folder (the Worker profiles, with the native host
   files inside each one; the seed; `secrets.bin`; open forms) and the
   Secret Service item `WorkIt Auto Apply`. With a locked keyring the item
-  stays, opens nothing, and is named in the result. The window keeps no
+  stays, opens nothing, and is named in the window till the student quits.
+  A request still on its way can make the folder again, with an empty
+  lock file: that goes as the app ends. The window keeps no
   web data (pywebview's private mode). Two things stay: the package's own
   files, which the package manager removes, and an empty
   `/tmp/apply-<uid>` when the folder's path is too long for a socket.
