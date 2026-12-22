@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=WorkIt
+GenericName=Job applications
+Comment=Fills your job applications in Chrome and holds each one for you to submit
+Exec=workit-auto-apply %u
+Icon=workit-auto-apply
+Terminal=false
+Categories=Office;
+Keywords=job;jobs;internship;apply;resume;
+MimeType=x-scheme-handler/workit-auto-apply;
+StartupWMClass=workit-auto-apply
+StartupNotify=true

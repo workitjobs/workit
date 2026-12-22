@@ -12,6 +12,19 @@ import sys
 
 from apply.plain import host
 
+if sys.platform == "linux" and sys.argv[1:2] == ["--build-check"]:
+    # scripts/build_linux.py asks the built program what only it knows: that it holds the modules named after the flag,
+    # its own version, and the folder it reads its files from. It opens no window.
+    import importlib
+    import json
+
+    from apply import engine_download, home
+
+    for name in sys.argv[2:]:
+        importlib.import_module(name)
+    print(json.dumps({"version": engine_download.app_version(), "code": str(home.CODE)}))
+    sys.exit()
+
 if sys.argv[1:2] == [host.APP_FLAG]:
     host.main(sys.argv[2:])
 elif sys.argv[1:2] and sys.argv[1].startswith("workit-auto-apply://"):  # sign_in_link.SCHEME

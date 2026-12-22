@@ -30,6 +30,33 @@ A failed check stops the build with one sentence that says what to fix.
 Nuitka's report, `build/out/report.xml`, lists every module it compiled and
 why.
 
+### Linux
+
+`python3 scripts/build_linux.py`, on x86_64 Ubuntu 22.04, or let
+`.github/workflows/build-app-linux.yml` run it: that file lists the system
+packages it needs. `--release` works as on the Mac, and refuses a newer
+Ubuntu. `--release --version 0.1.1` makes the same build under another
+version, to test an update. It writes to `build/out/`:
+
+- `workit-auto-apply/`, the app: the program `workit-auto-apply`, `VERSION`,
+  the `.desktop` file and the icon under `share/`, `README.txt` and
+  `add-to-menu.sh` for a student who has only the tarball, and what the Mac
+  app reads beside its program, at the same paths (`legal/EULA.txt`,
+  `dist/THIRD-PARTY-NOTICES.txt`, `playwright/driver/node`).
+- `workit-auto-apply-<version>-linux-x86_64.tar.gz`, that folder, and its
+  `.sha256`, for `sha256sum --check`.
+- `build.json`: the version, the build time, the commit, the Fill engine's
+  pin and the tarball's sha256. The app holds no engine: it downloads it.
+
+`scripts/linux/smoke.sh <tarball> <picture.png>` starts it on a virtual
+screen and fails unless its window opens and draws. The packages wrap the
+folder and never change what is in the program.
+
+**`VERSION` is `pyproject.toml`'s version**, which the program also reads as
+its own (`engine_download.app_version`). A package manager offers a build
+only when that number is higher, so each Linux release needs a new one; the
+Mac's build time doesn't count here.
+
 ## What goes into the app, and how to change it
 
 Three lists decide what the app holds. Change only these:

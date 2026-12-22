@@ -332,14 +332,23 @@ a guest.**
 
 ### L11. The build (KAN-1097)
 
-- **Breaks:** `scripts/build_app.py` stops on anything but an Apple
-  Silicon Mac (`preflight`). It calls Nuitka with `--mode=app`, which on
-  Linux makes one self-extracting file, not a folder. And
-  `updates.start` imports Sparkle's PyObjC in any built app: a Linux
-  build would fail there.
-- **Fix:** a Linux branch with `--mode=standalone`; `updates.start` on
-  the Mac only.
-- **Test:** the tarball runs on clean Ubuntu, Fedora and Arch.
+- **Broke:** `scripts/build_app.py` stops on anything but an Apple
+  Silicon Mac, and `updates.start` imported Sparkle's PyObjC in any built
+  app.
+- **Built:** `apply-agent/scripts/build_linux.py`, which shares the Mac
+  build's steps and checks (`apply-agent/CLAUDE.md`, "Building the app"),
+  and `.github/workflows/build-app-linux.yml`, which runs it on Ubuntu
+  22.04 and starts the tarball in clean containers of Ubuntu 22.04 and
+  24.04, Fedora and Arch. `updates.start` runs on the Mac only.
+- **What the student's system gives:** GTK 3, WebKitGTK 4.1 and their
+  typelibs, `libgirepository-1.0` and `glib-networking`. Each package
+  depends on them, and on `notify-send` and `xdg-open` (L9, L10).
+- **From the tarball alone**, `add-to-menu.sh` puts the `.desktop` file and
+  the icon in the student's own `~/.local/share`. Without it no app claims
+  the sign-in link (L3).
+- **Unchecked:** the tarball on a real desktop of each distro, with a
+  sign-in and a held form. The containers have no desktop and no keyring.
+- **Not built:** publishing. It needs its own approval.
 
 ### L12. Later
 
