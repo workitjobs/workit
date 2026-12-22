@@ -218,8 +218,13 @@ a guest.**
   the path. Before, it said "on your clipboard" and nothing was there.
 - **Measured (as in L4, on X11):** `apply plain seed` ended with "Setup is
   done" in Google Chrome 159, by clicks and these keys in GTK's picker.
-- **Still open:** GNOME's and KDE's pickers, which come from the desktop's
-  portal, and a folder dragged from each file manager.
+- **Checked on Ubuntu 24.04, GNOME on Wayland** (2026-12-22, Google's
+  `.deb`, Chrome 159): the seed ended with "Setup is done" by a drag and by
+  the keys as printed, in GNOME's portal picker. A folder dropped before the
+  page says "Drop to install" opens as a list of files instead, so the
+  guide now says to wait for those words. L4's and L5's saved forms passed
+  there too.
+- **Still open:** KDE's picker, and the other rows.
 
 ### L8. Keep awake (KAN-1096)
 
@@ -345,8 +350,8 @@ a guest.**
 
 - Does WebKitGTK draw on Wayland with every GPU, or does a blank window
   need `WEBKIT_DISABLE_DMABUF_RENDERER=1`?
-- Do GNOME's and KDE's own folder pickers take Home and Ctrl+L as GTK's
-  does (L7)?
+- Does KDE's own folder picker take Home and Ctrl+L as GNOME's and GTK's
+  do (L7)?
 
 ## 4. Test results
 

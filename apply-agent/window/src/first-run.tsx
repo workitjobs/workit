@@ -269,7 +269,7 @@ const LINUX = /^Linux/.test(navigator.platform);
 function FolderOptions({ folder }: { folder: string }) {
   return (
     <div className="mt-[28px]">
-      <Way icon={<HandGrabbingIcon />} lead="Drag the folder" rest={`from the ${MAC ? "Finder" : "folder"} window that opened onto the Extensions page.`} />
+      <Way icon={<HandGrabbingIcon />} lead="Drag the folder" rest={`from the ${MAC ? "Finder" : "folder"} window that opened onto the Extensions page, and drop it once the page says “Drop to install”.`} />
       <div aria-hidden className="my-[14px] flex items-center gap-[12px] pl-[44px] text-[12px] leading-[16px] text-ink-meta">
         <span className="h-px flex-1 bg-border" />
         or

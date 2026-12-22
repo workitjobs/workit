@@ -131,7 +131,8 @@ def instruction(problem: Problem, folder: Path, system: str = sys.platform, copi
     clipboard. The window reads the folder from the "Folder" line (window/src/first-run.tsx, folderOf)."""
     said = words(system)
     go = said["go"] if copied else said.get("typed", said["go"])
-    load = (f"Drag it from {said['files']} onto the Extensions page. Or click Load unpacked, {go}.\n"
+    load = (f"Drag it from {said['files']} onto the Extensions page, and drop it once the page says 'Drop to install'. "
+            f"Or click Load unpacked, {go}.\n"
             f"  Folder{' (on your clipboard)' if copied else ''}: {folder.resolve()}")
     page = f"paste {EXTENSIONS_PAGE} (it is on your clipboard)" if copied else f"type {EXTENSIONS_PAGE}"
     return {

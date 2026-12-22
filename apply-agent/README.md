@@ -49,7 +49,7 @@ before "Set up". `uv run apply doctor` then checks it: its lines "Chrome",
    sudo pacman -S --needed base-devel cairo gobject-introspection gtk3 webkit2gtk-4.1 glib-networking
    ```
 
-2. Install uv (its installer needs `curl`, which a new Ubuntu lacks) and Google
+2. Install git, uv (its installer needs `curl`; a new Ubuntu lacks both) and Google
    Chrome (<https://www.google.com/chrome/>, or the
    AUR's `google-chrome` on Arch Linux).
 3. Have a Secret Service, which keeps the key to Apply's sign-ins. GNOME and
@@ -261,6 +261,10 @@ Chrome. Nothing is sent.
 ## Tests
 
 Install Chromium for the tests once: `uv run playwright install chromium`.
+Ubuntu 24.04 stops that Chromium's sandbox, so the browser tests and
+`plain_chrome: testing` fail there. To run them, run this once for each boot:
+`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`. It loosens a
+security setting for the whole computer. Google Chrome works without it.
 CI runs ruff and only the fast test files (no browser, network or `claude`
 CLI). The Filler tests need Chromium, so run the ones that your change
 touches on your Mac, with `-k`: `uv run pytest tests/test_workday_filler.py
