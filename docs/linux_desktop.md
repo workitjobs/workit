@@ -369,23 +369,31 @@ Each one: what breaks, the fix, the test, the ticket.
   Not yet checked in a guest: Fedora and Arch, and the new doctor checks
   on NixOS.
 
-### L13. The Ubuntu package (KAN-1098)
+### L13. The Ubuntu and Fedora packages (KAN-1098, KAN-1099)
 
 - **Built, not yet checked in a guest:** `apply-agent/packaging/` wraps
-  KAN-1097's tarball in a `.deb`, installed at `/opt/workit-auto-apply`.
-  One file, `nfpm.yaml`, says what each package holds and needs. The
-  package adds WorkIt's apt source, and a key that signs that source only.
+  KAN-1097's tarball in a `.deb` and an `.rpm`, installed at
+  `/opt/workit-auto-apply`. One file, `nfpm.yaml`, says what each package
+  holds and needs. Each adds WorkIt's repository and key. apt uses the key
+  for that source only; rpm has one keyring for every package.
   One build and one suite (`stable`) serve every supported Ubuntu.
+- **Fedora 45** (released 2026-11-03) refuses a package whose key rpm
+  doesn't hold, a downloaded one too. So a student first runs `sudo rpm
+  --import https://downloads.workitjobs.ai/linux/workit-archive-key.asc`,
+  then `sudo dnf install
+  https://downloads.workitjobs.ai/linux/workit-auto-apply.rpm`. The
+  download page must say both.
 - **Checked by CI, once its first run passes:** install, two updates, a
   repository another key signed, removal and a second install, in Ubuntu
-  22.04 and 24.04 containers, around a stand-in app.
+  22.04, Ubuntu 24.04 and Fedora 45 containers, around a stand-in app.
 - **Missing:** the signing key, the staging bucket, and the approval to
   publish (`secrets.md`, Load the Linux package key).
 - **Left behind on removal, on purpose:** the student's data. The native
   messaging host files in their Chrome folder stay too, since a package
-  can't know every home folder.
+  can't know every home folder. rpm keeps WorkIt's public key.
 - **Test:** on a desktop, open the downloaded `.deb`, then take a staged
-  update from Software Updater.
+  update from Software Updater. On Fedora KDE, install with the two
+  commands above and take the update from Discover.
 
 ## 3. Open questions
 

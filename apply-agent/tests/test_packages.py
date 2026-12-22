@@ -1,4 +1,4 @@
-"""The Linux packages' staging folder (KAN-1098): what goes in, and what is refused. The packages themselves are built,
+"""The Linux packages' staging folder (KAN-1098, KAN-1099): what goes in, and what is refused. The packages themselves are built,
 installed, upgraded and removed in containers (packaging/test_packages.sh, linux-packages.yml)."""
 
 import importlib.util
@@ -45,6 +45,14 @@ def test_the_source_names_the_channels_repository_and_its_own_key(tmp_path, key)
     keyring = re.search(r"Signed-By: (.*)", source)[1]
     assert f"dst: {keyring}\n" in (PACKAGING / "nfpm.yaml").read_text()
     assert "$source" in (into / "postinst").read_text()  # the scripts' own variables stay
+
+
+def test_dnf_checks_the_packages_and_the_repository_with_the_shipped_key(tmp_path, key):
+    into, _ = staged(tmp_path, key)
+    source = (into / "workit-auto-apply.repo").read_text().splitlines()
+    assert {f"baseurl={SITE}/rpm", "gpgcheck=1", "repo_gpgcheck=1"} <= set(source)
+    keyring = next(line for line in source if line.startswith("gpgkey=")).removeprefix("gpgkey=file://")
+    assert f"dst: {keyring}\n" in (PACKAGING / "nfpm.yaml").read_text()
 
 
 def test_staging_never_shares_a_site_with_production():

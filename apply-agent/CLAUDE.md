@@ -1012,7 +1012,7 @@ notices strict (above).
   build asks again; a Developer ID signature (step 2) keeps it across
   updates.
 
-**Linux packages** (`packaging/`, KAN-1098) wrap the Linux tarball and
+**Linux packages** (`packaging/`, KAN-1098, KAN-1099) wrap the Linux tarball and
 change nothing in it. How they are tested and published:
 `../.github/CLAUDE.md`, "Linux packages".
 

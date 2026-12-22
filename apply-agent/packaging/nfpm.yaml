@@ -1,4 +1,4 @@
-# WorkIt Auto Apply's Linux packages (KAN-1098): what each one holds, needs and recommends. build_packages.py runs nfpm
+# WorkIt Auto Apply's Linux packages (KAN-1098, KAN-1099): what each one holds, needs and recommends. build_packages.py runs nfpm
 # on it (https://nfpm.goreleaser.com) in a staging folder, so every `src` and script here is a path in that folder.
 name: workit-auto-apply
 arch: amd64
@@ -38,6 +38,18 @@ contents:
     file_info:
       mode: 0644
     packager: deb
+  # dnf's source. noreplace: an update keeps the student's own change, such as enabled=0.
+  - src: workit-archive-key.asc
+    dst: /etc/pki/rpm-gpg/RPM-GPG-KEY-workit
+    file_info:
+      mode: 0644
+    packager: rpm
+  - src: workit-auto-apply.repo
+    dst: /etc/yum.repos.d/workit-auto-apply.repo
+    type: config|noreplace
+    file_info:
+      mode: 0644
+    packager: rpm
 
 # desktop-file-utils is a dependency for its trigger: it refreshes the desktop's list of apps and link schemes after an
 # install, an upgrade and a removal, so no script here does. The app runs notify-send, xdg-open and systemd-inhibit, and
@@ -64,3 +76,19 @@ overrides:
     scripts:
       postinstall: postinst
       postremove: postrm
+  # Fedora puts each library's typelib in the library's own package.
+  rpm:
+    depends:
+      - gtk3
+      - webkit2gtk4.1
+      - gobject-introspection
+      - libsecret
+      - libnotify
+      - systemd
+      - coreutils
+      - xdg-utils
+      - desktop-file-utils
+    recommends:
+      - google-chrome-stable
+      - wl-clipboard
+      - xclip

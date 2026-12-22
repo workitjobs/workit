@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Install, upgrade and remove the package for real (KAN-1098), as root in a throwaway container only: linux-packages.yml
+# Install, upgrade and remove the package for real (KAN-1098, KAN-1099), as root in a throwaway container only: linux-packages.yml
 # runs it in each distro's own image. The app is a stand-in and the keys are made here, so it needs no secret.
 #
-#   packaging/test_packages.sh deb
+#   packaging/test_packages.sh deb|rpm
 set -euo pipefail
 
 format=$1
@@ -47,6 +47,13 @@ case "$format" in
         update() { apt-get update && apt-get install -y --only-upgrade "$name"; }
         remove() { apt-get remove -y "$name"; }
         ;;
+    rpm)
+        source_file=/etc/yum.repos.d/$name.repo
+        # Fedora 45 installs no package whose key rpm doesn't hold, a downloaded one too.
+        install_download() { rpm --import "$site/workit-archive-key.asc" && dnf install -y "$site/$name.rpm"; }
+        update() { dnf upgrade -y --refresh "$name"; }
+        remove() { dnf remove -y "$name"; }
+        ;;
     *) fail "no package of format $format" ;;
 esac
 
@@ -78,6 +85,7 @@ release 1.0.0 2 workit
 update
 case "$format" in
     deb) [ "$(dpkg-query -W -f '${Version}' $name)" = 1.0.0-2 ] || fail "1.0.0-2 didn't arrive" ;;
+    rpm) [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' $name)" = 1.0.0-2 ] || fail "1.0.0-2 didn't arrive" ;;
 esac
 release 1.1.0 3 workit
 update
@@ -98,7 +106,9 @@ for path in "$app" /usr/bin/$name /usr/share/applications/$name.desktop \
     /usr/share/icons/hicolor/512x512/apps/$name.png "$source_file"; do
     gone "$path"
 done
-[ -z "$(find /etc /usr/share -iname '*workit*' -print)" ] || fail "left behind: $(find /etc /usr/share -iname '*workit*')"
+# rpm keeps a source the student changed as .rpmsave, which dnf doesn't read.
+left=$(find /etc /usr/share -iname '*workit*' ! -name '*.rpmsave')
+[ -z "$left" ] || fail "left behind: $left"
 ! claims || fail "the desktop still lists the workit-auto-apply:// link"
 [ "$(cat "$data")" = '{}' ] || fail "the student's data changed"
 
