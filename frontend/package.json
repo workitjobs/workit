@@ -2,7 +2,7 @@
   "name": "workit",
   "version": "0.1.0",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "engines": {
     "node": ">=20.9.0",
     "npm": ">=10.0.0"
