@@ -4,6 +4,8 @@ name: Apply nightly
 # `apply` jobs in ci.yml skip on PRs, for time (KAN-780). Today that is the
 # submit guard's matrices on every hostile page and path, beside the one pair per
 # page that PRs run, and the control of every page but the three PRs run.
+#
+# And Apply's Workers on Linux (KAN-860), which no PR job starts: they run on Macs only.
 on:
   schedule:
     - cron: "53 7 * * *"
@@ -42,3 +44,48 @@ jobs:
       - name: Nightly tests
         timeout-minutes: 90
         run: uv run pytest -q -rs -n auto --dist loadgroup --durations=15 -m nightly tests/
+
+  # Real Workers on Linux (KAN-860): Chrome for Testing in windows on a virtual X11 screen. It proves how a Worker starts,
+  # talks to its host, types, stops and keeps its guards there; Wayland, Google Chrome and each distro's desktop are the
+  # test matrix's (docs/linux_desktop.md).
+  apply-linux:
+    needs: engine
+    if: needs.engine.outputs.set == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apply-agent
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 0
+          token: ${{ secrets.FILL_ENGINE_TOKEN }}
+      - uses: ./.github/actions/apply-setup
+      - uses: ./.github/actions/apply-browsers
+      # One process, as ci.yml's plain-Worker step: in parallel, trusted typing missed its field.
+      - name: Workers
+        timeout-minutes: 20
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" uv run pytest -q -rs --durations=15 -m "not nightly" \
+            tests/test_worker_browsers.py \
+            tests/test_plain_workers.py \
+            tests/test_plain_records.py \
+            tests/test_plain_focus.py \
+            tests/test_plain_guards.py \
+            tests/test_plain_routing.py \
+            tests/test_plain_typing.py \
+            tests/test_plain_page.py \
+            tests/test_plain_reload.py \
+            tests/test_plain_tile.py \
+            tests/test_upload_origin.py \
+            tests/test_reopen.py \
+            tests/test_back_to_app.py
+      # As a PR runs them on a Mac: every page and every path once. Runs after a red step above too.
+      - name: Submit guard hostile pages
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        run: >-
+          xvfb-run -a -s "-screen 0 1920x1080x24"
+          uv run pytest -q -rs -n auto --dist loadgroup --durations=15 -m "not nightly" tests/test_submit_guard_hostile.py
