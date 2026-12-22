@@ -41,6 +41,7 @@ from apply import (
     linux_window,
     native_host,
     notify,
+    os_words,
     title_bar,
 )
 from apply.browsers import WorkerBrowsers
@@ -426,6 +427,12 @@ def test_on_the_mac_a_double_click_on_the_bar_does_what_system_settings_says(mon
     title_bar._double_click(SimpleNamespace(styleMask=lambda: 0, performZoom_=lambda _: did.append("zoom"),
                                             performMiniaturize_=lambda _: did.append("minimize")))
     assert did == does
+
+
+def test_a_message_names_the_mac_and_keychain_everywhere_but_on_linux():
+    """Fault: a Linux student reads "Unlock Keychain", a program their computer doesn't have."""
+    assert [(os_words.computer(system), os_words.keychain(system)) for system in ("darwin", "win32", "linux")] == [
+        ("this Mac", "Keychain"), ("this Mac", "Keychain"), ("this computer", "your keyring")]
 
 
 def test_only_linux_opens_a_keyring_first_and_only_the_secret_service(monkeypatch):

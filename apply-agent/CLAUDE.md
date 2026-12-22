@@ -126,7 +126,11 @@ has neither.
   ours downloads or replaces a file: `Bridge.start` refuses below WorkIt's
   minimum version, or once the `VERSION` file beside the program isn't the
   one the app opened with (its text, inode or time: two package releases
-  can carry one version), and never because WorkIt didn't answer. A new Chrome path or OS
+  can carry one version), and never because WorkIt didn't answer. What a
+  message calls the computer and its keychain ("this Mac" and "Keychain", on
+  Linux "this computer" and "your keyring") comes from `os_words.py`, and in
+  the window's page from `window/src/os.ts`, the one place the page asks which
+  OS it is on (KAN-860). A new Chrome path or OS
   call goes into one of these places, with a case for each OS in
   `tests/test_each_os.py` (in CI); never a `/Applications/` path, `open`,
   `osascript`, `ps`, `fcntl`, `os.kill(pid, 0)` or a Unix socket anywhere else.

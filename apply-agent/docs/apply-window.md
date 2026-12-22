@@ -165,6 +165,9 @@ docstring first.
   - The page's `overscroll-behavior-y` is `auto` on `html`
     (`window/src/main.tsx`): with base.css's `none`, WebKitGTK never
     scrolls the page with the mouse wheel.
+  - The page says "this computer" and "your keyring" where the Mac's says
+    "this Mac" and "your Keychain" (`window/src/os.ts`, KAN-860). The Privacy
+    Notice and the EULA still name the Mac: legal text, which the team words.
   - `keep_wakeup` sets the signals' wakeup descriptor again once GTK's loop
     runs. PyGObject's loop takes it as it starts, and `kill` and Ctrl-C then
     did nothing. Test: `tests/test_each_os.py`.

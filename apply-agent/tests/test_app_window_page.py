@@ -356,10 +356,13 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
     assert errors == []
 
 
-def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
+@pytest.mark.parametrize("platform, computer, keyring", [
+    ("MacIntel", "Mac", "Keychain"), ("Linux x86_64", "computer", "keyring")])
+def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path, platform, computer, keyring):
     """Fault: Settings loads a page of its own over the window, with its own Back; a control there shows a value other
     than the one kept, or saves another; Write optional cover letters keeps a change WorkIt refused, or takes a second
-    change while one saves (two saves at once can reach WorkIt in either order); or one press of Remove removes."""
+    change while one saves (two saves at once can reach WorkIt in either order); one press of Remove removes; or Linux
+    reads the Mac's words, or the Mac Linux's (KAN-860)."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -393,6 +396,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", call)
+        page.evaluate("(name) => Object.defineProperty(navigator, 'platform', {get: () => name})", platform)
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         settings(page)
@@ -401,7 +405,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         assert page.is_visible("nav >> text=Tracker") and not page.get_by_role("button", name="Back").count()
         page.wait_for_selector("#workers", timeout=5000)
         assert page.input_value("#workers") == "3"
-        assert page.locator("#workers option").all_inner_texts() == ["Automatic (2 for this Mac)", "1", "2", "3", "4"]
+        assert page.locator("#workers option").all_inner_texts() == [f"Automatic (2 for this {computer})", "1", "2", "3", "4"]
         page.select_option("#workers", "4")
         assert page.input_value("#workers") == "4"
         # A level that couldn't be kept goes back to the one that is, and says so.
@@ -451,7 +455,8 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.get_by_role("button", name="View Third-Party Notices").click()
         # One press of Remove only asks, saying what goes; Cancel removes nothing.
         page.get_by_role("button", name="Remove", exact=True).click()
-        assert "Keychain" in page.get_by_role("alertdialog").inner_text()
+        asks = page.get_by_role("alertdialog").inner_text()
+        assert f"from this {computer}?" in asks and f"their key in your {keyring}" in asks
         page.get_by_role("button", name="Cancel").click()
         assert not page.get_by_role("alertdialog").count()
         page.get_by_role("button", name="Sign Out").click()
