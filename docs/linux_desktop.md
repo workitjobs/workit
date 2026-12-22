@@ -342,6 +342,8 @@ Each one: what breaks, the fix, the test, the ticket.
 - **What the student's system gives:** GTK 3, WebKitGTK 4.1 and their
   typelibs, `libgirepository-1.0` and `glib-networking`. Each package
   depends on them, and on `notify-send` and `xdg-open` (L9, L10).
+  Where one is missing, the built app names only what it needs to run
+  (`linux_setup.RUNS`), never a compiler.
 - **From the tarball alone**, `add-to-menu.sh` puts the `.desktop` file and
   the icon in the student's own `~/.local/share`. Without it no app claims
   the sign-in link (L3).

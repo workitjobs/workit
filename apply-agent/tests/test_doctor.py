@@ -192,6 +192,13 @@ def test_what_linux_lacks_fails_with_that_distros_command(tmp_path, monkeypatch,
     assert "WebKit2" in libraries.detail and window in libraries.fix and keyring in service.fix
 
 
+def test_the_built_app_asks_a_student_for_no_compiler(monkeypatch):
+    """Fault: the tarball on a system with no WebKitGTK told a student to install a compiler and headers."""
+    monkeypatch.setattr(linux_setup.build, "STUDENT", True)
+    fix = linux_setup.window_fix(UBUNTU)
+    assert "gir1.2-webkit2-4.1" in fix and "build-essential" not in fix and "-dev" not in fix
+
+
 def test_a_locked_keyring_only_warns(tmp_path, monkeypatch):
     """Fault: Sway, whose keyring waits for its first prompt, failing a check that nothing needs to fix."""
     m = on_linux(tmp_path, monkeypatch, secret_service=raising(linux_setup.NeedsUnlock("its keyring is locked")))

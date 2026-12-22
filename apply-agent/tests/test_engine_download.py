@@ -208,6 +208,9 @@ def test_a_checkout_with_no_engine_of_its_own_runs_workits(from_workit, monkeypa
     monkeypatch.setattr(fill_engine, "CHOSEN", False)
     assert fill_engine.source() and from_workit == [1]
     assert "No Fill engine in this checkout" in capsys.readouterr().err
+    fill_engine._download.clear()
+    monkeypatch.setattr(build, "STUDENT", True)  # the built app has no checkout to speak of
+    assert fill_engine.source() and capsys.readouterr().err == ""
 
 
 def test_an_engine_folder_apply_fill_engine_names_never_falls_back_to_workits(from_workit, monkeypatch):
