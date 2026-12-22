@@ -146,8 +146,7 @@ keyring and with KDE's wallet on all five rows, and the no-keyring page on Sway.
 ### L3. The `workit-auto-apply://` link (KAN-1093)
 
 **Built (the `.desktop` file by KAN-1097), and checked as packaged on
-Ubuntu, Fedora and Arch.** On NixOS the link failed as packaged; its fix is
-not yet checked as committed (L15).
+all five rows.** On NixOS the link failed as first packaged (L15).
 
 - **Broke:** `sign_in_link.ready()` returned True in any built app, but
   `listen` took only the Mac's Apple event. A Linux build would wait for
@@ -351,8 +350,8 @@ not yet checked as committed (L15).
   files, which the package manager removes, and an empty
   `/tmp/apply-<uid>` when the folder's path is too long for a socket.
   Remove All My Data passed on Ubuntu 24.04, Fedora and Arch as packaged
-  (section 4). Two things are not yet checked: the same with a held form, and
-  with a second app open.
+  (section 4), and with a second app open. The same with a held form is not
+  yet checked.
 - **Tiles:** `plain/window_capture.mode` is "extension" off the Mac, as on
   Windows: nothing to do.
 
@@ -499,9 +498,8 @@ not yet checked as committed (L15).
   `XDG_DATA_DIRS`.** wrapGAppsHook3 puts it first, it has no
   `mimeinfo.cache`, and GLib then found no app for the sign-in link.
 - **Checked:** `nix flake check` on a stand-in program. On a NixOS Sway
-  guest (2026-12-22), with that wrapper change made by hand: `nix run`, a
-  sign-in by the link, the setup, an update and a garbage collection. **Not
-  yet checked:** the change as committed, and a held form.
+  guest (2026-12-22), as committed: a sign-in by the link, the setup, an
+  update and a garbage collection. **Not yet checked:** a held form.
 
 ### L16. Updates (KAN-1102)
 
@@ -522,9 +520,9 @@ not yet checked as committed (L15).
 - **The command is a package's only at `/opt/workit-auto-apply` or in
   `/nix/store`.** Any other folder is the tarball's, which gets words
   with no command: apt can't update it.
-- **Test:** `tests/test_version_check.py`. Not yet checked in a guest: these
-  messages. The guests' tarballs came before this code, and the messages need
-  the API's two Linux version settings.
+- **Test:** `tests/test_version_check.py`. In guests, the restart message
+  passed (section 4). The other two messages need the API's two Linux version
+  settings, so nobody has seen them there.
 
 ## 3. Open questions
 
@@ -535,30 +533,38 @@ not yet checked as committed (L15).
 
 ### The packaged app on each distro, 2026-12-22
 
-Clean desktop VMs with Google Chrome 159. The app is the CI build of
-`2cb4688bc`, versions 0.1.0 and 0.1.1, and each package comes from the commit
-in the table. Scripts gave all the input, through a virtual keyboard and
+Clean desktop VMs with Google Chrome 159. The app is CI's build, versions
+0.1.0 and 0.1.1, of the commit in the table's last column. Scripts gave all the input, through a virtual keyboard and
 tablet: no person did a check by hand. **No run was started and nothing was
 submitted.**
 
-| Row | Package | Result |
-|---|---|---|
-| Ubuntu 24.04.5, GNOME, Wayland | `.deb`, `414d50e60` | Pass |
-| Ubuntu 24.04.5, GNOME, Xorg | none | **The packaged app was not run.** From a checkout only: below |
-| Fedora 45, KDE Plasma 6.8, Wayland | `.rpm`, `2408b2042` | Pass |
-| Arch Linux, Hyprland 0.57.2 | AUR, `76cfa1254` | Pass |
-| NixOS 26.11, Sway 1.12 | flake, `80a33db82` | **Fail:** no sign-in. Pass once the wrapper was changed by hand (L15) |
-| Smoke test: Ubuntu 22.04.5, GNOME, X11 | `.deb`, `414d50e60` | Pass |
+| Row | Package | Result | App built from |
+|---|---|---|---|
+| Ubuntu 24.04.5, GNOME, Wayland | `.deb` | Pass | `2cb4688bc`; a shorter pass on `693b010e9` |
+| Ubuntu 24.04.5, GNOME, Xorg | `.deb` | Pass | `ff16ae978` |
+| Fedora 45, KDE Plasma 6.8, Wayland | `.rpm` | Pass | `693b010e9` |
+| Arch Linux, Hyprland 0.57.2 | AUR | Pass | `693b010e9` |
+| NixOS 26.11, Sway 1.12 | flake | Pass | `ff16ae978`, with the flake at `bb3a3e2b4` |
+| Smoke test: Ubuntu 22.04.5, GNOME, X11 | `.deb` | Pass | `2cb4688bc` |
 
 - **A pass means:** the install, the sign-in by the link, the extension's
   setup, five starts of five on the Jobs page, the bell and the account menu,
   the mouse wheel, a second start, `secrets.bin` for its owner only, and an
   update from 0.1.0 to 0.1.1 with the app open, still signed in after.
-- **Remove All My Data** passed on Ubuntu 24.04 (with the keyring locked),
-  Fedora and Arch. It was not run with these packages on Ubuntu 22.04 or
-  NixOS. NixOS did not repeat the five starts either.
+- **Remove All My Data** passed on the five rows, with the keyring locked on
+  Ubuntu, and with a second app open on Xorg. It was not run with these
+  packages on Ubuntu 22.04.
 - **Removing the package** passed on Ubuntu 24.04 with these packages, and on
   Ubuntu 22.04 and Fedora with earlier ones.
+- **After an update with the app open**, the window says to open the app
+  again (L16), within 10 minutes: on Ubuntu 24.04, Fedora and Arch.
+- **The words** say "this computer" and "your keyring" on the same three.
+- **One fault, fixed since, its fix not yet checked in a guest:** Application
+  Info showed an error till the first Start, on any OS. It read the Question
+  types, which only a Start fetches (`answers_tab._offers`).
+- **One small fault, open:** after the student cancels the keyring's prompt
+  at a save in Job-Site Accounts, a second Save doesn't ask again. They
+  unlock the keyring, or open the app again.
 - **On Fedora** Discover installs an update at the next restart; `dnf`
   installs it at once.
 - **Ubuntu 24.04 on Xorg, from a checkout:** at `0cc68f224` the window, the
@@ -569,11 +575,9 @@ submitted.**
 
 - A held form, or any run on a real posting, on any row. It needs a posting
   that the ticket's owner approves.
-- The messages and the restart check of a staged update (L16).
+- The messages for a newer version and for one below the minimum (L16): they
+  need the API's two Linux version settings.
 - Real hardware: a GPU, a touchpad, screen-off and suspend.
-- The packaged app on Ubuntu 24.04's Xorg.
-- NixOS's sign-in with the fix as committed (`bb3a3e2b4`), and Remove All My
-  Data with a second app open.
 - A published repository, and WorkIt's own signing key: the guests used local
   repositories and throwaway keys.
 
