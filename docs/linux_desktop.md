@@ -192,35 +192,93 @@ a guest.**
 
 ### L8. Keep awake (KAN-1096)
 
-- **Breaks:** `awake.command` returns None off the Mac: a Linux run can
-  sleep mid-form.
-- **Fix:** `systemd-inhibit --what=idle:sleep tail --pid=<Apply's PID> -f
-  /dev/null`, which ends with Apply, as `caffeinate -w` does. GNOME and
-  KDE honor it. On Hyprland and Sway, `hypridle` and `swayidle` decide:
-  say what to set.
+- **Built; on Ubuntu 24.04 the first version failed.** GNOME 46 locked the
+  screen 57 s after the last input while logind's idle lock was held. So a
+  run also calls `org.freedesktop.ScreenSaver.Inhibit` on the session bus
+  (`linux_desktop.hold_screen`), which GNOME keeps to and KDE Plasma offers
+  too. It ends with the run, and with Apply's connection after a crash. As
+  built it holds the lock off for a 150 s run on Ubuntu 24.04 (GNOME, on
+  Wayland and on Xorg), Fedora 45 (KDE Plasma) and Arch (Hyprland), and
+  the screen locks again after the run and after `kill -9`. Screen-off and
+  suspend are not proven: the guests turned off neither.
+- **Sleep and hypridle:** `awake.command` runs
+  `systemd-inhibit --what=idle:sleep --mode=block` around
+  `tail --pid=<Apply's PID> -f /dev/null`. The locks go when the run ends,
+  and `tail` ends them within about a second when Apply crashes or is
+  killed. With no `systemd-inhibit`, or with locks that logind refuses, the
+  run goes on and says so on stderr.
+- **What the student sets.** The locks are logind's. The desktop's idle
+  daemon decides whether to read them:
+  - GNOME and KDE Plasma: nothing to set.
+  - Hyprland: nothing, unless `~/.config/hypr/hypridle.conf` sets
+    `ignore_systemd_inhibit = true` (its default is `false`) or
+    `ignore_inhibit` on a listener. Remove that line.
+  - Sway: `swayidle` counts the compositor's idle time, which Sway's own
+    inhibitors stop and logind's locks don't. So the screen can still lock.
+    Add this to Sway's config, which holds while the app's window is open:
+    `for_window [app_id="workit-auto-apply"] inhibit_idle open`. It needs
+    the window's app id from KAN-1092.
 - **Test:** the screen doesn't lock during a long run, in each
-  configuration.
+  configuration, and does lock again after it.
 
 ### L9. Focus and notices (KAN-1096)
 
-- **Breaks:** off the Mac, `focus.keeper` is a `NoKeeper`,
-  `bring_forward` and `dashboard.raise_window` return False, and
-  `notify` posts nothing. Wayland lets no app take focus anyway, and
-  ignores Chrome's `--window-position`.
-- **Fix:** tell the student by a desktop notice (`notify-send` or
-  `Gio.Notification`) when a Worker needs them. Rely on no window's
-  position.
-- **Test:** a held form shows a notice in each configuration.
+- **Built, not yet checked in a guest.** `app_window.notify` shows a
+  desktop notice for each form that newly waits, while the window is
+  behind (`linux_desktop.notice`). It runs `notify-send`, so the packages
+  need libnotify's program (`libnotify-bin` on Ubuntu, `libnotify`
+  elsewhere). `Gio.Notification` was the other choice: GNOME drops its
+  notices when the app's `.desktop` file isn't installed, as in a
+  Developer checkout. The Student build leaves out `apply.notify`, and
+  neither path uses it.
+- **Hyprland and Sway** start no notification daemon by themselves: the
+  student needs one, such as `mako`. With none, the run goes on and the
+  reason is on stderr. The window still lists what waits.
+- **Focus stays the student's.** `focus.keeper` is a `NoKeeper`, and
+  `bring_forward` and `dashboard.raise_window` return False. Open in
+  Chrome asks through the Worker extension's `windows.focus`, which the
+  desktop may show as a notice or a mark on the window. After a captcha or
+  a browser sign-in, the student goes back to the window themselves.
+- **Window position and size:** nothing depends on them. A Worker's
+  `--window-position` and `--window-size` only place it, and the code reads
+  the page's real size (`page.VIEWPORT`, `tile.js`). There is no Dock
+  badge on Linux.
+- **Test:** a held form shows a notice in each configuration, and a Worker
+  that a tiling window manager resized still takes a click from its tile.
 
 ### L10. Small checks (KAN-1096)
 
-- **Clipboard:** Apply has no clipboard code: the window's page writes
-  it (D35). So no `xclip` or `wl-clipboard`; check Copy password in
-  WebKitGTK.
-- **Show a folder:** `seed_setup.reveal` uses `xdg-open`, and Hyprland and
-  Sway may have no file manager: say so when it fails.
-- **Data folder:** `~/.local/share/WorkIt Auto Apply` (`home.py`, through
-  platformdirs). Check what "Remove all my data" deletes.
+- **Clipboard: two paths.** The window's page writes its own (D35: Copy
+  password, the Copy icons), with no program needed. The seed guide runs
+  before that and writes through `pyperclip` (`seed_setup.Desk.copy`),
+  which on Linux needs `wl-copy` (`wl-clipboard`) on Wayland, or `xclip` or
+  `xsel` on X11. With none, the copy fails with no word, while the step
+  still says "on your clipboard". The path is printed too, so the setup
+  can go on. Saying so there is still open, in `seed_setup.py` (KAN-1094).
+- **Show a folder: built.** `linux_desktop.open_folder` runs
+  `xdg-open`, and raises `NoFileManager`, whose words name the folder to
+  open by hand, when no file manager does. Without one, `xdg-open` gave the
+  folder to a terminal (kitty, on Hyprland) or to Chrome (on Sway), so
+  `has_file_manager` first asks that the default app for folders has the
+  category `FileManager`. It waits 5 s at most: with no
+  desktop environment `xdg-open` stays as long as the file manager.
+  The seed guide says those words and goes on; the window's Show in Finder
+  prints them.
+- **A link in the student's Chrome:** `captcha.to_everyday_chrome` starts
+  the Chrome finder's Chrome, never `xdg-open`, which opens the default
+  browser, where the extension may not be. Nothing to change.
+- **Data folder:** `~/.local/share/WorkIt Auto Apply`, or under
+  `$XDG_DATA_HOME` (`home.py`, through platformdirs). Remove All My Data
+  deletes the whole folder (the Worker profiles, with the native host
+  files inside each one; the seed; `secrets.bin`; open forms) and the
+  Secret Service item `WorkIt Auto Apply`. With a locked keyring the item
+  stays, opens nothing, and is named in the window till the student quits.
+  A request still on its way can make the folder again, with an empty
+  lock file: that goes as the app ends. The window keeps no
+  web data (pywebview's private mode). Two things stay: the package's own
+  files, which the package manager removes, and an empty
+  `/tmp/apply-<uid>` when the folder's path is too long for a socket.
+  **Not yet checked in a guest.**
 - **Tiles:** `plain/window_capture.mode` is "extension" off the Mac, as on
   Windows: nothing to do.
 

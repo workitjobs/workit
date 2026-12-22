@@ -108,7 +108,11 @@ has neither.
   (`keychain.system_ring`: on Linux only the Secret Service, never a backend
   that writes plain text),
   and keeping the computer awake during a run
-  (`awake.awake`: `caffeinate` on the Mac, `SetThreadExecutionState` on Windows). FocusKeeper (`focus.py`) is the
+  (`awake.awake`: `caffeinate` on the Mac, `SetThreadExecutionState` on Windows,
+  `systemd-inhibit` on Linux), and a notice that a form waits
+  (`app_window.notify`). Linux's own programs for a notice and a folder
+  (`notify-send`, `xdg-open`) run only in `linux_desktop.py` (KAN-1096), and
+  one that is missing never stops a run. FocusKeeper (`focus.py`) is the
   Mac's only: elsewhere `focus.KEEPER` is a `NoKeeper`. So is ejecting the
   installer's disk image (`updates.eject_installer`, `hdiutil`): elsewhere
   it does nothing. A new Chrome path or OS

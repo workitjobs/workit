@@ -163,6 +163,8 @@ def _own_policies() -> dict:
 
 # What Remove All My Data says of a submit that never reached WorkIt: the window stays open on it (apply.app_window).
 UNSENT = "These applications you submitted never reached your Applications Tracker"
+# And of a keychain item that stays: the window stays open on it too, till the student has read it and quits.
+KEPT = "Your computer's keychain still holds the item"
 
 
 def remove_all_data(forget: Callable[[], None], home: Path = HOME, secrets: SecretsFile | None = None,
@@ -181,12 +183,22 @@ def remove_all_data(forget: Callable[[], None], home: Path = HOME, secrets: Secr
         (secrets or SecretsFile(home / SECRETS.name)).remove()
         stay = ""
     except RuntimeError:  # a locked keychain, access denied: the file goes with the folder, so the key opens nothing
-        stay = f" Your computer's keychain still holds the item {KEY}, which opens nothing now: you may delete it."
+        stay = f" {KEPT} {KEY}, which opens nothing now: you may delete it."
     shutil.rmtree(home, ignore_errors=True)
     if unsent:
         return (f"Removed.{stay} {UNSENT}: {'; '.join(unsent)}. Mark each one applied on WorkIt, then quit the "
                 "app. Your WorkIt account stays.")
-    return f"Removed.{stay} The app closes now; your WorkIt account stays."
+    if stay:
+        return f"Removed.{stay} You can quit the app now. Your WorkIt account stays."
+    return "Removed. The app closes now; your WorkIt account stays."
+
+
+def remove_left(home: Path = HOME) -> None:
+    """As the app ends after Remove All My Data: the data folder again, if all it holds is empty lock files. A request
+    still on its way to WorkIt took its lock after the folder went, which made the folder again (Fedora, 2026-12-22).
+    Anything else in it is a newer start's, and stays."""
+    if all(path.is_dir() or (path.suffix == ".lock" and not path.stat().st_size) for path in home.rglob("*")):
+        shutil.rmtree(home, ignore_errors=True)
 
 
 def _send_waiting(queue: Path, client=None) -> list[str]:

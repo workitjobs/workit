@@ -940,6 +940,15 @@ def test_remove_all_my_data_only_in_the_student_build_and_never_during_a_run(boa
     assert not home.exists() and forgot == [True]
 
 
+def test_a_keychain_item_that_stays_is_named_till_the_student_quits(board):
+    """Fault (found on Ubuntu, 2026-12-22): the window closed 2 seconds after it named the item."""
+    window = Window()
+    said = f"Removed. {first_run.KEPT} WorkIt Auto Apply."
+    bridge = Bridge(board, WorkIt(workit.LIVE), remove=lambda forget: said)
+    bridge._window = window
+    assert bridge.remove_data() == {"said": said} and "WorkIt Auto Apply." in window.loaded[-1]
+
+
 def test_the_submits_workit_never_got_are_all_the_window_shows_once_the_data_is_gone(board):
     """Fault: the only record of them is a line in Settings, which a click on another tab takes away, or the window
     closes on it."""
@@ -1201,6 +1210,21 @@ def test_running_names_only_a_live_windows_pid(tmp_path):
     assert app_window.running(note) == os.getpid()
     note.write_text("2147483646")
     assert app_window.running(note) is None
+
+
+def test_a_closing_window_leaves_another_apps_note(tmp_path):
+    """Fault (found on Ubuntu, 2026-12-22): with "Your Data Is Removed" still open, a second app started; as the first
+    quit it deleted the second's app.pid, and then its whole data folder, which held nothing else."""
+    import os
+
+    note = tmp_path / "app.pid"
+    note.write_text(str(os.getppid()))
+    app_window.forget_pid(note)
+    assert note.exists()
+    note.write_text(str(os.getpid()))
+    app_window.forget_pid(note)
+    app_window.forget_pid(note)
+    assert not note.exists()
 
 
 def test_the_dock_badge_never_breaks_a_run_off_a_mac_or_without_pyobjc(monkeypatch):

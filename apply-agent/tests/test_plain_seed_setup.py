@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import fake_chrome
 import pytest
 
-from apply import browsers
+from apply import browsers, linux_desktop
 from apply.browsers import ProfileInUse
 from apply.plain import extension, launcher, seed_setup
 from apply.plain.bridge import Refused
@@ -177,6 +177,19 @@ class Run:
 
 def happy(run):
     return [run.prefs(developer=True), run.prefs(**run.done())]
+
+
+def test_the_setup_goes_on_with_no_file_manager_and_names_the_folder(tmp_path):
+    """Fault: Hyprland or Sway with no file manager ends the setup, or leaves the user with no folder to open."""
+    run = Run(tmp_path)
+    run.clicks = happy(run)
+
+    def none_opens(path):
+        raise linux_desktop.NoFileManager(f"Open it yourself: {path.parent}")
+
+    run.desk.reveal = none_opens
+    assert run.wizard.run() is True
+    assert f"Open it yourself: {run.workers.copy.resolve().parent}" in run.text
 
 
 def test_a_fresh_profile_reaches_a_working_worker_with_only_the_users_clicks(tmp_path):

@@ -29,6 +29,7 @@ from pathlib import Path
 
 import pyperclip
 
+from apply import linux_desktop
 from apply.adapters import SetupError
 from apply.browsers import ProfileInUse, chrome_pid
 from apply.chrome_finder import NO_CHROME
@@ -145,13 +146,14 @@ def _press_return() -> bool:
 def reveal(path: Path, system: str = sys.platform) -> None:
     """Show `path` in the OS's file manager, selected where the OS can: no library does this on every OS.
     macOS: Finder (`open -R`). Windows: File Explorer (`explorer /select,`). Linux: its parent folder in the
-    desktop's file manager (`xdg-open`)."""
+    desktop's file manager, or NoFileManager, which names the folder (linux_desktop.open_folder)."""
     if system == "darwin":
         command: list[str] | str = ["open", "-R", str(path)]
     elif system == "win32":  # one string: Explorer reads /select, only outside the quotes, and Python quotes
         command = f'explorer /select,"{path}"'  # a whole argument that holds a space (C:\Users\Jane Doe\...)
     else:
-        command = ["xdg-open", str(path.parent)]
+        linux_desktop.open_folder(path.parent)
+        return
     subprocess.run(command, check=system == "darwin")  # explorer's exit code is 1 even when it opens
 
 
@@ -298,7 +300,10 @@ class Wizard:
             self.desk.copy(EXTENSIONS_PAGE)
         if problem.kind in ("no_extension", "wrong_folder"):
             self.desk.copy(str(self.folder.resolve()))
-            self.desk.reveal(self.folder.resolve())
+            try:
+                self.desk.reveal(self.folder.resolve())
+            except linux_desktop.NoFileManager as error:  # the user opens it by hand: the setup goes on
+                self.out(str(error))
 
     def _quit(self, wait: bool = True) -> None:
         """Ask the seed's Chrome to quit, so that it saves. Never a kill: that loses unsaved changes."""

@@ -28,8 +28,9 @@ docstring first.
   `awake.awake()`. On the Mac it starts `caffeinate -dims -w <Apply's PID>`
   and stops it when the run ends; `-w` ends it with Apply too, even on a
   crash or SIGKILL. On Windows it calls `SetThreadExecutionState`, which
-  Windows clears when the calling thread ends (KAN-929). Linux does nothing
-  yet. `awake.py` is the one place for that OS call (`tests/test_each_os.py`).
+  Windows clears when the calling thread ends (KAN-929). On Linux it runs
+  `systemd-inhibit` around a `tail --pid` that ends with Apply (KAN-1096;
+  what Sway and Hyprland need: `../../docs/linux_desktop.md`, L8). `awake.py` is the one place for that OS call (`tests/test_each_os.py`).
 - Links sent in (`uv run apply app <link>...`): an agent or a script hands
   the window links with no port and no clicks. `send_links` writes them as
   one file in `APPLY_HOME/app-inbox/`; the window takes them every 2 s
@@ -1188,7 +1189,9 @@ for a student, not from `dashboard_page.py`.
 - **Notifications and the Dock badge.** While the window is behind, a
   macOS notification titled "WorkIt Auto Apply" names each form newly
   waiting and what it asks ("Amazon: sign in needed", "Stripe: ready to
-  submit"), at most one a minute (`Dashboard._tell`). The Dock icon's badge
+  submit"), at most one a minute (`Dashboard._tell`). On Linux it is a
+  desktop notice through `notify-send` (`linux_desktop.notice`, KAN-1096),
+  a Developer checkout's too. The Dock icon's badge
   (`app_window.badge`, through pyobjc on a Mac) is the number of to-dos
   (`dashboard.todo_count`), and clears when the run ends.
 - **A checkout's name and icon.** `apply app` from a Developer checkout

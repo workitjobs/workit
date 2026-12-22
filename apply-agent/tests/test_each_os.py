@@ -25,6 +25,7 @@ import pytest
 from keyring.backends import null
 
 from apply import (
+    app_window,
     awake,
     browsers,
     captcha,
@@ -36,6 +37,7 @@ from apply import (
     focus,
     home,
     keychain,
+    linux_desktop,
     linux_window,
     native_host,
     notify,
@@ -423,11 +425,118 @@ def test_only_linux_opens_a_keyring_first_and_only_the_secret_service(monkeypatc
     assert keychain.open_keyring("linux") == keychain.NO_SERVICE
 
 
-def test_linux_is_not_kept_awake():
+def test_each_os_has_its_own_keep_awake_command():
     assert awake.command("darwin", 4242) == ["/usr/bin/caffeinate", "-dims", "-w", "4242"]
-    assert awake.command("win32") is None and awake.command("linux") is None
-    with awake.awake("linux", popen=lambda *a, **k: pytest.fail("an OS call"), state=lambda flags: pytest.fail()):
-        pass
+    assert awake.command("win32") is None
+    linux = awake.command("linux", 4242)
+    assert linux[:2] == ["systemd-inhibit", "--what=idle:sleep"]
+    assert linux[-4:] == ["tail", "--pid=4242", "-f", "/dev/null"]  # it ends with Apply, a crash too
+
+
+@pytest.mark.parametrize("error, said", [(FileNotFoundError("systemd-inhibit"), "Couldn't keep the computer awake"),
+                                         (None, "systemd-inhibit stopped")])
+def test_on_linux_a_run_goes_on_with_no_systemd_inhibit_and_says_so(capsys, error, said):
+    """Fault: a distro with no systemd-inhibit, or a logind that refuses the locks, stops the run or goes unsaid."""
+    def start(arguments, **kwargs):
+        if error:
+            raise error
+        return SimpleNamespace(poll=lambda: 1, terminate=lambda: None, wait=lambda timeout: 1)
+
+    ran = []
+    with awake.awake("linux", popen=start, screen=lambda: lambda: ran.append("released")):
+        ran.append(True)
+    assert ran == [True, "released"] and said in capsys.readouterr().err
+
+
+def test_a_linux_run_asks_the_desktop_not_to_lock_the_screen():
+    """Fault: GNOME locked the screen in the middle of a run, since it doesn't read logind's idle lock (the lab, Ubuntu
+    24.04); or a desktop with no such service stops the run."""
+    from jeepney import new_error, new_method_return
+
+    class Desktop:
+        def __init__(self, answers):
+            self.answers, self.asked, self.closed = answers, [], False
+
+        def send_and_get_reply(self, message, timeout):
+            self.asked.append(message.body)
+            message.header.serial = 1
+            return new_method_return(message, "u", (7,)) if self.answers else new_error(message, "org.x.ServiceUnknown")
+
+        def close(self):
+            self.closed = True
+
+    gnome, sway = Desktop(True), Desktop(False)
+    release = linux_desktop.hold_screen(lambda: gnome)
+    assert gnome.asked == [("WorkIt", "Filling application forms")] and not gnome.closed  # held while connected
+    release()
+    assert gnome.closed
+    linux_desktop.hold_screen(lambda: sway)()
+    assert sway.closed
+
+    def no_bus():
+        raise KeyError("DBUS_SESSION_BUS_ADDRESS")
+
+    linux_desktop.hold_screen(no_bus)()
+
+
+def test_a_waiting_form_is_a_desktop_notice_on_linux(monkeypatch):
+    """Fault: no notice off the Mac (L9), where Wayland lets no window come forward; or an employer's name read as
+    markup or as an option."""
+    ran = []
+    monkeypatch.setattr(linux_desktop, "notice", lambda *said: ran.append(said))
+    app_window.notify("WorkIt", "AT&T: sign in needed", "win32")
+    assert ran == []
+    app_window.notify("WorkIt", "AT&T: sign in needed", "linux")
+    assert ran == [("WorkIt", "AT&T: sign in needed")]
+    monkeypatch.undo()
+    assert linux_desktop.notice("WorkIt", "--wait AT&T: captcha to do", run=lambda argv, **kwargs: ran.append(argv))
+    assert ran[-1][0] == "notify-send" and ran[-1][-3:] == ["--", "WorkIt", "--wait AT&amp;T: captcha to do"]
+
+
+@pytest.mark.parametrize("error, said", [
+    (FileNotFoundError(), "libnotify"),
+    (subprocess.CalledProcessError(1, "notify-send"), "mako"),
+    (subprocess.TimeoutExpired("notify-send", 5), "mako"),
+])
+def test_a_linux_desktop_with_no_notices_says_what_to_install(capsys, error, said):
+    """Fault: a desktop with no notify-send or no notification daemon raises into the run, or goes unsaid."""
+    def fails(argv, **kwargs):
+        raise error
+
+    assert linux_desktop.notice("WorkIt", "Acme: ready to submit", run=fails) is False
+    assert said in capsys.readouterr().err
+
+
+def test_a_linux_desktop_with_no_file_manager_names_the_folder_to_open(tmp_path):
+    """Fault: xdg-open's failure on Hyprland or Sway went unsaid, or a file manager it runs itself held the caller."""
+    def opens(code):
+        def wait(timeout):
+            if code is None:
+                raise subprocess.TimeoutExpired("xdg-open", timeout)
+            return code
+        return lambda argv, **kwargs: SimpleNamespace(wait=wait)
+
+    def missing(argv, **kwargs):
+        raise FileNotFoundError("xdg-open")
+
+    linux_desktop.open_folder(tmp_path, popen=opens(0), managed=lambda: True)
+    linux_desktop.open_folder(tmp_path, popen=opens(None), managed=lambda: True)
+    for popen in (opens(3), missing):
+        with pytest.raises(linux_desktop.NoFileManager, match="Open it yourself") as said:
+            linux_desktop.open_folder(tmp_path, popen=popen, managed=lambda: True)
+        assert str(tmp_path) in str(said.value)
+
+
+@pytest.mark.parametrize("categories, manager", [
+    ("GNOME;GTK;Utility;Core;FileManager;", True), ("Qt;KDE;System;FileTools;FileManager;", True),
+    ("System;TerminalEmulator;", False), ("Network;WebBrowser;", False), (None, False)])
+def test_a_folder_opens_only_in_a_file_manager(tmp_path, categories, manager):
+    """Fault: with no file manager, xdg-open gave the folder to kitty, whose terminal covered the setup and Chrome."""
+    app = SimpleNamespace(get_categories=lambda: categories)
+    assert linux_desktop.has_file_manager(lambda kind: app) is manager
+    assert linux_desktop.has_file_manager(lambda kind: None) is False
+    with pytest.raises(linux_desktop.NoFileManager, match="Open it yourself"):
+        linux_desktop.open_folder(tmp_path, popen=lambda *a, **k: pytest.fail("nothing opens it"), managed=lambda: False)
 
 
 def test_windows_is_kept_awake_for_the_block_only():
@@ -632,13 +741,19 @@ def test_with_no_chrome_the_everyday_chrome_says_how_to_get_it(monkeypatch):
 @pytest.mark.parametrize("system, command", [
     ("darwin", ["open", "-R", str(Path("/a/worker-extension"))]),
     ("win32", f'explorer /select,"{Path("/a/worker-extension")}"'),  # one string: a path with a space stays one
-    ("linux", ["xdg-open", str(Path("/a"))]),
 ])
 def test_the_seed_guide_shows_the_folder_each_oss_way(monkeypatch, system, command):
     ran = []
     monkeypatch.setattr(subprocess, "run", lambda argv, **kwargs: ran.append(argv))
     seed_setup.Desk(Path("/seed")).reveal(Path("/a/worker-extension"), system)
     assert ran == [command]
+
+
+def test_on_linux_the_seed_guide_opens_the_folders_parent(monkeypatch):
+    opened = []
+    monkeypatch.setattr(linux_desktop, "open_folder", opened.append)
+    seed_setup.Desk(Path("/seed")).reveal(Path("/a/worker-extension"), "linux")
+    assert opened == [Path("/a")]
 
 
 def test_on_windows_a_folder_with_a_space_in_its_path_is_shown_whole(monkeypatch):

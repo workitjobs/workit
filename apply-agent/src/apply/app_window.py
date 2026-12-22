@@ -69,6 +69,7 @@ from apply import (
     build,
     company_site,
     first_run,
+    linux_desktop,
     linux_window,
     locks,
     queued_names,
@@ -1145,7 +1146,9 @@ class Bridge:
         said = self._remove(forget)
         if not said.startswith("Removed") or self._window is None:
             return {"said": said}
-        if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
+        atexit.register(first_run.remove_left)
+        # A submit that never reached WorkIt, or a keychain item that stays: named till the student has read it and quits.
+        if first_run.UNSENT in said or first_run.KEPT in said:
             self._load(REMOVED.replace("{said}", html.escape(said)))
         else:
             threading.Timer(2.0, self._window.destroy).start()
@@ -1265,10 +1268,14 @@ def _job(job: dict) -> dict:
         | {key: job.get(key) or ("" if key in ("company", "title") else None) for key in QUEUED_JOB}
 
 
-def notify(title: str, message: str) -> None:
-    """macOS's own notice (Dashboard's `notify`). Only an app bundle may post one, so a Developer checkout's Python
-    posts none; W8's bundle does."""
-    if sys.platform != "darwin":
+def notify(title: str, message: str, system: str = sys.platform) -> None:
+    """The computer's own notice (Dashboard's `notify`). macOS: only an app bundle may post one, so a Developer
+    checkout's Python posts none; W8's bundle does. Linux: linux_desktop.notice, which is how the student learns that a
+    form waits on them, since Wayland lets no window come forward by itself (KAN-1096). Windows: none yet."""
+    if system == "win32":
+        return
+    if system != "darwin":
+        linux_desktop.notice(title, message)
         return
     import Foundation
 
@@ -1319,7 +1326,8 @@ def look_like_the_app(icon: Path = ICON) -> bool:
 
 def bring_forward() -> bool:
     """The app's window in front of every other app's, for Dashboard's `back` after a captcha done in a Worker's own
-    window (KAN-855). On a Mac only, for now."""
+    window (KAN-855). On a Mac only: Wayland lets no app take the focus, so on Linux a notice says a form waits
+    (notify)."""
     if sys.platform != "darwin":
         return False
     import AppKit  # pyobjc, which pywebview brings on a Mac
@@ -1389,6 +1397,13 @@ def only_one(lock: Path = OPEN_LOCK, asked: Path = COME_FORWARD, system: str = s
         else:
             asked.touch()
         yield first
+
+
+def forget_pid(note: Path = PID_NOTE) -> None:
+    """As the window closes: the note goes only if it is this process's. After Remove All My Data an app started before
+    this one quits has its own in the new data folder, which first_run.remove_left would then take for an empty one."""
+    if running(note) == os.getpid():
+        note.unlink(missing_ok=True)
 
 
 def _watch_inbox(bridge: Bridge) -> None:
@@ -1472,7 +1487,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     try:
         webview.start(gui=gui)  # no http_server: the page is a string, so pywebview opens no port either
     finally:
-        PID_NOTE.unlink(missing_ok=True)
+        forget_pid()
 
 
 def site_view_for(window, system: str = sys.platform):
