@@ -13,7 +13,7 @@ import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = {
   title: "Sign In",
-  description: "Sign in to find your next career move.",
+  description: "Sign in to see your job matches, resumes and applications.",
 };
 
 /** Ties the switcher's hidden input to the form it sits above. */
