@@ -2,7 +2,7 @@
 // - routes: the Apply window's existing routes, through plain fetch with the window's token. In WorkIt Auto Apply's
 //   window, app_window.SHIM carries each fetch to Dashboard.respond, with no port; a window
 //   dashboard.py serves gets the same calls over its own address.
-// - app methods: app_window.Bridge's js_api methods (queue, applied, matches and its filters, start, status, usage, account, settings_state and what
+// - app methods: app_window.Bridge's js_api methods (queue, applied, matches and its filters, start, status, update, usage, account, settings_state and what
 //   Settings changes, legal, open_workit, review_report, send_report, and the developer to-do tracker's todos, scan_todos, mark_todo), used only when the window has them.
 //   A Developer checkout's window has none, so the page shows the run as it is.
 // There is no pretend Apply: the page runs only in Apply's window, and is tested there (`uv run apply app`). A mock
@@ -106,6 +106,8 @@ export type SettingsState = {
 };
 // The Privacy Notice (HTML), the license's text, and whether this copy holds the third-party notices.
 export type Legal = { privacy: string; license: string; notices: boolean };
+// Linux's app, which the package manager updates (apply.version_check): what to do in words, and the command they name.
+export type Update = { kind?: "ready" | "required" | "restart"; words?: string; command?: string };
 export type Usage = { used: number; cap: number; resets_at: string }; // model tokens today, and when the count resets
 
 // The application to-do tracker (developer only, apply.todos): one thing the student's mail asks them to do for an
@@ -148,6 +150,7 @@ export type App = Partial<{
   // During a run the links join it instead (Find jobs beside a run): how many did, and how many wait for it to end.
   start(links: string[]): Promise<{ added?: number; later?: number }>;
   status(): Promise<{ running: boolean; said: string }>;
+  update(): Promise<Update>; // {} off Linux, and when there is nothing to do
   usage(): Promise<Usage>;
   account(): Promise<Who>;
   // The top bar's bell, as the website's: WorkIt's notifications as they come (rows by the shared notificationItems),
@@ -252,7 +255,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "update", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 // On GTK pywebview makes an empty `api` in one script and fills it in a second one, and the page can run between the
 // two (KAN-1092): an empty one is no answer yet, so the window waits for the event. Before, it stayed with no Jobs, no

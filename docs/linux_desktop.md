@@ -457,6 +457,28 @@ Each one: what breaks, the fix, the test, the ticket.
   sign-in by the link, the setup, an update and a garbage collection. **Not
   yet checked:** the change as committed, and a held form.
 
+### L16. Updates (KAN-1102)
+
+- **Breaks:** Sparkle is the Mac's. The package manager updates a Linux
+  app, also while it is open, and nothing told a student that their
+  version is old.
+- **Built (`version_check.py`):** the app reads WorkIt's newest and
+  minimum versions (`GET /apply-app/versions`, two settings). Below the
+  newest, the window says so with the distro's own command, from
+  `/etc/os-release`. Below the minimum, `Bridge.start` refuses with the
+  same message. Start asks for a restart when the `VERSION` file beside
+  the program is not the one the app opened with: another text, inode or
+  time, or no file. The text alone misses a rebuilt package of the same
+  version. In `/nix/store` only the message applies: a path's content
+  never changes, but `nix store optimise` can give a file a new inode. No code downloads or replaces a file.
+- **WorkIt out of reach, or an answer that can't be read, never stops
+  Start.** An answer is kept for one minute.
+- **The command is a package's only at `/opt/workit-auto-apply` or in
+  `/nix/store`.** Any other folder is the tarball's, which gets words
+  with no command: apt can't update it.
+- **Test:** `tests/test_version_check.py`. Not yet checked in a guest: a
+  staged update from one version to the next with the window open.
+
 ## 3. Open questions
 
 - Does WebKitGTK draw on Wayland with every GPU, or does a blank window

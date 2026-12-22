@@ -90,6 +90,7 @@ from apply.home import HOME
 from apply.keychain import Opening
 from apply.model import Status, job_title
 from apply.tracker import FileTracker, Row
+from apply.version_check import VersionCheck
 
 TITLE = "WorkIt"  # WorkIt Auto Apply until 2026-12-21 (KAN-1126); its identifiers kept their old names
 # The student page, built from window/ by Vite (`npm run build`) into one file: CI checks it matches its source.
@@ -326,6 +327,7 @@ class Bridge:
         self._waiting: list[str] = []  # links that wait for the next run: one list, which the board holds too (later)
         self._todo_scanning = threading.Lock()  # held while a to-do scan reads mail: one at a time
         self._todo_scan: dict | None = None  # what the last to-do scan did (todo_scan.Scan.shown), and when
+        self._version = VersionCheck(self._client)  # the version that runs, kept from here on (Linux only)
         self._accounts = accounts  # the Job-Site Accounts tab: each Employer account Apply made, and its password
 
     def request(self, method: str, path: str, headers: dict | None = None, body: str = "") -> dict:
@@ -785,6 +787,10 @@ class Bridge:
         except workit.WorkItError as error:
             return {"error": str(error)}
 
+    def update(self) -> dict:
+        """On Linux, an update to install or a restart to do: {kind, words, command} (apply.version_check), else {}."""
+        return self._version.state()
+
     def status(self) -> dict:
         return {"running": self._running.is_set(), "said": self._said}
 
@@ -797,6 +803,8 @@ class Bridge:
             return {"error": "This window can't start a run."}
         if not links:
             return {"error": "Tick a job in your queue, or paste a job posting's link."}
+        if why := self._version.refusal():  # on Linux: too old for WorkIt, or replaced on the disk since it opened
+            return {"error": why}
         if self._accounts is not None and (why := self._accounts.unready()):  # no general job-site password yet
             return {"error": why}
         if self._running.is_set():
@@ -825,9 +833,9 @@ class Bridge:
             return
         links = self._waiting + links
         self._waiting.clear()
-        if links and "error" in (got := self.start(links)):  # no general job-site password yet: the window says so
-            self._waiting.extend(links)  # (round 13 of KAN-1005's review), and they start on the tick after it is set
-            self._said = f"{got['error']} The jobs sent in start once it is set."
+        if links and "error" in (got := self.start(links)):  # no general job-site password yet, or an app to update:
+            self._waiting.extend(links)  # the window says so (round 13 of KAN-1005's review), and they start once it is done
+            self._said = f"{got['error']} The jobs sent in start after that."
 
     def _join(self, links: list[str]) -> int:
         """`links` into the run going, each into its Workers beside its forms (Dashboard.into); one the run won't

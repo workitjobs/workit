@@ -1108,7 +1108,10 @@ for a student, not from `dashboard_page.py`.
     (`ui.Notice`): today's use at the Usage cap (`AI_UP`), why a run couldn't
     start (`status.said`; Chrome missing is `ChromeNotice`, the same look
     with Download Chrome), "N applications didn't go through." with See Why
-    (the to-do page's list), and a queue WorkIt didn't answer.
+    (the to-do page's list), and a queue WorkIt didn't answer. On Linux,
+    the same notice is on top of every page when the app is to be updated
+    or opened again (`app.tsx`'s `UpdateNotice`, `Bridge.update`,
+    KAN-1102), with the distro's own command to copy.
   - **No Paste a Link and no how-it-works strip** (2026-12-01, the user's
     call): the website's page has neither, and each broke the match. A
     link pasted in belongs on the Jobs page, for a job it doesn't list,

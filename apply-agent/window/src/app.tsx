@@ -6,12 +6,13 @@ import { AppSidebar, RailFootTile, RailMark, RailSidebarProvider, currentIndex, 
 import { LightningRoundedIcon } from "../../../frontend/src/shared-ui/custom-icons.tsx";
 import { EmptyState } from "../../../frontend/src/shared-ui/empty-state.tsx";
 import { Greeting } from "../../../frontend/src/shared-ui/greeting.tsx";
+import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
 import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
 import { Account, Bell, Go, Warm, WindowLink } from "./account.tsx";
 import type { ApplyState, Run, Writing } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
-import type { App as AppMethods, Bridge, Usage } from "./bridge.ts";
+import type { App as AppMethods, Bridge, Update, Usage } from "./bridge.ts";
 import { TodoCard, FocusFollows } from "./cards.tsx";
 import { Find } from "./find.tsx";
 import { JobSiteAccounts } from "./job-site-accounts.tsx";
@@ -294,6 +295,7 @@ export function App({ bridge }: { bridge: Bridge }) {
             ) : (
             <main id="content" tabIndex={-1} inert={!!looked} className={cx("@container/main flex min-w-0 flex-1 flex-col bg-app px-6 pb-16 outline-none!", finds ? "pt-3" : "pt-10")}>
               <Paused usage={usage} run={state?.run} />
+              <UpdateNotice app={app} />
               {lost && (
                 <p role="alert" className="mb-6 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
                   {NOT_RUNNING} This window shows what it last heard, and catches up once Apply is back.
@@ -383,6 +385,30 @@ function useUsage(app: AppMethods, filling: string): Usage | null {
 function Paused({ usage, run }: { usage: Usage | null; run?: Run }) {
   const line = limit(usage, undefined, run);
   return run?.paused && line ? <p role="status" className="mb-6 rounded-card bg-warning-tint px-4 py-3 font-semibold text-warning-deep">{line}</p> : null;
+}
+
+// An app to update or to open again, on Linux (Bridge.update), over every page: read as the window opens, then each 10
+// minutes. The command is on a line of its own, whole and selectable, to copy into a terminal.
+function UpdateNotice({ app }: { app: AppMethods }) {
+  const [update, setUpdate] = useState<Update>({});
+  useEffect(() => {
+    if (!app.update) return;
+    let live = true;
+    const read = () => app.update!().then((u) => live && setUpdate(u), () => {});
+    read();
+    const t = setInterval(read, 600_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [app]);
+  if (!update.words) return null;
+  return (
+    <Notice Icon={ArrowClockwiseIcon} className="mb-6">
+      {update.words}
+      {update.command && <code className="mt-1 block font-mono text-label wrap-anywhere select-all">{update.command}</code>}
+    </Notice>
+  );
 }
 
 // Usage, today's AI, at the rail's foot (2026-12-02, the user's picks, and its name, "Usage": a ring round Auto Apply's bolt, since Auto Apply is what
