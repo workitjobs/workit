@@ -37,8 +37,6 @@ export default async function BankPage({ searchParams }: PageProps<"/experiences
   // here, while Fill With Scout is offered; it imports in place otherwise.
   const params = await searchParams;
   const autoImport = FILL_WITH_SCOUT_LIVE && params.import === "1";
-  // The Showing card's pick (KAN-343, KAN-361): a resume id or "none".
-  const resumeParam = typeof params.resume === "string" ? params.resume : undefined;
   const { data, error } = await getBank();
 
   return (
@@ -47,7 +45,6 @@ export default async function BankPage({ searchParams }: PageProps<"/experiences
         <BankScreen
           initial={data}
           autoImport={autoImport}
-          resumeParam={resumeParam}
           action={FILL_WITH_SCOUT_LIVE && <OpenScoutButton>Fill With Scout</OpenScoutButton>}
         />
       ) : (

@@ -1,15 +1,7 @@
 "use client";
 
 import { FileTextIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react/ssr";
-import {
-  Fragment,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { ClearFiltersButton } from "@/components/filter-actions";
 import { ArrowRightIcon, EllipsisIcon } from "@/components/icons";
@@ -23,20 +15,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
 import { SideNav } from "@/components/side-nav";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import { IconButton } from "@/components/ui/icon-button";
 import { SectionHeading } from "@/components/ui/section-heading";
+import { useToast } from "@/components/ui/toast";
+import { TimelineDot, TimelineRail } from "@/components/ui/timeline-rail";
 import {
   createEntry,
-  deleteEntries,
   deleteEntry,
   deleteSection,
   entryResumeCount,
   getBank,
-  importResume,
   type Bank,
   type BankEntry,
   type CustomSection,
@@ -48,15 +40,12 @@ import { FeedHeader } from "../jobs/feed-header";
 import { DeleteDialog } from "../resumes/delete-confirm";
 import { AddMenu } from "./add-menu";
 import { RESUMES_SEARCH, ResumesHeader } from "../resumes/header";
-import { clearAllWords } from "./clear-all";
 import { AddSection, RenameSection } from "./custom-sections";
 import { EntryDialog, type SaveOutcome } from "./entry-dialog";
 import { EntryRow } from "./entry-row";
 import { editSteps } from "./entry-save";
 import {
   ALL,
-  holderOf,
-  openingPick,
   rowMatches,
   rowsOf,
   shows,
@@ -77,12 +66,12 @@ import {
   WHAT_GOES_HERE,
   type EntryDraft,
 } from "./sections";
-import { ResumeFilter } from "./resume-filter";
-import { SECTION_ICONS, SectionGlyph, SectionMark } from "./section-icons";
+import { SECTION_ICONS, SectionGlyph, SectionMark, type SectionMarkId } from "./section-icons";
 import { SectionDialog, type PaneSetup, type SectionAction } from "./section-dialog";
 import { CARD_SCROLL, SectionNav, useSectionSpy } from "./section-nav";
 import { SkillGroups } from "./skill-groups";
 import { SkillsDialog } from "./skills-dialog";
+import { ENTRY_RAIL, EntryTile, TimelineEntry } from "./timeline-entry";
 
 /**
  * The bank page's live screen: one card per section, each entry with its
@@ -110,14 +99,12 @@ import { SkillsDialog } from "./skills-dialog";
  * "Nothing here yet" cards from pushing Skills off the screen; at the
  * foot, in small grey type, students missed it.
  *
- * It opens on All Experiences, the whole bank with copies shown once, so
- * nothing is out of reach (KAN-440). The Showing card (KAN-343, KAN-361,
- * docs/bank_by_resume.md) narrows it to one resume, picked from the shared
- * resume table (`resume-bar.tsx`), or the URL's `?resume=`. An upload's entries
- * are its own (ADR 0005); a built resume's are the ones it shows. Add saves
- * into the picked resume, or into no upload under All Experiences, so the new
- * item stays in view. A student with no resume sees no card. Intake always
- * sees the whole bank.
+ * It shows All Experiences, the whole bank with copies shown once, so
+ * nothing is out of reach (KAN-440), and nothing else: the resume filter
+ * that narrowed it to one resume (KAN-361, docs/bank_by_resume.md) is off
+ * the page (KAN-1129, the user's call: `./resume-filter.tsx` stays,
+ * unmounted). An upload's entries are still its own (ADR 0005); Add saves
+ * into no upload.
  *
  * EDITING IS TWO LEVELS, after LinkedIn's profile (KAN-740). A card shows its
  * first `SHOWN` entries and "Show All 17 Projects"; its pencil and Show All
@@ -132,15 +119,22 @@ import { SkillsDialog } from "./skills-dialog";
  * Sections the student named (KAN-498) follow the fixed ones, each a card of
  * its own: Entries list as any section's, Lines as plain lines, edited as one
  * entry's bullets in the form, with Rename and Delete Section in the card's
- * ⋯, since a Lines section has no list to open. Add a Section, a text
- * button under the last card, makes one in the picked resume and opens its
- * form.
+ * ⋯, since a Lines section has no list to open. Add a Section, the last
+ * item of Add Experience's menu, makes one and opens its form under the
+ * last card.
  * Under All Experiences two sections of one name (two uploads' Summary) show
  * apart, each named with its owner.
  */
 
 /** How many entries a card shows before "Show All" (KAN-740). */
 const SHOWN = 3;
+/** How many tiles a tiled card shows before "Show All": two full rows of
+ *  its two columns, where three left one tile alone on its row. */
+const SHOWN_TILES = 4;
+
+/** The sections whose entries are tiles on the page, not the timeline
+ *  (KAN-1129): short entries, dated once if at all. */
+const TILED: ReadonlySet<string> = new Set(["awards", "certifications"]);
 
 /** What is open over the page: an entry's form, or a section's list. A
  *  card is named by its key: a fixed section's id, or `custom-<id>`. */
@@ -152,18 +146,33 @@ type Open =
 export function BankScreen({
   initial,
   autoImport = false,
-  resumeParam,
   action,
+  demo = false,
 }: {
   initial: Bank;
   autoImport?: boolean;
-  /** The URL's `?resume=`: a resume id or "none". */
-  resumeParam?: string;
   /** The header's primary action, Fill With Scout. */
   action?: ReactNode;
+  /** The mock page's fake bank (`/dev/experiences`): nothing opens and
+   *  nothing is read or saved, since every save goes to the signed-in
+   *  student's real bank. */
+  demo?: boolean;
 }) {
   const [bank, setBank] = useState(initial);
-  const [pick, setPick] = useState<Pick>(() => openingPick(initial.resumes, resumeParam));
+  const toast = useToast();
+  /** The mock page's one guard: every editor, the Skills dialog and the
+   *  section forms open through it, so on the mock none opens and a fake
+   *  row can never be saved. True when it stopped one. Each note takes
+   *  the last one's place: three presses stacked three alike. */
+  const mockNote = useRef<number | null>(null);
+  function mockOnly() {
+    if (!demo) return false;
+    if (mockNote.current != null) toast.dismiss(mockNote.current);
+    mockNote.current = toast.show({
+      message: "This is a mock page with fake data, so nothing here opens or saves.",
+    });
+    return true;
+  }
   const [open, setOpen] = useState<Open>(null);
   // Where the focus goes as a dialog closes: the control that opened it, or
   // the next one named that is still on the page (a deleted section's card
@@ -178,6 +187,7 @@ export function BankScreen({
   const [skillsOpen, setSkillsOpen] = useState<"list" | "add" | null>(null);
   const skillsReturn = useRef<() => HTMLElement | null>(() => null);
   const openSkills = (how: "list" | "add", ...from: string[]) => {
+    if (mockOnly()) return;
     skillsReturn.current = () => firstShown(from);
     setSkillsOpen(how);
   };
@@ -210,36 +220,8 @@ export function BankScreen({
   const scoutOpen = useScout().open;
   const marked = scoutOpen ? focus : null;
 
-  // A resume deleted since the pick reads as the page's opening pick.
-  const current = openingPick(bank.resumes, pick);
-  const picked = bank.resumes.find((r) => r.id === current) ?? null;
-  const ownsNothing =
-    picked?.kind === "uploaded" &&
-    !bank.entries.some((e) => e.resume_ids.includes(picked.id)) &&
-    !bank.skills.some((s) => s.resume_ids.includes(picked.id));
-
-  // The pick goes in the URL, so a reload or a shared link keeps it; the
-  // opening pick is left out, so arriving rewrites nothing.
-  const urlPick = useRef(pick);
-  useEffect(() => {
-    if (pick === urlPick.current) return;
-    urlPick.current = pick;
-    const url = new URL(window.location.href);
-    url.searchParams.set("resume", pick);
-    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
-  }, [pick]);
-
-  // Scout works on the whole bank: an entry it visits that the pick hides
-  // switches the page to a resume that holds it, or to All Experiences, so
-  // the mark and the scroll land.
-  const markedEntryRow = bank.entries.find((e) => e.id === marked?.entryId);
-  const holder =
-    markedEntryRow && !shows(current, markedEntryRow)
-      ? holderOf(markedEntryRow, bank.resumes)
-      : null;
-  // Set during render, as React's "adjusting state when a prop changes"
-  // does: the next render's pick holds the entry, so this runs once.
-  if (holder) setPick(holder);
+  // The whole bank, always: the page has no resume filter (KAN-1129).
+  const current: Pick = ALL;
 
   // Scout moving to another section (a step chip, or a save or Skip moving
   // on) brings that section's top into view, its heading first (KAN-257).
@@ -267,7 +249,7 @@ export function BankScreen({
   useEffect(() => {
     if (!autoImport) return;
     setScoutOpen(true);
-    // Drop ?import=1 only, keeping a ?resume= pick.
+    // Drop ?import=1 only.
     const url = new URL(window.location.href);
     url.searchParams.delete("import");
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
@@ -353,7 +335,7 @@ export function BankScreen({
         custom: section,
         lines,
         entries: customEntries(section),
-        empty: emptyLine(lines ? "Lines" : NOUNS.custom[1], picked !== null),
+        empty: emptyLine(lines ? "Lines" : NOUNS.custom[1], false),
         blank: (): EntryDraft => emptyDraft("custom", section.id),
       };
     }
@@ -366,12 +348,14 @@ export function BankScreen({
       lines: false,
       entries: entriesIn(fixed.id),
       // An empty card's line (KAN-814), and its list's
-      empty: emptyLine(NOUNS[fixed.id][1], picked !== null, WHAT_GOES_HERE[fixed.id]),
+      empty: emptyLine(NOUNS[fixed.id][1], false, WHAT_GOES_HERE[fixed.id]),
       blank: (): EntryDraft => emptyDraft(fixed.id),
     };
   }
 
   async function reload(): Promise<string | null> {
+    // The mock's bank is fake: reading the API would put the real one here
+    if (demo) return null;
     const { data, error } = await getBank();
     if (data) setBank(data);
     return error;
@@ -380,25 +364,15 @@ export function BankScreen({
   /** Opens a dialog, and names where the focus goes back as it closes: the
    *  first of `ids` still on the page then. */
   function openFrom(next: Open, ...ids: string[]) {
+    if (mockOnly()) return;
     setPageError(null);
     returnTo.current = () => firstShown(ids);
     setOpen(next);
   }
 
-  // An "Also on" name shows that resume (KAN-363). The entry it sat on is
-  // on that resume too, so the page keeps it in view, not wherever the
-  // swap of every card's content left the scroll.
-  function showResume(id: string, entryId: string) {
-    setPick(id);
-    requestAnimationFrame(() =>
-      document.getElementById(`entry-${entryId}`)?.scrollIntoView({ block: "nearest" }),
-    );
-  }
-
   /**
    * The form's save: an edit sends the fields, then the bullets, as
-   * `editSteps` gives them; a new entry goes into the picked resume, so it
-   * shows under it (ADR 0005). The bank is read back before the form
+   * `editSteps` gives them; a new entry goes into no upload (ADR 0005). The bank is read back before the form
    * closes, so the list it returns to already shows the change.
    */
   async function saveDraft(
@@ -425,7 +399,6 @@ export function BankScreen({
         fields,
         bullets.map((b) => b.text),
         asNew,
-        picked?.id,
       );
       if (res.duplicate) return { duplicate: res.duplicate };
       if (!res.entry) return { error: res.error ?? "Your entry didn't save. Try again." };
@@ -450,9 +423,7 @@ export function BankScreen({
           ? { ...info!.blank(), title: name, bullets: [{ text: "" }] }
           : (info?.blank() ?? emptyDraft("custom")),
       lines,
-      note: target && others.length > 0 && (
-        <AlsoChanges resumes={others} onShow={(id) => showResume(id, target.id)} />
-      ),
+      note: target && others.length > 0 && <AlsoChanges resumes={others} />,
       // One entry holds a Lines section's lines, named after its section,
       // and a second one is never a duplicate of the first
       save: (draft, asNew) =>
@@ -521,30 +492,6 @@ export function BankScreen({
         },
       });
     }
-    if (current !== ALL && info.entries.length > 0) {
-      const label = info.custom?.name ?? info.name;
-      const { question, detail } = clearAllWords({
-        items: info.entries,
-        resumes: bank.resumes,
-        noun: [`${label} entry`, `${label} entries`],
-        bullets: true,
-        pick: current,
-      });
-      actions.push({
-        label: "Clear All",
-        icon: <TrashIcon aria-hidden className="size-4" />,
-        question,
-        detail,
-        actLabel: "Clear All",
-        run: async () => {
-          const { error } = await deleteEntries(info.entries.map((e) => e.id));
-          if (error) return error;
-          const reloadError = await reload();
-          if (reloadError) setPageError(reloadError);
-          return null;
-        },
-      });
-    }
     return actions;
   }
 
@@ -560,7 +507,7 @@ export function BankScreen({
     setRemoving(null);
     const reloadError = await reload();
     if (reloadError) setPageError(reloadError);
-    focusSoon("bank-add-section");
+    focusSoon(ADD_MENU);
   }
 
   /** A new section opens its form, to be filled: its first entry, or its
@@ -583,14 +530,12 @@ export function BankScreen({
   /** Add Experience's pick: the card's own +, so the form, its title and
    *  where the focus goes back are the card's. */
   function addTo(card: string) {
-    if (card === "skills") return openSkills("add", ...ADD_MENUS);
-    openFrom({ kind: "entry", target: null, card }, ...ADD_MENUS);
+    if (card === "skills") return openSkills("add", ADD_MENU);
+    openFrom({ kind: "entry", target: null, card }, ADD_MENU);
   }
-  const addMenu = (id: string, className: string, short = false) => (
+  const addMenu = (
     <AddMenu
-      id={id}
-      short={short}
-      className={className}
+      id={ADD_MENU}
       sections={[
         ...SECTIONS.map((section) => ({
           id: section.id,
@@ -606,6 +551,7 @@ export function BankScreen({
         },
       ]}
       onAddSection={() => {
+        if (mockOnly()) return;
         setAddingSection(true);
         requestAnimationFrame(() =>
           document.getElementById("bank-add-section-card")?.scrollIntoView({ block: "nearest" }),
@@ -639,6 +585,8 @@ export function BankScreen({
             }
             name={section.label}
             noun={NOUNS[section.id]}
+            mark={section.id}
+            layout={TILED.has(section.id) ? "tiles" : "timeline"}
             rows={rowsIn(section.id, here?.entryId)}
             searching={searching}
             scout={here}
@@ -656,7 +604,7 @@ export function BankScreen({
 
       {/* Kept mounted while a search hides it, as it always was */}
       <div className={cn(searching && skillsNow.length === 0 && "hidden")}>
-        <SkillsCard skills={skillsNow} resumeId={picked?.id} onOpen={openSkills} />
+        <SkillsCard skills={skillsNow} onOpen={openSkills} />
       </div>
 
       {customsDrawn.map((section) => {
@@ -675,6 +623,8 @@ export function BankScreen({
               }
               name={name}
               noun={NOUNS.custom}
+              mark="custom"
+              layout="timeline"
               rows={customRows(section)}
               searching={searching}
               scout={null}
@@ -732,13 +682,16 @@ export function BankScreen({
                     {
                       label: "Rename Section",
                       icon: <PencilSimpleIcon aria-hidden className="size-4" />,
-                      onSelect: () => setRenaming(section.id),
+                      onSelect: () => {
+                        if (!mockOnly()) setRenaming(section.id);
+                      },
                     },
                     {
                       label: "Delete Section",
                       icon: <TrashIcon aria-hidden className="size-4" />,
                       destructive: true,
                       onSelect: () => {
+                        if (mockOnly()) return;
                         setSectionError(null);
                         setRemoving(section.id);
                       },
@@ -785,12 +738,11 @@ export function BankScreen({
 
       {addingSection && (
         <AddSection
-          resumeId={picked?.id}
           taken={new Set(customs.map((s) => s.name.toLowerCase()))}
           onAdded={sectionAdded}
           onCancel={() => {
             setAddingSection(false);
-            focusSoon("bank-add-section");
+            focusSoon(ADD_MENU);
           }}
         />
       )}
@@ -804,11 +756,11 @@ export function BankScreen({
       className="flex flex-col gap-4"
     >
       {/* The page's toolbar (docs/design.md, "Every page table has one
-          toolbar"): the search with Add Experience at its right, then the
-          filter row, as on Documents and the Tracker. Held at the top beside
-          the side menu, as the Jobs page holds its own (FeedHeader), so only
-          the cards scroll; under @4xl/main, where the section links take the
-          top, it scrolls away. */}
+          toolbar"): one row, the search with Add Experience at its right.
+          It has no filter row since the resume filter went (KAN-1129).
+          Held at the top beside the side menu, as the Jobs page holds its
+          own (FeedHeader), so only the cards scroll; under @4xl/main, where
+          the section links take the top, it scrolls away. */}
       <FeedHeader
         className="@max-4xl/main:static"
         top={
@@ -818,53 +770,28 @@ export function BankScreen({
               action={
                 <>
                   {action}
-                  {addMenu(ADD_MENUS[0], "@max-lg/main:hidden")}
+                  {addMenu}
                 </>
               }
               search={
                 (bank.entries.length > 0 || bank.skills.length > 0) && (
-                  <SearchField
-                    id="experiences-search"
-                    label="Search your experiences"
-                    placeholder="Search your experiences"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    className={RESUMES_SEARCH}
-                  />
+                  <>
+                    <SearchField
+                      id="experiences-search"
+                      label="Search your experiences"
+                      placeholder="Search your experiences"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      className={RESUMES_SEARCH}
+                    />
+                    {searching && <ClearFiltersButton onClick={() => setQuery("")} />}
+                  </>
                 )
               }
             />
           </div>
         }
-      >
-        {bank.resumes.length > 0 && (
-          <ResumeFilter resumes={bank.resumes} value={current} onChange={setPick} />
-        )}
-        {picked && (
-          <ButtonLink
-            variant="ghost"
-            href={
-              picked.kind === "uploaded"
-                ? `/resumes/uploaded/${encodeURIComponent(picked.id)}`
-                : `/resumes/${encodeURIComponent(picked.id)}`
-            }
-          >
-            Open Resume
-            <ArrowRightIcon className="size-3.5" />
-          </ButtonLink>
-        )}
-        <div className="ml-auto flex items-center gap-3">
-          {(picked || searching) && (
-            <ClearFiltersButton
-              onClick={() => {
-                setPick(ALL);
-                setQuery("");
-              }}
-            />
-          )}
-          {addMenu(ADD_MENUS[1], "@lg/main:hidden", true)}
-        </div>
-      </FeedHeader>
+      />
       {/* No panel while Fill With Scout is off: a panel the editor left
           open would otherwise show intake here, with no button to explain it.
           Intake knows only the fixed sections (KAN-498). */}
@@ -887,17 +814,25 @@ export function BankScreen({
           {pageError}
         </p>
       )}
-      {picked && ownsNothing && <LinkUpload resumeId={picked.id} reload={reload} />}
 
-      <div className="flex flex-col gap-4 @4xl/main:grid @4xl/main:grid-cols-[15rem_minmax(0,1fr)] @4xl/main:items-start @4xl/main:gap-8">
+      {/* pt-4: the menu and the cards stand 16px under the toolbar's
+          line, as far as the toolbar's words stand over it. With none, the
+          stuck menu sat on the line itself (the user's catch, 2026-12-21),
+          while a jumped-to card landed 16px below it (CARD_SCROLL). */}
+      <div className="flex flex-col gap-4 @4xl/main:grid @4xl/main:grid-cols-[15rem_minmax(0,1fr)] @4xl/main:items-start @4xl/main:gap-8 @4xl/main:pt-4">
         {/* The side menu, Settings' and Application Info's
             (components/side-nav.tsx), held under the toolbar; it scrolls in
             itself only on a window too short for it. 15rem, not their 13rem:
             "Leadership & Activities" and a count need it. Under @4xl/main
-            the section links take its place. */}
-        <div className="hidden max-h-[calc(100dvh-var(--bank-bar)-6rem)] flex-col gap-3 overflow-y-auto pb-2 @4xl/main:sticky @4xl/main:top-(--bank-bar) @4xl/main:flex">
+            the section links take its place. Add a Section is not under it
+            (the user's call, 2026-12-21): under a long menu it was hard to
+            find and reach; it is the last item of Add Experience's menu,
+            held in the toolbar. */}
+        <div className="hidden max-h-[calc(100dvh-var(--bank-bar)-7rem)] overflow-y-auto @4xl/main:sticky @4xl/main:top-[calc(var(--bank-bar)+1rem)] @4xl/main:block">
           <SideNav
             label="Experience Sections"
+            // The page's contents: a track with a gliding mark (KAN-1129)
+            variant="track"
             // The column holds it in place; sticky in its own right, inside
             // a box that scrolls, it stood 24px low
             className="sm:static"
@@ -905,19 +840,6 @@ export function BankScreen({
             active={spy.current ?? ""}
             onSelect={(key) => spy.jump(key)}
           />
-          {!searching && !addingSection && (
-            // Its + under the menu's glyphs; the column's pb-2 holds the
-            // button's 6px of target past its box, which scrolled the column
-            <Button
-              id="bank-add-section"
-              variant="ghost"
-              className="ml-3 self-start"
-              onClick={() => setAddingSection(true)}
-            >
-              <PlusIcon aria-hidden />
-              Add a Section
-            </Button>
-          )}
         </div>
         <SectionNav sections={navSections} className="@4xl/main:hidden" />
         <div className="flex min-w-0 flex-col gap-4">{cards}</div>
@@ -927,7 +849,7 @@ export function BankScreen({
         <SkillsDialog
           skills={bank.skills.filter((skill) => shows(current, skill))}
           pick={current}
-          resumeId={picked?.id}
+          resumeId={undefined}
           resumes={bank.resumes}
           adding={skillsOpen === "add"}
           reload={reload}
@@ -1016,6 +938,8 @@ function EntriesCard({
   heading,
   name,
   noun,
+  mark,
+  layout,
   rows,
   searching,
   scout,
@@ -1026,6 +950,11 @@ function EntriesCard({
   heading: ReactNode;
   name: string;
   noun: readonly [string, string];
+  /** The glyph beside each entry's organization: the section's own. */
+  mark: SectionMarkId;
+  /** How the rows draw (KAN-1129): a timeline for the sections with dates
+   *  and bullets, tiles for Awards and Certifications. */
+  layout: "timeline" | "tiles";
   rows: BankRow<BankEntry>[];
   searching: boolean;
   /** What Scout is on in this section. */
@@ -1034,13 +963,15 @@ function EntriesCard({
   empty: string;
   openFrom: (next: Open, ...ids: string[]) => void;
 }) {
+  const tiles = layout === "tiles";
+  const first = tiles ? SHOWN_TILES : SHOWN;
   const scoutAt = scout?.entryId ? rows.findIndex((r) => r.entry.id === scout.entryId) : -1;
-  const whole = searching || scoutAt >= SHOWN || rows.length <= SHOWN;
-  const shown = whole ? rows : rows.slice(0, SHOWN);
+  const whole = searching || scoutAt >= first || rows.length <= first;
+  const shown = whole ? rows : rows.slice(0, first);
   // Back on the control that opened the list, the pencil once Clear All
-  // took Show All away, or Add a Section once Delete Section took the card
+  // took Show All away, or Add Experience once Delete Section took the card
   const list = (from: string) =>
-    openFrom({ kind: "section", card }, from, `bank-${card}-edit`, "bank-add-section");
+    openFrom({ kind: "section", card }, from, `bank-${card}-edit`, ADD_MENU);
   return (
     <Card
       as="section"
@@ -1070,22 +1001,50 @@ function EntriesCard({
       </div>
 
       {rows.length === 0 ? (
-        <p className={cn(CARD_BODY, "text-body text-ink-meta mt-2")}>{empty}</p>
-      ) : (
-        <ul role="list" className="divide-border-subtle mt-2 flex flex-col divide-y">
-          {shown.map((row) => {
-            const { entry } = row;
+        tiles ? (
+          <p className={cn(CARD_BODY, "text-body text-ink-meta mt-2")}>{empty}</p>
+        ) : (
+          // The timeline's first dot, dashed: nothing on it yet
+          <p className={cn(CARD_BODY, "text-body text-ink-meta relative mt-2")}>
+            <TimelineDot className="border-border-control bg-panel absolute top-[3px] left-0.5 size-3.5 border-2 border-dashed" />
+            {empty}
+          </p>
+        )
+      ) : tiles ? (
+        <ul role="list" className="mt-3 grid gap-2 @2xl/main:grid-cols-2">
+          {shown.map(({ entry }) => {
+            const active = scout?.entryId === entry.id;
             return (
-              <ScoutMarked
+              <li
                 key={entry.id}
                 id={`entry-${entry.id}`}
-                active={scout?.entryId === entry.id}
+                aria-current={active ? "true" : undefined}
+                className={cn(
+                  "rounded-control scroll-my-24 p-3 transition-colors duration-200",
+                  active ? "bg-brand-tint/70" : "bg-well",
+                )}
               >
-                <EntryView row={row} open={searching || scout?.entryId === entry.id} />
-              </ScoutMarked>
+                <EntryTile entry={entry} open={searching || active} />
+              </li>
             );
           })}
         </ul>
+      ) : (
+        // One line down the section, through every entry's dot
+        // (ui/timeline-rail.tsx); no rules between the rows, the line
+        // and the room between them part them
+        <TimelineRail role="list" {...ENTRY_RAIL} className="mt-1 flex flex-col">
+          {shown.map(({ entry }) => (
+            <ScoutMarked
+              key={entry.id}
+              id={`entry-${entry.id}`}
+              active={scout?.entryId === entry.id}
+              className="py-4"
+            >
+              <TimelineEntry entry={entry} mark={mark} />
+            </ScoutMarked>
+          ))}
+        </TimelineRail>
       )}
 
       {!whole && (
@@ -1096,45 +1055,6 @@ function EntriesCard({
             <ArrowRightIcon className="size-3.5" />
           </Button>
         </div>
-      )}
-    </Card>
-  );
-}
-
-/**
- * An upload that owns nothing: one from before ADR 0005 whose entries came
- * from several uploads, or one whose entries the student deleted. Import
- * Again reads it once more into entries of its own.
- */
-function LinkUpload({
-  resumeId,
-  reload,
-}: {
-  resumeId: string;
-  reload: () => Promise<string | null>;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function link() {
-    setBusy(true);
-    setError(null);
-    const res = await importResume({ resumeId });
-    const reloadError = res.error ?? (await reload());
-    setBusy(false);
-    if (reloadError) setError(reloadError);
-  }
-
-  return (
-    <Card className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-body text-ink-muted">This resume has no entries in your bank yet.</p>
-      <Button variant="secondary" onClick={link} disabled={busy}>
-        Import Again
-      </Button>
-      {error && (
-        <p role="alert" className="text-note text-danger w-full">
-          {error}
-        </p>
       )}
     </Card>
   );
@@ -1154,10 +1074,13 @@ function LinkUpload({
 function ScoutMarked({
   id,
   active,
+  className,
   children,
 }: {
   id: string;
   active: boolean;
+  /** The row's room above and below: the timeline's rows take more. */
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -1172,6 +1095,7 @@ function ScoutMarked({
         // Rounded only while marked: rounded always, the divider under each
         // row curved up at its ends and boxed the row in
         active && "bg-brand-tint/70 rounded-card",
+        className,
       )}
     >
       {active && (
@@ -1188,12 +1112,12 @@ function ScoutMarked({
   );
 }
 
-/** Add Experience's two places: the search row's, and the phone's filter
- *  row's, of which one shows at a time. */
-const ADD_MENUS = ["bank-add-menu", "bank-add-menu-short"] as const;
+/** Add Experience, in the toolbar at every width: with no filter row, the
+ *  phone's short copy in it went (KAN-1129). */
+const ADD_MENU = "bank-add-menu";
 
 /** The first of `ids` on the page and drawn, where the focus goes back as
- *  a dialog closes: Add Experience is in the document twice, one hidden. */
+ *  a dialog closes. */
 function firstShown(ids: readonly string[]): HTMLElement | null {
   for (const id of ids) {
     const found = document.getElementById(id);
@@ -1348,64 +1272,41 @@ const ALSO_SHOWN = 2;
  * The editor's note on the other built resumes that show the entry
  * (KAN-363): "Saving also changes this entry on [file] Resume #3 and [file]
  * The Allen Institute…", with no full stop, which sat apart from a name cut
- * short. Each name, with its document mark, is a link that
- * shows that resume here (`?resume=`), as Change Resume would, and the
- * editor stays open; a Cmd or Ctrl click opens it in a new tab. A long name
- * cuts short, with the whole name in its tooltip.
+ * short. Each name has its document mark; a long name cuts short, with the
+ * whole name in its tooltip. The names are plain words: each was a link
+ * that switched this page to that resume (`?resume=`), which went with the
+ * resume filter (KAN-1129).
  *
  * It sat in the entry's view first, as "Also used in …" under the title and
  * then an "Also on" pill at its foot. Every entry Generate put on more than
  * one resume carried it, and it said nothing of why it mattered until the
  * student edited, which is when it shows now.
  */
-function AlsoChanges({
-  resumes,
-  onShow,
-}: {
-  resumes: { id: string; name: string }[];
-  onShow: (id: string) => void;
-}) {
+function AlsoChanges({ resumes }: { resumes: { id: string; name: string }[] }) {
   return (
     <p className="rounded-control bg-well text-note text-ink-muted px-3 py-2">
-      Saving also changes this entry on <ResumeLinks resumes={resumes} onShow={onShow} />
+      Saving also changes this entry on <ResumeNames resumes={resumes} />
     </p>
   );
 }
 
-/** Resumes named as links, "A, B and 2 more": each shows that resume here
- *  (`?resume=`), and a Cmd or Ctrl click opens it in a new tab. */
-function ResumeLinks({
-  resumes,
-  onShow,
-}: {
-  resumes: { id: string; name: string }[];
-  onShow: (id: string) => void;
-}) {
+/** Resumes named in a line, "A, B and 2 more". */
+function ResumeNames({ resumes }: { resumes: { id: string; name: string }[] }) {
   const rest = resumes.slice(ALSO_SHOWN);
   const shown = resumes.slice(0, ALSO_SHOWN);
-
-  function show(event: MouseEvent, id: string) {
-    // A new tab, or a download, is the browser's to handle.
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    onShow(id);
-  }
-
   return (
     <>
       {shown.map((r, i) => (
         // Two resumes can share a name, but never an id.
         <Fragment key={r.id}>
           {i > 0 && (rest.length > 0 ? ", " : " and ")}
-          <a
-            href={`?resume=${encodeURIComponent(r.id)}`}
-            title={`Show ${r.name}`}
-            onClick={(e) => show(e, r.id)}
-            className="text-ink hover:text-brand focus-visible:ring-brand-ring inline-flex max-w-full items-baseline gap-1 rounded-xs align-bottom underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+          <span
+            title={r.name}
+            className="text-ink inline-flex max-w-full items-baseline gap-1 align-bottom"
           >
             <FileTextIcon aria-hidden className="size-3.5 shrink-0 self-center" />
             <span className="max-w-40 truncate @xl/main:max-w-72">{r.name}</span>
-          </a>
+          </span>
         </Fragment>
       ))}
       {rest.length > 0 && (
@@ -1430,14 +1331,11 @@ function ResumeLinks({
  */
 function SkillsCard({
   skills,
-  resumeId,
   onOpen,
 }: {
-  /** What the card shows: the pick's skills, a name once under All
-   *  Experiences, narrowed by the search. */
+  /** What the card shows: the bank's skills, a name once, narrowed by the
+   *  search. */
   skills: Skill[];
-  /** The picked resume: a skill added here goes into it. */
-  resumeId: string | undefined;
   /** Opens the Skills dialog, on its list or its add form, naming the
    *  control the focus goes back to. The page holds the dialog, since Add
    *  Experience opens it too. */
@@ -1463,7 +1361,7 @@ function SkillsCard({
       </div>
       {skills.length === 0 ? (
         <p className={cn(CARD_BODY, "text-body text-ink-meta mt-2")}>
-          {emptyLine("Skills", resumeId !== undefined, WHAT_GOES_HERE.skills)}
+          {emptyLine("Skills", false, WHAT_GOES_HERE.skills)}
         </p>
       ) : (
         <div className={CARD_BODY}>

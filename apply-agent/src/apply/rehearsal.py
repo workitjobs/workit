@@ -1441,7 +1441,7 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
                 filled = rescue.field(page, question, answer, blank) or rescue.field(page, question, answer, blank, elsewhere=held)
                 why = "Claude couldn't find the field on this step or an earlier one, or it wouldn't take the answer"
             except ClaudeError as e:
-                if "WorkIt Auto Apply doesn't" not in str(e):
+                if "The app doesn't" not in str(e):  # student.NO_MODEL
                     raise  # a real Claude error (quota, connection): surface it
                 # A Developer checkout running the Student path (NoClaude): the Fill engine as a fallback (KAN-1009).
                 filled = _engine_fill(page, done, question, answer, own)

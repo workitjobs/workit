@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
  */
 export function AppQueue() {
   return (
-    <EmptyState Icon={LightningRoundedIcon} title="Your Queue Is in WorkIt Auto Apply">
+    <EmptyState Icon={LightningRoundedIcon} title="Your Queue Is in the App">
       The app fills your queued applications and shows each one as it goes.
     </EmptyState>
   );

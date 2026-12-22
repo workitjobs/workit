@@ -70,8 +70,8 @@ export const AI_FEATURES: readonly AiFeature[] = [
   {
     key: "mac",
     name: featureName("mac"),
-    line: "Fills forms in WorkIt Auto Apply",
-    help: "WorkIt Auto Apply, the Mac app, asks WorkIt's server to write and check answers. No student can download it yet, so these calls are the team's tests.",
+    line: "Fills forms in WorkIt for Mac",
+    help: "WorkIt for Mac, the desktop app, asks WorkIt's server to write and check answers. No student can download it yet, so these calls are the team's tests.",
     Icon: LightningRoundedIcon,
     color: "var(--color-chart-5)",
     note: "Not Public Yet",
