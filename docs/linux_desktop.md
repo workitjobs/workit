@@ -135,8 +135,7 @@ Each one: what breaks, the fix, the test, the ticket.
 
 ### L3. The `workit-auto-apply://` link (KAN-1093)
 
-**Built, but for the package's `.desktop` file (KAN-1097); not yet checked in
-a guest.**
+**Built (the `.desktop` file by KAN-1097); not yet checked in a guest.**
 
 - **Broke:** `sign_in_link.ready()` returned True in any built app, but
   `listen` took only the Mac's Apple event. A Linux build would wait for
