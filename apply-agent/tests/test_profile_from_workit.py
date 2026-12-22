@@ -2,6 +2,7 @@
 in Needs you sent back. No profile file and no Test Person: a first launch with neither starts all the same."""
 
 import re
+import threading
 from datetime import date
 
 import pytest
@@ -164,6 +165,26 @@ def test_a_second_start_opens_no_second_app(tmp_path, monkeypatch):
     monkeypatch.setattr(student, "_app", lambda: opened.append(1))
     student.app()
     assert opened == [1]
+
+
+def test_a_launch_opens_the_window_while_the_keyring_waits_for_its_password(tmp_path, monkeypatch):
+    """Fault (KAN-1093): on Sway no window opens till the student answers the keyring's prompt, since the clean-up reads
+    the secrets first; or a launch before the first sign-in, with nothing kept, asks for a keyring."""
+    answered, asked, ran, cleaned = threading.Event(), [], [], []
+    monkeypatch.setattr(student, "open_keyring", lambda: asked.append(1) or (answered.wait(10) and ""))
+    monkeypatch.setattr(student, "clean_up", lambda: cleaned.append(1))
+    monkeypatch.setattr(student, "SECRETS", tmp_path / "secrets.bin")
+    monkeypatch.setattr(student, "AnswerBank", lambda *_: AnswerBank())
+    monkeypatch.setattr(student.app_window, "KEYRING_GRACE", 0.05)
+    monkeypatch.setattr(student.app_window, "run", lambda board, **kw: ran.append((kw["keyring"].wait(0), kw["opened"])))
+    (tmp_path / "secrets.bin").write_bytes(b"kept")
+    student.app()
+    answered.set()
+    assert ran == [(False, student.clean_up)] and cleaned == []  # the window runs it once the keyring opens
+
+    (tmp_path / "secrets.bin").unlink()
+    student.app()
+    assert asked == [1] and ran[1] == (True, None) and cleaned == [1]
 
 
 def test_apply_app_copies_no_test_person_and_says_it_runs_as_none(monkeypatch):

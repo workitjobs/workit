@@ -103,6 +103,10 @@ has neither.
   (`dashboard.open_window`: the Dock app on the Mac, Chrome itself with
   `--app` elsewhere, found by its profile), showing a folder
   (`plain/seed_setup.reveal`), a tile's capture (`window_capture.mode`),
+  the sign-in link handed to the open window (`sign_in_link`: an Apple event on
+  the Mac, a second process elsewhere), the system's keychain
+  (`keychain.system_ring`: on Linux only the Secret Service, never a backend
+  that writes plain text),
   and keeping the computer awake during a run
   (`awake.awake`: `caffeinate` on the Mac, `SetThreadExecutionState` on Windows). FocusKeeper (`focus.py`) is the
   Mac's only: elsewhere `focus.KEEPER` is a `NoKeeper`. So is ejecting the

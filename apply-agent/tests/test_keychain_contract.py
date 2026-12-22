@@ -1,7 +1,7 @@
 """Contract tests every Keychain must pass: the in-memory one tests use, the secrets file (keychain.Secrets, KAN-1005)
 with its key in a fake keyring backend, and a developer's own items (SystemKeychain) over that fake backend. The
 secrets file's own faults follow. With APPLY_TEST_KEYCHAIN=1 the secrets file's key also goes in the real keychain
-(macOS Keychain, Windows Credential Manager), under a file in the test's temp folder, and the test removes it: never
+(macOS Keychain, Windows Credential Manager, Linux's Secret Service), under a file in the test's temp folder, and the test removes it: never
 the data folder's key. keyring's macOS backend ignores a keychain file, so this is the login keychain."""
 
 import os
@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 from datetime import date, datetime
+from types import SimpleNamespace
 
 import keyring
 import pytest
@@ -23,6 +24,7 @@ from apply.keychain import (
     FAILED_SIGN_INS,
     KEY,
     InMemoryKeychain,
+    LinuxKeyring,
     Secrets,
     SecretsFile,
     SystemKeychain,
@@ -62,7 +64,10 @@ class FakeBackend:
 
 
 def _system_backend():
-    """The system's own keyring backend: the best one keyring finds, never a chain, the null or the fail one."""
+    """The system's own keyring backend: the best one keyring finds, never a chain, the null or the fail one; on
+    Linux the one the app uses."""
+    if sys.platform == "linux":
+        return LinuxKeyring()
     found = [k for k in get_all_keyring() if not isinstance(k, chainer.ChainerBackend | null.Keyring | fail.Keyring)]
     return max(found, key=lambda k: k.priority) if found else pytest.skip("no system keychain here")
 
@@ -477,3 +482,99 @@ def test_tests_never_reach_the_system_keychain():
     assert Secrets().password("acme.wd5.myworkdayjobs.com") is None
     with pytest.raises(RuntimeError, match="did not keep"):
         Secrets().save("acme.wd5.myworkdayjobs.com", "Fake-Pw-1!q")
+
+
+# Linux's keyring (KAN-1093), on a stand-in for the Secret Service: no D-Bus. The real one is APPLY_TEST_KEYCHAIN's.
+
+
+class Service:
+    """The Secret Service as secretstorage shows it: running or not, its default keyring made or not, locked or not,
+    and what the student does at its prompt (None: nothing, till the time limit)."""
+
+    def __init__(self, running=True, made=True, locked=True, answer=True):
+        self.running, self.made, self.locked, self.answer = running, made, locked, answer
+        self.prompts = 0
+
+    def prompt(self, timeout):
+        assert timeout, "a prompt with no limit holds its thread for good"
+        self.prompts += 1
+        if self.answer is None:
+            raise TimeoutError
+        if self.answer:
+            self.made, self.locked = True, False
+
+
+@pytest.fixture
+def service(monkeypatch):
+    storage = pytest.importorskip("secretstorage", reason="Linux's own")
+    from secretstorage import util
+
+    from apply import keychain
+
+    service = Service()
+
+    class Collection:
+        def __init__(self, bus):
+            if not service.made:
+                raise storage.ItemNotFoundException("none")
+
+        def is_locked(self):
+            return service.locked
+
+        def unlock(self, timeout=None):
+            service.prompt(timeout)
+
+    class Address:
+        def __init__(self, *_):
+            pass
+
+        def call(self, method, signature, properties, alias):
+            assert (method, alias) == ("CreateCollection", "default")
+            return "/", "/prompt"
+
+    monkeypatch.setattr(storage, "dbus_init", lambda: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(storage, "check_service_availability", lambda bus: service.running)
+    monkeypatch.setattr(storage, "Collection", Collection)
+    monkeypatch.setattr(util, "DBusAddressWrapper", Address)
+    monkeypatch.setattr(util, "exec_prompt", lambda bus, prompt, timeout=None: service.prompt(timeout))
+    monkeypatch.setattr(keychain, "_refused", False)
+    monkeypatch.setattr(keychain.keyring, "get_keyring", fail.Keyring)  # as keyring picks where no service ran at start
+    return service
+
+
+def test_the_first_use_on_linux_makes_the_keyring_behind_one_prompt(service):
+    """Fault: with no default keyring (Sway's first use), Apply says there is none, or waits for good on the prompt."""
+    from apply import keychain
+
+    service.made = False
+    assert keychain.open_keyring("linux") == "" and service.prompts == 1
+    assert keychain.open_keyring("linux") == "" and service.prompts == 1  # open: nothing asked
+
+
+@pytest.mark.parametrize("answer", [False, None])
+def test_a_refused_prompt_is_asked_again_only_by_the_student(service, answer):
+    """Fault: each read of the secrets opens one more prompt after the student dismissed one or never saw it."""
+    from apply import keychain
+
+    service.answer = answer
+    assert keychain.open_keyring("linux") == keychain.LOCKED
+    with pytest.raises(KeyringLocked, match="keyring is locked"):
+        LinuxKeyring().get_password(KEY, "secrets.bin")
+    assert service.prompts == 1
+    service.answer = True
+    assert keychain.open_keyring("linux") == "" and service.prompts == 2
+
+
+def test_with_no_secret_service_the_save_names_the_fix_and_writes_no_file(service, tmp_path):
+    """Fault: a file saved with a key no keyring kept, or keyring's own error, which names no fix; or a service
+    started after the app is never found, since keyring picked its fail backend as it loaded."""
+    from apply import keychain
+
+    service.running = False
+    assert keychain.open_keyring("linux") == keychain.NO_SERVICE
+    secrets = Secrets(file=SecretsFile(tmp_path / "secrets.bin", keychain.system_ring("linux")))
+    with pytest.raises(RuntimeError, match="gnome-keyring or KeePassXC"):
+        secrets.save("acme.wd5.myworkdayjobs.com", "Pa55-word!")
+    assert not (tmp_path / "secrets.bin").exists()
+    service.running = True
+    assert keychain.open_keyring("linux") == ""

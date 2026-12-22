@@ -3,7 +3,8 @@
 What Apply keeps for the student (the WorkIt sign-in's refresh token, each job-site account's password, the password
 chosen for new accounts, the list of the accounts Apply made, the sign-in vault's logins) is in one file in the data
 folder, SECRETS, encrypted with AES-GCM (KAN-1005). Its key, 32 random bytes made on this computer, is the one item
-in the system's keychain, through `keyring`: macOS Keychain on a Mac, Credential Manager on Windows. So macOS asks
+in the system's keychain, through `keyring`: macOS Keychain on a Mac, Credential Manager on Windows, the Secret Service
+(GNOME Keyring, KWallet, KeePassXC) on Linux, and nothing else there (LinuxKeyring). So macOS asks
 about one item at most when the app's signer changes, and Credential Manager's limit of 2,560 bytes an item never
 limits how many accounts Apply keeps. Each data folder has its own key (the item's account is the file's path from
 the home folder): a Developer checkout's and the app's never mix, and Remove All My Data deletes only the app's.
@@ -18,16 +19,19 @@ import hmac
 import json
 import os
 import secrets
+import sys
 import threading
 import time
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import keyring
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from keyring.backend import KeyringBackend
-from keyring.errors import KeyringError, PasswordDeleteError
+from keyring.backends import null
+from keyring.errors import KeyringError, KeyringLocked, PasswordDeleteError
 
 from apply import build, locks
 from apply.home import HOME
@@ -66,6 +70,141 @@ KEY = "WorkIt Auto Apply"
 # Bound into each encryption: a file of another kind never opens as this one, and a later format can tell itself apart.
 _FORMAT = b"apply secrets 1"
 _NONCE = 12
+
+
+# What the student reads when Linux's keyring can't be used (KAN-1093); docs/linux_desktop.md (L2) has the steps.
+NO_SERVICE = ("WorkIt Auto Apply keeps your sign-in in your computer's keyring, and no keyring is running. Install "
+              "gnome-keyring or KeePassXC, start it (in KeePassXC, turn on Secret Service Integration), then try again.")
+LOCKED = ("WorkIt Auto Apply keeps your sign-in in your computer's keyring, and the keyring is locked. Try again, and "
+          "enter your keyring's password when your computer asks. If it never asks, start gnome-keyring or unlock "
+          "KeePassXC first.")
+ASK_FOR = 120  # seconds a keyring prompt waits for the student: one they can't see must not hold a Worker for good
+_ASKING = threading.Lock()  # one keyring prompt at a time, whichever thread needs it
+_refused = False  # the last prompt was dismissed or timed out: only open_keyring asks again
+
+
+class LinuxKeyring:
+    """The Secret Service, for `keyring`'s calls, whatever keyring picked: a config file, PYTHON_KEYRING_BACKEND or
+    an installed package can name a backend that writes plain text, and keyring keeps "none" for good when no service
+    ran as it loaded, so one started later would never be found. Each call first opens the default keyring: Sway and
+    Hyprland unlock none at login, and the first use there makes one, behind a prompt. Any failure is a KeyringError
+    that says what to do. Nothing here is a keyring backend class: keyring lists every one of those as its own."""
+
+    def unlock(self, again: bool = False) -> None:
+        """The default keyring open, the student asked when it is locked or not made yet, at most ASK_FOR seconds.
+        Once they refused, only `again` asks again: every read of the secrets would open one more prompt."""
+        global _refused
+        try:
+            import secretstorage
+
+            with _ASKING, closing(secretstorage.dbus_init()) as bus:
+                if not secretstorage.check_service_availability(bus):
+                    raise KeyringError(NO_SERVICE)
+                if self._locked(bus):
+                    if _refused and not again:
+                        raise KeyringLocked(LOCKED)
+                    _refused = True
+                    self._ask(bus)
+                    if self._locked(bus):
+                        raise KeyringLocked(LOCKED)
+                _refused = False
+        except KeyringError:
+            raise
+        except TimeoutError:
+            raise KeyringLocked(LOCKED) from None
+        except Exception as error:  # no session bus, a service that won't start: secretstorage's errors, and jeepney's
+            print(f"The keyring didn't open: {type(error).__name__}: {error}", file=sys.stderr)
+            raise KeyringError(NO_SERVICE) from None
+
+    def _locked(self, bus) -> bool:
+        """Whether the default keyring is locked, or not made yet."""
+        import secretstorage
+
+        try:
+            return secretstorage.Collection(bus).is_locked()
+        except secretstorage.ItemNotFoundException:
+            return True
+
+    def _ask(self, bus) -> None:
+        import secretstorage
+        from secretstorage import util
+
+        try:
+            secretstorage.Collection(bus).unlock(timeout=ASK_FOR)
+        except secretstorage.ItemNotFoundException:
+            # As secretstorage.create_collection does, which waits for the prompt with no limit.
+            service = util.DBusAddressWrapper(util.SS_PATH, util.SERVICE_IFACE, bus)
+            label = {"org.freedesktop.Secret.Collection.Label": ("s", "Default")}
+            made, prompt = service.call("CreateCollection", "a{sv}s", label, "default")
+            if len(made) <= 1:  # "/": made once the prompt is answered
+                util.exec_prompt(bus, prompt, timeout=ASK_FOR)
+
+    def _call(self, name: str, *args: str) -> str | None:
+        self.unlock()
+        from keyring.backends import SecretService
+
+        try:
+            return getattr(SecretService.Keyring(), name)(*args)
+        except KeyringError:
+            raise
+        except Exception as error:  # secretstorage's own: locked again since, the service gone
+            raise KeyringError(f"the keyring refused ({type(error).__name__})") from None
+
+    def get_password(self, service: str, username: str) -> str | None:
+        return self._call("get_password", service, username)
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        self._call("set_password", service, username, password)
+
+    def delete_password(self, service: str, username: str) -> None:
+        self._call("delete_password", service, username)
+
+
+def system_ring(system: str | None = None) -> "KeyringBackend | LinuxKeyring":
+    """The system's keychain. On Linux only the Secret Service, or keyring's null backend where one is set (the
+    tests'): that keeps nothing, and every save is read back, so a save into it fails."""
+    if (system or sys.platform) != "linux":
+        return keyring.get_keyring()
+    try:
+        ring = keyring.get_keyring()
+    except Exception:  # a keyring config file that names a backend that isn't there
+        return LinuxKeyring()
+    return ring if isinstance(ring, null.Keyring) else LinuxKeyring()
+
+
+def open_keyring(system: str | None = None) -> str:
+    """Open Linux's keyring, asking the student even if they refused before: "" once it is open, else what to tell
+    them. "" at once elsewhere: macOS asks for itself, and Windows never does."""
+    if (system or sys.platform) != "linux":
+        return ""
+    ring = system_ring(system)
+    if not isinstance(ring, LinuxKeyring):
+        return NO_SERVICE
+    try:
+        ring.unlock(again=True)
+    except KeyringError as error:
+        return str(error)
+    return ""
+
+
+class Opening:
+    """The keyring opened in a thread of its own, for a window that must not wait on the student's answer: `wait`
+    till it is done, then `said` is "" (open) or what to tell them."""
+
+    def __init__(self, ask: Callable[[], str] = open_keyring):
+        self.said = ""
+        self._done = threading.Event()
+        threading.Thread(target=self._open, args=(ask,), daemon=True, name="keyring").start()
+
+    def _open(self, ask: Callable[[], str]) -> None:
+        try:
+            self.said = ask()
+        finally:
+            self._done.set()
+
+    def wait(self, limit: float | None = None) -> bool:
+        """Whether it is done, after at most `limit` seconds."""
+        return self._done.wait(limit)
 
 
 class _Unopened(RuntimeError):
@@ -111,8 +250,8 @@ class SecretsFile:
         self._backend = backend
         self._lock = self.path.with_suffix(".lock")
 
-    def ring(self) -> KeyringBackend:
-        return self._backend or keyring.get_keyring()
+    def ring(self) -> "KeyringBackend | LinuxKeyring":
+        return self._backend or system_ring()
 
     def account(self) -> str:
         """The key's keychain account: the file's path from the home folder, so a renamed user account, or a move to
@@ -369,8 +508,8 @@ class SystemKeychain:
         self._service = service
         self._backend = backend
 
-    def _store(self) -> KeyringBackend:
-        return self._backend or keyring.get_keyring()
+    def _store(self) -> "KeyringBackend | LinuxKeyring":
+        return self._backend or system_ring()
 
     def password(self, site: str) -> str | None:
         try:

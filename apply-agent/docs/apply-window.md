@@ -247,7 +247,9 @@ docstring first.
   `/app-sign-in` page moves into the same frame once the login redesign
   merges.
 
-  Connect in Browser calls `Bridge.sign_in`, which first readies the helper
+  Connect in Browser calls `Bridge.sign_in`, which on Linux first opens the
+  keyring and shows its page while it isn't open (`docs/sign-in.md`), then
+  readies the helper
   that takes the page's `workit-auto-apply://` link (`sign_in_link.ready`,
   then `clear` to forget an old link), then opens WorkIt's page. Create one
   calls `Bridge.sign_up`, the same with WorkIt's `/signup`

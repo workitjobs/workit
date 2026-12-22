@@ -22,6 +22,7 @@ import fake_chrome
 import platformdirs
 import psutil
 import pytest
+from keyring.backends import null
 
 from apply import (
     awake,
@@ -34,6 +35,7 @@ from apply import (
     dashboard,
     focus,
     home,
+    keychain,
     linux_window,
     native_host,
     notify,
@@ -404,6 +406,21 @@ def test_on_the_mac_a_double_click_on_the_bar_does_what_system_settings_says(mon
     title_bar._double_click(SimpleNamespace(styleMask=lambda: 0, performZoom_=lambda _: did.append("zoom"),
                                             performMiniaturize_=lambda _: did.append("minimize")))
     assert did == does
+
+
+def test_only_linux_opens_a_keyring_first_and_only_the_secret_service(monkeypatch):
+    """Fault: on Linux a plain-text backend a config file or a package names holds the key to the secrets; or the Mac
+    and Windows, whose keychains ask for themselves, wait on a keyring."""
+    class PlainText:
+        """keyrings.alt's file backend, say."""
+
+    plain = PlainText()
+    monkeypatch.setattr(keychain.keyring, "get_keyring", lambda: plain)
+    assert keychain.system_ring("darwin") is plain and keychain.system_ring("win32") is plain
+    assert isinstance(keychain.system_ring("linux"), keychain.LinuxKeyring)
+    assert keychain.open_keyring("darwin") == keychain.open_keyring("win32") == ""
+    monkeypatch.setattr(keychain.keyring, "get_keyring", null.Keyring)  # a backend that keeps nothing is said, never used
+    assert keychain.open_keyring("linux") == keychain.NO_SERVICE
 
 
 def test_linux_is_not_kept_awake():

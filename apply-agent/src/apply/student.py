@@ -40,7 +40,7 @@ from apply.dashboard import Dashboard, NoFrames
 from apply.feed import live_feed
 from apply.first_run import workers
 from apply.home import HOME
-from apply.keychain import Secrets
+from apply.keychain import SECRETS, Opening, Secrets, open_keyring
 from apply.plain.site import live_site
 from apply.profile import ApplicantProfile, load_policies
 from apply.records import FolderRecords
@@ -354,6 +354,15 @@ def reclaim_left() -> None:
               file=sys.stderr)
 
 
+def clean_up() -> None:
+    """What an older version or a crash left: only open forms' files and the sign-ins stay (W11)."""
+    if build.STUDENT:
+        try:
+            local_data.sweep(Secrets())
+        except Exception as error:  # a keychain the student denied: the window opens, and the next launch tries again
+            print(f"Data folder not cleaned ({type(error).__name__}: {error})", file=sys.stderr)
+
+
 def app() -> None:
     """WorkIt Auto Apply, once: a second start brings the open window forward and ends (app_window.only_one)."""
     with app_window.only_one() as first:
@@ -368,11 +377,12 @@ def _app() -> None:
     first run, then shows their Auto Apply queue and runs it (W5). The profile and the Answer bank are WorkIt's
     (W11): the bank is read in the background, so the window opens at once while it reads, and the profile at each
     Start."""
-    if build.STUDENT:  # what an older version or a crash left: only open forms' files and the sign-ins stay (W11)
-        try:
-            local_data.sweep(Secrets())
-        except Exception as error:  # a keychain the student denied: the window opens, and the next launch tries again
-            print(f"Data folder not cleaned ({type(error).__name__}: {error})", file=sys.stderr)
+    # On Linux the keyring can wait for the student's password (Sway unlocks none at login): the window opens at once
+    # and says so (app_window.KEYRING). Nothing to open before the first sign-in, and nothing elsewhere.
+    keyring = Opening(open_keyring if SECRETS.exists() else lambda: "")
+    ready = keyring.wait(app_window.KEYRING_GRACE) and not keyring.said
+    if ready:
+        clean_up()
     profile = ApplicantProfile({}, HOME, load_policies(), saver=to_workit)
     # The Story bank and voice are WorkIt's too, read with the profile at each Start: never the data folder's files,
     # which a Developer checkout's `apply app` would read.
@@ -388,7 +398,7 @@ def _app() -> None:
     accounts = AccountsTab(kept.employer_accounts, Secrets(), put=kept.put_employer_account)
     try:
         with Dashboard(0, NoFrames(), answers, tracker_url=tracker_url(), serve=False) as board:
-            app_window.run(board, start=runs.run, accounts=accounts)
+            app_window.run(board, start=runs.run, accounts=accounts, keyring=keyring, opened=None if ready else clean_up)
     finally:
         runs.close()
         bank.close()  # the changes still on their way to WorkIt get a few seconds
