@@ -73,9 +73,21 @@ stdenv.mkDerivation {
   # the program that a Worker's Chrome starts (/proc/self/exe) beside itself. That relay starts with no wrapper, so
   # the libraries it needs are in the program's own run path, never in LD_LIBRARY_PATH, which Chrome would inherit.
   # PATH gets a suffix: the student's own Chrome, file manager and tools come first.
+  # The GTK hook puts this package's own share folder first in XDG_DATA_DIRS. It has the .desktop file and no
+  # mimeinfo.cache, so GLib then found no app for the sign-in link, though the profile's folder has both: the window
+  # asked for a code to paste (NixOS, 2026-12-22). The profile's folder is the one that counts.
   postFixup = ''
+    wrapper=()
+    while ((''${#gappsWrapperArgs[@]})); do
+      if [ "''${gappsWrapperArgs[*]:0:4}" = "--prefix XDG_DATA_DIRS : $out/share" ]; then
+        gappsWrapperArgs=("''${gappsWrapperArgs[@]:4}")
+      else
+        wrapper+=("''${gappsWrapperArgs[0]}")
+        gappsWrapperArgs=("''${gappsWrapperArgs[@]:1}")
+      fi
+    done
     makeWrapper $out/opt/workit-auto-apply/workit-auto-apply $out/bin/workit-auto-apply \
-      "''${gappsWrapperArgs[@]}" \
+      "''${wrapper[@]}" \
       --set PLAYWRIGHT_NODEJS_PATH ${lib.getExe nodejs} \
       --suffix PATH : ${
         lib.makeBinPath [

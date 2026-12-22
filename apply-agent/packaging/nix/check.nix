@@ -53,6 +53,10 @@ runCommand "workit-auto-apply-check" { nativeBuildInputs = [ desktop-file-utils 
   grep -Fx "google-chrome $PWD/own/google-chrome" said # the student's own comes first
   env -i ${lib.getExe app} | grep -F "google-chrome ${builtins.storeDir}/" # and nixpkgs' when they have none
 
+  # GLib finds the sign-in link's app in the profile's folder, not in the package's own, which has no mimeinfo.cache.
+  grep -F XDG_DATA_DIRS ${lib.getExe app}
+  if grep -F "${app}/share" ${lib.getExe app}; then exit 1; fi
+
   # A plain Worker's Chrome starts the program itself, with no wrapper, as the relay.
   env -i $program --worker-host | grep -Fx "program $program"
 

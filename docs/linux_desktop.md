@@ -449,8 +449,13 @@ Each one: what breaks, the fix, the test, the ticket.
 - **The host file (L6):** each Worker's start writes it again with the
   running program's store path, before its Chrome starts, and a running
   program's path is never garbage collected.
-- **Checked:** `nix flake check` on a stand-in program. **Not yet checked in
-  a guest:** the real app, `nix run`, an update, a garbage collection.
+- **The wrapper leaves the package's own `share` folder out of
+  `XDG_DATA_DIRS`.** wrapGAppsHook3 puts it first, it has no
+  `mimeinfo.cache`, and GLib then found no app for the sign-in link.
+- **Checked:** `nix flake check` on a stand-in program. On a NixOS Sway
+  guest (2026-12-22), with that wrapper change made by hand: `nix run`, a
+  sign-in by the link, the setup, an update and a garbage collection. **Not
+  yet checked:** the change as committed, and a held form.
 
 ## 3. Open questions
 
