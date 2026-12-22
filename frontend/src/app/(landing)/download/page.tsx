@@ -25,9 +25,9 @@ const WINDOW = { src: "/download/workit-for-mac.webp", width: 2560, height: 1540
 const APP_ICON = "/download/app-icon.webp";
 
 export const metadata: Metadata = publicPageMetadata({
-  title: "Download",
+  title: "Download WorkIt for Mac",
   description:
-    "Download WorkIt for Mac: WorkIt as a Mac app, with Auto Apply built in. It works through your queue while you do other things, and sends only what you approve.",
+    "Auto Apply works through your queue while you do other things, and sends only the applications you approve.",
   path: "/download",
 });
 

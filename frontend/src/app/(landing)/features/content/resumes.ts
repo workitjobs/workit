@@ -40,7 +40,7 @@ const content: FeatureContent = {
   meta: {
     title: "Resume Builder",
     description:
-      "Build a resume from your experience bank, tailor it to each job posting, and download it as a PDF, Word or LaTeX file.",
+      "Make a resume for every job. Add your experience once, tailor it to each job posting, and download it as PDF, Word or LaTeX.",
   },
   hero: {
     title: "The easiest way to make a resume for every job",

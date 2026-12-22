@@ -46,7 +46,7 @@ const content: FeatureContent = {
   meta: {
     title: "Auto Apply",
     description:
-      "Queue the jobs you want and the WorkIt Chrome extension fills in each application. You check every one and click Submit.",
+      "Type your details once. WorkIt fills in each application, and nothing is sent until you approve it.",
   },
   hero: {
     title: "Type your details once. Apply in parallel.",

@@ -342,13 +342,24 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   `opengraph-image` route: a crawler gets it from the assets with no Worker or
   proxy (`src/proxy.ts` skips `.jpg`), and it needs no image rendering on
   Cloudflare. It is the hero recomposed at 1200 x 630 (2x): the logo, the
-  headline on its widest phrase and the city, taken when a strong match shows,
-  since a red 67% was the wrong first impression. A change to the hero's look
-  means taking it again. The home page's tab title is short (`site.tabTitle`,
+  headline on two lines at 88px and the city at one moment of its loop: two
+  towers up, one on each side, each under its job card at 1.25 times its
+  size (Pfizer and Disney, both Excellent Match), with no subtitle or
+  buttons. Every tower up and no cards was tried first; the user wanted the
+  hero as the page shows it (2026-12-21). **A change to the
+  hero's headline or look means taking it again**, in the same PR: raise
+  `v` in `SHARE_IMAGE.url`, so chat apps fetch the new picture, and change
+  its `alt`. The redesign shipped on 2026-12-02 without it, and links
+  showed the old violet city and "Stop filling out applications by hand."
+  until 2026-12-21. The home page's tab title is short (`site.tabTitle`,
   a tab shows about 30 characters). Its description, in search results and
   the preview, is `homeDescription` in data.ts, in other words than the
   hero's line, which a preview showed beside the hero's own (the web review,
-  2026-11-20).
+  2026-11-20). **Every page's description leads with what the reader gains**
+  and uses no word of WorkIt's own ("experience bank") or count of forms
+  (the copy review, 2026-12-21). A signed-out link to an app page such as
+  `/jobs` unfurls as Sign In, so that page's description is written for it
+  too. A title that names WorkIt takes no " · WorkIt" (`publicPageMetadata`).
   After a deploy, check a link in a preview debugger: a platform caches the
   old card for days.
 - **Search engines read `app/sitemap.ts` and `app/robots.ts`** (KAN-1112),
