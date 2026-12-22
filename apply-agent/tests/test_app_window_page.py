@@ -726,10 +726,10 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         page.get_by_role("menu").wait_for(state="detached", timeout=5000)
         until(lambda: covers() == [["cover_site", True], ["cover_site", False]])
         page.evaluate("window.workitSiteSignedOut()")  # the website went to its sign-in, which the window never shows
-        page.get_by_text("WorkIt's pages aren't signed in").wait_for(timeout=5000)
+        page.get_by_text("This Page Isn't Signed In").wait_for(timeout=5000)
         assert calls[-1] == ["hide_site"] and not page.evaluate("document.documentElement.hasAttribute('data-site')")
         rail(page, "Documents").click()  # a press shows the website's page again
-        page.get_by_text("WorkIt's pages aren't signed in").wait_for(state="detached", timeout=5000)
+        page.get_by_text("This Page Isn't Signed In").wait_for(state="detached", timeout=5000)
         page.wait_for_function("document.documentElement.hasAttribute('data-site')", timeout=5000)
         page.evaluate("window.workitSitePage('/experiences/12')")  # a link on the website's page
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Experiences')", timeout=5000)

@@ -1317,6 +1317,31 @@ def test_the_profile_menus_account_is_workits_with_its_photo_fetched_with_no_ses
         assert "error" in bridge.account() and bridge.photo() is None  # never the last account's
 
 
+def test_a_sign_in_workit_refuses_for_good_shows_the_sign_in_screen(board, monkeypatch):
+    """Fault: the account menu said "Signed In" over a sign-in WorkIt refused for good (its refresh token gone), and
+    the website's pages never signed in (2026-12-22, the user's report); or the move loaded twice, as the bar and the
+    menu both ask, or cut a run's forms; or `apply window state` called it the Apply window."""
+    client = WorkIt(workit.LIVE)
+    bridge = Bridge(board, client)
+    loads: list[str] = []
+    bridge._window = types.SimpleNamespace(load_html=loads.append)
+
+    def ended():
+        raise workit.LoginExpired("Supabase refused the refresh token")
+
+    monkeypatch.setattr(client, "account", ended)
+    bridge._running.set()
+    assert "error" in bridge.account() and loads == []  # a run's forms stay
+    bridge._running.clear()
+    assert bridge.account() == {"error": "Your WorkIt sign-in ended. Sign in again."}
+    bridge.account()
+    assert len(loads) == 1 and app_window.SIGN_IN_SCREEN in loads[0]
+    from apply import app_control
+
+    monkeypatch.setattr(bridge, "signed_in", lambda: True)  # the refused login is still saved
+    assert app_control.screen(bridge)["shows"] == "sign-in"  # `apply window state` says what the window draws
+
+
 def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(monkeypatch):
     from apply import claude_cli, student
 

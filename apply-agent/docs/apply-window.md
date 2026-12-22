@@ -569,9 +569,15 @@ shows it in a window with a stand-in rail and bar.
   website's `/login` and `/signup` never show in the window** (2026-12-02,
   the user's call: inside the rail and bar it read as the app's sign-in,
   which fills the whole window): a page that goes there stays put, and the
-  page area says the website's pages aren't signed in
-  (`workitSiteSignedOut`, an `EmptyState`) until a page of the website's
-  loads again. **The window signs the web view in as its own student** (the hand-over,
+  page area says the page isn't signed in, to try again in a minute and
+  else to sign out and in (`workitSiteSignedOut`, an `EmptyState`) until a
+  page of the website's loads again. Until 2026-12-22 it said the sign-in
+  wasn't built and named a terminal command, words a student would have
+  seen. **A sign-in WorkIt refuses for good shows the window's sign-in
+  screen** (`Bridge.account`, 2026-12-22, the user's report): with its
+  refresh token gone, the account menu said "Signed In" (`AccountChip`'s
+  words when no name comes) over pages that the hand-over couldn't sign
+  in. Not while a run is going. **The window signs the web view in as its own student** (the hand-over,
   2026-12-03): at the first rail press, and at the next one after any
   sign-out (the website's move to its sign-in, or the window's own sign-in,
   first run or Removed screen), `Bridge.show_site` asks WorkIt for a

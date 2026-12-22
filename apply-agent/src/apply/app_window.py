@@ -298,6 +298,8 @@ class Bridge:
         self._takes_link = True  # the last sign-in's link can reach this window (takes_link)
         self._report: dict | None = None  # the report the window showed, till Send Report sends it
         self._window = None  # the pywebview window, once run() made it
+        self._on_sign_in = False  # the window's own page is the sign-in screen (_load)
+        self._ended_lock = threading.Lock()  # one move to the sign-in screen for a sign-in that ended (account)
         self._site = None  # the website's web view (site_view.SiteView), when run() made one (SITE_VIEW)
         self._site_in = False  # it is in the window: attached at the first show_site
         # The web view holds a website session of the student's: its hand-over loaded (WorkIt.web_view_link), and no
@@ -811,9 +813,18 @@ class Bridge:
         title_bar.drag(self._window, bool(double))
 
     def account(self) -> dict:
-        """Who is signed in, for the top bar's profile menu: {name, email}; or {error}."""
+        """Who is signed in, for the top bar's profile menu: {name, email}; or {error}. A sign-in that WorkIt refuses
+        for good (its refresh token gone, or no login at all) shows the sign-in screen, as the website's lost session
+        shows its sign-in: the menu said "Signed In" over pages that never signed in (2026-12-22, the user's report).
+        Not while a run is going: its forms stay, and its own calls say that the sign-in ended."""
         try:
             who = self._client.account()
+        except (workit.NotLoggedIn, workit.LoginExpired):
+            with self._ended_lock:  # the bar and the menu each ask as the page opens: one load
+                if self._window is not None and not self._running.is_set() and not self._on_sign_in:
+                    self._forget_site()
+                    self._load(sign_in_page())
+            return {"error": "Your WorkIt sign-in ended. Sign in again."}
         except workit.WorkItError as error:
             return {"error": f"The app couldn't read your account ({error})."}
         return {"name": who.full_name, "email": who.email}
@@ -903,6 +914,7 @@ class Bridge:
         fills the window, and the Apply window shows the website again only on the student's next rail press."""
         self.hide_site()
         self._site_signed = False  # a sign-in, first run or Removed: the next account may be another one
+        self._on_sign_in = SIGN_IN_SCREEN in page
         self._window.load_html(page)
 
     def show_site(self, path: str) -> bool:

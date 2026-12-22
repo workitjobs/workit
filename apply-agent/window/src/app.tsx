@@ -287,8 +287,10 @@ export function App({ bridge }: { bridge: Bridge }) {
                 here stays clear, so the website shows through where a menu of the window's raises this page over it. */}
             {site && siteOut ? (
               <main id="content" tabIndex={-1} className="flex flex-1 items-center justify-center bg-app px-6 outline-none!">
-                <EmptyState Icon={SignInIcon} title="WorkIt's pages aren't signed in" titleAs="h2">
-                  The website's pages in this window need a sign-in of their own, which isn't built yet. For this try-out, sign them in from a terminal: <code>uv run apply window site-sign-in</code>.
+                {/* The website's page went to its sign-in: WorkIt gave no code for the hand-over, or the page's own
+                    session ended. The next press of a row hands over again (Bridge.show_site; 30 s after a failure). */}
+                <EmptyState Icon={SignInIcon} title="This Page Isn't Signed In" titleAs="h2">
+                  WorkIt couldn't sign this page in. Try again in a minute. If it still doesn't open, sign out and sign in again.
                 </EmptyState>
               </main>
             ) : site ? (
