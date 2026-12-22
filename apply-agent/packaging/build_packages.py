@@ -1,4 +1,4 @@
-"""Wrap a Linux tarball of WorkIt Auto Apply (KAN-1097) in a package (KAN-1098). CI only: it downloads nfpm.
+"""Wrap a Linux tarball of WorkIt Auto Apply (KAN-1097) in a package (KAN-1098, KAN-1099). CI only: it downloads nfpm.
 
     python3 packaging/build_packages.py <tarball> --format deb --channel staging --out <folder>
 
@@ -24,7 +24,7 @@ from string import Template
 
 HERE = Path(__file__).resolve().parent
 NAME = "workit-auto-apply"
-FORMATS = ("deb",)
+FORMATS = ("deb", "rpm")
 # Where each channel's installed apps look for updates. Never change production's: every installed package keeps it.
 # Staging has its own site and its own key, so a staging package can't reach a student and a student's can't read it.
 REPOSITORIES = {
@@ -66,7 +66,7 @@ def stage(tarball: Path, key: Path, repository: str, into: Path) -> str:
         sys.exit(f"{key} isn't an armored public key.")
     version = unpack(tarball, into)
     (into / "workit-archive-key.asc").write_text(text, encoding="utf-8")
-    for source in (HERE / "deb").iterdir():
+    for source in (*(HERE / "deb").iterdir(), *(HERE / "rpm").iterdir()):
         text = source.read_text(encoding="utf-8")
         if source.suffix:  # the repository's file; the scripts hold shell variables of their own
             text = Template(text).substitute(REPOSITORY=repository)

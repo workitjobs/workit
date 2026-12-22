@@ -1073,13 +1073,15 @@ a clean container of each distro (`apply-agent/scripts/linux/smoke.sh`).
 - The package workflows read the artifact and the tarball by name. Change a
   name in all of them together.
 
-## Linux packages (`workflows/linux-packages.yml`, `workflows/publish-linux-packages.yml`, KAN-1098)
+## Linux packages (`workflows/linux-packages.yml`, `workflows/publish-linux-packages.yml`, KAN-1098, KAN-1099)
 
 `linux-packages.yml` runs on a PR that touches `apply-agent/packaging/`. In
 each distro's own container it builds the package around a stand-in app,
 signs a repository with a key made in the run, and installs, upgrades and
 removes the package (`packaging/test_packages.sh`). It reads no secret and
-uploads nothing. A distro joins by one line in the matrix.
+uploads nothing. A distro joins by one line in the matrix. Fedora's jobs
+sign with Fedora's own rpm: move `fedora:45` in both workflows when the
+supported Fedora moves.
 
 `publish-linux-packages.yml` takes the tarball of a finished build run on
 `main`, packages it, signs the repository and uploads it to R2 under

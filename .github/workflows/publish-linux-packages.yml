@@ -1,8 +1,9 @@
 name: Publish Linux packages
 
-# Signs WorkIt Auto Apply's Linux packages and puts them in the repository that every installed one updates from
-# (KAN-1098). NOT APPROVED TO RUN YET: it stops until the channel's public key is in apply-agent/packaging/keys, and
-# that commit is the go-ahead, for staging and for production apart. .github/CLAUDE.md's "Linux packages" has the setup.
+# Signs WorkIt Auto Apply's Linux packages and puts them in the repositories that every installed one updates from
+# (KAN-1098, KAN-1099). NOT APPROVED TO RUN YET: it stops until the channel's public key is in
+# apply-agent/packaging/keys, and that commit is the go-ahead, for staging and for production apart.
+# .github/CLAUDE.md's "Linux packages" has the setup.
 #
 # By hand from main only, on the tarball of a finished build run:
 #   gh workflow run publish-linux-packages.yml --ref main -f run_id=<the build's run> -f channel=staging
@@ -68,7 +69,10 @@ jobs:
       matrix:
         include:
           - { image: 'ubuntu:24.04', format: deb }
+          - { image: 'fedora:45', format: rpm }
     container: ${{ matrix.image }}
+    env:
+      FORMAT: ${{ matrix.format }}
     environment: ${{ inputs.channel == 'production' && 'auto-apply-desktop' || 'auto-apply-desktop-staging' }}
     defaults:
       run:
@@ -76,8 +80,12 @@ jobs:
     steps:
       - name: Install the tools
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git gnupg python3 reprepro
+          if [ "$FORMAT" = deb ]; then
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates git gnupg python3 reprepro
+          else
+            dnf install -y createrepo_c findutils gawk git gnupg2 python3 rpm-sign
+          fi
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
@@ -87,7 +95,6 @@ jobs:
           path: tarball
       - name: Build the package
         env:
-          FORMAT: ${{ matrix.format }}
           RELEASE: ${{ needs.check.outputs.release }}
         run: |
           TARBALL=$(find "$PWD/tarball" -name 'workit-auto-apply-*-linux-x86_64.tar.gz')
@@ -97,7 +104,6 @@ jobs:
       # Only this step sees the key, in a gpg home it deletes.
       - name: Sign the repository
         env:
-          FORMAT: ${{ matrix.format }}
           LINUX_PACKAGE_KEY: ${{ secrets.LINUX_PACKAGE_KEY }}
         run: |
           if [ -z "$LINUX_PACKAGE_KEY" ]; then
@@ -179,8 +185,8 @@ jobs:
             done
           fi
           cd ..
-          put 'public, max-age=31536000, immutable' --include 'deb/pool/*'
-          put no-cache --include 'deb/dists/*' --exclude '*Release*'
-          put no-cache --include 'deb/dists/*Release*'
+          put 'public, max-age=31536000, immutable' --include 'deb/pool/*' --include 'rpm/*.rpm'
+          put no-cache --include 'deb/dists/*' --exclude '*Release*' --include 'rpm/repodata/*' --exclude '*/repomd.xml*'
+          put no-cache --include 'deb/dists/*Release*' --include 'rpm/repodata/repomd.xml*'
           # The website's links, always the newest build, and the public key.
           put no-cache --include 'workit-auto-apply.*' --include workit-archive-key.asc

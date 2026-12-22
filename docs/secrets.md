@@ -507,7 +507,7 @@ again the same way.
 **Apple asks the Account Holder to accept each new agreement** at
 developer.apple.com, Account. Until then, notarizing fails with HTTP 403.
 
-## Load the Linux package key (KAN-1098)
+## Load the Linux package key (KAN-1098, KAN-1099)
 
 **Not done yet, and it waits for its own approval.** Installed Linux apps
 trust this key for good, so make it once per channel. Production's goes in
