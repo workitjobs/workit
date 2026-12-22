@@ -2009,8 +2009,12 @@ selling line that says what the product does** and "See how", a
 - **The Mac app's offers wait for its build** (KAN-922).
   `DESKTOP_DOWNLOAD_URL` in `lib/auto-apply-desktop.ts` is the DMG's
   address, null until W8 of `../docs/desktop_application_auto_apply.md`
-  publishes one; setting it is the launch, and the only change it needs.
-  While it is null, nothing offers a file that does not exist: the home
+  published one; setting it was the launch, and the only change it
+  needed. **It is set since 2026-12-22** (KAN-1045), after the first
+  notarized build, to `https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg`,
+  which each run of `publish-app.yml` points at its newest build: a
+  release needs no change here. Set it back to null only to take the app
+  off the site. While it is null, nothing offers a file that does not exist: the home
   hero's Download for Mac and the Auto Apply feature page's Mac answer
   are hidden. **`/download` and the header's Download link
   are public before the build** (the user's call, 2026-11-19; the page

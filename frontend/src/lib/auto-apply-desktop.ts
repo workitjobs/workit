@@ -5,10 +5,13 @@
  *
  * Where the app's DMG (`WorkIt.dmg` as it downloads) comes from, or null while there is no
  * build to download. W8 of docs/desktop_application_auto_apply.md makes the
- * signed, notarized DMG and puts it on Cloudflare R2; set its address here
- * then, and nothing else.
+ * signed, notarized DMG and puts it on Cloudflare R2, always at this one
+ * address, so each publish (`.github/workflows/publish-app.yml`) moves the
+ * link to the newest build with no change here. Set on 2026-12-22
+ * (KAN-1045), after the first notarized build, 202612220306.
  *
- * While it is null, nothing offers a file that does not exist: the home
+ * Set it back to null only to take the app off the website. While it is
+ * null, nothing offers a file that does not exist: the home
  * hero's Download for Mac, the Auto Apply page's Mac answer, the app's top
  * bar button and the Auto Apply queue's offer stay hidden, and the public
  * `/download` page and the header's Download link, which stay public (the
@@ -17,7 +20,8 @@
  * daily model limit is not guarded here: a public link lets anyone
  * download, so a limit on who may use the app belongs at its sign-in.
  */
-export const DESKTOP_DOWNLOAD_URL: string | null = null;
+export const DESKTOP_DOWNLOAD_URL: string | null =
+  "https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg";
 
 /** The page that offers the app: the marketing site's Download
  *  (app/(landing)/download/, KAN-933). */

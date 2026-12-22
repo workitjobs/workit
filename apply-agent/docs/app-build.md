@@ -134,6 +134,12 @@ every installed app installs it, with no question.
 2. `gh workflow run publish-app.yml --ref main`. Its rules, and what to do
    when a run fails: `../../.github/CLAUDE.md`, Publish WorkIt Auto Apply.
 
+The website's Download for Mac links
+`https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg`
+(`DESKTOP_DOWNLOAD_URL` in `frontend/src/lib/auto-apply-desktop.ts`, set
+on 2026-12-22, KAN-1045). Each run writes its build to that address, so
+a release reaches the website with no other change.
+
 A test build signs ad hoc, so a developer needs no key. The Developer ID
 certificate, the notarization key and the update key live in Infisical and
 the `auto-apply-desktop` environment only (`../../docs/secrets.md`).
@@ -188,16 +194,6 @@ it out of git, and delete the test build afterwards: it allows plain HTTP.
   app, from the website's link, for W8's "Done when".
 - Step 3: a beta channel for testers is not built. Sparkle and the update
   key are in every build (2026-11-26).
-- Step 4: publishing (above) is built. One build is live, `202611270032`
-  (2026-11-27, before step 2), which macOS blocks: it isn't notarized. The
-  website's Download for Mac linked `WorkIt-Auto-Apply.dmg` from KAN-950's
-  merge, on the signed-in Desktop App tab, before W0 and W6, the user's
-  call on 2026-11-27; the tab went on 2026-12-21 (KAN-1126), and now no
-  page links the file until `DESKTOP_DOWNLOAD_URL` in
-  `frontend/src/lib/auto-apply-desktop.ts` is set (`/download`). **Run
-  `publish-app.yml` before setting it:** until its run passes, the link
-  serves that blocked build. It needs the Apple keys first (`../../docs/secrets.md`, Load the
-  Apple keys).
 - `worker-extension/` leaves `INPUTS` with W6.
 - CDP Workers' Chrome is started by Playwright inside the app, so macOS may
   blame the app for Chrome's updater ("prevented from modifying apps")
