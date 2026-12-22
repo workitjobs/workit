@@ -17,7 +17,7 @@ from pathlib import Path
 
 from playwright.sync_api import Route, sync_playwright
 
-from apply import answering, brief, fill_engine, gates, submit_guard
+from apply import answering, brief, fill_engine, gates, submit_guard, usage
 from apply.adapters import Drive, UsageReading
 from apply.gmail import MailedCode, on_hosts, speaks_of_reset
 from apply.keychain import CHOSEN
@@ -583,7 +583,6 @@ class FakeClaude:
         self._drafts = drafts or {}
         self._facts = facts or {}
         self._ask_tokens = ask_tokens
-        self._spent = threading.local()
         self._replans = replans or {}
         self._needs_applicant = tuple(needs_applicant)
         self._reviews = list(reviews)
@@ -667,10 +666,10 @@ class FakeClaude:
         raise AssertionError(f"FakeClaude has no answer for the kind {kind}")
 
     def spent(self) -> int:
-        return getattr(self._spent, "tokens", 0)
+        return usage.spent(self)  # as the real adapters count: a helper thread's too (stuck.beside)
 
     def _spend(self, tokens: int) -> None:
-        self._spent.tokens = self.spent() + tokens
+        usage.spend(self, tokens)
 
     def ask(self, *, model: str, system: str, prompt: str, schema: dict) -> dict:
         self.calls.append({"model": model, "system": system, "prompt": prompt, "schema": schema})

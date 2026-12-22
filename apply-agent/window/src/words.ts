@@ -1,6 +1,8 @@
 // Apply's own lines, in the student's words. A route's refusal, an app method's {error} and the line Bridge.status
 // gives are written for a developer's Apply window; the student page says each the way its own copy does.
 
+import type { Stage } from "./apply.ts";
+
 // Each line Apply can send the window today (dashboard.py's routes, app_window.Bridge), matched from its start.
 const SAID: [RegExp, string | ((raw: string) => string)][] = [
   [/^No run is going\./, "Nothing is being applied to right now."],
@@ -48,3 +50,14 @@ const STEPS: [RegExp, string][] = [
 ];
 
 export const step = (doing?: string): string | undefined => STEPS.find(([pattern]) => pattern.test(doing ?? ""))?.[1];
+
+// Where WorkIt is with one question it writes (stuck.STAGES), in the student's words (KAN-1055).
+export const STAGE: Record<Stage, string> = {
+  waiting: "Not sent to the model yet",
+  planning: "The model is planning it",
+  "needs facts": "Waiting for a fact from you",
+  writing: "The model is writing it",
+  checking: "Checking the answer",
+  ready: "Written",
+  yours: "You'll write it",
+};

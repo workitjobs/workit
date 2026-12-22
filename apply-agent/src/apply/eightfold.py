@@ -67,6 +67,14 @@ class EightfoldFiller:
         page.goto(form_url(page.url))
         return fill_engine.fill(page, "eightfold", questions, answers, {"uploadWait": UPLOAD_WAIT})
 
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Readback) -> Readback:
+        """`answers` more into the form `fill` filled, as it stands: never afresh, which would lose that fill
+        (KAN-1055). An answer that brings on more questions is MoreQuestions, as in `fill`. The first fill's fields
+        aren't read again: the engine reads the résumé back only by the planned file's name, and a phone by the
+        planned number, which its `readback` lacks, so the résumé read blank. `before` stands."""
+        return fill_engine.fill_more(page, "eightfold", questions, answers, before, {"uploadWait": UPLOAD_WAIT},
+                                     read_again=False)
+
     def submit(self, page: Page) -> None:
         decline_cookies(page)
         page.get_by_role("button", name=SUBMIT, exact=False).first.click()

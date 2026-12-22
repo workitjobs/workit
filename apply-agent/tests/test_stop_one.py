@@ -190,7 +190,8 @@ def test_a_stopped_forms_unsent_essays_are_not_kept_for_a_next_try(monkeypatch, 
     def fill(*a, **k):
         raise ends
     monkeypatch.setattr(worker, "_apply", fill)
-    monkeypatch.setattr(worker, "_Planned", lambda *a, **k: SimpleNamespace(posting=Posting("1", "", "", "u"), written=[], _today=None))
+    monkeypatch.setattr(worker, "_Planned", lambda *a, **k: SimpleNamespace(posting=Posting("1", "", "", "u"), written=[], _today=None,
+                                                                    drop=lambda: None, unsettled=[]))
     with pytest.raises(type(ends)):
         worker.apply_to(Posting("1", "", "", "u"), None, None, None, None, None)
     assert said == ["kept" if kept else "forgotten"]

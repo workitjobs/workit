@@ -28,7 +28,7 @@ from apply import (
     worker_tiles,
 )
 from apply.accounts_tab import AccountsTab
-from apply.adapters import Adapters, ClaudeError, SetupError, UsageReading
+from apply.adapters import Adapters, AIModelError, SetupError, UsageReading
 from apply.answer_bank import AnswerBank, WorkItSource
 from apply.answers_tab import AnswersTab, saving_answers
 from apply.applicant import as_applicant
@@ -60,13 +60,13 @@ class NoClaude:
     the web in the app (D2, D13). Its usage is never limited: the run's is WorkIt's Usage cap (WorkItAsk.reading)."""
 
     def ask(self, **_) -> dict:
-        raise ClaudeError(NO_MODEL.format(what="call claude -p"))
+        raise AIModelError(NO_MODEL.format(what="call claude -p"))
 
     def drive(self, **_):
-        raise ClaudeError(NO_MODEL.format(what="let a model drive the form"))
+        raise AIModelError(NO_MODEL.format(what="let a model drive the form"))
 
     def research(self, **_) -> dict:
-        raise ClaudeError(NO_MODEL.format(what="research companies on the web"))
+        raise AIModelError(NO_MODEL.format(what="research companies on the web"))
 
     def spent(self) -> int:
         return 0
