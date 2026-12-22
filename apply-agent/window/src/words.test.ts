@@ -32,6 +32,14 @@ test("each refusal Apply's routes and app methods can send reads in the student'
   for (const [raw, words] of cases) assert.equal(said(raw), words, raw);
 });
 
+test("why Linux's app can't start (version_check.py) passes whole, its command with it", () => {
+  for (const line of [
+    "WorkIt's files changed while it was open. Quit WorkIt and open it again to start applications.",
+    "This version of WorkIt is too old to start applications. To update, run this in a terminal, then quit WorkIt and open it again: sudo apt update && sudo apt install --only-upgrade workit-auto-apply",
+    "This version of WorkIt is too old to start applications. To update, download WorkIt again from workitjobs.ai, put its folder in place of this one, then quit WorkIt and open it again.",
+  ]) assert.equal(said(line), line);
+});
+
 test("a line in Apply's developer words never reaches the student; plain ones pass as they are", () => {
   assert.equal(said("ask_model: workit needs a WorkIt sign-in: run uv run apply login"), "Something went wrong. Try again.");
   assert.equal(said("Worker 2's Chrome profile is in use by another Chrome"), "Something went wrong. Try again.");

@@ -670,7 +670,13 @@ Find files with a directory listing; these are the rules for where code goes.
   that moves the engine pointer (`.github/CLAUDE.md`, "Publish the Fill
   engine"). The server never checks a signature: the app does, with the
   public key compiled in, so a bucket someone else wrote to still runs
-  nothing. **WorkIt Auto Apply's profile is WorkIt's** (W11, 2026-11-24):
+  nothing. **The Linux app's versions** (KAN-1102): `GET
+  /apply-app/versions` answers the newest and the minimum
+  (`LINUX_APP_NEWEST_VERSION`, `LINUX_APP_MIN_VERSION`; settings, as
+  `MIN_EXTENSION_VERSION` is, so neither needs an app release). The app
+  compares them itself and never sends its own. Installed apps read the
+  answer's names: never change them. **WorkIt Auto Apply's profile is
+  WorkIt's** (W11, 2026-11-24):
   `GET /apply-app/profile` answers the student's Fill engine profile and
   policies, built from what WorkIt holds exactly as the extension builds
   them (`queries/engine_student.py` reads the rows its routes answer,

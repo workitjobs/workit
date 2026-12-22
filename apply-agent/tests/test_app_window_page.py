@@ -3,8 +3,10 @@
 on a Mac, not in CI."""
 
 import re
+import types
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import expect, sync_playwright
 from test_app_window import JPEG, OneFrame
 
@@ -152,6 +154,37 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         assert queue.evaluate(f"({sent})(window.APPLY_TOKEN)") != 403
         browser.close()
     assert errors == []
+
+
+def test_an_app_to_update_says_so_on_each_page_with_its_command_and_start_says_why_it_cant(monkeypatch):
+    """Faults (KAN-1102): Linux's update notice is missing, or on one page only; its command is hidden, or runs out of
+    the smallest window; or Start's refusal reaches the student as "Something went wrong" (words.ts)."""
+    from apply import build, dashboard
+    from apply.version_check import PACKAGED, VersionCheck
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    monkeypatch.setattr(build, "STUDENT", True)
+    job = {"url": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}
+    old = types.SimpleNamespace(call=lambda *_, **__: {"linux": {"newest": "0.3.0", "minimum": "0.2.0"}})
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda *_: pytest.fail("a run started"))
+        bridge._version = VersionCheck(old, "linux", PACKAGED, lambda: "0.1.0", lambda: {"ID": "fedora"})
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 900, "height": 600})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in ("request", "update", "start")
+                             else {"up_next": up_next([job])}.get(name, NOTHING.get(name, {})))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        command = page.locator("code", has_text="sudo dnf upgrade --refresh workit-auto-apply")
+        for name in ("Jobs", "Auto Apply"):
+            rail(page, name).click(timeout=5000)
+            command.wait_for(timeout=5000)
+        box = command.bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= 900
+        page.get_by_role("button", name="Auto Apply: Acme, Intern").click(timeout=5000)
+        page.get_by_text(bridge._version.refusal(), exact=True).wait_for(timeout=5000)
+        browser.close()
 
 
 def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_window(monkeypatch):

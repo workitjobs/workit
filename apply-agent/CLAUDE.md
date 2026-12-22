@@ -121,7 +121,12 @@ has neither.
   one that is missing never stops a run. FocusKeeper (`focus.py`) is the
   Mac's only: elsewhere `focus.KEEPER` is a `NoKeeper`. So is ejecting the
   installer's disk image (`updates.eject_installer`, `hdiutil`): elsewhere
-  it does nothing. A new Chrome path or OS
+  it does nothing. The version check (`version_check.py`, KAN-1102) is
+  Linux's only, where the package manager updates the app and no code of
+  ours downloads or replaces a file: `Bridge.start` refuses below WorkIt's
+  minimum version, or once the `VERSION` file beside the program isn't the
+  one the app opened with (its text, inode or time: two package releases
+  can carry one version), and never because WorkIt didn't answer. A new Chrome path or OS
   call goes into one of these places, with a case for each OS in
   `tests/test_each_os.py` (in CI); never a `/Applications/` path, `open`,
   `osascript`, `ps`, `fcntl`, `os.kill(pid, 0)` or a Unix socket anywhere else.

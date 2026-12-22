@@ -270,6 +270,13 @@ class Settings(BaseSettings):
     # refuses none. Store updates take hours to days to reach every student.
     min_extension_version: str = "0.0.0"
 
+    # WorkIt Auto Apply's versions on Linux (KAN-1102, GET /apply-app/versions),
+    # where the package manager updates it. Below the newest, the app says an
+    # update is ready; below the minimum, it starts no application. Raise the
+    # newest once every package holds that version; the defaults ask for nothing.
+    linux_app_newest_version: str = "0.0.0"
+    linux_app_min_version: str = "0.0.0"
+
     # The scraper's output, which app/scripts/import_jobs.py loads into the
     # database by default. Data — nothing from scraper/ is imported, so it
     # stays out of this build.
