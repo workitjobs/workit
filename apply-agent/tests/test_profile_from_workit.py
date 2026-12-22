@@ -147,6 +147,25 @@ def test_a_first_launch_with_no_profile_and_no_sample_opens(tmp_path, monkeypatc
     assert "<story_bank>\n</story_bank>" in essays.sources(ApplicantProfile({}, tmp_path, {}))
 
 
+def test_a_second_start_opens_no_second_app(tmp_path, monkeypatch):
+    """Fault (found on Ubuntu, 2026-12-22): the menu entry pressed again opened a second whole app on the same data
+    folder, and closing it removed the app.pid of the first."""
+    lock, asked = tmp_path / "app.lock", tmp_path / "come-forward"
+    one = student.app_window.only_one
+    monkeypatch.setattr(student.app_window, "only_one", lambda: one(lock, asked, "linux"))
+    opened = []
+    monkeypatch.setattr(student, "_app", lambda: pytest.fail("a second app"))
+    asked.touch()  # a crash's: no window comes forward for it
+
+    with one(lock, asked, "linux") as first:
+        assert first and not asked.exists()
+        student.app()
+        assert opened == [] and asked.exists()  # the open window's sign to come forward
+    monkeypatch.setattr(student, "_app", lambda: opened.append(1))
+    student.app()
+    assert opened == [1]
+
+
 def test_apply_app_copies_no_test_person_and_says_it_runs_as_none(monkeypatch):
     """Fault: a Developer checkout's `apply app` copied Test Person into an empty data folder and said its window
     runs as Test Person ("the window says Sample data"), though the window reads the profile from WorkIt (W11)."""

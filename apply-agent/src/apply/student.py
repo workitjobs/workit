@@ -355,6 +355,15 @@ def reclaim_left() -> None:
 
 
 def app() -> None:
+    """WorkIt Auto Apply, once: a second start brings the open window forward and ends (app_window.only_one)."""
+    with app_window.only_one() as first:
+        if first:
+            _app()
+        else:
+            print("WorkIt Auto Apply is open already: its window comes forward.")
+
+
+def _app() -> None:
     """WorkIt Auto Apply: its window (apply.app_window), with no port. It signs the student in, takes them through
     first run, then shows their Auto Apply queue and runs it (W5). The profile and the Answer bank are WorkIt's
     (W11): the bank is read in the background, so the window opens at once while it reads, and the profile at each

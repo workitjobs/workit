@@ -58,7 +58,8 @@ import sys
 import threading
 import time
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
@@ -69,6 +70,7 @@ from apply import (
     company_site,
     first_run,
     linux_window,
+    locks,
     queued_names,
     report,
     safety,
@@ -101,6 +103,8 @@ INBOX = HOME / "app-inbox"
 INBOX_EVERY = 2.0
 CLOSE_GUARD_EVERY = 1.0  # how often the quit question's count of held forms is read again (guard_close)
 PID_NOTE = HOME / "app.pid"
+OPEN_LOCK = HOME / "app.lock"  # held while the app is open (only_one)
+COME_FORWARD = HOME / "come-forward"  # left by a second start, for the open window (only_one)
 LINK = re.compile(r"^https?://\S+$")
 # The website's pages the window opens in the default browser (Bridge.open_workit), by their path.
 # The website's pages the window opens in the student's browser: the account menu's Open WorkIt, Find jobs' empty bank,
@@ -1294,9 +1298,28 @@ def running(note: Path = PID_NOTE) -> int | None:
     return pid if psutil.pid_exists(pid) else None
 
 
+@contextmanager
+def only_one(lock: Path = OPEN_LOCK, asked: Path = COME_FORWARD, system: str = sys.platform) -> Iterator[bool]:
+    """Whether this is the only WorkIt Auto Apply on its data folder, held till the block ends. When one is open
+    already, that one is asked to come forward. macOS opens an app once by itself; on Linux a second press of the
+    app's menu entry opened a second whole app on the same files (found 2026-12-22)."""
+    if system == "darwin":
+        yield True
+        return
+    with locks.tried(lock) as first:
+        if first:
+            asked.unlink(missing_ok=True)  # what a crash left
+        else:
+            asked.touch()
+        yield first
+
+
 def _watch_inbox(bridge: Bridge) -> None:
     while True:
         try:
+            if COME_FORWARD.exists():
+                COME_FORWARD.unlink(missing_ok=True)
+                linux_window.come_forward(bridge._window)
             bridge._take_inbox()
         except Exception as error:  # a bad take never ends the watch
             print(f"Couldn't take the links sent in: {type(error).__name__}: {error}", file=sys.stderr)
@@ -1339,8 +1362,8 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     gui = linux_window.prepare(TITLE, ICON)
     steady_windows()
     bridge = Bridge(dashboard, client, start=start, accounts=accounts)
-    window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
-                                   min_size=(900, 600))
+    window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280,
+                                   height=linux_window.height(820, 600), min_size=(900, 600))
     bridge._window = window
     bridge._site = site_view_for(window)
     title_bar.join(window)

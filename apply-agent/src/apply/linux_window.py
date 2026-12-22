@@ -7,6 +7,8 @@ other OS each does nothing.
   on KDE Plasma pywebview tries Qt first.
 - `ask_before_close` asks in place of pywebview's `confirm_close`, whose GTK question takes Escape as a yes, and which
   asks `kill` and Remove All My Data too.
+- `height` keeps the window's first size within the screen, and `come_forward` shows the open window when the app is
+  started a second time (app_window.only_one).
 - `keep_wakeup` gives app_window.closing its signals back: PyGObject's main loop takes Python's one wakeup descriptor
   as it starts, and `kill` and Ctrl-C then did nothing at all.
 """
@@ -20,6 +22,7 @@ from apply import linux_setup
 
 APP_ID = "workit-auto-apply"  # also the .desktop file's name, its StartupWMClass and the icon's name
 GTK = "gtk"  # pywebview's name for the backend
+BARS = 96  # pixels of a screen's height kept for the desktop's panel and the window's title bar
 
 
 def prepare(title: str, icon: Path, system: str = sys.platform) -> str | None:
@@ -47,6 +50,33 @@ def prepare(title: str, icon: Path, system: str = sys.platform) -> str | None:
     else:
         Gtk.Window.set_default_icon_name(APP_ID)
     return GTK
+
+
+def height(wanted: int, smallest: int, system: str = sys.platform) -> int:
+    """`wanted`, or less where the screen is short: on KDE Plasma at 1280 by 800 the window's foot was off the screen.
+    Wayland tells no app how high the desktop's panel is, so BARS is left for it and the title bar."""
+    if system != "linux":
+        return wanted
+    from gi.repository import Gdk
+
+    display = Gdk.Display.get_default()
+    screen = display and (display.get_primary_monitor() or display.get_monitor(0))
+    return max(smallest, min(wanted, screen.get_workarea().height - BARS)) if screen else wanted
+
+
+def come_forward(window, system: str = sys.platform) -> None:
+    """Show `window`, from any thread. Wayland lets no app take the focus: there the desktop marks the window as
+    asking for it, or says it is ready."""
+    if system != "linux":
+        return
+    from gi.repository import GLib
+
+    def show() -> bool:
+        window.native.deiconify()
+        window.native.present()
+        return False  # once
+
+    GLib.idle_add(show)
 
 
 def _question(window, words: str) -> bool:

@@ -78,7 +78,17 @@ Each one: what breaks, the fix, the test, the ticket.
   pywebview makes `window.pywebview.api` empty in one script and fills it
   in a second one, and the page had looked between the two. The page now
   waits for `pywebviewready` while the `api` is empty.
-- **Not yet checked in a guest:** that fix as built, a real GPU's
+- **More found on the guests, fixed (2026-12-22):**
+  - The mouse wheel did not scroll the page. `overscroll-behavior-y: none`
+    on `html` (`shared-ui/base.css`, for the Mac's bounce) stops the wheel
+    in WebKitGTK 2.52 and 2.54. The window sets it back to `auto` on Linux
+    (`window/src/main.tsx`). The same rule on `body` or on a box is fine.
+  - The menu entry pressed again opened a second whole app on the same
+    data folder. The app now holds `app.lock`, and a second start brings
+    the open window forward and ends (`app_window.only_one`).
+  - The window was taller than a 1280 by 800 screen's free area on KDE
+    Plasma (`linux_window.height`).
+- **Not yet checked in a guest:** those three as built, a real GPU's
   drawing, GNOME's and KDE Plasma's title bars and icons.
   `WEBKIT_DISABLE_DMABUF_RENDERER` stays unset till a guest shows a blank
   window (section 3).
