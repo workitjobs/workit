@@ -40,7 +40,7 @@ desktop VMs or real computers.
 | Arch Linux | Hyprland, Wayland | AUR |
 | NixOS | Sway, Wayland | Nix flake |
 
-**Aidan has not yet confirmed these five.** The ticket has eight rows: also
+**These five are not yet confirmed.** The ticket has eight rows: also
 Ubuntu 22.04 on GNOME Wayland and X11, and Fedora on GNOME. Here Ubuntu 22.04
 is only the build's base (the oldest glibc) and a smoke test, and nobody
 tests Fedora's GNOME.
@@ -568,7 +568,7 @@ submitted.**
 **Not checked by anyone yet:**
 
 - A held form, or any run on a real posting, on any row. It needs a posting
-  that Aidan approves.
+  that the ticket's owner approves.
 - The messages and the restart check of a staged update (L16).
 - Real hardware: a GPU, a touchpad, screen-off and suspend.
 - The packaged app on Ubuntu 24.04's Xorg.
