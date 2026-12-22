@@ -118,7 +118,8 @@ def _page(page: PageSettings) -> dict:
     return {"page": data}
 
 
-_ONLY_SET = frozenset({"marked", "label", "layout", "tools"})
+_ONLY_SET = frozenset({
+    "marked", "label", "layout", "tools", "minors", "concentration", "link_on_title", "organization_note"})
 
 
 def content_hash(
@@ -130,8 +131,11 @@ def content_hash(
     never had it, so a repeat still matches a sent resume kept before."""
     # An empty `marked` stays out, so a resume with no bold or italic still
     # matches a sent resume kept before KAN-435; so do a fixed section's empty
-    # `label` and `layout`, from before KAN-498, and empty `tools`, for a
-    # resume with no project stack and one kept before KAN-738
+    # `label` and `layout`, from before KAN-498, empty `tools`, for a
+    # resume with no project stack and one kept before KAN-738, empty
+    # `minors` and `concentration`, for a school with neither and one kept
+    # before KAN-891, `link_on_title` while it is off, from before KAN-892,
+    # and an empty `organization_note` (KAN-893)
     plain = dataclasses.asdict(
         view, dict_factory=lambda items: {k: v for k, v in items if k not in _ONLY_SET or v})
     payload = {"template": template, "identity": _identity(identity, page), "view": plain, **_page(page)}

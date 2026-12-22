@@ -19,13 +19,15 @@ FIXTURES = Path(__file__).parent / "fixtures"
 # education: (institution, degree, field_of_study, gpa, end_date)
 # experience and leadership: (organization, title, location, start_date, end_date, bullet_count)
 # awards: (title, issuer, date)
-# A fixture without "leadership" or "awards" keys expects those sections empty.
+# certifications: the names
+# A fixture without "leadership", "awards" or "certifications" keys expects
+# those sections empty.
 EXPECTED = {
     # Google Docs export: pipes in the school line, a second role with no company line
     "google_docs_single_column.txt": {
         "education": [
-            # the minor follows the major: an entry has no field of its own for it
-            ("Stony Brook University", "B.S.", "Computer Science, minor in Writing & Rhetoric", None, "2026-12-01"),
+            # the major alone: the minor has a field of its own (KAN-891)
+            ("Stony Brook University", "B.S.", "Computer Science", None, "2026-12-01"),
         ],
         "experience": [
             ("Pulp Internet Corporation (Seed-Stage AI Startup)", "Product Designer & Engineer",
@@ -38,7 +40,9 @@ EXPECTED = {
             "pulp101.com (Pulp) | Editorial & Discussion Platform",
             "AI Pitch Room (Pulp) |Interactive Investor Experience",
         ],
-        "skill_count": 25,
+        "skill_count": 23,
+        # Listed under Skills, so read as skills the catalog dropped (KAN-890)
+        "certifications": ["NSF I-Corps (Customer Discovery)", "Google Project Management"],
     },
     # Company+Dates / Title+Location; "Intern Brooklyn, NY" must not become the location
     "react_pdf_single_column.txt": {
@@ -183,7 +187,7 @@ EXPECTED = {
     # company, and the school had no graduation date.
     "dash_separated_one_line.txt": {
         "education": [
-            ("Illinois State University", "B.S.", "Computer Science, minor in Mathematics", 3.7, "2028-05-01"),
+            ("Illinois State University", "B.S.", "Computer Science", 3.7, "2028-05-01"),
         ],
         "experience": [
             ("Example Logistics", "Software Engineering Intern", None, "2026-06-01", "2026-08-01", 2),
@@ -191,6 +195,17 @@ EXPECTED = {
         ],
         "projects": ["Robotics Club - Software Lead"],
         "skill_count": 10,
+    },
+    # KAN-890, the layout of five AI readings (2026-11-16) with made-up data,
+    # cut to Skills and Projects: a "Certificates:" line under Skills (saved
+    # nowhere: the catalog dropped them as skills) and a project dated by a
+    # year alone after a gap (the year stayed in the name)
+    "year_only_project_and_certificates.txt": {
+        "education": [],
+        "experience": [],
+        "projects": ["Budget Buddy | Personal Finance Tracker", "Signal Lab Website | Research Group Site"],
+        "skill_count": 9,
+        "certifications": ["AWS Certified Cloud Practitioner", "Google UX Design Certificate"],
     },
 }
 
@@ -225,6 +240,7 @@ def test_parses_fixture(fixture):
     assert [(a.title, a.issuer, _iso(a.date)) for a in parsed.awards] == expected.get("awards", [])
     assert [p.project_name for p in parsed.projects] == expected["projects"]
     assert len(parsed.skills) == expected["skill_count"]
+    assert [c.cert_name for c in parsed.certifications] == expected.get("certifications", [])
 
 
 def test_every_fixture_has_expectations():
@@ -545,9 +561,21 @@ def test_a_bullet_with_commas_is_not_a_tools_line():
     assert is_tools_line("Figma, Next.js, TypeScript, Tailwind CSS")
 
 
-def test_a_minor_follows_the_major():
+def test_a_minor_has_a_field_of_its_own():
+    # KAN-891: it followed the major in the field of study ("Biology, minor
+    # in Chemistry"), which a form's Discipline got whole
     parsed = parse_resume("EDUCATION\nHillcrest State University  May 2027\nB.S. in Biology, Minor: Chemistry\n")
-    assert parsed.education[0].field_of_study == "Biology, minor in Chemistry"
+    school = parsed.education[0]
+    assert (school.field_of_study, school.minors, school.concentration) == ("Biology", ["Chemistry"], None)
+
+
+@pytest.mark.parametrize("fixture, minors", [
+    ("google_docs_single_column.txt", ["Writing & Rhetoric"]),
+    ("dash_separated_one_line.txt", ["Mathematics"]),
+])
+def test_a_fixtures_minor_is_read_into_its_own_field(fixture, minors):
+    parsed = parse_resume((FIXTURES / fixture).read_text(encoding="utf-8"))
+    assert parsed.education[0].minors == minors
 
 
 # --- Text the parser read wrong in real uploads (2026-11-12 audit) ----------
@@ -567,8 +595,8 @@ def test_an_abbreviated_degree_keeps_its_last_period(degree):
     ("Bachelor of Business Administration in Finance", "Bachelor of Business Administration", "Finance"),
     ("Bachelor of Computer Science", "Bachelor of Computer Science", None),
     ("Associate of Arts in Liberal Studies", "Associate of Arts", "Liberal Studies"),
-    ("B.S. in Computer Science, Specialization in Artificial Intelligence",
-     "B.S.", "Computer Science, specialization in Artificial Intelligence"),
+    # the specialization has a field of its own (KAN-891)
+    ("B.S. in Computer Science, Specialization in Artificial Intelligence", "B.S.", "Computer Science"),
 ])
 def test_the_major_is_kept_in_every_degree_form(line, degree, field):
     parsed = parse_resume(f"EDUCATION\nHillcrest State University  Expected May 2027\n{line}\n")
@@ -674,11 +702,36 @@ def test_more_bullet_glyphs_are_bullets(marker):
     ("Python; Java; C++", ["Python", "Java", "C++"]),
     ("Frameworks: React (Next.js, Redux), Django", ["React", "Next.js", "Redux", "Django"]),
     ("Languages – Python, Java", ["Python", "Java"]),
-    ("Certificates: Lean Six Sigma (Green Belt), CompTIA A+", ["Lean Six Sigma (Green Belt)", "CompTIA A+"]),
+    ("Methods: Lean Six Sigma (Green Belt), Kanban", ["Lean Six Sigma (Green Belt)", "Kanban"]),
 ])
 def test_a_skills_line_splits_at_every_common_separator(line, names):
     parsed = parse_resume(f"SKILLS\n{line}\n")
     assert [s.skill_name for s in parsed.skills] == names
+
+
+@pytest.mark.parametrize("label", ["Certificates:", "Certifications:", "Licenses & Certifications:", "• CERTS:",
+                                   "Certifications –"])
+def test_a_certificates_line_under_skills_lists_certifications_as_written(label):
+    # KAN-890: read as skills, the catalog dropped them, and a certificate
+    # the model missed was saved nowhere. Brackets name the certificate.
+    parsed = parse_resume(
+        f"SKILLS\nLanguages: Python, Java\n{label} NSF I-Corps (Customer Discovery), Lean Six Sigma (Green Belt),\n"
+        "CompTIA A+\nTools: Figma\n"
+    )
+    assert [(c.cert_name, c.issuer) for c in parsed.certifications] == [
+        ("NSF I-Corps (Customer Discovery)", None), ("Lean Six Sigma (Green Belt)", None), ("CompTIA A+", None),
+    ]
+    assert [s.skill_name for s in parsed.skills] == ["Python", "Java", "Figma"]
+
+
+def test_a_projects_year_alone_after_a_gap_is_its_date():
+    # KAN-890: the year stayed in the name ("... Research Group Site 2024")
+    parsed = parse_resume((FIXTURES / "year_only_project_and_certificates.txt").read_text(encoding="utf-8"))
+    signal = parsed.projects[1]
+    assert (signal.start_date, _iso(signal.end_date), signal.year_only) == (None, "2024-01-01", ["end_date"])
+    # with no gap the year may be the name's own
+    parsed = parse_resume("PROJECTS\nHackathon Entry 2024\n• Built a bot.\n")
+    assert (parsed.projects[0].project_name, parsed.projects[0].end_date) == ("Hackathon Entry 2024", None)
 
 
 def test_a_school_keeps_its_start_date():

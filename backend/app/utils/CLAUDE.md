@@ -107,6 +107,16 @@ fields (`services/header_fill.py`, below).
   as "U.S." is no sentence end). An objective written above the first
   heading is a sentence, so it is never taken. "U.S. Citizen" is never
   taken either: Application Questions owns it and the header prints it.
+- **Links behind its words** (KAN-896): a link the file holds on a header
+  line counts after the text's own links, by the same LinkedIn and GitHub
+  rule (`header_links`: the link's words are on that line, and its own line
+  shares three in four of the shorter one's words, since plain mode can
+  split one line of the page in two; a project's "GitHub" on its own line
+  is no header link). An address the text already shows is read once
+  (`url_key`). The words a link covers are no free text: "LinkedIn |
+  GitHub" went to the Additional line before. A "mailto:" link gives the
+  email when the text shows none. An icon link with no words counts by its
+  line alone.
 - **Known ceilings**: US places only, as `_extract_location`; a headline
   under the name ("Computer Science Student") reads as free text.
 
@@ -259,12 +269,16 @@ a full stop merge into one.
 
 ### Date parsing
 
-Three patterns, checked in priority order:
+Four patterns, checked in priority order:
 1. `Expected Month Year` -- education graduation dates, also "Expected
    Graduation: May 2027" and "Anticipated Grad Date May 2027". Without the
    longer forms, "Expected Graduation:" stayed in the school's name.
 2. `Month Year - Month Year` (or Present/Current/Now) -- date ranges
 3. `Month Year` alone at end of line -- bare date, treated as end date
+4. In Projects only, a year alone after a PDF gap at the end of the
+   project's line ("Signal Lab Website | Research Group Site  2024") --
+   the end date too, marked year only (KAN-890). It stayed in the name.
+   Without a gap the year may be the name's own ("Hackathon Entry 2024").
 
 Day is always 1 (resumes don't specify days). "Present", "Current", "Now" store
 as `None` (null end date).
@@ -311,9 +325,30 @@ would read "Marketing - May 2026" as a range.
   nothing between ("B.S. Computer Science", the conditional `(?(abbr)...)`).
   A date after the degree is no field ("B.S. Expected May 2027"). Before,
   the field was empty for "B.S. Computer Science" and "Bachelor's in X".
-- **A specialization follows the major** as a minor does (`SPECIALIZATION_RE`:
-  Specialization, Concentration or Emphasis, "in" or ":"): "Computer
-  Science, specialization in Artificial Intelligence".
+- **The minors and the concentration have fields of their own** (KAN-891,
+  `split_study`, `Education.minors` and `.concentration`), so the field of
+  study holds the major alone, which a form's Discipline asks for. A part
+  starts at its word (Minor, Minors, Double Minor, Concentration,
+  Specialization, Emphasis, Track) with "in" or ":", with what joins it to
+  the text before (", ", "|", "(", "with a", "and a"); the text before the
+  first part is the major. Each is read from the major's own text ("B.S. in
+  Biology with a Minor in Chemistry") and from every field of the entry's
+  lines (`_STUDY_FIELDS_RE`: PDF gaps, "|", ";", spaced dashes, line ends,
+  "GPA"), a bullet's too; a bullet that only states one ("• Minor in
+  Chemistry") is no bullet, since the degree line prints it. A minor list
+  splits at commas, and a plural or double one ("Minors in Art and Music")
+  at "and" too; a singular one keeps "and" ("Minor in Science and
+  Society"). The concentration keeps the resume's word, capitalized, as
+  "<Word> in <subject>" ("Specialization in AI/ML", "Track in Systems").
+  Honors written after a part stay with the major (KAN-813). **A second
+  major stays in the field of study** ("Computer Science and Economics"):
+  the team chose separate fields for the minors and the concentration over
+  one line (2026-11-16), and Majors as a list is out of scope. Until KAN-891
+  the minor and a specialization were joined into the field of study
+  ("Computer Science, minor in Writing & Rhetoric"), and a form got the
+  whole line; migration `d0f6c68dae1d` moved the bank's old rows out by the
+  same rule, in Postgres's regex syntax (`_PART` there): change the two
+  together.
 - **Honors written after the major stay in it** (`DEGREE_HONOR_RE`):
   "Computer Science, Honors", "Biology, magna cum laude". The comma ended
   the field, and they were dropped (KAN-813). "Honors:" starts a label
@@ -345,10 +380,6 @@ would read "Marketing - May 2026" as a range.
   ("Honors:", "Awards:") starts a line of its own (`_EDUCATION_LABEL_RE`).
 - The field of study ends at a PDF gap or "GPA": "Bachelor of Science,
   Computer Science  GPA: 3.81/4.00" gives "Computer Science".
-- **A minor follows the major in the field of study** ("Minor in Writing &
-  Rhetoric" or "Minor: Chemistry", `MINOR_RE`): "Computer Science, minor in
-  Writing & Rhetoric". An entry has no field of its own for a minor, so it
-  was dropped. The AI prompt asks for the same form.
 - `GPA_RE` reads the scale too: "3.81/4.00" fills `Education.gpa_scale`.
 - A plain line after a coursework or bullet line that ends in a comma, or that
   starts lowercase, is that line wrapped by the PDF and joins it. Before
@@ -362,6 +393,25 @@ would read "Marketing - May 2026" as a range.
 
 ### Projects and skills
 
+- **A project takes the file's link on its line** (KAN-896,
+  `bank_import.with_page_links`, on both readings): only when it has no
+  link, a link whose line holds every word of its title (common words
+  aside), never a header link or an address another entry already holds.
+  Where several do, a line that starts with the title wins, then a link on
+  the title's own words, then the first. So "Gitlytics" shown as a linked
+  name with no address printed keeps its link, which neither reader saw:
+  the model sees `[link]`, and `with_links` gives only the parser's link.
+  **A link's words at the title's end are its label** (`_without_label`):
+  after a "|", a spaced dash or in brackets ("Gitlytics | GitHub", "Budget
+  Buddy | TypeScript, Firebase | Demo") they come off, and the tools they
+  hid split out as a title's do (`title_and_tools`) and reach the skills.
+  The rule-based parser's reading is split before the links come
+  (`tidy_drafts`), so its "Budget Buddy | Demo" is already "Budget Buddy"
+  with the Context "Demo": a Context that is only the label goes too.
+  WorkIt's own PDFs print a project's address after "|" and link it, so the
+  parser's "Gitlytics | github.com/..." reads "Gitlytics", with links or
+  without, as the model reads it: the address is its own link's words,
+  never a Context (the split, below).
 - **Undated projects** give `_split_entries` no date to split on, so
   `_split_undated_projects` splits them: where bullets carry markers, a plain
   line is a new project when it holds a "|" or opens a new sentence after a
@@ -409,6 +459,10 @@ would read "Marketing - May 2026" as a range.
   once per catalog skill ("ReactJS" then "React" keeps "ReactJS"). A real
   skill the catalog lacks is left out as well: add its line to
   `data/skills.txt`. The clean-up script checks only skills read from an
+  upload; one the student typed is never removed. The entry editor's Tools
+  field offers the catalog's names (`GET /skills/catalog`,
+  `routers/skills.py`, KAN-894) and saves a tool the catalog lacks as typed:
+  `bank_entries.tools` is never checked against it.
   upload; one the student typed is never removed.
 - **Spoken languages are a Languages section, never skills** (2026-12-01,
   `bank_import.with_languages`, on both readings; the user's rule). The
@@ -438,6 +492,56 @@ would read "Marketing - May 2026" as a range.
   the name and each item ("React (Next.js, Redux)" is three). A short label
   before a spaced dash is the group ("Languages – Python, Java"). Split at
   commas alone, "Python | Java | C++" and "Python; Java" saved no skills.
+- **A skills line that lists certifications is certifications, never
+  skills** (KAN-890, `_CERT_LABEL_RE`): a label of "Certificates",
+  "Certifications", "Certs", "Licenses" or two of them joined
+  ("Licenses & Certifications"), with a colon or a spaced dash, and the
+  lines it wraps onto. Each item is one certification entry, as written,
+  with no issuer: the list splits as a skills list does (`_list_items`),
+  but brackets stay in the name ("NSF I-Corps (Customer Discovery)").
+  `parse_resume` adds them after the Certifications section's own. Read as
+  a skill group, the catalog dropped every item, so a certificate the
+  model missed (1 of 5 live readings) was saved nowhere. The merge adds
+  them when the model's reading has none, and a twin keeps one copy when
+  it has them. A one-word certificate ("CPR") has no twin by words
+  (`_twin` needs two shared), but both copies are the same entry word for
+  word, so `tidy_drafts` keeps one.
+
+### An organization's description (KAN-893)
+
+"Lakeside Labs (Series A Fintech Startup)" was saved whole as the company,
+by the model (five live readings of five: its prompt copies names as
+written) and by this parser, so every form got the description as part of
+the company's name. `split_organization_note` splits it into the name and
+`organization_note`, which the bank keeps beside the organization. Both
+readings use it: this parser's roles and awards (`bank_import._role`,
+`_organization`), and the model's every entry (`bank_import._with_note`).
+A resume still prints the two together (`resume_render/CLAUDE.md`).
+
+**The rule is conservative**, since a bracket can be part of a name. The
+bracket is a description only when all of these hold; otherwise the text
+stays the name, whole:
+
+- it ends the text, with a name before it, and neither part holds another
+  bracket ("Lakeside (Series A) Labs" and "Acme (LL) (Series A Startup)"
+  stay);
+- it holds no comma or semicolon: a list in brackets is tools ("(React,
+  Firebase)", `split_tools`) or a place ("(Riverside, CA)");
+- it holds two words or more: one word is an acronym, a parent company or
+  an old name, so "brightwell (Lakeside)" and
+  "Association for Computing Machinery (ACM)" stay;
+- two plain capitalized words read as a name ("Signal Lab (Riverside State)"),
+  unless one says what kind of organization it is (`_KIND_WORDS`: "(Series
+  A)", "(Stealth Startup)"); three words or more, a word in lower case
+  ("acquired by Initech") or one with a digit ("YC W24", "Fortune 500")
+  describe it.
+
+A wrong split costs little: the page prints the two together again, and
+only a form gets the shorter name. A missed one is the old bug, for that
+entry. Known ceilings: a three-word proper name in brackets ("(Lakeside
+Labs Cloud)") is read as a description, and a description after a dash
+("Lakeside Labs – Series A Fintech Startup") stays in the name. Tests:
+`tests/test_organization_note.py`.
 
 ### Clean-up
 
@@ -452,6 +556,26 @@ would read "Marketing - May 2026" as a range.
 - More bullet glyphs are bullets (`_BULLET_GLYPHS_RE`: ➢ ► ▸ ➤ ✓ ✔ and Word's
   Symbol-font U+F0B7), and "* " opening a line. Not "■" or "❖", which also
   mark section headings.
+- **A project titled by its own site takes it as its link** (KAN-892,
+  `bank_import.with_title_link`, run in `tidy_drafts` on both readings):
+  "budgetbuddy.app | Personal Finance Tracker" saves
+  `https://budgetbuddy.app` as its link when it has none and turns on
+  `link_on_title`; the split below then makes "Personal Finance Tracker"
+  its Context, so the resume prints the line as the student wrote it, the
+  address clickable, with no second address after the bar. It reads the
+  title before the split, which leaves the address alone. Before, neither
+  reader saved a link: this parser's `URL_RE` reads only a scheme or
+  github.com, and the model sees a bare host as text (the seam makes only
+  a scheme, "www." or a host with a path `[link]`). The address must start
+  the title and end it or meet a separator or bracket ("|", ":", " - ",
+  "(", `title_address` in this parser): a bare host only on a site's usual
+  ending (`SITE_ENDINGS`, the header's list), so "main.py | Script" is no
+  site, and a tool's name never is ("Socket.io | Chat", "ASP.NET", checked
+  against the skills catalog in `bank_import`), nor "Socket.io Chat App",
+  with no separator. A project whose link names the same site gets the
+  choice on and keeps its link; one whose link is another site keeps it
+  after the bar and the choice off. The confirm of a preview saves the
+  reading as sent, so a student who turned it off there keeps it off.
 - **Both readings end in `bank_import.tidy_drafts`**: a "|" in a title or
   organization spaced on both sides ("thinkwell (Pulp) |AI Platform"), each
   field's text where it belongs (`_split_fields`, below), and an entry the
@@ -481,7 +605,10 @@ would read "Marketing - May 2026" as a range.
     Platform" with no organization is the name and the organization, which
     the Experiences form calls Context and the PDF prints after the name
     with a bar, as the resume had it. It stayed in the title before, where
-    Tailor, the keyword match and the skills read it as the name.
+    Tailor, the keyword match and the skills read it as the name. A phrase
+    that is the project's own link's address ("Gitlytics |
+    github.com/jd/gitlytics", as WorkIt's own PDFs print one) only comes
+    off: as a Context the PDF printed the address twice.
   - A role's title or organization loses a sentence's full stop ("Local
     part-time youth pastor.").
   - A degree that repeats the major loses the repeat ("Bachelor of
@@ -535,6 +662,20 @@ Rules:
   10 s and 20 s. A resume that parses wrong still becomes a
   fixture here before the parser changes: the model is not a reason to stop
   fixing it, since the parser reads whenever the model does not.
+- **The model reads at temperature 0** (KAN-889, `bank_import.READING_TEMPERATURE`,
+  the one call that sends a temperature; `../scout/CLAUDE.md`, Structured
+  output): a reading copies, so one resume should read the same each time.
+  It helps only where the provider honours it. Five readings of one
+  made-up resume each way (2026-11-16): Groq's `gpt-oss-120b` saved the
+  same entries 5 times in 5 at 0, against 4 in 5 at its default; Gemini
+  3.5 Flash-Lite (effort `minimal`) saved 3 different readings in 5 at 0
+  and at its default alike, and missed the certificates once in 5 at both.
+  So 0 narrows the spread and fixes no reading: the checks and the merge
+  below still decide what is saved, and a field the model drops needs a
+  rule here, not a lower temperature. Google advises 1.0 for Gemini 3
+  models (a lower value can loop on hard reasoning); no reading at 0
+  looped, ran past its length or came back in the wrong shape, and Gemini
+  3.6 and later ignore the setting.
 - **The model's reading is checked, never trusted.** `ModelReading` is loose so
   one odd field does not throw away the whole reply (a `null` list, which
   Groq's gpt-oss sends for a job's coursework, is an empty one); each entry then passes
@@ -554,9 +695,19 @@ Rules:
   resume word for word** (case and spacing aside, `_degree_key`): the word
   check passed "Bachelor's" for "Bachelor of Science" ("bachelor" and "s"
   are on most resumes) and "BS" for "B.S."; dropped, the parser's reading
-  fills it (2026-11-12 audit). **A minor in a phrase of its own stays as
-  written** ("with a Minor in", "(Minor in", "Double Minor"): joined, it
-  read "with a, minor in". **"Expected" is a school's word**: any other
+  fills it (2026-11-12 audit). **A minor or a concentration the model
+  left in the major goes to its own field** (KAN-891, `split_study`, as
+  this parser reads it), as written or joined ("with a Minor in", "|
+  Minor in", "(Minor in", "Double Minor"). The prompt asks for `minors` (each
+  name) and `concentration` (with its word); a minor item that holds its word
+  ("Minor in Economics") is the name alone (`_minors`), and a concentration
+  the model gives as its subject alone takes the word the resume writes
+  before it (`_concentration`: "Genetics" from "Specialization in Genetics").
+  Each minor and the concentration must be on the resume (`_backed`), and an
+  entry that is no school holds neither: a role's would fail the entry
+  schema and drop the whole role. The live AI dropped both in 5 of 5
+  readings of a "B.S. in X | Minor in Y | Concentration in Z" line
+  (2026-11-16); the parser's fill them then (`_fill_blanks`). **"Expected" is a school's word**: any other
   entry keeps it only where the resume writes Expected before that date
   (`_says_expected`), since "Expected Aug 2025" printed on a finished
   internship. **"Present" is checked the same way and kept when the other
@@ -578,7 +729,8 @@ Rules:
   `[link]`, so the model schema has no `link` field and a field holding a
   placeholder is emptied; `with_links` gives a model project the link of
   this parser's project with its title (word for word, or two words or more
-  as the start of the other's). When the first heading this parser knows
+  as the start of the other's), and `with_page_links` the file's link on
+  the project's line (KAN-896, Projects and skills above). When the first heading this parser knows
   (`section_of`) is in the first 12 lines, the model gets the text from it
   on (`_from_first_heading`), so a name the resume spells unlike the
   profile never reaches it; this parser drops that block too.
@@ -633,6 +785,17 @@ Rules:
     DTOs' `year_only`) and from the model (`model_drafts`), and keeps
     its mark when the merge fills it (`_fill_blanks`), so it prints as
     the year, not "Jan.".
+  - **One date sent as a start is the end** (KAN-890, `model_drafts`).
+    The model sent a project dated "2024" as `("2024", null, "month")`
+    in 2 of 5 readings: an end kind that needs an end month, and none.
+    The entry check dropped all its dates. A start with no end and an end
+    kind of `month` or `expected` now becomes the end, with its year-alone
+    mark, as this parser reads a date alone, so it prints "2024" once.
+    The other shapes it sent stand: `("2024", "2024", "month")` prints
+    once, and `("2024", null, null)` is a start alone. **The parser's span
+    wins when that one date is where it starts** (`_fill_blanks`): the
+    start of "Sept. 2025 – Present" sent so would print "Sept. 2025",
+    as if it ended there.
   - **The two readings are combined, entry by entry**
     (`with_parsers_reading`). Both run on every upload, and the model's
     reading is the base: it reads layouts this parser has no rule for.
@@ -649,6 +812,15 @@ Rules:
     shared three name words with, and "Teaching Assistant" twinned the
     model's "Research Assistant" at one university, so the job was lost
     and its bullets joined the other entry.
+    **The same title word for word is a twin first** (KAN-888), whatever
+    the organization, when only one model entry of that kind has it and
+    this parser read that title once. On a WorkIt PDF this parser gave a
+    job the job above's title as its company (four of six name words
+    shared, short of three in four), and a project titled "Gitlytics"
+    shares one word, so each was added a second time beside the model's
+    correct entry. Two jobs with one title (two "Teaching Assistant"
+    roles) still go by the words rule, so a role the model left out is
+    added.
     - **No twin: the entry is added whole**, unless the model's reading
       already holds it (`_already_said`, 2026-12-01: three in four of its
       words, dates and numbers aside, in the model's entries; never a
@@ -662,7 +834,7 @@ Rules:
     - **A twin: the parser fills only its empty fields** (`_fill_blanks`):
       the dates when the model gave none (a paper's year), a start the model
       left out of the same span, the award date, location, link, degree,
-      field, GPA and courses, and each bullet no model entry holds (three in
+      field, minors, concentration, GPA and courses, and each bullet no model entry holds (three in
       four of its words), except a line that only lists tools and one that
       repeats an entry's name (this parser saved a project's "Stony Brook
       University" line as its bullet; the model read it as the
@@ -678,6 +850,23 @@ Rules:
     - **Nothing marks a field for the student to check.** The preview says
       once to look the reading over (`frontend/docs/screens.md`, the resume
       step); a disagreement keeps the model's value silently.
+    - **What neither reader saved, the preview lists** (KAN-897,
+      `services/not_saved.py`, pure, `tests/test_not_saved.py`): the
+      resume's lines whose words no field of the combined reading holds,
+      as `ResumePreview.not_saved`, shown under Not Saved. The word check
+      is `_backed` the other way round: every number on the line (a year
+      included) must be in a saved field, and every word of a line of
+      three words or fewer, or three in four of a longer one, common words,
+      date words, one letter alone and a label before a colon aside. All
+      saved fields and skills count at once, since one line can fill two
+      entries ("Certificates: A, B") and one entry spans lines; every field
+      the entry schema has counts, so a new field needs no change there.
+      **Never listed**: the lines above the first heading `section_of`
+      knows (the header block; a text with none lists nothing), headings,
+      and lines of dates, bullet marks or common words alone. Found
+      2026-11-16 on a made-up resume: in 5 live readings the model left
+      out a "Certificates:" line once, which the parser saves nowhere, and
+      the minor and concentration beside the major every time.
   - **A title ending in `[link]` keeps the rest**: a citation that ends in
     its URL came back as "... arXiv preprint, [link]", and the placeholder
     emptied the whole title, so the paper was dropped. The tail is cut, and
@@ -695,9 +884,20 @@ Rules:
     model gives an entry that is not a project are cleared before the entry
     schema, which would refuse the whole role for them, and become skills
     when the resume backs them (`role_tools`). Every project's tools also
-    reach the skills. A known gap from KAN-732: a project whose title is
-    one word ("Robot") has no twin (`_twin` needs two shared words), so
-    the parser's copy is added beside the model's.
+    reach the skills. A project whose title is one word ("Robot") twins
+    by its title (KAN-888); until then it had no twin, and the parser's
+    copy was added beside the model's.
+  - **An organization's description is a field of its own** (KAN-893,
+    "An organization's description" above): the prompt asks for it as
+    `organization_note`, and it must be on the resume (`_backed`), as any
+    field. Gemini 3.5 Flash-Lite gave it apart in five live readings of five
+    (2026-11-16, KAN-893's made-up resume); a reply that still copies the
+    name whole is split by this parser's rule (`_with_note`);
+    one it copied into both fields comes off the name, and one with no
+    organization left goes. The parser's description fills a twin's empty
+    one only when both name the same organization (`_fill_blanks`), and
+    `_twin` and `_is_header` read the two together, since one reading may
+    split them and the other not.
   - **An award's giver is its organization** (`with_award_givers`): "Dean's
     List – Riverside State University" splits as this parser's
     "Award – Issuer" does.
@@ -758,6 +958,33 @@ of the router so the router stays the HTTP layer. Two extractors:
     token is split everywhere it appears on that page. A re-upload of a
     resume this fixes has a new `text_hash`, so the duplicate check lets it
     through once.
+- **The links behind a PDF's words come beside the text** (KAN-896,
+  `services/pdf_links.py`). A resume that shows a link as a word ("GitHub",
+  "Portfolio", a project's name) keeps the address only in the page's link
+  annotation, which extraction never read, so the address was lost.
+  `page_links` reads each /Link annotation with a /URI and finds the words
+  under its rectangle by position (a word's middle inside it), from
+  `pdf_spaces`'s walk of the page's runs, each character measured by the
+  font's own widths. Each comes back as a `TextLink`
+  (`utils/resume_parser.py`): the address, the words it covers and the
+  whole line they sit on. Only http, https and mailto addresses are kept
+  (`TextLink.of`; a bare "www." gets "https://"), at most 100 a file. **A
+  page with no link annotations is never walked**, so it reads as before.
+  - **Beside the text, never in it**: `extract` answers `Extracted(text,
+    links)`. Written into `raw_text`, the addresses would change every
+    linked resume's `text_hash` (a re-upload of an old resume would then
+    pass the duplicate check once), and the model would still see each as
+    `[link]`. Nothing stores them: upload, the preview, Import Updated
+    Resume and Import Again each extract the file, so each has them. Import
+    Again on the stored text (Storage down), Tailor's one-time read and a
+    frozen sent resume read the text alone, with no links.
+  - **Readers match a link to the text by words, never by position**: the
+    text keeps no positions, and plain mode may split a line of the page
+    in two. `link_words` compares them (case, "|" and spacing aside). The
+    rules are in The header and Projects and skills above.
+  - **Ceilings:** a link over an image places itself by its line alone,
+    and only when it has words on it; text in a Form XObject is not walked
+    (as `pdf_spaces`); a rotated run is skipped.
 - **A space layout mode puts inside a word comes out** (2026-12-01,
   `pdf_spaces.join_split_words`): the reverse fault. Layout mode rounds the
   room before each glyph run to whole spaces, so a Word PDF whose runs are
@@ -812,10 +1039,14 @@ of the router so the router stays the HTTP layer. Two extractors:
   from their sections, and pypdf warns "Rotated text discovered".
 - **`extract_docx_text`** -- python-docx, iterating paragraphs and tables in
   document order. Restores bullet markers that Word stores as numbering
-  properties. Deduplicates merged table cells.
+  properties. Deduplicates merged table cells. Its hyperlinks
+  (`paragraph.hyperlinks`) come beside the text the same way (KAN-896),
+  each with its paragraph, or its single-line table row, as the line; a
+  link to a place in the document (no address) is left out.
 
-Both return `str | None`. Errors are logged and return `None` -- extraction
-failure does not block the upload.
+`extract_pdf` and `extract_docx` return `Extracted`; `extract_pdf_text` and
+`extract_docx_text` its text alone (`str | None`). Errors are logged and
+read as no text -- extraction failure does not block the upload.
 
 **A PDF edited in a PDF editor reads out of order in plain mode.** The editor
 writes each changed line as a new object at the end of the page's content

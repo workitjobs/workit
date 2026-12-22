@@ -71,7 +71,9 @@ class QueuedLLM(ScriptedLLM):
         super().__init__(["unused"])
         self._replies = list(replies)
 
-    async def _complete_json(self, client, endpoint, messages, schema, max_tokens=None) -> tuple[str, Spent]:
+    async def _complete_json(
+        self, client, endpoint, messages, schema, max_tokens=None, temperature=None
+    ) -> tuple[str, Spent]:
         self.prompts.append(list(messages))
         return self._replies.pop(0), Spent()
 

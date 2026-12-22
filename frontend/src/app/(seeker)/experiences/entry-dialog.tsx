@@ -55,6 +55,10 @@ const REASON: Record<string, LeaveReason> = {
   "outside-press": "outside",
 };
 
+/** A dialog's close reason as a way out, for a dialog that routes them to
+ *  a step it holds (the resume review in Did You Apply?, KAN-895). */
+export const leaveReasonOf = (reason: string): LeaveReason => REASON[reason] ?? "close";
+
 /**
  * The frame both levels share. Mounted open: the caller mounts it to open
  * and unmounts it to close, so every opening starts fresh. Escape, the ×
@@ -323,6 +327,7 @@ export function EntryPane({
   remove,
   resumeMode = false,
   resumeSwitches,
+  courses,
   focusBullet,
 }: {
   ref?: Ref<EntryPaneHandle>;
@@ -345,6 +350,8 @@ export function EntryPane({
   /** A school's GPA and coursework switches for that resume
    *  (`EntryEditor`'s `resumeSwitches`). */
   resumeSwitches?: Parameters<typeof EntryEditor>[0]["resumeSwitches"];
+  /** A school's Coursework suggestions (`EntryEditor`'s `courses`). */
+  courses?: readonly string[];
   /** The bullet box that takes the cursor as the form opens
    *  (`EntryEditor`'s `focusBullet`). */
   focusBullet?: number;
@@ -448,6 +455,7 @@ export function EntryPane({
           lines={lines}
           resumeMode={resumeMode}
           resumeSwitches={resumeSwitches}
+          courses={courses}
           focusBullet={focusBullet}
           onChange={() => setDirty(true)}
           onSave={(draft) => submit(draft)}

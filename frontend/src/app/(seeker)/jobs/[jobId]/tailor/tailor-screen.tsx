@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ArrowRightIcon, CheckIcon, PlusIcon, SparkleIcon } from "@/components/icons";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { ReadingDialog, useReadingReview } from "@/components/resume-reading/reading-review";
 import { readEvents } from "@/components/scout/stream";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -70,7 +71,9 @@ const HEADINGS = {
  * at the pick, which reads nothing the student would lose.
  *
  * Pick a Resume: the student picks a generated or uploaded resume, or
- * uploads one with the Resumes page's rules (../../resume-picker, KAN-318);
+ * uploads one with the Resumes page's rules (../../resume-picker, KAN-318),
+ * checking its reading first in the review every upload screen shows
+ * (`ReadingDialog`, KAN-895);
  * a card's Preview opens it in a dialog (./resume-preview.tsx) without
  * picking it. Next reads its keyword match and moves on. Choose
  * Keywords: the match, and the missing keywords to add as skills
@@ -118,6 +121,8 @@ export function TailorScreen({
   const [previewed, setPreviewed] = useState<Choice | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const onUploadBusy = useCallback((busy: boolean) => setUploading(busy), []);
+  // A file uploaded here is checked before it is saved (KAN-895)
+  const review = useReadingReview();
   const refreshChoices = useCallback(async (): Promise<Choice[]> => {
     const result = await loadChoices(jobId);
     setChoices(result.choices);
@@ -313,10 +318,11 @@ export function TailorScreen({
                       setPreviewed(choice);
                       setPreviewOpen(true);
                     }}
-                    upload={{ uploads, onUploaded: uploaded, onBusyChange: onUploadBusy }}
+                    upload={{ uploads, onUploaded: uploaded, onBusyChange: onUploadBusy, review }}
                     // A page, not a dialog: the list runs to the page's foot
                     fill
                   />
+                  <ReadingDialog review={review} />
                 </>
               )}
               {/* KAN-319: the Tailor limit is lifted for now, so the cost is hidden.
