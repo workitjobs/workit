@@ -1106,6 +1106,16 @@ committed; that commit is the approval, one per channel.
   that writes only that bucket, the environment (`main` only, as in Publish
   the Fill engine, step 3) and its Infisical sync, then the key.
 
+## Nix flake (`workflows/nix-flake.yml`, KAN-860)
+
+`nix flake check` on `apply-agent/flake.nix`, in Nix's own container, on a
+PR that changes what the flake reads: `flake.nix`, `flake.lock` or
+`packaging/nix/`. A file the flake starts to read joins the workflow's
+paths. It checks a stand-in program, never the app: that is a guest's job
+(`docs/linux_desktop.md`, L15). It downloads nixpkgs' pinned Google Chrome
+from Google, which may delete an old version: a 404 there means
+`nix flake update`, not a fault in the PR.
+
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 
 Runs `scraper/harvest_commoncrawl.py` on the 1st and 15th of each month at

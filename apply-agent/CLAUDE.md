@@ -1045,7 +1045,7 @@ change nothing in it. How they are tested and published:
 - **Nix** (`packaging/nix/`, KAN-1101): the flake's package, checks and
   modules, which `flake.nix` imports. It wraps the tarball; it is not a
   source build (`LICENSE` lets no student make one). After a change there,
-  run `nix flake check`: its stand-in program proves the patching, the
+  run `nix flake check` (CI runs it too, `nix-flake.yml`): its stand-in program proves the patching, the
   typelibs, TLS and the PATH with no release. Keep the program unrenamed
   and its libraries in its run path: Chrome starts it without the wrapper.
   Everything it copies out of the store is read-only, folders too.
