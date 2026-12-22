@@ -34,6 +34,7 @@ from apply import (
     dashboard,
     focus,
     home,
+    linux_window,
     native_host,
     notify,
     title_bar,
@@ -878,3 +879,39 @@ def test_no_module_of_apply_makes_a_call_that_stops_windows():
              for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
              if (why := _stops_windows(node, path))]
     assert found == []
+
+
+def test_only_linux_prepares_gtk_and_says_what_it_lacks(monkeypatch):
+    """Fault: GTK looked for on a Mac or Windows, or a Linux with no WebKitGTK ending in pywebview's tracebacks."""
+    def missing():
+        raise linux_window.linux_setup.Missing("Namespace WebKit2 not available for version 4.1")
+
+    monkeypatch.setattr(linux_window.linux_setup, "window_libraries", missing)
+    monkeypatch.setattr(linux_window.linux_setup, "os_release", lambda: {"ID": "ubuntu"})
+    assert [linux_window.prepare("WorkIt", Path("icon.png"), system) for system in ("darwin", "win32")] == [None, None]
+    with pytest.raises(SystemExit, match="can't open its window: .*To fix it, "):
+        linux_window.prepare("WorkIt", Path("icon.png"), "linux")
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="PyGObject is Linux's only")
+def test_a_kill_reaches_the_app_while_gtks_main_loop_runs():
+    """Fault: PyGObject's loop takes Python's wakeup descriptor as it starts, and `kill` and Ctrl-C did nothing."""
+    from gi.repository import GLib
+
+    read, write = os.pipe()
+    os.set_blocking(write, False)
+    os.set_blocking(read, False)
+    before = signal.signal(signal.SIGTERM, lambda number, frame: None)
+    loop = GLib.MainLoop()
+    try:
+        signal.set_wakeup_fd(write)
+        linux_window.keep_wakeup(write, "linux")
+        GLib.timeout_add(50, lambda: os.kill(os.getpid(), signal.SIGTERM))
+        GLib.timeout_add(150, loop.quit)
+        loop.run()
+        assert os.read(read, 1)[0] == signal.SIGTERM
+    finally:
+        signal.set_wakeup_fd(-1)
+        signal.signal(signal.SIGTERM, before)
+        os.close(read)
+        os.close(write)

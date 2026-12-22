@@ -1,5 +1,5 @@
 """WorkIt Auto Apply's window (KAN-723, W5 of docs/desktop_application_auto_apply.md; D11, D12): one native window
-(pywebview: WKWebView on a Mac) and no port.
+(pywebview: WKWebView on a Mac, WebKitGTK on Linux, apply.linux_window) and no port.
 
 The app's window shows the student page (KAN-867: window/, built into STUDENT_PAGE); a window that can start no run
 shows the Apply window's own page (apply.dashboard's). `apply app` gives its window a start in a Developer checkout too
@@ -68,6 +68,7 @@ from apply import (
     build,
     company_site,
     first_run,
+    linux_window,
     queued_names,
     report,
     safety,
@@ -1334,6 +1335,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     """The window, till the student closes it: the connect screen, then first run, then the Apply window (Bridge._html)."""
     import webview  # here, not at the top: the bridge and its tests need no window
 
+    gui = linux_window.prepare(TITLE, ICON)
     steady_windows()
     bridge = Bridge(dashboard, client, start=start, accounts=accounts)
     window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
@@ -1342,9 +1344,8 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     bridge._site = site_view_for(window)
     title_bar.join(window)
     late_replies(window)
-    closing(window)
-    window.events.closing += lambda: guard_close(window, bridge)
-    threading.Thread(target=_guard_closes, args=(window, bridge), daemon=True, name="close-guard").start()
+    linux_window.keep_wakeup(closing(window))
+    ask_before_close(window, bridge)
     sign_in_link.listen()  # the built app takes WorkIt's sign-in link from macOS itself (W8)
     PID_NOTE.parent.mkdir(parents=True, exist_ok=True)
     PID_NOTE.write_text(str(os.getpid()), encoding="utf-8")
@@ -1359,7 +1360,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     updates.eject_installer()  # the disk image the student installed from, once the app runs from Applications
     look_like_the_app()
     try:
-        webview.start()  # no http_server: the page is a string, so pywebview opens no port either
+        webview.start(gui=gui)  # no http_server: the page is a string, so pywebview opens no port either
     finally:
         PID_NOTE.unlink(missing_ok=True)
 
@@ -1454,6 +1455,15 @@ def close_words(held: int) -> str:
     return f"Quit WorkIt? {forms} waiting for you will close. Nothing gets submitted."
 
 
+def ask_before_close(window, bridge: Bridge, system: str = sys.platform) -> None:
+    """The question before a close, on each OS: pywebview's own (guard_close), or on Linux linux_window's."""
+    if system == "linux":
+        linux_window.ask_before_close(window, lambda: bridge._dashboard.held(), close_words)
+        return
+    window.events.closing += lambda: guard_close(window, bridge)
+    threading.Thread(target=_guard_closes, args=(window, bridge), daemon=True, name="close-guard").start()
+
+
 def guard_close(window, bridge: Bridge) -> None:
     """Ask before the window closes (or the app quits) only while a form is held for the student, naming how many
     (close_words): pywebview's `confirm_close` and its question's words, read when the window is asked to close. The
@@ -1484,14 +1494,15 @@ def _guard_closes(window, bridge: Bridge) -> None:
 QUITS = tuple(getattr(signal, name) for name in ("SIGTERM", "SIGINT", "SIGHUP") if hasattr(signal, name))
 
 
-def closing(window) -> None:
+def closing(window) -> int | None:
     """`kill <pid>`, Ctrl-C or a closed terminal (QUITS) closes the window, so webview.start returns and each `finally` stops what it started. The CLI's own
     SIGTERM raises KeyboardInterrupt, which lands inside a Cocoa callback here: PyObjC turns it into an Objective-C
     exception and macOS aborts the app ("python quit unexpectedly"). A Python handler only runs once the main thread
     runs Python, and Cocoa's run loop may not for a long while, so the signal wakes a thread of its own instead. A
-    second QUITS while it closes ends the app at once."""
+    second QUITS while it closes ends the app at once. The descriptor signals wake (linux_window.keep_wakeup), or None
+    off the main thread, where no signal handler goes in."""
     if threading.current_thread() is not threading.main_thread():
-        return
+        return None
     read, write = os.pipe()
     os.set_blocking(write, False)
     for number in QUITS:  # no KeyboardInterrupt: the thread below closes
@@ -1509,3 +1520,4 @@ def closing(window) -> None:
         os._exit(128 + number)
 
     threading.Thread(target=close, daemon=True, name="close-on-kill").start()
+    return write

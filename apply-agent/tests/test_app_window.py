@@ -869,6 +869,48 @@ def test_closing_asks_first_only_while_forms_wait_for_the_student_naming_how_man
         assert window.confirm_close is False
 
 
+class GtkWindow:
+    """pywebview's window as its GTK backend closes it: `closing`'s handlers first, and a False keeps it open."""
+
+    def __init__(self):
+        self.closed, self.events = False, type("Events", (), {"closing": self})()
+        self.handlers = []
+
+    def __iadd__(self, handler):
+        self.handlers.append(handler)
+        return self
+
+    def close(self):
+        if False not in [handler() for handler in self.handlers]:
+            self.closed = True
+
+    destroy = close  # pywebview's destroy takes the student's own path there
+
+
+def test_on_linux_only_quit_closes_held_forms_and_kill_asks_nothing(monkeypatch):
+    """Fault: Escape on GTK's question closing the held forms (pywebview's own took it as a yes), or `kill` and Remove
+    All My Data stopping at the question."""
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", no_server)
+    asked, answers = [], [False, True]
+    monkeypatch.setattr(app_window.linux_window.ask_before_close, "__defaults__",
+                        (lambda window, words: (asked.append(words), answers.pop(0))[1],))
+    with Dashboard(1, OneFrame(), serve=False) as run_board:
+        bridge = Bridge(run_board, WorkIt(workit.LIVE))
+        run_board.update(0, status="ready", again=True)
+        window, killed, idle = GtkWindow(), GtkWindow(), GtkWindow()
+        for each in (window, killed, idle):
+            app_window.ask_before_close(each, bridge, "linux")
+        window.close()
+        assert not window.closed and asked == [app_window.close_words(1)]
+        window.close()
+        assert window.closed and len(asked) == 2
+        killed.destroy()
+        assert killed.closed and len(asked) == 2
+        run_board.update(0, again=False)
+        idle.close()
+        assert idle.closed and len(asked) == 2
+
+
 def test_remove_all_my_data_only_in_the_student_build_and_never_during_a_run(board, tmp_path, monkeypatch):
     """Fault: a Developer checkout's own data folder deleted, data removed under a running run, or the login left in
     the keychain after the folder went."""

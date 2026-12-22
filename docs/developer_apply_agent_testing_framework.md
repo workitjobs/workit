@@ -31,8 +31,10 @@ WorkIt's server (D5).
    (without the flag if you have no engine access), then `cd
    workit/apply-agent`. `uv run` makes the environment by itself (checked
    2026-11-28 on a copy with no `.venv` and no engine).
+   On Linux, first the system packages (the README's "On Linux").
 2. `uv run apply app`: it runs this checkout's code, uncommitted changes
-   too, never the installed app. Sign In with WorkIt there, then first run
+   too, never the installed app. Sign In with WorkIt there (on Linux, paste
+   the code the sign-in page shows), then first run
    (Chrome, what leaves the Mac, Screen Recording, the Worker setup;
    `plain_chrome: testing` skips the last). The window's page is the built
    file in `src/apply/student_page/`: after a change under `window/src/`,

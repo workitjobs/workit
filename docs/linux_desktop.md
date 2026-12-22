@@ -57,8 +57,26 @@ Each one: what breaks, the fix, the test, the ticket.
 - **Fix:** PyGObject as a Linux-only dependency; the system libraries in
   KAN-1091's list. The desktop's own title bar (`title_bar.join` is the
   Mac's only). Hyprland and Sway draw none and tile the window.
-- **Test:** the window shows sign-in in every configuration, at a tiled
-  size too.
+- **Test:** the window shows sign-in in every configuration, tiled as the
+  only window with a bar visible, and in full screen. At half a screen its
+  right column is cut off (900 px is its smallest width): known, and no
+  gate.
+- **Built** (`linux_window.py`): GTK by name, never Qt; the program's name
+  `workit-auto-apply`, for Wayland's app_id, X11's WM_CLASS and the
+  `.desktop` file; one line that names the fix where the system lacks a
+  library; the close question, where Escape now keeps the forms; and `kill`
+  and Ctrl-C, which PyGObject's loop swallowed. How to run and read the
+  window: `apply-agent/docs/apply-window.md`, "On Linux".
+- **Checked in a headless Sway with software drawing, no guest**
+  (2026-12-22, WebKitGTK 2.54.3): sign-in and the student page drawn, tiled
+  under a bar and in full screen at 1280 by 800; the app_id and WM_CLASS; a
+  route through the bridge; a copy, as Copy password makes it, read back
+  with `wl-paste`; the page's own Inter font; the close question; `kill`,
+  also while it asks; `apply window state`.
+- **Not yet checked in a guest:** all of it on this code, a real GPU's
+  drawing, GNOME's and KDE Plasma's title bars and icons.
+  `WEBKIT_DISABLE_DMABUF_RENDERER` stays unset till a guest shows a blank
+  window (section 3).
 
 ### L2. Sign-in and the Secret Service (KAN-1093)
 

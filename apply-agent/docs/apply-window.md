@@ -146,6 +146,21 @@ docstring first.
   `closing` thread's `window.destroy`. The window left the dict mid-read,
   and the app died with `<class 'RuntimeError'>: dictionary changed size
   during iteration` (run7, 2026-11-26). Test: `tests/test_app_window.py`.
+- **On Linux** (KAN-1092, `linux_window.py`; `../../docs/linux_desktop.md`,
+  L1) the window is pywebview's GTK backend, asked for by name: on KDE
+  Plasma pywebview tries Qt first. Start it and read it as on a Mac: `uv run
+  apply app`, then `uv run apply window state`. In a checkout, sign-in
+  asks for the pasted code (`sign_in_link.ready`). Three things differ:
+  - The program is named `workit-auto-apply` (`APP_ID`) before GTK is
+    imported, which starts it. Wayland's app_id and X11's WM_CLASS come
+    from that name, and the desktop finds the app's name and icon by it.
+  - `ask_before_close` asks about held forms itself and leaves
+    `confirm_close` off. pywebview's GTK question takes Escape as a yes,
+    which closed the forms, and `window.destroy` (`kill`, Remove All My
+    Data) stopped at it.
+  - `keep_wakeup` sets the signals' wakeup descriptor again once GTK's loop
+    runs. PyGObject's loop takes it as it starts, and `kill` and Ctrl-C then
+    did nothing. Test: `tests/test_each_os.py`.
 - A link to `/...` opens through `Bridge.open`, which opens only a file
   a tile or History lists (`Dashboard.listed`). `sendBeacon('/closed')`
   does nothing: the window's own close ends the app.
