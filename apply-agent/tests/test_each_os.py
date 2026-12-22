@@ -25,6 +25,7 @@ import pytest
 from keyring.backends import null
 
 from apply import (
+    app_window,
     awake,
     browsers,
     captcha,
@@ -36,6 +37,7 @@ from apply import (
     focus,
     home,
     keychain,
+    linux_desktop,
     linux_window,
     native_host,
     notify,
@@ -423,11 +425,75 @@ def test_only_linux_opens_a_keyring_first_and_only_the_secret_service(monkeypatc
     assert keychain.open_keyring("linux") == keychain.NO_SERVICE
 
 
-def test_linux_is_not_kept_awake():
+def test_each_os_has_its_own_keep_awake_command():
     assert awake.command("darwin", 4242) == ["/usr/bin/caffeinate", "-dims", "-w", "4242"]
-    assert awake.command("win32") is None and awake.command("linux") is None
-    with awake.awake("linux", popen=lambda *a, **k: pytest.fail("an OS call"), state=lambda flags: pytest.fail()):
-        pass
+    assert awake.command("win32") is None
+    linux = awake.command("linux", 4242)
+    assert linux[:2] == ["systemd-inhibit", "--what=idle:sleep"]
+    assert linux[-4:] == ["tail", "--pid=4242", "-f", "/dev/null"]  # it ends with Apply, a crash too
+
+
+@pytest.mark.parametrize("error, said", [(FileNotFoundError("systemd-inhibit"), "Couldn't keep the computer awake"),
+                                         (None, "systemd-inhibit stopped")])
+def test_on_linux_a_run_goes_on_with_no_systemd_inhibit_and_says_so(capsys, error, said):
+    """Fault: a distro with no systemd-inhibit, or a logind that refuses the locks, stops the run or goes unsaid."""
+    def start(arguments, **kwargs):
+        if error:
+            raise error
+        return SimpleNamespace(poll=lambda: 1, terminate=lambda: None, wait=lambda timeout: 1)
+
+    ran = []
+    with awake.awake("linux", popen=start):
+        ran.append(True)
+    assert ran and said in capsys.readouterr().err
+
+
+def test_a_waiting_form_is_a_desktop_notice_on_linux(monkeypatch):
+    """Fault: no notice off the Mac (L9), where Wayland lets no window come forward; or an employer's name read as
+    markup or as an option."""
+    ran = []
+    monkeypatch.setattr(linux_desktop, "notice", lambda *said: ran.append(said))
+    app_window.notify("WorkIt", "AT&T: sign in needed", "win32")
+    assert ran == []
+    app_window.notify("WorkIt", "AT&T: sign in needed", "linux")
+    assert ran == [("WorkIt", "AT&T: sign in needed")]
+    monkeypatch.undo()
+    assert linux_desktop.notice("WorkIt", "--wait AT&T: captcha to do", run=lambda argv, **kwargs: ran.append(argv))
+    assert ran[-1][0] == "notify-send" and ran[-1][-3:] == ["--", "WorkIt", "--wait AT&amp;T: captcha to do"]
+
+
+@pytest.mark.parametrize("error, said", [
+    (FileNotFoundError(), "libnotify"),
+    (subprocess.CalledProcessError(1, "notify-send"), "mako"),
+    (subprocess.TimeoutExpired("notify-send", 5), "mako"),
+])
+def test_a_linux_desktop_with_no_notices_says_what_to_install(capsys, error, said):
+    """Fault: a desktop with no notify-send or no notification daemon raises into the run, or goes unsaid."""
+    def fails(argv, **kwargs):
+        raise error
+
+    assert linux_desktop.notice("WorkIt", "Acme: ready to submit", run=fails) is False
+    assert said in capsys.readouterr().err
+
+
+def test_a_linux_desktop_with_no_file_manager_names_the_folder_to_open(tmp_path):
+    """Fault: xdg-open's failure on Hyprland or Sway went unsaid, or a file manager it runs itself held the caller."""
+    def opens(code):
+        def wait(timeout):
+            if code is None:
+                raise subprocess.TimeoutExpired("xdg-open", timeout)
+            return code
+        return lambda argv, **kwargs: SimpleNamespace(wait=wait)
+
+    def missing(argv, **kwargs):
+        raise FileNotFoundError("xdg-open")
+
+    linux_desktop.open_folder(tmp_path, popen=opens(0))
+    linux_desktop.open_folder(tmp_path, popen=opens(None))
+    for popen in (opens(3), missing):
+        with pytest.raises(linux_desktop.NoFileManager, match="Open it yourself") as said:
+            linux_desktop.open_folder(tmp_path, popen=popen)
+        assert str(tmp_path) in str(said.value)
 
 
 def test_windows_is_kept_awake_for_the_block_only():

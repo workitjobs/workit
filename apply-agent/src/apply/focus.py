@@ -27,7 +27,9 @@ FocusKeeper is the Mac's only (W4, KAN-850). Windows and Linux desktops stop a
 background program from taking the front (Windows flashes its taskbar button
 instead), so there KEEPER is a NoKeeper, which does nothing, and a Worker comes
 forward through Chrome itself (`browsers.activate`, the worker extension's
-`windows.focus`).
+`windows.focus`). On Wayland that is a request the desktop may show as a notice
+or a mark on the window instead, so Apply's own notice (`app_window.notify`)
+says when a form waits (KAN-1096).
 """
 
 import ctypes

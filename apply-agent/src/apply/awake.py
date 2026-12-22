@@ -4,7 +4,9 @@ On the Mac, `caffeinate -dims -w <Apply's PID>`: no display, idle or system slee
 macOS allows) and the disk stays up. `-w` ends it with Apply however Apply ends, a crash or SIGKILL too, and the run's
 end stops it at once. On Windows, SetThreadExecutionState (KAN-929's P11): the system and the display stay on while
 the thread that asked runs, and Windows clears it when that thread ends, a crash too. It is one call through ctypes,
-so no library. Linux: nothing yet.
+so no library. On Linux, `systemd-inhibit` holds logind's idle and sleep locks (KAN-1096) while `tail --pid=<Apply's
+PID>` runs, which ends with Apply however Apply ends, as `-w` does. The desktop's idle daemon decides whether to read
+those locks: hypridle does unless its config says not to, and swayidle reads only Sway's own (docs/linux_desktop.md, L8).
 """
 
 import os
@@ -20,9 +22,12 @@ ES_CONTINUOUS, ES_SYSTEM_REQUIRED, ES_DISPLAY_REQUIRED = 0x80000000, 0x00000001,
 
 def command(system: str = sys.platform, pid: int | None = None) -> list[str] | None:
     """The command that keeps this OS awake while process `pid` (default: this one) runs, or None."""
-    if system != "darwin":
+    if system == "win32":  # a call, not a command: execution_state
         return None
-    return [CAFFEINATE, "-dims", "-w", str(pid or os.getpid())]
+    if system == "darwin":
+        return [CAFFEINATE, "-dims", "-w", str(pid or os.getpid())]
+    return ["systemd-inhibit", "--what=idle:sleep", "--mode=block", "--who=WorkIt", "--why=Filling application forms",
+            "tail", f"--pid={pid or os.getpid()}", "-f", "/dev/null"]
 
 
 def execution_state(flags: int) -> int:
@@ -52,11 +57,15 @@ def awake(system: str = sys.platform, popen: Callable[..., subprocess.Popen] = s
         try:
             process = popen(arguments, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError as error:
-            print(f"Couldn't keep the Mac awake ({error}): it may sleep during the run.", file=sys.stderr)
+            computer = "Mac" if system == "darwin" else "computer"
+            print(f"Couldn't keep the {computer} awake ({error}): it may sleep during the run.", file=sys.stderr)
     try:
         yield
     finally:
         if process is not None:
+            if system != "darwin" and process.poll() is not None:  # logind refused the locks, or there is no logind
+                print("Couldn't keep the computer awake (systemd-inhibit stopped): it may have slept during the run.",
+                      file=sys.stderr)
             process.terminate()
             try:
                 process.wait(5)
