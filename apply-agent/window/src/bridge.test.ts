@@ -14,6 +14,22 @@ function posts() {
   return { sent, bridge: routes("tok", Promise.resolve({})) };
 }
 
+// Fault: on GTK the page can run between pywebview's two scripts, while its `api` is there and still empty. The window
+// took that as "no app methods" for good: no Jobs, no Settings, no account menu.
+test("the app's methods are found once pywebview fills an api that was empty at first", async () => {
+  const page = Object.assign(new EventTarget(), { pywebview: { api: {} as Record<string, unknown> } });
+  Object.assign(globalThis, { window: page });
+  try {
+    const { app } = routes("tok");
+    page.pywebview.api.usage = async () => "today";
+    page.dispatchEvent(new Event("pywebviewready"));
+    const found = await Promise.race([app, new Promise<null>((done) => setTimeout(done, 100, null))]);
+    assert.deepEqual(Object.keys(found ?? {}), ["usage"]);
+  } finally {
+    Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
 test("an answer, a Skip and a file reach /answer in the shape the route takes", async () => {
   const { sent, bridge } = posts();
   await bridge.answer("4", "Which offices?", "New York; Remote");

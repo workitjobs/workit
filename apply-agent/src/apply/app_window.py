@@ -133,7 +133,8 @@ APP_STYLE = _light(STYLE)
 # The page's requests through the bridge (D11): fetch of a path, the /frames stream, the close beacon, a file link.
 SHIM = r"""<script>
 (() => {
-  const ready = new Promise(done => (window.pywebview && window.pywebview.api) ? done()
+  // An `api` with no method yet is GTK's, between pywebview's two scripts (window/src/bridge.ts, appMethods).
+  const ready = new Promise(done => window.pywebview?.api?.request ? done()
                                      : addEventListener('pywebviewready', () => done(), {once: true}));
   const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
   const asked = (input, init) => ({url: typeof input === 'string' ? input : input.url,

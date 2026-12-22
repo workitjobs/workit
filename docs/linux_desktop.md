@@ -73,7 +73,12 @@ Each one: what breaks, the fix, the test, the ticket.
   route through the bridge; a copy, as Copy password makes it, read back
   with `wl-paste`; the page's own Inter font; the close question; `kill`,
   also while it asks; `apply window state`.
-- **Not yet checked in a guest:** all of it on this code, a real GPU's
+- **Failed on Ubuntu 24.04 and Fedora KDE, fixed (2026-12-22):** the
+  window opened with no Jobs, no Settings and no account menu. On GTK,
+  pywebview makes `window.pywebview.api` empty in one script and fills it
+  in a second one, and the page had looked between the two. The page now
+  waits for `pywebviewready` while the `api` is empty.
+- **Not yet checked in a guest:** that fix as built, a real GPU's
   drawing, GNOME's and KDE Plasma's title bars and icons.
   `WEBKIT_DISABLE_DMABUF_RENDERER` stays unset till a guest shows a blank
   window (section 3).

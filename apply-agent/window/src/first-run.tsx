@@ -53,7 +53,7 @@ export function firstRunApi(): Promise<FirstRunApi> {
       if (!api) return;
       done(Object.fromEntries(NAMES.map((name) => [name, () => api[name]() as Promise<FirstRunState>])) as FirstRunApi);
     };
-    if (window.pywebview?.api) found();
+    if (window.pywebview?.api?.first_run) found(); // `api` is empty at first on GTK (bridge.ts, appMethods)
     else window.addEventListener("pywebviewready", found, { once: true });
   });
 }

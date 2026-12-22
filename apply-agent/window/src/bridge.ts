@@ -254,17 +254,20 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
 
 export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
+// On GTK pywebview makes an empty `api` in one script and fills it in a second one, and the page can run between the
+// two (KAN-1092): an empty one is no answer yet, so the window waits for the event. Before, it stayed with no Jobs, no
+// Settings and no account menu.
 function appMethods(): Promise<App> {
   return new Promise((done) => {
     const found = () => {
       const api = window.pywebview?.api;
-      if (!api) return;
       const app: App = {};
-      for (const name of NAMES) if (typeof api[name] === "function") Object.assign(app, { [name]: (...args: unknown[]) => called(api[name], ...args) });
-      if (Object.keys(app).length) done(app);
+      for (const name of NAMES) if (typeof api?.[name] === "function") Object.assign(app, { [name]: (...args: unknown[]) => called(api[name], ...args) });
+      const any = Object.keys(app).length > 0;
+      if (any) done(app);
+      return any;
     };
-    if (window.pywebview?.api) found();
-    else window.addEventListener("pywebviewready", found, { once: true });
+    if (!found()) window.addEventListener("pywebviewready", found, { once: true });
   });
 }
 

@@ -73,7 +73,7 @@ export function signInApi(): Promise<SignInApi> {
         open_legal: (page) => api.open_legal(page) as Promise<boolean>,
       });
     };
-    if (window.pywebview?.api) found();
+    if (window.pywebview?.api?.sign_in) found(); // `api` is empty at first on GTK (bridge.ts, appMethods)
     else window.addEventListener("pywebviewready", found, { once: true });
   });
 }
