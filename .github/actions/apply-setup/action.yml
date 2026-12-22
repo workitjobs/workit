@@ -26,6 +26,10 @@ runs:
       with:
         enable-cache: true
         cache-dependency-glob: apply-agent/uv.lock
+    # PyGObject, Linux's window library, builds from source on these headers (KAN-1091, apply-agent/README.md).
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libcairo2-dev libgirepository1.0-dev
     - shell: bash
       working-directory: apply-agent
       run: uv sync --locked

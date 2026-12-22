@@ -194,7 +194,8 @@ and twice GitHub cancelled them after 15 minutes with no step run. So:
 The tests read the engine's saved forms, so every Apply job needs the
 fill-engine submodule: each needs `FILL_ENGINE_TOKEN` and is skipped
 without it. Their setup is two actions shared with `apply-nightly.yml`:
-`apply-setup` (the engine pin, Python, `uv sync`) and, in the Mac jobs
+`apply-setup` (the engine pin, Python, on Linux the headers PyGObject
+builds with, `uv sync`) and, in the Mac jobs
 only, `apply-browsers`, which installs Chrome for Testing (cached by
 `uv.lock`). A test file that needs no browser, network or `claude` CLI joins
 `apply-fast`'s list; one that needs a plain Worker joins `apply`'s
