@@ -1,0 +1,131 @@
+name: Build WorkIt Auto Apply for Linux
+
+# KAN-1097 (L11 of docs/linux_desktop.md): builds the Linux app from the commit on Ubuntu 22.04, the oldest glibc the
+# app runs on, checks it, and starts it in a clean container of each distro. The tarball is an unsigned test build,
+# kept a few days as this run's artifact. It publishes nothing: no secret, no environment, read-only access.
+# .github/CLAUDE.md, "Build WorkIt Auto Apply for Linux", has the rules.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Another version, to test an update with (empty for pyproject.toml's)
+        default: ""
+  pull_request:
+    paths:
+      - apply-agent/scripts/build_app.py
+      - apply-agent/scripts/build_linux.py
+      - apply-agent/scripts/app_entry.py
+      - apply-agent/scripts/strip_js_comments.py
+      - apply-agent/scripts/third_party_notices.py
+      - apply-agent/scripts/linux/**
+      - apply-agent/assets/linux/**
+      - apply-agent/legal/**
+      - apply-agent/pyproject.toml
+      - apply-agent/uv.lock
+      - .github/workflows/build-app-linux.yml
+
+concurrency:
+  group: build-app-linux-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04 # never ubuntu-latest: a newer glibc's program doesn't start on an older one
+    timeout-minutes: 60
+    steps:
+      # No submodule: the app downloads the Fill engine as it runs, so the build needs none of its private code.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v3
+
+      # What PyGObject and pycairo compile against (they ship no wheels), and Nuitka's patchelf.
+      - name: Install the build's system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential patchelf pkg-config libcairo2-dev \
+            libgirepository1.0-dev gobject-introspection libffi-dev gir1.2-gtk-3.0 gir1.2-webkit2-4.1 glib-networking
+
+      - name: Build the app
+        working-directory: apply-agent
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python3 scripts/build_linux.py --release ${VERSION:+--version "$VERSION"}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workit-auto-apply-linux
+          path: |
+            apply-agent/build/out/workit-auto-apply-*.tar.gz
+            apply-agent/build/out/workit-auto-apply-*.tar.gz.sha256
+            apply-agent/build/out/build.json
+          if-no-files-found: error
+          compression-level: 0 # the tarball is compressed
+          retention-days: 5
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nuitka-report-linux
+          path: apply-agent/build/out/report.xml
+          retention-days: 5
+
+  # The tarball on each distro's own GTK and WebKitGTK, with no desktop. The desktops are checked by hand.
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: ubuntu-22.04
+            image: ubuntu:22.04
+            install: >-
+              apt-get update && apt-get install -y --no-install-recommends xvfb xdotool x11-utils imagemagick dbus procps
+              ca-certificates libgirepository-1.0-1 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 glib-networking
+          - distro: ubuntu-24.04
+            image: ubuntu:24.04
+            install: >-
+              apt-get update && apt-get install -y --no-install-recommends xvfb xdotool x11-utils imagemagick dbus procps
+              ca-certificates libgirepository-1.0-1 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 glib-networking
+          - distro: fedora
+            image: fedora:latest
+            install: >-
+              dnf install -y --setopt=install_weak_deps=False xorg-x11-server-Xvfb xdotool xprop ImageMagick dbus-daemon
+              procps-ng tar gzip gobject-introspection gtk3 webkit2gtk4.1 glib-networking
+          - distro: arch
+            image: archlinux:latest
+            install: >-
+              pacman -Syu --noconfirm --needed xorg-server-xvfb xdotool xorg-xprop imagemagick dbus procps-ng
+              gobject-introspection-runtime gtk3 webkit2gtk-4.1 glib-networking
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install the app's system libraries and a virtual screen
+        run: ${{ matrix.install }}
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: workit-auto-apply-linux
+          path: download
+      - name: Check the download and start the app
+        run: |
+          (cd download && sha256sum -c ./*.sha256)
+          apply-agent/scripts/linux/smoke.sh download/*.tar.gz "$PWD/${{ matrix.distro }}.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ matrix.distro }}
+          path: ${{ matrix.distro }}.png
+          retention-days: 5
