@@ -88,3 +88,23 @@ def test_an_open_url_event_with_no_link_keeps_nothing_and_raises_nothing(monkeyp
     assert sign_in_link.take() is None
     sign_in_link._listener.handle_withReply_(event("workit-auto-apply://signed-in?code=abc"), None)
     assert sign_in_link.take() == "workit-auto-apply://signed-in?code=abc"
+
+
+def test_a_link_the_windows_app_was_started_with_reaches_the_open_window(inbox, monkeypatch):
+    """Fault: the copy Windows starts with the link writes it where the open window never looks, or leaves a part
+    file the window reads as half a link."""
+    monkeypatch.setattr(sign_in_link, "HOME", inbox.parent)
+    sign_in_link.deliver("workit-auto-apply://signed-in?code=abc")
+    assert sign_in_link.take() == "workit-auto-apply://signed-in?code=abc"
+    assert list(inbox.parent.iterdir()) == []
+
+
+def test_the_windows_app_takes_the_link_only_when_its_installer_claimed_it(monkeypatch):
+    """Fault: a test build Velopack never installed waits for a link Windows can't send it, with nothing to paste."""
+    from apply import windows_setup
+
+    monkeypatch.setattr(sign_in_link, "MAC_APP", False)
+    monkeypatch.setattr(sign_in_link, "WINDOWS_APP", True)
+    for claimed in (True, False):
+        monkeypatch.setattr(windows_setup, "claimed", lambda claimed=claimed: claimed)
+        assert sign_in_link.ready() is claimed

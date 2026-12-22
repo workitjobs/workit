@@ -7,7 +7,9 @@ of the app: Chrome starts it once per Worker, and it opens no window.
 
 On Windows, Velopack's installer and updater start it too, with a --veloapp-* argument, to run a hook:
 velopack.App().run() runs the hook and exits there, before the window (../docs/windows_desktop.md, P10).
-It comes after the host check, so the relay that Chrome starts loads no Velopack.
+It comes after the host check, so the relay that Chrome starts loads no Velopack. Started by Windows with WorkIt's
+sign-in link (apply.windows_setup claims it), it hands the link to the open window and quits (sign_in_link.deliver),
+before Velopack, which could apply a downloaded update on a start.
 """
 
 import sys
@@ -17,13 +19,18 @@ from apply.plain import host
 if sys.argv[1:2] == [host.APP_FLAG]:
     host.main(sys.argv[2:])
 else:
-    if sys.platform == "win32":
-        import velopack
+    from apply import sign_in_link
 
-        from apply import windows_setup
+    if sys.platform == "win32" and sys.argv[1:2] and sys.argv[1].startswith(f"{sign_in_link.SCHEME}://"):
+        sign_in_link.deliver(sys.argv[1])
+    else:
+        if sys.platform == "win32":
+            import velopack
 
-        (velopack.App().on_after_install_fast_callback(windows_setup.installed)
-         .on_before_uninstall_fast_callback(windows_setup.uninstalling).run())
-    from apply.student import app
+            from apply import windows_setup
 
-    app()
+            (velopack.App().on_after_install_fast_callback(windows_setup.installed)
+             .on_before_uninstall_fast_callback(windows_setup.uninstalling).run())
+        from apply.student import app
+
+        app()

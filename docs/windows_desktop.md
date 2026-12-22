@@ -440,8 +440,13 @@ an installer, updates, pywebview on WebView2, and a signature.
    deletes no open file), and deletes the data folder but for
    `secrets.bin` and `workit-queue.json`; the keychain item stays, since
    no hook touches it. A Developer checkout keeps its data. On the built
-   program both hooks exited 0, the uninstall in 1 s. Until the link's
-   hand-off (next), the link starts a second app. The updater is last.
+   program both hooks exited 0, the uninstall in 1 s. **The link's
+   hand-off (2026-12-21):** Windows starts a new copy of the program with
+   the link; it writes the link to the window's sign-in inbox
+   (`sign_in_link.deliver`) and quits with no window, before Velopack.
+   Tested on the built program: the open window stayed the only copy, and
+   the inbox held the link. Not yet: the window coming in front of the
+   browser (`bring_forward` is the Mac's only). The updater is last.
    Open for the release (step 5): velopack's wheel ships no license text
    (only an SBOM of its Rust crates), so the strict notices refuse it
    until its text joins `legal/licenses/`; and the notices made on

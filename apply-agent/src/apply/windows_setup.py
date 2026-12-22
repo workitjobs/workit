@@ -43,7 +43,21 @@ def installed(_version: str, program: str | None = None, registry=None) -> None:
         winreg.SetValueEx(key, "", 0, winreg.REG_SZ, "URL:WorkIt Auto Apply")
         winreg.SetValueEx(key, "URL Protocol", 0, winreg.REG_SZ, "")  # this key is a link scheme
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, LINK_KEYS[0], 0, winreg.KEY_SET_VALUE) as key:
-        winreg.SetValueEx(key, "", 0, winreg.REG_SZ, f'"{program}" "%1"')
+        winreg.SetValueEx(key, "", 0, winreg.REG_SZ, _command(program))
+
+
+def claimed(program: str | None = None, registry=None) -> bool:
+    """Whether the sign-in link's key starts `program` (this one): only an app Velopack installed has it."""
+    winreg = _winreg(registry)
+    try:
+        command = winreg.QueryValue(winreg.HKEY_CURRENT_USER, LINK_KEYS[0])
+    except OSError:  # no key
+        return False
+    return command == _command(program or psutil.Process().exe())
+
+
+def _command(program: str) -> str:
+    return f'"{program}" "%1"'
 
 
 def uninstalling(_version: str, home: Path = HOME, registry=None) -> None:

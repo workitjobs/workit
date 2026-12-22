@@ -24,6 +24,15 @@ def test_install_claims_the_sign_in_link_for_this_program():
     }
 
 
+def test_only_the_program_the_key_starts_counts_as_claimed():
+    # Fault: a test build, or an old install elsewhere, waits for a link Windows sends to another program.
+    registry = fake_chrome.FakeRegistry()
+    assert not windows_setup.claimed(PROGRAM, registry)
+    windows_setup.installed("0.1.0", PROGRAM, registry)
+    assert windows_setup.claimed(PROGRAM, registry)
+    assert not windows_setup.claimed(r"C:\elsewhere\WorkIt Auto Apply.exe", registry)
+
+
 def test_uninstall_keeps_the_passwords_and_waiting_writes_and_removes_the_rest(tmp_path, monkeypatch):
     # Fault: the secrets file or the queue deleted (the student locked out of each account Apply made), or the
     # data or a registry key left behind.

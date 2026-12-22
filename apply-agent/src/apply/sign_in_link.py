@@ -13,8 +13,13 @@ a data folder in a temp folder, where LaunchServices won't look for apps).
 The built app (W8, KAN-833) needs no helper: its own Info.plist claims the scheme (scripts/build_mac.py), so macOS
 opens the app itself and hands it the link as an Apple event, which `listen` takes on the main thread and keeps in
 memory for `take` (`hand`). No file holds it.
+
+The built Windows app (KAN-859) claims the scheme through its installer's registry key (apply.windows_setup), and
+Windows starts a new copy of the program with the link. That copy only writes the link to INBOX (`deliver`) and quits,
+with no window: the open window takes it from there, as from the Mac helper.
 """
 
+import os
 import subprocess
 import sys
 import threading
@@ -24,8 +29,9 @@ from apply.home import HOME, in_temp
 SCHEME = "workit-auto-apply"
 # The built Mac app, which claims SCHEME in its Info.plist and takes the link as an Apple event (PyObjC). The built
 # Windows app is not one: it would load PyObjC, which Windows lacks, and stopped at its start (KAN-859, 2026-12-16).
-# Its installer claims the scheme (docs/windows_desktop.md, P10); till then it takes the pasted code.
+# Its installer claims the scheme (WINDOWS_APP, docs/windows_desktop.md, P10).
 MAC_APP = "__compiled__" in globals() and sys.platform == "darwin"
+WINDOWS_APP = "__compiled__" in globals() and sys.platform == "win32"
 GURL = int.from_bytes(b"GURL", "big")  # the Apple event's class and id: open this URL (kInternetEventClass, kAEGetURL)
 DIRECT = int.from_bytes(b"----", "big")  # the event's URL (keyDirectObject)
 _lock = threading.Lock()
@@ -51,6 +57,10 @@ def ready() -> bool:
     can't be, and then the student pastes the code. The built app claims the scheme itself."""
     if MAC_APP:
         return True
+    if WINDOWS_APP:  # a test build that Velopack never installed has no key: its student pastes the code
+        from apply import windows_setup
+
+        return windows_setup.claimed()
     if sys.platform != "darwin" or in_temp(HOME):
         return False
     stamp = HELPER / "Contents" / "inbox"  # which INBOX the applet writes to
@@ -70,6 +80,15 @@ def ready() -> bool:
     except (OSError, subprocess.SubprocessError):
         return False
     return True
+
+
+def deliver(link: str) -> None:
+    """The built Windows app, started by Windows with the link: write it to INBOX for the open window, in one step
+    (a new file, then os.replace), so the window never reads half a link."""
+    HOME.mkdir(parents=True, exist_ok=True)
+    part = INBOX.with_name(f"{INBOX.name}.{os.getpid()}.part")
+    part.write_text(link, encoding="utf-8")
+    os.replace(part, INBOX)
 
 
 def clear() -> None:
