@@ -13,17 +13,25 @@ holds WorkIt Auto Apply.exe and what it runs with. In order:
    no docstrings. The same program is the window and, started by Chrome, each plain Worker's host: a program with no
    console still reads and writes the pipes it was started with (measured 2026-12-16, windows_desktop.md P10).
 5. The checks every OS's build makes (build_common.check_app).
+6. Velopack's `vpk pack` (P10 step 3) makes build\\out\\releases\\: WorkItAutoApply-win-Setup.exe, the installer a
+   student downloads, which installs with no question into %LocalAppData%\\WorkItAutoApply, adds the Start menu and
+   Desktop shortcuts and opens the app; the app's .nupkg, which updates download; and releases.win.json, the feed
+   (updates.WINDOWS_FEED). It needs the .NET SDK and vpk at the velopack library's version:
+   `dotnet tool install -g vpk --version <that version>`. Each build's version is pyproject's with the build's UTC
+   time (0.1.0-b202612211530), so it grows with every build, as the Mac's CFBundleVersion does.
 
-It makes test builds only, from the working tree: a release, Velopack's installer and updates, and the publish are
-P10's later steps.
+It makes test builds only, from the working tree: a release and the publish are P10's later steps.
 """
 
 import argparse
 import json
 import os
 import platform
+import re
 import shutil
+import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from build_common import (
@@ -58,6 +66,10 @@ COMPANY = "WorkIt"
 # build, it needed Pillow in the build's venv, and pypdf imports Pillow when it is there, so Nuitka shipped it with no
 # notice (2026-12-16). Make it again after a change to ICON: docs/app-build.md, "The Windows icon".
 ICO = Path("assets", "app-icon.ico")
+# Velopack's name for the app. Never "WorkIt Auto Apply": Velopack installs into %LocalAppData%\<PACK_ID> and its
+# uninstall deletes that folder whole, and %LocalAppData%\WorkIt Auto Apply is the data folder (home.APP_FOLDER).
+PACK_ID = "WorkItAutoApply"
+RELEASES = OUT / "releases"  # vpk's output, kept between builds: vpk makes a delta package from the last one
 
 
 def preflight() -> None:
@@ -65,6 +77,31 @@ def preflight() -> None:
         sys.exit("Build WorkIt Auto Apply for Windows on 64-bit Windows (x64).")
     if not shutil.which("uv"):
         sys.exit("Install uv first: https://docs.astral.sh/uv/")
+    if not vpk():
+        sys.exit("Install the .NET SDK (winget install Microsoft.DotNet.SDK.8), then vpk: "
+                 "dotnet tool install -g vpk --version <velopack's version in uv.lock>")
+
+
+def vpk() -> str | None:
+    """vpk's path: on the PATH, or where `dotnet tool install -g` puts it before a new shell adds that to the PATH."""
+    tool = Path.home() / ".dotnet" / "tools" / "vpk.exe"
+    return shutil.which("vpk") or (str(tool) if tool.is_file() else None)
+
+
+def pack(version: str, velopack: str, built: datetime) -> str:
+    """vpk pack the app into RELEASES; returns the release's version. vpk is refused unless it is the velopack
+    library's own version: Velopack's docs ask for the two the same, since the app's library reads what vpk wrote."""
+    help_text = subprocess.run([vpk(), "-h"], capture_output=True, check=False, text=True, encoding="utf-8").stdout
+    tool = re.search(r"Velopack CLI (\S+?),", help_text)
+    if not tool or tool[1] != velopack:
+        sys.exit(f"vpk is {tool[1] if tool else 'of an unknown version'}, and the app's velopack is {velopack}: "
+                 f"dotnet tool update -g vpk --version {velopack}")
+    release = f"{version.split('+')[0]}-b{built:%Y%m%d%H%M}"
+    run([vpk(), "pack", "--packId", PACK_ID, "--packVersion", release, "--packDir", APP, "--mainExe", PROGRAM.name,
+         "--runtime", "win-x64", "--packTitle", NAME, "--packAuthors", COMPANY, "--icon", ROOT / ICO, "--outputDir", RELEASES,
+         "--noPortable",  # Setup only: a portable copy has no hooks, so no sign-in link and no uninstall
+         "--skip-updates"])  # no check for a newer vpk: the build runs the pinned one
+    return release
 
 
 def file_version(version: str) -> str:
@@ -125,6 +162,8 @@ def main() -> None:
     strip_comments(package, source)
     developer = sorted(venv_python("import apply.build as b; print(*b.DEVELOPER)").split())
     version = venv_python("import importlib.metadata as m; print(m.version('apply'))")
+    velopack = venv_python("import importlib.metadata as m; print(m.version('velopack'))")
+    built = datetime.now(timezone.utc)  # noqa: UP017 (as build_mac's)
     stage_inputs(source, strict=False)
     compile_app(source, developer, version, commit, args.jobs)
     count = check_app(APP, APP, PROGRAM, [PROGRAM], developer, probes)
@@ -132,6 +171,9 @@ def main() -> None:
           f"no home folder ({count} modules).")
     size = sum(p.stat().st_size for p in APP.rglob("*") if p.is_file()) / 1e6
     print(f"Built {APP} ({size:.0f} MB), unsigned. Open it with: & '{PROGRAM}'")
+    release = pack(version, velopack, built)
+    setup = RELEASES / f"{PACK_ID}-win-Setup.exe"
+    print(f"Packed {release}: {setup} ({setup.stat().st_size / 1e6:.0f} MB) installs it; {RELEASES} holds the feed.")
 
 
 if __name__ == "__main__":

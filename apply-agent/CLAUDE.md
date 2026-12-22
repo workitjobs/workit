@@ -746,7 +746,12 @@ that refuse an app), and each OS's script (`build_mac.py`, and
 and keeps its own compile, signing and package. A change to a shared
 stage changes every OS's app, so it is tested on each. `python
 scripts/build_windows.py` makes a Windows test build in
-`build\out\WorkIt Auto Apply\`, unsigned, with no installer yet; its
+`build\out\WorkIt Auto Apply\`, unsigned, and packs it with Velopack's
+`vpk` into `build\out\releases\` (the Setup, the `.nupkg` updates
+download, and the feed; `docs/app-build.md`, "The Windows installer").
+**Never rename `PACK_ID` to the app's name:** Velopack installs into
+`%LocalAppData%\<PACK_ID>` and its uninstall deletes that folder whole,
+and `%LocalAppData%\WorkIt Auto Apply` is the data folder. Its
 icon is the committed `assets/app-icon.ico`, never made at build time
 (`docs/app-build.md`, "The Windows icon"): Pillow in the build's venv
 went into the app through pypdf's optional import, with no notice.

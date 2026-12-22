@@ -461,6 +461,17 @@ an installer, updates, pywebview on WebView2, and a signature.
    until its text joins `legal/licenses/`; and the notices made on
    Windows still list Sparkle, which only the Mac's app holds.
 3. `vpk pack` in the build: the Setup, the feed, the shortcuts.
+   **Built (2026-12-21):** `build_windows.py` ends with `vpk pack`
+   (`vpk` 1.2.161, the library's version, on the .NET 8 SDK) into
+   `build\out\releases\`, for `win-x64` (vpk's default is x86), with no
+   portable zip. The version is `0.1.0-b<UTC time>`: Velopack has one
+   version, which must grow, and a 12-digit part is refused. The app
+   (193 MB) packs to a 78 MB Setup. Tested: the Setup installed in 4 s
+   with no question and opened the window; both shortcuts, the link's
+   key and the Apps list's entry were there; the uninstall removed all
+   of them in 2 s and kept the two files. Not yet: an update from one
+   release to the next (it needs a feed the app reads, which is
+   `downloads.workitjobs.ai` only).
 4. Settings' Uninstall, with its tick box.
 5. `publish-app.yml`: a Windows job beside the Mac's, to R2.
 6. The download page: a Windows link beside the Mac's.

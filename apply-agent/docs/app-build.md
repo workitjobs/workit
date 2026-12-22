@@ -30,6 +30,43 @@ A failed check stops the build with one sentence that says what to fix.
 Nuitka's report, `build/out/report.xml`, lists every module it compiled and
 why.
 
+### The Windows installer
+
+`scripts/build_windows.py` ends with Velopack's `vpk pack`, which writes
+`build\out\releases\`: `WorkItAutoApply-win-Setup.exe` (the download),
+the app's `.nupkg` (what an update downloads; the next build in the same
+folder adds a delta package beside it) and `releases.win.json` (the feed
+that `updates.WINDOWS_FEED` names). It needs, once per computer:
+
+```
+winget install Microsoft.DotNet.SDK.8
+dotnet tool install -g vpk --version 1.2.161
+```
+
+`vpk` must be the `velopack` library's own version in `uv.lock`: the build
+refuses another and prints the `dotnet tool update` line. A release's
+version is pyproject's with the build's UTC time (`0.1.0-b202612220251`),
+so it grows with each build, as the Mac's `CFBundleVersion` does; a
+number of 12 digits (`0.1.202612211530`) is refused, since NuGet's parts
+are 32-bit. Windows' Apps list shows only `0.1.0`. There is no portable
+zip (`--noPortable`): it runs with no hooks.
+
+**Test an install** with a scratch data folder: the uninstall hook deletes
+the real one (all but `secrets.bin` and `workit-queue.json`) and the
+Workers' host key. In PowerShell, from `apply-agent\`:
+
+```
+$env:APPLY_HOME = "<a scratch folder>"
+& build\out\releases\WorkItAutoApply-win-Setup.exe
+& "$env:LOCALAPPDATA\WorkItAutoApply\Update.exe" --uninstall --silent
+```
+
+Tested on 2026-12-21: Setup took 4 s and opened the window; it added
+`%LocalAppData%\WorkItAutoApply\`, both shortcuts, the sign-in link's key
+and the Apps list's entry (WorkIt Auto Apply, 0.1.0, WorkIt). The
+uninstall took 2 s and removed all of them and the host key, and the data
+folder kept only those two files.
+
 ### The Windows icon
 
 The Windows build takes `assets/app-icon.ico`, the same picture as
