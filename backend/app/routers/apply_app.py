@@ -221,7 +221,7 @@ router = APIRouter(prefix="/apply-app", tags=["apply-app"])
 
 def _student(account: AuthenticatedAccount = Depends(get_current_account)) -> AuthenticatedAccount:
     if account.account_type is not AccountType.APPLICANT:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "WorkIt Auto Apply is for job seekers.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "WorkIt for Mac is for job seekers.")
     return account
 
 
@@ -487,7 +487,7 @@ async def _session_id(credentials: HTTPAuthorizationCredentials | None = Depends
     """The Supabase session the token belongs to, which an engine key is made for."""
     session = await _token_session(credentials)
     if session is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sign in from WorkIt Auto Apply.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sign in from the app.")
     return session
 
 
@@ -500,7 +500,7 @@ async def _app_session(
     every browser's are refused: their traffic is not pinned. A 401, not a 403: the cure is a new sign-in from the
     app (an app signed in before app_sessions existed is on no row), and the app reads a 401 as a login to redo."""
     if await app_sign_in.kind(db, session_id, account.id) != app_sign_in.APP:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in again from WorkIt Auto Apply.",
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in again from the app.",
                             headers={"WWW-Authenticate": "Bearer"})
     return session_id
 
@@ -516,7 +516,7 @@ async def sign_in(
     # read off its unpinned traffic must not become an app session, which downloads the engine.
     session = await _token_session(credentials)
     if session is not None and await app_sign_in.kind(db, session, account.id) == app_sign_in.WEB_VIEW:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Connect WorkIt Auto Apply from your web browser.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Connect the app from your web browser.")
     try:
         code = await app_sign_in.start(db, account.id, body.challenge, _now())
     except app_sign_in.TooMany as e:
@@ -531,7 +531,7 @@ async def app_session(body: SessionTrade, db: AsyncSession = Depends(get_session
         return AppSession(**await app_sign_in.trade(db, body.code, body.verifier, _now()))
     except app_sign_in.Over:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "That sign-in is over. Sign in again from WorkIt Auto Apply.") from None
+                            "That sign-in is over. Sign in again from the app.") from None
     except app_sign_in.NoSession:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "WorkIt could not sign the app in. Try again.") from None
 
@@ -545,7 +545,7 @@ async def web_view_code(
     try:
         code = await app_sign_in.start_web_view(db, account.id, _now())
     except app_sign_in.TooMany as e:
-        raise _refused(status.HTTP_429_TOO_MANY_REQUESTS, "WorkIt Auto Apply opened WorkIt too many times this hour. "
+        raise _refused(status.HTTP_429_TOO_MANY_REQUESTS, "The app opened WorkIt too many times this hour. "
                        "Try again later.", e.wait) from None
     return WebViewCode(code=code, expires_in=int(app_sign_in.WEB_VIEW_CODE_TTL.total_seconds()))
 
@@ -556,7 +556,7 @@ async def web_view_session(body: WebViewTrade, db: AsyncSession = Depends(get_se
         return AppSession(**await app_sign_in.trade_web_view(db, body.code, _now()))
     except app_sign_in.Over:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "That link to WorkIt is over. Open WorkIt again from WorkIt Auto Apply.") from None
+                            "That link to WorkIt is over. Open WorkIt again from the app.") from None
     except app_sign_in.NoSession:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "WorkIt could not sign you in. Try again.") from None
 
@@ -580,7 +580,7 @@ async def engine(
         data = await engine_builds.bundle(get_supabase, build["sha256"])
     except engine_builds.NoBuild:
         raise HTTPException(status.HTTP_404_NOT_FOUND,
-                            "No Fill engine fits this version of WorkIt Auto Apply. Update the app.") from None
+                            "No Fill engine fits this app's version. Update the app.") from None
     except Exception:
         logger.exception("Couldn't read the Fill engine's builds")
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,

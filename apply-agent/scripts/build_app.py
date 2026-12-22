@@ -5,7 +5,7 @@
 
 It needs Xcode's Command Line Tools (xcode-select --install), uv, and the network. Any python3 runs it, macOS's
 own 3.9 too: it uses the standard library only, and builds with a Python of its own. It writes
-build/out/WorkIt Auto Apply.app. In order:
+build/out/WorkIt.app. In order:
 
 1. A venv of its own, build/venv, from uv.lock: uv's own Python 3.12 (one Python for every team Mac),
    Apply installed as a copy, not editable, with the `build` group (Nuitka) and without the dev group.
@@ -19,7 +19,7 @@ build/out/WorkIt Auto Apply.app. In order:
    swiftc builds the plain Workers' window capture helper into the app beside the program.
 5. Checks: no DEVELOPER module, no source or bytecode, no docstring, no page code comment and no home folder
    path left in the app, and a capture helper that runs.
-6. build/out/WorkIt Auto Apply.dmg, the download: the app and a link to Applications, with an arrow between them.
+6. build/out/WorkIt.dmg, the download: the app and a link to Applications, with an arrow between them.
    The app holds the license and the notices, and shows both. It checks that the DMG mounts and the app in it passes
    codesign's check.
 
@@ -91,7 +91,7 @@ SPARKLE_PUBLIC_KEY = "qHsvDUdl7uTOnK60Vy1+qyUt7vVSKrkGUFWAUCdjHFg="
 # for compiling against it.
 SPARKLE_LEAVE_OUT = ("XPCServices", "Headers", "PrivateHeaders", "Modules")
 
-NAME = "WorkIt Auto Apply"  # D19
+NAME = "WorkIt"  # D19, revised 2026-12-21 (KAN-1126): it was "WorkIt Auto Apply"; BUNDLE_ID stays
 BUNDLE_ID = "ai.workitjobs.autoapply"
 MIN_MACOS = "13.0"  # D18
 APP = OUT / f"{NAME}.app"
@@ -132,8 +132,8 @@ LEAVE_OUT = ("apply/plain/window_capture.swift", "apply/plain/mcp_tools.json", "
              "apply/Apply.icns")  # the developer's Dock icon (dock_app): the app's own is ICON
 # Why the app sends Apple events, as macOS asks it: FocusKeeper (apply.focus) has System Events bring the student's
 # app back in front of a Worker's window. With no reason in Info.plist, macOS refuses the event and never asks.
-APPLE_EVENTS_REASON = ("WorkIt Auto Apply brings the app you were using back to the front when a Worker's Chrome "
-                       "window opens on top of it.")
+APPLE_EVENTS_REASON = ("WorkIt brings the app you were using back to the front when a Worker's Chrome window "
+                       "opens on top of it.")
 # What each program may do that the hardened runtime otherwise refuses, by its path in the app, and no more (W8 step 2):
 # notarization needs the hardened runtime on every program. The app's own program sends Apple events (FocusKeeper,
 # above): with the hardened runtime, macOS refuses them without this. Node compiles JavaScript to machine code as it

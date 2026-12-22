@@ -64,12 +64,12 @@ export default function TermsPage() {
         rules of each hiring system and employer.
       </p>
 
-      <h2>WorkIt Auto Apply for Mac</h2>
+      <h2>WorkIt for Mac</h2>
       <p>
-        WorkIt Auto Apply is our desktop app for Mac, in a free beta. It fills job applications with
-        your WorkIt information, in Chrome windows of its own. It comes with its own license, which
-        you accept when you install it. These terms apply to the app too; where the two disagree
-        about the app, its license wins.
+        WorkIt for Mac is our desktop app, in a free beta. It fills job applications with your
+        WorkIt information, in Chrome windows of its own. It comes with its own license, which you
+        accept when you install it. These terms apply to the app too; where the two disagree about
+        the app, its license wins.
       </p>
       <ul>
         <li>

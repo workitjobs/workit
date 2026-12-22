@@ -213,6 +213,8 @@ export type Bridge = {
   input(worker: number, event: Input): Promise<Replied | null>; // the student's own press or key, on that form's page
   fillAgain(id: string): Promise<void>;
   letGo(id: string): Promise<void>; // Stop, or Not applying to this one: its form, filling or held, closes unsubmitted
+  // Write It Myself: WorkIt stops writing one question of a filling form ("tile-<k>"), and it waits for the student.
+  writeMyself(id: string, question: string): Promise<void>;
   // Approve and submit: Apply presses the held form's Submit, once. `override`: Send anyway, past the Pre-submit
   // review's holds, for this reason (kept in the Record).
   submit(id: string, override?: string): Promise<void>;
@@ -302,6 +304,7 @@ export function routes(token: string, app: Promise<App> = appMethods()): Bridge 
     input: (worker, event) => post<Replied | null>(`/input/${worker}`, event),
     fillAgain: (id) => post("/fill-again", { id }),
     letGo: (id) => post("/let-go", { id }),
+    writeMyself: (id, question) => post("/write-myself", { id, question }),
     submit: (id, override) => post("/submit", override ? { id, override } : { id }),
     code: (id, code) => post("/code", { id, code }),
     cancelAuto: (id) => post("/auto-cancel", { id }),
@@ -321,5 +324,5 @@ export function routes(token: string, app: Promise<App> = appMethods()): Bridge 
 
 export async function connect(): Promise<Bridge> {
   if (window.APPLY_TOKEN) return routes(window.APPLY_TOKEN);
-  throw new Error("This page runs only in WorkIt Auto Apply's window. Start it with `uv run apply app`.");
+  throw new Error("This page runs only in the app's window. Start it with `uv run apply app`.");
 }

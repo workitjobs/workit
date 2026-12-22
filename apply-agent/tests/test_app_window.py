@@ -858,7 +858,7 @@ def test_closing_asks_first_only_while_forms_wait_for_the_student_naming_how_man
         app_window.guard_close(window, bridge)
         assert window.confirm_close is True
         assert window.localization["global.quitConfirmation"] == app_window.close_words(1) == (
-            "Quit WorkIt Auto Apply? Your filled form waiting for you will close. Nothing gets submitted.")
+            "Quit WorkIt? Your filled form waiting for you will close. Nothing gets submitted.")
         run_board.update(1, status="missing fact", again=True)
         run_board.update(2, status="submitted", again=True)  # sent: it waits for no one
         app_window.guard_close(window, bridge)
@@ -885,7 +885,7 @@ def test_remove_all_my_data_only_in_the_student_build_and_never_during_a_run(boa
     bridge = Bridge(board, client, remove=lambda forget: first_run.remove_all_data(forget, home))
     bridge._window = window
 
-    assert bridge.remove_data()["said"].startswith("Only WorkIt Auto Apply removes its data")
+    assert bridge.remove_data()["said"].startswith("Only the built app removes its data")
     assert home.exists() and forgot == []
     monkeypatch.setattr(build, "STUDENT", True)
     bridge._running.set()

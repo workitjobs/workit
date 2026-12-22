@@ -135,6 +135,10 @@ _Avoid_: runner, run tab
 Onboarding's batch apply on WorkIt's own practice forms, two made-up job postings laid out as a hiring system's, so a new student sees the whole flow before a real one. Its Submit sends nothing.
 _Avoid_: demo, tutorial, test batch
 
+**WorkIt for Mac**:
+The desktop app a student downloads from `/download`: WorkIt in its own window, with Auto Apply built in, filling each queued application in a Chrome window of its own and submitting only what the student approves. Its bundle, window and menu bar say "WorkIt"; a page about it says "WorkIt for Mac", and the app's own text says "the app". It was named WorkIt Auto Apply until 2026-12-21 (KAN-1126): older docs and code comments still say so, and its identifiers keep that name (the data folder, the Keychain item, the `workit-auto-apply://` link, the `WorkItAutoApply` user agent token, the bundle id `ai.workitjobs.autoapply`, the DMG's address and the Worker extension, "WorkIt Auto Apply Worker", until its next store release).
+_Avoid_: WorkIt Auto Apply (the old name), Auto Apply for Mac, the desktop version
+
 **Ready** / **Needs you**:
 The two tab groups a batch tab sits in once filled: Ready when every field the form needs shows an answer, Needs you when anything is left for the student. A tab moves between them as that changes.
 _Avoid_: done, failed, review
