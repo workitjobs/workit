@@ -213,7 +213,7 @@ W5). The code is `backend/app/services/app_sign_in.py`, the page
 
 ```
 app      makes a PKCE verifier; opens /app-sign-in?challenge=<S256> in the default browser
-page     signed out: /login?next=... and back.  Connect (its click also opens the app's link: a browser
+page     signed out: /login?next=... and back, code=1 kept.  Connect (its click also opens the app's link: a browser
          opens another app only from a click on the page):
          Next action ──POST /apply-app/sign-in {challenge}, Bearer──▶ FastAPI
                                     one-time code, its sha256 kept 5 minutes (app_sign_ins)

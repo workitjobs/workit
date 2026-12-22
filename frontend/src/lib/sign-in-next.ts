@@ -18,6 +18,16 @@ export function signInNext(next: unknown): string | null {
 }
 
 /**
+ * The desktop app's sign-in page, for the way back through /login. It keeps
+ * `code=1`, the app's request for a code to paste: without it, a browser that
+ * was signed out opened an app link that no app takes, and showed no code
+ * (KAN-1093).
+ */
+export function appSignInPath(challenge: string, wantsCode: boolean): string {
+  return `/app-sign-in?challenge=${challenge}${wantsCode ? "&code=1" : ""}`;
+}
+
+/**
  * The link between /login and /signup that keeps where the visitor is going
  * back to (KAN-934): the desktop app's Create a WorkIt Account opens /signup
  * with its sign-in page as `next`, and a visitor who switches to the other
