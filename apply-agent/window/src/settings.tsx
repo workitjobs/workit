@@ -154,7 +154,7 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
           )}
           {canReport(app) && <Problem app={app} />}
           <TermsAndPrivacy app={app} fail={fail} />
-          <Account app={app} />
+          <Account app={app} uninstall={!!state.uninstall} />
         </>
       )}
     </>
@@ -387,21 +387,22 @@ function Opens({ label, note, children }: { label: string; note: string; childre
   );
 }
 
-// Sign Out, and Remove All My Data (D25): one press only asks, saying what goes. Its line stays, since it can name
-// submits that never reached WorkIt (first_run.UNSENT).
-function Account({ app }: { app: App }) {
-  const [asking, setAsking] = useState(false);
+// Sign Out, Remove All My Data (D25), and in the Windows app Uninstall (windows_desktop.md P10): one press only asks,
+// saying what goes. Its line stays, since it can name submits that never reached WorkIt (first_run.UNSENT).
+function Account({ app, uninstall }: { app: App; uninstall: boolean }) {
+  const [asking, setAsking] = useState<"remove" | "uninstall" | null>(null);
+  const [passwords, setPasswords] = useState(false);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState("");
-  const act = async (call: () => Promise<{ said?: string }> | undefined) => {
+  const act = async (call: () => Promise<{ said?: string; error?: string }> | undefined) => {
     setBusy(true);
     setLine("");
     await call()?.then(
-      (got) => setLine(got.said ?? ""),
+      (got) => setLine(got.said ?? got.error ?? ""),
       (e: Error) => setLine(e.message),
     );
     setBusy(false);
-    setAsking(false);
+    setAsking(null);
   };
   return (
     <Section title="Account and data">
@@ -414,7 +415,7 @@ function Account({ app }: { app: App }) {
         label="Remove All My Data"
         note="Deletes what the app keeps on this Mac. Your WorkIt account, and what it holds, stays."
         under={
-          asking && (
+          asking === "remove" && (
             <div role="alertdialog" aria-labelledby="remove-title" className="mt-3 rounded-card bg-danger-tint p-4">
               <p id="remove-title" className="font-semibold">
                 Remove all of the app's data from this Mac? This deletes:
@@ -430,7 +431,7 @@ function Account({ app }: { app: App }) {
                 <Button tone="danger" size="sm" disabled={busy} onClick={() => act(() => app.remove_data?.())}>
                   {busy ? "Removing…" : "Remove Everything"}
                 </Button>
-                <Button autoFocus size="sm" disabled={busy} onClick={() => setAsking(false)}>
+                <Button autoFocus size="sm" disabled={busy} onClick={() => setAsking(null)}>
                   Cancel
                 </Button>
               </div>
@@ -438,12 +439,56 @@ function Account({ app }: { app: App }) {
           )
         }
       >
-        {!asking && (
-          <Button tone="danger" size="sm" disabled={busy} onClick={() => (setAsking(true), setLine(""))}>
+        {asking !== "remove" && (
+          <Button tone="danger" size="sm" disabled={busy} onClick={() => (setAsking("remove"), setLine(""))}>
             Remove
           </Button>
         )}
       </Row>
+      {uninstall && (
+        <Row
+          label="Uninstall WorkIt Auto Apply"
+          note="Removes the app from this computer. Your WorkIt account, and what it holds, stays."
+          under={
+            asking === "uninstall" && (
+              <div role="alertdialog" aria-labelledby="uninstall-title" className="mt-3 rounded-card bg-danger-tint p-4">
+                <p id="uninstall-title" className="font-semibold">
+                  Uninstall WorkIt Auto Apply from this computer? This deletes:
+                </p>
+                <ul className="mt-1.5 grid list-disc gap-0.5 pl-5 text-ink-muted">
+                  <li>The Chrome windows it fills forms in, with every job site you signed in to there</li>
+                  <li>Any form still open, with what was filled in it</li>
+                  {passwords && <li>The job-site accounts' passwords it made for you, and its WorkIt sign-in</li>}
+                </ul>
+                <label className="mt-3 flex items-start gap-2">
+                  <input type="checkbox" checked={passwords} disabled={busy} onChange={(e) => setPasswords(e.target.checked)} className="mt-0.5 size-4.5 accent-brand" />
+                  <span>
+                    Also delete my saved job-site passwords
+                    <span className="block text-ink-meta">
+                      Unticked, they stay on this computer, locked, so if you install the app again it still signs in to the accounts it made. WorkIt never holds them.
+                    </span>
+                  </span>
+                </label>
+                <p className="mt-1.5">You can't undo this. WorkIt Auto Apply closes when it's done.</p>
+                <div className="mt-3 flex gap-2">
+                  <Button tone="danger" size="sm" disabled={busy} onClick={() => act(() => app.uninstall?.(passwords))}>
+                    {busy ? "Uninstalling…" : "Uninstall"}
+                  </Button>
+                  <Button autoFocus size="sm" disabled={busy} onClick={() => setAsking(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )
+          }
+        >
+          {asking !== "uninstall" && (
+            <Button tone="danger" size="sm" disabled={busy} onClick={() => (setAsking("uninstall"), setPasswords(false), setLine(""))}>
+              Uninstall
+            </Button>
+          )}
+        </Row>
+      )}
       {line && (
         <p role="status" className="px-4 py-3 text-ink-meta select-text">
           {line}

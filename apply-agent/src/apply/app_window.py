@@ -818,7 +818,7 @@ class Bridge:
         submits = safety.SUBMITS if build.STUDENT else (*safety.SUBMITS[:-1], safety.AUTO_SUBMITS)  # a checkout's only
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
                  "safety": first_run.safety_level(), "levels": safety.NAMES, "summaries": safety.SUMMARIES,
-                 "always": list(safety.ALWAYS),
+                 "always": list(safety.ALWAYS), "uninstall": updates.WINDOWS_APP,
                  "differences": [list(row) for row in (*safety.DIFFERENCES, submits)]}
         from apply import student
 
@@ -1052,14 +1052,7 @@ class Bridge:
         """Remove All My Data (D25), then close the app: what it showed is gone."""
         if self._running.is_set():
             return {"error": "A run is going: close its forms first."}
-
-        def forget() -> None:
-            try:
-                self._client.sign_out()
-            except workit.WorkItError:
-                pass  # its refresh token couldn't be removed: the secrets file goes with the data folder all the same
-
-        said = self._remove(forget)
+        said = self._remove(self._forget)
         if not said.startswith("Removed") or self._window is None:
             return {"said": said}
         if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
@@ -1067,6 +1060,32 @@ class Bridge:
         else:
             threading.Timer(2.0, self._window.destroy).start()
         return {"said": said}
+
+    def _forget(self) -> None:
+        try:
+            self._client.sign_out()
+        except workit.WorkItError:
+            pass  # its refresh token couldn't be removed: the secrets file goes with the data folder all the same
+
+    def uninstall(self, passwords: bool = False) -> dict:
+        """Settings' Uninstall, in the Windows app Velopack installed (P10 step 4): with the tick box (`passwords`),
+        Remove All My Data first, which also deletes the secrets file and its key; then Velopack's uninstall, whose
+        hook deletes the rest of the data folder but for those two and the waiting writes, and the window closes.
+        A removal that names submits WorkIt never got stops before the uninstall, so the student can read them."""
+        if not updates.WINDOWS_APP:
+            return {"error": "Only the Windows app uninstalls from Settings."}
+        if self._running.is_set():
+            return {"error": "A run is going: close its forms first."}
+        if passwords:
+            said = self._remove(self._forget)
+            if not said.startswith("Removed") or first_run.UNSENT in said:
+                return {"said": said}
+        from apply import windows_setup
+
+        windows_setup.uninstall()
+        if self._window is not None:
+            threading.Timer(1.0, self._window.destroy).start()
+        return {"said": "Uninstalling. WorkIt Auto Apply closes now; your WorkIt account stays."}
 
     # Report a problem (D26): Settings' form, and an Application's card with its id.
 

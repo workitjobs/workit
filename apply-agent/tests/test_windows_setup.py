@@ -1,5 +1,7 @@
 """Velopack's hooks (apply.windows_setup, KAN-859): what the installed app claims, and what its uninstall leaves."""
 
+from pathlib import Path
+
 import fake_chrome
 
 from apply import build, chrome_host, windows_setup
@@ -54,3 +56,11 @@ def test_a_developer_checkout_keeps_its_data_folder(tmp_path, monkeypatch):
     (tmp_path / "profile.yaml").write_text("x", encoding="utf-8")
     windows_setup.uninstalling("0.1.0", tmp_path, installed())
     assert (tmp_path / "profile.yaml").exists()
+
+
+def test_settings_uninstall_starts_velopacks_uninstaller_from_the_install_folder_with_no_window_of_its_own():
+    # The faults: Update.exe looked for beside the program, in current\ (it is one folder up), or started without
+    # --silent, so Velopack asks again what Settings already asked.
+    started = []
+    windows_setup.uninstall(str(Path("WorkItAutoApply", "current", "WorkIt Auto Apply.exe")), started.append)
+    assert started == [[Path("WorkItAutoApply", "Update.exe"), "--uninstall", "--silent"]]

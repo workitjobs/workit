@@ -895,6 +895,28 @@ def test_remove_all_my_data_only_in_the_student_build_and_never_during_a_run(boa
     assert not home.exists() and forgot == [True]
 
 
+def test_uninstall_is_the_windows_apps_only_deletes_the_passwords_only_when_ticked_and_stops_on_unsent_submits(
+        board, monkeypatch):
+    """Fault: a Mac or a checkout starts Velopack's uninstaller, or one does during a run; the tick box left off
+    deletes the passwords, or ticked keeps them; or the uninstall goes on past the submits WorkIt never got, which the
+    student then never reads."""
+    from apply import updates, windows_setup
+
+    started, removed, said = [], [], ["Removed."]
+    monkeypatch.setattr(windows_setup, "uninstall", lambda: started.append(True))
+    bridge = Bridge(board, WorkIt(workit.LIVE), remove=lambda forget: removed.append(True) or said[0])
+    assert "error" in bridge.uninstall(True) and started == removed == []
+    monkeypatch.setattr(updates, "WINDOWS_APP", True)
+    bridge._running.set()
+    assert "error" in bridge.uninstall(False) and started == []
+    bridge._running.clear()
+    assert bridge.uninstall(False)["said"].startswith("Uninstalling") and (started, removed) == ([True], [])
+    said[0] = f"Removed. {first_run.UNSENT}: Acme, Intern."
+    assert bridge.uninstall(True) == {"said": said[0]} and (started, removed) == ([True], [True])
+    said[0] = "Removed."
+    assert bridge.uninstall(True)["said"].startswith("Uninstalling") and (started, removed) == ([True] * 2, [True] * 2)
+
+
 def test_the_submits_workit_never_got_are_all_the_window_shows_once_the_data_is_gone(board):
     """Fault: the only record of them is a line in Settings, which a click on another tab takes away, or the window
     closes on it."""

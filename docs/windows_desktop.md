@@ -473,6 +473,22 @@ an installer, updates, pywebview on WebView2, and a signature.
    release to the next (it needs a feed the app reads, which is
    `downloads.workitjobs.ai` only).
 4. Settings' Uninstall, with its tick box.
+   **Built (2026-12-22):** `settings_state` says `uninstall` only in
+   the Windows app (`updates.WINDOWS_APP`), and Settings' Account and
+   data then shows Uninstall WorkIt Auto Apply under Remove All My
+   Data, with the tick box "Also delete my saved job-site passwords",
+   off at each ask. `Bridge.uninstall` refuses during a run; ticked, it
+   runs Remove All My Data first (the waiting writes sent, signed out,
+   `secrets.bin` and its key deleted) and stops there when that names
+   submits WorkIt never got, so the student reads them and presses
+   again; then `windows_setup.uninstall` starts `Update.exe --uninstall
+   --silent` from the install folder, whose hook deletes the rest, and
+   the window closes.
+   Tested on the installed app (2026-12-22): signed in through the
+   link's hand-off, then Uninstall with the box ticked removed the
+   install folder, both shortcuts, the Apps list's entry, both registry
+   keys and the whole data folder, `secrets.bin` too. The build's own
+   `build\out\WorkIt Auto Apply\` stays: it is no install.
 5. `publish-app.yml`: a Windows job beside the Mac's, to R2.
 6. The download page: a Windows link beside the Mac's.
 
@@ -500,6 +516,8 @@ an installer, updates, pywebview on WebView2, and a signature.
   program as each Worker's host, again every 2 s from an orphan Worker
   (P7). An update must stop the Workers first, or it fails halfway.
 - How an app starts its own uninstall: Velopack's docs don't say.
+  **Found (2026-12-22):** it starts `Update.exe --uninstall --silent`,
+  one folder above the program (step 4).
 
 ### P11. Smaller gaps
 

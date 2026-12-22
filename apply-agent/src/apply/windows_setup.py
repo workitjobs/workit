@@ -10,11 +10,13 @@ install or uninstall, and must end within 30 s.
   WorkIt server never holds the job-site passwords, so a deletion the student didn't choose would lock them out of
   each account Apply made: a reinstall finds the secrets file, its key (the keychain item, which no hook touches)
   and the writes still waiting for WorkIt. Settings' Uninstall, with its tick box, deletes those too (step 4).
+- `uninstall`: Settings' Uninstall starts Velopack's uninstall, which then runs `uninstalling`.
 
 Only the Student build: a Developer checkout's data folder is the developer's.
 """
 
 import shutil
+import subprocess
 from contextlib import suppress
 from pathlib import Path
 
@@ -32,6 +34,7 @@ LINK_KEY = rf"Software\Classes\{SCHEME}"  # under HKEY_CURRENT_USER
 LINK_KEYS = (rf"{LINK_KEY}\shell\open\command", rf"{LINK_KEY}\shell\open", rf"{LINK_KEY}\shell", LINK_KEY)
 HOST_KEY = rf"{chrome_host.KEY}\{extension.HOST_NAME}"
 KEEP = (SECRETS.name, QUEUE.name)
+UPDATER = "Update.exe"  # Velopack's updater and uninstaller, in the install folder above current\
 
 
 def installed(_version: str, program: str | None = None, registry=None) -> None:
@@ -54,6 +57,12 @@ def claimed(program: str | None = None, registry=None) -> bool:
     except OSError:  # no key
         return False
     return command == _command(program or psutil.Process().exe())
+
+
+def uninstall(program: str | None = None, start=subprocess.Popen) -> None:
+    """Start Velopack's uninstall of `program` (this one), with no window of its own: Settings already asked. It
+    outlives the app, which it stops with every other program in the install folder before it deletes it."""
+    start([Path(program or psutil.Process().exe()).parents[1] / UPDATER, "--uninstall", "--silent"])
 
 
 def _command(program: str) -> str:

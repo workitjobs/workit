@@ -485,6 +485,11 @@ docstring first.
   button is red, and one press only opens a confirmation that lists what
   goes (the Worker windows and their sign-ins, the job-site passwords, the
   WorkIt sign-in, any open form) with Remove Everything and Cancel.
+- Uninstall WorkIt Auto Apply is under it, only in the Windows app
+  (`settings_state`'s `uninstall`): the same red confirmation, with the
+  tick box "Also delete my saved job-site passwords", off at each ask.
+  Ticked, it is Remove All My Data first; then Velopack's uninstall
+  (`Bridge.uninstall`, `../docs/windows_desktop.md` P10 step 4).
   It sends the writes still waiting for WorkIt first, while the student is
   signed in, since their queue goes with the folder. A submit WorkIt still
   can't take is named in the result (`first_run.UNSENT`), to mark applied
