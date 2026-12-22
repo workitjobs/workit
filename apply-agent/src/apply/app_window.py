@@ -1,5 +1,5 @@
 """WorkIt Auto Apply's window (KAN-723, W5 of docs/desktop_application_auto_apply.md; D11, D12): one native window
-(pywebview: WKWebView on a Mac) and no port.
+(pywebview: WKWebView on a Mac, WebKitGTK on Linux, apply.linux_window) and no port.
 
 The app's window shows the student page (KAN-867: window/, built into STUDENT_PAGE); a window that can start no run
 shows the Apply window's own page (apply.dashboard's). `apply app` gives its window a start in a Developer checkout too
@@ -58,7 +58,8 @@ import sys
 import threading
 import time
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
@@ -68,6 +69,8 @@ from apply import (
     build,
     company_site,
     first_run,
+    linux_window,
+    locks,
     queued_names,
     report,
     safety,
@@ -100,6 +103,8 @@ INBOX = HOME / "app-inbox"
 INBOX_EVERY = 2.0
 CLOSE_GUARD_EVERY = 1.0  # how often the quit question's count of held forms is read again (guard_close)
 PID_NOTE = HOME / "app.pid"
+OPEN_LOCK = HOME / "app.lock"  # held while the app is open (only_one)
+COME_FORWARD = HOME / "come-forward"  # left by a second start, for the open window (only_one)
 LINK = re.compile(r"^https?://\S+$")
 # The website's pages the window opens in the default browser (Bridge.open_workit), by their path.
 # The website's pages the window opens in the student's browser: the account menu's Open WorkIt, Find jobs' empty bank,
@@ -132,7 +137,8 @@ APP_STYLE = _light(STYLE)
 # The page's requests through the bridge (D11): fetch of a path, the /frames stream, the close beacon, a file link.
 SHIM = r"""<script>
 (() => {
-  const ready = new Promise(done => (window.pywebview && window.pywebview.api) ? done()
+  // An `api` with no method yet is GTK's, between pywebview's two scripts (window/src/bridge.ts, appMethods).
+  const ready = new Promise(done => window.pywebview?.api?.request ? done()
                                      : addEventListener('pywebviewready', () => done(), {once: true}));
   const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
   const asked = (input, init) => ({url: typeof input === 'string' ? input : input.url,
@@ -1292,9 +1298,28 @@ def running(note: Path = PID_NOTE) -> int | None:
     return pid if psutil.pid_exists(pid) else None
 
 
+@contextmanager
+def only_one(lock: Path = OPEN_LOCK, asked: Path = COME_FORWARD, system: str = sys.platform) -> Iterator[bool]:
+    """Whether this is the only WorkIt Auto Apply on its data folder, held till the block ends. When one is open
+    already, that one is asked to come forward. macOS opens an app once by itself; on Linux a second press of the
+    app's menu entry opened a second whole app on the same files (found 2026-12-22)."""
+    if system == "darwin":
+        yield True
+        return
+    with locks.tried(lock) as first:
+        if first:
+            asked.unlink(missing_ok=True)  # what a crash left
+        else:
+            asked.touch()
+        yield first
+
+
 def _watch_inbox(bridge: Bridge) -> None:
     while True:
         try:
+            if COME_FORWARD.exists():
+                COME_FORWARD.unlink(missing_ok=True)
+                linux_window.come_forward(bridge._window)
             bridge._take_inbox()
         except Exception as error:  # a bad take never ends the watch
             print(f"Couldn't take the links sent in: {type(error).__name__}: {error}", file=sys.stderr)
@@ -1334,17 +1359,17 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     """The window, till the student closes it: the connect screen, then first run, then the Apply window (Bridge._html)."""
     import webview  # here, not at the top: the bridge and its tests need no window
 
+    gui = linux_window.prepare(TITLE, ICON)
     steady_windows()
     bridge = Bridge(dashboard, client, start=start, accounts=accounts)
-    window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
-                                   min_size=(900, 600))
+    window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280,
+                                   height=linux_window.height(820, 600), min_size=(900, 600))
     bridge._window = window
     bridge._site = site_view_for(window)
     title_bar.join(window)
     late_replies(window)
-    closing(window)
-    window.events.closing += lambda: guard_close(window, bridge)
-    threading.Thread(target=_guard_closes, args=(window, bridge), daemon=True, name="close-guard").start()
+    linux_window.keep_wakeup(closing(window))
+    ask_before_close(window, bridge)
     sign_in_link.listen()  # the built app takes WorkIt's sign-in link from macOS itself (W8)
     PID_NOTE.parent.mkdir(parents=True, exist_ok=True)
     PID_NOTE.write_text(str(os.getpid()), encoding="utf-8")
@@ -1359,7 +1384,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     updates.eject_installer()  # the disk image the student installed from, once the app runs from Applications
     look_like_the_app()
     try:
-        webview.start()  # no http_server: the page is a string, so pywebview opens no port either
+        webview.start(gui=gui)  # no http_server: the page is a string, so pywebview opens no port either
     finally:
         PID_NOTE.unlink(missing_ok=True)
 
@@ -1454,6 +1479,15 @@ def close_words(held: int) -> str:
     return f"Quit WorkIt? {forms} waiting for you will close. Nothing gets submitted."
 
 
+def ask_before_close(window, bridge: Bridge, system: str = sys.platform) -> None:
+    """The question before a close, on each OS: pywebview's own (guard_close), or on Linux linux_window's."""
+    if system == "linux":
+        linux_window.ask_before_close(window, lambda: bridge._dashboard.held(), close_words)
+        return
+    window.events.closing += lambda: guard_close(window, bridge)
+    threading.Thread(target=_guard_closes, args=(window, bridge), daemon=True, name="close-guard").start()
+
+
 def guard_close(window, bridge: Bridge) -> None:
     """Ask before the window closes (or the app quits) only while a form is held for the student, naming how many
     (close_words): pywebview's `confirm_close` and its question's words, read when the window is asked to close. The
@@ -1484,14 +1518,15 @@ def _guard_closes(window, bridge: Bridge) -> None:
 QUITS = tuple(getattr(signal, name) for name in ("SIGTERM", "SIGINT", "SIGHUP") if hasattr(signal, name))
 
 
-def closing(window) -> None:
+def closing(window) -> int | None:
     """`kill <pid>`, Ctrl-C or a closed terminal (QUITS) closes the window, so webview.start returns and each `finally` stops what it started. The CLI's own
     SIGTERM raises KeyboardInterrupt, which lands inside a Cocoa callback here: PyObjC turns it into an Objective-C
     exception and macOS aborts the app ("python quit unexpectedly"). A Python handler only runs once the main thread
     runs Python, and Cocoa's run loop may not for a long while, so the signal wakes a thread of its own instead. A
-    second QUITS while it closes ends the app at once."""
+    second QUITS while it closes ends the app at once. The descriptor signals wake (linux_window.keep_wakeup), or None
+    off the main thread, where no signal handler goes in."""
     if threading.current_thread() is not threading.main_thread():
-        return
+        return None
     read, write = os.pipe()
     os.set_blocking(write, False)
     for number in QUITS:  # no KeyboardInterrupt: the thread below closes
@@ -1509,3 +1544,4 @@ def closing(window) -> None:
         os._exit(128 + number)
 
     threading.Thread(target=close, daemon=True, name="close-on-kill").start()
+    return write

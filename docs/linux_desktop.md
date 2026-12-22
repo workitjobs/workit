@@ -57,8 +57,41 @@ Each one: what breaks, the fix, the test, the ticket.
 - **Fix:** PyGObject as a Linux-only dependency; the system libraries in
   KAN-1091's list. The desktop's own title bar (`title_bar.join` is the
   Mac's only). Hyprland and Sway draw none and tile the window.
-- **Test:** the window shows sign-in in every configuration, at a tiled
-  size too.
+- **Test:** the window shows sign-in in every configuration, tiled as the
+  only window with a bar visible, and in full screen. At half a screen its
+  right column is cut off (900 px is its smallest width): known, and no
+  gate.
+- **Built** (`linux_window.py`): GTK by name, never Qt; the program's name
+  `workit-auto-apply`, for Wayland's app_id, X11's WM_CLASS and the
+  `.desktop` file; one line that names the fix where the system lacks a
+  library; the close question, where Escape now keeps the forms; and `kill`
+  and Ctrl-C, which PyGObject's loop swallowed. How to run and read the
+  window: `apply-agent/docs/apply-window.md`, "On Linux".
+- **Checked in a headless Sway with software drawing, no guest**
+  (2026-12-22, WebKitGTK 2.54.3): sign-in and the student page drawn, tiled
+  under a bar and in full screen at 1280 by 800; the app_id and WM_CLASS; a
+  route through the bridge; a copy, as Copy password makes it, read back
+  with `wl-paste`; the page's own Inter font; the close question; `kill`,
+  also while it asks; `apply window state`.
+- **Failed on Ubuntu 24.04 and Fedora KDE, fixed (2026-12-22):** the
+  window opened with no Jobs, no Settings and no account menu. On GTK,
+  pywebview makes `window.pywebview.api` empty in one script and fills it
+  in a second one, and the page had looked between the two. The page now
+  waits for `pywebviewready` while the `api` is empty.
+- **More found on the guests, fixed (2026-12-22):**
+  - The mouse wheel did not scroll the page. `overscroll-behavior-y: none`
+    on `html` (`shared-ui/base.css`, for the Mac's bounce) stops the wheel
+    in WebKitGTK 2.52 and 2.54. The window sets it back to `auto` on Linux
+    (`window/src/main.tsx`). The same rule on `body` or on a box is fine.
+  - The menu entry pressed again opened a second whole app on the same
+    data folder. The app now holds `app.lock`, and a second start brings
+    the open window forward and ends (`app_window.only_one`).
+  - The window was taller than a 1280 by 800 screen's free area on KDE
+    Plasma (`linux_window.height`).
+- **Not yet checked in a guest:** those three as built, a real GPU's
+  drawing, GNOME's and KDE Plasma's title bars and icons.
+  `WEBKIT_DISABLE_DMABUF_RENDERER` stays unset till a guest shows a blank
+  window (section 3).
 
 ### L2. Sign-in and the Secret Service (KAN-1093)
 
