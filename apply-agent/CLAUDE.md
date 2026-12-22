@@ -714,8 +714,11 @@ app's build (W8) finds them.
   `pyproject.toml` joins it on the next run, and a dev dependency never
   does. Code that ships without a Python package (a macOS framework, a
   font, Nuitka's runtime) joins `BY_HAND` in the script, with its license
-  text in `legal/licenses/`. The build runs the script with `--strict`
-  (`build_mac.py --release`), which fails while a text is missing. The
+  text in `legal/licenses/`, and so does the text of a package that
+  ships no license file (`FILLS`: velopack, proxy_tools). A part only one
+  OS's app holds names it (`Hand.system`: Sparkle is the Mac's). The
+  build runs the script with `--strict` (`--release`), which fails on
+  any part with no text, the Python's own too. The
   build runs it on its own Python with `UV_PYTHON` set to it, so the
   notices name the Python the app ships: on uv's first-found 3.12 they
   named Anaconda's 3.12.2 for an app that ships 3.12.14 (2026-11-24).
@@ -746,8 +749,9 @@ that refuse an app), and each OS's script (`build_mac.py`, and
 `build_windows.py` with P10 of `../docs/windows_desktop.md`) imports it
 and keeps its own compile, signing and package. A change to a shared
 stage changes every OS's app, so it is tested on each. `python
-scripts/build_windows.py` makes a Windows test build in
-`build\out\WorkIt Auto Apply\`, unsigned, and packs it with Velopack's
+scripts/build_windows.py` makes a Windows test build (`--release`: a
+release, as the Mac's) in `build\out\WorkIt Auto Apply\`, unsigned, and
+packs it with Velopack's
 `vpk` into `build\out\releases\` (the Setup, the `.nupkg` updates
 download, and the feed; `docs/app-build.md`, "The Windows installer").
 **Never rename `PACK_ID` to the app's name:** Velopack installs into
@@ -756,6 +760,9 @@ and `%LocalAppData%\WorkIt Auto Apply` is the data folder. Its
 icon is the committed `assets/app-icon.ico`, never made at build time
 (`docs/app-build.md`, "The Windows icon"): Pillow in the build's venv
 went into the app through pypdf's optional import, with no notice.
+Nuitka compiles with Dependency Walker from a zip the build pins by its
+sha256 (`DEPENDS_SHA256`), and may download nothing else: it fetched
+one with no check before.
 On a 16 GB laptop, pass `--jobs 6`: Nuitka runs one C compile per CPU by
 default, and 24 at once used up the memory, so the compile was stopped.
 **A built app is not the Mac app** (found 2026-12-17): code that takes a

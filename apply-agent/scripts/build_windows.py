@@ -1,7 +1,7 @@
 """Build WorkIt Auto Apply, the Student build of Apply, as a Windows program (KAN-859, P10 of
 ../docs/windows_desktop.md).
 
-    python scripts/build_windows.py [--jobs N]   (from apply-agent\\, on 64-bit Windows)
+    python scripts/build_windows.py [--jobs N] [--release] [--build YYYYMMDDHHMM]   (from apply-agent\\, on 64-bit Windows)
 
 It needs Visual Studio's C++ build tools (MSVC: Nuitka finds them), uv, and the network. Any Python runs it: it uses
 the standard library only, and builds with a Python of its own. It writes build\\out\\WorkIt Auto Apply\\, a folder that
@@ -20,10 +20,15 @@ holds WorkIt Auto Apply.exe and what it runs with. In order:
    `dotnet tool install -g vpk --version <that version>`. Each build's version is pyproject's with the build's UTC
    time (0.1.0-b202612211530), so it grows with every build, as the Mac's CFBundleVersion does.
 
-It makes test builds only, from the working tree: a release and the publish are P10's later steps.
+--release is a build for students, as build_mac.py's: from the current commit's own files (build_common.committed),
+with notices that refuse any part with no license text, and "release": true in build-info.json, which the publish
+requires. --build is the build number, the UTC time to the minute: ../.github/workflows/publish-app.yml gives the Mac's
+build and this one the same, so one release has one number on both; without it, the build reads the clock. Every build
+compiles with Dependency Walker from the pinned zip (DEPENDS_SHA256), never a download Nuitka makes itself.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -31,10 +36,12 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 from build_common import (
+    BUILD,
     DATA,
     ENTRY,
     INPUTS,
@@ -47,6 +54,7 @@ from build_common import (
     REPORT,
     ROOT,
     check_app,
+    committed,
     git,
     make_venv,
     run,
@@ -70,6 +78,12 @@ ICO = Path("assets", "app-icon.ico")
 # uninstall deletes that folder whole, and %LocalAppData%\WorkIt Auto Apply is the data folder (home.APP_FOLDER).
 PACK_ID = "WorkItAutoApply"
 RELEASES = OUT / "releases"  # vpk's output, kept between builds: vpk makes a delta package from the last one
+# Dependency Walker 2.2, which Nuitka runs to read each DLL's imports, and would download with no check. Each build
+# gives Nuitka a download folder of its own holding this zip, checked against its sha256 (measured 2026-12-22, from
+# the copy Nuitka had fetched), and Nuitka unpacks depends.exe from it.
+DEPENDS_URL = "https://dependencywalker.com/depends22_x64.zip"
+DEPENDS_SHA256 = "35db68a613874a2e8c1422eb0ea7861f825fc71717d46dabf1f249ce9634b4f1"
+NUITKA_DOWNLOADS = BUILD / "nuitka-downloads"  # Nuitka's download folder (NUITKA_CACHE_DIR_DOWNLOADS)
 
 
 def preflight() -> None:
@@ -88,7 +102,7 @@ def vpk() -> str | None:
     return shutil.which("vpk") or (str(tool) if tool.is_file() else None)
 
 
-def pack(version: str, velopack: str, built: datetime) -> str:
+def pack(version: str, velopack: str, build: str, icon: Path) -> str:
     """vpk pack the app into RELEASES; returns the release's version. vpk is refused unless it is the velopack
     library's own version: Velopack's docs ask for the two the same, since the app's library reads what vpk wrote."""
     help_text = subprocess.run([vpk(), "-h"], capture_output=True, check=False, text=True, encoding="utf-8").stdout
@@ -96,12 +110,27 @@ def pack(version: str, velopack: str, built: datetime) -> str:
     if not tool or tool[1] != velopack:
         sys.exit(f"vpk is {tool[1] if tool else 'of an unknown version'}, and the app's velopack is {velopack}: "
                  f"dotnet tool update -g vpk --version {velopack}")
-    release = f"{version.split('+')[0]}-b{built:%Y%m%d%H%M}"
+    release = f"{version.split('+')[0]}-b{build}"
     run([vpk(), "pack", "--packId", PACK_ID, "--packVersion", release, "--packDir", APP, "--mainExe", PROGRAM.name,
-         "--runtime", "win-x64", "--packTitle", NAME, "--packAuthors", COMPANY, "--icon", ROOT / ICO, "--outputDir", RELEASES,
+         "--runtime", "win-x64", "--packTitle", NAME, "--packAuthors", COMPANY, "--icon", icon, "--outputDir", RELEASES,
          "--noPortable",  # Setup only: a portable copy has no hooks, so no sign-in link and no uninstall
          "--skip-updates"])  # no check for a newer vpk: the build runs the pinned one
     return release
+
+
+def pin_depends() -> None:
+    """Put the pinned Dependency Walker zip in a new NUITKA_DOWNLOADS, where Nuitka looks before it downloads."""
+    archive = BUILD / Path(DEPENDS_URL).name  # downloaded once
+    if not archive.is_file():
+        print(f"+ download {DEPENDS_URL}", flush=True)
+        urllib.request.urlretrieve(DEPENDS_URL, archive)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != DEPENDS_SHA256:
+        archive.unlink()
+        sys.exit(f"{DEPENDS_URL} doesn't match DEPENDS_SHA256, so it isn't used.")
+    shutil.rmtree(NUITKA_DOWNLOADS, ignore_errors=True)  # no depends.exe unpacked from another zip
+    folder = NUITKA_DOWNLOADS / "depends" / "x86_64"  # Nuitka's place for it (nuitka.utils.Download)
+    folder.mkdir(parents=True)
+    shutil.copyfile(archive, folder / archive.name)
 
 
 def file_version(version: str) -> str:
@@ -112,10 +141,12 @@ def file_version(version: str) -> str:
     return ".".join(numbers + ["0"] * (4 - len(numbers)))
 
 
-def compile_app(source: Path, developer: list[str], version: str, commit: str, jobs: int | None) -> None:
+def compile_app(source: Path, developer: list[str], version: str, commit: str, release: bool, jobs: int | None) -> None:
     # No PYTHON* variable: PYTHONPATH comes before the venv, so a teammate's could make Nuitka compile the checkout's
     # Apply (STUDENT False, comments in) or another copy of a library.
     env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
+    pin_depends()
+    env["NUITKA_CACHE_DIR_DOWNLOADS"] = str(NUITKA_DOWNLOADS)
     dist = OUT / f"{ENTRY.stem}.dist"
     shutil.rmtree(APP, ignore_errors=True)
     shutil.rmtree(dist, ignore_errors=True)
@@ -138,24 +169,38 @@ def compile_app(source: Path, developer: list[str], version: str, commit: str, j
          # No docstrings: each one explains Apply in plain words. Isolated: no PYTHON* variable or user site folder
          # changes what the app runs.
          "--python-flag=no_docstrings", "--python-flag=isolated", "--python-flag=safe_path",
-         # Dependency Walker, which Nuitka reads each DLL's imports with. ponytail: a test build lets Nuitka fetch it
-         # with no check; a release (a later step) must bring it with a pinned hash, as the Mac's refuses ccache.
-         "--assume-yes-for-downloads", f"--report={REPORT}", *([f"--jobs={jobs}"] if jobs else []),
+         # No --assume-yes-for-downloads: Dependency Walker is pinned (pin_depends), and any other download Nuitka
+         # asks for stops the build instead of coming unchecked.
+         f"--report={REPORT}", *([f"--jobs={jobs}"] if jobs else []),
          *(f"--nofollow-import-to={module}" for module in developer), *data, source / ENTRY],
         cwd=source, env=env)
     dist.rename(APP)
-    (APP / BUILD_INFO).write_text(json.dumps({"commit": commit, "release": False}), encoding="utf-8")
+    (APP / BUILD_INFO).write_text(json.dumps({"commit": commit, "release": release}), encoding="utf-8")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--jobs", type=int, help="parallel C compile jobs (default: one per CPU); 6 fits 16 GB")
+    parser.add_argument("--release", action="store_true",
+                        help="a build for students: from the commit's files, with complete notices")
+    parser.add_argument("--build", help="the build number, YYYYMMDDHHMM in UTC (default: now)")
     args = parser.parse_args()
+    build = args.build or datetime.now(timezone.utc).strftime("%Y%m%d%H%M")  # noqa: UP017 (as build_mac's)
+    if not re.fullmatch(r"\d{12}", build):
+        sys.exit(f"--build is the UTC time as YYYYMMDDHHMM, 12 digits: {build!r} isn't.")
     preflight()
     commit = git("rev-parse", "HEAD")
-    if git("status", "--porcelain", "--untracked-files=all", "--", "."):
-        commit += "+changes"
-    source = ROOT
+    changed = bool(git("status", "--porcelain", "--untracked-files=all", "--", "."))
+    if args.release:
+        # Only the inputs come from the commit: this script runs from the working tree (build_mac.py's rule).
+        if git("status", "--porcelain", "--", "scripts/build_windows.py", "scripts/build_common.py"):
+            sys.exit("Commit scripts/build_windows.py and scripts/build_common.py first: a release runs the committed "
+                     "build, and its commit is written into the app.")
+        source = committed(commit)
+        if changed:
+            print(f"Building the release from commit {commit[:12]}: this folder's uncommitted changes are not in it.")
+    else:
+        source, commit = ROOT, commit + ("+changes" if changed else "")
     package = make_venv(source)
     set_student(package)
     probes = json.loads(venv_python(PROBES, package))
@@ -163,15 +208,15 @@ def main() -> None:
     developer = sorted(venv_python("import apply.build as b; print(*b.DEVELOPER)").split())
     version = venv_python("import importlib.metadata as m; print(m.version('apply'))")
     velopack = venv_python("import importlib.metadata as m; print(m.version('velopack'))")
-    built = datetime.now(timezone.utc)  # noqa: UP017 (as build_mac's)
-    stage_inputs(source, strict=False)
-    compile_app(source, developer, version, commit, args.jobs)
+    stage_inputs(source, strict=args.release)
+    compile_app(source, developer, version, commit, args.release, args.jobs)
     count = check_app(APP, APP, PROGRAM, [PROGRAM], developer, probes)
     print(f"Checked: no developer module, no Python source or bytecode, no docstrings, no page code comments, "
           f"no home folder ({count} modules).")
     size = sum(p.stat().st_size for p in APP.rglob("*") if p.is_file()) / 1e6
-    print(f"Built {APP} ({size:.0f} MB), unsigned. Open it with: & '{PROGRAM}'")
-    release = pack(version, velopack, built)
+    kind = "release" if args.release else "test build"
+    print(f"Built {APP} ({size:.0f} MB), a {kind}, unsigned. Open it with: & '{PROGRAM}'")
+    release = pack(version, velopack, build, source / ICO)
     setup = RELEASES / f"{PACK_ID}-win-Setup.exe"
     print(f"Packed {release}: {setup} ({setup.stat().st_size / 1e6:.0f} MB) installs it; {RELEASES} holds the feed.")
 

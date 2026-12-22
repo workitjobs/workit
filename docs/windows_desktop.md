@@ -456,10 +456,10 @@ an installer, updates, pywebview on WebView2, and a signature.
    (the Workers' relays), so the app stops none itself. A failed check
    waits a day; a build Setup didn't install has no updater. Not tested
    end to end until step 3 makes a feed.
-   Open for the release (step 5): velopack's wheel ships no license text
-   (only an SBOM of its Rust crates), so the strict notices refuse it
-   until its text joins `legal/licenses/`; and the notices made on
-   Windows still list Sparkle, which only the Mac's app holds.
+   Open for the release (step 5), closed in step 5a: velopack's wheel
+   ships no license text (only an SBOM of its Rust crates), and the
+   notices made on Windows listed Sparkle, which only the Mac's app
+   holds.
 3. `vpk pack` in the build: the Setup, the feed, the shortcuts.
    **Built (2026-12-21):** `build_windows.py` ends with `vpk pack`
    (`vpk` 1.2.161, the library's version, on the .NET 8 SDK) into
@@ -490,6 +490,22 @@ an installer, updates, pywebview on WebView2, and a signature.
    keys and the whole data folder, `secrets.bin` too. The build's own
    `build\out\WorkIt Auto Apply\` stays: it is no install.
 5. `publish-app.yml`: a Windows job beside the Mac's, to R2.
+   **5a, the release build (2026-12-22):** `build_windows.py --release`
+   builds from the commit (`build_common.committed`), refuses
+   uncommitted build scripts, makes strict notices and writes
+   `"release": true` into `build-info.json`; `--build` takes the build
+   number (5b gives both OS's the same one). Every build compiles with
+   Dependency Walker from a zip pinned by its sha256, in a download
+   folder of the build's own (`NUITKA_CACHE_DIR_DOWNLOADS`), and Nuitka
+   may download nothing else. Strict notices now refuse any part with
+   no text, not only a hand entry's, which found three gaps on Windows:
+   velopack and proxy_tools ship no license file (their texts are in
+   `legal/licenses/`, through `FILLS`), and Python's `LICENSE.txt` is
+   beside `python.exe` on Windows, where the script didn't look; Sparkle
+   is the Mac's only (`Hand.system`). proxy_tools is in the Mac's app
+   too, so its notices gain its text. Not checked: the Mac's notices
+   under the new strict rule, which a Mac's next release build checks
+   (a part with no text there stops it, with its name).
 6. The download page: a Windows link beside the Mac's.
 
 **To find out early:**
