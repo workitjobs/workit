@@ -4,6 +4,8 @@ and no browser: in CI. tests/test_app_window_page.py runs the page's shim in Chr
 
 import base64
 import sys
+import threading
+import time
 import types
 from urllib.parse import parse_qs, urlsplit
 
@@ -15,6 +17,7 @@ from apply.answer_bank import AnswerBank
 from apply.app_window import SHIM, Bridge, first_run_page
 from apply.dashboard import NO_PORT, Dashboard
 from apply.first_run import READY, SCREEN
+from apply.keychain import LOCKED, NO_SERVICE, Opening
 from apply.workit import WorkIt
 
 JPEG = b"\xff\xd8\xff\xe0 a frame"
@@ -1581,3 +1584,75 @@ def test_job_reads_the_job_page_s_three_routes_and_says_a_refusal_in_plain_words
     gone, down = bridge.job("gone")["error"], bridge.job("down")["error"]
     assert "open any more" in gone and "Try again" in down
     assert not any(word in gone + down for word in ("404", "500", "/jobs", "api."))
+
+
+# Linux's keyring (KAN-1093): keychain.Opening, faked by the words it ends with.
+
+
+class Prompt:
+    """A keyring prompt, answered when a test says so: "" opened, else why not."""
+
+    def __init__(self):
+        self.asked = 0
+        self.answered = threading.Event()
+        self.words = ""
+
+    def __call__(self) -> str:
+        self.asked += 1
+        assert self.answered.wait(10)
+        return self.words
+
+
+def keyring_bridge(board, tmp_path, fake, prompt, opened=None):
+    urls, window = [], Window()
+    bridge = Bridge(board, WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain), urls.append, Steps(SCREEN),
+                    link=Link(), forward=lambda: None, keyring=lambda: Opening(prompt), opened=opened)
+    bridge._window = window
+    return bridge, window, urls
+
+
+def until(window, count):
+    deadline = time.monotonic() + 10
+    while len(window.loaded) < count and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert len(window.loaded) == count
+
+
+def test_with_no_keyring_connect_says_the_fix_and_opens_no_browser(board, tmp_path):
+    """Fault: the browser opens, its one-time code is spent on a session that can't be kept, and the window says only
+    that WorkIt couldn't finish connecting; or Try Again never looks again."""
+    with FakeWorkIt() as fake:
+        prompt = Prompt()
+        prompt.answered.set()
+        prompt.words = NO_SERVICE
+        bridge, window, urls = keyring_bridge(board, tmp_path, fake, prompt)
+        assert bridge.sign_in() == "" and bridge.sign_up() == "" and urls == []  # Create one brings a code back too
+        assert "gnome-keyring or KeePassXC" in window.loaded[-1] and "Try Again" in window.loaded[-1]
+        prompt.words = ""  # the student started one
+        bridge.open_keyring()
+        assert window.loaded[-1] == app_window.sign_in_page()
+        assert bridge.sign_in() == urls[0]
+
+
+def test_a_keyring_prompt_shows_its_page_is_asked_once_and_the_window_goes_on_by_itself(board, tmp_path, monkeypatch):
+    """Fault: the call waits on the prompt with nothing on the screen (Sway's first use makes a keyring), a second press
+    asks a second time, or the student's answer changes nothing in the window."""
+    monkeypatch.setattr(app_window, "KEYRING_GRACE", 0.02)
+    with FakeWorkIt() as fake:
+        prompt, cleaned = Prompt(), []
+        bridge, window, urls = keyring_bridge(board, tmp_path, fake, prompt, lambda: cleaned.append(1))
+        assert bridge.sign_in() == "" and urls == []
+        assert window.loaded == [app_window.keyring_page("")] and "Try Again" not in window.loaded[0]
+        prompt.words = LOCKED
+        prompt.answered.set()
+        until(window, 2)
+        assert "the keyring is locked" in window.loaded[1] and "Try Again" in window.loaded[1] and cleaned == []
+
+        prompt.answered.clear()
+        prompt.words = ""
+        bridge.open_keyring()
+        bridge.open_keyring()
+        assert prompt.asked == 2  # one for each press that found no prompt waiting
+        prompt.answered.set()
+        until(window, 6)  # its page for each press, then what comes next for each
+        assert window.loaded[-1] == app_window.sign_in_page() and cleaned == [1]

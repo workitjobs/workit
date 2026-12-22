@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { signInNext, withNext } from "./sign-in-next.ts";
+import { appSignInPath, signInNext, withNext } from "./sign-in-next.ts";
 
 test("a sign-in goes back only to the pages that send one there", () => {
   assert.equal(signInNext("/app-sign-in?challenge=abc"), "/app-sign-in?challenge=abc");
@@ -32,4 +32,11 @@ test("the other auth card keeps an allowed next, and drops any other", () => {
   assert.equal(withNext("/signup", "/home"), "/signup");
   assert.equal(withNext("/signup", "//evil.example/app-sign-in?x"), "/signup");
   assert.equal(withNext("/login", undefined), "/login");
+});
+
+test("the app's request for a code to paste survives the sign-in", () => {
+  assert.equal(appSignInPath("abc", false), "/app-sign-in?challenge=abc");
+  const back = appSignInPath("abc", true);
+  assert.equal(back, "/app-sign-in?challenge=abc&code=1");
+  assert.equal(signInNext(back), back);
 });

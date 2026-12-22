@@ -110,6 +110,7 @@ export function SignInForm({
   return (
     <form action={formAction} className="mt-6 flex flex-col gap-2.5">
       <input type="hidden" name="challenge" value={challenge} />
+      {wantsCode && <input type="hidden" name="code" value="1" />}
       {state.error && (
         <p
           role="alert"

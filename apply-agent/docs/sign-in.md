@@ -168,7 +168,8 @@ the app made (section `apply-ats`), and the sign-in vault's logins
 (section `sign-in vault`). The file holds one JSON object: a section, then
 each site, address or host, then its secret. Its key, 32 random bytes that
 this computer made, is the one item Apply keeps in the system's keychain,
-through `keyring`: macOS Keychain on a Mac, Credential Manager on Windows.
+through `keyring`: macOS Keychain on a Mac, Credential Manager on Windows,
+the Secret Service on Linux (below).
 The item's service is `WorkIt Auto Apply` (`keychain.KEY`) and its account
 is the file's path from the home folder (`SecretsFile.account`), so each
 data folder has its own key: a Developer checkout's never opens the app's
@@ -269,6 +270,27 @@ computer makes its own.
   each account whose password Apply keeps (`Accounts.created`, also after a
   reset). A password saved by hand, with no Tracker row, is still read
   when its site asks for one, but `apply preflight` does not count it.
+- **On Linux the key goes in the Secret Service and nowhere else**
+  (`keychain.LinuxKeyring`, KAN-1093): GNOME Keyring, KWallet or KeePassXC.
+  Apply doesn't take the backend `keyring` picks: a config file or an
+  installed package can name one that writes plain text, and `keyring`
+  keeps its "none" for good when no service ran as it loaded. A null
+  backend someone set is used, as the tests need, and its save fails (the
+  key is read back). A locked keyring, or none made yet (Sway's first
+  use), opens a prompt: one at a time, 120 s at most
+  (`keychain.ASK_FOR`), and after a refusal only `open_keyring` asks
+  again, or each read of the secrets would open one more.
+- **The window never waits on that prompt** (`keychain.Opening`, a thread).
+  At launch with a secrets file, and at Connect in Browser before the
+  browser opens (the page's code works once, and a session that can't be
+  kept would spend it), the window gives the keyring 1.5 s
+  (`app_window.KEYRING_GRACE`), then shows the keyring's page
+  (`app_window.KEYRING`): answer the prompt, or why the keyring can't be
+  used, with its fix and Try Again. It goes on by itself once the keyring
+  opens; after Connect that is the connect screen, and the student presses
+  Connect again. The clean-up at launch (`student.clean_up`) reads the
+  secrets, so it waits for the keyring too. `docs/linux_desktop.md` (L2)
+  has the steps for Hyprland and Sway.
 - **No test reaches the system's keychain.** `tests/conftest.py` puts
   keyring's null backend in place, so a `Secrets` that a test gave no file
   reads nothing, and its save fails. It also sets `PYTHON_KEYRING_BACKEND`
@@ -279,7 +301,8 @@ computer makes its own.
   the contract on the in-memory keychain, on `SystemKeychain` and on
   `Secrets` with a fake backend; with `APPLY_TEST_KEYCHAIN=1` it also keeps
   a test file's key in the real keychain and removes it. keyring's macOS
-  backend ignores a keychain file, so that is the login keychain.
+  backend ignores a keychain file, so that is the login keychain. On Linux
+  it runs the app's own `LinuxKeyring`: run it in a guest.
 
 ## Sign-in vault
 

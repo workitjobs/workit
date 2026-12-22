@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 import { AuthCard } from "@/components/auth-card";
 import { getSessionUser } from "@/lib/session";
+import { appSignInPath } from "@/lib/sign-in-next";
 
 import { switchAccount } from "./actions";
 import { SignInForm } from "./sign-in-form";
@@ -35,9 +36,11 @@ export default async function AppSignInPage({ searchParams }: PageProps<"/app-si
   const { challenge: raw, code } = await searchParams;
   const challenge = typeof raw === "string" && CHALLENGE.test(raw) ? raw : null;
 
+  const wantsCode = code === "1";
+
   const user = await getSessionUser();
   if (!user && challenge)
-    redirect(`/login?next=${encodeURIComponent(`/app-sign-in?challenge=${challenge}`)}`);
+    redirect(`/login?next=${encodeURIComponent(appSignInPath(challenge, wantsCode))}`);
 
   if (!challenge || !user)
     return (
@@ -65,7 +68,7 @@ export default async function AppSignInPage({ searchParams }: PageProps<"/app-si
           and comes back here (actions.ts); the form shows it before Connect only. */}
       <SignInForm
         challenge={challenge}
-        wantsCode={code === "1"}
+        wantsCode={wantsCode}
         notYou={
           <span className="text-note text-ink-meta">
             Not you?{" "}

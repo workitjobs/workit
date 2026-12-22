@@ -95,26 +95,66 @@ Each one: what breaks, the fix, the test, the ticket.
 
 ### L2. Sign-in and the Secret Service (KAN-1093)
 
-- **Breaks:** `keyring` reaches the Secret Service through SecretStorage.
-  GNOME and KDE Plasma start one at login; Hyprland and Sway don't.
-- **Fix:** with no Secret Service, or a locked one, one message that names
-  the fix (install and start `gnome-keyring` or KeePassXC). Never the key
-  in plain text.
+**Built; not yet checked in a guest.**
+
+- **Broke:** `keyring` reaches the Secret Service through SecretStorage.
+  GNOME and KDE Plasma start one at login; Hyprland and Sway don't. And
+  where one runs but was never unlocked, the first use opens a prompt and
+  waits for the answer (seen on Sway in KAN-1091's test).
+- **Fix:** the key goes only in the Secret Service
+  (`keychain.LinuxKeyring`), never in plain text and never in another
+  backend `keyring` picked. The window opens the keyring in a thread before
+  it reads or saves a sign-in, and shows one page while the prompt waits,
+  or when no keyring runs or it stays locked, with the fix and Try Again
+  (`apply-agent/docs/sign-in.md`).
 - **Test:** `tests/test_keychain_contract.py` with
-  `APPLY_TEST_KEYCHAIN=1`; the no-keyring message on Sway.
+  `APPLY_TEST_KEYCHAIN=1`, in a guest only; the no-keyring page on Sway; a
+  sign-in that survives a restart in every configuration.
+
+**On Hyprland and Sway the student sets up a keyring once.** Pick one:
+
+1. **gnome-keyring.** Install it: `sudo pacman -S gnome-keyring` on Arch,
+   `services.gnome.gnome-keyring.enable = true;` on NixOS. Start it with the
+   session:
+   - Hyprland 0.57 (`~/.config/hypr/hyprland.lua`, the only file it reads):
+     `hl.on("hyprland.start", function() hl.exec_cmd("...") end)`, once with
+     `dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP`
+     and once with `gnome-keyring-daemon --start --components=secrets`. An
+     older Hyprland (`hyprland.conf`): each command after `exec-once =`.
+   - Sway (`config`): the same two commands, each after `exec`.
+
+   The first line lets the keyring's prompt open on the desktop. Log out and
+   in. The first Connect in Browser asks for a new keyring password. Don't
+   leave it empty: gnome-keyring then keeps its file unencrypted. A login
+   that doesn't unlock the keyring (no PAM rule) asks for the password once
+   a session.
+2. **KeePassXC.** In Settings, Secret Service Integration, turn it on. In the
+   database's settings, Secret Service Integration, choose the group it
+   shares. Keep KeePassXC running and its database unlocked while the app is
+   open. Turn off any other Secret Service first: only one can run.
 
 ### L3. The `workit-auto-apply://` link (KAN-1093)
 
-- **Breaks:** `sign_in_link.ready()` returns True in any built app, but
-  `listen` takes only the Mac's Apple event. A Linux build would wait for
+**Built, but for the package's `.desktop` file (KAN-1097); not yet checked in
+a guest.**
+
+- **Broke:** `sign_in_link.ready()` returned True in any built app, but
+  `listen` took only the Mac's Apple event. A Linux build would wait for
   a link that never comes.
 - **Fix:** the package's `.desktop` file claims the scheme
-  (`MimeType=x-scheme-handler/workit-auto-apply`, `Exec=... %u`). The
-  link starts a second process that writes it to `INBOX` (0600) and
-  exits; the open window takes it, as the Mac's helper does. A Developer
-  checkout keeps paste.
+  (`MimeType=x-scheme-handler/workit-auto-apply;`,
+  `Exec=workit-auto-apply %u`). The link starts a second process with the
+  link as its one argument, which writes it to `sign_in_link.INBOX`
+  (`sign-in-link` in the data folder, 0600, by a rename) and exits before
+  any window, keychain or network work; the open window takes it within a
+  second. A link with no window open signs nothing in, and the next launch
+  forgets it. `ready()` asks the desktop (GLib) whether any app claims the
+  scheme, so a tarball with no `.desktop` file installed asks for the code
+  instead, which WorkIt shows only to its admins: a student needs the
+  `.desktop` file. A Developer checkout keeps paste.
 - **Test:** a browser sign-in returns to the open window in every
-  configuration.
+  configuration, from Ubuntu's Firefox snap too; on Hyprland and Sway,
+  `xdg-open` finds the `.desktop` file.
 
 ### L4. Chrome (KAN-1094)
 

@@ -32,7 +32,16 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
   alone, and the window trades it (`apply-window.md`). The built app (W8)
   claims the scheme in its own `Info.plist` and makes no helper: macOS
   hands it the link as an Apple event, which it keeps in memory
-  (`sign_in_link.listen`, KAN-833). The line with the page's
+  (`sign_in_link.listen`, KAN-833). On Linux and Windows the package claims
+  the scheme, and the browser starts the program a second time with the link
+  as its argument (`scripts/app_entry.py`): that process writes it to the
+  same `sign-in-link` file and exits, with no window, keychain or network
+  (`sign_in_link.deliver`, KAN-1093). The file is put there whole by a
+  rename, so the newest of two links wins; the window reads only a plain
+  file of this user's, never through a symlink, and forgets an old one at
+  launch and at each new sign-in. On Linux the built app first asks the
+  desktop whether any app claims the scheme, and pastes the code where none
+  does. A checkout there pastes. The line with the page's
   link goes straight to the terminal, past the shell's mask
   (`apply.masked` hides the challenge, a long opaque value): a developer
   whose browser doesn't open needs it, and the challenge is no secret.
