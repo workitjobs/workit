@@ -327,6 +327,40 @@ def test_workers_load_their_profiles_folders_own_copy_which_changes_only_while_n
     assert PlainWorkers(tmp_path / "p2", kind="chrome").loaded_folder(0) == tmp_path / "p2" / extension.COPY
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a read-only folder there still lets its files go")
+def test_a_copy_of_a_read_only_extension_can_be_updated_and_deleted(tmp_path):
+    """Fault (KAN-1101): on NixOS the program's files and folders are read-only and the copy kept those modes, so each
+    update left a .worker-extension-old-<pid> folder that nothing could delete, and Remove All My Data left the copy."""
+    source, copy = tmp_path / "store", tmp_path / "profiles" / extension.COPY
+    shutil.copytree(EXTENSION_DIR, source, ignore=shutil.ignore_patterns("vendor"))
+
+    def modes(folder: Path, change) -> None:
+        for path in (folder, *folder.rglob("*")):
+            path.chmod(change(path.stat().st_mode))
+
+    def read_only(mode: int) -> int:
+        return mode & ~0o222
+
+    try:
+        modes(source, read_only)
+        extension.install(copy, {}, replace=True, source=source)
+        assert all(path.stat().st_mode & 0o200 for path in copy.rglob("*"))
+        for part in ("ops", "page"):  # a copy an earlier version made, and one its update couldn't delete
+            modes(copy / part, read_only)
+        shutil.copytree(copy, copy.with_name(f".{copy.name}-old-1"))
+        extension.install(copy, {}, replace=False, source=source)  # the same code: nothing to copy
+        assert all(path.stat().st_mode & 0o200 for path in copy.rglob("*"))
+        for part in ("ops", "page"):
+            modes(copy / part, read_only)
+        (source / "background.js").chmod(0o644)
+        (source / "background.js").write_text("// newer\n")
+        assert extension.install(copy, {}, replace=True, source=source)
+        assert [path.name for path in copy.parent.iterdir()] == [copy.name]
+        shutil.rmtree(copy)
+    finally:
+        modes(tmp_path, lambda mode: mode | 0o200)  # else pytest can't delete its folder
+
+
 def test_guards_match_reads_the_plain_guard_files(tmp_path):
     from apply.plain import guards
     assert not extension.guards_match(tmp_path)

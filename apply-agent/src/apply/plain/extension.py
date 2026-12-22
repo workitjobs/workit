@@ -45,9 +45,11 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
+from contextlib import suppress
 from functools import cache
 from pathlib import Path
 
@@ -258,11 +260,21 @@ def code_hash(folder: Path = EXTENSION_DIR) -> str:
     return digest.hexdigest()[:16]
 
 
+def _owned(folder: Path) -> None:
+    """Let the owner write to `folder` and all in it. A copy keeps its source's modes, and on NixOS the program's
+    files and folders are read-only: nobody could then delete the copy (KAN-1101)."""
+    for path in (folder, *folder.rglob("*")):  # rglob follows no symlink to a folder
+        with suppress(OSError):  # gone meanwhile: another Apply replaced or deleted it
+            if not path.is_symlink() and not (mode := path.stat().st_mode) & stat.S_IWUSR:
+                path.chmod(mode | stat.S_IWUSR)
+
+
 def install(dest: Path, files: dict[str, bytes], replace: bool, source: Path = EXTENSION_DIR) -> bool:
     """Make `dest` a copy of the extension in `source` (its code, the generated files and their vendor
     set), unless it holds that code already. A copy that holds other code is replaced only when
     `replace` (no Worker loads it now): whole, by a rename, its vendor sets kept. True when `dest`
-    holds `source`'s code after."""
+    holds `source`'s code after. Its owner can always write to it and delete it (_owned), a copy that an Apply from
+    before that made read-only too."""
     code = code_hash(source)
     stamp = dest / STAMP
     held = stamp.read_text(encoding="utf-8").strip() if stamp.is_file() else ""
@@ -274,6 +286,7 @@ def install(dest: Path, files: dict[str, bytes], replace: bool, source: Path = E
                 shutil.copytree(source / part, building / part)
             elif (source / part).is_file():
                 shutil.copy2(source / part, building / part)
+        _owned(building)
         for name, data in files.items():  # the plain vendor/ files, for code that reads no set
             (building / "vendor" / name).parent.mkdir(parents=True, exist_ok=True)
             (building / "vendor" / name).write_bytes(data)
@@ -286,9 +299,12 @@ def install(dest: Path, files: dict[str, bytes], replace: bool, source: Path = E
         if dest.exists():
             dest.rename(old)
         building.rename(dest)
-        shutil.rmtree(old, ignore_errors=True)
+        for left in dest.parent.glob(f".{dest.name}-old-*"):  # `old`, and those that a read-only copy left behind
+            _owned(left)
+            shutil.rmtree(left, ignore_errors=True)
         held = code
     if dest.exists():
+        _owned(dest)
         vendor_set(dest, files)
     return held == code
 

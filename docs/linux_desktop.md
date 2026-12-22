@@ -201,6 +201,9 @@ a guest.**
   version's relay under the old app. The wrapper's own interpreter is
   `/bin/sh`, which NixOS keeps in place. A checkout names its `.venv`'s
   Python.
+- **The Worker extension's copy** (KAN-1101): the store's files are
+  read-only, and the copy in the profiles folder kept that, so nothing could
+  delete it. `extension.install` now makes the copy the owner's to write.
 - **Still open:** a Worker fills after `nix flake update` and a garbage
   collection in the guest.
 
