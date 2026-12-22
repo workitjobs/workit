@@ -385,7 +385,12 @@ to the browser except as the httpOnly cookies.
   The page's script takes the fragment off the address, and out of the
   web view's history, before it posts the code in a form's body. Nothing
   in WorkIt logs the code: the route logs only why a hand-over failed,
-  and the API only the account.
+  and the API only the account. **The app adds a random query to each
+  load** (`site_view.fresh_hand_over`), which the page drops with the
+  fragment: a website page that set its own address to `/app-session`
+  got the app's load as a move inside itself (only the fragment
+  differed), stayed, and read the code (2026-12-22, the adversarial
+  review).
 - **The page's referrer policy is `same-origin`, never `no-referrer`.**
   Under `no-referrer` a browser sends `Origin: null` on a form's POST
   (the Fetch standard), and the Origin check below refused the page's own
@@ -410,10 +415,22 @@ what that person then saves (login CSRF). Three checks stop it:
   frame another `Sec-Fetch-Dest`: all get a 403. The page also sets
   `frame-ancestors 'none'`.
 - **Only the page posts a code** (`postedByThePage`): the POST must name
-  the site's own Origin, which another site's form can't.
+  the site's own Origin, which another site's form can't, and be a form's
+  post that loads a page (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest:
+  document`). A script's `fetch()` on one of WorkIt's own pages named the
+  right Origin, and the app, which sees only page loads, never saw it: it
+  signed the web view in to the account its code named (2026-12-22, the
+  adversarial review).
 - **A code lives 60 seconds.** A link with a code, sent by mail or chat
   and opened from there (a browser sends `Sec-Fetch-Site: none` for a
   link another app opens), must be opened within a minute of its making.
+
+**Open** (2026-12-22, the adversarial review): a service worker on
+WorkIt's own origin answers the app's load of `/app-session` before any
+request reaches the server, so it reads the code, and the post from its
+page looks like the hand-over page's. It needs attacker JavaScript served
+at a root path of the website, which serves none and registers no service
+worker; `apply-agent/docs/apply-window.md` has the planned fix.
 
 **Residual:** a browser that sends no fetch metadata (Safari before 16.4,
 which D18's macOS 13 can still have) gets the page for any link, so for
@@ -425,7 +442,11 @@ page the web view shows can't switch its account.
 
 The app pins its traffic to WorkIt (D28) so that a proxy on the Mac
 can't read the engine's download. The web view's traffic is not pinned,
-so its session must open nothing the app's opens.
+so its session must open nothing the app's opens. That gap was accepted
+on 2026-12-22 (the user's call), when the Student build turned the web
+view on: WKWebView takes the system's trust and offers no pin, and what a
+proxy the Mac trusts reads there is the website, as any browser on that
+Mac would show it.
 
 - **WorkIt keeps every session it makes**, by the `session_id` every
   access token of it carries, which stays the same across refreshes

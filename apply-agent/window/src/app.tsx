@@ -34,9 +34,10 @@ type Page = "home" | "progress" | "applied" | "find" | "answers" | "accounts" | 
 // Each page as the website's address for it, which lights its row on the shared rail (KAN-944, D36). Settings lights
 // none, as the website's Settings, a dialog over the page, lights none.
 const PATH: Record<Exclude<Page, "site">, string> = { find: "/jobs", progress: "/auto-apply", answers: "/auto-apply/info", accounts: "/auto-apply/accounts", home: "/auto-apply/to-do", applied: "/applications", todos: "/todos", settings: "/settings" };
-// The website's moves that go to a page the window draws itself: Auto Apply's Queue, which acts on this Mac (D36). Every
-// other page of the website's, Application Info under it too, stays the website's.
-const OWN_PAGES = ["/auto-apply"];
+// The website's moves that go to a page the window draws itself (D36): Auto Apply's Queue, which acts on this Mac, and
+// Job-Site Accounts, whose passwords are on this Mac (the tab the website draws only in the app). Every other page of
+// the website's, Application Info under Auto Apply too, stays the website's.
+const OWN_PAGES = ["/auto-apply", "/auto-apply/accounts"];
 // The bar's title, as the website's (its (seeker)/bar-title.tsx): the section's name, the page's h1 on a section's own
 // page and a plain line over a page that has its own h1 (the to-do page, Tracker's Applied, Settings, To-dos).
 const TITLE: Record<Exclude<Page, "site">, [string, boolean]> = { find: ["Jobs", true], progress: ["Auto Apply", true], answers: ["Auto Apply", true], accounts: ["Auto Apply", true], home: ["Auto Apply", false], applied: ["Tracker", false], todos: ["To-dos", false], settings: ["Settings", false] };
@@ -178,6 +179,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     const path = href.split(/[?#]/)[0];
     const under = (p: string) => path === p || path.startsWith(`${p}/`);
     if (under("/todos") && todosOn) return setPage("todos");
+    if (under("/auto-apply/accounts") && app.accounts) return setPage("accounts");
     if (under("/auto-apply") && !under("/auto-apply/info")) return toQueue();
     const own = under("/jobs") || under("/search") ? jobs ?? toQueue
       : under("/applications") ? () => setPage("applied")
@@ -308,7 +310,7 @@ export function App({ bridge }: { bridge: Bridge }) {
                   {page === "answers" ? (
                     <AnswersPage bridge={bridge} />
                   ) : page === "accounts" ? (
-                    <JobSiteAccounts app={app} />
+                    <JobSiteAccounts app={app} bridge={bridge} />
                   ) : (
                     <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
                   )}

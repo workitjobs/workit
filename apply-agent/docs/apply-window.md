@@ -519,32 +519,53 @@ pages in WorkIt Auto Apply's window, in a web view that can't reach the
 app's bridge. Read the module's docstring first. `tools/site_view_try.py`
 shows it in a window with a stand-in rail and bar.
 
-- **In `apply app`, a Developer checkout's try-out only** (2026-12-02):
-  set `APPLY_SITE_VIEW` to the local website (`http://localhost:3100`,
-  the `frontend-live-api` server, whose pages read the live API), and
-  every rail row but Auto Apply (Home, Jobs, Tracker, Experiences,
-  Documents, Profile, the mark in full screen) and Auto Apply's
-  Application Info tab show the website's page beside the rail and under
-  the bar (`Bridge.show_site`, at `SITE_LEFT` and `SITE_TOP`). The window
+- **The Student build shows the website's own pages** (2026-12-22, the
+  user's call: the window's copies of Jobs, Tracker and Application Info
+  had drifted from the website, and students saw screens behave
+  differently). On a Mac it shows the live website (`workit.LIVE.web`),
+  whatever the environment says (`site_view_for`). A Developer checkout
+  shows its own WorkIt's website (`workit.site().web`), or a local one
+  named in `APPLY_SITE_VIEW` (`http://localhost:3100`, the
+  `frontend-live-api` server, whose pages read the live API);
+  `APPLY_SITE_VIEW=off` keeps the copies, and any other site it names is
+  refused with a line that says so. Every rail row but Auto Apply (Home,
+  Jobs, Application Tracker, Experiences, Documents, the mark in full
+  screen) and Auto Apply's Application Info tab show the website's page
+  beside the rail and under the bar (`Bridge.show_site`, at `SITE_LEFT`
+  and `SITE_TOP`). The window
   opens on the website's Jobs, where it would open on its own copy
   (2026-12-02, the user's call: the copies of Jobs, Tracker and
   Application Info had drifted, Jobs with no Split view and its own gap
   over the list). On the website's Jobs, Auto Apply adds the job to the
   queue on WorkIt, and the student presses Start on the window's Queue:
   the copy's pick that started a run at once has no place there.
-  **Still open before the web view reaches students (W14):** Job-Site
-  Sign-Up, the general job-site password that Start needs and the email
-  for new accounts, is the window's own (`sign-up.tsx`), and the
-  website's Application Info has none: its Workday Sign-Up sets the
-  extension's password, not Apply's. With the web view, NO_GENERAL_YET
-  sends the student to a page without the field. Keep
-  `/auto-apply/info` the window's own while the password is unset, or
-  move the card to the Job-Site Accounts tab (KAN-1005's review, round
-  15). The web view
+  **Job-Site Sign-Up heads the Job-Site Accounts tab** (2026-12-22, the
+  user's call; KAN-1005's review, round 15, found the gap): the general
+  job-site password that Start needs and the email for new accounts are
+  this Mac's (`sign-up.tsx`), and the website's Application Info has no
+  such card (its Workday Sign-Up sets the extension's password, not
+  Apply's), so with the card in the window's own Application Info a new
+  student could start no run. NO_GENERAL_YET and a Handoff's NO_GENERAL
+  name Job-Site Accounts. The website draws that tab in the app only
+  (`/auto-apply/accounts`, a stand-in, not found outside it), and its
+  move there opens the window's own tab (`OWN_PAGES`), so the tabs are
+  the same three over the window's Queue and over the website's
+  Application Info. The web view
   goes in at the first press (`attach`), and every load of the window's
   own page hides it first (`Bridge._load`: sign-in, first run, Removed).
-  Unset, in the Student build, off the Mac, or with an address that isn't
-  local, the rows open in the browser as before (`site_view_for`). **The
+  Off the Mac (Windows and Linux have no web view yet: F4, KAN-1103),
+  with `APPLY_SITE_VIEW=off`, or in a Developer checkout that names a site
+  that is neither its own WorkIt's nor local, the window shows its own
+  copies of Jobs, Tracker and Application Info and opens the rest in the
+  browser (`site_view_for`). **The copies are no longer kept in step with
+  the website**: nothing checks them, and a Mac student never sees them.
+  **The web view's traffic is not pinned** (D28; accepted 2026-12-22, the
+  user's call): WKWebView takes the system's trust, so a proxy the Mac
+  trusts can read the website's session in it. The app's own WorkIt calls
+  stay pinned, so the Model route, the Fill engine's download and the
+  app's own session are not exposed; the session the web view holds is a
+  web view session (`docs/auth.md`), which the API refuses for the app's
+  routes and the download. **The
   website's `/login` and `/signup` never show in the window** (2026-12-02,
   the user's call: inside the rail and bar it read as the app's sign-in,
   which fills the whole window): a page that goes there stays put, and the
@@ -556,7 +577,10 @@ shows it in a window with a stand-in rail and bar.
   first run or Removed screen), `Bridge.show_site` asks WorkIt for a
   one-time code (`WorkIt.web_view_link`, `POST /apply-app/web-view-code`)
   and loads the website's `/app-session` with it, which signs the web view
-  in and opens the page pressed. `site_view` lets that load through once,
+  in and opens the page pressed. Each load has a random query of its own
+  (`fresh_hand_over`, 2026-12-22): at WorkIt's address as it was, a
+  website page that had set its own address to `/app-session` got the
+  load as a move inside itself and read the code. `site_view` lets that load through once,
   and then its page's own post of the code to `/app-session`, once, and
   only after the app's own load of the hand-over page has committed: the
   post was refused as a page's move to `/app-session` until then, so the
@@ -608,8 +632,9 @@ shows it in a window with a stand-in rail and bar.
     rather than taking the website's title in a message, which would let a
     page put its own words in the app's bar). The website's own
     moves come back through `window.workitSitePage` (`on_page`): to its
-    Queue (`/auto-apply`, `OWN_PAGES`) the window shows its own and hides
-    the web view; any other page lights its row.
+    Queue (`/auto-apply`) or Job-Site Accounts (`/auto-apply/accounts`),
+    `OWN_PAGES`, the window shows its own and hides the web view; any
+    other page lights its row.
   - **A menu, popover or dialog of the window's raises its page over the
     website** (`Bridge.cover_site`) while one is open (`OVER_THE_PAGE`: a
     menu, dialog, alert dialog or list box), since the bell, the account
@@ -618,11 +643,13 @@ shows it in a window with a stand-in rail and bar.
     the website, so a toast over the website is hidden under it. Still
     open.
   - **Still open:** the hand-over tried end to end against a live API with
-    its routes; the website's `queue-changed`
+    its routes (before a publish: build the app from `main`, sign in and
+    press each rail row, `docs/app-build.md`, "Launch and test the built
+    app"); the website's `queue-changed`
     only logs, so a job queued on the website's Jobs during a run waits
     for the next Start; a toast over the website; the window's own copies
-    of Jobs, Tracker and Application Info go once the Student build has
-    the web view.
+    of Jobs, Tracker and Application Info stay for Windows and Linux
+    until their web views (F4, KAN-1103).
 
 - **A rail press moves the website's page as a link does; it never loads
   the page again** (2026-12-03). The website, in the app's mode, puts
@@ -806,17 +833,52 @@ shows it in a window with a stand-in rail and bar.
   (`WorkIt.web_view_link`, a native load of the website's `/app-session`)
   needs the policy to refuse any `/app-session` the app didn't start, and
   the website's sign-out before the app quits (the in-memory store leaves
-  each launch's session alive at Supabase); the app's own web view still
-  follows a link that isn't `target="_blank"` and should refuse any page
-  but its own; the app's toasts need a place that doesn't raise its page
+  each launch's session alive at Supabase); the app's toasts need a place that doesn't raise its page
   over the website (`cover` blocks the website's clicks while it is up);
   Cmd+R with the app's page focused is unchecked.
+- **The window's own page loads nothing else, in no frame**
+  (`apply.own_page`, 2026-12-22, the user's call). pywebview's bridge
+  answers any page in its view, and its view followed wherever its page
+  went: a link with no target, a form's submit, a script's `location`, a
+  refresh, a frame. A posting's link or a site's text drawn in the page
+  would have handed that site the bridge. `own_page.lock()`, called before
+  `webview.start`, puts a subclass of pywebview's navigation delegate in
+  its place, which refuses every move of the view's main frame or of a
+  frame in it but to the page's own addresses: `about:blank` (pywebview's
+  first load, and a blank or srcdoc frame) and the folder address each
+  later `load_html` gets. A web link (`http`, `https`) to a new window
+  still goes to pywebview, which opens it in the student's browser and
+  loads nothing in the view; a link of any other scheme is refused, since
+  pywebview handed macOS any address, which opened whatever app claimed
+  it (the adversarial review). A refusal prints the address's scheme only. The
+  Mac only: Windows and Linux are unlocked until F4.
+  `tests/test_site_view_webkit.py` loads a hostile page as the window's
+  own (`tests/own_page_host.py`): each trick, with its control run with
+  no lock, which shows it loads its page.
 - Tests: `tests/test_site_view.py` (no window, CI's fast list) and
   `tests/test_site_view_webkit.py` (a Mac, in `apply-hostile`): hostile
   pages that try every way to the bridge, in every kind of frame, and each
   test names the fault it alone catches (a fault run, 2026-12-02, put each
-  one in). **A change to `site_view.py` or to what reaches the bridge gets
-  an adversarial review before it merges** (root `CLAUDE.md`, KAN-666).
+  one in). **A change to `site_view.py`, `own_page.py` or to what reaches
+  the bridge gets an adversarial review before it merges** (root
+  `CLAUDE.md`, KAN-666). **On macOS 26's WebKit (found 2026-12-22) the app's
+  own load of the hand-over ends the page's pending requests** (a fetch
+  waiting on the server fails at once), and each post it refuses can end
+  that load: the flood test marks the gap by that failure, caps its posts
+  at 200 and loads the hand-over again, as the app's next press does once
+  the website's page is signed out. That is a denial a page on the
+  website's own origin could cause, never a sign-in to its account.
+  **Still open:** that denial lasts, since the app hands over again only
+  once the website's page moves to its sign-in, which a hostile page
+  never does; and each refused post prints a line, thousands a second.
+  **Still open before this merges** (the adversarial review's second
+  round, 2026-12-22): a service worker on the website's origin answers the
+  app's hand-over load itself. It reads the code from the address, and its
+  page commits as the app's own load, so that page's post of another code
+  goes through. It needs a script the attacker controls at a root path of
+  the website, which serves none today and registers no service worker.
+  The fix under consideration: clear the web view's service workers before
+  each hand-over, with a hostile page in `tests/test_site_view_webkit.py`.
 
 ## Rehearsal records
 

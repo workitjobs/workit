@@ -29,6 +29,7 @@ is tested in WebKit on a Mac (tests/test_site_view_webkit.py), with hostile page
 import json
 import queue
 import re
+import secrets
 import sys
 import threading
 import time
@@ -36,7 +37,7 @@ import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 HANDLER = "workitApp"  # the one message handler the website's pages see (window.webkit.messageHandlers.workitApp)
 VERSION = 1  # every message carries {"v": VERSION}; a new shape is a new version, never a changed one
@@ -59,6 +60,10 @@ SIGN_IN_PATHS = ("/login", "/signup")
 # loaded by the app, said "Sec-Fetch-Site: none", and signed the web view in to an attacker's account (2026-12-03,
 # the adversarial review).
 HAND_OVER_PATHS = ("/app-session",)
+# A query no page can know, new at each hand-over (fresh_hand_over). A website page that moved its own address to the
+# hand-over's (`history.replaceState`) got the app's load as a move inside itself: no request went out, the page stayed,
+# and the student's code was in its fragment, for it to send anywhere (2026-12-22, the adversarial review).
+LOAD_KEY = "load"
 MOVE_WAIT = 5.0  # how long a rail press's move through the website's hook may take before the address is loaded
 
 # decide's answers.
@@ -75,6 +80,16 @@ OUTSIDE_EVERY = 1.0  # at most one page opened in the default browser a second, 
 class NotTaken(ValueError):
     """A message HANDLER refused, with the reason (logged, never shown to the page)."""
 
+
+
+def fresh_hand_over(url: str) -> str:
+    """The hand-over's address with a new random `LOAD_KEY` in its query, so that the app's load of it is always a load
+    of a new page: never a move inside a page that set its own address to the hand-over's, which kept the page and gave
+    it the code (LOAD_KEY). The website's hand-over page reads only the fragment, and takes the query off its address
+    with the fragment."""
+    parts = urlsplit(url)
+    query = "&".join(q for q in (parts.query, f"{LOAD_KEY}={secrets.token_urlsafe(16)}") if q)
+    return urlunsplit(parts._replace(query=query))
 
 @dataclass(frozen=True)
 class Site:
@@ -341,9 +356,11 @@ class SiteView:
 
     def load_hand_over(self, url: str) -> None:
         """Load the website's hand-over (`HAND_OVER_PATHS`, WorkIt.web_view_link's address): the one load of it that
-        decide lets through, used once. A page's own move or new window to it is refused."""
+        decide lets through, used once, at an address no page knows (fresh_hand_over). A page's own move or new window
+        to it is refused."""
         if not self.site.owns(url) or not any(urlsplit(url).path == p for p in HAND_OVER_PATHS):
             raise ValueError(f"not the website's hand-over: {url!r}")
+        url = fresh_hand_over(url)
         self._hand_over = url
 
         def go() -> None:

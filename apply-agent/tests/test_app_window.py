@@ -1008,8 +1008,7 @@ def test_open_workit_opens_only_the_websites_own_pages(board):
 def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatch):
     """Fault: the page area loads another site's address (a path like "@host/" after the origin names that host), the
     web view goes into the window twice, the bridge says shown with no web view (so the rail's row opens nothing), a
-    sign-in or Removed screen keeps the website over it, the website's own sign-in shows inside the window, or the window
-    takes a website that isn't local or a Student build takes one at all."""
+    sign-in or Removed screen keeps the website over it, or the website's own sign-in shows inside the window."""
     from types import SimpleNamespace
 
     from apply import site_view
@@ -1034,16 +1033,37 @@ def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatc
     bridge.cover_site(1)
     bridge._load("<p>signed out</p>")
     assert did[1:] == [("cover", True), ("hide",), ("load",)]
-    monkeypatch.setenv(app_window.SITE_VIEW, "https://workitjobs.ai")
-    assert app_window.site_view_for(None, "darwin") is None
     monkeypatch.setenv(app_window.SITE_VIEW, "http://localhost:3100")
-    assert app_window.site_view_for(None, "linux") is None
     made = app_window.site_view_for(None, "darwin")
-    assert made.site == site_view.Site.of("http://localhost:3100") and made.catch == site_view.SIGN_IN_PATHS
-    monkeypatch.setattr(app_window.build, "STUDENT", True)
-    assert app_window.site_view_for(None, "darwin") is None
     with pytest.raises(ValueError):  # attach checks a path itself too, as show does
         real_attach(SimpleNamespace(), made, "@example.com/", system="darwin")
+
+
+def test_the_web_view_shows_the_live_website_in_the_student_build(monkeypatch):
+    """Fault: a student's window shows the window's own copies of Jobs, Tracker and Application Info (no web view in
+    the Student build, the drift of 2026-12-22), or its web view shows a site the environment names (the Student build
+    is on the live WorkIt only, D28), or one off a Mac (WKWebView only, F4), or a Developer checkout's shows a site that
+    is neither its own WorkIt's nor local, or can't keep the copies with SITE_VIEW=off."""
+    from apply import site_view, workit
+
+    live = site_view.Site.of(workit.LIVE.web)
+    for name in ("APPLY_WORKIT_WEB", app_window.SITE_VIEW):
+        monkeypatch.delenv(name, raising=False)
+    assert app_window.site_view_for(None, "darwin").site == live  # a Developer checkout: its own WorkIt's
+    assert app_window.site_view_for(None, "linux") is None and app_window.site_view_for(None, "win32") is None
+    for named, site in (("http://localhost:3100", "http://localhost:3100"), ("https://workitjobs.ai", workit.LIVE.web),
+                        ("https://example.com", None), ("off", None), ("OFF", None)):
+        monkeypatch.setenv(app_window.SITE_VIEW, named)
+        made = app_window.site_view_for(None, "darwin")
+        assert (made and made.site) == (site and site_view.Site.of(site)), named
+    monkeypatch.setenv(app_window.SITE_VIEW, "http://localhost:3100")
+    monkeypatch.setattr(app_window.build, "STUDENT", True)
+    made = app_window.site_view_for(None, "darwin")
+    assert made.site == live and made.catch == site_view.SIGN_IN_PATHS
+    for named in ("off", "https://example.com"):
+        monkeypatch.setenv(app_window.SITE_VIEW, named)
+        assert app_window.site_view_for(None, "darwin").site == live
+    assert app_window.site_view_for(None, "linux") is None
 
 
 def test_the_web_view_signs_in_as_the_window_s_student(board, monkeypatch):

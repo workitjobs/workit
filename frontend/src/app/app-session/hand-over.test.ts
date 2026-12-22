@@ -90,6 +90,30 @@ test("only the page itself posts a code", () => {
   assert.equal(postedByThePage(headers({ origin: "null" }), origin), false);
   assert.equal(postedByThePage(headers({}), origin), false);
   assert.equal(postedByThePage(headers({ origin, "sec-fetch-site": "cross-site" }), origin), false);
+  // The page's form post loads the next page; a script's fetch() on this site's own page does not.
+  const form = { origin, "sec-fetch-site": "same-origin" };
+  assert.equal(
+    postedByThePage(
+      headers({ ...form, "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" }),
+      origin,
+    ),
+    true,
+  );
+  assert.equal(
+    postedByThePage(
+      headers({ ...form, "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" }),
+      origin,
+    ),
+    false,
+  );
+  assert.equal(postedByThePage(headers({ ...form, "sec-fetch-mode": "no-cors" }), origin), false);
+  assert.equal(
+    postedByThePage(
+      headers({ ...form, "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" }),
+      origin,
+    ),
+    false,
+  );
 });
 
 test("a code is the API's shape and nothing else", () => {

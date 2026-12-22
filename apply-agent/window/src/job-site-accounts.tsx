@@ -11,24 +11,36 @@ import { useEffect, useState } from "react";
 import { IconButton } from "../../../frontend/src/shared-ui/icon-button.tsx";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../../frontend/src/shared-ui/table.tsx";
 import { TEXT } from "../../../frontend/src/shared-ui/text-roles.ts";
-import type { App, JobSiteAccount, JobSiteAccounts as View } from "./bridge.ts";
+import type { App, Bridge, JobSiteAccount, JobSiteAccounts as View } from "./bridge.ts";
+import { DOTS, FieldsForm } from "./fields-form.tsx";
 import { copyText } from "./jobs-ui.tsx";
+import { SignUp, profileEmail } from "./sign-up.tsx";
 import { Button, cx } from "./ui.tsx";
 
 const TH = `px-4 ${TEXT.columnHeader}`;
 const TD = `px-4 py-3 ${TEXT.tableCell}`;
 const FRAME = "overflow-hidden rounded-card border border-border-surface bg-panel shadow-panel";
-export const DOTS = "••••••••••••";
 
-export function JobSiteAccounts({ app }: { app: App }) {
+// Job-Site Sign-Up heads it (sign-up.tsx), with the general job-site password Start waits for: this Mac's, so it shows
+// as the accounts answer, never waiting on WorkIt. Only the email box's stand-in, the profile's email, is WorkIt's
+// (GET /answers): it fills in as it comes, and a password being typed stays.
+export function JobSiteAccounts({ app, bridge }: { app: App; bridge: Bridge }) {
   const [view, setView] = useState<View | Error | null>(null);
   const [adding, setAdding] = useState(false);
   const [said, say] = useState("");
+  const [email, setEmail] = useState<string | undefined>();
   const read = () => app.accounts?.().then(setView, (e: Error) => setView(e));
   useEffect(() => void read(), [app]); // read again after a save, never on a timer
+  useEffect(() => void bridge.bank().then((got) => setEmail(profileEmail(got)), () => setEmail(undefined)), [bridge]);
   const accounts = view && !(view instanceof Error) ? (view.accounts ?? []) : null;
+  const signUp = view && !(view instanceof Error) && typeof view.rule === "string" ? view : null;
   return (
     <>
+      {signUp && (
+        <div className="mb-6">
+          <SignUp app={app} view={signUp} profileEmail={email} saved={() => void read()} />
+        </div>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 text-ink-meta">The email and password Auto Apply signs in to each job site with. They stay on this Mac, encrypted.</p>
         {accounts && !adding && (
@@ -215,64 +227,6 @@ function EditAccount({ app, account, close, saved }: { app: App; account: JobSit
         <Button type="button" size="sm" disabled={busy} onClick={() => close()}>
           Cancel
         </Button>
-      </div>
-      {error && (
-        <p role="alert" className="text-detail text-danger">
-          {error}
-        </p>
-      )}
-    </form>
-  );
-}
-
-// Lines to type and save: a password (hidden as typed, and never one the browser offers), an email, a link. The last
-// sits beside the buttons. `close(said)` once it saved, or with nothing on Cancel; a refusal stays in the form. No Cancel
-// (`cancel` false) for a form that stays open until it saves: the general job-site password's, while none is set.
-type Field = { label: string; type: "password" | "email" | "url" };
-const FILLS = { password: "new-password", email: "email", url: "url" } as const;
-export function FieldsForm({ fields, hint, verb = "Save", cancel = true, save, close }: { fields: Field[]; hint: string; verb?: string; cancel?: boolean; save: (lines: string[]) => Promise<{ said: string }>; close: (said?: string) => void }) {
-  const [lines, setLines] = useState(() => fields.map(() => ""));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const box = (field: Field, i: number) => (
-    <input
-      key={field.label}
-      autoFocus={i === 0}
-      type={field.type}
-      value={lines[i]}
-      readOnly={busy}
-      onChange={(e) => setLines(lines.map((line, j) => (j === i ? e.target.value : line)))}
-      autoComplete={FILLS[field.type]}
-      spellCheck={false}
-      aria-label={field.label}
-      className="h-9 min-w-0 flex-1 rounded-control border border-border-surface bg-panel px-3 text-body outline-none focus:border-brand focus:ring-1 focus:ring-brand"
-    />
-  );
-  return (
-    <form
-      className="mt-3 grid gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError("");
-        save(lines).then(
-          (got) => close(got.said),
-          (err: Error) => (setError(err.message), setBusy(false)),
-        );
-      }}
-    >
-      <p className="text-detail text-ink-meta">{hint}</p>
-      {fields.slice(0, -1).map(box)}
-      <div className="flex items-center gap-2">
-        {box(fields[fields.length - 1], fields.length - 1)}
-        <Button type="submit" tone="primary" size="sm" disabled={busy || lines.some((line) => !line)}>
-          {busy ? "Saving…" : verb}
-        </Button>
-        {cancel && (
-          <Button type="button" size="sm" disabled={busy} onClick={() => close()}>
-            Cancel
-          </Button>
-        )}
       </div>
       {error && (
         <p role="alert" className="text-detail text-danger">

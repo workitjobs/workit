@@ -38,6 +38,12 @@ def application_info(page):
     page.get_by_role("tab", name="Application Info").click(timeout=5000)
 
 
+def job_site_accounts(page):
+    """Auto Apply's Job-Site Accounts tab, headed by Job-Site Sign-Up (sign-up.tsx, there since 2026-12-22)."""
+    rail(page, "Auto Apply").click(timeout=5000)
+    page.get_by_role("tab", name="Job-Site Accounts").click(timeout=5000)
+
+
 def in_menu(page, job, item):
     """Press `item` in a job's ⋯ menu on the Queue tab (progress.tsx's More)."""
     page.get_by_role("button", name=f"More actions for {job}").first.click(timeout=5000)
@@ -449,10 +455,11 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
 
 
 def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accounts(monkeypatch):
-    """Fault (2026-12-09): in Application Info's Job-Site Sign-Up, the email for new accounts not reaching the
-    secrets or not shown in its box once saved, or the general job-site password unmarked while unset, with no info
-    icon, out of reach while WorkIt's answers can't be read, kept to no rule, not reaching the secrets, in the page
-    before a press, its dots showing nothing when pressed, or its Change opening no form."""
+    """Fault (2026-12-09): in Job-Site Sign-Up, the email for new accounts not reaching the secrets or not shown in its
+    box once saved, or the general job-site password with no info icon, out of reach while WorkIt's answers can't be
+    read, kept to no rule, not reaching the secrets, in the page before a press, its dots showing nothing when pressed,
+    or its Change opening no form. It heads Job-Site Accounts since 2026-12-22: the Mac app's web view shows the
+    website's Application Info, which has none, and a new student could start no run."""
     from apply import dashboard
     from apply.accounts_tab import AccountsTab
     from apply.keychain import CHOSEN, NEW_EMAIL, InMemoryKeychain
@@ -478,11 +485,9 @@ def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accoun
         page.expose_function("__bridge", call)
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
-        # The general job-site password is in Application Info (2026-12-09), marked required until set, with an info
-        # icon, and kept to the rule. Its part shows with no Answer bank from WorkIt: the password is this Mac's.
-        application_info(page)
-        menu = page.get_by_label("Your answers")
-        menu.get_by_role("button", name=re.compile(r"Job-Site Sign-Up.*required")).click(timeout=5000)
+        # The general job-site password heads Job-Site Accounts, with an info icon, and kept to the rule. It shows with
+        # no Answer bank from WorkIt: the password is this Mac's.
+        job_site_accounts(page)
         page.wait_for_selector("text=Not set yet. Auto Apply starts no run until you set it.", timeout=5000)
         # The email for new accounts, beside it: the profile's until another is chosen, then that one in its box.
         page.wait_for_selector("text=Your profile's email. Change it", timeout=5000)
@@ -501,7 +506,6 @@ def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accoun
         page.get_by_label("General job-site password", exact=True).fill("Fake!Chosen7xQ")
         page.get_by_role("button", name="Save").click()
         page.wait_for_selector("text=Apply uses this password for each new account", timeout=5000)
-        assert menu.get_by_role("button", name="Job-Site Sign-Up", exact=True).count() == 1  # no longer marked
         # Set, it shows in its box as dots, not in the page, until they or the eye are pressed; Change opens its form.
         dots = page.get_by_role("button", name="General job-site password, hidden: show it")
         assert "Fake!Chosen7xQ" not in page.content()
@@ -517,8 +521,7 @@ def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accoun
         expect(dots).to_have_text("••••••••••••", timeout=5000)  # never the old one it showed before Change
         assert "Fake!Chosen7xQ" not in page.content()
         page.get_by_role("tab", name="Queue").click()  # opened again with a password set: dots, nothing read
-        application_info(page)
-        menu.get_by_role("button", name="Job-Site Sign-Up", exact=True).click(timeout=5000)
+        page.get_by_role("tab", name="Job-Site Accounts").click(timeout=5000)
         expect(dots).to_have_text("••••••••••••", timeout=5000)
         assert "Fake!Second8yR" not in page.content()
         browser.close()
@@ -584,11 +587,11 @@ def test_the_job_site_accounts_tab_shows_copies_and_edits_a_password_only_when_p
         assert "Fake-Made-Pw-7x!Q" not in page.inner_text("main")
         password = page.get_by_label("Your password for asml.wd3.myworkdayjobs.com")
         password.fill("Fake-Made-Pw-7x!Q")
-        page.get_by_role("button", name="Save").click()
+        page.get_by_role("table").get_by_role("button", name="Save").click()
         page.wait_for_selector("[role=alert] >> text=That is the password Apply has now", timeout=5000)
         page.get_by_label("Your email for asml.wd3.myworkdayjobs.com").fill("lisul.old@example.com")
         password.fill("site's own pw")
-        page.get_by_role("button", name="Save").click()
+        page.get_by_role("table").get_by_role("button", name="Save").click()
         page.wait_for_selector("text=with this password from now on", timeout=5000)
         page.wait_for_function("document.querySelector('[aria-label=\"Email for asml.wd3.myworkdayjobs.com\"]')"
                                ".innerText === 'lisul.old@example.com'", timeout=5000)
@@ -668,7 +671,8 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
     (the website can't show through where a menu raises the window's page); a menu of the window's opens under the
     website (no cover) or leaves it covered once shut; the website's sign-in leaves its blank page over the page area
     with no word of why; the rail doesn't follow the website's own moves, or keeps the website over the window's own
-    Queue; or a window with no web view opens nothing, or not its own Tracker."""
+    Queue or Job-Site Accounts (the website's tab of it, drawn only in the app, 2026-12-22); or a window with no web
+    view opens nothing, or not its own Tracker."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -747,17 +751,23 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         until(lambda: ["show_site", "/auto-apply/info"] in calls)
         page.wait_for_function("document.documentElement.hasAttribute('data-site')", timeout=5000)
         assert rail(page, "Auto Apply").get_attribute("aria-current") == "page"
+        page.evaluate("window.workitSitePage('/auto-apply/accounts')")  # the website's Job-Site Accounts tab
+        page.wait_for_function("!document.documentElement.hasAttribute('data-site')", timeout=5000)
+        assert calls[-1] == ["hide_site"]
+        assert page.get_by_role("tab", name="Job-Site Accounts").get_attribute("aria-selected") == "true"
         rail(page, "Tracker").click()
         until(lambda: ["show_site", "/applications"] in calls)
-        page.wait_for_function("document.querySelector('header').innerText.startsWith('Tracker')", timeout=5000)
+        # The website's own name for its page (KAN-1113), as its rail's row says.
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Application Tracker')",
+                               timeout=5000)
         has_site[0] = False  # a window with no web view: the window's own Tracker, and the browser for the rest
         rail(page, "Auto Apply").click()
         page.wait_for_function("!document.documentElement.hasAttribute('data-site')", timeout=5000)
         rail(page, "Tracker").click()
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Tracker')", timeout=5000)
         assert not page.evaluate("document.documentElement.hasAttribute('data-site')")
-        rail(page, "Profile").click()
-        until(lambda: calls[-1] == ["open_workit", "profile"])
+        rail(page, "Documents").click()  # a page the window has no copy of (Profile joined Home, KAN-1107)
+        until(lambda: calls[-1] == ["open_workit", "resumes"])
         assert not page.evaluate("document.documentElement.hasAttribute('data-site')")
         browser.close()
     assert errors == []
@@ -1921,11 +1931,11 @@ def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_wo
     assert errors == []
 
 
-def test_the_answers_page_shows_job_site_sign_up_only_once_workits_answers_come(monkeypatch, tmp_path):
-    """Fault (round 13 of KAN-1005's review): this Mac's accounts answer before WorkIt's answers, so Job-Site Sign-Up
-    showed alone with its password box, then gave way to the first part as WorkIt answered, and the box lost what the
-    student had typed. Here WorkIt's answers wait until the test lets them go. Once they come, the email box shows the
-    profile's email (2026-12-09): with none, it named no email for new accounts."""
+def test_job_site_sign_up_keeps_a_typed_password_as_workits_answers_come(monkeypatch, tmp_path):
+    """Fault (round 13 of KAN-1005's review): the password box lost what the student had typed as WorkIt's answers
+    came (in Application Info, the part gave way to the first one), or waits on them though the password is this
+    Mac's. Here WorkIt's answers wait until the test lets them go. Once they come, the email box shows the profile's
+    email (2026-12-09): with none, it named no email for new accounts."""
     from apply import dashboard
     from apply.accounts_tab import AccountsTab
     from apply.answer_bank import AnswerBank
@@ -1952,16 +1962,13 @@ def test_the_answers_page_shows_job_site_sign_up_only_once_workits_answers_come(
                              if name in ("request", "accounts") else NOTHING.get(name, {}))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(held)
-        application_info(page)
-        page.wait_for_function("window.__accountsRead", timeout=5000)
-        page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")  # its render
-        assert page.get_by_label("General job-site password", exact=True).count() == 0
+        job_site_accounts(page)
+        typed = page.get_by_label("General job-site password", exact=True)
+        typed.fill("Fake!Typed4zQ", timeout=5000)  # before WorkIt answers
+        expect(page.get_by_label("Email for new accounts", exact=True)).to_have_text("Your profile's email")
         page.evaluate("window.__release()")
-        menu = page.get_by_label("Your answers")
-        menu.get_by_role("button", name=re.compile("Job-Site Sign-Up")).wait_for(timeout=5000)
-        assert menu.get_by_role("button").first.get_attribute("aria-current") == "page"  # its first part, as before
-        menu.get_by_role("button", name=re.compile("Job-Site Sign-Up")).click()
         expect(page.get_by_label("Email for new accounts", exact=True)).to_have_text("test@example.com", timeout=5000)
+        expect(typed).to_have_value("Fake!Typed4zQ")
         browser.close()
 
 

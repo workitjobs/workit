@@ -4,10 +4,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { TabLinks, type TabLink } from "@/components/ui/tabs";
+import { useAppMode } from "@/components/workit-app";
 
 import { INFO_ROOT, partHref } from "./info/sections";
 
 const ANSWERS = "/auto-apply/answers";
+const ACCOUNTS = "/auto-apply/accounts";
 
 const under = (pathname: string, path: string) =>
   pathname === path || pathname.startsWith(`${path}/`);
@@ -42,17 +44,31 @@ const under = (pathname: string, path: string) =>
  *
  * IN WORKIT AUTO APPLY'S WINDOW (D36) Queue still opens /auto-apply, where
  * the app draws its own queue once the page tells it where it is (`page`,
- * lib/workit-app.ts).
+ * lib/workit-app.ts). A third tab, Job-Site Accounts, shows only there
+ * (2026-12-22, the user's call): the app's own page, as the app's tabs
+ * over its Queue have it, which keeps each account's password on the Mac
+ * and heads with the general job-site password a run needs
+ * (./accounts/page.tsx). Without it, the tabs lost a tab on the way from
+ * the app's Queue to the website's Application Info.
  */
 const TABS: TabLink[] = [
   { value: "queue", label: "Queue", href: "/auto-apply" },
   { value: "info", label: "Application Info", href: partHref("work-authorization") },
 ];
+const APP_TABS: TabLink[] = [
+  ...TABS,
+  { value: "accounts", label: "Job-Site Accounts", href: ACCOUNTS },
+];
 
 export function AutoApplyTabs() {
   const pathname = usePathname();
+  const inApp = !!useAppMode();
   const hidden = under(pathname, ANSWERS);
-  const value = under(pathname, INFO_ROOT) ? "info" : "queue";
+  const value = under(pathname, INFO_ROOT)
+    ? "info"
+    : inApp && under(pathname, ACCOUNTS)
+      ? "accounts"
+      : "queue";
 
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -69,7 +85,13 @@ export function AutoApplyTabs() {
   return (
     // mb-4: Documents' gap between its tabs and its toolbar.
     <div ref={row} className="-mx-1 -mt-1 mb-4 [scrollbar-width:none] overflow-x-auto px-1 pt-1">
-      <TabLinks ruled label="Auto Apply" value={value} className="min-w-max" options={TABS} />
+      <TabLinks
+        ruled
+        label="Auto Apply"
+        value={value}
+        className="min-w-max"
+        options={inApp ? APP_TABS : TABS}
+      />
     </div>
   );
 }

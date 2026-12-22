@@ -201,8 +201,19 @@ has neither.
   asks the website's `window.__workitApp` to `go` or `prefetch` a path it
   checked, reads back one yes or no, and loads the address itself on any
   other answer. Its one other load is the sign-in hand-over
-  (`load_hand_over`, a one-time code to `/app-session`), whose page's own
-  post of the code it lets through once; no page's move there goes. A change to `site_view.py`, or anything that lets a page reach the
+  (`load_hand_over`, a one-time code to `/app-session`, at an address of
+  its own each time: `fresh_hand_over`), whose page's own post of the code
+  it lets through once; no page's move there goes.
+  **pywebview's own view loads the window's own page and nothing else, in
+  no frame** (`apply.own_page`, 2026-12-22): `own_page.lock()` before
+  `webview.start` refuses every move but to `about:blank` and the folder
+  address `load_html` gives, and a web link (`http`, `https`) to a new
+  window still opens in the student's browser. The Mac only; Windows and Linux are unlocked
+  until F4. **The Student build shows the website's pages on a Mac**
+  (2026-12-22, the user's call: the window's copies had drifted), the live
+  website's only; Windows and Linux keep the copies (F4, KAN-1103), which
+  nothing keeps in step with the website. A change to `site_view.py` or
+  `own_page.py`, or anything that lets a page reach the
   bridge, joins `tests/test_site_view_webkit.py`'s hostile pages and gets an
   adversarial review before it merges, as the guards do (KAN-666;
   `docs/apply-window.md`, "The website's pages").

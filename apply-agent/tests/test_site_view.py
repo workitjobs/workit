@@ -223,3 +223,18 @@ def test_the_hand_over_loads_only_as_the_apps_own_load():
         assert decide(url, SITE, True) == REFUSE
         assert decide(url, SITE, True, hand_over=True) == ALLOW
     assert decide("http://localhost:3000/app-sessions", SITE, True) == ALLOW  # only that page and below it
+
+
+def test_each_hand_over_load_has_an_address_no_page_knows():
+    """Fault: the hand-over loaded at WorkIt's address as it is, which a website page can take as its own address
+    first (`history.replaceState`): the load was then a move inside that page, which read the code (2026-12-22)."""
+    from urllib.parse import parse_qs, urlsplit
+
+    from apply import site_view
+
+    given = "http://localhost:3000/app-session#code=c&next=/home"
+    one, two = site_view.fresh_hand_over(given), site_view.fresh_hand_over(given)
+    assert one != two and urlsplit(one).fragment == "code=c&next=/home" and urlsplit(one).path == "/app-session"
+    assert len(parse_qs(urlsplit(one).query)[site_view.LOAD_KEY][0]) >= 20
+    kept = site_view.fresh_hand_over("http://localhost:3000/app-session?by=app#code=c")
+    assert parse_qs(urlsplit(kept).query)["by"] == ["app"]

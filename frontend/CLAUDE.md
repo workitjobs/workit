@@ -2823,7 +2823,11 @@ selling line that says what the product does** and "See how", a
   the API authorizes as everywhere. In the mode: the Chrome
   extension's parts go (Add to Chrome, the Written Answers and Workday
   Sign-Up cards, through `OutsideApp`); `/auto-apply` reads nothing, since
-  the app draws its own queue over it; and an Auto Apply button, Top
+  the app draws its own queue over it; Auto Apply's tabs gain a third,
+  Job-Site Accounts (`/auto-apply/accounts`, 2026-12-22), a stand-in the app
+  covers with its own tab, where it keeps each job site's password on the
+  Mac and the general job-site password a run needs (not found outside the
+  app); and an Auto Apply button, Top
   Matches' Add to Queue and a removal or an Undo change the queue through
   the API as ever, then tell the app (`queue-changed`) where they would ask
   the extension to open tabs. **The messages only tell the app what

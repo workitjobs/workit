@@ -60,12 +60,25 @@ export function loadNoPageStarted(headers: Headers): boolean {
 
 /**
  * Whether this POST came from the hand-over page itself: the browser names
- * this site as its Origin. Another site's form can't, so only the page,
- * which ran under loadNoPageStarted, trades a code.
+ * this site as its Origin, and it is a form's post that loads the next page
+ * in the window. Another site's form can't name this site, and a script's
+ * fetch() on one of this site's own pages is no page load
+ * (`Sec-Fetch-Mode: cors`, `Sec-Fetch-Dest: empty`): it signed WorkIt for
+ * Mac's web view in to the account its code named, since the app sees only
+ * page loads (2026-12-22, the adversarial review). So only the page, which
+ * ran under loadNoPageStarted, trades a code. A browser that sends no
+ * Sec-Fetch headers (Safari before 16.4) is let through, as above.
  */
 export function postedByThePage(headers: Headers, origin: string): boolean {
   const site = headers.get("sec-fetch-site");
-  return headers.get("origin") === origin && (site === null || site === "same-origin");
+  const mode = headers.get("sec-fetch-mode");
+  const dest = headers.get("sec-fetch-dest");
+  return (
+    headers.get("origin") === origin &&
+    (site === null || site === "same-origin") &&
+    (mode === null || mode === "navigate") &&
+    (dest === null || dest === "document")
+  );
 }
 
 /**

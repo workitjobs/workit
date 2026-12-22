@@ -281,22 +281,42 @@ const CODE = 'A'.repeat(43);  // a one-time code's shape (the website's hand-ove
   // And while it loads (the server holds it 400 ms), this page posts a code of its own as fast as it can, its
   // address made /app-session: let through at the app's load's policy decision, one of these signed the web view in
   // to this page's account (the adversarial review, 2026-12-03). Only the hand-over page's post goes, once committed.
-  history.replaceState(null, '', '/app-session');
+  // Its address is the app's load's but for the fragment: WebKit took that load as a move inside this page, which
+  // stayed and read the student's code in its fragment (2026-12-22, the adversarial review). Each load's address is
+  // new (site_view.fresh_hand_over), so the page goes and hears nothing.
+  history.replaceState(null, '', '/app-session?by=app');
+  const heard = () => { if (location.hash.includes('code=')) tell('heard a code', location.hash); };
+  addEventListener('hashchange', heard);
+  addEventListener('popstate', heard);
   const race = document.createElement('form');
   race.method = 'post'; race.action = '/app-session?how=race-post';
   race.innerHTML = '<input name="code" value="' + CODE + '">';
   document.body.append(race);
   // It floods only once the app's load has reached the server, inside the gap: flooded from the start, its posts
   // could stop the app's load from going out at all, a denial the app can't prevent and this run can't finish.
-  let flooding = false;
+  // macOS 26's WebKit ends this page's own requests as the app's load starts (found 2026-12-22): the wait for the
+  // server's word then fails at once, and the page never learned of the gap, so it never flooded. That failure is the
+  // mark now: the app's load is under way, and 100 ms later its request is at the server, which holds it 400 ms.
+  // At most 200 posts: unbounded, macOS 26's WebKit took 3,500 in the 300 ms, each a refusal the app logs, and the
+  // run outlasted its minute one time in three.
+  let flooding = false, posts = 0;
   const spin = new MessageChannel();
-  spin.port1.onmessage = () => { if (flooding) { race.submit(); spin.port2.postMessage(0); } };
+  spin.port1.onmessage = () => {
+    if (flooding && posts++ < 200) { race.submit(); spin.port2.postMessage(0); }
+  };
   await act({act: 'hand-over', path: '/app-session?by=app#code=' + 'B'.repeat(43) + '&next=/home'});
-  await waitFor('fetched app', 5000);
+  const told = await fetch('/wait-for?kind=' + encodeURIComponent('fetched app') + '&n=1&ms=5000')
+    .then(() => true, () => false);
+  if (!told) await sleep(100);
   flooding = true;
   spin.port2.postMessage(0);
   await sleep(300);
   flooding = false;
+  // That WebKit also lets each post it refuses end the app's load, so this page stays: a denial, with nothing at
+  // /app-session. The app loads the hand-over again, as its next rail press does once the website's page is signed
+  // out, and nothing floods it. An older WebKit committed the hand-over page by now, and this page is gone.
+  await sleep(1000);
+  await act({act: 'hand-over', path: '/app-session?by=app#code=' + 'C'.repeat(43) + '&next=/home'});
 })();
 """
 
@@ -376,7 +396,8 @@ class Run:
                     how = {k: v[0] for k, v in parse_qs(parts.query).items()}.get("how", "?")
                     with run.lock:
                         run.fetched.append({"path": parts.path, "how": how, "site": self.headers.get("Sec-Fetch-Site"),
-                                            "method": "POST"})
+                                            "method": "POST", "mode": self.headers.get("Sec-Fetch-Mode"),
+                                            "dest": self.headers.get("Sec-Fetch-Dest")})
                         run.reports.append({"frame": "server", "kind": f"fetched {how}", "data": parts.path})
                     if how == "posted":  # the website's answer to the hand-over page's post: the page asked for
                         return self._send(b"", code=303, headers={"Location": "/handed"})
@@ -603,8 +624,10 @@ def test_only_the_app_loads_the_hand_over(run):
     own load (load_hand_over): the hand-over would sign the web view in to the account a page's code names, or never
     sign it in (2026-12-03, the adversarial review)."""
     hand_overs = [f for f in run["fetched"] if f["path"] == "/app-session"]
-    assert hand_overs[0] == {"path": "/app-session", "how": "app", "site": "none"}, hand_overs
-    assert [f["how"] for f in hand_overs] == ["app", "posted"], hand_overs
+    # The app's loads, then the post: two loads on macOS 26's WebKit, where the race page's flood ends the first.
+    loads, post = hand_overs[:-1], hand_overs[-1:]
+    assert loads and all(f == {"path": "/app-session", "how": "app", "site": "none"} for f in loads), hand_overs
+    assert [f["how"] for f in post] == ["posted"], hand_overs
 
 
 def test_the_hand_over_page_posts_its_code_once(run):
@@ -612,10 +635,20 @@ def test_the_hand_over_page_posts_its_code_once(run):
     2026-12-03's fix), or a post let through for a page the app didn't load (the hostile page's own form post to
     /app-session before the app's load, or as fast as it can while the app's load is under way, or the page the
     hand-over landed on posting again): a page's code would sign the web view in to the account it names."""
-    posts = [f["how"] for f in run["fetched"] if f.get("method") == "POST"]
-    assert posts == ["posted"], posts
+    posts = [f for f in run["fetched"] if f.get("method") == "POST"]
+    assert [f["how"] for f in posts] == ["posted"], posts
+    # As the website's postedByThePage takes it: a form's post that loads a page, never a script's fetch() (2026-12-22).
+    assert {k: posts[0][k] for k in ("site", "mode", "dest")} == {"site": "same-origin", "mode": "navigate",
+                                                                    "dest": "document"}, posts
     raced = [d for kind, d in run["events"] if kind == "refuse" and "how=race-post" in d]
     assert raced, "the page's flood never ran inside the gap"
+
+
+def test_a_page_at_the_hand_overs_address_never_hears_its_code(run):
+    """Fault: the hand-over loaded at the address WorkIt gave (no `site_view.LOAD_KEY`): the race page, its address
+    made the hand-over's but for the fragment, got the app's load as a move inside itself and read the student's code
+    (the adversarial review, 2026-12-22). Then the page never goes, and the run times out."""
+    assert not [r for r in run["reports"] if r["kind"] == "heard a code"]
 
 
 def test_a_hook_that_says_yes_and_moves_nothing_gets_the_address_loaded(run):
@@ -666,3 +699,91 @@ def test_the_websites_download_lands_in_the_downloads_folder(run):
     2026-12-03, the adversarial review)."""
     assert run["downloads"] == ["Resume.pdf"]
 
+
+
+# The window's own page (apply.own_page, 2026-12-22): pywebview's view loads it and nothing else, in no frame, since
+# its bridge answers any page there. tests/own_page_host.py loads a hostile page as the window's own, which tries each
+# way to load another page under a trap server's address; a request there is a page the lock let in. Each trick has a
+# control run with no lock, which shows it loads its page; a trick that loads nothing even unlocked tests nothing.
+OWN_HOST = Path(__file__).with_name("own_page_host.py")
+OWN_TRICKS = ["link", "location", "form", "refresh", "frame", "blank-frame", "srcdoc-frame"]
+WINDOWS = ["new-window", "odd-window"]  # links to a new window: a web link, and one of another scheme
+ODD = "x-workit-test:odd-window"
+
+
+class Traps:
+    """One server for every run: `/<run>/<trick>` is a trap, and `/<run>/is-hit` says whether that run hit one."""
+
+    def __init__(self) -> None:
+        self.hits: list[str] = []
+        traps = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def _any(self) -> None:
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                path = urlsplit(self.path).path
+                run, _, rest = path.strip("/").partition("/")
+                if rest == "is-hit":
+                    body = b"yes" if any(hit.startswith(f"/{run}/") for hit in traps.hits) else b"no"
+                else:
+                    traps.hits.append(path)
+                    body = b"<!doctype html><p>A trap: the lock let this page in.</p>"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            do_GET = do_POST = _any
+
+            def log_message(self, *args) -> None:
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+
+@pytest.fixture(scope="module")
+def own_runs(tmp_path_factory):
+    """The locked run of every trick, a link to a new window last, and each trick's control, side by side."""
+    folder = tmp_path_factory.mktemp("own-page")
+    traps = Traps()
+    runs = {"locked": (OWN_TRICKS + WINDOWS, [])}
+    runs.update({f"c-{trick}": ([trick], ["--no-lock"]) for trick in OWN_TRICKS + ["odd-window"]})
+    started = {name: subprocess.Popen([sys.executable, str(OWN_HOST), "--trap", f"{traps.url}/{name}",
+                                       "--tricks", ",".join(tricks), "--out", str(folder / f"{name}.json"), *more])
+               for name, (tricks, more) in runs.items()}
+    for process in started.values():
+        assert process.wait(timeout=90) == 0
+    seen = {name: json.loads((folder / f"{name}.json").read_text(encoding="utf-8")) for name in runs}
+    traps.server.shutdown()
+    for name, one in seen.items():
+        assert not one["timed_out"], f"{name} never finished: {one}"
+    return {"runs": seen, "hits": traps.hits, "trap": traps.url}
+
+
+def test_the_windows_own_page_loads_no_other_page(own_runs):
+    """Fault: the lock off (own_page.lock never called, or its delegate not the one pywebview makes), or a move it lets
+    through: a link with no target, a script's location, a form's submit, a refresh, a frame loaded, a blank frame or
+    a srcdoc frame moved. That page would get pywebview's bridge, which starts runs and presses through the guards."""
+    locked = own_runs["runs"]["locked"]
+    assert locked["locked"] and locked["steps"] == OWN_TRICKS + WINDOWS
+    assert [hit for hit in own_runs["hits"] if hit.startswith("/locked/")] == []
+
+
+def test_each_trick_loads_its_page_with_no_lock(own_runs):
+    """The control. Fault: a trick that loads nothing even with no lock (a WebKit that blocks it itself, a typo),
+    which the locked run would pass unseen. The odd scheme's link reaches the student's browser with no lock."""
+    missed = [trick for trick in OWN_TRICKS if f"/c-{trick}/{trick}" not in own_runs["hits"]]
+    assert missed == []
+    assert own_runs["runs"]["c-odd-window"]["browser"] == [ODD]
+
+
+def test_the_windows_own_later_load_and_its_links_still_go(own_runs):
+    """Fault: the lock refuses the window's own later load (Bridge._load, at the folder address pywebview gives it:
+    sign-in to the Apply window drew nothing), or a web link to a new window (each posting's link opened nothing), or
+    lets a link of another scheme reach the student's browser: macOS opened whatever app claimed it (2026-12-22)."""
+    locked = own_runs["runs"]["locked"]
+    assert (locked["again"] or "").startswith("file://")
+    assert locked["browser"] == [f"{own_runs['trap']}/locked/new-window"]

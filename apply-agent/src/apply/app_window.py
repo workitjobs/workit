@@ -105,11 +105,18 @@ LINK = re.compile(r"^https?://\S+$")
 # The website's pages the window opens in the student's browser: the account menu's Open WorkIt, Find jobs' empty bank,
 # and the shared rail's rows the window has no page for, where it has no web view (SITE_VIEW, below).
 WORKIT_PAGES = ("home", "resumes", "experiences", "profile")
-# A Developer checkout's local website for the window's web view (D36, W14; apply.site_view): its address, such as
-# http://localhost:3100. Unset, or in the Student build, the rail's website rows open in the browser as before. Only a
-# local address for now: the web view's traffic is not pinned (D28), and the live website has no in-the-app mode yet.
-# The window signs it in as its own student (Bridge.show_site, WorkIt.web_view_link).
+# The window's web view shows the website's own pages beside the rail (D36, W14; apply.site_view), on a Mac only: the
+# Student build's is the live website, always (workit.LIVE). A Developer checkout's is the website workit.site() names
+# (APPLY_WORKIT_WEB, else the live one), or the local one SITE_VIEW names, such as http://localhost:3100; SITE_VIEW=off
+# keeps the window's own copies of Jobs, Tracker and Application Info, which Windows and Linux show until their web
+# view comes (F4, KAN-1103). The window signs it in as its own student (Bridge.show_site, WorkIt.web_view_link).
+# **Its traffic is not pinned** (D28 pins the app's own WorkIt calls): a WKWebView trusts the Mac's certificate store,
+# as Safari does. Accepted on 2026-12-22 (the user's call): its session is a website session (kind web_view), which
+# the API refuses for the app's routes and the Fill engine's download, so a proxy that reads it gets what the website
+# in the student's browser already gives.
 SITE_VIEW = "APPLY_SITE_VIEW"
+SITE_VIEW_OFF = "off"
+LOCAL_HOSTS = ("localhost", "127.0.0.1")
 HAND_OVER_AGAIN = 30.0  # seconds after WorkIt gave the web view no sign-in code before a rail press asks again
 SITE_LEFT, SITE_TOP = 88, 64  # the web view's place: right of the rail (5.5rem) and under the bar (h-16)
 
@@ -189,6 +196,8 @@ essay goes only into the AI calls that write its essays, and is not kept.</li>
 <li>Whether to write optional cover letters, when you change it in Settings. WorkIt's own Settings shows the same
 choice.</li>
 <li>One application's record and log, only when you press Send Report.</li>
+<li>What WorkIt's own pages send in a browser: on a Mac, the app shows them in its window, signed in as you, and keeps
+their sign-in in memory only, while it runs.</li>
 </ul></details></dd></div>
 <div><dt>AI: Groq and Google (Gemini)</dt><dd>The AI prompts, sent by WorkIt with WorkIt's own key. They hold the job
 posting, the form's questions, your experiences, your writing samples and your answers, self-identification answers
@@ -1377,6 +1386,9 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     """The window, till the student closes it: the connect screen, then first run, then the Apply window (Bridge._html)."""
     import webview  # here, not at the top: the bridge and its tests need no window
 
+    from apply import own_page
+
+    own_page.lock()  # the window's own page loads nothing else, in no frame: pywebview's bridge answers any (D36)
     steady_windows()
     bridge = Bridge(dashboard, client, start=start, accounts=accounts)
     window = webview.create_window(TITLE, html=bridge._html(), js_api=bridge, width=1280, height=820,
@@ -1416,21 +1428,29 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
 
 
 def site_view_for(window, system: str = sys.platform):
-    """The website's web view for `window` (site_view.SiteView), or None: only a Developer checkout on a Mac whose
-    SITE_VIEW names a local website. It moves the rail with the website's own moves (`workitSitePage` in the page).
-    The website's /login and /signup never show in it, as in the app to come (D12): a page that goes there stays put,
-    and the page says the website's pages aren't signed in (`workitSiteSignedOut`). The window signs it in with a
-    one-time code at a rail press (Bridge.show_site); with an API that gives none, `apply window site-sign-in` signs it
-    in with the test account, the one time /login shows."""
-    address = os.environ.get(SITE_VIEW, "").strip()
-    if build.STUDENT or system != "darwin" or not address:
+    """The website's web view for `window` (site_view.SiteView), or None: off a Mac (F4), and in a Developer checkout
+    whose SITE_VIEW is `off` or names a site that is neither local nor workit.site()'s. The Student build's shows the
+    live website (workit.LIVE), whatever the environment says. It moves the rail with the website's own moves
+    (`workitSitePage` in the page). The website's /login and /signup never show in it (D12): a page that goes there
+    stays put, and the page says the website's pages aren't signed in (`workitSiteSignedOut`). The window signs it in
+    with a one-time code at a rail press (Bridge.show_site); with an API that gives none, a Developer checkout's
+    `apply window site-sign-in` signs it in with the test account, the one time /login shows."""
+    if system != "darwin":
         return None
     from apply import site_view
 
-    site = site_view.Site.of(address)
-    if site.host not in ("localhost", "127.0.0.1"):
-        print(f"{SITE_VIEW}: the window's web view shows the local website only for now, not {site.host}.", flush=True)
-        return None
+    if build.STUDENT:
+        site = site_view.Site.of(workit.LIVE.web)
+    else:
+        named = os.environ.get(SITE_VIEW, "").strip()
+        if named.lower() == SITE_VIEW_OFF:
+            return None
+        own = site_view.Site.of(workit.site().web)
+        site = site_view.Site.of(named) if named else own
+        if site != own and site.host not in LOCAL_HOSTS:
+            print(f"{SITE_VIEW}: the window's web view shows {own.host} or a local website, not {site.host}.",
+                  flush=True)
+            return None
     return site_view.SiteView(
         site,
         on_page=lambda path: window.evaluate_js(f"window.workitSitePage && window.workitSitePage({json.dumps(path)})"),
