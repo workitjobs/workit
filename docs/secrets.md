@@ -226,6 +226,7 @@ computer's Ollama; the repo copies were deleted on 2026-11-20),
 | `APPLE_NOTARY_KEY` | `publish-app.yml` (`apply-agent/scripts/notarize_app.py`) | Required to publish the app | App Store Connect, Users and Access, Integrations, App Store Connect API: a key with the Developer role. The `.p8` file's whole text, its `BEGIN` and `END` lines included. Apple lets you download it once. |
 | `APPLE_NOTARY_KEY_ID` | `publish-app.yml` | Required to publish the app | That key's ID, on the same page. Not a secret. |
 | `APPLE_NOTARY_ISSUER_ID` | `publish-app.yml` | Required for a Team key; leave it out for an Individual key | The Issuer ID at the top of the Team Keys page. Not a secret. |
+| `LINUX_PACKAGE_KEY` | `publish-linux-packages.yml` | Required to publish the Linux packages; not made yet | The armored private GPG key that signs the Linux repositories, with no passphrase (Load the Linux package key). **Never a new key:** every installed package trusts only the public half it came with. |
 
 To check a PEM file against the key the apps hold, run this from `backend/`:
 `uv run python -c "import sys; from pathlib import Path; from app.scripts.publish_engine import load_key, public_key; print(public_key(load_key(Path(sys.argv[1]))))" <PEM file>`.
@@ -506,6 +507,25 @@ again the same way.
 **Apple asks the Account Holder to accept each new agreement** at
 developer.apple.com, Account. Until then, notarizing fails with HTTP 403.
 
+## Load the Linux package key (KAN-1098)
+
+**Not done yet, and it waits for its own approval.** Installed Linux apps
+trust this key for good, so make it once per channel. Production's goes in
+`workit-prod/auto-apply-desktop`. Staging's goes in a new folder,
+`workit-prod/auto-apply-desktop-staging`, with the staging bucket's three
+`R2_AUTO_APPLY_DESKTOP_*` keys, synced to the environment
+`auto-apply-desktop-staging`.
+
+1. In an empty gpg home: `export GNUPGHOME=$(mktemp -d)`, then
+   `gpg --batch --passphrase '' --quick-generate-key "WorkIt packages
+   <team@workitjobs.ai>" rsa4096 sign never`. For staging, name it "WorkIt
+   staging packages".
+2. Paste `gpg --armor --export-secret-keys` into Infisical as
+   `LINUX_PACKAGE_KEY`. Check that GitHub's environment lists it.
+3. `gpg --armor --export > apply-agent/packaging/keys/<channel>.asc`. The PR
+   that commits this public half is the approval to publish to that channel.
+4. Delete the gpg home. The key lives on no person's computer.
+
 ## Syncs
 
 The repo connects through Infisical's GitHub App, installed on the
@@ -602,6 +622,8 @@ a deploy for the first, the extension's next publish for the second.
 5. **Load `workit-logins`**: a folder per service, the team Gmail's first,
    each with `EMAIL`, `PASSWORD` and `RECOVERY_CODES`; then move the root
    key `Cloudflare` into a `/cloudflare` folder.
+6. **Make the Linux package keys** (KAN-1098), staging's first, once
+   approved (Load the Linux package key).
 7. **Publish to the WorkIt publisher's own Store item** (KAN-1087), not
    the old one, which a team member's personal publisher owns. Until
    `CHROME_EXTENSION_ID` names the new item, every publish and
