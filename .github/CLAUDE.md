@@ -345,9 +345,15 @@ one's code and the API on the other's.
   `FILL_ENGINE_TOKEN`, pinned to the commit `main` records, because the image
   copies the engine's Rules table from it (`backend/Dockerfile`, KAN-756). A
   missing table fails the image build, never a deploy without it. The pin
-  step's fetch needs the token the checkout leaves in the git config, so
+  step's fetch needs the token the checkout leaves on the runner, so
   the next step removes it (KAN-1106); `persist-credentials: false` would
-  make that fetch fail on the private repo. A step that must reach
+  make that fetch fail on the private repo. **Since v6 `actions/checkout`
+  keeps the token in `$RUNNER_TEMP/git-credentials-*.config`**, and
+  `.git/config` only names that file: a removal that cleaned `.git/config`
+  alone found nothing, passed and left the token for `npm ci` (found
+  2026-12-21, before it shipped). So the step also checks that git can no
+  longer read the private repo. Read this step again at each major
+  `actions/checkout` update: no PR runs `deploy.yml`. A step that must reach
   fill-engine again goes before the removal.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (account token from the "Edit Cloudflare
   Workers" template, scoped to the WorkIt account and the `workitjobs.ai`
@@ -360,7 +366,7 @@ one's code and the API on the other's.
   API names both in its own `env`; without them wrangler stops with "you
   must be logged in" in CI. The workflow's `GITHUB_TOKEN` is
   `contents: read`, and its actions are pinned to full commit SHAs with
-  the release in a comment (`actions/checkout@<sha> # v4.4.0`), since a
+  the release in a comment (`actions/checkout@<sha> # v7.0.1`), since a
   tag can be moved to other code. To update one, take the SHA from
   `gh api repos/<owner>/<action>/git/ref/tags/<tag>` (an annotated tag
   answers with a tag object; follow it to its commit).
