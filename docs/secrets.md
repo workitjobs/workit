@@ -509,7 +509,7 @@ developer.apple.com, Account. Until then, notarizing fails with HTTP 403.
 
 ## Load the Linux package key (KAN-1098)
 
-**Not done yet, and it waits for Aidan's approval.** Installed Linux apps
+**Not done yet, and it waits for its own approval.** Installed Linux apps
 trust this key for good, so make it once per channel. Production's goes in
 `workit-prod/auto-apply-desktop`. Staging's goes in a new folder,
 `workit-prod/auto-apply-desktop-staging`, with the staging bucket's three
