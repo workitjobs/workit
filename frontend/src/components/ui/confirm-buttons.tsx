@@ -42,7 +42,6 @@ import { Button } from "./button";
 export function ConfirmButtons({
   act,
   keep = "Keep It",
-  size,
   busy = false,
   disabled = false,
   keepRef,
@@ -53,8 +52,6 @@ export function ConfirmButtons({
   /** The red button's words: "Delete Resume". */
   act: string;
   keep?: "Keep It" | "Keep Editing";
-  /** `sm` in a popover or on a line; a dialog, a bar or a step keeps the default. */
-  size?: "sm" | "default";
   busy?: boolean;
   disabled?: boolean;
   /** For a bar that takes the focus on Keep It as it opens. */
@@ -65,10 +62,10 @@ export function ConfirmButtons({
 }) {
   return (
     <div className={cn("flex shrink-0 justify-end gap-2", className)}>
-      <Button ref={keepRef} size={size} variant="secondary" onClick={onKeep} disabled={busy}>
+      <Button ref={keepRef} variant="secondary" onClick={onKeep} disabled={busy}>
         {keep}
       </Button>
-      <Button size={size} variant="destructive" onClick={onAct} disabled={busy || disabled}>
+      <Button variant="destructive" onClick={onAct} disabled={busy || disabled}>
         {busy ? "Deleting…" : act}
       </Button>
     </div>

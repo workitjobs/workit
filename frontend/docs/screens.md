@@ -140,7 +140,8 @@ KAN-172 link's "data_ai/ml" is dropped, not sent.
 
 All Filters opens one panel (jobs/all-filters.tsx) on the frame every page's
 panel shares (components/all-filters-dialog.tsx, KAN-823: `AllFiltersDialog`,
-`AllFiltersBody`, `FilterSection`), and while the places and roles load it
+`AllFiltersBody`, `FilterSection`; the shared dialog's own header, body and
+foot since KAN-1138, its sections set apart by space), and while the places and roles load it
 shows `AllFiltersSkeleton`, its sections as bars, where it said "Loading the
 filters…". It holds every facet's options in
 view as chips, or a search picker for the long lists, and no facet popups inside
@@ -2088,8 +2089,10 @@ page with one action.
   dialog (`auto-apply/add-jobs-dialog.tsx`). **The one place a seeker
   queues several jobs at once**: the Jobs page and Home keep one
   click per job, and the Applications Tracker is the record. A row's
-  checkbox, or a click on the row but its title, picks it; Select All picks
-  every job auto apply can fill. One it can't fill (its hiring system is
+  checkbox, or a click on the row but its title, picks it; Select All, shown
+  from two such jobs up (KAN-1138: over one job it was a second box for the
+  same pick), picks every job auto apply can fill, and beside it, when some
+  can't be, "Auto Apply can fill 3 of your 5 saved jobs". One it can't fill (its hiring system is
   not in `backend/app/auto_apply/hosts.py`) can't be picked and is dimmed,
   and says why on a line of its own
   in `ink-meta`, outside the dimmed block (KAN-568: dimmed with it, the
@@ -5248,7 +5251,7 @@ held several pages, so a mark stood still while the student moved on.
 
 **The footer holds the bar and the buttons (KAN-572).** The one forward
 button on the right (Continue; Read Resume, Save Resume on the resume page;
-Find Jobs on Contact), and a skip beside it in muted ink (`section`): on
+Find Jobs on Contact), and a skip beside it in muted ink (`ghost`): on
 a question (Not Sure Yet) or the resume (Decide Later) it clears that
 page's picks and moves on; Skip Setup and
 Skip Practice leave the extension track for /jobs. Where the forward button

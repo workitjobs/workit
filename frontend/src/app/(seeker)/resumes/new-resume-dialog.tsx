@@ -3,11 +3,15 @@
 import { FileTextIcon } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 
+import { TABLE_HEAD_ROW, tableRow, UNDER_HEADINGS } from "@/components/dialog-rows";
 import { ArrowLeftIcon, UploadIcon } from "@/components/icons";
+import { ScrollEdges } from "@/components/scroll-edges";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
@@ -28,12 +32,10 @@ import {
   TableRow,
 } from "@/components/shadcn/table";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
 import { Missing } from "@/components/ui/missing";
 import { STICKY_HEAD, STICKY_TH } from "@/components/fill-page";
 import { OptionRow } from "@/components/ui/option-row";
-import { OrDivider } from "@/components/ui/or-divider";
 import { Radio } from "@/components/ui/radio-row";
 import { SearchField } from "@/components/ui/search-field";
 import { NoMatches } from "@/components/ui/no-matches";
@@ -106,7 +108,7 @@ export function NewResumeDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(52rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
+      <DialogContent className="max-h-[min(52rem,calc(100dvh-2rem))] overflow-hidden sm:max-w-4xl">
         {open && (
           <Body
             built={built}
@@ -220,9 +222,10 @@ function Body({
     <>
       {viewing ? (
         // The resume, with the way back to the list in the title's place.
-        <DialogHeader className="border-border-subtle flex-row items-center gap-2 border-b px-6 pt-5 pr-12 pb-4">
+        <DialogHeader className="flex-row items-center">
           <IconButton
             place="row"
+            className="-my-1 -ml-2"
             label="Back to your resumes"
             tooltip={false}
             onClick={() => setViewing(null)}
@@ -233,7 +236,7 @@ function Body({
           <DialogDescription className="sr-only">A preview of this resume.</DialogDescription>
         </DialogHeader>
       ) : (
-        <DialogHeader className="border-border-subtle border-b px-6 pt-5 pr-12 pb-4">
+        <DialogHeader>
           <DialogTitle>New Resume</DialogTitle>
           <DialogDescription>
             Start from your experiences, upload a resume, or start with one you already have.
@@ -242,7 +245,7 @@ function Body({
       )}
 
       {viewing && (
-        <div className="flex min-h-[min(40rem,60dvh)] flex-1 flex-col px-6 py-5">
+        <div className="flex min-h-[min(40rem,60dvh)] flex-auto flex-col">
           <ResumePreviewPane source={sourceOfKey(viewing.key)} label={viewing.name} />
         </div>
       )}
@@ -252,14 +255,10 @@ function Body({
           a window too short for the table's 14rem, this scrolls instead. */}
       {/* Kept while a resume shows, hidden, so Back finds the search and
           the pick as they were. */}
-      <div
-        className={cn(
-          "flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-none px-6 py-5",
-          viewing && "hidden",
-        )}
-      >
-        <Card padding="none" className="divide-border-subtle shrink-0 divide-y overflow-hidden">
+      <DialogBody frameClassName={cn(viewing && "hidden")} className="gap-5 *:shrink">
+        <div className="-mx-3 shrink-0!">
           <OptionRow
+            className="rounded-control px-3"
             icon={<FileTextIcon aria-hidden className="text-ink size-5" />}
             title="Start From Your Experiences"
             line="Every experience in your bank, ready to edit."
@@ -269,6 +268,7 @@ function Body({
             }}
           />
           <OptionRow
+            className="rounded-control px-3"
             icon={<UploadIcon className="text-ink size-5" />}
             title="Upload a Resume"
             line={uploadDisabled ?? "A PDF or Word file. Its experiences join your bank."}
@@ -278,13 +278,11 @@ function Body({
               onClose();
             }}
           />
-        </Card>
-
-        <OrDivider className="shrink-0" />
+        </div>
 
         <section
           aria-labelledby="start-with"
-          className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
+          className="flex min-h-0 min-w-0 flex-auto flex-col gap-3"
         >
           <div>
             <h3 id="start-with" className="text-body text-ink font-semibold">
@@ -317,11 +315,11 @@ function Body({
             </>
           )}
         </section>
-      </div>
+      </DialogBody>
 
-      <div className="border-border-subtle flex flex-wrap items-center justify-end gap-3 border-t px-6 py-3">
+      <DialogFooter>
         {error && (
-          <p role="alert" className="text-note text-danger mr-auto">
+          <p role="alert" className="text-note text-danger sm:mr-auto">
             {error}
           </p>
         )}
@@ -337,10 +335,14 @@ function Body({
         <Button onClick={() => void start()} disabled={!row || busy}>
           {busy ? "Starting…" : "Start From This Resume"}
         </Button>
-      </div>
+      </DialogFooter>
     </>
   );
 }
+
+/** A pinned heading without the page table's rule: `ScrollEdges` draws the
+ *  line, and only while rows have scrolled under it. */
+const HEADING = cn(STICKY_TH, "shadow-none");
 
 /**
  * The resumes to start from as a small Documents table
@@ -349,7 +351,10 @@ function Body({
  * and View, always shown. No Type: the user found it took room a choice
  * did not need. A click anywhere on a row picks it; the radios are one
  * group, so the arrow keys move the pick. Below `@2xl` of the table Target
- * Job folds under the name, as the Documents table's does.
+ * Job folds under the name, as the Documents table's does, and below `@md`
+ * so does Date Modified, for a resume with no job: on a phone the fixed
+ * columns left the name about 40px, and the primary's did not show at all
+ * (KAN-1138).
  */
 function StartTable({
   rows,
@@ -366,23 +371,25 @@ function StartTable({
   return (
     // Fills what the dialog leaves it, at least 14rem, and scrolls inside
     // itself under its pinned headings (components/fill-page.ts).
-    <div className="border-border-subtle rounded-card @container flex min-h-56 flex-1 flex-col overflow-hidden border">
+    <ScrollEdges className={cn("@container -mx-3 min-h-56 flex-auto", UNDER_HEADINGS)}>
       <Table
         aria-label="Your resumes"
         className="table-fixed"
-        containerClassName="min-h-0 flex-1 overflow-y-auto"
+        containerClassName="min-h-0 flex-auto overflow-y-auto overscroll-none"
       >
         <TableHeader className={STICKY_HEAD}>
-          <TableRow className="hover:bg-transparent">
-            <TableHead className={cn(STICKY_TH, "w-11 pr-0 pl-4")}>
+          <TableRow className={TABLE_HEAD_ROW}>
+            <TableHead className={cn(HEADING, "w-10 pr-0")}>
               <span className="sr-only">Pick</span>
             </TableHead>
-            <TableHead className={cn(RESUME_TH, STICKY_TH)}>Name</TableHead>
-            <TableHead className={cn(RESUME_TH, STICKY_TH, "hidden w-64 @2xl:table-cell")}>
+            <TableHead className={cn(RESUME_TH, HEADING)}>Name</TableHead>
+            <TableHead className={cn(RESUME_TH, HEADING, "hidden w-64 @2xl:table-cell")}>
               Target Job
             </TableHead>
-            <TableHead className={cn(RESUME_TH, STICKY_TH, "w-32")}>Date Modified</TableHead>
-            <TableHead className={cn(STICKY_TH, "w-24")}>
+            <TableHead className={cn(RESUME_TH, HEADING, "hidden w-32 @md:table-cell")}>
+              Date Modified
+            </TableHead>
+            <TableHead className={cn(HEADING, "w-24")}>
               <span className="sr-only">View</span>
             </TableHead>
           </TableRow>
@@ -394,12 +401,9 @@ function StartTable({
               <TableRow
                 key={row.key}
                 onClick={() => onPick(row.key)}
-                className={cn(
-                  "h-14 cursor-pointer",
-                  on ? "bg-brand-tint hover:bg-brand-tint" : "hover:bg-hover",
-                )}
+                className={cn("h-14 cursor-pointer", tableRow(on))}
               >
-                <TableCell className="pr-0 pl-4">
+                <TableCell className="pr-0">
                   <Radio
                     name="start-with"
                     value={row.key}
@@ -415,10 +419,16 @@ function StartTable({
                     </span>
                     {row.primary && <PrimaryBadge />}
                   </div>
-                  {row.role && (
+                  {row.role ? (
                     <p className="text-ink-meta truncate @2xl:hidden">
                       {row.company ? `${row.role} at ${row.company.name}` : row.role}
                     </p>
+                  ) : (
+                    row.modified && (
+                      <p className="text-ink-meta truncate @md:hidden">
+                        <LocalDate at={row.modified} />
+                      </p>
+                    )
                   )}
                 </TableCell>
                 <TableCell className={cn(RESUME_TD, "hidden @2xl:table-cell")}>
@@ -428,11 +438,11 @@ function StartTable({
                     <Missing word="No target job" />
                   )}
                 </TableCell>
-                <TableCell className={RESUME_TD}>
+                <TableCell className={cn(RESUME_TD, "hidden @md:table-cell")}>
                   {row.modified && <LocalDate at={row.modified} />}
                 </TableCell>
                 {/* Its own click: View opens the resume, not a pick. */}
-                <TableCell className="pr-2 pl-0 text-center" onClick={(e) => e.stopPropagation()}>
+                <TableCell className="pl-0 text-center" onClick={(e) => e.stopPropagation()}>
                   <ViewButton name={row.name} onClick={() => onView(row)} />
                 </TableCell>
               </TableRow>
@@ -440,6 +450,6 @@ function StartTable({
           })}
         </TableBody>
       </Table>
-    </div>
+    </ScrollEdges>
   );
 }

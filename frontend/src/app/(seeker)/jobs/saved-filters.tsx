@@ -433,7 +433,7 @@ function NameDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4">
+        <form onSubmit={submit} className="flex min-h-0 flex-auto flex-col gap-5">
           <DialogBody>
             <TextField
               id="saved-filter-name"

@@ -133,7 +133,7 @@ function PreviewPages({
     return (
       <p role="alert" className="text-body text-danger">
         The preview could not be shown.{" "}
-        <Button variant="link" onClick={retry}>
+        <Button variant="ghost" onClick={retry}>
           Try Again
         </Button>
       </p>
@@ -178,7 +178,7 @@ export function ResumePreviewDialog({
       {/* Tall, so a page reads at once; its pages scroll under the title. */}
       <DialogContent className="flex h-[92vh] w-[92vw] max-w-none flex-col sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle className="pr-8 break-words">{label}</DialogTitle>
+          <DialogTitle className="break-words">{label}</DialogTitle>
           <DialogDescription className="sr-only">A preview of this resume.</DialogDescription>
         </DialogHeader>
         <ResumePreviewPane source={source} label={label} enabled={open} version={version} />
@@ -389,7 +389,6 @@ export function ViewButton({ name, onClick }: { name: string; onClick: () => voi
       onClick={onClick}
       title={`View ${name}`}
       aria-label={`View resume ${name}`}
-      className="text-ink hover:text-brand"
     >
       <EyeIcon aria-hidden />
       View

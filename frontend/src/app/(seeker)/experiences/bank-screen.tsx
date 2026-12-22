@@ -871,12 +871,8 @@ export function BankScreen({
 
       {open?.kind === "section" && openCard && (
         <SectionDialog
-          title={
-            <>
-              <SectionMark id={openCard.custom ? "custom" : (open.card as Section)} />
-              {openCard.name}
-            </>
-          }
+          mark={<SectionMark id={openCard.custom ? "custom" : (open.card as Section)} />}
+          title={openCard.name}
           name={openCard.name}
           noun={openCard.noun}
           // The whole section under the pick: the list is no search result
@@ -1049,11 +1045,7 @@ function EntriesCard({
       {!whole && (
         // Full width under the rows, as the rows' dividers are
         <div className="border-border-subtle -mx-4.5 -mb-4.5 flex justify-center border-t py-2">
-          <Button
-            id={`bank-${card}-all`}
-            variant="section"
-            onClick={() => list(`bank-${card}-all`)}
-          >
+          <Button id={`bank-${card}-all`} variant="ghost" onClick={() => list(`bank-${card}-all`)}>
             Show All {rows.length} {noun[1]}
             <ArrowRightIcon className="size-3.5" />
           </Button>

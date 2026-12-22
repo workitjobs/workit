@@ -63,12 +63,7 @@ export function ViewResumeButton({
         onClick={viewer.show}
         title={`View ${resume.name}`}
         aria-label={`View resume ${resume.name}`}
-        className={cn(
-          "max-w-full min-w-0",
-          // Ink, brand under the pointer, as a link in a row is.
-          quiet && "text-ink hover:text-brand",
-          className,
-        )}
+        className={cn("max-w-full min-w-0", className)}
       >
         <EyeIcon aria-hidden />
         View
@@ -172,7 +167,7 @@ function useResumeViewer(resume: Viewed) {
         onClick={(event) => event.stopPropagation()}
       >
         <DialogHeader>
-          <DialogTitle className="truncate pr-8">{resume.name}</DialogTitle>
+          <DialogTitle className="truncate">{resume.name}</DialogTitle>
           {/* The title says which resume; a visible line saying it was sent
                 repeated the page around it. Kept for screen readers, which
                 announce a dialog by its description. */}
@@ -239,7 +234,7 @@ function ResumeFile({
             sent.
           </p>
           {file.original_text && (
-            <Button variant="ghost" size="inline" onClick={onToggleText}>
+            <Button variant="ghost" onClick={onToggleText}>
               {showText ? "Show the Resume" : "Show Original Text"}
             </Button>
           )}

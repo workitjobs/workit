@@ -40,7 +40,7 @@ export function StepsDialog<S extends string>({
     <Dialog open={open}>
       <DialogContent showCloseButton={false} className="gap-0 overflow-hidden p-0 sm:max-w-sm">
         {art}
-        <div className="px-6 pt-5 pb-6">
+        <div className="px-(--dialog-pad) pt-5 pb-(--dialog-pad)">
           <DialogTitle className="text-ink truncate text-center">{title}</DialogTitle>
           <DialogDescription className="sr-only" role="status">
             {steps[at]}
