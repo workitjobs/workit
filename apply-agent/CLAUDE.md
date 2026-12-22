@@ -1012,7 +1012,7 @@ notices strict (above).
   build asks again; a Developer ID signature (step 2) keeps it across
   updates.
 
-**Linux packages** (`packaging/`, KAN-1098, KAN-1099) wrap the Linux tarball and
+**Linux packages** (`packaging/`, KAN-1098 to KAN-1101) wrap the Linux tarball and
 change nothing in it. How they are tested and published:
 `../.github/CLAUDE.md`, "Linux packages".
 
@@ -1028,6 +1028,11 @@ change nothing in it. How they are tested and published:
   outlives the app.
 - Build no package on your own computer: `test_packages.sh` refuses to run
   outside CI, since it installs and removes as root.
+- **AUR** (`packaging/aur/`, KAN-1100): change `.SRCINFO` with `PKGBUILD`
+  (`makepkg --printsrcinfo`), since the AUR shows the one and builds the
+  other; `tests/test_linux_aur.py` compares them. Only
+  `packaging/pin_release.py` writes the version and checksum. **Nothing
+  pushes to the AUR yet:** that step waits for its own approval.
 
 ## The privacy gate
 

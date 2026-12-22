@@ -1,0 +1,50 @@
+# Maintainer: WorkIt <team@workitjobs.ai>
+# WorkIt Auto Apply on Arch Linux (KAN-1100, docs/linux_desktop.md): wraps WorkIt's own Linux tarball.
+# packaging/pin_release.py writes pkgver and the checksum of a release here and in .SRCINFO. Until the first
+# release they are 0 and zeros, and makepkg stops at the download.
+
+pkgname=workit-auto-apply-bin
+pkgver=0
+pkgrel=1
+pkgdesc="Fills job applications in your own Chrome, and submits only what you approve"
+arch=('x86_64')
+url="https://workitjobs.ai"
+license=('LicenseRef-WorkIt-EULA')
+depends=(
+  'gcc-libs'
+  'glibc'
+  'gobject-introspection-runtime'
+  'google-chrome' # AUR; the app finds only Google Chrome, never Chromium
+  'gtk3'          # brings desktop-file-utils, whose pacman hook registers the sign-in link
+  'hicolor-icon-theme'
+  'libnotify' # notify-send, which tells you when a form needs you
+  'webkit2gtk-4.1'
+  'xdg-utils'
+)
+optdepends=(
+  'gnome-keyring: keeps your sign-in, on a desktop with no Secret Service of its own (Hyprland, Sway)'
+  'keepassxc: keeps your sign-in, in place of gnome-keyring'
+  'wl-clipboard: lets the Chrome setup copy a folder path, on Wayland'
+  'xclip: lets the Chrome setup copy a folder path, on X11'
+  'mako: shows notices, on a desktop with no notification daemon of its own (Hyprland, Sway)'
+)
+provides=('workit-auto-apply')
+conflicts=('workit-auto-apply')
+options=('!strip' '!debug') # a compiled Python program and Node: ship the bytes WorkIt built
+source=("https://downloads.workitjobs.ai/linux/workit-auto-apply-$pkgver-linux-x86_64.tar.gz")
+sha256sums=('0000000000000000000000000000000000000000000000000000000000000000')
+
+package() {
+  local app="$pkgdir/opt/workit-auto-apply"
+
+  install -d "$pkgdir/opt" "$pkgdir/usr/bin"
+  cp -a --no-preserve=ownership "$srcdir/workit-auto-apply" "$app"
+  chmod -R u=rwX,go=rX "$app"
+  ln -s /opt/workit-auto-apply/workit-auto-apply "$pkgdir/usr/bin/workit-auto-apply"
+
+  install -Dm644 -t "$pkgdir/usr/share/applications" "$app/share/applications/workit-auto-apply.desktop"
+  install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/512x512/apps" \
+    "$app/share/icons/hicolor/512x512/apps/workit-auto-apply.png"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \
+    "$app/legal/EULA.txt" "$app/dist/THIRD-PARTY-NOTICES.txt"
+}
