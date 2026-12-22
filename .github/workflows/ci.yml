@@ -303,6 +303,7 @@ jobs:
             tests/test_fill_while_writing.py \
             tests/test_keepalive.py \
             tests/test_left_behind.py \
+            tests/test_linux_aur.py \
             tests/test_locks.py \
             tests/test_preflight.py \
             tests/test_queued_names.py \

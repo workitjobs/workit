@@ -395,6 +395,31 @@ Each one: what breaks, the fix, the test, the ticket.
   update from Software Updater. On Fedora KDE, install with the two
   commands above and take the update from Discover.
 
+### L14. The AUR package (KAN-1100)
+
+- **Built:** `apply-agent/packaging/aur/`, the package
+  `workit-auto-apply-bin`. It downloads the tarball from
+  `https://downloads.workitjobs.ai/linux/`, checks its SHA-256 and puts it
+  in `/opt/workit-auto-apply`. `google-chrome` is a dependency, itself
+  from the AUR: the app finds no Chromium. The app starts `notify-send` and
+  `xdg-open` by name, so `libnotify` and `xdg-utils` are dependencies too;
+  a Secret Service and a notification daemon are optional, since GNOME and
+  KDE Plasma bring their own, and so is a clipboard tool, which only saves
+  typing a path. No `.install` file: pacman's
+  own hooks register the `.desktop` file and the icon. An AUR helper (yay,
+  paru) updates it; pacman alone doesn't.
+- **A release:** `python3 packaging/pin_release.py <tarball>` writes the
+  version and checksum into `PKGBUILD` and `.SRCINFO`. A published file
+  never changes, so each build needs a new version, unlike the Mac's,
+  whose build number grows under one version: the script refuses a second
+  checksum for a version. A version holds no `-` (pacman's rule).
+- **Not built, on purpose:** the CI step that pushes to the AUR. It waits
+  for its own explicit approval, and needs WorkIt's AUR account and its SSH
+  key. Until the first release is pinned, the version is 0 and `makepkg`
+  stops at the download.
+- **Not yet checked in a guest:** an install and an update with an AUR
+  helper on Arch.
+
 ## 3. Open questions
 
 - Does WebKitGTK draw on Wayland with every GPU, or does a blank window
