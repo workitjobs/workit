@@ -3132,8 +3132,7 @@ Leadership & Activities and a custom section of entries. One grey line runs
 down the card through a dot per entry, newest first (the API's order), in
 the column under the heading's glyph, so every title starts where the
 heading's words do. An entry reads as a career timeline does: the
-organization and place beside a small grey tile (the section's glyph, the
-place a company's logo would take; from sm up), the title at 16px with its
+organization and place, in words alone, the title at 16px with its
 badges and the dates at that line's right end, as a printed resume sets
 them (under the title with a calendar mark below `@xl/main`; under the
 title on a wide card, every row stopped two-thirds across and left the
@@ -3153,7 +3152,13 @@ only the dot's colour told it apart. The badge and the dot are both
 `positive`, the user's picks over the brand's purple, so the row's state
 is one colour. A pale halo round the dot that rippled out as the page
 opened was tried the same day and taken out (the user's call): the badge
-does the job, and the dot stays plain. **Awards and Certifications are tiles**
+does the job, and the dot stays plain. **No icon or logo on an entry**
+(the user's catch, 2026-12-21): a small grey tile of the section's glyph
+stood beside the organization, in the place of a company's logo. WorkIt
+holds no logos for a bank's employers and schools, so every row of a
+section repeated the mark its heading already shows. A tile of the
+company's initials is no answer: it can read as a logo that failed to
+load. **Awards and Certifications are tiles**
 (`EntryTile`): grey boxes two across from `@2xl/main`, each the title,
 who gave it and when, and its first bullet, four to a card before Show All
 (three left one tile alone on its row). The line and the dots are the
