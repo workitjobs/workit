@@ -1,9 +1,9 @@
 # WorkIt Auto Apply on Linux
 
-**Status:** being built, one ticket at a time: an entry below says so once it
-is built. It takes the Linux port (KAN-860) one problem at a time, in the
-shape of `windows_desktop.md`, shorter. Paths without a folder are under
-`apply-agent/src/apply/`.
+**Status:** built, not published. Section 4 says what passed on each distro,
+and what nobody has checked yet. This file takes the Linux port (KAN-860) one
+problem at a time, in the shape of `windows_desktop.md`, shorter. Paths
+without a folder are under `apply-agent/src/apply/`.
 
 ## 1. Decisions
 
@@ -29,16 +29,21 @@ shape of `windows_desktop.md`, shorter. Paths without a folder are under
 
 ### The test matrix
 
-Eight configurations. CI builds in containers with no desktop; these
-run on desktop VMs or real computers.
+Five release rows. CI builds in containers with no desktop; these run on
+desktop VMs or real computers.
 
-| Distro | GNOME, Wayland | GNOME, X11 | KDE Plasma | Hyprland | Sway |
-|---|---|---|---|---|---|
-| Ubuntu 22.04 | Yes | Yes | | | |
-| Ubuntu 24.04 | Yes | Yes | | | |
-| Fedora | Yes | | Yes | | |
-| Arch Linux | | | | Yes | |
-| NixOS | | | | | Yes |
+| Distro | Desktop | Package |
+|---|---|---|
+| Ubuntu 24.04 | GNOME, Wayland | `.deb` |
+| Ubuntu 24.04 | GNOME, Xorg | `.deb` |
+| Fedora 45 | KDE Plasma, Wayland | `.rpm` |
+| Arch Linux | Hyprland, Wayland | AUR |
+| NixOS | Sway, Wayland | Nix flake |
+
+**Aidan has not yet confirmed these five.** The ticket has eight rows: also
+Ubuntu 22.04 on GNOME Wayland and X11, and Fedora on GNOME. Here Ubuntu 22.04
+is only the build's base (the oldest glibc) and a smoke test, and nobody
+tests Fedora's GNOME.
 
 Each configuration checks: install, launch, Chrome found, the native
 messaging host, a run to a held form, an update, an uninstall.
@@ -88,14 +93,19 @@ Each one: what breaks, the fix, the test, the ticket.
     the open window forward and ends (`app_window.only_one`).
   - The window was taller than a 1280 by 800 screen's free area on KDE
     Plasma (`linux_window.height`).
-- **Not yet checked in a guest:** those three as built, a real GPU's
-  drawing, GNOME's and KDE Plasma's title bars and icons.
-  `WEBKIT_DISABLE_DMABUF_RENDERER` stays unset till a guest shows a blank
+- **Those three pass as packaged** (section 4). The desktop decides what a
+  second start shows. From the desktop's own menu, GNOME and KDE Plasma bring
+  the open window to the front. Hyprland and Sway mark it urgent. From a
+  terminal, GNOME shows a notice and Sway shows nothing.
+- **Not yet checked:** a real GPU's drawing. On the guests' virtual 3D card
+  some company logos drew as noise, and well with software drawing.
+  `WEBKIT_DISABLE_DMABUF_RENDERER` stays unset till a computer shows a blank
   window (section 3).
 
 ### L2. Sign-in and the Secret Service (KAN-1093)
 
-**Built; not yet checked in a guest.**
+**Built, and checked in guests** (section 4): the contract test with GNOME's
+keyring and with KDE's wallet on all five rows, and the no-keyring page on Sway.
 
 - **Broke:** `keyring` reaches the Secret Service through SecretStorage.
   GNOME and KDE Plasma start one at login; Hyprland and Sway don't. And
@@ -135,7 +145,9 @@ Each one: what breaks, the fix, the test, the ticket.
 
 ### L3. The `workit-auto-apply://` link (KAN-1093)
 
-**Built (the `.desktop` file by KAN-1097); not yet checked in a guest.**
+**Built (the `.desktop` file by KAN-1097), and checked as packaged on
+Ubuntu, Fedora and Arch.** On NixOS the link failed as packaged; its fix is
+not yet checked as committed (L15).
 
 - **Broke:** `sign_in_link.ready()` returned True in any built app, but
   `listen` took only the Mac's Apple event. A Linux build would wait for
@@ -155,7 +167,7 @@ Each one: what breaks, the fix, the test, the ticket.
   configuration, from Ubuntu's Firefox snap too; on Hyprland and Sway,
   `xdg-open` finds the `.desktop` file.
 
-### L4. Chrome (KAN-1094): built, not yet checked in a guest
+### L4. Chrome (KAN-1094): built, checked in guests with saved forms
 
 - **What broke:** no CDP Worker started on NixOS. Playwright's channel
   "chrome" looks only at `/opt/google/chrome/chrome`. On Linux
@@ -171,10 +183,12 @@ Each one: what breaks, the fix, the test, the ticket.
 - **Measured (2026-12-22, nixpkgs' Google Chrome 159, a private Xvfb and a
   private headless Sway, not a guest):** a CDP Worker filled a saved
   Greenhouse form, headless and with a window, on X11 and on Wayland.
-- **Still open:** the same on each row, with Google's packages and the
-  AUR's.
+- **Checked in guests (2026-12-22, from a checkout):** plain Workers on all
+  five rows, with Google's `.deb` and `.rpm`, the AUR's package and nixpkgs'.
+  Chrome ran on Wayland on the four Wayland rows and on X11 on Xorg.
+- **Still open:** a real posting.
 
-### L5. A plain Worker with no window (KAN-1094): built, the last fix not yet checked in a guest
+### L5. A plain Worker with no window (KAN-1094): built, checked in guests with saved forms
 
 - **What broke:** a Worker started with `--no-startup-window` quits at once
   on Linux, as on Windows (`windows_desktop.md`, P6).
@@ -188,13 +202,16 @@ Each one: what breaks, the fix, the test, the ticket.
   `APPLY_HOME` never shows this, so test with one.
 - **The stop is clean, unlike on Windows:** SIGTERM ends a kept-alive Chrome
   in 0.1 s with exit code 0, and a site's session cookie is there at the
-  next start. As on Windows, a Worker whose windows the student closed should
-  stay up until Apply stops it (not tried).
+  next start. As on Windows, a Worker whose windows the student closed
+  stays up until Apply stops it (seen on Ubuntu 24.04).
 - **Measured (as in L4):** a Worker from the seed said hello through its
   native host and filled a saved Lever form, on X11 and on Wayland.
-- **Still open:** the same on each row, and a held form.
+- **Checked in guests (2026-12-22):** the extension's setup ends in the
+  packaged app, in its folder with spaces. From a checkout, a Worker filled a
+  saved form with nothing read back wrong, on all five rows.
+- **Still open:** a held form.
 
-### L6. The host file on NixOS (KAN-1094): built, not yet checked in a guest
+### L6. The host file on NixOS (KAN-1094): built, checked in part
 
 - **What could break:** the host's wrapper names the program's path. A NixOS
   update moves the program to a new store path, and garbage collection
@@ -210,10 +227,12 @@ Each one: what breaks, the fix, the test, the ticket.
 - **The Worker extension's copy** (KAN-1101): the store's files are
   read-only, and the copy in the profiles folder kept that, so nothing could
   delete it. `extension.install` now makes the copy the owner's to write.
-- **Still open:** a Worker fills after `nix flake update` and a garbage
-  collection in the guest.
+- **Checked in the guest (2026-12-22):** after `nix flake update` and a
+  garbage collection the app starts, signed in, with no new setup. The seed
+  holds no host file and no old copy of the extension.
+- **Still open:** a Worker fills after them.
 
-### L7. The seed guide's words (KAN-1094): built, not yet checked in a guest
+### L7. The seed guide's words (KAN-1094): built, checked in guests
 
 - **Built:** Linux words in `plain/seed_setup.WORDS`: "your file manager",
   and in the folder picker Home, Ctrl+L, Ctrl+V, Enter.
@@ -236,7 +255,9 @@ Each one: what breaks, the fix, the test, the ticket.
 - **Checked on Sway and Hyprland too** (2026-12-22): the seed ended by the
   copied path and Load unpacked. In both, "the folder window" was Chrome or
   a terminal, which L10 now stops.
-- **Still open:** KDE's picker.
+- **Checked on Fedora, KDE Plasma** (2026-12-22): KDE's picker takes the same
+  keys. Enter only goes into the folder there, so the click on Open is needed,
+  as the guide says.
 
 ### L8. Keep awake (KAN-1096)
 
@@ -271,7 +292,7 @@ Each one: what breaks, the fix, the test, the ticket.
 
 ### L9. Focus and notices (KAN-1096)
 
-- **Built, not yet checked in a guest.** `app_window.notify` shows a
+- **Built.** `app_window.notify` shows a
   desktop notice for each form that newly waits, while the window is
   behind (`linux_desktop.notice`). It runs `notify-send`, so the packages
   need libnotify's program (`libnotify-bin` on Ubuntu, `libnotify`
@@ -293,6 +314,10 @@ Each one: what breaks, the fix, the test, the ticket.
   badge on Linux.
 - **Test:** a held form shows a notice in each configuration, and a Worker
   that a tiling window manager resized still takes a click from its tile.
+- **Checked in guests (2026-12-22, from a checkout):** a notice shows on all
+  five rows. On Sway a click in the tile of a Worker 427 px wide landed on its
+  field. A new Worker's window takes the focus as it starts, on GNOME, Sway
+  and Hyprland. **Still open:** the notice of a real held form.
 
 ### L10. Small checks (KAN-1096)
 
@@ -325,7 +350,9 @@ Each one: what breaks, the fix, the test, the ticket.
   web data (pywebview's private mode). Two things stay: the package's own
   files, which the package manager removes, and an empty
   `/tmp/apply-<uid>` when the folder's path is too long for a socket.
-  **Not yet checked in a guest.**
+  Remove All My Data passed on Ubuntu 24.04, Fedora and Arch as packaged
+  (section 4). Two things are not yet checked: the same with a held form, and
+  with a second app open.
 - **Tiles:** `plain/window_capture.mode` is "extension" off the Mac, as on
   Windows: nothing to do.
 
@@ -347,8 +374,8 @@ Each one: what breaks, the fix, the test, the ticket.
 - **From the tarball alone**, `add-to-menu.sh` puts the `.desktop` file and
   the icon in the student's own `~/.local/share`. Without it no app claims
   the sign-in link (L3).
-- **Unchecked:** the tarball on a real desktop of each distro, with a
-  sign-in and a held form. The containers have no desktop and no keyring.
+- **Checked:** section 4, inside each distro's package. **Unchecked:** a held
+  form, and the tarball alone with `add-to-menu.sh`.
 - **Not built:** publishing. It needs its own approval.
 
 ### L12. Later
@@ -366,23 +393,41 @@ Each one: what breaks, the fix, the test, the ticket.
   `libgirepository-1.0.so.1`, which its packages must depend on. On Ubuntu
   24.04 uv takes the system's Python 3.12, so the list has `python3-dev`:
   without it `uv sync` stopped at pycairo on a clean guest (2026-12-22).
-  Not yet checked in a guest: Fedora and Arch, and the new doctor checks
-  on NixOS.
+  Checked in guests too (2026-12-22): Fedora's list on a clean system, the
+  dev shell on NixOS, and doctor's new checks on all of them. Arch passed on a
+  system that already had the packages, so its list is not proven complete.
+- **Words (KAN-860), built:** the window says "this computer" and "your
+  keyring" on Linux (`window/src/os.ts`, `os_words.py`), and the website's
+  sign-in pages say WorkIt for Linux (`frontend/src/lib/app-name.ts`). The
+  Mac's words did not change. The legal texts still name only the Mac: their
+  words wait for the team.
+- **Download for Linux (KAN-860), built and hidden:** the button and the
+  steps per distro on `/download` show once `LINUX_LIVE` is true
+  (`frontend/src/app/(landing)/download/live.ts`). Turn it on only when the
+  packages are published.
+- **CI (KAN-860), built:** `apply-nightly.yml` runs Apply's Workers on Ubuntu
+  each night, and `nix-flake.yml` checks the flake when its inputs change
+  (`.github/CLAUDE.md`).
 
 ### L13. The Ubuntu and Fedora packages (KAN-1098, KAN-1099)
 
-- **Built, not yet checked in a guest:** `apply-agent/packaging/` wraps
+- **Built, and checked in guests** (section 4): `apply-agent/packaging/` wraps
   KAN-1097's tarball in a `.deb` and an `.rpm`, installed at
   `/opt/workit-auto-apply`. One file, `nfpm.yaml`, says what each package
   holds and needs. Each adds WorkIt's repository and key. apt uses the key
   for that source only; rpm has one keyring for every package.
   One build and one suite (`stable`) serve every supported Ubuntu.
-- **Fedora 45** (released 2026-11-03) refuses a package whose key rpm
-  doesn't hold, a downloaded one too. So a student first runs `sudo rpm
+- **Fedora 45** (released 2026-11-03) installs the first download even when
+  rpm doesn't hold its key: dnf only prints that it skipped the OpenPGP check
+  (seen in a guest, 2026-12-22). WorkIt's repository does need the key: dnf
+  asks to import it before the first update. So a student first runs `sudo rpm
   --import https://downloads.workitjobs.ai/linux/workit-archive-key.asc`,
   then `sudo dnf install
   https://downloads.workitjobs.ai/linux/workit-auto-apply.rpm`. The
-  download page must say both.
+  download page says both.
+- **Ubuntu:** the app store does not list the app, so a student removes it
+  with `sudo apt remove workit-auto-apply`. On 22.04 a double click on the
+  `.deb` opens Archive Manager: install it with `sudo apt install`.
 - **Checked by CI, once its first run passes:** install, two updates, a
   repository another key signed, removal and a second install, in Ubuntu
   22.04, Ubuntu 24.04 and Fedora 45 containers, around a stand-in app.
@@ -417,8 +462,9 @@ Each one: what breaks, the fix, the test, the ticket.
   for its own explicit approval, and needs WorkIt's AUR account and its SSH
   key. Until the first release is pinned, the version is 0 and `makepkg`
   stops at the download.
-- **Not yet checked in a guest:** an install and an update with an AUR
-  helper on Arch.
+- **Checked on Arch, Hyprland** (section 4): an install and an update with
+  paru, from a local copy of the recipe. **Not yet checked:** a helper that
+  finds the update in the AUR itself.
 
 ### L15. The Nix flake (KAN-1101)
 
@@ -476,17 +522,60 @@ Each one: what breaks, the fix, the test, the ticket.
 - **The command is a package's only at `/opt/workit-auto-apply` or in
   `/nix/store`.** Any other folder is the tarball's, which gets words
   with no command: apt can't update it.
-- **Test:** `tests/test_version_check.py`. Not yet checked in a guest: a
-  staged update from one version to the next with the window open.
+- **Test:** `tests/test_version_check.py`. Not yet checked in a guest: these
+  messages. The guests' tarballs came before this code, and the messages need
+  the API's two Linux version settings.
 
 ## 3. Open questions
 
 - Does WebKitGTK draw on Wayland with every GPU, or does a blank window
   need `WEBKIT_DISABLE_DMABUF_RENDERER=1`?
-- Does KDE's own folder picker take Home and Ctrl+L as GNOME's and GTK's
-  do (L7)?
 
 ## 4. Test results
+
+### The packaged app on each distro, 2026-12-22
+
+Clean desktop VMs with Google Chrome 159. The app is the CI build of
+`2cb4688bc`, versions 0.1.0 and 0.1.1, and each package comes from the commit
+in the table. Scripts gave all the input, through a virtual keyboard and
+tablet: no person did a check by hand. **No run was started and nothing was
+submitted.**
+
+| Row | Package | Result |
+|---|---|---|
+| Ubuntu 24.04.5, GNOME, Wayland | `.deb`, `414d50e60` | Pass |
+| Ubuntu 24.04.5, GNOME, Xorg | none | **The packaged app was not run.** From a checkout only: below |
+| Fedora 45, KDE Plasma 6.8, Wayland | `.rpm`, `2408b2042` | Pass |
+| Arch Linux, Hyprland 0.57.2 | AUR, `76cfa1254` | Pass |
+| NixOS 26.11, Sway 1.12 | flake, `80a33db82` | **Fail:** no sign-in. Pass once the wrapper was changed by hand (L15) |
+| Smoke test: Ubuntu 22.04.5, GNOME, X11 | `.deb`, `414d50e60` | Pass |
+
+- **A pass means:** the install, the sign-in by the link, the extension's
+  setup, five starts of five on the Jobs page, the bell and the account menu,
+  the mouse wheel, a second start, `secrets.bin` for its owner only, and an
+  update from 0.1.0 to 0.1.1 with the app open, still signed in after.
+- **Remove All My Data** passed on Ubuntu 24.04 (with the keyring locked),
+  Fedora and Arch. It was not run with these packages on Ubuntu 22.04 or
+  NixOS. NixOS did not repeat the five starts either.
+- **Removing the package** passed on Ubuntu 24.04 with these packages, and on
+  Ubuntu 22.04 and Fedora with earlier ones.
+- **On Fedora** Discover installs an update at the next restart; `dnf`
+  installs it at once.
+- **Ubuntu 24.04 on Xorg, from a checkout:** at `0cc68f224` the window, the
+  keyring's contract test, a notice, the folder and clipboard checks, the
+  extension's setup and a saved form; at `63c7ec584` keep-awake.
+
+**Not checked by anyone yet:**
+
+- A held form, or any run on a real posting, on any row. It needs a posting
+  that Aidan approves.
+- The messages and the restart check of a staged update (L16).
+- Real hardware: a GPU, a touchpad, screen-off and suspend.
+- The packaged app on Ubuntu 24.04's Xorg.
+- NixOS's sign-in with the fix as committed (`bb3a3e2b4`), and Remove All My
+  Data with a second app open.
+- A published repository, and WorkIt's own signing key: the guests used local
+  repositories and throwaway keys.
 
 ### NixOS + Sway: developer setup (KAN-1091), 2026-12-22
 
