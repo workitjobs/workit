@@ -1,0 +1,65 @@
+# WorkIt Auto Apply's Linux packages (KAN-1098): what each one holds, needs and recommends. build_packages.py runs nfpm
+# on it (https://nfpm.goreleaser.com) in a staging folder, so every `src` and script here is a path in that folder.
+name: workit-auto-apply
+arch: amd64
+version: ${VERSION}
+version_schema: none
+release: ${RELEASE}
+section: utils # reprepro refuses a package with no real section or priority
+priority: optional
+maintainer: WorkIt <team@workitjobs.ai>
+vendor: WorkIt
+homepage: https://workitjobs.ai
+license: LicenseRef-WorkIt-EULA
+description: |-
+  WorkIt Auto Apply
+  Fills job applications in your own Google Chrome and waits for you to send them.
+
+disable_globbing: true
+contents:
+  - src: app
+    dst: /opt/workit-auto-apply
+    type: tree
+  - src: /opt/workit-auto-apply/workit-auto-apply
+    dst: /usr/bin/workit-auto-apply
+    type: symlink
+  - src: app/share/applications/workit-auto-apply.desktop
+    dst: /usr/share/applications/workit-auto-apply.desktop
+  - src: app/share/icons/hicolor/512x512/apps/workit-auto-apply.png
+    dst: /usr/share/icons/hicolor/512x512/apps/workit-auto-apply.png
+  # apt's source: deb/postinst copies it to /etc, and its Signed-By names the key, which stays out of apt's own keyring.
+  - src: workit-archive-key.asc
+    dst: /usr/share/keyrings/workit-archive-keyring.asc
+    file_info:
+      mode: 0644
+    packager: deb
+  - src: workit-auto-apply.sources
+    dst: /usr/share/workit-auto-apply/workit-auto-apply.sources
+    file_info:
+      mode: 0644
+    packager: deb
+
+# desktop-file-utils is a dependency for its trigger: it refreshes the desktop's list of apps and link schemes after an
+# install, an upgrade and a removal, so no script here does. The app runs notify-send, xdg-open and systemd-inhibit, and
+# the seed guide copies with wl-copy or xclip (KAN-1096).
+overrides:
+  deb:
+    depends:
+      - libgtk-3-0t64 | libgtk-3-0
+      - gir1.2-gtk-3.0
+      - libwebkit2gtk-4.1-0
+      - gir1.2-webkit2-4.1
+      - libgirepository-1.0-1
+      - libsecret-1-0
+      - gir1.2-secret-1
+      - libnotify-bin
+      - systemd
+      - xdg-utils
+      - desktop-file-utils
+    recommends:
+      - google-chrome-stable
+      - wl-clipboard
+      - xclip
+    scripts:
+      postinstall: postinst
+      postremove: postrm

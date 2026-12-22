@@ -318,6 +318,7 @@ jobs:
             tests/test_optional_ask.py \
             tests/test_other_roles.py \
             tests/test_outside_us.py \
+            tests/test_packages.py \
             tests/test_phone_push.py \
             tests/test_plain_bridge.py \
             tests/test_plain_channel.py \

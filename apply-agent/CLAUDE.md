@@ -1012,6 +1012,23 @@ notices strict (above).
   build asks again; a Developer ID signature (step 2) keeps it across
   updates.
 
+**Linux packages** (`packaging/`, KAN-1098) wrap the Linux tarball and
+change nothing in it. How they are tested and published:
+`../.github/CLAUDE.md`, "Linux packages".
+
+- **A system library or program the app starts to use joins `depends` in
+  `nfpm.yaml`**, for each format, and the check in `test_packages.sh`. The
+  tarball bundles none, so a missing one shows only on a clean computer.
+- **The package's version is `VERSION`, then the build's UTC time**
+  (`0.1.0-202612220130`): package managers install only a higher one, and
+  `pyproject.toml`'s version stays the same over many builds.
+- **Never change production's address in `REPOSITORIES`, or its key.**
+  Every installed package keeps both, so its updates would stop.
+- **A package script never touches a home folder**: the student's data
+  outlives the app.
+- Build no package on your own computer: `test_packages.sh` refuses to run
+  outside CI, since it installs and removes as root.
+
 ## The privacy gate
 
 `scripts/privacy_gate.py` scans the files for personal data (phone numbers,

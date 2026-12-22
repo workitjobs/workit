@@ -1,0 +1,160 @@
+name: Publish Linux packages
+
+# Signs WorkIt Auto Apply's Linux packages and puts them in the repository that every installed one updates from
+# (KAN-1098). NOT APPROVED TO RUN YET: it stops until the channel's public key is in apply-agent/packaging/keys, and
+# that commit is the go-ahead, for staging and for production apart. .github/CLAUDE.md's "Linux packages" has the setup.
+#
+# By hand from main only, on the tarball of a finished build run:
+#   gh workflow run publish-linux-packages.yml --ref main -f run_id=<the build's run> -f channel=staging
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The run on main that built the Linux tarball
+        required: true
+      channel:
+        type: choice
+        options: [staging, production]
+        default: staging
+
+# One publish at a time: two would race to write the repository.
+concurrency:
+  group: publish-linux-packages-${{ inputs.channel }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read # reads the build run and its tarball
+
+env:
+  CHANNEL: ${{ inputs.channel }}
+  RUN_ID: ${{ inputs.run_id }}
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.release.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse a channel that isn't approved yet
+        run: |
+          if [ ! -f "apply-agent/packaging/keys/$CHANNEL.asc" ]; then
+            echo "::error::Publishing to $CHANNEL waits for approval: its public key isn't in apply-agent/packaging/keys (docs/secrets.md, Load the Linux package key)."
+            exit 1
+          fi
+      # A PR's run holds the PR's code, a fork's too.
+      - name: Refuse a tarball that main didn't build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '[.head_repository.full_name, .head_branch, .path, .event, .conclusion] | join(" ")')
+          case "$RUN" in
+            "$GITHUB_REPOSITORY main .github/workflows/build-app-linux.yml workflow_dispatch success") ;;
+            *) echo "::error::Run $RUN_ID isn't a finished build of main ($RUN)."; exit 1 ;;
+          esac
+      # One number for every format, higher than each one before it.
+      - id: release
+        run: echo "release=$(date -u +%Y%m%d%H%M)" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - { image: 'ubuntu:24.04', format: deb }
+    container: ${{ matrix.image }}
+    environment: ${{ inputs.channel == 'production' && 'auto-apply-desktop' || 'auto-apply-desktop-staging' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git gnupg python3 reprepro
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          name: workit-auto-apply-linux # build-app-linux.yml's (KAN-1097)
+          path: tarball
+      - name: Build the package
+        env:
+          FORMAT: ${{ matrix.format }}
+          RELEASE: ${{ needs.check.outputs.release }}
+        run: |
+          TARBALL=$(find "$PWD/tarball" -name 'workit-auto-apply-*-linux-x86_64.tar.gz')
+          (cd "$(dirname "$TARBALL")" && sha256sum --check "$(basename "$TARBALL").sha256")
+          python3 apply-agent/packaging/build_packages.py "$TARBALL" \
+            --format "$FORMAT" --channel "$CHANNEL" --release "$RELEASE" --out packages
+      # Only this step sees the key, in a gpg home it deletes.
+      - name: Sign the repository
+        env:
+          FORMAT: ${{ matrix.format }}
+          LINUX_PACKAGE_KEY: ${{ secrets.LINUX_PACKAGE_KEY }}
+        run: |
+          if [ -z "$LINUX_PACKAGE_KEY" ]; then
+            echo "::error::LINUX_PACKAGE_KEY is not set in this environment (docs/secrets.md, Load the Linux package key)."
+            exit 1
+          fi
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          trap 'gpgconf --kill gpg-agent; rm -rf "$GNUPGHOME"' EXIT
+          gpg --batch --quiet --import <<< "$LINUX_PACKAGE_KEY"
+          unset LINUX_PACKAGE_KEY
+          bash apply-agent/packaging/make_repository.sh "$FORMAT" packages/*."$FORMAT" \
+            "apply-agent/packaging/keys/$CHANNEL.asc" site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-${{ matrix.format }}
+          path: site
+          if-no-files-found: error
+          retention-days: 30
+
+  upload:
+    needs: [check, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.channel == 'production' && 'auto-apply-desktop' || 'auto-apply-desktop-staging' }}
+    env:
+      BUCKET: ${{ inputs.channel == 'production' && 'auto-apply-desktop' || 'auto-apply-desktop-staging' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: site-*
+          merge-multiple: true
+          path: site
+      # Each file before the one that names it, the signed index last: a package manager reads them at any moment.
+      - name: Upload to R2, the signed index last
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_AUTO_APPLY_DESKTOP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_AUTO_APPLY_DESKTOP_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_AUTO_APPLY_DESKTOP_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+          AWS_MAX_ATTEMPTS: 5
+          # Only the checksums S3 requires: R2 refused the ones AWS CLI 2.23 and later add by default.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$R2_ENDPOINT" ]; then
+            echo "::error::An R2_AUTO_APPLY_DESKTOP_* secret is not set in this environment (docs/secrets.md)."
+            exit 1
+          fi
+          put() { # put <cache> <the aws filters that pick the files>
+            local cache=$1
+            shift
+            aws s3 cp site "s3://$BUCKET/linux" --recursive --endpoint-url "$R2_ENDPOINT" --no-progress \
+              --cache-control "$cache" --exclude '*' "$@"
+          }
+          put 'public, max-age=31536000, immutable' --include 'deb/pool/*'
+          put no-cache --include 'deb/dists/*' --exclude '*Release*'
+          put no-cache --include 'deb/dists/*Release*'
+          # The website's links, always the newest build, and the public key.
+          put no-cache --include 'workit-auto-apply.*' --include workit-archive-key.asc

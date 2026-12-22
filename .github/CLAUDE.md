@@ -1073,6 +1073,33 @@ a clean container of each distro (`apply-agent/scripts/linux/smoke.sh`).
 - The package workflows read the artifact and the tarball by name. Change a
   name in all of them together.
 
+## Linux packages (`workflows/linux-packages.yml`, `workflows/publish-linux-packages.yml`, KAN-1098)
+
+`linux-packages.yml` runs on a PR that touches `apply-agent/packaging/`. In
+each distro's own container it builds the package around a stand-in app,
+signs a repository with a key made in the run, and installs, upgrades and
+removes the package (`packaging/test_packages.sh`). It reads no secret and
+uploads nothing. A distro joins by one line in the matrix.
+
+`publish-linux-packages.yml` takes the tarball of a finished build run on
+`main`, packages it, signs the repository and uploads it to R2 under
+`linux/`, the signed index last. **It is not approved to run, and has never
+run.** It stops until `apply-agent/packaging/keys/<channel>.asc` is
+committed; that commit is the approval, one per channel.
+
+- **Staging and production share nothing**: staging has its own bucket and
+  site (`auto-apply-desktop-staging`, `downloads-staging.workitjobs.ai`),
+  its own environment of that name and its own key. Production uses the
+  `auto-apply-desktop` environment and bucket, as the Mac app does.
+- **Every installed app gets what production publishes** at its next system
+  update. Publish to staging and take the update there first.
+- **It takes the tarball only from a finished manual run of
+  `build-app-linux.yml` on `main`**, since a PR's artifact holds the PR's
+  code.
+- **Setup, once, before staging:** the bucket, its custom domain, a token
+  that writes only that bucket, the environment (`main` only, as in Publish
+  the Fill engine, step 3) and its Infisical sync, then the key.
+
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 
 Runs `scraper/harvest_commoncrawl.py` on the 1st and 15th of each month at

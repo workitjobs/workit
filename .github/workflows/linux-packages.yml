@@ -1,0 +1,38 @@
+name: Linux packages
+
+# Builds WorkIt Auto Apply's Linux package around a stand-in app, unsigned, puts it in a repository that a key made in
+# the run signs, then installs, upgrades and removes it in each distro's own container (KAN-1098). It uses no secret and
+# uploads nothing. .github/CLAUDE.md's "Linux packages" section has the rest.
+on:
+  pull_request:
+    paths:
+      - apply-agent/packaging/**
+      - apply-agent/tests/stand_in_tarball.py
+      - .github/workflows/linux-packages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'ubuntu:22.04', format: deb }
+          - { image: 'ubuntu:24.04', format: deb }
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git gnupg python3 reprepro
+      - uses: actions/checkout@v4
+      - name: Install, upgrade and remove the package
+        run: bash apply-agent/packaging/test_packages.sh ${{ matrix.format }}

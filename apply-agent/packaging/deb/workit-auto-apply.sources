@@ -1,0 +1,7 @@
+# WorkIt Auto Apply's updates. To turn them off, add the line "Enabled: no".
+Types: deb
+URIs: ${REPOSITORY}/deb
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /usr/share/keyrings/workit-archive-keyring.asc

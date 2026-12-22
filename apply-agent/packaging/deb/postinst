@@ -1,0 +1,10 @@
+#!/bin/sh
+# Adds WorkIt's apt source, so the next release arrives with the system's updates. A source already there stays as it
+# is: the student, or an Ubuntu upgrade, may have turned it off (`Enabled: no`).
+set -e
+
+source=/etc/apt/sources.list.d/workit-auto-apply.sources
+if [ "$1" = configure ] && [ -d "${source%/*}" ] && [ ! -e "$source" ]; then
+    cp /usr/share/workit-auto-apply/workit-auto-apply.sources "$source"
+    chmod 0644 "$source"
+fi

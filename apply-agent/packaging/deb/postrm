@@ -1,0 +1,8 @@
+#!/bin/sh
+# Takes back WorkIt's apt source, whose key goes with the package. It never touches a home folder: the student's data
+# stays (~/.local/share/WorkIt Auto Apply).
+set -e
+
+case "$1" in
+    remove | purge) rm -f /etc/apt/sources.list.d/workit-auto-apply.sources ;;
+esac
