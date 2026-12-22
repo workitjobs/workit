@@ -5,7 +5,6 @@ import { TimelineDot } from "@/components/ui/timeline-rail";
 import type { EntryFields } from "@/lib/bank-actions";
 import { cn } from "@/lib/cn";
 
-import { SectionMark, type SectionMarkId } from "./section-icons";
 import { dateParts, degreeLine, entryDetails, formatDates, rowGaps } from "./sections";
 
 type RowBullet = { id: string; text: string };
@@ -25,10 +24,13 @@ export const ENTRY_RAIL = { dot: "18px", top: "26px", bottom: "16px" } as const;
  * (`EntryTile`), and the resume editor's panel, onboarding's preview and a
  * section's list keep `EntryRow`, the compact row: this is the page's alone.
  *
- * Top to bottom, as a career timeline reads: the organization and place
- * beside a grey tile (the place a company's logo would take), the title with
- * any badge for what a resume would miss and the dates at the line's right
- * end, as a printed resume sets them, a school's degree, a project's tools as pills, the other details (coursework, honors,
+ * Top to bottom, as a career timeline reads: the organization and place in
+ * words alone (a grey tile of the section's glyph stood beside them, in the
+ * place of a company's logo, until the user took it out on 2026-12-21: we
+ * hold no logos, so every row of a section repeated the mark its heading
+ * shows), the title with any badge for what a resume would miss and the
+ * dates at the line's right end, as a printed resume sets them, a school's
+ * degree, a project's tools as pills, the other details (coursework, honors,
  * a link) and every bullet, whole. **Nothing is folded**: the row had Show
  * More and Show Less, the first bullet cut to two lines, until the user took
  * them out (2026-12-21). The bank is where a student reads what they have
@@ -47,14 +49,7 @@ export const ENTRY_RAIL = { dot: "18px", top: "26px", bottom: "16px" } as const;
  * that rippled out as the page opened was tried the same day and taken out
  * (the user's call): the badge does the job, and the dot stays plain.
  */
-export function TimelineEntry({
-  entry,
-  mark,
-}: {
-  entry: TimelineFields;
-  /** The tile's glyph: the section's, or a custom section's one mark. */
-  mark: SectionMarkId;
-}) {
+export function TimelineEntry({ entry }: { entry: TimelineFields }) {
   const dates = formatDates(entry);
   const { start } = dateParts(entry);
   const now = entry.end_kind === "present";
@@ -66,9 +61,8 @@ export function TimelineEntry({
   const tools = entry.tools ?? [];
 
   // The dot sits on the entry's first line, its centre on that line's
-  // middle: the organization's (beside its 24px tile from sm up) or, with
-  // none, the title's. The column is 18px wide and the dot 14px, so it sits
-  // 2px in from the column's left.
+  // middle: the organization's or, with none, the title's. The column is
+  // 18px wide and the dot 14px, so it sits 2px in from the column's left.
   const dot = (top: string) => (
     <TimelineDot
       className={cn(
@@ -95,10 +89,9 @@ export function TimelineEntry({
   return (
     <div className="pl-6">
       {place && (
-        <p className="text-note text-ink-meta relative flex items-start gap-2 break-words">
-          {dot("top-px sm:top-[5px]")}
-          <SectionMark id={mark} small className="hidden sm:flex" />
-          <span className="min-w-0 sm:py-1">{place}</span>
+        <p className="text-note text-ink-meta relative break-words">
+          {dot("top-px")}
+          {place}
         </p>
       )}
 

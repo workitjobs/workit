@@ -66,7 +66,7 @@ import {
   WHAT_GOES_HERE,
   type EntryDraft,
 } from "./sections";
-import { SECTION_ICONS, SectionGlyph, SectionMark, type SectionMarkId } from "./section-icons";
+import { SECTION_ICONS, SectionGlyph, SectionMark } from "./section-icons";
 import { SectionDialog, type PaneSetup, type SectionAction } from "./section-dialog";
 import { CARD_SCROLL, SectionNav, useSectionSpy } from "./section-nav";
 import { SkillGroups } from "./skill-groups";
@@ -585,7 +585,6 @@ export function BankScreen({
             }
             name={section.label}
             noun={NOUNS[section.id]}
-            mark={section.id}
             layout={TILED.has(section.id) ? "tiles" : "timeline"}
             rows={rowsIn(section.id, here?.entryId)}
             searching={searching}
@@ -623,7 +622,6 @@ export function BankScreen({
               }
               name={name}
               noun={NOUNS.custom}
-              mark="custom"
               layout="timeline"
               rows={customRows(section)}
               searching={searching}
@@ -942,7 +940,6 @@ function EntriesCard({
   heading,
   name,
   noun,
-  mark,
   layout,
   rows,
   searching,
@@ -954,8 +951,6 @@ function EntriesCard({
   heading: ReactNode;
   name: string;
   noun: readonly [string, string];
-  /** The glyph beside each entry's organization: the section's own. */
-  mark: SectionMarkId;
   /** How the rows draw (KAN-1129): a timeline for the sections with dates
    *  and bullets, tiles for Awards and Certifications. */
   layout: "timeline" | "tiles";
@@ -1045,7 +1040,7 @@ function EntriesCard({
               active={scout?.entryId === entry.id}
               className="py-4"
             >
-              <TimelineEntry entry={entry} mark={mark} />
+              <TimelineEntry entry={entry} />
             </ScoutMarked>
           ))}
         </TimelineRail>

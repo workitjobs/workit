@@ -42,29 +42,19 @@ export const SECTION_ICONS: Record<
  *  section list, the Skills dialog, the resume editor's Experiences picker
  *  and onboarding's resume preview. Grey, not brand (docs/design.md,
  *  Settled choices: the icon colour rule has no Experiences exception): it
- *  says what the group is, and brand is for what is on or picked. `small`
- *  is the 24px tile beside an entry's organization on the page's timeline
- *  (KAN-1129), the place a company's logo would take. */
-export function SectionMark({
-  id,
-  small = false,
-  className,
-}: {
-  id: SectionMarkId;
-  small?: boolean;
-  className?: string;
-}) {
+ *  says what the group is, and brand is for what is on or picked. It names
+ *  a group once, never each entry in it. */
+export function SectionMark({ id, className }: { id: SectionMarkId; className?: string }) {
   const Glyph = SECTION_ICONS[id];
   return (
     <span
       aria-hidden
       className={cn(
-        "bg-ink/5 text-ink-meta rounded-control flex shrink-0 items-center justify-center",
-        small ? "size-6" : "size-8",
+        "bg-ink/5 text-ink-meta rounded-control flex size-8 shrink-0 items-center justify-center",
         className,
       )}
     >
-      <Glyph className={small ? "size-3.5" : "size-4.5"} />
+      <Glyph className="size-4.5" />
     </span>
   );
 }

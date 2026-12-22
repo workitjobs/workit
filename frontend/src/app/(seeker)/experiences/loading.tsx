@@ -106,15 +106,14 @@ export default function ExperiencesLoading() {
 }
 
 /** One timeline entry's lines, each bar in its line's box (`TimelineEntry`):
- *  the place beside its tile, the title, the dates, then a school's degree
- *  (the first card is Education) or two bullets, one line each (the second
- *  is Work Experience). A row folds nothing, so it has no Show More. */
+ *  the place, the title, the dates, then a school's degree (the first card
+ *  is Education) or two bullets, one line each (the second is Work
+ *  Experience). A row folds nothing, so it has no Show More. */
 function EntryBars({ school }: { school: boolean }) {
   return (
     <div className="pl-6">
-      <div className="relative flex h-4 items-center gap-2 sm:h-6">
-        <TimelineDot className="ring-panel bg-panel border-ink/10 absolute top-px -left-[22px] size-3.5 border-2 ring-4 sm:top-[5px]" />
-        <Skeleton className="rounded-control hidden size-6 shrink-0 sm:block" />
+      <div className="relative flex h-4 items-center">
+        <TimelineDot className="ring-panel bg-panel border-ink/10 absolute top-px -left-[22px] size-3.5 border-2 ring-4" />
         <Skeleton className="h-3 w-48 max-w-full" />
       </div>
       {/* The title, with the dates at its right from @xl/main up and under
