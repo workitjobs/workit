@@ -3,7 +3,8 @@
 import Link from "@/components/intent-link";
 
 import { ClickableRow } from "@/components/clickable-row";
-import { rowFill } from "@/components/fill-page";
+import { TABLE_HEAD_ROW, tableRow } from "@/components/dialog-rows";
+import { STICKY_HEAD } from "@/components/fill-page";
 import {
   Dialog,
   DialogBody,
@@ -81,10 +82,10 @@ export function DayApplications({
         </DialogHeader>
 
         <DialogBody>
-          <div className="border-border-surface rounded-card overflow-hidden border">
+          <div className="-mx-3">
             <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
+              <TableHeader className={STICKY_HEAD}>
+                <TableRow className={TABLE_HEAD_ROW}>
                   <TableHead className={TH}>Job</TableHead>
                   <TableHead className={TH}>Applied</TableHead>
                   <TableHead className={TH}>Status</TableHead>
@@ -95,7 +96,7 @@ export function DayApplications({
                   <ClickableRow
                     key={app.id}
                     href={applicationHref(app.id)}
-                    className={rowFill(false)}
+                    className={tableRow(false)}
                   >
                     <TableCell className={`${TD} max-w-0 py-3`}>
                       <div className="flex min-w-0 items-center gap-3">
@@ -128,7 +129,7 @@ export function DayApplications({
         </DialogBody>
 
         <DialogFooter>
-          <ButtonLink href="/applications" variant="secondary" size="sm">
+          <ButtonLink href="/applications" variant="secondary">
             View All Applications
           </ButtonLink>
         </DialogFooter>

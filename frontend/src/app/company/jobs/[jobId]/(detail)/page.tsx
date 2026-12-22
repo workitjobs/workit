@@ -67,7 +67,7 @@ export default async function CompanyJobDetailPage({ params }: PageProps<"/compa
             {posting.status !== "Closed" && (
               <ButtonLink
                 href={`/company/jobs/${posting.id}/edit`}
-                variant="outline"
+                variant="secondary"
                 className="ml-auto @xl:ml-0"
               >
                 <PencilIcon className="size-3.5" />

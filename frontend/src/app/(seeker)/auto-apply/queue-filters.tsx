@@ -268,7 +268,7 @@ function PanelBody({
       onShow={() => onApply(draft)}
       showLabel={`Show ${count} ${count === 1 ? "Job" : "Jobs"}`}
     >
-      <FilterSection Icon={StatusIcon} label="Status" first>
+      <FilterSection Icon={StatusIcon} label="Status">
         {STATUS_OPTIONS.map((option) => (
           <Chip
             key={option.value}

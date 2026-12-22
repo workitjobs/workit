@@ -125,7 +125,7 @@
   /* Radii ---------------------------------------------------------------- */
   --radius-control: 0.5rem; /* 8px — inputs, buttons */
   --radius-card: 0.625rem; /* 10px — card */
-  --radius-shell: 1.25rem; /* 20px: Home's and the company Dashboard's heroes and tiles, the company pipeline band */
+  --radius-shell: 1.25rem; /* 20px: Home's and the company Dashboard's heroes and tiles, the company pipeline band, a dialog */
 
   /* Elevation ------------------------------------------------------------
    * Matches the measured falloff: ~10px below the card, ~8px to the sides. */
@@ -269,6 +269,12 @@
    * so what the click will open stands up from its neighbours. Only ever
    * on hover, and only on a card the whole of which is one target. */
   --shadow-lift: 0 2px 4px rgb(18 26 40 / 0.04), 0 10px 24px rgb(18 26 40 / 0.08);
+  /* A dialog over the dimmed page (KAN-1138): a hairline for its edge, a
+   * short drop and a long soft one. It had a 1px ring and no shadow, so it
+   * lay flat on the page and rules inside it did the work of depth. */
+  --shadow-dialog:
+    0 0 0 1px rgb(18 26 40 / 0.05), 0 8px 20px -8px rgb(18 26 40 / 0.14),
+    0 24px 64px -12px rgb(18 26 40 / 0.3);
   /* A list row under the pointer, as Gmail marks one (KAN-427): hairlines
    * at its sides and a short drop below, raised over its neighbours. A
    * shadow, not a fill, because a read row is already grey (--color-well)
@@ -355,14 +361,12 @@
   --color-kpi-interviewing-chip: #ffe7cb;
   --color-kpi-interviewing: #9f6703;
   --color-positive-tint: #e3f7f0; /* the offer card's company tile */
-  /* The green button fills with --color-positive-ink (white on it is 5.35:1);
-   * white on --color-positive was 2.80:1 (KAN-555). These are its hover and
+  /* The green button, WorkIt Auto Apply's Review and Submit (acts.tsx; the
+   * website has none since KAN-1138), fills with --color-positive-ink (white
+   * on it is 5.35:1); white on --color-positive was 2.80:1 (KAN-555). These are its hover and
    * press, one and two steps deeper, as --color-brand-hover and -active are. */
   --color-positive-hover: #0e6846; /* derived: positive-ink at 23% lightness, 6.80:1 */
   --color-positive-active: #0b563a; /* derived: positive-ink at 19% lightness, 8.73:1 */
-  /* Focus ring for a positive fill: 5.35:1 on white. The 35% green it replaced
-   * was 1.43:1, and no alpha of --color-positive reaches 3:1 (0.7 is 2.05:1). */
-  --color-positive-ring: var(--color-positive-ink);
 
   /* Positive as *text*, for a label on a --color-positive-tint fill.
    *

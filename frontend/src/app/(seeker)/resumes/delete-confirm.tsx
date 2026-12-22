@@ -145,7 +145,6 @@ export function DeleteResumeConfirm({
           Delete this resume? Files you already sent are kept.
         </p>
         <ConfirmButtons
-          size="sm"
           act="Delete Resume"
           busy={busy}
           onKeep={() => setOpen(false)}

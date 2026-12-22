@@ -117,7 +117,7 @@ export function ActivityRail({ applied }: { applied: AppliedApplication[] }) {
     <Card as="section" padding="none" aria-labelledby="activity" className={SECTION_CARD}>
       <div className="flex items-baseline justify-between gap-4">
         <SectionHeading id="activity">Activity</SectionHeading>
-        <Button variant="section" size="section" onClick={() => setYearOpen(true)}>
+        <Button variant="ghost" onClick={() => setYearOpen(true)}>
           Past Year
         </Button>
       </div>

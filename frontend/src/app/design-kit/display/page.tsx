@@ -2,12 +2,14 @@ import { Avatar } from "@/components/avatar";
 import { CompanyLogo } from "@/components/company-logo";
 import { HeroArcs } from "@/components/hero-arcs";
 import {
+  AppliedIcon,
   AwardIcon,
   BellIcon,
   BookmarkIcon,
   BriefcaseIcon,
   CalendarIcon,
   GearIcon,
+  InterviewIcon,
   MailIcon,
   MatchIcon,
   PinIcon,
@@ -34,6 +36,7 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { TextLink } from "@/components/ui/text-link";
 
 import { MatchRail } from "../../(seeker)/jobs/match-rail";
+import { STAGE_COLOR, STAGE_LABEL, STAGE_ORDER } from "../../(seeker)/stage-colors";
 import { StepsDialogSpecimen, ToastSpecimen } from "../interactive";
 import { STAGE_TONE } from "../../company/applicants/data";
 import { STATUS_TONE } from "../../company/jobs/data";
@@ -50,21 +53,38 @@ const SAMPLE_POSTING = JOB_POSTINGS.find(
 export default function DisplayPage() {
   return (
     <KitPage {...SECTIONS.display}>
-      {/* Rendered from the same maps the two company tables read, so this
-          cannot drift from what the app actually paints. Adding a status there
-          makes it appear here with no edit. */}
+      {/* Rendered from the maps the screens read, so this cannot drift from
+          what the app actually paints. Adding a stage there makes it appear
+          here with no edit. The student's stages lead: the kit showed only the
+          hidden company side's until 2026-12-21, whose Applied is grey. */}
       <Group
         title="Status Pills"
         note="A tone names a state's kind, not one label each. Two states share a tone only when they are the same kind of thing."
       >
-        <Row name="Job Posting Statuses" role="app/company/jobs/data.ts, STATUS_TONE">
+        <Row
+          name="Application Stages"
+          role="The student's five: (seeker)/stage-colors.ts, STAGE_COLOR"
+        >
+          {STAGE_ORDER.map((stage) => (
+            <Badge key={stage} tone={STAGE_COLOR[stage].tone}>
+              {STAGE_LABEL[stage]}
+            </Badge>
+          ))}
+        </Row>
+        <Row
+          name="Job Posting Statuses"
+          role="Company side, hidden today: company/jobs/data.ts, STATUS_TONE"
+        >
           {Object.entries(STATUS_TONE).map(([status, tone]) => (
             <Badge key={status} variant="status" tone={tone}>
               {status}
             </Badge>
           ))}
         </Row>
-        <Row name="Applicant Stages" role="app/company/applicants/data.ts, STAGE_TONE">
+        <Row
+          name="Applicant Stages"
+          role="Company side, hidden today: company/applicants/data.ts, STAGE_TONE"
+        >
           {Object.entries(STAGE_TONE).map(([stage, tone]) => (
             <Badge key={stage} variant="status" tone={tone}>
               {stage}
@@ -90,34 +110,57 @@ export default function DisplayPage() {
 
       <Group
         title="Stat Tiles"
-        note="One tile for a number (KAN-828): its label, the figure with its unit, and a line under it that is always drawn, so a row keeps one height. `on` sets only the fill, by what the tile stands on. Hover a linked tile: it lifts, and its chip's glyph turns into an arrow."
+        note="One tile for a number (KAN-828): its label, the figure with its unit, and a line under it that is always drawn, so a row keeps one height. `on` sets only the box, by what the tile stands on. Hover a linked cell: it takes the grey a list row does."
       >
         <Row
-          name='<StatTile on="page" href Icon tone>'
-          role="Home's four numbers: a raised tile on the page ground, the whole tile a link"
+          name='<StatTile on="strip" href Icon badge>'
+          role="Home's four numbers: cells of one card, each named by a badge in its stage's tone, the whole cell a link. Two by two here, four across on a wide Home"
         >
-          {/* 224px each, so the chip shows: it hides below 10.5rem of tile. */}
-          <div className="flex flex-wrap gap-4 *:w-56">
-            <StatTile
-              href="/design-kit/display"
-              label="Excellent Matches"
-              Icon={MatchIcon}
-              tone="bg-kpi-match-chip text-kpi-match"
-              value={14}
-              delta={{ value: 3, period: "last week", upIsGood: true }}
-            />
-            <StatTile
-              href="/design-kit/display"
-              label="Saved"
-              Icon={BookmarkIcon}
-              value={6}
-              note="Not applied to yet"
-            />
-          </div>
+          {/* The card and its hairlines are Home's own (home/frame.tsx). */}
+          <Card padding="none" elevated={false} className="w-full overflow-hidden">
+            <div className="bg-border-subtle grid grid-cols-2 gap-px">
+              <StatTile
+                on="strip"
+                href="/design-kit/display"
+                label="Excellent Matches"
+                Icon={MatchIcon}
+                badge="positive"
+                value={14}
+                delta={{ value: 3, period: "last week", upIsGood: true }}
+              />
+              <StatTile
+                on="strip"
+                href="/design-kit/display"
+                label={STAGE_LABEL.saved}
+                Icon={BookmarkIcon}
+                badge={STAGE_COLOR.saved.tone}
+                value={6}
+                note="Not applied to yet"
+              />
+              <StatTile
+                on="strip"
+                href="/design-kit/display"
+                label={STAGE_LABEL.applied}
+                Icon={AppliedIcon}
+                badge={STAGE_COLOR.applied.tone}
+                value={9}
+                delta={{ value: 0, period: "last week", upIsGood: true }}
+              />
+              <StatTile
+                on="strip"
+                href="/design-kit/display"
+                label={STAGE_LABEL.interviewing}
+                Icon={InterviewIcon}
+                badge={STAGE_COLOR.interviewing.tone}
+                value={2}
+                note="Right now"
+              />
+            </div>
+          </Card>
         </Row>
         <Row
           name='<StatTile on="card">'
-          role="Activity's numbers: a grey well inside a white card, its dates in a pill"
+          role="Activity's Past Year dialog: a white box with a hairline, its dates in a pill"
         >
           <Card padding="md" className="grid w-full grid-cols-2 gap-3">
             <StatTile
@@ -161,7 +204,7 @@ export default function DisplayPage() {
         </Row>
         <Row name="<StatTileSkeleton>" role="Any tile while its number loads, in its own box">
           <div className="grid w-full grid-cols-2 gap-4">
-            <StatTileSkeleton chip />
+            <StatTileSkeleton on="strip" />
             <StatTileSkeleton on="card" />
           </div>
         </Row>
@@ -411,7 +454,7 @@ export default function DisplayPage() {
             <SectionHeading
               as="h3"
               action={
-                <Button variant="section">
+                <Button variant="ghost">
                   <PlusIcon />
                   Add
                 </Button>

@@ -3771,10 +3771,14 @@ selling line that says what the product does** and "See how", a
   and stock text sizes are aliased onto WorkIt's tokens at the bottom of
   `globals.css`; fix the mapping there, not the component.
   **The dialog is a fork** (KAN-820, `docs/shadcn.md`): its title is
-  `text-subtitle` by itself, so a call site passes no size or weight, and
+  `text-title` by itself, so a call site passes no size or weight, and
   what sits between a dialog's header and footer goes in `DialogBody`, the
   one part that scrolls, so the buttons stay on screen. A dialog that
-  scrolled whole took its Save below a 700px window. **Read
+  scrolled whole took its Save below a 700px window. **It is one clean
+  sheet** (KAN-1138, `docs/design.md`, "Dialogs"): a call site adds no
+  border, fill or padding of its own to a dialog's header, foot or list;
+  rows come from `components/dialog-rows.ts` and scroll lines from
+  `ScrollEdges`. **Read
   `docs/shadcn.md` before running any `shadcn` command**, and run it from this
   folder: `components.json` differs from a stock install and re-running `init`
   silently undoes it.
@@ -3782,7 +3786,14 @@ selling line that says what the product does** and "See how", a
   it answers to shadcn's variant names so pasted shadcn code composes.
   `shadcn/button.tsx` re-exports it and an ESLint rule keeps app code on the
   canonical path (likewise `badge` and `card`). A control's styling belongs in
-  its component, not at the call site. **A button's label never wraps**
+  its component, not at the call site. **Four looks, three heights**
+  (KAN-1138, `docs/design.md`, "A button has four looks"): `default` for the
+  one main action, `secondary` for any other, `ghost` (grey text) for a small
+  one, `destructive` for a delete; and no size (36px), but `field` (42px) on
+  one line with a text field and `lg` (48px) on a page that stands alone.
+  Never add a look or a height for one screen: ten of each left one job
+  wearing several, and a dialog's 42px button read as more important than
+  the page's own 36px one. **A button's label never wraps**
   (`whitespace-nowrap` in its base, KAN-572): a row too narrow for its
   buttons wraps the row (onboarding's footer), never a label, which made a
   48px button 68px tall.
@@ -3847,7 +3858,7 @@ selling line that says what the product does** and "See how", a
   right, Save last; a wizard Back on the left and the forward button on the
   right (KAN-565). A disabled filled button is grey (`ui/button.tsx`,
   DISABLED_FILL), never a faded brand fill, and a lesser action beside a
-  button is `variant="section"`, never brand text.
+  button is `variant="ghost"`, never brand text.
 - **A delete's question answers with `ConfirmButtons`**
   (`components/ui/confirm-buttons.tsx`, KAN-817; `docs/design.md`, "A
   question before a delete"): Keep It first, the red act last, in a dialog,
