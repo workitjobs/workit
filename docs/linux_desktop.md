@@ -174,9 +174,11 @@ Each one: what breaks, the fix, the test, the ticket.
   (GLib 2.80), which Ubuntu 22.04 lacks and 24.04 has. 3.50.2 builds on
   girepository-1.0, which all five distros package, and it built and loaded
   WebKitGTK in the dev shell (GLib 2.90). So the app's build links
-  `libgirepository-1.0.so.1`, which its packages must depend on. Not yet
-  checked in a guest: `uv sync` and doctor on Ubuntu, Fedora and Arch, and
-  the new doctor checks on NixOS.
+  `libgirepository-1.0.so.1`, which its packages must depend on. On Ubuntu
+  24.04 uv takes the system's Python 3.12, so the list has `python3-dev`:
+  without it `uv sync` stopped at pycairo on a clean guest (2026-12-22).
+  Not yet checked in a guest: Fedora and Arch, and the new doctor checks
+  on NixOS.
 
 ## 3. Open questions
 

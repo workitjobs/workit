@@ -13,10 +13,11 @@ from contextlib import closing
 
 APT, DNF, PACMAN = "apt", "dnf", "pacman"
 # Each package manager's command: a compiler and PyGObject's headers, then what the window loads as it runs.
-# glib-networking is WebKitGTK's TLS: without it no https picture loads.
+# glib-networking is WebKitGTK's TLS: without it no https picture loads. python3-dev is Ubuntu 24.04's: uv takes that
+# system's own Python 3.12, which has no headers without it. Elsewhere uv downloads a Python, headers included.
 INSTALL = {
-    APT: "sudo apt install build-essential pkg-config libcairo2-dev libgirepository1.0-dev gir1.2-gtk-3.0 "
-         "gir1.2-webkit2-4.1 glib-networking",
+    APT: "sudo apt install build-essential pkg-config python3-dev libcairo2-dev libgirepository1.0-dev "
+         "gir1.2-gtk-3.0 gir1.2-webkit2-4.1 glib-networking",
     DNF: "sudo dnf install gcc pkgconf-pkg-config cairo-gobject-devel gobject-introspection-devel libffi-devel gtk3 "
          "webkit2gtk4.1 glib-networking",
     PACMAN: "sudo pacman -S --needed base-devel cairo gobject-introspection gtk3 webkit2gtk-4.1 glib-networking",

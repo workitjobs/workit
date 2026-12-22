@@ -42,14 +42,15 @@ before "Set up". `uv run apply doctor` then checks it: its lines "Chrome",
 
    ```sh
    # Ubuntu
-   sudo apt install build-essential pkg-config libcairo2-dev libgirepository1.0-dev gir1.2-gtk-3.0 gir1.2-webkit2-4.1 glib-networking
+   sudo apt install build-essential pkg-config python3-dev libcairo2-dev libgirepository1.0-dev gir1.2-gtk-3.0 gir1.2-webkit2-4.1 glib-networking
    # Fedora
    sudo dnf install gcc pkgconf-pkg-config cairo-gobject-devel gobject-introspection-devel libffi-devel gtk3 webkit2gtk4.1 glib-networking
    # Arch Linux
    sudo pacman -S --needed base-devel cairo gobject-introspection gtk3 webkit2gtk-4.1 glib-networking
    ```
 
-2. Install uv and Google Chrome (<https://www.google.com/chrome/>, or the
+2. Install uv (its installer needs `curl`, which a new Ubuntu lacks) and Google
+   Chrome (<https://www.google.com/chrome/>, or the
    AUR's `google-chrome` on Arch Linux).
 3. Have a Secret Service, which keeps the key to Apply's sign-ins. GNOME and
    KDE Plasma bring one. On Hyprland and Sway, install one, then log in again:
