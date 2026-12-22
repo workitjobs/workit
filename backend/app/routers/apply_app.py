@@ -59,6 +59,11 @@ GET  /apply-app/usage  UsageNow {used, cap, resets_at, bank_version}: today's
      tokens (0 for a developer, as in ModelAnswer's usage), and the version of the student's Answer bank (W11, 0 with none),
      so the app, which asks before each Application, knows when its copy in
      memory is old, with no request of its own.
+GET  /apply-app/versions  AppVersions {linux: {newest, minimum}} (KAN-1102):
+     LINUX_APP_NEWEST_VERSION and LINUX_APP_MIN_VERSION. The app compares
+     them with its own version, which it doesn't send: below the newest it
+     says an update is ready, below the minimum it starts no application.
+     The Mac app updates itself with Sparkle and never asks.
 GET  /apply-app/types  The Question types Apply classifies questions and checks
      plans with: each type's front matter and the order to try them in
      (app/apply_prompts/guides.py, `served`), never a guide's body, which is
@@ -185,6 +190,8 @@ from app.schemas.apply_app import (
     AnsweredChange,
     AppProfile,
     AppSession,
+    AppVersion,
+    AppVersions,
     AskCall,
     BuiltPrompt,
     EngineDownload,
@@ -600,6 +607,13 @@ async def engine_key(
         raise HTTPException(status.HTTP_410_GONE, "That Fill engine download has expired. Download it again.")
     key = engine_builds.key(_engine_secret(), str(account.id), session_id, body.key_id, body.expires_at)
     return EngineKey(key=base64.b64encode(key).decode())
+
+
+@router.get("/versions")
+async def versions(account: AuthenticatedAccount = Depends(_student)) -> AppVersions:
+    settings = get_settings()
+    return AppVersions(linux=AppVersion(newest=settings.linux_app_newest_version,
+                                        minimum=settings.linux_app_min_version))
 
 
 @router.get("/types")

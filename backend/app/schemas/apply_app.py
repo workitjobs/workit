@@ -40,6 +40,19 @@ class UsageNow(Usage):
     bank_version: int
 
 
+class AppVersion(BaseModel):
+    newest: str
+    minimum: str
+
+
+class AppVersions(BaseModel):
+    """GET /apply-app/versions: the newest and the minimum app version, for
+    each system whose app checks them itself. Installed apps read these
+    names, so they never change."""
+
+    linux: AppVersion
+
+
 class ModelAnswer(BaseModel):
     answer: dict[str, Any]
     # Tokens this call spent, every provider tried included.

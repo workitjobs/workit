@@ -53,6 +53,9 @@ const FORWARDED = [
   "JOB_SYSTEM_REQUEST_DAILY_CAP",
   "FILL_EVENT_DAILY_CAP",
   "MIN_EXTENSION_VERSION",
+  // WorkIt Auto Apply's versions on Linux (GET /apply-app/versions)
+  "LINUX_APP_NEWEST_VERSION",
+  "LINUX_APP_MIN_VERSION",
   // What a model's tokens cost on a paid plan (app/config.py), for the
   // admins' Resume Reading page; unset, the page shows no cost
   "MODEL_PRICES",
