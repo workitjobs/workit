@@ -1,8 +1,8 @@
 {
   # Apply's developer shell on NixOS (KAN-1091, docs/linux_desktop.md).
   # `nix develop` from apply-agent/, then `uv run apply ...` as on any distro.
-  # KAN-1101 adds the app's package to this same flake.
-  description = "WorkIt Auto Apply (Apply): developer shell";
+  # packaging/nix adds the app itself: its package, modules and check (KAN-1101).
+  description = "WorkIt Auto Apply (Apply): the app and its developer shell";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -15,7 +15,7 @@
         config.allowUnfreePredicate = pkg: (nixpkgs.lib.getName pkg) == "google-chrome";
       };
       python = pkgs.python312; # .python-version
-    in {
+    in nixpkgs.lib.recursiveUpdate (import ./packaging/nix { inherit nixpkgs; }) {
       devShells.${system}.default = pkgs.mkShell {
         packages = [
           python

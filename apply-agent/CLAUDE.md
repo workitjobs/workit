@@ -1033,6 +1033,14 @@ change nothing in it. How they are tested and published:
   other; `tests/test_linux_aur.py` compares them. Only
   `packaging/pin_release.py` writes the version and checksum. **Nothing
   pushes to the AUR yet:** that step waits for its own approval.
+- **Nix** (`packaging/nix/`, KAN-1101): the flake's package, checks and
+  modules, which `flake.nix` imports. It wraps the tarball; it is not a
+  source build (`LICENSE` lets no student make one). After a change there,
+  run `nix flake check`: its stand-in program proves the patching, the
+  typelibs, TLS and the PATH with no release. Keep the program unrenamed
+  and its libraries in its run path: Chrome starts it without the wrapper.
+  Everything it copies out of the store is read-only, folders too.
+  For Nixpkgs, later: `docs/nixpkgs.md`.
 
 ## The privacy gate
 

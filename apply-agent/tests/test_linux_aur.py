@@ -4,6 +4,7 @@ package(), with no makepkg, which CI's Ubuntu lacks."""
 import hashlib
 import importlib.util
 import io
+import json
 import shutil
 import stat
 import subprocess
@@ -81,6 +82,19 @@ def test_a_release_that_would_not_update_is_refused(tmp_path, aur):
         pin_release.pin_aur(aur, "0.2.0", "b" * 64)
     with pytest.raises(SystemExit, match=r"holds version 0\.1\.0"):
         pin_release.read(stand_in(tmp_path, held="0.1.0"))
+
+
+def test_the_flake_gets_the_same_release(tmp_path):
+    # Fault: a key package.nix doesn't read (nix isn't in CI), or a pin left on another release than the AUR's.
+    pinned = json.loads((PACKAGING / "nix" / "release.json").read_text(encoding="utf-8"))
+    recipe = (PACKAGING / "nix" / "package.nix").read_text(encoding="utf-8")
+    assert "release.version" in recipe
+    assert "inherit (release) sha256;" in recipe
+    lines = srcinfo(PACKAGING / "aur")
+    assert f"pkgver = {pinned['version']}" in lines
+    assert f"sha256sums = {pinned['sha256']}" in lines
+    pin_release.pin_nix(tmp_path, "0.2.0", "a" * 64)
+    assert json.loads((tmp_path / "release.json").read_text(encoding="utf-8")) == {"version": "0.2.0", "sha256": "a" * 64}
 
 
 def test_the_package_puts_each_file_where_the_desktop_looks(tmp_path, aur):
