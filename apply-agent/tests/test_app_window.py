@@ -1212,6 +1212,21 @@ def test_running_names_only_a_live_windows_pid(tmp_path):
     assert app_window.running(note) is None
 
 
+def test_a_closing_window_leaves_another_apps_note(tmp_path):
+    """Fault (found on Ubuntu, 2026-12-22): with "Your Data Is Removed" still open, a second app started; as the first
+    quit it deleted the second's app.pid, and then its whole data folder, which held nothing else."""
+    import os
+
+    note = tmp_path / "app.pid"
+    note.write_text(str(os.getppid()))
+    app_window.forget_pid(note)
+    assert note.exists()
+    note.write_text(str(os.getpid()))
+    app_window.forget_pid(note)
+    app_window.forget_pid(note)
+    assert not note.exists()
+
+
 def test_the_dock_badge_never_breaks_a_run_off_a_mac_or_without_pyobjc(monkeypatch):
     monkeypatch.setattr(app_window.sys, "platform", "linux")
     app_window.badge(3)  # no Dock: nothing happens

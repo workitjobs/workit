@@ -1399,6 +1399,13 @@ def only_one(lock: Path = OPEN_LOCK, asked: Path = COME_FORWARD, system: str = s
         yield first
 
 
+def forget_pid(note: Path = PID_NOTE) -> None:
+    """As the window closes: the note goes only if it is this process's. After Remove All My Data an app started before
+    this one quits has its own in the new data folder, which first_run.remove_left would then take for an empty one."""
+    if running(note) == os.getpid():
+        note.unlink(missing_ok=True)
+
+
 def _watch_inbox(bridge: Bridge) -> None:
     while True:
         try:
@@ -1480,7 +1487,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
     try:
         webview.start(gui=gui)  # no http_server: the page is a string, so pywebview opens no port either
     finally:
-        PID_NOTE.unlink(missing_ok=True)
+        forget_pid()
 
 
 def site_view_for(window, system: str = sys.platform):
