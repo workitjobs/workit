@@ -354,8 +354,8 @@ them. `apply.plain.tile.PortFrames` is their frame source for the same
   works on a plain Worker).
 - **Never take Lisul's focus.** On the Mac, plain Workers start with `open -g -n`
   (`launcher.start_in_background`; on Windows and Linux, the binary itself as a
-  plain background process, W4) with `--no-startup-window` (on Windows with
-  `--keep-alive-for-test` too, or that Chrome quits at once: KAN-973), then the
+  plain background process, W4) with `--no-startup-window` (on Windows and
+  Linux with `--keep-alive-for-test` too, or that Chrome quits at once: KAN-973, KAN-1094), then the
   extension opens the window unfocused (`windows.create`), 1280 x 900 (readable at 100%),
   shrunk to the main screen's visible area, at its top-left corner. Only his Show brings one forward. Tests share one Worker and
   stop it when they end. A Chrome that comes forward on its own (a launch, a
@@ -646,7 +646,8 @@ helps with each click and confirms it. It refuses to start while a plain Worker 
   puts the copy's path on the clipboard (pyperclip, on every OS) and shows the copy in Finder (`Desk.reveal`:
   `open -R` on the Mac, File Explorer on Windows, its folder through `xdg-open` on Linux), so the user
   can drag it onto the page or paste it in the picker. The steps name each OS's file manager and keys
-  (`seed_setup.WORDS`): Finder and Cmd+Shift+G on the Mac, File Explorer and Ctrl+L on Windows. There is no
+  (`seed_setup.WORDS`): Finder and Cmd+Shift+G on the Mac, File Explorer and Ctrl+L on Windows,
+  "your file manager", Home and Ctrl+L on Linux. A Linux with no clipboard tool is told which to install, and to type. There is no
   Allow User Scripts step since KAN-839: the
   extension asks for no user scripts.
 - **What Apply never does.** It never clicks a `chrome://` page, never changes a Chrome setting and never

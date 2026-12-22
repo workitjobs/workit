@@ -204,13 +204,19 @@ a guest.**
 - **Still open:** a Worker fills after `nix flake update` and a garbage
   collection in the guest.
 
-### L7. The seed guide's words (KAN-1094)
+### L7. The seed guide's words (KAN-1094): built, not yet checked in a guest
 
-- **Breaks:** `plain/seed_setup.WORDS` gives Linux Windows' words ("File
-  Explorer", the three-dot menu's Exit).
-- **Fix:** Linux words: "your file manager", Ctrl+L to type a path, Enter.
-  Check Ctrl+L in GNOME's file chooser and KDE's portal dialog.
-- **Test:** `apply plain seed` ends with "Setup is done".
+- **Built:** Linux words in `plain/seed_setup.WORDS`: "your file manager",
+  and in the folder picker Home, Ctrl+L, Ctrl+V, Enter.
+- **Home comes first** because GTK's own picker opens on Recent. There it
+  takes the pasted path, but Enter does nothing and Open stays off.
+- **With no clipboard tool** the guide says which one to install
+  (`wl-clipboard` on Wayland, `xclip` on X11) and to type the address and
+  the path. Before, it said "on your clipboard" and nothing was there.
+- **Measured (as in L4, on X11):** `apply plain seed` ended with "Setup is
+  done" in Google Chrome 159, by clicks and these keys in GTK's picker.
+- **Still open:** GNOME's and KDE's pickers, which come from the desktop's
+  portal, and a folder dragged from each file manager.
 
 ### L8. Keep awake (KAN-1096)
 
@@ -274,9 +280,8 @@ a guest.**
   password, the Copy icons), with no program needed. The seed guide runs
   before that and writes through `pyperclip` (`seed_setup.Desk.copy`),
   which on Linux needs `wl-copy` (`wl-clipboard`) on Wayland, or `xclip` or
-  `xsel` on X11. With none, the copy fails with no word, while the step
-  still says "on your clipboard". The path is printed too, so the setup
-  can go on. Saying so there is still open, in `seed_setup.py` (KAN-1094).
+  `xsel` on X11. With none, the guide names the one to install and says to
+  type the address and the path instead (L7).
 - **Show a folder: built.** `linux_desktop.open_folder` runs
   `xdg-open`, and raises `NoFileManager`, whose words name the folder to
   open by hand, when no file manager does. Without one, `xdg-open` gave the
@@ -337,7 +342,8 @@ a guest.**
 
 - Does WebKitGTK draw on Wayland with every GPU, or does a blank window
   need `WEBKIT_DISABLE_DMABUF_RENDERER=1`?
-- Does Chrome's file chooser on KDE take Ctrl+L as GNOME's does (L7)?
+- Do GNOME's and KDE's own folder pickers take Home and Ctrl+L as GTK's
+  does (L7)?
 
 ## 4. Test results
 
