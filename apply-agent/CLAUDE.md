@@ -115,7 +115,11 @@ has neither.
   `fcntl`, `os.kill(pid, 0)`, a Unix socket and a missing encoding. `doctor`'s
   checks read Chrome for `Machine.system`, so `tests/test_doctor.py` (in CI,
   on Ubuntu) runs their Mac case on any OS. Porting to
-  Windows: `../docs/windows_desktop.md` (KAN-929).
+  Windows: `../docs/windows_desktop.md` (KAN-929). To Linux:
+  `../docs/linux_desktop.md`; the system packages Apply needs there are only
+  in `linux_setup.py`, which doctor's Linux checks and README's "On Linux"
+  share. **PyGObject stays under 3.52**: later ones build only on
+  girepository-2.0, which Ubuntu 22.04, the app's build baseline, lacks.
 - **In the Student build no model drives the browser** (D13, KAN-861, W2
   step 2, `docs/generic-filler.md`). A job system with no Filler gets the
   generic Filler: code reads the form from the accessibility tree and does
