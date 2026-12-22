@@ -318,10 +318,10 @@ export function DidYouApply({
           </DialogDescription>
         </DialogHeader>
       )}
-      <DialogBody className={cn(checking && "hidden")}>
+      <DialogBody frameClassName={cn(checking && "hidden")}>
         {/* The pick, to attach on the employer's form (KAN-217). */}
         {picked && (
-          <div className="rounded-control border-border-surface flex flex-wrap items-center justify-between gap-3 border px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-note text-ink min-w-0">
               Attach <span className="font-medium">{picked.label}</span> on the employer&apos;s
               form.
@@ -356,13 +356,13 @@ export function DidYouApply({
             upload={{ uploads, onUploaded: uploaded, onBusyChange: onUploadBusy, review }}
           />
         )}
-        {/* No Resume is one more card of the list's radio group, drawn as
-            its cards are (`pickRowClasses`), as Experiences' All
+        {/* No Resume is one more row of the list's radio group, drawn as
+            its rows are (`pickRowClasses`), as Experiences' All
             Experiences row is: picked, Yes marks the job applied with no
             resume. It was a full-width button that filled brand once
             picked, a second filled button beside Yes, I Applied (KAN-820). */}
         {choices != null && (
-          <label className={cn(pickRowClasses(appliedWith === NO_RESUME), "mt-0")}>
+          <label className={cn(pickRowClasses(appliedWith === NO_RESUME), "-mx-3")}>
             <Radio
               name="applied-with"
               value={NO_RESUME}

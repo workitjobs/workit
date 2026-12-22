@@ -79,15 +79,24 @@ def _link_boxes(page) -> list[tuple[object, tuple[float, float, float, float]]]:
     return sorted(boxes, key=lambda b: (-b[1][3], b[1][0]))
 
 
+def _shown(font, char: str) -> str:
+    """The text one raw character code of a run stands for, decoded as
+    pypdf decodes the run. pypdf measures the raw codes and reads the
+    decoded ones (6.21.4; before, one string served both)."""
+    if not isinstance(font.encoding, str):
+        char = font.encoding.get(ord(char), char)
+    return font.character_map.get(char, char)
+
+
 def _glyphs(run):
     """Each character of a run with where it starts and ends across the
     page, measured by the font's own widths as pypdf measures the run."""
     coded = isinstance(run.value, bytes)
-    chars = run._decoded_value if coded else run.text
+    chars = run._raw_chars if coded else run.text
     x, scale = run.tx, run.transform[0]
     for char in chars:
         width = run.word_tx(char) * scale
-        yield (run.font.character_map.get(char, char) if coded else char), x, x + width
+        yield (_shown(run.font, char) if coded else char), x, x + width
         x += width
 
 

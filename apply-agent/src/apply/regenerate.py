@@ -160,8 +160,10 @@ def regenerate(claude: Claude, form: Form, name: str, context: str, profile: App
         [essay], _ = essays.answer(claude, form.posting, [q], [], profile, material, form.posting_text,
                                    answered=answered, redo=redo, mine=bank.own_lines())
         text, failed = essay.text, list(essay.failed)
-        # The truth check's claims go on the note for Lisul to read; they never keep the old answer.
+        # The truth check's claims, and the words that give away how it was written (a fresh fill holds those), go on
+        # the note for Lisul to read; they never keep the old answer.
         claimed = [f"claims what no source backs: {'; '.join(essay.claims)}"] if essay.claims else []
+        claimed += [f"gives away how it was written: {', '.join(essay.giveaways)}"] if essay.giveaways else []
         if essay.plan and essay.plan.asks:
             return Redone(q, why="The AI needs more from you: " + "; ".join(essay.plan.asks), kept=kept)
     else:

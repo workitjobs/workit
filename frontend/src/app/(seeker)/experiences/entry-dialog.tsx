@@ -117,14 +117,12 @@ export function BankDialog({
           return false;
         }}
         className={cn(
-          // A column: the head and foot stay put and the body scrolls.
-          "flex flex-col gap-0 overflow-hidden p-0",
           // 768px on a laptop, as the inline form was (KAN-576), 16px from
           // the window; the whole screen below sm. The width replaces the
           // vendored w-full, whose 16px margin (globals.css) would hold on
           // a phone too.
           "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] sm:max-w-3xl",
-          "max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:ring-0",
+          "max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:shadow-none",
           // As tall as what it holds, between 24rem and the window: a fixed
           // height (52rem) left two schools over a screen of white, and with
           // no floor a list of two was a 230px strip that read as a
@@ -140,42 +138,54 @@ export function BankDialog({
   );
 }
 
-/** A dialog's header: Back in a step, the title, the step's own actions
- *  (the list's + and ⋯), and the close. */
+/** A dialog's header: Back in a step, the section's mark, the title, the
+ *  step's own actions (the list's + and ⋯), and the close, where every
+ *  dialog has its title and its close (KAN-1138). The buttons and the mark
+ *  are taller than the title's line, so they take no height of their own. */
 export function DialogHead({
+  mark,
   title,
   description,
   onBack,
   actions,
 }: {
+  /** The section's `SectionMark`, beside the title and the line under it. */
+  mark?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   onBack?: () => void;
   actions?: ReactNode;
 }) {
   return (
-    <div className="border-border-subtle flex shrink-0 items-center gap-2 border-b py-3 pr-3 pl-4 sm:pl-6">
+    <div className="flex shrink-0 items-start gap-2">
       {onBack && (
-        <IconButton place="row" tooltip={false} label="Back" className="-ml-1.5" onClick={onBack}>
+        <IconButton
+          place="row"
+          tooltip={false}
+          label="Back"
+          className="-my-1 -ml-2"
+          onClick={onBack}
+        >
           <ArrowLeftIcon />
         </IconButton>
       )}
+      {mark && <span className="-my-1 mr-1 self-center">{mark}</span>}
       <div className="min-w-0 flex-1">
-        <DialogTitle className="text-ink flex min-w-0 items-center gap-2.5 break-words">
-          {title}
-        </DialogTitle>
+        <DialogTitle className="text-ink break-words">{title}</DialogTitle>
         {description && (
           <DialogDescription className="text-note text-ink-meta">{description}</DialogDescription>
         )}
       </div>
-      {actions}
-      <DialogClose
-        render={
-          <IconButton place="row" tooltip={false} label="Close">
-            <XIcon aria-hidden />
-          </IconButton>
-        }
-      />
+      <div className="-my-1 -mr-2 flex shrink-0 items-center gap-1">
+        {actions}
+        <DialogClose
+          render={
+            <IconButton place="row" tooltip={false} label="Close">
+              <XIcon aria-hidden />
+            </IconButton>
+          }
+        />
+      </div>
     </div>
   );
 }
@@ -438,7 +448,7 @@ export function EntryPane({
         description={description}
         onBack={onBack && (() => leave(onBack))}
       />
-      <div ref={body} className="flex min-h-0 flex-1 flex-col">
+      <div ref={body} className="flex min-h-0 flex-auto flex-col">
         <EntryEditor
           framed
           initial={initial}

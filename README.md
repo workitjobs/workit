@@ -1,7 +1,5 @@
 # WorkIt
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
 CSE 416 Final Project Group
 
 By Xiang, Brian, Andrew, Lisul, Vedant
@@ -93,17 +91,18 @@ python -m uv
 
 ## License
 
-[MIT](LICENSE) — © 2026 Xiang Liu, Brian Cao, Andrew Shi, Lisul Elvitigala,
-Vedant Vyas.
+Proprietary ([LICENSE](LICENSE)) — © 2026 Xiang Liu, Brian Cao, Andrew Shi,
+Lisul Elvitigala, Vedant Vyas. All rights reserved.
 
-You are free to use, modify, and redistribute this code, including
-commercially, as long as the copyright notice and license text travel with it.
-The software comes with no warranty.
+That this code is visible grants no license. No copying, modifying,
+redistribution or reverse engineering, no use to train AI models, no giving it
+to an AI tool to understand or recreate it, and no recreating it from what you
+read here. The software comes with no warranty.
 
-**Except the two browser extensions.** `apply-agent/worker-extension/` and
-`autofiller_extension/` (the WorkIt extension) are each under their own
-proprietary license ([the Worker's](apply-agent/worker-extension/LICENSE),
-[WorkIt's](autofiller_extension/LICENSE)): no copying, redistribution or reverse
-engineering, no use to train AI models, and no giving it to an AI tool to understand or recreate it.
-Third-party code inside each keeps its own license (its `NOTICE`). Versions of
-each pushed before its license was added (2026-11-14) stay under MIT.
+The two browser extensions, `apply-agent/worker-extension/` and
+`autofiller_extension/` (the WorkIt extension), each have their own license of
+the same kind ([the Worker's](apply-agent/worker-extension/LICENSE),
+[WorkIt's](autofiller_extension/LICENSE)). Third-party code keeps its own
+license (each `NOTICE`, `apply-agent/legal/`). Versions pushed before the
+proprietary licenses (2026-11-14 for the extensions, 2026-12-21 for the rest)
+stay under MIT.

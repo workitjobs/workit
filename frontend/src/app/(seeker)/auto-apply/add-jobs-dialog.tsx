@@ -6,7 +6,9 @@ import { useState, useTransition } from "react";
 
 import { CompanyLogo } from "@/components/company-logo";
 import { LightningRoundedIcon } from "@/components/custom-icons";
+import { LIST_ROW, listRowFill } from "@/components/dialog-rows";
 import { MatchBadge } from "@/components/match-badge";
+import { ScrollEdges } from "@/components/scroll-edges";
 import { Checkbox } from "@/components/shadcn/checkbox";
 import {
   Dialog,
@@ -49,9 +51,14 @@ export type SavedJob = {
  * before that the Tracker's Saved view.
  *
  * A row's checkbox, or a click on the row but its title (the job's link),
- * picks it; Select All picks every job auto apply can fill. One it can't
- * (its hiring system is not in the API's list) can't be picked and says
- * why, on a line of its own outside the dimmed row. No line here names the
+ * picks it; Select All picks every job auto apply can fill, and shows only
+ * when it can fill two or more (KAN-1138: with one saved job it was a second
+ * checkbox for the same pick, over the line "1 of 1 saved jobs can be auto
+ * applied to"). The title is no
+ * wider than its words: full width, it made the row's blank half open the
+ * job. One auto apply can't fill (its hiring system is not in the API's
+ * list) can't be picked and says why, on a line of its own outside the
+ * dimmed row. No line here names the
  * hiring systems: the list grows in the API, and a sentence that named
  * them ("Greenhouse jobs only") stayed after it did (KAN-826). Each row's
  * second line is the company and the place, so two saved jobs with one
@@ -141,86 +148,100 @@ export function AddJobsDialog({
               </ButtonLink>
             </div>
           ) : (
-            <div className="border-border-subtle rounded-card overflow-hidden border">
-              <div className="border-border-subtle flex items-center gap-3 border-b px-4 py-2.5">
-                <Checkbox
-                  className="border-ink-meta"
-                  checked={allPicked}
-                  indeterminate={pickedNow.length > 0 && !allPicked}
-                  disabled={pickable.length === 0 || pending}
-                  onCheckedChange={() =>
-                    setPicked(allPicked ? new Set() : new Set(pickable.map((job) => job.id)))
-                  }
-                  aria-label={allPicked ? "Unselect All" : "Select All That Auto Apply Can Fill"}
-                />
-                <span className="text-note text-ink-meta">
-                  {pickable.length === 0
-                    ? "Auto Apply can't fill any of your saved jobs yet."
-                    : `${pickable.length} of ${jobs.length} saved jobs can be auto applied to`}
-                </span>
-              </div>
-              {/* The list scrolls under Select All at the scroll-box height,
-                  as the resume picker's table does; it grew the dialog to
-                  90% of the window before. */}
-              <ul className="divide-border-subtle max-h-scroll-box divide-y overflow-y-auto">
-                {jobs.map((job) => (
-                  <li
-                    key={job.id}
-                    onClick={(event) => {
-                      if ((event.target as HTMLElement).closest("a, button")) return;
-                      if (job.autoApply && !pending) toggle(job.id);
-                    }}
-                    className={cn(
-                      "flex items-center gap-3 px-4 py-3 transition-colors duration-150",
-                      job.autoApply
-                        ? "hover:bg-hover has-[[data-checked]]:bg-brand-tint cursor-pointer"
-                        : "cursor-not-allowed",
-                    )}
-                  >
+            <div className="flex flex-col gap-2">
+              {pickable.length === 0 && (
+                <p className="text-body text-ink-meta">
+                  Auto Apply can&apos;t fill any of your saved jobs yet.
+                </p>
+              )}
+              {pickable.length > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <label className="text-label text-ink flex w-fit cursor-pointer items-center gap-3 font-medium">
                     <Checkbox
                       className="border-ink-meta"
-                      checked={picked.has(job.id) && job.autoApply}
-                      disabled={!job.autoApply || pending}
-                      onCheckedChange={() => toggle(job.id)}
-                      aria-label={
-                        job.autoApply
-                          ? `Select ${job.role} at ${job.company}`
-                          : `${job.role} at ${job.company}: Auto Apply can't fill this job's site yet`
+                      checked={allPicked}
+                      indeterminate={pickedNow.length > 0 && !allPicked}
+                      disabled={pending}
+                      onCheckedChange={() =>
+                        setPicked(allPicked ? new Set() : new Set(pickable.map((job) => job.id)))
                       }
                     />
-                    <CompanyLogo
-                      name={job.company}
-                      src={job.logoUrl}
+                    Select All
+                  </label>
+                  {pickable.length < jobs.length && (
+                    <span className="text-note text-ink-meta">
+                      Auto Apply can fill {pickable.length} of your {jobs.length} saved jobs
+                    </span>
+                  )}
+                </div>
+              )}
+              {/* The list scrolls under Select All at the scroll-box height,
+                  as the resume picker's does; it grew the dialog to 90% of
+                  the window before. */}
+              <ScrollEdges className="-mx-3">
+                <ul className="max-h-scroll-box overflow-y-auto overscroll-none">
+                  {jobs.map((job) => (
+                    <li
+                      key={job.id}
+                      onClick={(event) => {
+                        // The checkbox picks the job itself. Base UI draws it as a
+                        // <span> beside a hidden <input>, never a <button>, so a
+                        // guard on "a, button" let its click toggle the row again
+                        // and the box never stayed checked.
+                        if ((event.target as HTMLElement).closest("a, input, [role=checkbox]"))
+                          return;
+                        if (job.autoApply && !pending) toggle(job.id);
+                      }}
                       className={cn(
-                        "text-meta size-8 shrink-0 rounded",
-                        !job.autoApply && "opacity-60",
+                        LIST_ROW,
+                        job.autoApply ? listRowFill(picked.has(job.id)) : "cursor-not-allowed",
                       )}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className={cn(!job.autoApply && "opacity-60")}>
-                        <Link
-                          href={`/jobs/${encodeURIComponent(job.id)}`}
-                          title={job.role}
-                          className="text-label text-ink hover:text-brand focus-visible:ring-brand-ring block truncate rounded-xs font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-                        >
-                          {job.role}
-                        </Link>
-                        <p className="text-note text-ink-meta truncate">
-                          {job.place ? `${job.company} · ${job.place}` : job.company}
-                        </p>
-                      </div>
-                      {/* Outside the dimmed block: it is the explanation, and
+                    >
+                      <Checkbox
+                        className="border-ink-meta"
+                        checked={picked.has(job.id) && job.autoApply}
+                        disabled={!job.autoApply || pending}
+                        onCheckedChange={() => toggle(job.id)}
+                        aria-label={
+                          job.autoApply
+                            ? `Select ${job.role} at ${job.company}`
+                            : `${job.role} at ${job.company}: Auto Apply can't fill this job's site yet`
+                        }
+                      />
+                      <CompanyLogo
+                        name={job.company}
+                        src={job.logoUrl}
+                        className={cn(
+                          "text-meta size-8 shrink-0 rounded",
+                          !job.autoApply && "opacity-60",
+                        )}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className={cn(!job.autoApply && "opacity-60")}>
+                          <Link
+                            href={`/jobs/${encodeURIComponent(job.id)}`}
+                            title={job.role}
+                            className="text-label text-ink hover:text-brand focus-visible:ring-brand-ring block w-fit max-w-full truncate rounded-xs font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+                          >
+                            {job.role}
+                          </Link>
+                          <p className="text-note text-ink-meta truncate">
+                            {job.place ? `${job.company} · ${job.place}` : job.company}
+                          </p>
+                        </div>
+                        {/* Outside the dimmed block: it is the explanation, and
                           at 60% it fell to about 2.9:1. */}
-                      {!job.autoApply && (
-                        <p className="text-note text-ink-meta">
-                          Auto Apply can&apos;t fill this one
-                        </p>
-                      )}
-                    </div>
-                    {job.match != null && <MatchBadge score={job.match} />}
-                  </li>
-                ))}
-              </ul>
+                        {!job.autoApply && (
+                          <p className="text-note text-ink-meta">
+                            Auto Apply can&apos;t fill this one
+                          </p>
+                        )}
+                      </div>
+                      {job.match != null && <MatchBadge score={job.match} />}
+                    </li>
+                  ))}
+                </ul>
+              </ScrollEdges>
             </div>
           )}
         </DialogBody>

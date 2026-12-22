@@ -50,20 +50,17 @@ import {
  *
  * WHY THE DAY CELLS NEED A COLOUR PASSED IN. shadcn's Calendar styles every day
  * with the `ghost` Button variant, meaning "no chrome, inherit the text
- * colour". WorkIt's `ghost` does not mean that: it is brand-coloured text, on
- * purpose, because four measured call sites draw a section action that way —
- * see the variant table in ./../../../docs/shadcn.md. The two readings collide
- * here and every unselected day rendered brand blue, which made a calendar of
- * ordinary dates look like a calendar of links.
+ * colour". WorkIt's `ghost` is a small action, in muted ink, and brand under
+ * the pointer at an icon's size (KAN-1138); it was brand text at rest until
+ * then, and every unselected day read as a link. A day is a pick, in full ink.
  *
  * The fix is one prop, not a fork. `CalendarDayButton` is exported and puts its
- * `className` last into cn(), so `text-ink` meets `text-brand` in the same
+ * `className` last into cn(), so `text-ink` meets the look's colour in the same
  * utility group and tailwind-merge drops the loser — the mechanism cn.ts exists
  * for. The selected and range days keep their white and their ink because those
  * come from `data-[range-*]:` variants, which are a different group that merging
  * leaves alone and which outrank a bare utility on specificity anyway. The nav
- * chevrons stay brand: they are controls, and brand on a control is the rule
- * this app already follows.
+ * chevrons keep the look's own muted ink.
  *
  * BOUNDED TO THE SERIES. The fixture is ninety days, so anything outside it is
  * disabled rather than selectable-and-empty: a chart that draws nothing because

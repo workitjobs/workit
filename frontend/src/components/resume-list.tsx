@@ -24,15 +24,14 @@ export type ResumeType = (typeof RESUME_TYPES)[number]["value"];
 // The search's words and their match: one copy for every page's search (shared-ui/search-words.ts).
 export { matches, searchWords } from "../shared-ui/search-words.ts";
 
-/** The list's 4px head (with the first card's 8px margin, the 12px its
- *  sides have), five cards of 52px each with its 8px top margin
- *  (`RESUME_ROW`), and the list's 12px foot: 316px. A card or gap that
- *  changes size changes this too. A list of fewer cards stops short of
- *  it. */
-const FIVE_ROWS = "max-h-[calc(0.25rem+5*3.75rem+0.75rem)]";
+/** A dialog's cap: five rows of 54px (`components/dialog-rows.ts`). A row
+ *  that changes size changes this too. A list of fewer stops short of it. */
+const FIVE_ROWS = "max-h-[calc(5*3.375rem)]";
 
-/** `fill`'s cap: the room `useFillPage` measured, never under `FIVE_ROWS`,
- *  which also holds until it has measured (the server's render). */
+/** `fill`'s cap: the room `useFillPage` measured, never under five cards
+ *  (316px: the list's 4px head, five of 52px each with its 8px top margin,
+ *  `RESUME_ROW`, and the list's 12px foot), which also holds until it has
+ *  measured (the server's render). */
 const FILL_PAGE = "max-h-[max(calc(0.25rem+5*3.75rem+0.75rem),var(--fill-height,0px))]";
 
 /**
@@ -58,13 +57,15 @@ export function ResumeScroll({
 }) {
   const fit = useFillPage(fill, below);
   return (
-    // pt-1 and pb-3: the first and last cards' room, which also leaves a
-    // card's lift under the pointer room the scroll would clip.
+    // pt-1 and pb-3: the first and last cards' room inside the page's box.
     <ul
       ref={fill ? fit : undefined}
       role="list"
       aria-label={label}
-      className={cn(fill ? FILL_PAGE : FIVE_ROWS, "flex flex-col overflow-y-auto px-3 pt-1 pb-3")}
+      className={cn(
+        "flex flex-col overflow-y-auto",
+        fill ? cn(FILL_PAGE, "px-3 pt-1 pb-3") : FIVE_ROWS,
+      )}
     >
       {children}
     </ul>

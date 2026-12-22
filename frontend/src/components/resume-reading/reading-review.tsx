@@ -20,6 +20,7 @@ import {
   type LeaveReason,
 } from "@/app/(seeker)/experiences/entry-dialog";
 import { coursesOf, NOUNS } from "@/app/(seeker)/experiences/sections";
+import { DialogBody } from "@/components/shadcn/dialog";
 import { Button } from "@/components/ui/button";
 import {
   previewResume,
@@ -237,9 +238,9 @@ export function ReadingStep({
   );
   if (!review.check) return null;
   return (
-    // Over the dialog's own padding, as the bank's dialog has none: its
-    // head, body and foot each bring their own.
-    <div data-slot="dialog-step" className="-m-4 flex min-h-0 flex-1 flex-col">
+    // A column spaced as the dialog's own is: the review's head, body and
+    // foot sit where the dialog's do.
+    <div data-slot="dialog-step" className="flex min-h-0 flex-auto flex-col gap-5">
       <ReadingSteps review={review} leaveRef={handle} />
     </div>
   );
@@ -347,10 +348,7 @@ function ReadingSteps({
   return (
     <>
       <DialogHead title={file.name} description={HINT} />
-      <div
-        data-slot="dialog-scroller"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-none px-4 py-4 sm:px-6"
-      >
+      <DialogBody>
         {foundNothing(preview, removedSkills) ? (
           <p className="text-body text-ink-muted">{nothingFound(file.name)}</p>
         ) : (
@@ -362,8 +360,8 @@ function ReadingSteps({
             ids={IDS}
           />
         )}
-      </div>
-      <div className="border-border-subtle shrink-0 border-t px-4 py-3 sm:px-6">
+      </DialogBody>
+      <div className="shrink-0">
         {asking ? (
           <ConfirmBar
             question="Discard This Reading?"

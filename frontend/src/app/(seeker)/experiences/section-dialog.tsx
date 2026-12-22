@@ -4,6 +4,7 @@ import { PencilSimpleIcon, PlusIcon } from "@phosphor-icons/react/ssr";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { EllipsisIcon } from "@/components/icons";
+import { DialogBody } from "@/components/shadcn/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,6 +68,7 @@ const MORE_ID = "section-list-more";
  * the form's guard while it is open.
  */
 export function SectionDialog({
+  mark,
   title,
   name,
   noun,
@@ -80,7 +82,9 @@ export function SectionDialog({
   returnTo,
   onClose,
 }: {
-  /** The head's title: the section's mark and name. */
+  /** The section's mark, beside the head's title. */
+  mark: ReactNode;
+  /** The head's title: the section's name. */
   title: ReactNode;
   /** "Projects", for the controls' names. */
   name: string;
@@ -188,11 +192,10 @@ export function SectionDialog({
   return (
     <BankDialog returnTo={returnTo} onLeave={leave}>
       {renaming && rename ? (
-        <div className="border-border-subtle shrink-0 border-b py-3 pr-3 pl-4 sm:pl-6">
-          {rename(() => setRenaming(false))}
-        </div>
+        <div className="shrink-0">{rename(() => setRenaming(false))}</div>
       ) : (
         <DialogHead
+          mark={mark}
           title={title}
           description={`${count} ${noun[count === 1 ? 0 : 1].toLowerCase()}`}
           actions={
@@ -253,18 +256,15 @@ export function SectionDialog({
           }
         />
       )}
-      <div
-        data-slot="dialog-scroller"
-        className="@container/main min-h-0 flex-1 overflow-y-auto overscroll-none px-4 sm:px-6"
-      >
+      <DialogBody className="@container/main">
         {rows.length === 0 ? (
-          <p className="text-body text-ink-meta py-4">{empty}</p>
+          <p className="text-body text-ink-meta">{empty}</p>
         ) : (
-          <ul role="list" className="divide-border-subtle flex flex-col divide-y">
+          <ul role="list" className="flex flex-col gap-6">
             {rows.map((row, at) => {
               const near = rows[at + 1] ?? rows[at - 1];
               return (
-                <li key={row.entry.id} className="py-3">
+                <li key={row.entry.id}>
                   {renderRow(row, {
                     id: listPencil(row.entry.id),
                     onEdit: () =>
@@ -279,9 +279,9 @@ export function SectionDialog({
             })}
           </ul>
         )}
-      </div>
+      </DialogBody>
       {asking && (
-        <div className="border-border-subtle shrink-0 border-t px-4 py-3 sm:px-6">
+        <div className="shrink-0">
           <ConfirmBar
             question={asking.question}
             actLabel={asking.actLabel}

@@ -135,7 +135,7 @@ function PanelBody({
           : `Show ${count.toLocaleString("en-US")} ${count === 1 ? "Job" : "Jobs"}`
       }
     >
-      <FilterSection Icon={PinIcon} label="Location" first>
+      <FilterSection Icon={PinIcon} label="Location">
         <SearchPicker
           key={`places-${cleared}`}
           label="Places"
@@ -173,7 +173,7 @@ function PanelBody({
         />
       </FilterSection>
 
-      <div className="grid gap-x-6 sm:grid-cols-2">
+      <div className="grid gap-6 sm:grid-cols-2">
         <FilterSection Icon={JobTypeIcon} label="Job Type">
           {JOB_TYPE_OPTIONS.map((o) => (
             <Chip
@@ -242,7 +242,7 @@ function PanelBody({
         />
       </FilterSection>
 
-      <div className="grid gap-x-6 sm:grid-cols-2">
+      <div className="grid gap-6 sm:grid-cols-2">
         <FilterSection Icon={CalendarIcon} label="Start Date">
           {facetOptions.start_term.length === 0 ? (
             <p className="text-note text-ink-meta">No start dates in the feed yet.</p>

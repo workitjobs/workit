@@ -726,20 +726,24 @@ AUTONOMY = "I would like to work on autonomy software, building on the flood fil
 GIVEAWAY = "I should be upfront: my materials don't yet say why. Your posting lists fleet monitoring."
 
 
-def test_an_essay_that_gives_away_how_it_was_written_is_drafted_again_once(monkeypatch):
+# Fault: the giveaway's words are not in the editor's flags. "my materials" is in no other flag the editor gets
+# (the posting talk in GIVEAWAY is), so the editor is never told what to take out.
+def test_an_essay_that_gives_away_how_it_was_written_is_fixed_by_the_editors_pass(monkeypatch):
     form = ResearchForm("Northwood Space")
-    claude = FakeClaude(essays={PROJECT: [GIVEAWAY, MICROMOUSE]})
+    claude = FakeClaude(essays={PROJECT: "I should be upfront: my materials don't yet say why."},
+                        repairs={"I should be upfront": MICROMOUSE})
 
     row = run(monkeypatch, form, claude)
 
     assert row.status == "submitted", row.reason
     assert sent_answer(form, PROJECT) == MICROMOUSE
-    _first, again = asks(claude)
-    assert list(again["data"]["questions"]) == ["q1"]
-    assert "my materials" in again["prompt"] and "Your posting" in again["prompt"]
+    told = [flag for k in claude.kinds if k["kind"] == "writing.edit" for flag in k["data"]["flagged"].get("q1", [])]
+    assert any("my materials" in flag for flag in told), told
 
 
-def test_an_essay_that_still_gives_away_how_it_was_written_is_held(monkeypatch):
+# Fault: a giveaway still runs a second whole draft (KAN-774): two essays.write calls, with a claim check and
+# edits after the second, where the editor's one pass was all it got.
+def test_an_essay_that_still_gives_away_how_it_was_written_is_held_with_no_second_draft(monkeypatch):
     form = ResearchForm("Northwood Space")
     claude = FakeClaude(essays={PROJECT: GIVEAWAY})
 
@@ -747,7 +751,7 @@ def test_an_essay_that_still_gives_away_how_it_was_written_is_held(monkeypatch):
 
     assert row.status == "held"
     assert PROJECT in row.reason and "my materials" in row.reason
-    assert len(asks(claude)) == 2
+    assert len(asks(claude)) == 1
     assert form.submitted == []
 
 

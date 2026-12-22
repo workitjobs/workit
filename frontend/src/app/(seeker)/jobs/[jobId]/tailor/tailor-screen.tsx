@@ -293,7 +293,7 @@ export function TailorScreen({
           <>
             <Card as="section" aria-label="Pick a Resume" className="flex min-w-0 flex-col gap-3">
               {choices == null ? (
-                <ResumeListsSkeleton />
+                <ResumeListsSkeleton fill />
               ) : choiceError ? (
                 <LoadFailed
                   compact

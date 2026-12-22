@@ -120,7 +120,17 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
 
 ## The Experiences view
 
-- **The resume filter names the pick** (the design review of 2026-12-03):
+- **The page has no resume filter since 2026-12-21** (KAN-1129, the
+  user's call): it shows All Experiences only, Add saves into no upload,
+  and a `?resume=` is ignored. The notes below on the filter, the pick,
+  Open Resume, Clear All and the old-upload prompt describe the page as it
+  was; `resume-filter.tsx` and `holdings.ts`'s pick rules stay, so the
+  filter can come back. What went with it: Open Resume, Clear All on a
+  section (it was offered only under a pick), the old-upload prompt
+  (Import Again on an upload that owns nothing, still on the Jobs page's
+  Import Your Resume), the editor note's links (its names are plain words
+  now) and Scout's switch to a resume that holds the entry it visits.
+- **The resume filter named the pick** (the design review of 2026-12-03):
   a dropdown in the toolbar's filter row, as the Tracker's Company dropdown,
   with a search over the names and postings: All Experiences, then the
   uploads, the generated and the tailored resumes, each with its kind or

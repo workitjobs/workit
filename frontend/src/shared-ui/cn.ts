@@ -70,7 +70,7 @@ const twMerge = extendTailwindMerge({
         },
       ],
       rounded: [{ rounded: ["control", "card", "shell"] }],
-      shadow: [{ shadow: ["card", "panel", "lift", "tile"] }],
+      shadow: [{ shadow: ["card", "panel", "lift", "tile", "dialog"] }],
       "max-w": [{ "max-w": ["auth", "app", "dashboard"] }],
     },
   },

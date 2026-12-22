@@ -18,9 +18,10 @@ never get here (the planner hands them off).
 
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from apply import (
     answering,
@@ -33,6 +34,7 @@ from apply import (
     sameness,
     stock,
     story_map,
+    stuck,
     truth,
     writing,
 )
@@ -54,8 +56,9 @@ MAX_OPTIONS = 300
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 # Words that give away how an essay was written: it speaks of Lisul's files
 # ("my materials don't say"), hedges about what they lack, or cites the posting
-# to its employer ("your posting lists"). An essay saying one is drafted again
-# once, and held if it still does.
+# to its employer ("your posting lists"). The editor's last pass is flagged each
+# one (_giveaway_flags), and an essay that still says one is held. Until KAN-774 it
+# was drafted again whole: a second draft, claim check and edit for a sentence.
 GIVEAWAY = re.compile(r"""\b(?:
     my\ (?:materials|sources|notes|story\ bank|stock\ answers?)
   | (?:the\ )?story\ bank | stock\ answers?
@@ -153,7 +156,6 @@ def write(claude: Claude, posting: Posting, questions: list[Question], profile: 
 
 def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: list[Question], profile: ApplicantProfile,
            company: str = "", posting_text: str = "",
-           redraft: dict[Question, tuple[str, ...]] | None = None,
            answered: Mapping[Question, object] | None = None,
            planned: Mapping[Question, "Plan"] | None = None,
            redo: Mapping[Question, tuple[str, str]] | None = None,
@@ -171,8 +173,8 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
     essays see those form_answers lets through, in a <form_answers> block.
     Lisul's answers to this form's Essay facts (TOLD) join that block, so
     the plan quotes them however it words its ask this time.
-    An essay that gives away how it was written is drafted again once, in a
-    second call; `redraft` names, for that call, what each essay gave away.
+    An essay that gives away how it was written (GIVEAWAY) has those words
+    flagged for the editor's last pass, and is held if it still says them.
     `redo` gives, by Question, the earlier answer and the context Lisul typed
     when he asked for it again (apply.regenerate): the plan and the draft
     both see them, in a <redo> block.
@@ -183,20 +185,26 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
     Lisul for a fact (a required slot no line backs) is not written, and
     comes back empty with those asks in its plan. The draft gets the claim
     check and the editor's pass, whose loop is flagged what the code gates
-    (apply.gates) and the sameness checks find; an essay's `failed` holds
-    the gates it still fails after it, so its Application is held.
+    (apply.gates), the sameness checks and the giveaway words find; an
+    essay's `failed` holds the gates it still fails after it, so its
+    Application is held.
 
     Claude calls per form with essays: the default probe 0-1 Sonnet (only
     for idea-driven types, and none when cached), the plan 1 Opus (never
-    again when it fails its check), the draft 1 Opus, the claim check 1 Opus
-    and the editor 1-2 Opus: 4-5 calls. A form with no essays still costs one
-    Sonnet call."""
+    again when it fails its check), the draft 1 Opus (never again for a
+    giveaway), the claim check 1 Opus and the editor 1-2 Opus: 4-5 calls. A
+    form with no essays still costs one Sonnet call.
+
+    A question the student took to write themselves (Write It Myself, stuck.yours, KAN-1055) is left out of each
+    call from then on, and a call out for theirs alone is hung up; it comes back as far as it got, for the worker to
+    drop. Each call's questions go through `_asked`, and each stage shows in their rows (stuck.stage)."""
+    essays, drafts = _theirs(essays), _theirs(drafts)
     if too_long := [q for q in drafts if len(q.options) > MAX_OPTIONS]:
         written, drafted = answer(claude, posting, essays, [q for q in drafts if q not in too_long], profile, company,
-                                  posting_text, redraft, answered, planned, redo, sections)
+                                  posting_text, answered, planned, redo, sections, mine)
         return written, drafted + [Draft(q, "", needs_applicant=True) for q in too_long]
     if lean(claude) and essays and drafts:  # a smaller model's request limit: the one-off questions go alone
-        written, _ = answer(claude, posting, essays, [], profile, company, posting_text, redraft, answered, planned,
+        written, _ = answer(claude, posting, essays, [], profile, company, posting_text, answered, planned,
                              redo, sections, mine)
         return written, answer(claude, posting, [], drafts, profile, company, posting_text, answered=answered,
                                 sections=sections, mine=mine)[1]
@@ -204,15 +212,23 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
     keys = {f"q{i}": q for i, q in enumerate(essays, 1)}
     told = {one_line(asked): one_line(said) for asked, said in TOLD.get(posting.url, {}).items() if said.strip()}
     shown = form_answers(answered or {}, private.self_id(profile)) | told
-    defaults = probe.typical(claude, posting, {key: _ask(q) for key, q in keys.items() if question_type(q) in probe.TYPES},
-                             company, posting_text)
+    probed = {key: _ask(q) for key, q in keys.items() if question_type(q) in probe.TYPES}
+    if probed or planned is None:
+        stuck.stage([q.name for q in keys.values()], "planning")
+    defaults = _asked([keys[key] for key in probed],
+                      lambda: probe.typical(claude, posting, probed, company, posting_text), {})
+    keys = _kept(keys)
     if keys and planned is None:
-        planned = plan(claude, posting, essays, profile, company, posting_text, shown,
-                       {keys[key]: found for key, found in defaults.items()}, redo)
+        planned = _asked(keys.values(), lambda: plan(claude, posting, list(keys.values()), profile, company,
+                                                     posting_text, shown, {keys[key]: found for key, found in
+                                                                           defaults.items() if key in keys}, redo), {})
+        keys = _kept(keys)  # with no plan, once every one is the student's: none is left
     plans = {key: planned[q] for key, q in keys.items()} if keys else {}
     waiting = {key: q for key, q in keys.items() if plans[key].asks}  # written once Lisul gives the facts
+    stuck.stage([q.name for q in waiting.values()], "needs facts")
     keys = {key: q for key, q in keys.items() if key not in waiting}
     types = {key: plans[key].type for key in keys}
+    drafts = _theirs(drafts)  # less a short question the student took while the essays were planned
     short = {f"d{i}": q for i, q in enumerate(drafts, 1)}
     if not keys and not short:
         return [Essay(q, "", plan=plans[key]) for key, q in waiting.items()], []
@@ -229,17 +245,21 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
             "plans": {key: plans[key].shown() for key in keys},
             "short_questions": {key: _sent(q, nearest=closest(q, profile)) | {"about": (sections or {}).get(q.name)}
                                 for key, q in short.items()},
-            "redraft": {key: list(redraft[q]) for key, q in keys.items() if q in (redraft or {})},
-            "redo": _redone(redo, {**keys, **short})}
-    given = claude.ask_kind("essays.write", data)
+            "redo": _redone(redo, {**keys, **short})}  # no `redraft` (KAN-774): the editor gets a giveaway's words
+    stuck.stage([q.name for q in [*keys.values(), *short.values()]], "writing")
+    given = _asked([*keys.values(), *short.values()], lambda: claude.ask_kind("essays.write", data), {})
     # What the call was given, for the gates and the truth check: a number or a name an answer may take from it.
     prompt = "\n".join(filter(None, [data["sources"], data["posting"], data["style_card"], json.dumps(
-        {part: data[part] for part in ("form_answers", "questions", "plans", "short_questions", "redraft", "redo")},
+        {part: data[part] for part in ("form_answers", "questions", "plans", "short_questions", "redo")},
         ensure_ascii=False)]))
     written, drafted = given.get("essays") or {}, given.get("drafts") or {}
     texts = {key: cover_letter.letter(written.get(key) or {}, posting, profile) if cover_letter.is_cover_letter(q)
              else str((written.get(key) or {}).get("answer") or "").strip() for key, q in keys.items()}
     texts |= {key: bare_url(texts[key]) for key, q in keys.items() if q.url}  # a web address field takes one URL only
+    stuck.wrote({q.name: texts[key] for key, q in keys.items()})
+    stuck.wrote({q.name: said for key, q in short.items()  # a pick of several is shown nowhere
+                 if isinstance(said := (drafted.get(key) or {}).get("answer"), str)})
+    stuck.stage([q.name for q in short.values()], "ready")  # a short answer's checks are code: done once written
     material = "\n".join(filter(None, [sources(profile, told_company, types=types.values(), employer=posting.company,
                                                bank=bank),
                                        description.block(posting, posting_text, essays)]))
@@ -249,17 +269,25 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
     letter_keys = frozenset(key for key, q in keys.items() if cover_letter.is_cover_letter(q))
     questions = {key: _ask(q) for key, q in keys.items()}
     lengths = {key: length for key in keys if (length := _default_length(keys[key], types[key]))}
-    if drafted_texts := {key: text for key, text in texts.items() if text}:  # the editor's pass (apply.writing)
+    # the editor's pass (apply.writing), on the student's no more
+    if drafted_texts := {key: text for key, text in texts.items() if text and key in _kept(keys)}:
         same = _sameness(posting.company, types, {key: found.answer for key, found in defaults.items()}, set(letter_keys))
-        texts |= writing.edit(claude, drafted_texts, material, letter_keys & set(drafted_texts),
-                              {key: questions[key] for key in drafted_texts},
-                              {key: lengths[key] for key in drafted_texts if key in lengths},
-                              lambda key, answers: [*_gate(checked, answers).get(key, []), *same(key, answers)],
-                              profile.policy("claim_check") is not False)
+        stuck.stage([keys[key].name for key in drafted_texts], "checking")
+        texts |= _asked([keys[key] for key in drafted_texts], lambda: writing.edit(
+            claude, drafted_texts, material, letter_keys & set(drafted_texts),
+            {key: questions[key] for key in drafted_texts},
+            {key: lengths[key] for key in drafted_texts if key in lengths},
+            lambda key, answers: [*_gate(checked, answers).get(key, []), *same(key, answers),
+                                  *_giveaway_flags(answers[key])],
+            profile.policy("claim_check") is not False), {})
+        stuck.wrote({keys[key].name: texts[key] for key in drafted_texts})
     failed = _gate(checked, texts)
-    if over := _over_cap(checked, texts):  # one shorter rewrite; still over a stated cap, the worker keeps it off the form
-        texts |= writing.repair(claude, {key: texts[key] for key in over}, material, over, letter_keys & set(over),
-                                {key: questions[key] for key in over}, {key: lengths[key] for key in over if key in lengths})
+    # one shorter rewrite; still over a stated cap, the worker keeps it off the form
+    if over := {key: why for key, why in _over_cap(checked, texts).items() if key in _kept(keys)}:
+        texts |= _asked([keys[key] for key in over], lambda: writing.repair(
+            claude, {key: texts[key] for key in over}, material, over, letter_keys & set(over),
+            {key: questions[key] for key in over}, {key: lengths[key] for key in over if key in lengths}), {})
+        stuck.wrote({keys[key].name: texts[key] for key in over})
         failed = _gate(checked, texts)
     if urls := {key: bare_url(texts[key]) for key, q in keys.items() if q.url and texts[key] != bare_url(texts[key])}:
         texts |= urls  # the editor's pass may have put words back around it
@@ -282,11 +310,30 @@ def answer(claude: Claude, posting: Posting, essays: list[Question], drafts: lis
               if key in keys else Essay(q, "", plan=plans[key])
               for key, q in {**keys, **waiting}.items()]
     result.sort(key=lambda e: essays.index(e.question))
-    if again := {e.question: e.giveaways for e in result if e.giveaways and redraft is None}:
-        redone = {e.question: e for e in answer(claude, posting, list(again), [], profile, company, posting_text, again,
-                                                 answered, planned, redo, sections, mine)[0]}
-        result = [redone.get(e.question, e) for e in result]
+    stuck.stage([q.name for q in keys.values()], "ready")
     return result, [_draft(q, drafted.get(key) or {}, prompt, profile, own, closest(q, profile)) for key, q in short.items()]
+
+
+def _theirs(questions: Iterable[Question]) -> list[Question]:
+    """`questions` less the student's: those they took to write themselves (Write It Myself, stuck.yours)."""
+    taken = stuck.yours()
+    return [q for q in questions if q.name not in taken]
+
+
+def _kept(keys: Mapping[str, Question]) -> dict[str, Question]:
+    """`keys` less the student's questions, as `_theirs`."""
+    taken = stuck.yours()
+    return {key: q for key, q in keys.items() if q.name not in taken}
+
+
+def _asked(questions: Iterable[Question], call: Callable[[], Any], otherwise: Any) -> Any:
+    """`call()`, the model call for `questions`; `otherwise` once the student took every one of them to write
+    themselves, before it went out or while it was out (stuck.Yours): it was never sent, or it was hung up."""
+    try:
+        with stuck.asking([q.name for q in questions]):
+            return call()
+    except stuck.Yours:
+        return otherwise
 
 
 def _redone(redo: Mapping[Question, tuple[str, str]] | None, keys: Mapping[str, Question]) -> dict[str, dict]:
@@ -709,6 +756,12 @@ def names_tools(text: str) -> tuple[str, ...]:
 def giveaways(text: str) -> tuple[str, ...]:
     """The words in `text` that give away how it was written (GIVEAWAY), as it says them."""
     return tuple(dict.fromkeys(m.group() for m in GIVEAWAY.finditer(text)))
+
+
+def _giveaway_flags(text: str) -> list[str]:
+    """The editor's flag for each giveaway in `text`: the words, and how to say it instead."""
+    return [f"\"{words}\" gives away how it was written: say it in their own voice, with no talk of their materials "
+            "or what they lack and no citing of the posting" for words in giveaways(text)]
 
 
 def sources(profile: ApplicantProfile, company: str = "", facts: bool = False, types: Iterable[str] = (),

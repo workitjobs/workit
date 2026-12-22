@@ -37,9 +37,14 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/bank", destination: "/experiences", permanent: true },
-      // The desktop app's page was a rail row of its own (KAN-835) until it
-      // became Auto Apply's Desktop App tab (2026-11-23).
-      { source: "/auto-apply-desktop", destination: "/auto-apply/desktop", permanent: true },
+      // The desktop app's page was a rail row of its own (KAN-835), then
+      // Auto Apply's Desktop App tab (2026-11-23), and since 2026-12-21 the
+      // marketing site's /download is its one download page (KAN-1126).
+      // The tab's own redirect is not permanent, since a browser keeps a
+      // permanent one and the call may be reversed; a browser that kept the
+      // old row's permanent one to the tab follows this one on from there.
+      { source: "/auto-apply-desktop", destination: "/download", permanent: true },
+      { source: "/auto-apply/desktop", destination: "/download", permanent: false },
       // The redesigned home page was at /new beside the old one until it
       // became the home page (KAN-933, 2026-12-02); links to it were shared.
       { source: "/new", destination: "/", permanent: true },

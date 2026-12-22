@@ -212,7 +212,7 @@ body {
  * stay as they are (the KAN-251 sizes): only the area that takes a press
  * grows. `--hit-grow` reaches that far past the box on every side, for a
  * part whose own box is a bare glyph or a line of text (IconButton's
- * `quiet`, Button's `inline` and `section`).
+ * `quiet`, Button's `inline`).
  *
  * The ui/ parts carry it (Button, IconButton, Chip, SegmentedControl), so a
  * call site never sets a target by hand. The element needs a position, so
@@ -246,7 +246,7 @@ body {
  * (the checkbox's `after:-inset-*`, the close button's `text-brand`).
  *
  * A dialog's close X follows the icon colour rule (docs/design.md): ink at
- * rest, brand on hover, where shadcn's `ghost` Button made it brand purple.
+ * rest, brand on hover, where Button's `ghost` look is muted ink.
  * Only the X: the Cancel and Done buttons a dialog wraps in DialogClose
  * carry the same data-slot, inside the footer. Its 44px on touch comes from
  * Button's hit area. */
@@ -340,6 +340,17 @@ body {
  * utilities layer, where attribute plus a second selector out-specifies the
  * one class each rule replaces. */
 @layer utilities {
+  /* The one space inside a dialog, on every side (KAN-1138): 24px, and 16px
+   * on a phone. Titles stood 16, 20 or 24px in, by the dialog. The header,
+   * the body, the footer and the close button all read it. */
+  [data-slot="dialog-content"] {
+    --dialog-pad: 1rem;
+
+    @media (width >= 40rem) {
+      --dialog-pad: 1.5rem;
+    }
+  }
+
   /* 16px from the window's edges at every width. The vendored margin is a
    * `max-w-[calc(100%-2rem)]` that a call site's `sm:max-w-*` replaces, so
    * the Settings modal stood flush with both edges at 768. The width keeps
@@ -352,7 +363,7 @@ body {
 
   /* Nothing behind an overlay blurs, a dialog's or a panel's: the page
    * behind is what the dialog is about (All Filters changes the list under
-   * it), and the blur hid it. The light dim stays. */
+   * it), and the blur hid it. The dim stays. */
   [data-slot="dialog-overlay"][data-slot] {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

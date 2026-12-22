@@ -8,6 +8,7 @@ import { SearchPicker } from "@/components/filter-controls";
 import { pendingNames } from "@/components/pick-list";
 import { MonthField } from "@/components/month-field";
 import { Checkbox } from "@/components/shadcn/checkbox";
+import { DialogBody } from "@/components/shadcn/dialog";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { SelectField } from "@/components/ui/select-field";
@@ -800,7 +801,7 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
           type="button"
           // Where Delete's question gives the focus back (`ConfirmBar`)
           data-entry-delete
-          variant="section"
+          variant="ghost"
           className="mr-auto"
           onClick={onDelete}
           disabled={saving}
@@ -839,18 +840,13 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
   // fields lay out against (`@container/main`), since a dialog's portal sits
   // outside the page's: without it every pair of fields stacked.
   return (
-    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-      <div
-        data-slot="dialog-scroller"
-        // The area a search list measures to open down or up (SearchPicker)
-        data-panel-scroll
-        className="@container/main min-h-0 flex-1 overflow-y-auto overscroll-none px-4 py-4 sm:px-6"
-      >
-        <div className="flex flex-col gap-3">{fields}</div>
-      </div>
-      <div className="border-border-subtle shrink-0 border-t px-4 py-3 sm:px-6">
-        {foot ?? buttons}
-      </div>
+    <form onSubmit={submit} className="flex min-h-0 flex-auto flex-col gap-5">
+      {/* data-panel-scroll: the area a search list measures to open down or
+          up (SearchPicker) */}
+      <DialogBody data-panel-scroll className="@container/main gap-3">
+        {fields}
+      </DialogBody>
+      <div className="shrink-0">{foot ?? buttons}</div>
     </form>
   );
 }

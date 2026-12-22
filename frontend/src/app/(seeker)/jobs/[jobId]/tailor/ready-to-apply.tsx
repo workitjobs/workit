@@ -129,7 +129,7 @@ export function TailorFinish({
         <DialogContent
           data-backdrop="strong"
           initialFocus={asking ? true : downloadRef}
-          className={asking ? "sm:max-w-3xl" : "gap-5 sm:max-w-md"}
+          className={asking ? "sm:max-w-3xl" : "sm:max-w-md"}
         >
           {asking ? (
             <DidYouApply
@@ -230,10 +230,7 @@ export function TailorFinish({
               </section>
 
               {job.auto_apply && (
-                <section
-                  aria-labelledby={`auto-apply-${job.id}`}
-                  className="border-border-subtle border-t pt-4"
-                >
+                <section aria-labelledby={`auto-apply-${job.id}`}>
                   <h3 id={`auto-apply-${job.id}`} className="text-label text-ink font-semibold">
                     Or Let Auto Apply Do It
                   </h3>

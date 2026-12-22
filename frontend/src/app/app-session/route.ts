@@ -42,7 +42,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function GET(request: NextRequest) {
   if (!loadNoPageStarted(request.headers)) {
-    return new NextResponse("Open WorkIt from WorkIt Auto Apply.", {
+    return new NextResponse("Open this page from WorkIt for Mac.", {
       status: 403,
       headers: { ...NO_STORE, "Content-Type": "text/plain; charset=utf-8" },
     });

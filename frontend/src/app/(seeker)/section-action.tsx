@@ -9,7 +9,7 @@ import { IconButton } from "@/components/ui/icon-button";
  * call), in Experiences' heading action's look and size (`place="heading"`:
  * a 32px round target, a 20px glyph, a grey disc under the pointer), so
  * every card's Edit is one size. It was the glyph and the word as a text
- * button (the `section` variant), which read as a row of links across
+ * button (the `ghost` look), which read as a row of links across
  * every card.
  *
  * `label` is the full name for a screen reader and a voice command ("Edit

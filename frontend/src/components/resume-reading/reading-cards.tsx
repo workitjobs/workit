@@ -164,7 +164,7 @@ export function ReadingCards({
             editingSkills ? (
               <Button
                 id={skillsDone}
-                variant="section"
+                variant="ghost"
                 onClick={() => {
                   setEditingSkills(false);
                   focusOn(skillsEdit);

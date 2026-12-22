@@ -135,7 +135,7 @@ export function MonthField({
                   variant={on ? "default" : "ghost"}
                   size="sm"
                   aria-pressed={on}
-                  // WorkIt's `ghost` is brand link text; a month is a pick.
+                  // Full ink: a month is a pick, not a small action.
                   className={on ? undefined : "text-ink"}
                   onClick={() => {
                     onValueChange(monthValue(year, i + 1));
