@@ -190,10 +190,10 @@ with the failure it prevents.
 - `docs/bank_by_resume.md` — KAN-343's design, built, as revised by ADR
   0005: each upload owns its own entries and skills (no merge, no
   duplicate check across resumes; an import replaces what the upload
-  owned), and the Experiences view opens on All Experiences, copies shown
-  once (KAN-440), with a resume filter in its toolbar that shows one
-  resume's entries (KAN-361, 2026-12-03), what the picked one owns or
-  shows. Add saves into the picked resume.
+  owned), and the Experiences view shows All Experiences, copies shown
+  once (KAN-440). Its resume filter, which showed one resume's entries
+  (KAN-361, 2026-12-03), is off the page since KAN-1129 (2026-12-21, the
+  user's call), so Add saves into no upload.
   Read it before changing import, the bank's API shape or the Experiences
   view.
 - `docs/tailor_resume.md` — Tailor's redesign, built (2026-10-25): the student picks a resume and the missing keywords to
