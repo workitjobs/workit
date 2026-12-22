@@ -58,7 +58,7 @@ from playwright._impl._driver import compute_driver_executable
 
 from apply import fill_engine
 from apply.home import CODE
-from apply.plain import fixed
+from apply.plain import fixed, host
 
 EXTENSION_DIR = CODE / "worker-extension"
 VENDOR = EXTENSION_DIR / "vendor"
@@ -333,6 +333,7 @@ def loaders(folder: Path) -> list[int]:
         arguments = process.get("cmdline") or []  # None: another user's process, or one gone
         if any(a.startswith("--type=") for a in arguments):  # a Chrome's helpers name its profile too: the browser is enough
             continue
+        arguments = host.whole(arguments, process["pid"])
         named = [Path(path) for a in arguments if a.startswith("--load-extension=")
                  for path in a.partition("=")[2].split(",") if path]
         for a in arguments:

@@ -130,7 +130,7 @@ def chrome_pid(profile: Path, system: str = sys.platform) -> int | None:
         return next(found, None)
     try:
         pid = int(os.readlink(profile / "SingletonLock").rsplit("-", 1)[1])
-        arguments = psutil.Process(pid).cmdline()
+        arguments = host.whole(psutil.Process(pid).cmdline(), pid, system)
     except (OSError, ValueError, IndexError, psutil.Error):  # no lock, gone, a zombie, or another user's
         return None
     return pid if _browser_on(arguments, profile.resolve()) else None

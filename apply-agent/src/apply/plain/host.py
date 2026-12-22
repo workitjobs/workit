@@ -31,6 +31,8 @@ import psutil
 PROTOCOL = 1
 APP_FLAG = "--worker-host"  # the compiled app's program, started with this first, is this relay
 TO_CHROME = 1024 * 1024  # Chrome's limit on a message from a host
+PATHS = ("--user-data-dir=", "--load-extension=")  # the switches Apply reads a path from (whole)
+ADDRESS = re.compile(r"[a-z][a-z-]*:")  # what Chrome opens: https:, about:, chrome:
 WORKER_PROFILE = re.compile(r"plain-([1-9][0-9]*)")  # Worker k's profile, plain-<k+1> (PlainWorkers.profile)
 
 
@@ -66,6 +68,28 @@ def _channel(compiled: bool = "__compiled__" in globals()):
     return module
 
 
+def whole(arguments: list[str], pid: int, system: str = sys.platform, proc: Path = Path("/proc")) -> list[str]:
+    """Process `pid`'s arguments as psutil gives them, with each path in one piece. Google Chrome on Linux rewrites its
+    command line as one string with spaces, and psutil cuts that at every space: "WorkIt Auto Apply", the student's data
+    folder, came as three pieces. Then a piece that starts no switch and no address belongs to the path before it. A
+    command line that still has its separators needs nothing."""
+    if system != "linux":
+        return arguments
+    try:
+        if b"\0" in (proc / str(pid) / "cmdline").read_bytes().rstrip(b"\0"):
+            return arguments
+    except OSError:  # gone, or another user's
+        return arguments
+    joined: list[str] = []
+    for piece in arguments:
+        path = joined and joined[-1].startswith(PATHS)
+        if path and not piece.startswith("-") and not ADDRESS.match(piece):
+            joined[-1] += f" {piece}"
+        else:
+            joined.append(piece)
+    return joined
+
+
 def profile_of(arguments: list[str] | None) -> Path | None:
     """The profile of a process with these arguments, when it is a browser (no `--type=`: not one of its helpers):
     its `--user-data-dir`. Else None."""
@@ -84,7 +108,7 @@ def browser_of(pid: int) -> tuple[int, Path] | None:
         return None
     for process in above:
         try:
-            profile = profile_of(process.cmdline())
+            profile = profile_of(whole(process.cmdline(), process.pid))
         except psutil.Error:  # gone, or another user's (launchd, a service): no Chrome of this user's
             continue
         if profile is not None:

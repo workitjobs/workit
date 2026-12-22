@@ -175,11 +175,18 @@ a guest.**
 - **Still open:** the same on each row, with Google's packages and the
   AUR's.
 
-### L5. A plain Worker with no window (KAN-1094): built, not yet checked in a guest
+### L5. A plain Worker with no window (KAN-1094): built, the last fix not yet checked in a guest
 
 - **What broke:** a Worker started with `--no-startup-window` quits at once
   on Linux, as on Windows (`windows_desktop.md`, P6).
 - **Built:** `PlainWorkers.arguments` adds `KEEP_ALIVE` on Linux too.
+- **Broke in the built app, fixed (2026-12-22, Fedora KDE and Ubuntu
+  24.04):** Apply never found its own Chrome, so the extension's setup
+  stopped after 20 s. Chrome on Linux rewrites its command line as one
+  string with spaces, psutil cuts it at each space, and the student's data
+  folder is `WorkIt Auto Apply`. `host.whole` puts such a path together
+  again: read a Chrome's arguments through it. A checkout with no space in
+  `APPLY_HOME` never shows this, so test with one.
 - **The stop is clean, unlike on Windows:** SIGTERM ends a kept-alive Chrome
   in 0.1 s with exit code 0, and a site's session cookie is there at the
   next start. As on Windows, a Worker whose windows the student closed should
@@ -224,7 +231,13 @@ a guest.**
   page says "Drop to install" opens as a list of files instead, so the
   guide now says to wait for those words. L4's and L5's saved forms passed
   there too.
-- **Still open:** KDE's picker, and the other rows.
+- **The window's guide** names `chrome://extensions` on Linux, where Chrome
+  opens on a new tab, and offers no drag when no file manager opened the
+  folder (L10).
+- **Checked on Sway and Hyprland too** (2026-12-22): the seed ended by the
+  copied path and Load unpacked. In both, "the folder window" was Chrome or
+  a terminal, which L10 now stops.
+- **Still open:** KDE's picker.
 
 ### L8. Keep awake (KAN-1096)
 

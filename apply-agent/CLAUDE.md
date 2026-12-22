@@ -78,7 +78,9 @@ has neither.
 - **Code that differs by OS** (W4 of `../docs/desktop_application_auto_apply.md`,
   KAN-850): Apply runs on the Mac today, and WorkIt Auto Apply ports to Windows
   and Linux later (F4). A general library comes first: Python's standard
-  library, `psutil` (a process's arguments; `pid_exists`), `platformdirs`
+  library, `psutil` (a process's arguments, a
+  Chrome's through `plain/host.whole`, since on Linux a path with spaces comes
+  in pieces; `pid_exists`), `platformdirs`
   (each OS's data and cache folders), `portalocker` (file locks, only through
   `apply.locks`),
   `pyperclip` (the seed guide's clipboard), the window's own
