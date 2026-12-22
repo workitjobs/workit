@@ -6,7 +6,7 @@ beyond the profile are first-run, default-browser, crash-bubble, window placemen
 `--disable-backgrounding-occluded-windows` (Lisul, 2026-11-04), so a Worker covered by
 Lisul's apps keeps painting, and `--restore-last-session` (KAN-718), so a quit keeps the job
 sites' session cookies: their sign-ins. `--no-startup-window`, so it takes no focus at its start, with on
-Windows `--keep-alive-for-test` (KAN-973), or that Chrome quits at once. `--silent-debugger-extension-api` (KAN-716) hides the bar Chrome
+Windows and Linux `--keep-alive-for-test` (KAN-973, KAN-1094), or that Chrome quits at once. `--silent-debugger-extension-api` (KAN-716) hides the bar Chrome
 shows while the worker extension types trusted text through chrome.debugger: no CDP client connects to the
 Worker, and the extension's debugger sends only text, Backspace/Delete and a click on a radio, checkbox or option. Workers sit on-screen, never minimized.
 
@@ -53,6 +53,7 @@ from apply.browsers import (
     ProfileInUse,
     _no_saved_passwords,
     chrome_pid,
+    window_system,
 )
 from apply.chrome_finder import NO_CHROME, chrome_for_testing, find
 from apply.focus import KEEPER
@@ -85,9 +86,10 @@ WINDOW = (1280, 900)
 # browser" bar on each attach, and the page's viewport jumps by its height.
 FLAGS = ("--no-first-run", "--no-default-browser-check", "--disable-backgrounding-occluded-windows",
          "--hide-crash-restore-bubble", "--restore-last-session", "--silent-debugger-extension-api")
-# Windows only: there a Chrome with no window quits within a second, before the worker extension loads, so no
+# Windows and Linux: there a Chrome with no window quits within a second, before the worker extension loads, so no
 # Worker said hello. The Mac keeps an app with no window running. What it costs, and why not a window at start:
-# P6 of docs/windows_desktop.md (in the repo's root).
+# P6 of docs/windows_desktop.md (in the repo's root). On Linux it costs no slow stop: SIGTERM still ends that
+# Chrome at once, saved (L5 of docs/linux_desktop.md).
 # ponytail: a Chrome test switch, which a later Chrome may drop; tests/test_plain_workers.py's hello then fails.
 KEEP_ALIVE = "--keep-alive-for-test"
 # Never passed to a plain Worker: each would make it an automated browser.
@@ -110,7 +112,13 @@ def host_command(compiled: bool = "__compiled__" in globals()) -> list[str]:
     """How a Worker's wrapper starts the relay (apply.plain.host). A checkout runs host.py with its own Python, isolated.
     The compiled app (W8) has no Python and no .py file: its own program is the relay when host.APP_FLAG comes first
     (scripts/app_entry.py). The OS names that program: a Nuitka program's sys.executable is a `python` beside it,
-    which doesn't exist."""
+    which doesn't exist.
+
+    On NixOS that is a store path, which an update replaces and garbage collection deletes. It is still the one to
+    name (L6 of docs/linux_desktop.md): the collector keeps a running program's own path, the host is of use only
+    while the Apply that wrote it runs, and `launch` writes it again before each Worker's Chrome starts. A link
+    such as /run/current-system/sw/bin/workit-auto-apply would start the new version's relay under the old app.
+    A checkout's sys.executable is its .venv's own python, a path that stays while the Python behind it moves."""
     if compiled:
         return [psutil.Process().exe(), host.APP_FLAG]
     return [sys.executable, "-I", host.__file__]
@@ -242,7 +250,7 @@ class PlainWorkers:
         # No window at start: Chrome activates itself when it shows its first window, even under
         # `open -g`. The extension opens the Worker's window unfocused once it says hello.
         arguments.append("--no-startup-window")
-        if system == "win32":
+        if system != "darwin":
             arguments.append(KEEP_ALIVE)
         assert not any(a.startswith(NEVER) for a in arguments)
         return arguments
@@ -391,9 +399,17 @@ class PlainWorkers:
             raise
         finally:
             self._starting.pop(worker, None)
+        self._note_window_system(worker, process.pid)
         code = extension.code_hash(folder)
         self.running[worker] = PlainWorker(worker, profile, process, connection, folder, code)
         return self.running[worker]
+
+    def _note_window_system(self, worker: int, pid: int) -> None:
+        """On Linux, write into the Worker's log (plain-<k>.log) whether its Chrome runs on Wayland or X11: Apply
+        accepts both and picks neither, and a report from a student's desktop needs to say which one ran."""
+        if ran := window_system(pid):
+            with (self.profiles / f"plain-{worker + 1}.log").open("a", encoding="utf-8") as log:
+                log.write(f"Apply: this Worker's Chrome runs on {ran}\n")
 
     def stop(self, worker: int) -> None:
         """Stop Worker `worker`'s Chrome by its PID: the one this process started, no other."""

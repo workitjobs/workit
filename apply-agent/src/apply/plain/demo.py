@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from apply import fill_engine
+from apply.browsers import window_system
 from apply.home import SAMPLE
 from apply.model import FillError, Posting
 from apply.plain.launcher import PlainWorkers
@@ -61,7 +62,8 @@ def ping(count: int = 1, kind: str | None = None) -> list[str]:
                 lines.append(f"plain Worker {worker + 1} (pid {running.pid}, {workers.kind}): extension {hello['extension']}, "
                              f"Fill engine {(hello.get('engine') or {}).get('version', 'none')}, "
                              f"navigator.webdriver: {str(webdriver).lower()} (service worker: {str(hello['webdriver']).lower()}), "
-                             f"DevToolsActivePort: {'present' if port_file else 'none'}")
+                             f"DevToolsActivePort: {'present' if port_file else 'none'}"
+                             f"{f', on {ran}' if (ran := window_system(running.pid)) else ''}")
     finally:
         workers.stop_all()
     return lines

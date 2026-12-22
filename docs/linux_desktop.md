@@ -156,31 +156,53 @@ a guest.**
   configuration, from Ubuntu's Firefox snap too; on Hyprland and Sway,
   `xdg-open` finds the `.desktop` file.
 
-### L4. Chrome (KAN-1094)
+### L4. Chrome (KAN-1094): built, not yet checked in a guest
 
-- **Breaks:** probably nothing. `chrome_finder.places` looks for
-  `google-chrome` and `google-chrome-stable` on the PATH, and the host
-  folder is `~/.config/google-chrome/NativeMessagingHosts`.
-- **Check:** both names on each distro (the AUR's and nixpkgs' Chrome
-  too), `browsers.chrome_pid` from `SingletonLock`, the SIGTERM stop, and
-  whether Chrome runs on Wayland or XWayland.
+- **What broke:** no CDP Worker started on NixOS. Playwright's channel
+  "chrome" looks only at `/opt/google/chrome/chrome`. On Linux
+  `WorkerBrowsers.launch_options` now names the Chrome finder's binary.
+- **Names on the PATH:** Google's `.deb` and `.rpm` and nixpkgs have
+  `google-chrome` and `google-chrome-stable`; the AUR has only the second.
+  `chrome_finder.places` looks for both. Each is a script that ends in
+  `exec`, so the PID Apply starts is Chrome's own and the one in
+  `SingletonLock`.
+- **Wayland or X11:** Chrome picks, and Apply passes no flag for it. Each
+  plain Worker's log (`plain-<k>.log`) says which one ran, as do
+  `apply plain ping` and the last lines of `apply plain seed`.
+- **Measured (2026-12-22, nixpkgs' Google Chrome 159, a private Xvfb and a
+  private headless Sway, not a guest):** a CDP Worker filled a saved
+  Greenhouse form, headless and with a window, on X11 and on Wayland.
+- **Still open:** the same on each row, with Google's packages and the
+  AUR's.
 
-### L5. A plain Worker with no window (KAN-1094)
+### L5. A plain Worker with no window (KAN-1094): built, not yet checked in a guest
 
-- **Breaks:** a Worker started with `--no-startup-window` quits at once
+- **What broke:** a Worker started with `--no-startup-window` quits at once
   on Linux, as on Windows (`windows_desktop.md`, P6).
-- **Fix:** add `KEEP_ALIVE` for Linux in `PlainWorkers.arguments`, which
-  adds it for `win32` only today.
-- **Test:** a Lever form fills with plain Workers.
+- **Built:** `PlainWorkers.arguments` adds `KEEP_ALIVE` on Linux too.
+- **The stop is clean, unlike on Windows:** SIGTERM ends a kept-alive Chrome
+  in 0.1 s with exit code 0, and a site's session cookie is there at the
+  next start. As on Windows, a Worker whose windows the student closed should
+  stay up until Apply stops it (not tried).
+- **Measured (as in L4):** a Worker from the seed said hello through its
+  native host and filled a saved Lever form, on X11 and on Wayland.
+- **Still open:** the same on each row, and a held form.
 
-### L6. The host file on NixOS (KAN-1094)
+### L6. The host file on NixOS (KAN-1094): built, not yet checked in a guest
 
-- **Breaks:** the host's wrapper names the program's path. A NixOS update
-  moves the program to a new store path, and garbage collection deletes
-  the old one.
-- **Fix:** write the host files again at each launch.
-- **Test:** a Worker fills after `nix flake update` and a garbage
-  collection.
+- **What could break:** the host's wrapper names the program's path. A NixOS
+  update moves the program to a new store path, and garbage collection
+  deletes the old one.
+- **Decided: the wrapper names the program that runs now**, its store path,
+  and `PlainWorkers.launch` writes it again before each Worker's Chrome
+  starts, as it always did. The host is of use only while that Apply runs,
+  and garbage collection keeps a running program's path. A link such as
+  `/run/current-system/sw/bin/workit-auto-apply` would start the new
+  version's relay under the old app. The wrapper's own interpreter is
+  `/bin/sh`, which NixOS keeps in place. A checkout names its `.venv`'s
+  Python.
+- **Still open:** a Worker fills after `nix flake update` and a garbage
+  collection in the guest.
 
 ### L7. The seed guide's words (KAN-1094)
 

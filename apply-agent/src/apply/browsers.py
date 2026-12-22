@@ -28,7 +28,7 @@ import threading
 import time
 import urllib.request
 from collections.abc import Callable
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -140,6 +140,24 @@ def _browser_on(arguments: list[str] | None, profile: Path) -> bool:
     """Whether a process with these arguments is a browser (not a helper) on `profile`, resolved."""
     found = host.profile_of(arguments)
     return found is not None and found.resolve() == profile
+
+
+def window_system(pid: int, system: str = sys.platform) -> str | None:
+    """Which of Linux's window systems the Chrome with this PID draws on: "Wayland" or "X11" (XWayland, in a Wayland
+    session). Chrome picks one as it starts and names it to its helpers (`--ozone-platform=`), so no helper up yet,
+    or a headless Chrome, gives None. So does every other OS, which has one window system."""
+    if system in (chrome_finder.MAC, chrome_finder.WINDOWS):
+        return None
+    try:
+        helpers = psutil.Process(pid).children(recursive=True)
+    except psutil.Error:
+        return None
+    for helper in helpers:
+        with suppress(psutil.Error):  # gone meanwhile
+            for name, said in (("wayland", "Wayland"), ("x11", "X11")):
+                if f"--ozone-platform={name}" in helper.cmdline():
+                    return said
+    return None
 
 
 class WorkerBrowsers:
@@ -290,14 +308,19 @@ class WorkerBrowsers:
                     KEEPER.forget(pid)
                 context.close()
 
-    def launch_options(self, worker: int) -> dict:
+    def launch_options(self, worker: int, system: str = sys.platform) -> dict:
         """How Worker `worker`'s Chrome is launched: real Chrome, headless by
         default (policies.yaml: worker_headless; a minimized or off-screen window stops painting on macOS, and
         the dashboard shows the page anyway), with Chrome's sandbox on
         (Playwright turns it off by default, and Chrome then shows an
-        "unsupported command-line flag" bar)."""
+        "unsupported command-line flag" bar).
+
+        On Linux the Chrome finder names the binary: Playwright's channel "chrome" looks only at
+        /opt/google/chrome/chrome, which NixOS doesn't have."""
+        on_linux = self._channel == "chrome" and system not in (chrome_finder.MAC, chrome_finder.WINDOWS)
         return {
             "channel": self._channel,
+            **({"executable_path": found} if on_linux and (found := chrome_finder.find(system)) else {}),
             "headless": self._headless,
             "chromium_sandbox": True,
             "viewport": VIEWPORT,

@@ -92,8 +92,12 @@ has neither.
   the plain Workers' channel (`plain/channel.py`), a native host's files and
   where Chrome finds them (`chrome_host`: a NativeMessagingHosts folder, or on
   Windows a registry key and a `.bat`), a Worker's command line
-  (`PlainWorkers.arguments`: on Windows `--keep-alive-for-test` too, or a
-  Chrome with no window quits at once, KAN-973), a Chrome's start
+  (`PlainWorkers.arguments`: on Windows and Linux `--keep-alive-for-test` too,
+  or a Chrome with no window quits at once, KAN-973, KAN-1094), the binary
+  Playwright starts for a CDP Worker (`WorkerBrowsers.launch_options`: on
+  Linux the Chrome finder's, since Playwright looks only in `/opt`), which of
+  Wayland and X11 a Chrome runs on (`browsers.window_system`: Apply passes no
+  flag that picks one), a Chrome's start
   (`plain/launcher.start_in_background`: a Worker's in the
   background, the seed's in front; on the Mac through `open`, never as
   Apply's child, or macOS blames the built app for what Chrome's updater

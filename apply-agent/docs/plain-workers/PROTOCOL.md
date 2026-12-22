@@ -540,7 +540,7 @@ connection), `open(url, worker)`, `stop(worker)` / `stop_all()` (by PID only),
 `show(worker)`. Launch flags: `--user-data-dir`, `--no-first-run`,
 `--no-default-browser-check`, `--disable-backgrounding-occluded-windows`,
 `--hide-crash-restore-bubble`, `--restore-last-session`, `--silent-debugger-extension-api`,
-`--window-position`, `--window-size`, `--no-startup-window` (on Windows with `--keep-alive-for-test`), and in dev/tests
+`--window-position`, `--window-size`, `--no-startup-window` (on Windows and Linux with `--keep-alive-for-test`), and in dev/tests
 `--load-extension=<worker-extension>`. Never `--remote-debugging-port`,
 `--enable-automation`, `--headless`. Workers are never minimized and sit on-screen.
 
