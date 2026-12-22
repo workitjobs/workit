@@ -301,7 +301,7 @@ function Reading({
               editingSkills ? (
                 <Button
                   id={SKILLS_DONE}
-                  variant="section"
+                  variant="ghost"
                   onClick={() => {
                     setEditingSkills(false);
                     focusOn(SKILLS_EDIT);

@@ -111,7 +111,7 @@ export function PracticeStep({ states }: { states: Record<string, PracticeState>
               </div>
               {state && <Badge tone={SHOWN[state].tone}>{SHOWN[state].label}</Badge>}
               {open && (
-                <Button variant="outline" onClick={() => void showRunTab(job.id)}>
+                <Button variant="secondary" onClick={() => void showRunTab(job.id)}>
                   Show Tab
                 </Button>
               )}

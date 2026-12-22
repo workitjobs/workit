@@ -73,7 +73,7 @@ const SIZES = {
 export function Stepper({ steps, current, size = "default", className }: StepperProps) {
   const s = SIZES[size];
   return (
-    <ol className={cn("flex items-center", className)}>
+    <ol className={cn("flex items-center", s.gap, className)}>
       {steps.map((step, index) => {
         const isCurrent = index === current;
         const isDone = index < current;

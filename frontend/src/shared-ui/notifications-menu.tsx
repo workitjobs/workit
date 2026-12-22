@@ -124,7 +124,7 @@ export function NotificationsMenu({
         <div className="border-border-subtle flex items-baseline justify-between gap-4 border-b px-3 py-2.5">
           <PopoverTitle className="text-subtitle text-ink">Notifications</PopoverTitle>
           {onMarkAllRead && unreadCount > 0 && (
-            <Button variant="section" onClick={onMarkAllRead}>
+            <Button variant="ghost" onClick={onMarkAllRead}>
               Mark All Read
             </Button>
           )}

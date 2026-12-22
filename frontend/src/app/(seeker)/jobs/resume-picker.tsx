@@ -3,6 +3,7 @@
 import { EyeIcon, TagIcon } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
+import { LIST_ROW, listRowFill } from "@/components/dialog-rows";
 import { FieldFacet, type FacetOption } from "@/components/field-facet";
 import { UploadIcon } from "@/components/icons";
 import {
@@ -14,6 +15,7 @@ import {
 } from "@/components/resume-list";
 import { PrimaryBadge, RESUME_ROW, TypeBadge } from "@/components/resume-row";
 import { RESUME_ACCEPT, resumeFileError } from "@/components/resume-upload";
+import { ScrollEdges } from "@/components/scroll-edges";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -139,10 +141,15 @@ const order = (a: Choice, b: Choice) =>
   Number(b.isDefault) - Number(a.isDefault) ||
   Date.parse(b.at ?? "0") - Date.parse(a.at ?? "0");
 
-/** A pickable card: the Resumes page's card box (`RESUME_ROW`), tinted
- *  while it holds the pick. The Experiences view's All Experiences row draws
- *  itself with it too, since it sits in the same radio group. */
+/** A pickable row on a dialog's sheet (`components/dialog-rows.ts`), tinted
+ *  while it holds the pick. The rows that sit over or under the list in its
+ *  radio group (All Experiences, No Resume) draw themselves with it too. */
 export function pickRowClasses(picked: boolean) {
+  return cn(LIST_ROW, "group @container", listRowFill(picked));
+}
+
+/** The same row on a page (`fill`): the Resumes page's card box. */
+function pickCardClasses(picked: boolean) {
   return cn(
     RESUME_ROW,
     "group cursor-pointer transition-colors duration-150",
@@ -172,7 +179,7 @@ const CARD_FOOT = 19;
  * with the search (names and the postings they were tailored for), the
  * Type filter and, in a dialog that takes one, Upload Resume, then one
  * flat list in one scroll five cards high (components/resume-list.tsx),
- * each card the Resumes page's box with a radio and the type's badge. The
+ * each row a radio, the name and the type's badge. The
  * list puts the likely pick first: the resume tailored to this job, then
  * the primary, then the newest. One radio group spans the list, so a
  * click on a card or the arrow keys move the pick. Below a 36rem row the
@@ -274,14 +281,18 @@ export function ResumeLists({
         <NoMatches>None of your resumes match these filters.</NoMatches>
       ) : (
         // Its own scroll, so the dialog's footer stays put under a long list,
-        // or, on a page, so the search above it stays in view.
-        <div className="border-border-subtle rounded-card bg-panel border">
+        // or, on a page, so the search above it stays in view. On a page it
+        // is a card; on a dialog's sheet it has no box (KAN-1138).
+        <ScrollEdges
+          className={fill ? "border-border-subtle rounded-card bg-panel border" : "-mx-3"}
+        >
           <ResumeScroll label="Your resumes" fill={fill} below={fill ? CARD_FOOT : 0}>
             {shown.map((c) => (
               <li key={c.key}>
                 <PickCard
                   choice={c}
                   name={name}
+                  card={fill}
                   picked={picked === c.key}
                   onPick={onPick}
                   onPreview={onPreview}
@@ -289,7 +300,7 @@ export function ResumeLists({
               </li>
             ))}
           </ResumeScroll>
-        </div>
+        </ScrollEdges>
       )}
     </div>
   );
@@ -298,7 +309,7 @@ export function ResumeLists({
 /** `ResumeLists` while `loadChoices` runs (KAN-561): the row's search and
  *  Type filter, then the list's box with three cards, as bars. One skeleton for all three dialogs, in place of the line
  *  "Loading your resumes…" each drew. */
-export function ResumeListsSkeleton() {
+export function ResumeListsSkeleton({ fill = false }: { fill?: boolean }) {
   return (
     <div role="status" className="flex min-w-0 flex-col gap-3">
       <span className="sr-only">Loading your resumes</span>
@@ -308,10 +319,12 @@ export function ResumeListsSkeleton() {
       </div>
       <div
         aria-hidden="true"
-        className="border-border-subtle rounded-card bg-panel border px-3 pt-1 pb-3"
+        className={
+          fill ? "border-border-subtle rounded-card bg-panel border px-3 pt-1 pb-3" : "-mx-3"
+        }
       >
         {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className={RESUME_ROW}>
+          <div key={i} className={fill ? RESUME_ROW : cn(LIST_ROW, "@container")}>
             <Skeleton className="size-4 shrink-0 rounded-full" />
             <span className="flex min-w-0 flex-1 flex-col gap-1.5 py-0.5">
               <Skeleton className="h-3.5 w-48 max-w-full" />
@@ -337,12 +350,15 @@ export function ResumeListsSkeleton() {
 function PickCard({
   choice: c,
   name,
+  card,
   picked,
   onPick,
   onPreview,
 }: {
   choice: Choice;
   name: string;
+  /** On a page: the Resumes page's box, not a dialog's row. */
+  card: boolean;
   picked: boolean;
   onPick: (key: string) => void;
   onPreview?: (choice: Choice) => void;
@@ -350,7 +366,7 @@ function PickCard({
   const edited = c.madeAt != null && c.at != null && Date.parse(c.at) > Date.parse(c.madeAt);
   const day = c.type === "Uploaded" || edited ? c.at : c.madeAt;
   return (
-    <label className={pickRowClasses(picked)}>
+    <label className={card ? pickCardClasses(picked) : pickRowClasses(picked)}>
       <Radio name={name} value={c.key} checked={picked} onChange={() => onPick(c.key)} />
       <span className="min-w-0 flex-1">
         {/* The Primary badge beside the name, as the Resumes table has it:
