@@ -3,7 +3,7 @@ docs/windows_desktop.md). Chrome reads a host's manifest, a JSON file that names
 extensions that may call it (https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging):
 
 - macOS and Linux: from the NativeMessagingHosts folder in its user data folder, so each plain Worker's profile
-  has its own. The program is a `#!/bin/sh` wrapper.
+  has its own. The program is a `#!/bin/sh` wrapper: /bin/sh is on every distro, NixOS too, and no update moves it.
 - Windows: only from the registry (Chromium's launch_context_win.cc): the default value of
   HKEY_CURRENT_USER\\Software\\Google\\Chrome\\NativeMessagingHosts\\<name> is the manifest's path. Every Chrome
   build reads that key, Chrome for Testing too, and it is one for all of this Windows user's Chromes: so one

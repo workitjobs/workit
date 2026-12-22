@@ -88,7 +88,8 @@ def test_read_state_keeps_the_path_of_a_folder_that_is_gone(tmp_path):
 class FakeDesk:
     """Chrome and the Mac, with the user's clicks as `clicks`: one runs at each poll."""
 
-    def __init__(self, stubborn: int = 0, on_terminate=None):
+    def __init__(self, stubborn: int = 0, on_terminate=None, clipboard: bool = True):
+        self.clipboard = clipboard
         self.opened, self.copied, self.revealed, self.terminated = [], [], [], []
         self.pid, self.quitting = None, False
         self.stubborn = stubborn  # polls Chrome stays up after SIGTERM
@@ -100,6 +101,7 @@ class FakeDesk:
 
     def copy(self, text):
         self.copied.append(text)
+        return self.clipboard
 
     def reveal(self, path):
         self.revealed.append(path)
@@ -143,7 +145,7 @@ class FakeWorkers:
         hello = self.hellos.pop(0)
         if isinstance(hello, Exception):
             raise hello
-        return SimpleNamespace(connection=SimpleNamespace(hello=hello))
+        return SimpleNamespace(connection=SimpleNamespace(hello=hello), pid=0)
 
     def stop(self, worker):
         self.stopped.append(worker)
@@ -299,6 +301,13 @@ def test_windows_is_told_its_own_file_manager_and_keys(tmp_path):
     assert "choose Exit in that Chrome's three-dot menu" in run.text and "press Enter here to try again" in run.text
 
 
+def test_linux_is_told_its_own_file_manager_and_keys():
+    """Fault: a Linux user was told File Explorer and Select Folder, which are Windows' (L7)."""
+    said = seed_setup.instruction(Problem("step", "no_extension"), FOLDER, "linux")
+    assert "Drag it from your file manager onto" in said and "click Home at its left, press Ctrl+L, Ctrl+V, Enter," in said
+    assert not [word for word in ("Explorer", "Select Folder", "Finder", "Cmd", "Return") if word in said]
+
+
 def test_chrome_closed_too_early_opens_again_on_the_same_step(tmp_path):
     run = Run(tmp_path)
 
@@ -435,12 +444,26 @@ def test_the_desk_knows_the_seeds_own_chrome(tmp_path, monkeypatch):
     assert asked == [os.getpid()]
 
 
+def test_with_no_clipboard_tool_the_guide_says_so_and_to_type(tmp_path, monkeypatch):
+    """Fault: on a Linux with no wl-clipboard or xclip every step said "on your clipboard", which held nothing (L7)."""
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    run = Run(tmp_path, desk=FakeDesk(clipboard=False), hellos=[TimeoutError("no hello in 30 s"), {"extension": "0.1.0"}],
+              again=[True], system="linux")
+    run.clicks = [run.prefs(developer=True)] + [lambda: None] * 60 + [run.prefs(developer=True, path=run.workers.copy)]
+    assert run.wizard.run() is True
+    assert run.text.count("Install wl-clipboard, or type") == 1
+    assert "on your clipboard" not in run.text and "Ctrl+V" not in run.text
+    assert f"type {EXTENSIONS_PAGE} into" in run.text and f"type {DETAILS_PAGE} into" in run.text
+    assert f"  Folder: {run.workers.copy.resolve()}" in run.text  # the window finds the folder by this line
+    assert "Install xclip, or type" in seed_setup.no_clipboard({"DISPLAY": ":0"})
+
+
 def test_a_clipboard_the_os_cant_reach_leaves_the_printed_path(tmp_path, monkeypatch):
     def no_clipboard(text):
         raise seed_setup.pyperclip.PyperclipException("no xclip, xsel or wl-copy")  # a bare Linux
 
     monkeypatch.setattr(seed_setup.pyperclip, "copy", no_clipboard)
-    Desk(tmp_path).copy("/a/folder")  # no crash: the step's words print the path too
+    assert Desk(tmp_path).copy("/a/folder") is False  # no crash: the step's words print the path too
 
 
 @pytest.mark.parametrize("found", ["missing", None])

@@ -196,6 +196,24 @@ def test_a_workers_host_files_are_where_each_oss_chrome_looks(tmp_path, monkeypa
     assert off_windows.parent == workers.profile(1) / "NativeMessagingHosts"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="runs the #!/bin/sh wrapper")
+def test_a_program_an_update_moved_is_named_again_at_the_next_start(tmp_path, monkeypatch):
+    """Faults (L6): a NixOS update moves the program to a new store path and garbage collection deletes the old one,
+    but the wrapper keeps the old path, so no Worker says hello again; or the wrapper's own interpreter is a store
+    path, which goes the same way."""
+    workers = PlainWorkers(tmp_path / "profiles", kind="testing")
+    for version in ("aaa-1.0", "bbb-1.1"):
+        program = tmp_path / "store" / version / "workit-auto-apply"
+        made(program).write_text(f'#!/bin/sh\necho {version} "$@"\n')
+        program.chmod(0o755)
+        monkeypatch.setattr(launcher, "host_command", lambda program=program: [str(program), "--worker-host"])
+        wrapper = Path(json.loads(workers.install_host(0, "linux", fake_chrome.NoRegistry()).read_text())["path"])
+        assert wrapper.read_text().startswith("#!/bin/sh\n")
+        said = subprocess.run([wrapper, "chrome-extension://x/"], capture_output=True, text=True, check=True).stdout
+        assert said == f"{version} --worker-host chrome-extension://x/\n"
+        program.unlink()  # garbage collection
+
+
 def test_focuskeeper_runs_on_the_mac_only(monkeypatch):
     assert isinstance(focus.keeper("darwin"), FocusKeeper)
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("an OS call off the Mac"))
@@ -590,14 +608,39 @@ def test_off_the_mac_chrome_starts_as_a_plain_background_process(tmp_path, syste
     assert (tmp_path / "plain-1.log").exists()
 
 
-@pytest.mark.parametrize("system, kept_alive", [("darwin", False), ("linux", False), ("win32", True)])
-def test_on_windows_a_worker_with_no_window_is_kept_alive(tmp_path, monkeypatch, system, kept_alive):
-    """Fault: a Worker's Chrome on Windows starts with no window and nothing to keep it up, so it quits before its
-    extension says hello (P6); or the Mac's Chrome, which needs no such switch, gets one. Linux quits too and is
-    not fixed yet: its case is True on the day it is."""
+@pytest.mark.parametrize("system, kept_alive", [("darwin", False), ("linux", True), ("win32", True)])
+def test_off_the_mac_a_worker_with_no_window_is_kept_alive(tmp_path, monkeypatch, system, kept_alive):
+    """Fault: a Worker's Chrome on Windows or Linux starts with no window and nothing to keep it up, so it quits
+    before its extension says hello (P6, L5); or the Mac's Chrome, which needs no such switch, gets one. Or Apply
+    picks Linux's window system, which is Chrome's own choice (L4)."""
     monkeypatch.setattr(launcher, "BRANDED", tmp_path / "chrome")
     command = PlainWorkers(tmp_path / "profiles", kind="chrome").arguments(0, system)
     assert (launcher.KEEP_ALIVE in command) is kept_alive
+    assert not any("ozone" in argument for argument in command)
+
+
+@pytest.mark.parametrize("helpers, said", [
+    ([["chrome", "--type=zygote"], ["chrome", "--type=gpu-process", "--ozone-platform=wayland"]], "Wayland"),
+    ([["chrome", "--type=gpu-process", "--ozone-platform=x11"]], "X11"),
+    ([["cat"], ["chrome", "--type=gpu-process", "--ozone-platform=headless"]], None),
+])
+def test_on_linux_the_window_system_is_read_from_chromes_helpers(monkeypatch, helpers, said):
+    """Fault: a report from a Wayland desktop can't say whether its Workers ran on Wayland or XWayland (L4)."""
+    children = [SimpleNamespace(cmdline=lambda arguments=arguments: arguments) for arguments in helpers]
+    monkeypatch.setattr(browsers.psutil, "Process", lambda pid: SimpleNamespace(children=lambda recursive: children))
+    assert browsers.window_system(42, "linux") == said
+    assert browsers.window_system(42, "darwin") is None and browsers.window_system(42, "win32") is None
+
+
+def test_on_linux_a_cdp_worker_runs_the_finders_chrome(tmp_path, monkeypatch):
+    """Fault: Playwright's channel "chrome" looks only at /opt/google/chrome/chrome, so no CDP Worker starts on NixOS,
+    whose Chrome is in its store (L4); or the tests' Chrome for Testing (no channel) is swapped for Google's."""
+    monkeypatch.setattr(chrome_finder, "find", lambda system="linux": Path("/run/current-system/sw/bin/google-chrome"))
+    workers = WorkerBrowsers(tmp_path, headless=True)
+    assert workers.launch_options(0, "linux")["executable_path"] == Path("/run/current-system/sw/bin/google-chrome")
+    assert "executable_path" not in workers.launch_options(0, "darwin")
+    assert "executable_path" not in workers.launch_options(0, "win32")
+    assert "executable_path" not in WorkerBrowsers(tmp_path, headless=True, channel=None).launch_options(0, "linux")
 
 
 def test_on_the_mac_chrome_starts_through_open_g(tmp_path, monkeypatch):

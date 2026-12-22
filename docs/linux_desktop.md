@@ -156,39 +156,88 @@ a guest.**
   configuration, from Ubuntu's Firefox snap too; on Hyprland and Sway,
   `xdg-open` finds the `.desktop` file.
 
-### L4. Chrome (KAN-1094)
+### L4. Chrome (KAN-1094): built, not yet checked in a guest
 
-- **Breaks:** probably nothing. `chrome_finder.places` looks for
-  `google-chrome` and `google-chrome-stable` on the PATH, and the host
-  folder is `~/.config/google-chrome/NativeMessagingHosts`.
-- **Check:** both names on each distro (the AUR's and nixpkgs' Chrome
-  too), `browsers.chrome_pid` from `SingletonLock`, the SIGTERM stop, and
-  whether Chrome runs on Wayland or XWayland.
+- **What broke:** no CDP Worker started on NixOS. Playwright's channel
+  "chrome" looks only at `/opt/google/chrome/chrome`. On Linux
+  `WorkerBrowsers.launch_options` now names the Chrome finder's binary.
+- **Names on the PATH:** Google's `.deb` and `.rpm` and nixpkgs have
+  `google-chrome` and `google-chrome-stable`; the AUR has only the second.
+  `chrome_finder.places` looks for both. Each is a script that ends in
+  `exec`, so the PID Apply starts is Chrome's own and the one in
+  `SingletonLock`.
+- **Wayland or X11:** Chrome picks, and Apply passes no flag for it. Each
+  plain Worker's log (`plain-<k>.log`) says which one ran, as do
+  `apply plain ping` and the last lines of `apply plain seed`.
+- **Measured (2026-12-22, nixpkgs' Google Chrome 159, a private Xvfb and a
+  private headless Sway, not a guest):** a CDP Worker filled a saved
+  Greenhouse form, headless and with a window, on X11 and on Wayland.
+- **Still open:** the same on each row, with Google's packages and the
+  AUR's.
 
-### L5. A plain Worker with no window (KAN-1094)
+### L5. A plain Worker with no window (KAN-1094): built, the last fix not yet checked in a guest
 
-- **Breaks:** a Worker started with `--no-startup-window` quits at once
+- **What broke:** a Worker started with `--no-startup-window` quits at once
   on Linux, as on Windows (`windows_desktop.md`, P6).
-- **Fix:** add `KEEP_ALIVE` for Linux in `PlainWorkers.arguments`, which
-  adds it for `win32` only today.
-- **Test:** a Lever form fills with plain Workers.
+- **Built:** `PlainWorkers.arguments` adds `KEEP_ALIVE` on Linux too.
+- **Broke in the built app, fixed (2026-12-22, Fedora KDE and Ubuntu
+  24.04):** Apply never found its own Chrome, so the extension's setup
+  stopped after 20 s. Chrome on Linux rewrites its command line as one
+  string with spaces, psutil cuts it at each space, and the student's data
+  folder is `WorkIt Auto Apply`. `host.whole` puts such a path together
+  again: read a Chrome's arguments through it. A checkout with no space in
+  `APPLY_HOME` never shows this, so test with one.
+- **The stop is clean, unlike on Windows:** SIGTERM ends a kept-alive Chrome
+  in 0.1 s with exit code 0, and a site's session cookie is there at the
+  next start. As on Windows, a Worker whose windows the student closed should
+  stay up until Apply stops it (not tried).
+- **Measured (as in L4):** a Worker from the seed said hello through its
+  native host and filled a saved Lever form, on X11 and on Wayland.
+- **Still open:** the same on each row, and a held form.
 
-### L6. The host file on NixOS (KAN-1094)
+### L6. The host file on NixOS (KAN-1094): built, not yet checked in a guest
 
-- **Breaks:** the host's wrapper names the program's path. A NixOS update
-  moves the program to a new store path, and garbage collection deletes
-  the old one.
-- **Fix:** write the host files again at each launch.
-- **Test:** a Worker fills after `nix flake update` and a garbage
-  collection.
+- **What could break:** the host's wrapper names the program's path. A NixOS
+  update moves the program to a new store path, and garbage collection
+  deletes the old one.
+- **Decided: the wrapper names the program that runs now**, its store path,
+  and `PlainWorkers.launch` writes it again before each Worker's Chrome
+  starts, as it always did. The host is of use only while that Apply runs,
+  and garbage collection keeps a running program's path. A link such as
+  `/run/current-system/sw/bin/workit-auto-apply` would start the new
+  version's relay under the old app. The wrapper's own interpreter is
+  `/bin/sh`, which NixOS keeps in place. A checkout names its `.venv`'s
+  Python.
+- **The Worker extension's copy** (KAN-1101): the store's files are
+  read-only, and the copy in the profiles folder kept that, so nothing could
+  delete it. `extension.install` now makes the copy the owner's to write.
+- **Still open:** a Worker fills after `nix flake update` and a garbage
+  collection in the guest.
 
-### L7. The seed guide's words (KAN-1094)
+### L7. The seed guide's words (KAN-1094): built, not yet checked in a guest
 
-- **Breaks:** `plain/seed_setup.WORDS` gives Linux Windows' words ("File
-  Explorer", the three-dot menu's Exit).
-- **Fix:** Linux words: "your file manager", Ctrl+L to type a path, Enter.
-  Check Ctrl+L in GNOME's file chooser and KDE's portal dialog.
-- **Test:** `apply plain seed` ends with "Setup is done".
+- **Built:** Linux words in `plain/seed_setup.WORDS`: "your file manager",
+  and in the folder picker Home, Ctrl+L, Ctrl+V, Enter.
+- **Home comes first** because GTK's own picker opens on Recent. There it
+  takes the pasted path, but Enter does nothing and Open stays off.
+- **With no clipboard tool** the guide says which one to install
+  (`wl-clipboard` on Wayland, `xclip` on X11) and to type the address and
+  the path. Before, it said "on your clipboard" and nothing was there.
+- **Measured (as in L4, on X11):** `apply plain seed` ended with "Setup is
+  done" in Google Chrome 159, by clicks and these keys in GTK's picker.
+- **Checked on Ubuntu 24.04, GNOME on Wayland** (2026-12-22, Google's
+  `.deb`, Chrome 159): the seed ended with "Setup is done" by a drag and by
+  the keys as printed, in GNOME's portal picker. A folder dropped before the
+  page says "Drop to install" opens as a list of files instead, so the
+  guide now says to wait for those words. L4's and L5's saved forms passed
+  there too.
+- **The window's guide** names `chrome://extensions` on Linux, where Chrome
+  opens on a new tab, and offers no drag when no file manager opened the
+  folder (L10).
+- **Checked on Sway and Hyprland too** (2026-12-22): the seed ended by the
+  copied path and Load unpacked. In both, "the folder window" was Chrome or
+  a terminal, which L10 now stops.
+- **Still open:** KDE's picker.
 
 ### L8. Keep awake (KAN-1096)
 
@@ -252,9 +301,8 @@ a guest.**
   password, the Copy icons), with no program needed. The seed guide runs
   before that and writes through `pyperclip` (`seed_setup.Desk.copy`),
   which on Linux needs `wl-copy` (`wl-clipboard`) on Wayland, or `xclip` or
-  `xsel` on X11. With none, the copy fails with no word, while the step
-  still says "on your clipboard". The path is printed too, so the setup
-  can go on. Saying so there is still open, in `seed_setup.py` (KAN-1094).
+  `xsel` on X11. With none, the guide names the one to install and says to
+  type the address and the path instead (L7).
 - **Show a folder: built.** `linux_desktop.open_folder` runs
   `xdg-open`, and raises `NoFileManager`, whose words name the folder to
   open by hand, when no file manager does. Without one, `xdg-open` gave the
@@ -315,7 +363,8 @@ a guest.**
 
 - Does WebKitGTK draw on Wayland with every GPU, or does a blank window
   need `WEBKIT_DISABLE_DMABUF_RENDERER=1`?
-- Does Chrome's file chooser on KDE take Ctrl+L as GNOME's does (L7)?
+- Does KDE's own folder picker take Home and Ctrl+L as GNOME's and GTK's
+  do (L7)?
 
 ## 4. Test results
 

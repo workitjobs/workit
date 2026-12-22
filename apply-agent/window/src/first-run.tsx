@@ -96,10 +96,11 @@ function markOf(state: FirstRunState): { mark: string; icon: ReactNode } {
   return { mark: "extension", icon: <PuzzlePieceIcon /> };
 }
 
-/** The folder the setup put on the clipboard, from its last "Folder (on your clipboard): …" line. */
+/** The setup's folder, from its last "Folder (on your clipboard): …" line; "Folder: …" when it couldn't copy it (a Linux
+ *  with no clipboard tool). */
 function folderOf(lines: string[]): string {
   for (let i = lines.length - 1; i >= 0; i--) {
-    const found = /Folder \(on your clipboard\): (.+)$/m.exec(lines[i]);
+    const found = /Folder(?: \(on your clipboard\))?: (.+)$/m.exec(lines[i]);
     if (found) return found[1].trim();
   }
   return "";
@@ -204,6 +205,7 @@ export function FirstRun({ api }: { api: Promise<FirstRunApi> }) {
 /** The Worker extension's step: the one thing to do now, the setup's own lines folded under it. */
 function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boolean; alert: ReactNode; press: (name: keyof FirstRunApi) => void }) {
   const folder = folderOf(state.lines);
+  const drag = !state.lines.some((line) => line.includes(NOT_SHOWN));
   const now =
     !state.running || state.failed
       ? {
@@ -215,15 +217,15 @@ function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boole
       : state.waiting
         ? { title: "Make sure the extension is on", line: "In the Chrome window that opened, turn on Auto Apply's extension on the Extensions page. Then try again." }
         : state.stage === "developer"
-          ? { title: "Turn on Developer mode", line: "Use the switch at the top right of the Extensions page, in the Chrome that opened." }
+          ? { title: "Turn on Developer mode", line: DEVELOPER_MODE }
           : state.stage === "extension"
-            ? { title: "Add the extension's folder", line: "Add it to the Extensions page in the Chrome that opened. Either way works." }
+            ? { title: "Add the extension's folder", line: `Add it to the Extensions page in the Chrome that opened.${drag ? " Either way works." : ""}` }
             : { title: "Checking the extension…", line: "Auto Apply closes that window to save your setup, then checks that the extension answers." };
   return (
     <>
       <h1 className={H1}>{now.title}</h1>
       <p className={SUB}>{now.line}</p>
-      {state.running && !state.failed && !state.waiting && state.stage === "extension" && <FolderOptions folder={folder} />}
+      {state.running && !state.failed && !state.waiting && state.stage === "extension" && <FolderOptions folder={folder} drag={drag} />}
       {alert}
       {!state.running || state.failed ? (
         <div className="mt-[24px]">
@@ -261,16 +263,32 @@ function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boole
 // folder and breaks only after a slash, never mid-name (cut at its start, it lost where it was), with an icon-only
 // Copy at its end. The
 // setup puts the path on the clipboard already; Copy is for a student who copied something else since.
-function FolderOptions({ folder }: { folder: string }) {
+const MAC = /^Mac/.test(navigator.platform);
+// GTK's folder picker takes a path only after Ctrl+L, and opens it only from a real folder, not from Recent (KAN-1094).
+const LINUX = /^Linux/.test(navigator.platform);
+
+// On Linux Chrome opens on a new tab: it takes no chrome:// address from its command line (KAN-1094).
+const DEVELOPER_MODE = LINUX
+  ? "In the Chrome that opened, go to chrome://extensions. Then use the switch at the top right."
+  : "Use the switch at the top right of the Extensions page, in the Chrome that opened.";
+
+// The setup's line when no file manager opened the folder (linux_desktop.NoFileManager): there is nothing to drag from.
+const NOT_SHOWN = "No file manager opened the folder";
+
+function FolderOptions({ folder, drag }: { folder: string; drag: boolean }) {
   return (
     <div className="mt-[28px]">
-      <Way icon={<HandGrabbingIcon />} lead="Drag the folder" rest="from the Finder window that opened onto the Extensions page." />
-      <div aria-hidden className="my-[14px] flex items-center gap-[12px] pl-[44px] text-[12px] leading-[16px] text-ink-meta">
-        <span className="h-px flex-1 bg-border" />
-        or
-        <span className="h-px flex-1 bg-border" />
-      </div>
-      <Way icon={<FolderOpenIcon />} lead="Click Load unpacked" rest="on the Extensions page, then paste the path.">
+      {drag && (
+        <>
+          <Way icon={<HandGrabbingIcon />} lead="Drag the folder" rest={`from the ${MAC ? "Finder" : "folder"} window that opened onto the Extensions page, and drop it once the page says “Drop to install”.`} />
+          <div aria-hidden className="my-[14px] flex items-center gap-[12px] pl-[44px] text-[12px] leading-[16px] text-ink-meta">
+            <span className="h-px flex-1 bg-border" />
+            or
+            <span className="h-px flex-1 bg-border" />
+          </div>
+        </>
+      )}
+      <Way icon={<FolderOpenIcon />} lead="Click Load unpacked" rest={`on the Extensions page, ${LINUX ? "click Home, press Ctrl+L, " : ""}then paste the path.`}>
         {folder && <CopyPath path={folder} />}
       </Way>
     </div>
@@ -297,7 +315,7 @@ function Way({ icon, lead, rest, children }: { icon: ReactNode; lead: string; re
 // copy goes through a text box and execCommand, as live.tsx's does. The full path is what is copied.
 function CopyPath({ path }: { path: string }) {
   const [said, setSaid] = useState<"" | "copied" | "failed">("");
-  const shown = path.replace(/^\/Users\/[^/]+/, "~");
+  const shown = path.replace(/^\/(?:Users|home)\/[^/]+/, "~");
   const copy = () => {
     const box = document.createElement("textarea");
     box.value = path;

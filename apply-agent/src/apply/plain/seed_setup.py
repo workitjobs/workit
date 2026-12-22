@@ -3,7 +3,7 @@
 Branded Chrome takes the worker extension only by the user's own clicks: Developer mode and Load
 unpacked (the extension asks for no user scripts since KAN-839, so there is no Allow User Scripts
 switch to turn on). This wizard opens the page, puts the folder's path on the clipboard,
-shows the folder in Finder or File Explorer, and then watches the seed's preference files until each
+shows the folder in the OS's file manager, and then watches the seed's preference files until each
 step is saved.
 It only reads those files, and it never clicks a chrome:// page.
 
@@ -19,11 +19,12 @@ never kills it, reads the files again, and says "done" only after a real Worker,
 says hello.
 """
 
+import os
 import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,7 +32,7 @@ import pyperclip
 
 from apply import linux_desktop
 from apply.adapters import SetupError
-from apply.browsers import ProfileInUse, chrome_pid
+from apply.browsers import ProfileInUse, chrome_pid, window_system
 from apply.chrome_finder import NO_CHROME
 from apply.plain import extension
 from apply.plain.bridge import BridgeBusy, Refused
@@ -54,11 +55,19 @@ NUDGE = 45.0  # s on one step before Apply says what may have gone wrong
 QUIT_WAIT = 15.0  # s from the ask to quit to telling the user that Chrome is still up
 OPEN_WAIT = 20.0  # s from opening Chrome to its holding the seed profile
 
-# Each OS's file manager and keys, as the steps name them (P8). Linux, no target yet, takes Windows' keys.
+# Each OS's file manager and keys, as the steps name them (P8; Linux: L7 of docs/linux_desktop.md, where the
+# folder picker's button has a name of its own on each desktop). `typed` is `go` with no clipboard, which only a
+# Linux with no clipboard tool lacks. Home first: GTK's picker opens on Recent, where it takes a typed path but not
+# Enter, and Open stays off (Chrome 159, 2026-12-22).
 WORDS = {
     "darwin": {"files": "Finder", "go": "press Cmd+Shift+G, Cmd+V, Return, then click Select", "enter": "Return",
                "quit": "quit that Chrome with Cmd+Q"},
     "win32": {"files": "File Explorer", "go": "press Ctrl+L, Ctrl+V, Enter, then click Select Folder",
+              "enter": "Enter", "quit": "choose Exit in that Chrome's three-dot menu"},
+    "linux": {"files": "your file manager",
+              "go": "click Home at its left, press Ctrl+L, Ctrl+V, Enter, then click Open or Select if it is still up",
+              "typed": "click Home at its left, press Ctrl+L, type the path below, press Enter, then click Open or "
+                       "Select if it is still up",
               "enter": "Enter", "quit": "choose Exit in that Chrome's three-dot menu"},
 }
 
@@ -108,17 +117,27 @@ def first_problem(state: SeedState, folder: Path) -> Problem | None:
 
 
 def words(system: str = sys.platform) -> dict[str, str]:
-    return WORDS["darwin" if system == "darwin" else "win32"]
+    return WORDS.get(system, WORDS["linux"])
 
 
-def instruction(problem: Problem, folder: Path, system: str = sys.platform) -> str:
-    """What the user does now, for each problem, in `system`'s words."""
+def no_clipboard(env: Mapping[str, str] = os.environ) -> str:
+    """What to say when Linux has no tool that reaches the clipboard: the one this session needs."""
+    tool = "wl-clipboard" if env.get("WAYLAND_DISPLAY") else "xclip"
+    return f"Apply can't reach the clipboard. Install {tool}, or type the address and the path that each step shows."
+
+
+def instruction(problem: Problem, folder: Path, system: str = sys.platform, copied: bool = True) -> str:
+    """What the user does now, for each problem, in `system`'s words. `copied`: what the step needs is on the
+    clipboard. The window reads the folder from the "Folder" line (window/src/first-run.tsx, folderOf)."""
     said = words(system)
-    load = (f"Drag it from {said['files']} onto the Extensions page. Or click Load unpacked, {said['go']}.\n"
-            f"  Folder (on your clipboard): {folder.resolve()}")
+    go = said["go"] if copied else said.get("typed", said["go"])
+    load = (f"Drag it from {said['files']} onto the Extensions page, and drop it once the page says 'Drop to install'. "
+            f"Or click Load unpacked, {go}.\n"
+            f"  Folder{' (on your clipboard)' if copied else ''}: {folder.resolve()}")
+    page = f"paste {EXTENSIONS_PAGE} (it is on your clipboard)" if copied else f"type {EXTENSIONS_PAGE}"
     return {
-        "developer": (f"Open the Extensions page: in the Chrome window that opened, paste {EXTENSIONS_PAGE} (it is "
-                      f"on your clipboard) into the address bar and press {said['enter']}. Then turn on Developer "
+        "developer": (f"Open the Extensions page: in the Chrome window that opened, {page} into the address bar and "
+                      f"press {said['enter']}. Then turn on Developer "
                       "mode: the switch at the top right of the Extensions page."),
         "no_extension": f"No extension yet. Add the worker extension. {load}",
         "wrong_folder": f"Wrong folder. The Apply Worker card loads from {problem.path}. Click Remove on that card, "
@@ -127,11 +146,11 @@ def instruction(problem: Problem, folder: Path, system: str = sys.platform) -> s
     }[problem.kind]
 
 
-def nudge(problem: Problem) -> str:
+def nudge(problem: Problem, copied: bool = True) -> str:
     """What to say when a step stays unsaved for NUDGE s."""
     if problem.kind in ("no_extension", "wrong_folder"):
         return ("Apply still doesn't see the extension. Chrome saves a change in about 10 s. If the folder picker "
-                "closed or Chrome showed an error, do this step again. The path is on your clipboard again.")
+                f"closed or Chrome showed an error, do this step again.{' The path is on your clipboard again.' if copied else ''}")
     return f"Apply still doesn't see {problem.step} saved. Chrome saves a change in about 10 s. Check the switch again."
 
 
@@ -174,13 +193,14 @@ class Desk:
         except TimeoutError:  # its wait for the profile's lock: the setup's own error, which the CLI and window say
             raise SetupError(f"Chrome did not open the seed profile within {OPEN_WAIT:.0f} s: {self.seed}") from None
 
-    def copy(self, text: str) -> None:
-        """Put `text` on the clipboard (pyperclip: every OS). A Linux with no clipboard tool gets none: the
-        wizard prints the path too."""
+    def copy(self, text: str) -> bool:
+        """Put `text` on the clipboard (pyperclip: every OS). False on a Linux with no clipboard tool: the wizard
+        then says so, and to type it."""
         try:
             pyperclip.copy(text)
         except pyperclip.PyperclipException:
-            pass
+            return False
+        return True
 
     reveal = staticmethod(reveal)
 
@@ -207,6 +227,7 @@ class Wizard:
 
     def __post_init__(self) -> None:
         self.desk = self.desk or Desk(self.seed)
+        self._told_no_clipboard = False
 
     @property
     def seed(self) -> Path:
@@ -247,10 +268,10 @@ class Wizard:
                 return True
             self.out(f"Not done yet. {failed}")
             self.desk.open_chrome(DETAILS_PAGE)
-            self.desk.copy(DETAILS_PAGE)
+            page = "paste the address on your clipboard" if self._copy(DETAILS_PAGE) else f"type {DETAILS_PAGE}"
             enter = words(self.system)["enter"]
-            self.out("Check the Apply Worker card and its switch: in the Chrome that opened, paste the address on "
-                     f"your clipboard into the address bar and press {enter}. "
+            self.out(f"Check the Apply Worker card and its switch: in the Chrome that opened, {page} "
+                     f"into the address bar and press {enter}. "
                      f"Then press {enter} here to try again, or Ctrl-C to stop.")
             if not self.ask_again():
                 self._quit(wait=False)
@@ -277,9 +298,8 @@ class Wizard:
                 shown, since, nudged = problem, self.clock(), False
             elif not nudged and self.clock() - since > NUDGE:
                 nudged = True
-                self.out(nudge(problem))
-                if problem.kind in ("no_extension", "wrong_folder"):
-                    self.desk.copy(str(self.folder.resolve()))
+                loads = problem.kind in ("no_extension", "wrong_folder")
+                self.out(nudge(problem, copied=loads and self._copy(str(self.folder.resolve()))))
             self.sleep(POLL)
 
     def _open(self, problem: Problem) -> None:
@@ -295,15 +315,26 @@ class Wizard:
             self.out(f"{problem.step} did not stick. Do that step again.")
         elif last and problem.step != last.step:
             self.out(f"Done: {DONE[last.step]}")
-        self.out(f"Now: {instruction(problem, self.folder, self.system)}")
+        loads = problem.kind in ("no_extension", "wrong_folder")
+        copied = True  # a step with nothing to copy
         if problem.kind == "developer":
-            self.desk.copy(EXTENSIONS_PAGE)
-        if problem.kind in ("no_extension", "wrong_folder"):
-            self.desk.copy(str(self.folder.resolve()))
+            copied = self._copy(EXTENSIONS_PAGE)
+        elif loads:
+            copied = self._copy(str(self.folder.resolve()))
+        self.out(f"Now: {instruction(problem, self.folder, self.system, copied)}")
+        if loads:
             try:
                 self.desk.reveal(self.folder.resolve())
             except linux_desktop.NoFileManager as error:  # the user opens it by hand: the setup goes on
                 self.out(str(error))
+
+    def _copy(self, text: str) -> bool:
+        """Put `text` on the clipboard. The first time it can't, say how to fix that."""
+        copied = self.desk.copy(text)
+        if not copied and not self._told_no_clipboard:
+            self._told_no_clipboard = True
+            self.out(no_clipboard())
+        return copied
 
     def _quit(self, wait: bool = True) -> None:
         """Ask the seed's Chrome to quit, so that it saves. Never a kill: that loses unsaved changes."""
@@ -326,7 +357,8 @@ class Wizard:
         while self.workers.profile(worker).exists():
             worker += 1
         try:
-            hello = self.workers.launch(worker).connection.hello
+            running = self.workers.launch(worker)
+            hello, ran = running.connection.hello, window_system(running.pid)
         except (TimeoutError, Refused, BridgeBusy, SetupError, OSError) as error:
             return f"The Worker did not say hello: {error}"
         finally:
@@ -334,7 +366,8 @@ class Wizard:
             self.workers.bridge.stop()
             shutil.rmtree(self.workers.profile(worker), ignore_errors=True)
             (self.workers.profiles / f"plain-{worker + 1}.log").unlink(missing_ok=True)
-        self.out(f"Done: a real Worker said hello with extension {hello.get('extension')}.")
+        self.out(f"Done: a real Worker said hello with extension {hello.get('extension')}"
+                 f"{f' (Chrome on {ran})' if ran else ''}.")
         return None
 
     def _tell_old_workers(self) -> None:

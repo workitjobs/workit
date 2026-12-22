@@ -41,7 +41,9 @@ def places(system: str = sys.platform, env: Mapping[str, str] = os.environ, home
     - macOS: the app in /Applications, then in the student's own ~/Applications (a Mac with no admin rights).
     - Windows: Program Files (a machine-wide install), the 32-bit Program Files, then the student's own
       %LOCALAPPDATA% (a per-user install).
-    - Linux: `google-chrome`, then `google-chrome-stable`, on the PATH (Google's .deb and .rpm put both there)."""
+    - Linux: `google-chrome`, then `google-chrome-stable`, on the PATH. Google's .deb and .rpm and nixpkgs put both
+      there, the AUR only the second. Each is a shell script that ends in `exec`, so Chrome keeps the PID that Apply
+      started."""
     if system == MAC:
         return [Path(root) / "Google Chrome.app" / "Contents" / "MacOS" / "Google Chrome"
                 for root in ("/Applications", (home or Path.home()) / "Applications")]

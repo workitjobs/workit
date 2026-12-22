@@ -477,7 +477,8 @@ docstring first.
   the setup failed or waits on Try Again. On the folder stage the two ways to add the
   folder are two rows of the app's icon-row pattern with an "or" between
   them, never numbered (they are alternatives, not steps): drag it from the
-  Finder window the setup opened, or Load unpacked and paste its path. The
+  Finder window the setup opened ("folder window" off the Mac), or Load
+  unpacked and paste its path (on Linux after Home and Ctrl+L, KAN-1094). The
   path shows `~` for the home folder and breaks only after a slash, with an
   icon-only Copy at its end that turns to a check (2026-11-30, the user's
   review: as one sentence with an "Or" they read as one long instruction,

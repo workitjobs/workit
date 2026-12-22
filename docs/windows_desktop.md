@@ -240,8 +240,7 @@ Bridge sends no challenge, so a new host waits 5 s and gives up.
   ended with "no hello from plain Worker 1 in 30 s". On empty profiles,
   after 5 s: with a window, alive; with `--no-startup-window`, gone; with
   `--no-startup-window --keep-alive-for-test`, alive. On Linux it quits
-  too (`apply-agent/docs/research/held-forms-after-a-crash.md`), not
-  fixed here.
+  too, fixed the same way in KAN-1094 (`linux_desktop.md`, L5).
 - **Built.** On Windows only, a Worker's command line adds
   `--keep-alive-for-test` (`launcher.KEEP_ALIVE`, in
   `PlainWorkers.arguments`). The Mac's command line is unchanged. The

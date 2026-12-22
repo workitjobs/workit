@@ -15,7 +15,7 @@ from test_plain_bridge import (  # noqa: F401 (a fixture)
     read,
 )
 
-from apply.plain import extension
+from apply.plain import extension, host
 from apply.plain.bridge import FEATURES, OUT_OF_DATE
 from apply.plain.extension import CODE_FILES, EXTENSION_DIR, EXTENSION_ID, STAMP
 from apply.plain.launcher import PlainWorkers
@@ -149,3 +149,24 @@ def test_a_worker_whose_folder_holds_this_applys_code_is_not_out_of_date(bridge,
     assert read(sock)["type"] == "welcome"
 
     assert not bridge.wait_for(0, timeout=5).stale and OUT_OF_DATE not in capsys.readouterr().err
+
+
+def test_a_chrome_on_linux_is_found_by_a_profile_with_spaces_in_its_path(tmp_path):
+    """Fault: no Student build's Chrome was ever found on Linux (Fedora and Ubuntu, 2026-12-22): its data folder, WorkIt
+    Auto Apply, came in three pieces, so the extension's setup stopped after 20 s and the native host refused a Worker."""
+    (tmp_path / "7").mkdir()
+
+    def read_back(separator: str, *arguments: str) -> list[str]:
+        """`arguments` from a process whose command line has this separator: psutil cuts at each one."""
+        (tmp_path / "7" / "cmdline").write_text(separator.join(arguments) + "\0")
+        return host.whole(separator.join(arguments).split(separator), 7, "linux", tmp_path)
+
+    chrome = "/opt/google/chrome/chrome"
+    profile = Path("/home/sam/.local/share/WorkIt Auto Apply/profiles/plain-1")
+    switch, copy = f"--user-data-dir={profile}", "--load-extension=/home/sam/a  b/copy"  # two spaces in a row, too
+    for more in ((), ("--no-first-run",), ("about:blank",), ("https://example.com/a",), (copy, "--no-first-run")):
+        for separator in (" ", "\0"):
+            assert read_back(separator, chrome, switch, *more) == [chrome, switch, *more]
+        assert host.profile_of(read_back(" ", chrome, switch, *more)) == profile
+    assert read_back("\0", chrome, switch, "a page") == [chrome, switch, "a page"]  # its separators are there: as it is
+    assert host.whole([chrome, switch, "x"], 8, "linux", tmp_path) == [chrome, switch, "x"]  # gone meanwhile
