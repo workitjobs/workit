@@ -64,8 +64,28 @@ def notice(title: str, message: str, run: Callable[..., subprocess.CompletedProc
     return False
 
 
-def open_folder(folder: Path, popen: Callable[..., subprocess.Popen] = subprocess.Popen) -> None:
+def has_file_manager(default: Callable[[str], object] | None = None) -> bool:
+    """Whether the app that opens folders here is a file manager. With none installed, `xdg-open` still finds one: kitty
+    claims folders and covered the setup with a terminal (Hyprland, 2026-12-22), and Chrome lists the files in a tab
+    (Sway). True when GLib can't be asked: `xdg-open` then decides."""
+    try:
+        if default is None:
+            from gi.repository import Gio
+
+            def default(kind: str) -> object:
+                return Gio.AppInfo.get_default_for_type(kind, False)
+        app = default("inode/directory")
+        return app is not None and "FileManager" in (app.get_categories() or "").split(";")
+    except (ImportError, AttributeError):
+        return True
+
+
+def open_folder(folder: Path, popen: Callable[..., subprocess.Popen] = subprocess.Popen,
+                managed: Callable[[], bool] = has_file_manager) -> None:
     """Show `folder` in the desktop's file manager. NoFileManager when none opens it."""
+    unopened = NoFileManager(f"No file manager opened the folder. Open it yourself: {folder}")
+    if not managed():
+        raise unopened
     try:
         opened = popen(["xdg-open", str(folder)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, start_new_session=True)
@@ -75,4 +95,4 @@ def open_folder(folder: Path, popen: Callable[..., subprocess.Popen] = subproces
     except OSError:
         failed = True
     if failed:
-        raise NoFileManager(f"No file manager opened the folder. Open it yourself: {folder}")
+        raise unopened

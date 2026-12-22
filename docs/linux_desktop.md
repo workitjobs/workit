@@ -196,9 +196,11 @@ a guest.**
   screen 57 s after the last input while logind's idle lock was held. So a
   run also calls `org.freedesktop.ScreenSaver.Inhibit` on the session bus
   (`linux_desktop.hold_screen`), which GNOME keeps to and KDE Plasma offers
-  too. It ends with the run, and with Apply's connection after a crash. By
-  hand in that guest the call held the lock off for 100 s, and the screen
-  locked 61 s after it ended. Not yet checked as built, nor on KDE Plasma.
+  too. It ends with the run, and with Apply's connection after a crash. As
+  built it holds the lock off for a 150 s run on Ubuntu 24.04 (GNOME, on
+  Wayland and on Xorg), Fedora 45 (KDE Plasma) and Arch (Hyprland), and
+  the screen locks again after the run and after `kill -9`. Screen-off and
+  suspend are not proven: the guests turned off neither.
 - **Sleep and hypridle:** `awake.command` runs
   `systemd-inhibit --what=idle:sleep --mode=block` around
   `tail --pid=<Apply's PID> -f /dev/null`. The locks go when the run ends,
@@ -255,7 +257,10 @@ a guest.**
   can go on. Saying so there is still open, in `seed_setup.py` (KAN-1094).
 - **Show a folder: built.** `linux_desktop.open_folder` runs
   `xdg-open`, and raises `NoFileManager`, whose words name the folder to
-  open by hand, when no file manager does. It waits 5 s at most: with no
+  open by hand, when no file manager does. Without one, `xdg-open` gave the
+  folder to a terminal (kitty, on Hyprland) or to Chrome (on Sway), so
+  `has_file_manager` first asks that the default app for folders has the
+  category `FileManager`. It waits 5 s at most: with no
   desktop environment `xdg-open` stays as long as the file manager.
   The seed guide says those words and goes on; the window's Show in Finder
   prints them.

@@ -519,12 +519,24 @@ def test_a_linux_desktop_with_no_file_manager_names_the_folder_to_open(tmp_path)
     def missing(argv, **kwargs):
         raise FileNotFoundError("xdg-open")
 
-    linux_desktop.open_folder(tmp_path, popen=opens(0))
-    linux_desktop.open_folder(tmp_path, popen=opens(None))
+    linux_desktop.open_folder(tmp_path, popen=opens(0), managed=lambda: True)
+    linux_desktop.open_folder(tmp_path, popen=opens(None), managed=lambda: True)
     for popen in (opens(3), missing):
         with pytest.raises(linux_desktop.NoFileManager, match="Open it yourself") as said:
-            linux_desktop.open_folder(tmp_path, popen=popen)
+            linux_desktop.open_folder(tmp_path, popen=popen, managed=lambda: True)
         assert str(tmp_path) in str(said.value)
+
+
+@pytest.mark.parametrize("categories, manager", [
+    ("GNOME;GTK;Utility;Core;FileManager;", True), ("Qt;KDE;System;FileTools;FileManager;", True),
+    ("System;TerminalEmulator;", False), ("Network;WebBrowser;", False), (None, False)])
+def test_a_folder_opens_only_in_a_file_manager(tmp_path, categories, manager):
+    """Fault: with no file manager, xdg-open gave the folder to kitty, whose terminal covered the setup and Chrome."""
+    app = SimpleNamespace(get_categories=lambda: categories)
+    assert linux_desktop.has_file_manager(lambda kind: app) is manager
+    assert linux_desktop.has_file_manager(lambda kind: None) is False
+    with pytest.raises(linux_desktop.NoFileManager, match="Open it yourself"):
+        linux_desktop.open_folder(tmp_path, popen=lambda *a, **k: pytest.fail("nothing opens it"), managed=lambda: False)
 
 
 def test_windows_is_kept_awake_for_the_block_only():
