@@ -52,7 +52,8 @@ case "$format" in
         # Fedora 45 installs no package whose key rpm doesn't hold, a downloaded one too.
         install_download() { rpm --import "$site/workit-archive-key.asc" && dnf install -y "$site/$name.rpm"; }
         update() { dnf upgrade -y --refresh "$name"; }
-        remove() { dnf remove -y "$name"; }
+        # dnf takes the app's dependencies away with it. A desktop keeps desktop-file-utils, whose trigger drops the link.
+        remove() { dnf mark user -y desktop-file-utils && dnf remove -y "$name"; }
         ;;
     *) fail "no package of format $format" ;;
 esac
