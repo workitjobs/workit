@@ -2385,6 +2385,13 @@ copy, so it is in sentence case. The rules it set:
   does not hold.
 - **A short button is named for a screen reader**: the Mac card's
   Download adds "WorkIt for Mac" in hidden words.
+- **Linux has its own section, not a card in Pick your version**
+  (KAN-860, hidden behind `LINUX_LIVE`): Install on Linux gives each
+  distro (Ubuntu, Fedora, Arch Linux, NixOS) a card of numbered steps, how
+  updates come and how to remove the app. One file can't serve them all, so
+  there is no single download button to give a card. A command wraps and a
+  click selects all of it. Removal is a command because Ubuntu's own store
+  doesn't list the app (24.04 and 22.04, 2026-12-22).
 - **Its button follows `DESKTOP_DOWNLOAD_URL`** (frontend/CLAUDE.md, "The
   Mac app's offers wait for its build"). The tab had its own address,
   `https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg` (KAN-950), so a
