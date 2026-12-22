@@ -1,12 +1,13 @@
-"""Pin a published Linux release in the packages that download it (KAN-1100, docs/linux_desktop.md):
+"""Pin a published Linux release in the packages that download it (KAN-1100, KAN-1101, docs/linux_desktop.md):
 
     python3 packaging/pin_release.py workit-auto-apply-<version>-linux-x86_64.tar.gz
 
-It writes the version and the tarball's SHA-256 into aur/PKGBUILD and aur/.SRCINFO. It uploads nothing. Run it on the
-very file that was published: the checksum is what every student's computer checks the download against.
+It writes the version and the tarball's SHA-256 into aur/PKGBUILD, aur/.SRCINFO and nix/release.json. It uploads nothing.
+Run it on the very file that was published: the checksum is what every student's computer checks the download against.
 """
 
 import hashlib
+import json
 import re
 import sys
 import tarfile
@@ -56,9 +57,15 @@ def pin_aur(folder: Path, version: str, sha256: str) -> None:
     srcinfo.write_text(info, encoding="utf-8", newline="\n")
 
 
+def pin_nix(folder: Path, version: str, sha256: str) -> None:
+    text = json.dumps({"version": version, "sha256": sha256}, indent=2) + "\n"
+    (folder / "release.json").write_text(text, encoding="utf-8", newline="\n")
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     release = read(Path(sys.argv[1]))
     pin_aur(HERE / "aur", *release)
+    pin_nix(HERE / "nix", *release)
     print(f"Pinned {release[0]} ({release[1]})")

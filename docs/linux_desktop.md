@@ -420,6 +420,43 @@ Each one: what breaks, the fix, the test, the ticket.
 - **Not yet checked in a guest:** an install and an update with an AUR
   helper on Arch.
 
+### L15. The Nix flake (KAN-1101)
+
+- **Built:** `apply-agent/packaging/nix/`, which `apply-agent/flake.nix`
+  imports: the package, a NixOS module and a Home Manager module
+  (`programs.workit-auto-apply.enable`), and a check.
+- **The tarball, not a source build.** `autoPatchelfHook` patches the
+  tarball that every other distro gets. Why: `LICENSE` (2026-12-21) lets
+  only the team copy or build the source, while the EULA lets a student
+  install the app; one tested artifact serves every distro; a source build
+  would repeat `scripts/build_linux.py`'s steps and checks in Nix; and it
+  would end if W0 moves Apply to a private repo. The Fill engine changes
+  nothing: the app downloads it either way.
+- **The system's parts come from nixpkgs:** WebKitGTK, GTK, their typelibs,
+  the GSettings schemas, `glib-networking` (without it every https page
+  fails), and Node in place of Playwright's. Google Chrome and the desktop
+  programs go last on the PATH, so the student's own win.
+- **Install:** `nix run "github:workitjobs/workit?dir=apply-agent"` opens
+  the app, but no browser finds its sign-in link then: the `.desktop` file
+  is in no profile. Use a module, or `nix profile install` and then
+  `xdg-mime default workit-auto-apply.desktop
+  x-scheme-handler/workit-auto-apply`. On Sway or Hyprland, also turn on a
+  Secret Service (`services.gnome.gnome-keyring.enable`).
+- **An update:** `pin_release.py` (L14) writes `nix/release.json`. Once that
+  is on `main`, `nix flake update` brings the release. The old version's
+  `VERSION` file never changes in the store, so an open window can't learn
+  there that it was updated (KAN-1102).
+- **The host file (L6):** each Worker's start writes it again with the
+  running program's store path, before its Chrome starts, and a running
+  program's path is never garbage collected.
+- **The wrapper leaves the package's own `share` folder out of
+  `XDG_DATA_DIRS`.** wrapGAppsHook3 puts it first, it has no
+  `mimeinfo.cache`, and GLib then found no app for the sign-in link.
+- **Checked:** `nix flake check` on a stand-in program. On a NixOS Sway
+  guest (2026-12-22), with that wrapper change made by hand: `nix run`, a
+  sign-in by the link, the setup, an update and a garbage collection. **Not
+  yet checked:** the change as committed, and a held form.
+
 ## 3. Open questions
 
 - Does WebKitGTK draw on Wayland with every GPU, or does a blank window
