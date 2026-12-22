@@ -703,6 +703,10 @@ app's build (W8) finds them.
   (`frontend/src/shared-ui`) brings its packages into the page.
 - **`THIRD-PARTY-NOTICES.txt` is made, never kept**: `uv run python
   scripts/third_party_notices.py` writes it to `dist/` from `uv.lock`.
+  `uvx` runs pip-licenses at the version `PIP_LICENSES` pins: unpinned,
+  it fetched 6.0.2, which crashed (`KeyError: 'license_text'`) and failed
+  every app build, the GitHub Mac's too (2026-12-21). Move the pin only
+  after a build passes on the new version.
   Never add a Python package to it by hand: a dependency in
   `pyproject.toml` joins it on the next run, and a dev dependency never
   does. Code that ships without a Python package (a macOS framework, a

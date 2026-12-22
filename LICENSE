@@ -1,21 +1,32 @@
-MIT License
+WorkIt
 
-Copyright (c) 2026 Xiang Liu, Brian Cao, Andrew Shi, Lisul Elvitigala, Vedant Vyas
+Copyright (c) 2026 Xiang Liu, Brian Cao, Andrew Shi, Lisul Elvitigala, Vedant Vyas. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This repository and everything in it (the "Software") is proprietary. That anyone can see
+it grants no license. Only the copyright holders, and the people they allow to work on the
+Software, may use it, and only for that work. No one else may, in whole or in part:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. copy, modify, merge, publish, distribute, sublicense or sell it;
+2. reverse engineer, decompile or disassemble any build of it, except where the law allows
+   this despite this limit;
+3. use it, its parts or its output to train, test or improve a machine learning or
+   artificial intelligence model, or put it in a dataset for one;
+4. give it, or any part of it, to an artificial intelligence system, model or tool to
+   read, analyze, summarize, explain or translate, in order to understand how it works,
+   or to reproduce it or make software that does what it does;
+5. use it as a model to recreate it, or to make software that copies its code, structure
+   or design;
+6. remove or change this notice.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Limits 3 and 4 don't bind the copyright holders, or the people they allow to work on the
+Software, when they use AI tools in that work.
+
+The two browser extensions each have their own license: autofiller_extension/LICENSE and
+apply-agent/worker-extension/LICENSE. Third-party code in the Software keeps its own
+license: see each NOTICE file and apply-agent/legal/.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

@@ -1868,18 +1868,21 @@ the app does not do all of it yet:
   in each file. `/privacy`'s Worker extension item (KAN-848) is the
   policy that the store listing links to.
 - **The repo's MIT license (found 2026-11-14).** The WorkIt repo's root
-  `LICENSE` is MIT, held by five team members, and covers everything in
-  it, Apply and the Worker extension too. Every version already pushed
-  stays MIT: anyone may copy it, and a new license can't take that back.
+  `LICENSE` was MIT, held by five team members, and covered everything in
+  it, Apply and the Worker extension too. **Since 2026-12-21 the root
+  `LICENSE` is proprietary** (KAN-1045), with the extensions' limits plus
+  one on recreating the code from reading it. Every version pushed before
+  then stays MIT: anyone may copy it, and a new license can't take that back.
   The five holders agreed (2026-11-14) to license the Worker extension's
   new versions under its own proprietary `LICENSE`, and the root
   `README.md` says so until Apply moves to its private repo (W0). **The
   team decided (2026-11-14) to make the WorkIt repo private and remove
   the open MIT code from public view.** That stops new copies. It does
   not take MIT back from a copy someone already has, so the EULA names
-  no MIT code at all. **Not done yet:** on 2026-11-14 `workitjobs/workit`
+  no MIT code at all. **Not done yet:** on 2026-12-21 `workitjobs/workit`
   was still public, and with it the prompts in
-  `backend/app/apply_prompts/` (D5).
+  `backend/app/apply_prompts/` (D5). While it is public, GitHub's terms
+  still let anyone view and fork it, whatever the `LICENSE` says.
 
 **Not now:** a review of the hiring systems' terms on automated
 applying.
