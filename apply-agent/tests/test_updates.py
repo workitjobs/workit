@@ -2,6 +2,7 @@
 no Mac and no disk image: hdiutil's answer is faked. In CI."""
 
 import plistlib
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -49,3 +50,17 @@ def test_the_app_ejects_its_installer_and_never_a_disk_it_runs_from_another_apps
     detached.clear()
     updates._eject(moved_aside)
     assert detached == []
+
+
+def test_only_the_macs_built_app_starts_sparkle(monkeypatch):
+    # The fault: a built Linux app imports PyObjC, which only the Mac's holds, and stops as its window opens.
+    started = []
+    helper = SimpleNamespace(callAfter=started.append)
+    monkeypatch.setitem(sys.modules, "PyObjCTools", SimpleNamespace(AppHelper=helper))
+    monkeypatch.setattr(updates, "BUNDLED", True)
+    monkeypatch.setattr(updates.sys, "platform", "linux")
+    updates.start()
+    assert started == []
+    monkeypatch.setattr(updates.sys, "platform", "darwin")
+    updates.start()
+    assert started == [updates._start]
