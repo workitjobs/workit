@@ -17,7 +17,7 @@ permissions:
 jobs:
   packages:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45 # a slow Fedora mirror took 13 minutes for one package (2026-12-22)
     strategy:
       fail-fast: false
       matrix:
