@@ -28,7 +28,7 @@ from apply import (
     student,
     upload_origin,
 )
-from apply.adapters import ClaudeError, SetupError
+from apply.adapters import AIModelError, SetupError
 from apply.answer_bank import AnswerBank
 from apply.ask_model import live_claude
 from apply.fillers import FILLERS
@@ -119,7 +119,7 @@ def test_only_a_developer_checkouts_max_plan_asks_claude(monkeypatch):
 
 @pytest.mark.parametrize("call", ["ask", "drive", "research"])
 def test_no_claude_refuses_every_call_to_claude(call):
-    with pytest.raises(ClaudeError, match="The app doesn't"):
+    with pytest.raises(AIModelError, match="The app doesn't"):
         getattr(student.NoClaude(), call)(model="haiku")
 
 

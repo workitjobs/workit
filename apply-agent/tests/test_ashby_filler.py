@@ -305,15 +305,19 @@ def test_each_answer_is_saved_before_the_next_is_entered(one_pager):
 def test_an_answer_ashby_s_saved_form_lacks_reads_back_blank():
     # Whatnot (seen live, 2026-10-20): the page showed answers Ashby had not
     # saved, so the readback passed and only Lisul's own submit found them.
+    # Fault (KAN-1055): fill_more, the essays' fill once WorkIt wrote them, reads the first fill's fields again with
+    # the engine's readback, which reads the page, so the lost answer passes again.
     filler = AshbyFiller()
-    linkedin = "question_9925006007"
+    linkedin, email = "question_9925006007", "_systemfield_email"
     with FakeJobServer(SEMGREP_FORM, lost_saves=(linkedin,)) as server:
         questions = filler.question_set(SEMGREP_URL, server)
         assert any(q.name == linkedin for q in questions)
         with server.open(SEMGREP_URL) as page:
             readback = filler.fill(page, questions, {NAME: "Test Person", linkedin: "https://www.linkedin.com/in/test"})
+            more = filler.fill_more(page, questions, {email: "test.person@example.com"}, readback)
 
     assert readback == {NAME: "Test Person", linkedin: ""}
+    assert more == {**readback, email: "test.person@example.com"}
 
 
 EDUCATION = "_systemfield_education_history"

@@ -1067,7 +1067,7 @@ It also proves that a `policies.yaml` changes nothing. A developer
 module is now imported only inside the function that uses it, in a
 branch the Student build never reaches. What the Student path needs from
 one moved out of it: Ask Claude's and the emailed code's page strings
-(`page_functions.py`), `OnePage`, `ClaudeError` and `job_key`. What each
+(`page_functions.py`), `OnePage`, `AIModelError` and `job_key`. What each
 part does in the Student build:
 
 | Part | Developer checkout | Student build (until the workstream named) |

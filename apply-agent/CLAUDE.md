@@ -134,7 +134,7 @@ has neither.
   imported Ask Claude and the emailed code for their page strings, which loaded
   Gmail and Claude fill at every plain Worker's first page call. A string or
   class the Student path needs moves out of the developer module
-  (`page_functions.py`, `one_page.py`, `code_box.py`, `adapters.ClaudeError`,
+  (`page_functions.py`, `one_page.py`, `code_box.py`, `adapters.AIModelError`,
   `workit.job_key`), and its callers import it from there.
   `tests/test_student_build.py` (in CI) fails when the Student path loads one,
   as it imports, builds `student.adapters()` or makes that first page call.
@@ -166,7 +166,7 @@ has neither.
   window shows it, as JSON: each held form's answers and their sources, its
   Pre-submit flags, legal holds, Missing facts, Essays, Auto-submit's reason and
   its screenshot's path. `submit`, `cancel`, `skip`, `fill-again`, `resume`,
-  `answer`, `remove` and `stop` are the window's own buttons, with their own checks;
+  `answer`, `write-myself`, `remove` and `stop` are the window's own buttons, with their own checks;
   `add` sends links as `apply app <link>` does. Submit only when Lisul says to, and never turn on `live_runs`. Use
   screen automation only when the command can't do the job, and say why
   (`docs/apply-window.md`, "The window from a terminal").
@@ -223,7 +223,7 @@ this folder's `CLAUDE.md` for its area.
 
 - `docs/fill-engine.md`: Apply's plan rules, `fill_engine.py`, `APPLY_FILL_ENGINE`, or what the plan answers from the Tracker, the Answer bank or a bare date.
 - `docs/workit.md`: a WorkIt call, `apply login`, `import-sheet`, `clean-tracker`, the Answer bank on WorkIt (W11), a Tracker write, the already-applied check, the resume check, or the tailored resume.
-- `docs/held-forms.md`: verifying, a flag, Resume, Regenerate, Ask Claude, Fill again (`apply fill-again`), page gates, a held form's job-site session (`keepalive.py`), or how a question reaches Needs you.
+- `docs/held-forms.md`: verifying, a flag, Resume, a helper thread beside the form (`stuck.beside`) or any per-form state it must see, Write It Myself, Regenerate, Ask Claude, Fill again (`apply fill-again`), page gates, a held form's job-site session (`keepalive.py`), or how a question reaches Needs you.
 - `docs/ask-model.md`: `ask_model`, `ask_model.py` (Groq, Gemini), the lean essay prompts, or another model behind `ask` (`Adapters.claude`).
 - `docs/prompts-and-gates.md`: a prompt, a length, cap or names gate, or the catch-all box rule.
 - `docs/claude-fill.md`: Claude fill, its Next and profile clicks, its dropdowns, or a Filler's `form_url`.

@@ -57,13 +57,16 @@ docstring first.
     `source`, its Pre-submit `flags` (dismissed ones left out),
     `legal_holds`, `missing` (each question, whether it is required, its
     choices and the planned answer), `essays`, `why_not` (Auto-submit's
-    reason) and the path of its Record's `screenshot`. `applied` lists
+    reason) and the path of its Record's `screenshot`. A filling form has
+    `writing`: each essay and short question WorkIt writes now, with its
+    `stage`, `usage_spent` and the text `written` so far. `applied` lists
     what WorkIt's Tracker says was applied to.
   - `submit <tile> --yes`, `cancel <tile>`, `skip <tile> --yes`,
     `fill-again <tile>`, `resume <tile>` (a paused form, once its step
     is done on its page), `answer <id> "<question>" "<answer>"` (or
-    `--file <path>`), `remove <link>` and `stop --yes` (or `--new-only`)
-    are the page's buttons. Each posts to the route its button posts to,
+    `--file <path>`), `write-myself <tile> <question>` (a question WorkIt
+    writes now: its name from the job's `writing`), `remove <link>` and
+    `stop --yes` (or `--new-only`) are the page's buttons. Each posts to the route its button posts to,
     through `Bridge.request` with the board's token, so it has the same
     checks and refusals. `submit` is Approve and submit: POST /submit, and
     the run presses the form's Submit (`send_button.press`), reads the
@@ -1489,13 +1492,21 @@ for a student, not from `dashboard_page.py`.
   application's essay only (`reuse`).
 - **What we filled** (the Submit and Check cards, `filledIn`): every
   answer the form was filled with, from the tile's `answers`
-  (`worker._Planned.listed`), each with where it came from (Your
-  profile, Your saved answer, Written by WorkIt). The ones worth a
-  glance come first and are marked, in this order: what WorkIt wrote,
-  work authorization and sponsorship, demographics, school and
-  graduation, pay, the files attached (`worker.topic`); the rest are
-  behind "Show the other N answers". An answer longer than 220
-  characters is cut at a word with Show more (`clip`). `listed` never
+  (`worker._Planned.listed`). **Only the answers, never where each came
+  from** (the user's call, 2026-12-16): a "Your profile" line under each
+  told the student nothing to act on. The ones worth a glance come first,
+  in groups named for what they are, in this order: Written answers (what
+  WorkIt wrote), Work authorization, Demographics, Education, Pay, Files
+  (`worker.topic`); the rest are behind "Show the other N answers", as
+  Other answers. Each group is a list with hairlines, never a box per
+  answer: the question in `ink-meta`, the answer beside it in `ink` at
+  600, so the eye runs down one column of answers to check them (the
+  design system's "rank with size and weight before colour"; violet
+  boxes on every answer broke "violet means acts, never important"). An
+  answer over 80 characters runs under its question at the body's
+  weight, and one longer than 220 characters is cut at a word with Show
+  more (`clip`). The columns need 36rem of the list's own width
+  (`@xl/filled`); narrower, every answer runs under its question. `listed` never
   holds a secret (`records.SECRET`: a job-site password Apply made) or
   a file's path, only its name, and it reaches the page only through
   `/state`.
@@ -1650,6 +1661,18 @@ for a student, not from `dashboard_page.py`.
   one), and shows in no list while that run goes (`View.over`). A form still
   filling is taken only from a rehearsal's board: a live run looks for no
   Stop, and would send it.
+- **Write It Myself, one essay or short question at a time** (KAN-1055,
+  2026-12-15; `docs/held-forms.md`, "Write It Myself"). While a form
+  fills, its Queue row lists each question WorkIt writes for the step now,
+  with its stage in words (`words.STAGE`: not sent yet, planning, waiting
+  for a fact from you, writing, checking, written, you'll write it) and a
+  quiet Write It Myself. On a question WorkIt already sent to the model,
+  the button first says that today's usage for it is spent, and that the
+  answer box starts with what WorkIt wrote; the student then picks Write
+  It Myself or Keep WorkIt's. The press posts `/write-myself`
+  (`Dashboard.write_myself`): a rehearsal's filling form only, and only a
+  question that still has a row. The rows go when the step's writing ends,
+  so a later press is refused, never lost.
 - **A job paused at a developer's usage limit hears Remove and Stop**
   (`_after_the_limit`'s `ended`; the Usage cap's wait too, till 2026-11-30):
   it slept to the reset, so a run whose last
@@ -1718,8 +1741,8 @@ for a student, not from `dashboard_page.py`.
   refused, never both (`Dashboard.auto_go`).
 - **Review card, Approve and submit** (ADR 0006). A form ready to submit
   is a Review card: what was checked, what the Pre-submit review changed,
-  the answers worth a look (Essays, work authorization, demographics,
-  school, pay, files), and every other answer folded under What we
+  the answers worth a look (written answers, work authorization,
+  demographics, education, pay, files), and every other answer folded under What we
   filled. The decision (Approve and submit, Fix here) sticks to
   the window's foot while the answers scroll by, so it never sits below
   the fold. Approve and submit (`POST /submit`) has the run press the held
@@ -1795,7 +1818,7 @@ for a student, not from `dashboard_page.py`.
   input, so a short answer of two lines could not be typed.
 - **`src/bridge.ts`** is the spec's bridge contract. `routes(token)`:
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
-  `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
+  `/write-myself`, `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
   `Dashboard.respond`. `app`: `app_window.Bridge`'s `js_api` methods (`queue`, `applied`, `matches`, `start`,
   `status`, `usage`, `account`, `photo`, `settings_state` and Settings' own, `open_workit`, `review_report`, `send_report`), feature-detected at
   `pywebviewready`; it never settles in a window that has none. With no
