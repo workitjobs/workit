@@ -1626,7 +1626,7 @@ def test_with_no_keyring_connect_says_the_fix_and_opens_no_browser(board, tmp_pa
         prompt.answered.set()
         prompt.words = NO_SERVICE
         bridge, window, urls = keyring_bridge(board, tmp_path, fake, prompt)
-        assert bridge.sign_in() == "" and urls == []
+        assert bridge.sign_in() == "" and bridge.sign_up() == "" and urls == []  # Create one brings a code back too
         assert "gnome-keyring or KeePassXC" in window.loaded[-1] and "Try Again" in window.loaded[-1]
         prompt.words = ""  # the student started one
         bridge.open_keyring()

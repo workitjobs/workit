@@ -426,7 +426,9 @@ class Bridge:
         """WorkIt's Create Account page in the default browser, for a new sign-in (KAN-934): its URL. It goes back
         to the sign-in page with this sign-in's challenge once the account signs in, so an account that already
         exists comes back as Sign In's does. A new one goes to onboarding first; the student then presses Connect in
-        Browser again, which starts a new sign-in."""
+        Browser again, which starts a new sign-in. The keyring comes first here too, as in sign_in."""
+        if not self._keyring_opens():
+            return ""
         return self._begin(workit.sign_up_page)
 
     def takes_link(self) -> bool:
