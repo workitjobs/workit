@@ -180,6 +180,15 @@ def test_the_keychain_holds_one_key_whatever_the_file_holds(tmp_path):
     assert b"Pass-7-word!" not in (tmp_path / "secrets.bin").read_bytes()  # encrypted on disk
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such modes")
+def test_the_secrets_file_is_this_users_alone(tmp_path):
+    """Fault (found on the Linux guests, 2026-12-22): the file was readable by every user of the computer."""
+    path = tmp_path / "secrets.bin"
+    (tmp_path / "secrets.part").touch(mode=0o644)  # a crash's
+    Secrets(file=SecretsFile(path, FakeBackend())).save("acme.com", "one")
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
 def test_two_workers_saving_at_once_lose_no_password(tmp_path):
     """Fault: a read-modify-write of the file with no lock: a Worker's save wrote over another's, and an account's
     password was lost after its site made the account."""

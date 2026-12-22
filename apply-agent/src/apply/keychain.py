@@ -372,7 +372,9 @@ class SecretsFile:
         nonce = secrets.token_bytes(_NONCE)
         sealed = nonce + AESGCM(key).encrypt(nonce, json.dumps(data, sort_keys=True).encode("utf-8"), _FORMAT)
         part = self.path.with_suffix(".part")
-        with open(part, "wb") as out:  # on the disk before the rename: a crash just after leaves a whole file
+        part.unlink(missing_ok=True)  # a crash's, which would keep its own mode
+        # This user's alone, as the keychain's item is.
+        with open(part, "wb", opener=lambda path, flags: os.open(path, flags, 0o600)) as out:  # on the disk before the rename: a crash just after leaves a whole file
             out.write(sealed)
             out.flush()
             os.fsync(out.fileno())

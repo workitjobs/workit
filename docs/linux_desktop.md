@@ -116,9 +116,11 @@ Each one: what breaks, the fix, the test, the ticket.
 1. **gnome-keyring.** Install it: `sudo pacman -S gnome-keyring` on Arch,
    `services.gnome.gnome-keyring.enable = true;` on NixOS. Start it with the
    session:
-   - Hyprland (`hyprland.conf`):
-     `exec-once = dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP`
-     and `exec-once = gnome-keyring-daemon --start --components=secrets`
+   - Hyprland 0.57 (`~/.config/hypr/hyprland.lua`, the only file it reads):
+     `hl.on("hyprland.start", function() hl.exec_cmd("...") end)`, once with
+     `dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP`
+     and once with `gnome-keyring-daemon --start --components=secrets`. An
+     older Hyprland (`hyprland.conf`): each command after `exec-once =`.
    - Sway (`config`): the same two commands, each after `exec`.
 
    The first line lets the keyring's prompt open on the desktop. Log out and

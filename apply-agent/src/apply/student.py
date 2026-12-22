@@ -378,8 +378,9 @@ def _app() -> None:
     (W11): the bank is read in the background, so the window opens at once while it reads, and the profile at each
     Start."""
     # On Linux the keyring can wait for the student's password (Sway unlocks none at login): the window opens at once
-    # and says so (app_window.KEYRING). Nothing to open before the first sign-in, and nothing elsewhere.
-    keyring = Opening(open_keyring if SECRETS.exists() else lambda: "")
+    # and says so (app_window.KEYRING). Nothing to open before the first sign-in (a Developer checkout
+    # looks in the keyring for older items even then, Secrets._move_in), and nothing elsewhere.
+    keyring = Opening(open_keyring if SECRETS.exists() or not build.STUDENT else lambda: "")
     ready = keyring.wait(app_window.KEYRING_GRACE) and not keyring.said
     if ready:
         clean_up()

@@ -183,8 +183,13 @@ def test_a_launch_opens_the_window_while_the_keyring_waits_for_its_password(tmp_
     assert ran == [(False, student.clean_up)] and cleaned == []  # the window runs it once the keyring opens
 
     (tmp_path / "secrets.bin").unlink()
+    monkeypatch.setattr(student.build, "STUDENT", True)
     student.app()
     assert asked == [1] and ran[1] == (True, None) and cleaned == [1]
+    # A Developer checkout reads the keyring with no file too: its prompt kept the window closed (Sway, 2026-12-22).
+    monkeypatch.setattr(student.build, "STUDENT", False)
+    student.app()
+    assert asked == [1, 1]
 
 
 def test_apply_app_copies_no_test_person_and_says_it_runs_as_none(monkeypatch):
