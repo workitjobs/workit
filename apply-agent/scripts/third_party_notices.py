@@ -158,9 +158,9 @@ def driver(folder: Path) -> list[Part]:
 
 def render(parts: list[Part], made: date) -> str:
     head = [
-        "WorkIt Auto Apply: third-party notices",
+        "WorkIt for Mac: third-party notices",
         "",
-        "WorkIt Auto Apply includes the software below. Each part keeps its own license, and its license text",
+        "WorkIt for Mac includes the software below. Each part keeps its own license, and its license text",
         "follows. The rest of the app is under the app's own license (EULA.txt). Where a license asks us to say",
         "where its source code is (certifi's MPL-2.0, for one), the link with each part names it.",
         "",

@@ -197,7 +197,7 @@ The Worker profile that gets the Worker extension once, by the applicant's own c
 _Avoid_: template profile, base profile
 
 **Student build**:
-Apply as the app that students download from WorkIt, named WorkIt Auto Apply. It has no developer parts, signs in only to WorkIt, and makes every model call through WorkIt.
+Apply as the app that students download from WorkIt: **WorkIt for Mac** (the root `GLOSSARY.md`), whose bundle and window are named WorkIt. It was WorkIt Auto Apply until 2026-12-21 (KAN-1126), the name older docs, code comments and its identifiers still carry. It has no developer parts, signs in only to WorkIt, and makes every model call through WorkIt.
 _Avoid_: release, production app, desktop version
 
 **Developer checkout**:

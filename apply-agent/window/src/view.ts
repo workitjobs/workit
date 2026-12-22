@@ -609,7 +609,7 @@ export const NO_FORM_OPEN = "No form is open for this one.";
 export const LIVE_WATCH = "Just watching. WorkIt is filling this form.";
 export const LIVE_CAPTCHA = "This form has a captcha. Open it in Chrome and do it there: only you can.";
 export const LIVE_FIX = "Click and type in the form. Nothing is sent unless you press the form's own Submit.";
-export const LIVE_SLOW = "This view is slow. For a smooth one, turn on WorkIt Auto Apply in System Settings, Privacy & Security, Screen & System Audio Recording. Then open the app again.";
+export const LIVE_SLOW = "This view is slow. For a smooth one, turn on WorkIt in System Settings, Privacy & Security, Screen & System Audio Recording. Then open the app again.";
 // Asked before a form is closed whose Submit the job site never confirmed.
 export const MAYBE_SENT = "You pressed Submit on this one, and the job site never confirmed it. It may have been sent. Close its form?";
 

@@ -128,7 +128,7 @@ docstring first.
 - Closing the window or quitting the app closes every form held for the
   student, so it asks first only while one is (`guard_close`): pywebview's
   `confirm_close`, with its question naming how many (`close_words`:
-  "Quit WorkIt Auto Apply? Your 3 filled forms waiting for you will
+  "Quit WorkIt? Your 3 filled forms waiting for you will
   close."). The `closing` event sets `confirm_close` just before pywebview
   reads it; on a Mac the question's words are read before that event, so a
   thread sets them again each `CLOSE_GUARD_EVERY`. The count is
@@ -175,7 +175,7 @@ docstring first.
   "Finish in your browser" on a button while "Create Account" still
   showed, read as steps that went nowhere. Connecting agrees to the terms
   (Terms and Privacy, below): no first-run screen asks for them. The browser's page uses the
-  same word (`/app-sign-in`: "Connect WorkIt Auto Apply", the account it
+  same word (`/app-sign-in`: "Connect WorkIt for Mac", the account it
   connects, a Connect button and one safety line), so a change of
   words changes both. Three states, each saying one thing:
   - **First:** "Connect your WorkIt account", what the app uses from
@@ -877,7 +877,8 @@ for a student, not from `dashboard_page.py`.
 - **Auto Apply is the website's Auto Apply** (2026-12-01, the user's
   calls; `src/progress.tsx`, `view.inProgress`): the h1 "Auto Apply" and the
   website's tabs (`ui.Tabs`, `tabs.tsx`'s ruled `TabButtons`), **Queue** and
-  **Application Info**. The website's third, Desktop App, is this app. The
+  **Application Info**, the website's two (its third, Desktop App, offered
+  this app until 2026-12-21, KAN-1126). The
   rail's Answers tile went: Application Info is today's Answers page
   (below), under the tab. A rail with Answers beside Auto Apply read as two
   places for one thing, and the website keeps Application Info under Auto
@@ -1232,7 +1233,7 @@ for a student, not from `dashboard_page.py`.
   - **Your Needs You Answers** is the part's second card, with Edit and
     Remove (`Bridge.changeAnswered`, `POST /answers/answered/{save,delete}`;
     Remove sends `remove_answered`, so the next form asks again), the same
-    rows as the website's Answers From WorkIt Auto Apply. Shown only once it
+    rows as the website's Answers From WorkIt for Mac. Shown only once it
     holds something, as there.
   - **The profile WorkIt gave is read only** (`src/facts.ts`): `CARDS` says
     which card, group and label each fact has, as the website names them. A

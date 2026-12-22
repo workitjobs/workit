@@ -729,7 +729,7 @@ app's build (W8) finds them.
 ## Building the app
 
 `python3 scripts/build_app.py`, on an Apple Silicon Mac, builds WorkIt Auto
-Apply into `build/out/WorkIt Auto Apply.app` (KAN-833, W8 of
+Apply into `build/out/WorkIt.app` (KAN-833, W8 of
 `../docs/desktop_application_auto_apply.md`). Its docstring lists the steps.
 Any teammate's Mac builds the same app: it needs only Xcode's Command Line
 Tools, uv and the network, and any `python3` runs the script, macOS's own
@@ -833,7 +833,7 @@ notices strict (above).
   compile (`PROBES`), never text typed into the script, which a reworded
   docstring would turn into a check that always passes. Nuitka's report
   (`build/out/report.xml`) lists every module it compiled and why.
-- **The build ends with the DMG**, `build/out/WorkIt Auto Apply.dmg`: the
+- **The build ends with the DMG**, `build/out/WorkIt.dmg`: the
   app and a link to Applications, with WorkIt's arrow between them, as
   other Mac apps' downloads look (KAN-950). `dmgbuild` (the `build` group,
   so it never ships or joins the notices) copies the app with `ditto`,
@@ -872,6 +872,14 @@ notices strict (above).
   and stood about a quarter bigger). The build makes the `.icns` from it
   with `sips` and `iconutil` (`make_icon`). `src/apply/Apply.icns` is the
   developer's Dock icon (`dock_app`) and stays out of the app (`LEAVE_OUT`).
+- **The website's Download page shows the app's real window**
+  (KAN-1126, 2026-12-21): `scripts/download_page_pictures.py` runs the
+  built student page in the system's Chrome behind a fake bridge with
+  sample jobs, and writes a screenshot of Auto Apply's Queue and the
+  app's icon to `../frontend/public/download/`. After a change to the
+  window's look that the picture shows, build `window/` and run it again,
+  and commit both pictures: the user found drawings of the window
+  AI-made, so the page shows only the app itself.
 - **Updates are Sparkle 2.10.1** (W8 step 3, KAN-941). The build
   downloads the pinned release once into `build/sparkle-2.10.1/`, checked
   against `SPARKLE_SHA256` (its `bin/` holds `generate_keys` and

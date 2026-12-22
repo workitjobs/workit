@@ -119,7 +119,7 @@ def test_only_a_developer_checkouts_max_plan_asks_claude(monkeypatch):
 
 @pytest.mark.parametrize("call", ["ask", "drive", "research"])
 def test_no_claude_refuses_every_call_to_claude(call):
-    with pytest.raises(AIModelError, match="WorkIt Auto Apply doesn't"):
+    with pytest.raises(AIModelError, match="The app doesn't"):
         getattr(student.NoClaude(), call)(model="haiku")
 
 

@@ -16,7 +16,7 @@ const SAID: [RegExp, string | ((raw: string) => string)][] = [
   [/^Not saved: /, "Your answer wasn't saved. Try again."],
   [/^That is too big to be an answer\./, "That file is too big to attach."],
   [/^That essay is too long\./, "That answer is too long."],
-  [/^Only the Apply window may /, "This window couldn't do that. Quit WorkIt Auto Apply and open it again."],
+  [/^Only the Apply window may /, "This window couldn't do that. Quit WorkIt and open it again."],
   [/^That browser has no window to open/, "That form's window is closed."],
   [/^That form isn't held for you now: it's closed already/, "That form is already closed."],
   [/^That form isn't held for you now/, "That form is closed now, so it can't be tried again."],

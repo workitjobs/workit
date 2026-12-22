@@ -1,13 +1,13 @@
-WorkIt Auto Apply: End User License Agreement
+WorkIt for Mac: End User License Agreement
 
-Last updated 2026-11-29.
+Last updated 2026-12-21.
 
 Copyright (c) 2026 Xiang Liu, Brian Cao, Andrew Shi, Lisul Elvitigala, Vedant Vyas.
 All rights reserved.
 
 This agreement is between you and WorkIt, a project run by its student founders, the
-copyright holders named above ("WorkIt", "we", "us"). It covers WorkIt Auto Apply, our
-desktop app (the "app"), as WorkIt distributes it: the app, its updates, and the software
+copyright holders named above ("WorkIt", "we", "us"). It covers WorkIt for Mac, our
+desktop app (the "app", named WorkIt Auto Apply until 2026-12-21), as WorkIt distributes it: the app, its updates, and the software
 it downloads from WorkIt to run, such as the Fill engine. The app's Worker extension has a
 license of its own. WorkIt's Terms of Service (https://workitjobs.ai/terms) and Privacy
 Policy (https://workitjobs.ai/privacy) also apply to the app. Where this agreement and the

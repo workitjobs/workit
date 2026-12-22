@@ -28,7 +28,7 @@ def _adapters(claude_raises=True):
     """An Adapters mock. When `claude_raises` is True, its claude.drive raises AIModelError (NoClaude)."""
     adapters = MagicMock()
     if claude_raises:
-        adapters.claude.drive.side_effect = AIModelError("WorkIt Auto Apply doesn't let a model drive the form")
+        adapters.claude.drive.side_effect = AIModelError("The app doesn't let a model drive the form")
     adapters.board = MagicMock()
     return adapters
 
@@ -220,7 +220,7 @@ def test_developer_with_working_claude_uses_rescue(monkeypatch):
 
 def test_real_claude_error_propagates_not_swallowed(monkeypatch):
     """A real AIModelError (quota, connection) must NOT be caught by the NoClaude fallback.
-    Only errors from NoClaude ('WorkIt Auto Apply doesn't ...') fall back to the engine."""
+    Only errors from NoClaude ('The app doesn't ...') fall back to the engine."""
     monkeypatch.setattr(build, "STUDENT", False)
 
     page = _page()

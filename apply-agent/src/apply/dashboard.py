@@ -250,7 +250,7 @@ LOGO = ("company_domain", "logo_url")  # what of it each tile and item of that j
 PAUSED_AT = "usage cap"
 
 MAYBE_SENT = "Closed it. It may have been sent: look for a confirmation email before you apply again."
-NOTICE_TITLE = "WorkIt Auto Apply"
+NOTICE_TITLE = "WorkIt"
 # What each kind of to-do asks, as a notification says it after the company's name.
 NOTICE_ACTIONS = {"held": "your OK needed", "missing fact": "question for you", "needs sign-in": "sign in needed",
                   "check": "answer to check", "captcha": "captcha to do", "blocked": "finish it yourself",
