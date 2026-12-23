@@ -12,8 +12,9 @@ both. It holds the design tokens (`tokens.css`), the class helper
 table's classes (`text-roles.ts`, `fill-page.ts`), and the parts that
 need only React: `Notice`, `EmptyState`, `Card`, `MatchBadge`, shadcn's
 table cells (`table.tsx`) and the group heading (`table-group.tsx`); and
-the parts on Base UI: `Button`, `Checkbox`, `Tooltip` and `Tip`, the
-dropdown menu, the selection bar, `SegmentedToggle` and `TabButtons`; the
+the parts on Base UI: `Button`, `Checkbox`, `Switch` (shadcn's, which
+the window's Settings draws for Auto-submit, 2026-12-22), `Tooltip` and
+`Tip`, the dropdown menu, the selection bar, `SegmentedToggle` and `TabButtons`; the
 icons (`icons.tsx`, `custom-icons.tsx`, `sparkle-icon.tsx`); and the
 filter controls: `SearchField`, `SortMenu`, `FieldFacet`, `SearchFacet`,
 `AllFiltersButton` and `ClearFiltersButton`, `TableSettingsMenu` with
@@ -95,7 +96,8 @@ window reaches in here instead.
   `account-menu.tsx`, `notifications-menu.tsx`); the window passes an
   anchor that changes its own page. A new part with a link does the same.
 - **shadcn's files moved here are still vendored**: `sidebar.tsx`,
-  `sheet.tsx`, `popover.tsx` and `separator.tsx` (and `use-mobile.ts`)
+  `sheet.tsx`, `popover.tsx`, `separator.tsx` and `switch.tsx` (and
+  `use-mobile.ts`)
   keep shadcn's code, and the lint's vendored rules cover them
   (`eslint.config.mjs`). Never `npx shadcn add` one of them: it writes
   shadcn's copy over the one-line re-export at its old path.
