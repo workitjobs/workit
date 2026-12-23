@@ -35,6 +35,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LICENSES = ROOT / "legal" / "licenses"
 RULE = "=" * 78
+# The app's name as a page about it says it (KAN-1126): the notices are made on the OS whose app they go in.
+APP_NAME = "WorkIt for Windows" if sys.platform == "win32" else "WorkIt for Mac"
 THIN = "-" * 78
 # Pinned: uvx fetched the newest, and 6.0.2 (2026-12-12) crashed on --with-license-file with KeyError 'license_text',
 # which failed every app build (the first Windows build too, 2026-12-16). Move it only after a build passes on the
@@ -192,9 +194,9 @@ def driver(folder: Path) -> list[Part]:
 
 def render(parts: list[Part], made: date) -> str:
     head = [
-        "WorkIt for Mac: third-party notices",
+        f"{APP_NAME}: third-party notices",
         "",
-        "WorkIt for Mac includes the software below. Each part keeps its own license, and its license text",
+        f"{APP_NAME} includes the software below. Each part keeps its own license, and its license text",
         "follows. The rest of the app is under the app's own license (EULA.txt). Where a license asks us to say",
         "where its source code is (certifi's MPL-2.0, for one), the link with each part names it.",
         "",

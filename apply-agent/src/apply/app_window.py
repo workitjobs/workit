@@ -1085,7 +1085,7 @@ class Bridge:
         windows_setup.uninstall()
         if self._window is not None:
             threading.Timer(1.0, self._window.destroy).start()
-        return {"said": "Uninstalling. WorkIt Auto Apply closes now; your WorkIt account stays."}
+        return {"said": "Uninstalling. The app closes now; your WorkIt account stays."}
 
     # Report a problem (D26): Settings' form, and an Application's card with its id.
 

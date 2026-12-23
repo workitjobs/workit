@@ -447,13 +447,13 @@ function Account({ app, uninstall }: { app: App; uninstall: boolean }) {
       </Row>
       {uninstall && (
         <Row
-          label="Uninstall WorkIt Auto Apply"
+          label="Uninstall the App"
           note="Removes the app from this computer. Your WorkIt account, and what it holds, stays."
           under={
             asking === "uninstall" && (
               <div role="alertdialog" aria-labelledby="uninstall-title" className="mt-3 rounded-card bg-danger-tint p-4">
                 <p id="uninstall-title" className="font-semibold">
-                  Uninstall WorkIt Auto Apply from this computer? This deletes:
+                  Uninstall the app from this computer? This deletes:
                 </p>
                 <ul className="mt-1.5 grid list-disc gap-0.5 pl-5 text-ink-muted">
                   <li>The Chrome windows it fills forms in, with every job site you signed in to there</li>
@@ -469,7 +469,7 @@ function Account({ app, uninstall }: { app: App; uninstall: boolean }) {
                     </span>
                   </span>
                 </label>
-                <p className="mt-1.5">You can't undo this. WorkIt Auto Apply closes when it's done.</p>
+                <p className="mt-1.5">You can't undo this. The app closes when it's done.</p>
                 <div className="mt-3 flex gap-2">
                   <Button tone="danger" size="sm" disabled={busy} onClick={() => act(() => app.uninstall?.(passwords))}>
                     {busy ? "Uninstalling…" : "Uninstall"}

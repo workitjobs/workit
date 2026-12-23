@@ -43,7 +43,7 @@ def installed(_version: str, program: str | None = None, registry=None) -> None:
     winreg = _winreg(registry)
     program = program or psutil.Process().exe()  # never sys.executable: a Nuitka program's names no real file
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, LINK_KEY, 0, winreg.KEY_SET_VALUE) as key:
-        winreg.SetValueEx(key, "", 0, winreg.REG_SZ, "URL:WorkIt Auto Apply")
+        winreg.SetValueEx(key, "", 0, winreg.REG_SZ, "URL:WorkIt")
         winreg.SetValueEx(key, "URL Protocol", 0, winreg.REG_SZ, "")  # this key is a link scheme
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, LINK_KEYS[0], 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, "", 0, winreg.REG_SZ, _command(program))

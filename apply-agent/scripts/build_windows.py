@@ -1,11 +1,11 @@
-"""Build WorkIt Auto Apply, the Student build of Apply, as a Windows program (KAN-859, P10 of
+"""Build WorkIt (WorkIt for Windows), the Student build of Apply, as a Windows program (KAN-859, P10 of
 ../docs/windows_desktop.md).
 
     python scripts/build_windows.py [--jobs N] [--release] [--build YYYYMMDDHHMM]   (from apply-agent\\, on 64-bit Windows)
 
 It needs Visual Studio's C++ build tools (MSVC: Nuitka finds them), uv, and the network. Any Python runs it: it uses
-the standard library only, and builds with a Python of its own. It writes build\\out\\WorkIt Auto Apply\\, a folder that
-holds WorkIt Auto Apply.exe and what it runs with. In order:
+the standard library only, and builds with a Python of its own. It writes build\\out\\WorkIt\\, a folder that
+holds WorkIt.exe and what it runs with. In order:
 
 1. to 3. The stages every OS's build shares (scripts/build_common.py): a venv of its own from uv.lock, STUDENT = True
    and no JavaScript comments in its copy of Apply, the third-party notices and the other inputs.
@@ -74,7 +74,7 @@ COMPANY = "WorkIt"
 # build, it needed Pillow in the build's venv, and pypdf imports Pillow when it is there, so Nuitka shipped it with no
 # notice (2026-12-16). Make it again after a change to ICON: docs/app-build.md, "The Windows icon".
 ICO = Path("assets", "app-icon.ico")
-# Velopack's name for the app. Never "WorkIt Auto Apply": Velopack installs into %LocalAppData%\<PACK_ID> and its
+# Velopack's name for the app, an identifier that keeps the old name (KAN-1126). Never "WorkIt Auto Apply": Velopack installs into %LocalAppData%\<PACK_ID> and its
 # uninstall deletes that folder whole, and %LocalAppData%\WorkIt Auto Apply is the data folder (home.APP_FOLDER).
 PACK_ID = "WorkItAutoApply"
 RELEASES = OUT / "releases"  # vpk's output, kept between builds: vpk makes a delta package from the last one
@@ -88,7 +88,7 @@ NUITKA_DOWNLOADS = BUILD / "nuitka-downloads"  # Nuitka's download folder (NUITK
 
 def preflight() -> None:
     if sys.platform != "win32" or platform.machine() != "AMD64":
-        sys.exit("Build WorkIt Auto Apply for Windows on 64-bit Windows (x64).")
+        sys.exit("Build WorkIt for Windows on 64-bit Windows (x64).")
     if not shutil.which("uv"):
         sys.exit("Install uv first: https://docs.astral.sh/uv/")
     try:  # first, not after the compile: Windows deletes no file a running program has open
@@ -96,7 +96,7 @@ def preflight() -> None:
     except FileNotFoundError:
         pass  # no earlier build
     except PermissionError:
-        sys.exit(f"Close the WorkIt Auto Apply that runs from {APP}: Windows deletes no file a program has open, so "
+        sys.exit(f"Close the WorkIt that runs from {APP}: Windows deletes no file a program has open, so "
                  "the last build can't be replaced.")
     if not vpk():
         sys.exit("Install the .NET SDK (winget install Microsoft.DotNet.SDK.8), then vpk: "

@@ -750,7 +750,7 @@ that refuse an app), and each OS's script (`build_mac.py`, and
 and keeps its own compile, signing and package. A change to a shared
 stage changes every OS's app, so it is tested on each. `python
 scripts/build_windows.py` makes a Windows test build (`--release`: a
-release, as the Mac's) in `build\out\WorkIt Auto Apply\`, unsigned, and
+release, as the Mac's) in `build\out\WorkIt\` (`WorkIt.exe`), unsigned, and
 packs it with Velopack's
 `vpk` into `build\out\releases\` (the Setup, the `.nupkg` updates
 download, and the feed; `docs/app-build.md`, "The Windows installer").

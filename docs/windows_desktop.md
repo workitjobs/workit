@@ -514,6 +514,13 @@ an installer, updates, pywebview on WebView2, and a signature.
    workflow runs only from `main`. The first two runs after the merge
    are the update test: install from the first, and the second updates
    it when the app quits.
+   **The name (2026-12-23):** KAN-1126 named the Mac app WorkIt on
+   `main` while this was built, and the Windows app follows its rule:
+   `WorkIt.exe`, "WorkIt" in the Start menu and Apps list, "WorkIt for
+   Windows" in the notices, "the app" in Settings' Uninstall, and the
+   Setup saves as "WorkIt Setup.exe". The identifiers keep the old name:
+   the pack ID `WorkItAutoApply` (so its install folder), the data
+   folder, the link scheme and the Setup's address on R2.
 6. The download page: a Windows link beside the Mac's.
 
 **To find out early:**

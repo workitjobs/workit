@@ -182,7 +182,7 @@ jobs:
           mkdir publish-windows
           cp releases/releases.win.json releases/WorkItAutoApply-*-full.nupkg publish-windows/
           cp releases/WorkItAutoApply-win-Setup.exe publish-windows/WorkIt-Auto-Apply-Setup.exe
-          cp "WorkIt Auto Apply/build-info.json" publish-windows/
+          cp WorkIt/build-info.json publish-windows/  # build_common.NAME's folder
           ls -l publish-windows
 
       - uses: actions/upload-artifact@v4
@@ -324,7 +324,7 @@ jobs:
             --cache-control no-cache --content-disposition 'attachment; filename="WorkIt.dmg"'
           put windows/WorkIt-Auto-Apply-Setup.exe "s3://$BUCKET/windows/WorkIt-Auto-Apply-Setup.exe" \
             --content-type application/vnd.microsoft.portable-executable --cache-control no-cache \
-            --content-disposition 'attachment; filename="WorkIt Auto Apply Setup.exe"'
+            --content-disposition 'attachment; filename="WorkIt Setup.exe"'
           # 3. The feeds, last, one after the other: an app reads its feed at any moment.
           put mac/appcast.xml "s3://$BUCKET/appcast.xml" --content-type application/xml --cache-control no-cache
           put windows/releases.win.json "s3://$BUCKET/windows/releases.win.json" --content-type application/json \

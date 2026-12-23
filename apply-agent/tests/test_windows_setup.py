@@ -7,7 +7,7 @@ import fake_chrome
 from apply import build, chrome_host, windows_setup
 from apply.plain import extension
 
-PROGRAM = r"C:\Users\Łukasz\AppData\Local\WorkItAutoApply\current\WorkIt Auto Apply.exe"
+PROGRAM = r"C:\Users\Łukasz\AppData\Local\WorkItAutoApply\current\WorkIt.exe"
 
 
 def installed() -> fake_chrome.FakeRegistry:
@@ -20,7 +20,7 @@ def test_install_claims_the_sign_in_link_for_this_program():
     # Fault: a wrong key or command, and Windows never starts the app with WorkIt's sign-in link.
     values = {(path, name): value for (_, path, name), (_, value) in installed().values.items()}
     assert values == {
-        (r"Software\Classes\workit-auto-apply", ""): "URL:WorkIt Auto Apply",
+        (r"Software\Classes\workit-auto-apply", ""): "URL:WorkIt",
         (r"Software\Classes\workit-auto-apply", "URL Protocol"): "",
         (r"Software\Classes\workit-auto-apply\shell\open\command", ""): f'"{PROGRAM}" "%1"',
     }
@@ -32,7 +32,7 @@ def test_only_the_program_the_key_starts_counts_as_claimed():
     assert not windows_setup.claimed(PROGRAM, registry)
     windows_setup.installed("0.1.0", PROGRAM, registry)
     assert windows_setup.claimed(PROGRAM, registry)
-    assert not windows_setup.claimed(r"C:\elsewhere\WorkIt Auto Apply.exe", registry)
+    assert not windows_setup.claimed(r"C:\elsewhere\WorkIt.exe", registry)
 
 
 def test_uninstall_keeps_the_passwords_and_waiting_writes_and_removes_the_rest(tmp_path, monkeypatch):
@@ -62,5 +62,5 @@ def test_settings_uninstall_starts_velopacks_uninstaller_from_the_install_folder
     # The faults: Update.exe looked for beside the program, in current\ (it is one folder up), or started without
     # --silent, so Velopack asks again what Settings already asked.
     started = []
-    windows_setup.uninstall(str(Path("WorkItAutoApply", "current", "WorkIt Auto Apply.exe")), started.append)
+    windows_setup.uninstall(str(Path("WorkItAutoApply", "current", "WorkIt.exe")), started.append)
     assert started == [[Path("WorkItAutoApply", "Update.exe"), "--uninstall", "--silent"]]
