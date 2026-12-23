@@ -197,6 +197,12 @@
   "item": "Q395182",
   "looked_up": "2026-11-13"
  },
+ "greenhouse/aircapture": {
+  "company": "AirCapture",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-23"
+ },
  "greenhouse/akunacapitaloci": {
   "company": "Akuna Capital",
   "domain": null,
@@ -371,6 +377,12 @@
   "item": null,
   "looked_up": "2026-11-16"
  },
+ "greenhouse/clevelandguardiansbops": {
+  "company": "Major League Baseball",
+  "domain": "mlb.com",
+  "item": "Q1163715",
+  "looked_up": "2026-12-23"
+ },
  "greenhouse/cmt": {
   "company": "Cambridge Mobile Telematics",
   "domain": "cmtelematics.com",
@@ -388,6 +400,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-16"
+ },
+ "greenhouse/cortland": {
+  "company": "Cortland",
+  "domain": "cortland.org",
+  "item": "Q1380739",
+  "looked_up": "2026-12-23"
  },
  "greenhouse/cresta": {
   "company": "Cresta",
@@ -671,11 +689,23 @@
   "item": "Q138547445",
   "looked_up": "2026-12-16"
  },
+ "greenhouse/kodiak": {
+  "company": "Kodiak Robotics",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-23"
+ },
  "greenhouse/krollbondratingagency": {
   "company": "Kroll Bond Rating Agency",
   "domain": "krollbondratings.com",
   "item": "Q1789765",
   "looked_up": "2026-12-15"
+ },
+ "greenhouse/leolabsinc": {
+  "company": "LeoLabs",
+  "domain": "leolabs.space",
+  "item": "Q100330587",
+  "looked_up": "2026-12-23"
  },
  "greenhouse/lgelectronics": {
   "company": "LG Electronics",
@@ -1073,11 +1103,23 @@
   "item": null,
   "looked_up": "2026-12-16"
  },
+ "greenhouse/ultimagenomics": {
+  "company": "Ultima Genomics",
+  "domain": "ultimagenomics.com",
+  "item": "Q136457032",
+  "looked_up": "2026-12-23"
+ },
  "greenhouse/unlimitedtechnology": {
   "company": "Unlimited Technology",
   "domain": null,
   "item": null,
   "looked_up": "2026-12-16"
+ },
+ "greenhouse/usconec": {
+  "company": "US Conec",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-23"
  },
  "greenhouse/vast": {
   "company": "VAST",
@@ -2195,6 +2237,12 @@
   "item": null,
   "looked_up": "2026-12-16"
  },
+ "lever/nio-usa": {
+  "company": "Nio",
+  "domain": null,
+  "item": null,
+  "looked_up": "2026-12-23"
+ },
  "lever/salesdemo-jr": {
   "company": "Parkdepot",
   "domain": "park-depot.com",
@@ -2500,6 +2548,12 @@
   "domain": "rice.edu",
   "item": "Q842909",
   "looked_up": "2026-12-17"
+ },
+ "oracle/emje.fa.us6/CX_1001": {
+  "company": "Southern Company",
+  "domain": "southerncompany.com",
+  "item": "Q2304693",
+  "looked_up": "2026-12-23"
  },
  "oracle/emqz.fa.us2/CX_1": {
   "company": "Wayne County",
