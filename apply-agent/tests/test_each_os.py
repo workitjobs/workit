@@ -802,7 +802,7 @@ def test_on_windows_the_channel_is_a_named_pipe_one_for_each_folder(tmp_path, mo
     """Faults: the Windows channel is a Unix socket (Python on Windows has none: no plain Worker reaches Apply), two
     profiles folders share one pipe (a second Apply would take the first one's Workers' channel), or a Windows path
     reaches os.getuid, which Windows lacks (P4)."""
-    monkeypatch.delattr(os, "getuid")
+    monkeypatch.delattr(os, "getuid", raising=False)  # Windows has none to take away
     long = tmp_path / ("x" * 120)
     path = channel.socket_path(long, "win32")
     assert path == long / "workers.sock"  # no /tmp fallback: on Windows the path only names the pipe

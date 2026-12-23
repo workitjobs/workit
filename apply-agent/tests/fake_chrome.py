@@ -21,7 +21,7 @@ CHROME = f"import subprocess, sys; sys.exit(subprocess.call([sys.executable, '-c
 
 
 def command(profile, *rest: str) -> list[str]:
-    return [sys.executable, "-c", CHROME, f"--user-data-dir={profile}", *rest]
+    return [PYTHON, "-c", CHROME, f"--user-data-dir={profile}", *rest]  # one process holds the profile: see PYTHON
 
 
 def taskkill(record) -> tuple[str, ...]:
