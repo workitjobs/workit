@@ -1721,7 +1721,9 @@ for a student, not from `dashboard_page.py`.
   has an Essay."). Any answer Apply changes on the page during the wait
   (from the window, Ask Claude or a regenerate) ends the countdown, and a
   Cancel that lands as the wait runs out either stops the press or is
-  refused, never both (`Dashboard.auto_go`).
+  refused, never both (`Dashboard.auto_go`). So does a session the job
+  site ends (`keepalive`, "the job site ended this form's session"): a
+  wait of 15 minutes or more can outlast a site's idle limit.
   **The switch and the wait are read as Settings keeps them now, not as
   the Start read them** (`auto_submit.chosen`, KAN-1082 review, from
   where policies are read: app.json, or a Developer checkout's

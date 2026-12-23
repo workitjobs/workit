@@ -37,6 +37,7 @@ NOTICE = "Submitting {} in {} minutes. Open Auto Apply to cancel."
 CANCELLED = "Auto-submit cancelled: it's yours to approve."
 CHANGED_SAID = "Auto-submit stopped: an answer changed after the check, so it's yours to approve."
 TURNED_OFF = "Auto-submit stopped: you turned it off in Settings, so it's yours to approve."
+SESSION_ENDED = "Auto-submit stopped: the job site ended this form's session, so it can't be sent from here."
 # Job systems that can email a code once Submit is pressed (apply.email_code): never auto-submitted.
 CODES = frozenset({"greenhouse"})
 

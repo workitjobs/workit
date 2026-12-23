@@ -2985,6 +2985,57 @@ def test_auto_submit_presses_a_clean_held_forms_submit_once_its_wait_is_over(mon
     assert [title for title, _ in notifier.sent] == [auto_submit.TITLE]  # told it was coming
 
 
+def test_a_session_the_job_site_ends_stops_auto_submit(monkeypatch, tmp_path):
+    """Fault (KAN-1082 review): the job site ends the held form's session (apply.keepalive), the tile says to fill it
+    again, and Auto-submit still presses Submit on it when its wait is over."""
+    from apply import keepalive
+
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    monkeypatch.setattr(auto_submit, "on", lambda profile: True)
+    monkeypatch.setattr(auto_submit, "why_not", lambda *args: "")
+    monkeypatch.setattr(auto_submit, "wait_s", lambda: 1)
+    monkeypatch.setattr(auto_submit, "desktop", lambda notifier: None)  # no real notification from a test
+
+    class EndsAtOnce:  # the job site ends the session at the hold's first look
+        def __init__(self, company, lost, say, now=None):
+            self._lost, self.over = lost, False
+
+        def tick(self, page, driving=None):
+            if not self.over:
+                self.over = True
+                self._lost("Arc's session ended; press Fill again after signing in")
+
+        def holding(self):
+            return False
+
+        def dismiss(self):
+            pass
+
+    monkeypatch.setattr(keepalive, "Keeper", EndsAtOnce)
+    seen = []
+
+    class Board(RecordingBoard):
+        def let_go_asked(self, worker: int) -> bool:  # well past the wait, the student closes it
+            if self.captions.get(worker, {}).get("auto_said") != auto_submit.SESSION_ENDED:
+                return False
+            seen.append(time.monotonic())
+            return time.monotonic() - seen[0] > 2.5
+
+    board = Board()
+    watchdog = threading.Timer(120, _thread.interrupt_main)
+    watchdog.start()
+    try:
+        with FakeJobServer(ARC_FORM) as fake:
+            rehearsal.rehearse([ARC_URL], adapters(fake, board=board), ApplicantProfile.load(profile_with(tmp_path)),
+                               1, keep_open=True, out=lambda line: None)
+            submissions = fake.submissions
+    finally:
+        watchdog.cancel()
+
+    assert submissions == []
+    assert board.captions[0]["auto_at"] is None and board.captions[0]["auto_said"] == auto_submit.SESSION_ENDED
+
+
 def test_cancel_stops_auto_submit_and_the_form_waits_for_the_student(monkeypatch, tmp_path):
     """ADR 0006. Fault: Cancel in the window doesn't stop the press."""
     monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))

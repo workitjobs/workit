@@ -599,10 +599,15 @@ def rehearse(
             for q, value in watch.tick(page, [q for q, _ in fields.values()]):
                 _answered_on_page(page, q, fields[q.name][1], value, adapters, n, done, out)
 
+        counting: list[_Auto] = []  # the held page's Auto-submit countdown, which holds() makes after its Keeper
+
         def session_lost(why: str) -> None:
             """The job site ended the held form's session (apply.keepalive, KAN-776): Lisul hears it at once, on the
-            tile and by phone push, and the form is held no more (Ask Claude stops). Fill again stays his."""
+            tile and by phone push, and the form is held no more (Ask Claude and Auto-submit stop). Fill again stays
+            his."""
             asker.close()
+            for auto in counting:  # a press on a page whose session is over sends nothing it should (KAN-1082)
+                auto.stop(auto_submit.SESSION_ENDED)
             adapters.board.update(n, status="handoff", why=why, askable=False, refill=True,
                                   session=f"Session ended at {adapters.clock.now():%H:%M}")
             if profile.policy("phone_push") is True and adapters.phone is not None:
@@ -637,6 +642,7 @@ def rehearse(
             # which has no Ask Claude (KAN-873). Held no more once hold() returns (unheld).
             adapters.board.update(n, again=True)
             auto = _Auto(done, adapters, profile, n, submitted_to or adapters.tracker)
+            counting[:] = [auto]
             return {"fill_again": lambda: getattr(adapters.board, "fill_again_asked", lambda k: False)(n),
                     "let_go": let_go, "sending": sending,
                     "held": lambda: done.holding(), "dismiss": lambda: done.dismiss_holds(),
@@ -1958,11 +1964,12 @@ class _Auto:
             except Exception as failed:
                 print(f"Couldn't send the Auto-submit notice ({failed}); the Apply window shows it.", file=sys.stderr)
 
-    def stop(self) -> None:
-        """Apply changed an answer on the held page: what it shows now wasn't checked, so it waits for the student."""
+    def stop(self, said: str = auto_submit.CHANGED_SAID) -> None:
+        """The countdown ends, and the form waits for the student: Apply changed an answer on the held page (what it
+        shows now wasn't checked), or the job site ended its session (`said`)."""
         if self._at:
             self._at = 0.0
-            self._board.update(self._n, auto_at=None, auto_said=auto_submit.CHANGED_SAID)
+            self._board.update(self._n, auto_at=None, auto_said=said)
 
     def due(self, asked: bool = False) -> bool:
         if asked:  # approved by hand: the countdown ends, and the press is theirs
