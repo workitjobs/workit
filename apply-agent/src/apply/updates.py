@@ -38,8 +38,8 @@ WINDOWS_FEED = "https://downloads.workitjobs.ai/windows"
 # too, so without this whoever could write the bucket could put code on every Windows student's computer (the Mac's
 # Sparkle checks its own EdDSA key). Empty: no feed is trusted, the app downloads nothing, and the publish refuses to
 # publish, since it checks its signature against this key. Never change it once a release holds it: every installed
-# app keeps it, and refuses a feed signed by another.
-WINDOWS_FEED_KEY = ""
+# app keeps it, and refuses a feed signed by another. Made 2026-12-23; its private half belongs in Infisical only (docs/secrets.md).
+WINDOWS_FEED_KEY = "pBNQkpMHIr8adilIkPZ2x1fSvjEnCOnlh57DgJwsjSY="
 AGENT = "WorkIt"  # the downloads' User-Agent: Cloudflare, in front of R2, refuses Python's own (Python-urllib)
 DAY = 24 * 60 * 60  # seconds between checks, as Sparkle's
 _updater = None  # Sparkle's controller, kept: it stops checking once nothing holds it
