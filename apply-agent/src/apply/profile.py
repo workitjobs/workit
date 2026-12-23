@@ -47,10 +47,13 @@ class ApplicantProfile:
     @classmethod
     def load(cls, path: Path, policies: Path = POLICIES) -> "ApplicantProfile":
         """A policies.yaml beside the profile overrides `policies` key by key; none does in the Student build."""
-        facts = _read(path)
-        beside = path.parent / "policies.yaml"
-        rules = load_policies(policies, beside if beside.exists() and beside.resolve() != policies.resolve() else None)
-        return cls(facts, path.parent, rules, path)
+        return cls(_read(path), path.parent, load_policies(policies, _beside(path, policies)), path)
+
+    def policies_now(self) -> dict:
+        """The policies as they are kept now, read again as load() read them (the data folder's, then the one beside
+        this profile's file; WorkIt's profile has none): what Settings changed since this profile was read
+        (apply.auto_submit.chosen, KAN-1082)."""
+        return load_policies(POLICIES, _beside(self._path, POLICIES) if self._path else None)
 
     def save(self) -> None:
         """Write this process's changes into the profile's file as it is now:
@@ -174,6 +177,12 @@ def _apply(facts: dict, kind: str, key: str, value: Any) -> None:
             facts[part] = {}
         facts = facts[part]
     facts[last] = value
+
+
+def _beside(path: Path, policies: Path) -> Path | None:
+    """The policies.yaml beside a profile's file, when there is one other than `policies`."""
+    beside = path.parent / "policies.yaml"
+    return beside if beside.exists() and beside.resolve() != policies.resolve() else None
 
 
 def load_policies(path: Path = POLICIES, beside: Path | None = None) -> dict:

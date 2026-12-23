@@ -18,7 +18,7 @@ def settings_now(monkeypatch):
     """Auto-submit's switch and wait as Settings keeps them now (auto_submit.chosen): on, 10 minutes, unless a test
     changes them."""
     now = {"auto_submit": True, "auto_submit_wait": 10}
-    monkeypatch.setattr(auto_submit, "chosen", lambda: now)
+    monkeypatch.setattr(auto_submit, "chosen", lambda profile: now)
     return now
 
 
@@ -140,11 +140,9 @@ def test_it_is_on_only_when_the_switch_says_true_in_either_build(monkeypatch, se
 
 def test_a_setting_that_cant_be_read_is_off(monkeypatch):
     """Fault: an app.json or policies.yaml Apply can't read leaves Auto-submit on, or stops the hold with an error."""
-    from apply import profile
-
     monkeypatch.undo()  # the real chosen()
-    monkeypatch.setattr(profile, "load_policies", lambda: {}["broken"])
-    assert auto_submit.chosen() == {"auto_submit": False, "auto_submit_wait": 10}
+    broken = SimpleNamespace(policies_now=lambda: {}["broken"])
+    assert auto_submit.chosen(broken) == {"auto_submit": False, "auto_submit_wait": 10}
 
 
 def countdown(monkeypatch, board):
@@ -156,7 +154,7 @@ def countdown(monkeypatch, board):
     from apply.notify import RecordingNotifier
 
     monkeypatch.setattr(auto_submit, "desktop", lambda notifier: None)
-    monkeypatch.setattr(auto_submit, "wait_s", lambda: 0)
+    monkeypatch.setattr(auto_submit, "wait_s", lambda profile: 0)
     run = SimpleNamespace(board=board, clock=FakeClock(datetime(2026, 11, 26, 9)), notifier=RecordingNotifier(), phone=None)
     return rehearsal._Auto(done(outcome=rehearsal.READY), run, Profile(phone_push=False), 0, Tracker())
 
@@ -247,7 +245,7 @@ def test_the_student_builds_countdown_starts_with_no_notification_module(monkeyp
 
     monkeypatch.setattr(build, "STUDENT", True)
     monkeypatch.setitem(sys.modules, "apply.notify", None)  # an import of it raises, as in the app
-    monkeypatch.setattr(auto_submit, "wait_s", lambda: 0)
+    monkeypatch.setattr(auto_submit, "wait_s", lambda profile: 0)
     board = RecordingBoard()
     run = SimpleNamespace(board=board, clock=FakeClock(datetime(2026, 11, 26, 9)), notifier=None, phone=None)
     auto = rehearsal._Auto(done(outcome=rehearsal.READY), run, Profile(phone_push=False), 0, Tracker())

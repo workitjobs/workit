@@ -67,6 +67,21 @@ def test_the_student_build_keeps_its_choices_in_app_json(mine, monkeypatch, tmp_
     assert auto_submit.on(profile.ApplicantProfile.load(applicant)) is True
 
 
+# Fault (KAN-1082 review): a Developer checkout's profile with its own policies.yaml beside it turns Auto-submit on
+# and picks a wait, and the countdown reads only the data folder's, so no form ever counts down; or a change there
+# during the run is not read.
+def test_auto_submit_reads_the_policies_beside_a_profile_as_they_are_now(mine, tmp_path):
+    applicant = tmp_path / "elsewhere" / "applicant-profile.yaml"
+    applicant.parent.mkdir()
+    applicant.write_text("identity: {}\n")
+    beside = applicant.parent / "policies.yaml"
+    beside.write_text("auto_submit: true\nauto_submit_wait: 20\n")
+    loaded = profile.ApplicantProfile.load(applicant)
+    assert auto_submit.on(loaded) is True and auto_submit.wait_s(loaded) == 20 * 60
+    beside.write_text("auto_submit: false\n")
+    assert auto_submit.on(loaded) is False
+
+
 def box(label, *options, required=True):
     return Question(name=label, label=label, kind="select", required=required, options=options)
 

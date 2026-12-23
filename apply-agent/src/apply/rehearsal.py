@@ -1953,7 +1953,7 @@ class _Auto:
         if why:
             self._board.update(n, auto_said=f"Waiting for you: {why}.")
             return
-        wait = auto_submit.wait_s()  # Settings' choice now, not the Start's
+        wait = auto_submit.wait_s(profile)  # Settings' choice now, not the Start's
         self._at = time.monotonic() + wait
         self._board.update(n, auto_at=time.time() + wait, auto_said="")
         notice = auto_submit.NOTICE.format(done.posting.company, wait // 60)

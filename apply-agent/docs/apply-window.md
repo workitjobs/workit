@@ -1726,8 +1726,9 @@ for a student, not from `dashboard_page.py`.
   wait of 15 minutes or more can outlast a site's idle limit.
   **The switch and the wait are read as Settings keeps them now, not as
   the Start read them** (`auto_submit.chosen`, KAN-1082 review, from
-  where policies are read: app.json, or a Developer checkout's
-  policies.yaml): each countdown reads both as it starts, and the switch
+  where the profile's policies were read, `ApplicantProfile.policies_now`:
+  app.json, or a Developer checkout's policies.yaml and the one beside
+  its profile): each countdown reads both as it starts, and the switch
   again just before the press. Turning the switch off ends every
   countdown on screen at once (`Dashboard.cancel_every_auto`), and the
   read before the press catches one that started as it was turned off.

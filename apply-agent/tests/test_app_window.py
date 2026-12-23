@@ -1272,7 +1272,8 @@ def test_settings_shows_and_changes_each_tick_setting_and_auto_submit(monkeypatc
         profile.OVERRIDE.write_text(mine + "auto_submit_wait: 20\n", encoding="utf-8")
         assert (bridge.settings_state()["auto_submit_wait"], bridge.settings_state()["waits"]) == (20, [5, 10, 15, 20, 30, 60])
         profile.OVERRIDE.write_text(mine + "auto_submit_wait: 0\n", encoding="utf-8")
-        assert bridge.settings_state()["auto_submit_wait"] == 10 and auto_submit.wait_s() == 600
+        assert bridge.settings_state()["auto_submit_wait"] == 10
+        assert auto_submit.wait_s(profile.ApplicantProfile({}, profile.HOME)) == 600  # WorkIt's profile: no file
         profile.OVERRIDE.write_text(mine, encoding="utf-8")
         monkeypatch.setattr(build, "STUDENT", True)
         assert bridge.settings_state()["auto_submit"] is False  # app.json's, which keeps none yet
